@@ -22,7 +22,7 @@ function problemWith(issue: Issue): string {
 }
 /** "content.tasks.0.fee" as "Tasks 1 fee". */
 function pathInWords(path: PropertyKey[]): string {
- const words = path.filter(part => part !== "content").map(part => typeof part === "number" ? String(part + 1) : String(part).replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()).join(" ");
+ const words = path.filter(part => part !== "content" && part !== "draft" && part !== "assessment").map(part => typeof part === "number" ? String(part + 1) : String(part).replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()).join(" ");
  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 /** The first thing the form check refused, naming its box. */
@@ -77,7 +77,7 @@ export const PLAIN_REFUSALS: Readonly<Record<string, string | readonly [string, 
  "Document the financial event amount, original source and correction basis": ["Say why this entry is being corrected.", "correctionEvidence"],
  "Retain an original source file in this organization before recording the event": ["Choose a document that has its original file. Upload it in Documents first.", "documentId"],
  "Financial event currency must match its invoice": "The currency must match the invoice.",
- "An approved received invoice or issued outgoing invoice is required": ["Choose an invoice that has been sent or approved.", "invoice"],
+ "An approved received invoice or issued outgoing invoice is required": ["Choose an invoice that has been sent or approved.", "invoiceId"],
  "A release or refund is more than the amount held or paid.": ["This is more than the amount held or paid.", "amount"],
  // Deliverables and closeout
  "Deliverable must belong to this project and retained approved contract scope": ["Choose a deliverable in the approved agreement.", "deliverableId"],

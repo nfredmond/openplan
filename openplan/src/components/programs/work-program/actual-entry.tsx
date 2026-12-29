@@ -1,6 +1,7 @@
 "use client";
 import { useImperativeHandle, useState, type Ref } from "react";
 import { Button } from "@/components/ui/button";
+import type { Refusal } from "@/components/ui/entry-refusal";
 import { Field, SelectField } from "./fields";
 import { formatMoney } from "@/lib/money/format";
 import { entryName, TechnicalDetails, useEntryZone, workProgramWord } from "./display";
@@ -34,12 +35,15 @@ function sourceFields(source: CurrentSource): Partial<ActualCommand> {
 function correction(v: ActualVersion): ActualCommand {
  return { ...v.detail, requestId: crypto.randomUUID(), expectedVersion: v.version, correctionNote: "", timeEntryId: null, spendEntryId: null };
 }
-export function ActualEntry({ programId, data, save, disabled, ref }: { ref?: Ref<OpenSource>; programId: string; data: ReportingData; save: (command: ActualCommand) => Promise<boolean>; disabled: boolean }) {
+/** `refused` takes a plain refusal that is not about the boxes on the page, such as one row of a file. */
+export type SaveEntry<T = ActualCommand> = (command: T, refused?: (why: Refusal) => unknown) => Promise<boolean>;
+const focusWhenShown = (node: HTMLElement | null) => node?.focus();
+export function ActualEntry({ programId, data, save, disabled, ref }: { ref?: Ref<OpenSource>; programId: string; data: ReportingData; save: SaveEntry; disabled: boolean }) {
  const { timeZone } = useEntryZone();
  const [command, setCommand] = useState<ActualCommand>(() => newActual(data.revisions.at(-1)?.id ?? "", data.canManage, timeZone));
  const [csv, setCsv] = useState(""), [filename, setFilename] = useState("");
  const [mapping, setMapping] = useState<Record<string, string>>({ sourceKey: "source_key", entryDate: "date", description: "description", hours: "hours", amount: "amount" });
- const [preview, setPreview] = useState<{ row: number; duplicate: boolean; errors: string[]; command: ActualCommand | null }[]>([]), [message, setMessage] = useState("");
+ const [preview, setPreview] = useState<{ row: number; duplicate: boolean; errors: string[]; command: ActualCommand | null }[]>([]), [message, setMessage] = useState(""), [refusedRow, setRefusedRow] = useState("");
  const revision = data.revisions.find(r => r.id === command.revisionId);
  const currency = revision?.content_json.currency ?? data.revisions.at(-1)?.content_json.currency;
  const money = (amount: string | null | undefined) => formatMoney(amount, { precision: "cents", currency, absent: "no cost yet" });
@@ -53,8 +57,20 @@ export function ActualEntry({ programId, data, save, disabled, ref }: { ref?: Re
   });
   document.getElementById("actual-work")?.focus();
  }, [disabled, data.canManage, timeZone]);
+ async function importRows() {
+  setMessage(""); setRefusedRow("");
+  for (const { row, command: entry } of preview) {
+   if (!entry) continue;
+   const refusals: Refusal[] = [];
+   if (await save(entry, why => refusals.push(why))) continue;
+   if (refusals.length) setRefusedRow(`Row ${row} was not imported. ${refusals[0].error ?? ""} Correct the file or the choices above, then preview again. Rows already saved are skipped.`);
+   else setMessage(`Import stopped at row ${row}. Retry that save at the top, then preview again. Rows already saved are skipped.`);
+   return;
+  }
+  setPreview([]); setMessage("New rows saved.");
+ }
  async function previewCsv() {
-  setMessage("");
+  setMessage(""); setRefusedRow("");
   try {
    const response = await fetch(`/api/programs/${programId}/work-program/reporting/import`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ csv, filename, mapping: Object.fromEntries(Object.entries(mapping).filter(([, v]) => v)), defaults: { ...command, sourceKey: command.sourceKey || "From the CSV", sourceReference: command.sourceReference || "CSV file", description: command.description || "From the CSV" } }) });
    const result = await response.json(); if (!response.ok) throw new Error(result.error); setPreview(result.rows); setMessage(`${counted(result.rows.length, "row")} read. Repeated and invalid rows will not be imported.`);
@@ -99,7 +115,7 @@ export function ActualEntry({ programId, data, save, disabled, ref }: { ref?: Re
    <div className="flex flex-wrap gap-2"><Button className="h-auto min-h-10 max-w-full whitespace-normal" type="submit">{command.expectedVersion ? "Save correction" : "Save entry"}</Button><Button className="h-auto min-h-10 max-w-full whitespace-normal" type="button" variant="outline" onClick={() => setCommand(newActual(command.revisionId, data.canManage))}>New entry</Button></div>
    </fieldset>
   </form>
-  {data.canManage && <details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold">Import from CSV</summary><div className="space-y-3 mt-3"><p className="text-sm">The kind, cost, staff and work elements chosen above apply to every row. A repeated ID is skipped.</p><label className="block text-sm">CSV file<input className="block max-w-full" type="file" accept=".csv,text/csv" onChange={async e => { const f = e.target.files?.[0]; if (f) { setCsv(await f.text()); setFilename(f.name); setPreview([]); } }}/></label><div className="grid gap-3 md:grid-cols-3">{Object.entries(csvFields).map(([f, name]) => <Field key={f} label={`Column for ${name}`} value={mapping[f] ?? ""} onChange={v => { setMapping(m => ({ ...m, [f]: v })); setPreview([]); }}/>)}</div><Button className="h-auto min-h-10 max-w-full whitespace-normal" type="button" variant="outline" disabled={!csv || disabled} onClick={previewCsv}>Preview import</Button><p role="status">{message}</p>{preview.length > 0 && <><div className="max-h-80 overflow-auto">{preview.map(r => <p key={r.row} className="border-b py-2 text-sm">Row {r.row}: {r.duplicate ? "Already entered, skipped" : r.errors.length ? r.errors.join("; ") : [r.command?.entryDate, r.command?.description, r.command?.hours && `${r.command.hours} hours`, money(r.command?.amount), workProgramWord(r.command?.status)].filter(Boolean).join(" · ")}</p>)}</div><Button className="h-auto min-h-10 max-w-full whitespace-normal" disabled={disabled || !preview.some(r => r.command)} onClick={async () => { for (const row of preview.filter(r => r.command)) { if (!await save(row.command!)) { setMessage(`Import stopped at row ${row.row}. Retry that save at the top, then preview again. Rows already saved are skipped.`); return; } } setPreview([]); setMessage("New rows saved."); }}>Import valid rows</Button></>}</div></details>}
+  {data.canManage && <details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold">Import from CSV</summary><div className="space-y-3 mt-3"><p className="text-sm">The kind, cost, staff and work elements chosen above apply to every row. A repeated ID is skipped.</p><label className="block text-sm">CSV file<input className="block max-w-full" type="file" accept=".csv,text/csv" onClick={e => { e.currentTarget.value = ""; /* Choosing the corrected file again must read it again. */ }} onChange={async e => { const f = e.target.files?.[0]; if (f) { setCsv(await f.text()); setFilename(f.name); setPreview([]); } }}/></label><div className="grid gap-3 md:grid-cols-3">{Object.entries(csvFields).map(([f, name]) => <Field key={f} label={`Column for ${name}`} value={mapping[f] ?? ""} onChange={v => { setMapping(m => ({ ...m, [f]: v })); setPreview([]); }}/>)}</div><Button className="h-auto min-h-10 max-w-full whitespace-normal" type="button" variant="outline" disabled={!csv || disabled} onClick={previewCsv}>Preview import</Button><p role="status">{message}</p>{preview.length > 0 && <><div className="max-h-80 overflow-auto">{preview.map(r => <p key={r.row} className="border-b py-2 text-sm">Row {r.row}: {r.duplicate ? "Already entered, skipped" : r.errors.length ? r.errors.join("; ") : [r.command?.entryDate, r.command?.description, r.command?.hours && `${r.command.hours} hours`, money(r.command?.amount), workProgramWord(r.command?.status)].filter(Boolean).join(" · ")}</p>)}</div><Button className="h-auto min-h-10 max-w-full whitespace-normal" disabled={disabled || !preview.some(r => r.command)} onClick={() => void importRows()}>Import valid rows</Button>{refusedRow && <p ref={focusWhenShown} tabIndex={-1} role="alert" className="text-sm text-destructive">{refusedRow}</p>}</>}</div></details>}
   <div className="space-y-2"><h4 className="font-semibold">Entries</h4>{latest.map(v => <div key={v.id} className="flex flex-wrap items-center justify-between gap-2 border-b py-3 text-sm"><div className="min-w-0 space-y-1"><p className="font-medium [overflow-wrap:anywhere]">{entryName(v, data.staff)}</p><p>{[workProgramWord(v.kind), v.hours !== null && `${v.hours} hours`, money(v.amount), workProgramWord(v.status)].filter(Boolean).join(" · ")}</p><TechnicalDetails>ID: {v.source_key}. Version {v.version}.</TechnicalDetails></div><Button className="h-auto min-h-10 max-w-full whitespace-normal hover:bg-background hover:text-foreground" variant="outline" aria-label={`Correct ${entryName(v, data.staff)}`} onClick={() => setCommand(correction(v))}>Correct</Button></div>)}{data.ownTime?.map(v => <div key={`${v.entryId}-${v.version}`} className="flex flex-wrap gap-2"><span>{v.description} · {v.entryDate} · {v.hours} hours</span><Button className="h-auto min-h-10 max-w-full whitespace-normal hover:bg-background hover:text-foreground" variant="outline" onClick={() => setCommand({ ...newActual(v.revisionId, false), entryId: v.entryId, expectedVersion: v.version, entryDate: v.entryDate, hours: v.hours, billable: v.billable, description: v.description, sourceKey: v.sourceKey, sourceReference: v.sourceReference, staffId: v.staffId, projectId: v.projectId, contractId: v.contractId, allocations: v.allocations })} aria-label={`Correct ${v.entryDate} · ${v.description}`}>Correct</Button></div>)}{!latest.length && !data.ownTime?.length && <p className="text-sm text-muted-foreground">No entries yet.</p>}</div>
  </section>;
 }

@@ -7,6 +7,8 @@ import { ReimbursementPanel } from "@/components/programs/work-program/reimburse
 import { CloseoutReview } from "@/components/programs/work-program/closeout-review";
 import { reviewWorkProgramCloseout, type CloseoutHistory } from "@/lib/programs/work-program/closeout-review";
 import { packetFixture } from "./helpers/owp-reimbursement-fixture";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
+import { reimbursementCommandSchema } from "@/lib/programs/work-program/reimbursement";
 import { downloadText } from "@/lib/export/download";
 vi.mock("@/lib/export/download", () => ({ downloadText: vi.fn() }));
 function closeoutFixture() {
@@ -106,6 +108,24 @@ describe("OWP closeout review boundaries", () => {
       fireEvent.click(screen.getByRole("button", { name: "Reload packet history" }));
       await screen.findByText("Synthetic interrupted history read");
       expect(screen.queryByRole("button", { name: "Save closeout review (JSON)" })).not.toBeInTheDocument();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("names the box of a refused packet, moves there and keeps what was typed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => init?.method === "POST"
+      ? Response.json(refusedForm(reimbursementCommandSchema.safeParse(JSON.parse(String(init.body))).error!.issues), { status: 400 })
+      : Response.json({ claims: [], events: [], reports: [] })));
+    try {
+      const { source } = closeoutFixture();
+      render(<ReimbursementPanel programId={randomUUID()} userId={randomUUID()} reports={[source]}/>);
+      fireEvent.change(await screen.findByLabelText("Issued source report"), { target: { value: source.id } });
+      for (const [label, value] of [["Packet title", "First quarter"], ["Funding agreement and approved amount", "Agreement 7"], ["Forms the funder requires", "Form A"], ["Eligible cost 1", "1,000"]]) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: "Save packet draft" }));
+      expect(await screen.findByText(/^Eligible cost 1: Enter a number such as/)).toHaveAttribute("role", "alert");
+      expect(screen.getByLabelText("Eligible cost 1")).toHaveFocus();
+      expect(screen.getByLabelText("Eligible cost 1")).toHaveValue("1,000");
+      fireEvent.click(screen.getByRole("button", { name: "New reimbursement packet" }));
+      expect(screen.queryByText(/^Eligible cost 1:/)).toBeNull();
     } finally { vi.unstubAllGlobals(); }
   });
 

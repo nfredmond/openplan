@@ -8,7 +8,7 @@ export type Refusal = { error?: string; problem?: string; field?: string };
 
 /** The box for `tasks.0.fee`, the first box of `tasks`, or the `startsOn` box for `authorization.startsOn`. */
 function boxNamed(scope: HTMLElement, field: string): Box | undefined {
-  const name = field.replace(/^(content|schedule)\./, "");
+  const name = field.replace(/^(content|schedule|draft|assessment)\./, "");
   const boxes = [...scope.querySelectorAll<Box>("input[name],select[name],textarea[name]")];
   return boxes.find(box => box.name === name) ?? boxes.find(box => box.name.startsWith(`${name}.`)) ?? (/\d/.test(name) ? undefined : boxes.find(box => box.name === name.split(".").at(-1)));
 }

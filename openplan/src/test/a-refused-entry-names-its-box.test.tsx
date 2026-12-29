@@ -79,6 +79,17 @@ describe("a refused contract entry", () => {
     expect(alert).toHaveFocus();
   });
 
+  it("finds the invoice a payment is for", async () => {
+    const state = contract();
+    server(state, () => Response.json(plainRefusal("An approved received invoice or issued outgoing invoice is required"), { status: 400 }));
+    render(<ContractManagement initial={state} />);
+    const form = settlement();
+    type(form, { amount: "50" });
+    fireEvent.submit(form);
+    expect(await within(form).findByText("Invoice: Choose an invoice that has been sent or approved.")).toHaveAttribute("role", "alert");
+    expect(box(form, "invoiceId")).toHaveFocus();
+  });
+
   it("finds the box in the row it belongs to", async () => {
     const state = contract();
     server(state);
@@ -138,6 +149,39 @@ describe("a refused work program entry", () => {
   });
 });
 
+describe("a refused row of a work program import", () => {
+  const data = { canManage: true, periods: [], reports: [], events: [], staff: [], projects: [], contracts: [], timeSources: [], spendSources: [], actuals: [], revisions: [{ id: id(4), revision: 1, content_json: { elements: [] } }] };
+  async function importRow(answer: () => Response) {
+    server(data, answer, { safeParse: () => ({ success: true }) } as unknown as typeof actualCommandSchema);
+    const save = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => url.endsWith("/import") ? Promise.resolve(Response.json({ rows: [{ row: 3, duplicate: false, errors: [], command: { requestId: id(30), entryId: id(31), entryDate: "2026-09-02", description: "Survey", hours: "30", status: "draft" } }] })) : save(url, init)));
+    render(<ReportingPanel canWrite programId={id(9)} workspaceId={id(20)} userId={id(21)} />);
+    const file = Object.assign(new File(["x"], "hours.csv", { type: "text/csv" }), { text: async () => "source_key,hours\nT-1,30" });
+    fireEvent.change(await screen.findByLabelText("CSV file"), { target: { files: [file] } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Preview import" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Preview import" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Import valid rows" }));
+  }
+
+  it("is explained by the import button, not at a box of the entry form", async () => {
+    await importRow(() => Response.json(plainRefusal("Daily labor requires hours greater than zero and at most 24"), { status: 400 }));
+    const reason = await screen.findByText("Row 3 was not imported. Enter hours above 0 and up to 24. Correct the file or the choices above, then preview again. Rows already saved are skipped.");
+    expect(screen.getByRole("button", { name: "Import valid rows" }).nextElementSibling).toBe(reason);
+    expect(reason).toHaveFocus();
+    expect(document.querySelector("[aria-invalid]")).toBeNull();
+    expect(screen.queryByText(/Retry/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Preview import" }));
+    await waitFor(() => expect(reason).not.toBeInTheDocument());
+  });
+
+  it("asks for a retry only when the row may have been saved", async () => {
+    await importRow(() => new Response("<html>", { status: 504 }));
+    expect(await screen.findByText(/^Import stopped at row 3\. Retry that save at the top/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByText(/was not imported/)).toBeNull();
+  });
+});
+
 describe("the sentences for refusals", () => {
   it("say what is wrong with each kind of entry", () => {
     const rate = { kind: "rate", requestId: id(1), rateId: id(2), staffId: id(3), basis: "cost", startsOn: "2026-01-01", endsOn: "2026-12-31", hourlyRate: "50", sourceReference: "Payroll" };
@@ -160,6 +204,13 @@ describe("the sentences for refusals", () => {
     const text = (folder: string, ending: string) => readdirSync(join(process.cwd(), folder)).filter((file) => file.endsWith(ending)).map((file) => readFileSync(join(process.cwd(), folder, file), "utf8")).join("\n");
     const checks = `${text("supabase/migrations", ".sql").replaceAll("''", "'")}\n${text("src/lib/invoicing/contracts", ".ts")}`;
     expect(Object.keys(PLAIN_REFUSALS).filter((message) => !checks.includes(message))).toEqual([]);
+  });
+
+  it("name a box that is on a form", () => {
+    const forms = ["src/components/invoicing/contracts", "src/components/programs/work-program"].map((folder) => readdirSync(join(process.cwd(), folder)).map((file) => readFileSync(join(process.cwd(), folder, file), "utf8")).join("\n")).join("\n");
+    const fields = [...new Set(Object.values(PLAIN_REFUSALS).flatMap((value) => typeof value === "string" ? [] : [value[1]]))];
+    expect(fields.length).toBeGreaterThan(20);
+    expect(fields.filter((field) => !new RegExp(`["'\`]${field}["'\`.]`).test(forms))).toEqual([]);
   });
 
   it("use no internal words", () => {

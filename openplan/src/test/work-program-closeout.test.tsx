@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { randomUUID } from "node:crypto";
 import { packetFixture } from "./helpers/owp-reimbursement-fixture";
 import { carryoverAllocations, closeoutRefundBalance, closeoutClaimBalance, closeoutCommandSchema, initialCloseoutAssessment, type CloseoutData, type CloseoutSource } from "@/lib/programs/work-program/closeout";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
 import { CloseoutPanel } from "@/components/programs/work-program/closeout-panel";
 
 function example(): CloseoutData {
@@ -120,6 +121,21 @@ describe("saved closeout evidence and recovery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Match refund payment to claim 1" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove refund payment 1 from claim 1" }));
     expect(screen.queryByLabelText("Claim 1 refund payment 1")).not.toBeInTheDocument();
+  });
+  it("names the box of a refused reconciliation and moves there", async () => {
+    const data = example();
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, options?: RequestInit) => options?.method === "POST"
+      ? Response.json(refusedForm(closeoutCommandSchema.safeParse(JSON.parse(String(options.body))).error!.issues), { status: 400 })
+      : Response.json(data)));
+    render(<CloseoutPanel programId={randomUUID()} userId={randomUUID()} reports={[data.source.report]}/>);
+    await act(async () => {});
+    fireEvent.change(screen.getByLabelText("Reconciliation source report"), { target: { value: data.source.report.id } });
+    const due = await screen.findByLabelText("Claim 1 refund due (blank means unknown)");
+    fireEvent.change(due, { target: { value: "$6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save reconciliation draft" }));
+    expect(await screen.findByText(/^Claim 1 refund due \(blank means unknown\): Enter a number such as/)).toHaveAttribute("role", "alert");
+    expect(due).toHaveFocus();
+    expect(due).toHaveValue("$6");
   });
   it("rejects malformed money and unapproved command fields", () => {
     const data = example(); const command = { kind: "save", requestId: randomUUID(), reportId: data.source.report.id, expectedVersion: 0, sourceHash: data.sourceHash, assessment: initialCloseoutAssessment(data.source) };

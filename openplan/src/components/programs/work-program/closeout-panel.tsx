@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useEntryRefusal } from "@/components/ui/entry-refusal";
 import { RetrySave, useFocusNotice } from "@/components/ui/retry-save";
 import { HELD_SAVE, sendRecoverableSave } from "@/lib/http/recoverable-save";
 import { downloadText } from "@/lib/export/download";
@@ -12,7 +13,7 @@ import { entryName, TechnicalDetails, useSavedTime, workProgramWord } from "./di
 
 const buttonClass = "h-auto min-h-10 max-w-full whitespace-normal hover:bg-background hover:text-foreground";
 export function CloseoutPanel({ programId, userId, reports }: { programId: string; userId: string; reports: PeriodReport[] }) {
-  const savedTime = useSavedTime(), notice = useFocusNotice();
+  const savedTime = useSavedTime(), notice = useFocusNotice(), refusal = useEntryRefusal();
   const [reportId, setReportId] = useState(""), [data, setData] = useState<CloseoutData | null>(null);
   const [assessment, setAssessment] = useState<CloseoutAssessment | null>(null), [note, setNote] = useState("");
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [pending, setPending] = useState<CloseoutCommand | null>(null);
@@ -35,13 +36,13 @@ export function CloseoutPanel({ programId, userId, reports }: { programId: strin
   }, [recoveryKey]);
   useEffect(() => { let active = true; setBusy(true); void load(reportId).catch(error => { if (active) setMessage(error.message); }).finally(() => { if (active) setBusy(false); }); return () => { active = false; }; }, [load, reportId]);
   async function send(command: CloseoutCommand) {
-    setBusy(true); setMessage("");
+    setBusy(true); setMessage(""); refusal.clear();
     try {
       const result = await sendRecoverableSave(url, recoveryKey, command, pending);
       setPending(result.outcome === "unknown" ? command : result.outcome === "held" ? result.command : null);
       if (result.outcome !== "saved") {
-        setMessage(result.outcome === "refused" ? result.body.error ?? "This was not saved. Try again." : result.outcome === "held" ? HELD_SAVE : "");
-        notice.focus();
+        const why = result.outcome === "refused" ? result.body : result.outcome === "held" ? { error: HELD_SAVE } : null;
+        if (!why || pending || !refusal.refuse(why)) { setMessage(why ? why.error ?? "This was not saved. Try again." : ""); notice.focus(); }
         return;
       }
       setNote("");
@@ -56,7 +57,7 @@ export function CloseoutPanel({ programId, userId, reports }: { programId: strin
   const base = () => ({ requestId: crypto.randomUUID(), reportId, expectedVersion: latest?.version ?? 0, sourceHash: data!.sourceHash });
   const claimChange = (index: number, change: Partial<CloseoutAssessment["claims"][number]>) => setAssessment(current => current && ({ ...current, claims: current.claims.map((row, i) => i === index ? { ...row, ...change } : row) }));
   const workChange = (index: number, change: Partial<CloseoutAssessment["work"][number]>) => setAssessment(current => current && ({ ...current, work: current.work.map((row, i) => i === index ? { ...row, ...change } : row) }));
-  return <section id="closeout-reconciliation" className="min-w-0 space-y-4 rounded-xl border p-4">
+  return <section {...refusal.pressed} id="closeout-reconciliation" className="min-w-0 space-y-4 rounded-xl border p-4">
     <h3 className="text-xl font-semibold">Closeout decisions</h3>
     <p className="text-sm">Match receipts, commitments and refunds, then say what happens to unfinished work. Closing the period below locks its entries. Nothing here adds costs.</p>
     <fieldset disabled={busy || !!pending} className="min-w-0"><SelectField label="Reconciliation source report" value={reportId} onChange={setReportId}><option value="">Select an issued management report</option>{reports.map(report => <option key={report.id} value={report.id}>{report.snapshot.period.name} · version {report.version}</option>)}</SelectField></fieldset>
@@ -69,7 +70,7 @@ export function CloseoutPanel({ programId, userId, reports }: { programId: strin
       {latest && latest.source_hash !== data.sourceHash && <p role="status">Entries changed after this was saved. Reopen it if it was approved, check it again and save a new version.</p>}
       <form onSubmit={event => { event.preventDefault(); void send({ ...base(), kind: "save", assessment }); }}>
         <fieldset disabled={busy || !!pending || approved || closed} className="min-w-0 space-y-4">
-          <Field label="Register completeness and reconciliation evidence" multiline value={assessment.registerEvidence} onChange={registerEvidence => setAssessment({ ...assessment, registerEvidence })}/>
+          <Field label="Register completeness and reconciliation evidence" name="registerEvidence" multiline value={assessment.registerEvidence} onChange={registerEvidence => setAssessment({ ...assessment, registerEvidence })}/>
           <h4 className="font-semibold">Claim receipts and refunds</h4>
           {!assessment.claims.length && <p>No claims for this version. Say above whether any were made outside OpenPlan.</p>}
           {assessment.claims.map((row, index) => {
@@ -80,30 +81,30 @@ export function CloseoutPanel({ programId, userId, reports }: { programId: strin
               <h5 className="font-semibold break-words">{claim.draft.title} · {workProgramWord(claim.state)}</h5>
               <p>Requested less receipts: {money(balance)}. Below zero means overpaid.</p>
               {row.receipts.map((receipt, receiptIndex) => <div key={receiptIndex} className="space-y-2">
-                <SelectField label={`Claim ${index + 1} receipt ${receiptIndex + 1}`} value={receipt.actualVersionId} onChange={actualVersionId => claimChange(index, { receipts: row.receipts.map((r, i) => i === receiptIndex ? { ...r, actualVersionId } : r) })}><option value="">Select an approved payment</option>{data.source.actuals.filter(a => a.kind === "payment" && a.status === "approved" && a.currency === data.source.report.snapshot.baseline.content_json.currency).map(a => <option key={a.id} value={a.id}>{entryName(a)} · {money(a.amount)}</option>)}</SelectField>
-                <Field label={`Claim ${index + 1} receipt ${receiptIndex + 1} amount`} value={receipt.amount} onChange={amount => claimChange(index, { receipts: row.receipts.map((r, i) => i === receiptIndex ? { ...r, amount } : r) })}/>
+                <SelectField label={`Claim ${index + 1} receipt ${receiptIndex + 1}`} name={`claims.${index}.receipts.${receiptIndex}.actualVersionId`} value={receipt.actualVersionId} onChange={actualVersionId => claimChange(index, { receipts: row.receipts.map((r, i) => i === receiptIndex ? { ...r, actualVersionId } : r) })}><option value="">Select an approved payment</option>{data.source.actuals.filter(a => a.kind === "payment" && a.status === "approved" && a.currency === data.source.report.snapshot.baseline.content_json.currency).map(a => <option key={a.id} value={a.id}>{entryName(a)} · {money(a.amount)}</option>)}</SelectField>
+                <Field label={`Claim ${index + 1} receipt ${receiptIndex + 1} amount`} name={`claims.${index}.receipts.${receiptIndex}.amount`} value={receipt.amount} onChange={amount => claimChange(index, { receipts: row.receipts.map((r, i) => i === receiptIndex ? { ...r, amount } : r) })}/>
                 <Button type="button" className={buttonClass} variant="outline" onClick={() => claimChange(index, { receipts: row.receipts.filter((_, i) => i !== receiptIndex) })}>Remove receipt {receiptIndex + 1} from claim {index + 1}</Button>
               </div>)}
               <Button type="button" className={buttonClass} variant="outline" onClick={() => claimChange(index, { receipts: [...row.receipts, { actualVersionId: "", amount: "" }] })}>Match receipt to claim {index + 1}</Button>
-              <Field label={`Claim ${index + 1} refund due (blank means unknown)`} value={row.refundDue ?? ""} onChange={refundDue => claimChange(index, { refundDue: refundDue || null })}/>
+              <Field label={`Claim ${index + 1} refund due (blank means unknown)`} name={`claims.${index}.refundDue`} value={row.refundDue ?? ""} onChange={refundDue => claimChange(index, { refundDue: refundDue || null })}/>
               <p>Refund due less payments made: {money(refundBalance)}. Below zero means too much was refunded.</p>
               <p className="text-sm">Check the bank or accounting reference before you match a payment. Say below who was paid.</p>
               {(row.refundPayments ?? []).map((payment, paymentIndex) => <div key={paymentIndex} className="space-y-2">
-                <SelectField label={`Claim ${index + 1} refund payment ${paymentIndex + 1}`} value={payment.actualVersionId} onChange={actualVersionId => claimChange(index, { refundPayments: (row.refundPayments ?? []).map((r, i) => i === paymentIndex ? { ...r, actualVersionId } : r) })}><option value="">Select an approved outgoing payment</option>{data.source.actuals.filter(a => a.kind === "payment" && a.status === "approved" && a.currency === data.source.report.snapshot.baseline.content_json.currency).map(a => <option key={a.id} value={a.id}>{entryName(a)} · {money(a.amount)}</option>)}</SelectField>
+                <SelectField label={`Claim ${index + 1} refund payment ${paymentIndex + 1}`} name={`claims.${index}.refundPayments.${paymentIndex}.actualVersionId`} value={payment.actualVersionId} onChange={actualVersionId => claimChange(index, { refundPayments: (row.refundPayments ?? []).map((r, i) => i === paymentIndex ? { ...r, actualVersionId } : r) })}><option value="">Select an approved outgoing payment</option>{data.source.actuals.filter(a => a.kind === "payment" && a.status === "approved" && a.currency === data.source.report.snapshot.baseline.content_json.currency).map(a => <option key={a.id} value={a.id}>{entryName(a)} · {money(a.amount)}</option>)}</SelectField>
                 {payment.actualVersionId && <p className="break-words text-sm">Payment reference: {data.source.actuals.find(a => a.id === payment.actualVersionId)?.detail.sourceReference ?? "not available, reload to check"}</p>}
-                <Field label={`Claim ${index + 1} refund payment ${paymentIndex + 1} amount`} value={payment.amount} onChange={amount => claimChange(index, { refundPayments: (row.refundPayments ?? []).map((r, i) => i === paymentIndex ? { ...r, amount } : r) })}/>
+                <Field label={`Claim ${index + 1} refund payment ${paymentIndex + 1} amount`} name={`claims.${index}.refundPayments.${paymentIndex}.amount`} value={payment.amount} onChange={amount => claimChange(index, { refundPayments: (row.refundPayments ?? []).map((r, i) => i === paymentIndex ? { ...r, amount } : r) })}/>
                 <Button type="button" className={buttonClass} variant="outline" onClick={() => claimChange(index, { refundPayments: (row.refundPayments ?? []).filter((_, i) => i !== paymentIndex) })}>Remove refund payment {paymentIndex + 1} from claim {index + 1}</Button>
               </div>)}
               <Button type="button" className={buttonClass} variant="outline" onClick={() => claimChange(index, { refundPayments: [...(row.refundPayments ?? []), { actualVersionId: "", amount: "" }] })}>Match refund payment to claim {index + 1}</Button>
-              <Field label={`Claim ${index + 1} reconciliation evidence`} multiline value={row.evidence} onChange={evidence => claimChange(index, { evidence })}/>
+              <Field label={`Claim ${index + 1} reconciliation evidence`} name={`claims.${index}.evidence`} multiline value={row.evidence} onChange={evidence => claimChange(index, { evidence })}/>
             </article>;
           })}
           <h4 className="font-semibold">Outstanding commitments</h4>
           {!assessment.commitments.length && <p>No approved commitments in this report.</p>}
           {assessment.commitments.map((row, index) => <article key={row.actualVersionId} className="space-y-3 rounded-lg border p-3">
             <p>{data.source.report.snapshot.actuals.filter(a => a.id === row.actualVersionId).map(a => `${entryName(a)} · ${money(a.amount)}`)}</p>
-            <Field label={`Commitment ${index + 1} outstanding amount (blank means unknown)`} value={row.outstandingAmount ?? ""} onChange={value => setAssessment({ ...assessment, commitments: assessment.commitments.map((c, i) => i === index ? { ...c, outstandingAmount: value || null } : c) })}/>
-            <Field label={`Commitment ${index + 1} discharge and remaining obligation evidence`} multiline value={row.evidence} onChange={evidence => setAssessment({ ...assessment, commitments: assessment.commitments.map((c, i) => i === index ? { ...c, evidence } : c) })}/>
+            <Field label={`Commitment ${index + 1} outstanding amount (blank means unknown)`} name={`commitments.${index}.outstandingAmount`} value={row.outstandingAmount ?? ""} onChange={value => setAssessment({ ...assessment, commitments: assessment.commitments.map((c, i) => i === index ? { ...c, outstandingAmount: value || null } : c) })}/>
+            <Field label={`Commitment ${index + 1} discharge and remaining obligation evidence`} name={`commitments.${index}.evidence`} multiline value={row.evidence} onChange={evidence => setAssessment({ ...assessment, commitments: assessment.commitments.map((c, i) => i === index ? { ...c, evidence } : c) })}/>
           </article>)}
           <h4 className="font-semibold">Completion and next-cycle carryover</h4>
           <p>Enter only carryover that is approved. This is not a count of cash on hand. Adopt the next cycle in Programming cycles first. Check fund dates, conditions and outside approval yourself. If you reopen, the approved carryover stays reserved until you approve a new one.</p>
@@ -125,7 +126,7 @@ export function CloseoutPanel({ programId, userId, reports }: { programId: strin
                 <SelectField label={`Work ${index + 1} allocation ${allocationIndex + 1} next cycle element`} value={allocation.successorElementId ?? ""} onChange={value => update({ successorElementId: value || null })}><option value="">Select work</option>{target?.content_json.elements.map(e => <option key={e.id} value={e.id}>{e.code} {e.title}</option>)}</SelectField>
                 <SelectField label={`Work ${index + 1} allocation ${allocationIndex + 1} source fund`} value={allocation.sourceFundId ?? ""} onChange={value => update({ sourceFundId: value || null })}><option value="">Select source funding</option>{data.source.report.snapshot.baseline.content_json.preparation?.funds.map(f => <option key={f.id} value={f.id}>{f.name} · {f.vintage}</option>)}</SelectField>
                 <SelectField label={`Work ${index + 1} allocation ${allocationIndex + 1} next cycle fund`} value={allocation.successorFundId ?? ""} onChange={value => update({ successorFundId: value || null })}><option value="">Select carryover funding</option>{target?.content_json.preparation?.funds.filter(f => f.kind === "carryover").map(f => <option key={f.id} value={f.id}>{f.name} · {f.vintage}</option>)}</SelectField>
-                <Field label={`Work ${index + 1} allocation ${allocationIndex + 1} carryover amount`} value={allocation.amount ?? ""} onChange={value => update({ amount: value || null })}/>
+                <Field label={`Work ${index + 1} allocation ${allocationIndex + 1} carryover amount`} name={`work.${index}.allocations.${allocationIndex}.amount`} value={allocation.amount ?? ""} onChange={value => update({ amount: value || null })}/>
                     {sourceFund && <p className="break-words text-sm">Source funding: {sourceFund.name} · {sourceFund.vintage}.</p>}
                     {target && <p className="break-words text-sm">Successor: {target.title} · {target.content_json.periodStart} to {target.content_json.periodEnd} · version {target.revision}. Work: {target.content_json.elements.find(e => e.id === allocation.successorElementId)?.title ?? "Select work"}. Fund: {targetFund ? `${targetFund.name} · ${targetFund.vintage}` : "Select funding"}.</p>}
                     <Button type="button" className={buttonClass} variant="outline" onClick={() => updateAllocations(allocations.filter((_, i) => i !== allocationIndex))}>Remove allocation {allocationIndex + 1} from work {index + 1}</Button>
@@ -133,13 +134,13 @@ export function CloseoutPanel({ programId, userId, reports }: { programId: strin
                 })}
                 <Button type="button" className={buttonClass} variant="outline" onClick={() => updateAllocations([...allocations, { successorRevisionId: null, successorElementId: null, sourceFundId: null, successorFundId: null, amount: null }])}>Add carryover allocation to work {index + 1}</Button>
               </>}
-              <Field label={`Work ${index + 1} completion or carryover approval evidence`} multiline value={row.evidence} onChange={evidence => workChange(index, { evidence })}/>
+              <Field label={`Work ${index + 1} completion or carryover approval evidence`} name={`work.${index}.evidence`} multiline value={row.evidence} onChange={evidence => workChange(index, { evidence })}/>
             </article>;
           })}
           <Button className={buttonClass} variant="outline" type="submit">Save reconciliation draft</Button>
         </fieldset>
       </form>
-      <Field label="Reconciliation approval or reopening evidence" multiline value={note} onChange={setNote}/>
+      <Field label="Reconciliation approval or reopening evidence" name="note" multiline value={note} onChange={setNote}/>
       <Button className={buttonClass} variant="outline" disabled={busy || !!pending || closed || !note.trim() || (!approved && (!latest || dirty || latest.source_hash !== data.sourceHash))} onClick={() => send({ ...base(), kind: approved ? "reopen" : "approve", note })}>{approved ? "Reopen approved reconciliation" : "Save reconciliation approval"}</Button>
       <section aria-label="Accounting period closure" className="space-y-3 rounded-lg border p-3">
         <h4 className="font-semibold">Accounting period closure</h4>
