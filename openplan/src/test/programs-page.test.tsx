@@ -277,6 +277,7 @@ describe("ProgramsPage", () => {
 
   it.each([
     { role: "viewer", writable: false },
+    { role: undefined, writable: false },
     { role: "member", writable: true },
   ])("offers the program and funding opportunity forms to a $role: $writable", async ({ role, writable }) => {
     loadCurrentWorkspaceMembershipMock.mockResolvedValue({
@@ -289,6 +290,7 @@ describe("ProgramsPage", () => {
     expect(screen.queryAllByTestId("program-creator")).toHaveLength(writable ? 1 : 0);
     expect(screen.queryAllByTestId("funding-opportunity-creator")).toHaveLength(writable ? 1 : 0);
     expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(writable ? 0 : 1);
+    expect(screen.getByText("Active and upcoming opportunities")).toBeInTheDocument();
   });
 
   it("counts everything waiting in each queue, not only the five it shows", async () => {
@@ -311,24 +313,6 @@ describe("ProgramsPage", () => {
     const counts = screen.getAllByText("Queued").map((label) => label.parentElement?.textContent);
     expect(counts).toEqual(["Queued7", "Queued6"]);
     expect(screen.getAllByText("Showing the first 5")).toHaveLength(2);
-  });
-
-  // Both forms post to routes that refuse a viewer, who used to fill them in first.
-  it.each([
-    ["a member", "member", 1],
-    ["a viewer", "viewer", 0],
-    ["a person whose role is missing", undefined, 0],
-  ])("offers the program and funding opportunity forms to %s only if they can save", async (_name, role, shown) => {
-    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
-      membership: { workspace_id: "workspace-1", role },
-      workspace: { id: "workspace-1", name: "OpenPlan QA" },
-    });
-
-    await renderPage();
-
-    expect(screen.queryAllByTestId("program-creator")).toHaveLength(shown);
-    expect(screen.queryAllByTestId("funding-opportunity-creator")).toHaveLength(shown);
-    expect(screen.getByText("Active and upcoming opportunities")).toBeInTheDocument();
   });
 
   it("totals every pursued call past the 1,000-row cap and says when amounts are missing", async () => {
