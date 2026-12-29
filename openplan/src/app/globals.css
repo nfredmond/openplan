@@ -103,7 +103,7 @@
 }
 
 /*
-  My Work week-ahead sheet (src/components/my-work/my-work-print-sheet.tsx).
+  My Work print sheet (src/components/my-work/my-work-print-sheet.tsx).
 
   The sheet sits straight under <body>, outside the app surface. That surface
   is fixed and clips its content (cartographic.css), so a sheet inside it would
@@ -165,6 +165,19 @@
     text-align: left;
     vertical-align: top;
     overflow-wrap: anywhere;
+  }
+
+  /* Cells may break an address anywhere. A heading may not, so no column is narrower than its heading. */
+  .my-work-print-sheet th {
+    white-space: nowrap;
+  }
+
+  /* A review's reason can run to pages. */
+  .my-work-print-sheet td > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    overflow: hidden;
   }
 
   .my-work-print-sheet section + p,

@@ -99,6 +99,12 @@ export const COMING_UP_KIND_LABELS: Record<ComingUpKind, string> = {
   "work-program-review": "Work program review",
 };
 
+/** What kind of date a dated My Work item carries, in the words shown beside it. */
+export function dueKindLabel(item: MyWorkItem): string {
+  const kind = KIND_BY_SOURCE[item.sourceId];
+  return kind ? COMING_UP_KIND_LABELS[kind] : item.badge.label;
+}
+
 /**
  * My Work items with a date become Coming up items; everything else is left out.
  *

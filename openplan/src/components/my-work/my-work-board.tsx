@@ -73,7 +73,7 @@ export type MyWorkBoardProps = {
   /** The workspace's IANA zone; a TIMESTAMPTZ due date is shown as its day there. */
   timeZone: string;
   calendarNotice?: string | null;
-  /** The printed week-ahead sheet. The Print button appears when it is given. */
+  /** The printed sheet. The Print button appears when it is given. */
   weekAhead?: WeekAheadSheet;
   /** Printed at the top of the sheet. */
   workspaceName?: string | null;
