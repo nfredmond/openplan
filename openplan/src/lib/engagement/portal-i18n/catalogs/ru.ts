@@ -254,7 +254,7 @@ export const RU_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.savingDraft": "Сохранение…",
   "survey.draftDeviceOnly": "Ваши ответы остаются в этом браузере на этом устройстве. Кнопка «{save}» также сохраняет черновик на этом сайте на {days} дней.",
   "survey.changed": "Опрос изменился. Мы восстановили ответы, которые по-прежнему подходят, поэтому проверьте их перед отправкой.",
-  "survey.notAsked": "Больше не входит в этот опрос",
+  "survey.notSent": "Ответы, которые не будут отправлены",
   "survey.copyAnswers": "Копировать",
   "survey.answersCopied": "Скопировано",
   "survey.answersRestored": "Мы восстановили Ваши сохранённые ответы.",

@@ -254,7 +254,7 @@ export const VI_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.savingDraft": "Đang lưu…",
   "survey.draftDeviceOnly": "Câu trả lời của quý vị được giữ trong trình duyệt này trên thiết bị này. “{save}” cũng lưu một bản nháp trên trang web này trong {days} ngày.",
   "survey.changed": "Khảo sát đã thay đổi. Chúng tôi đã khôi phục những câu trả lời vẫn còn phù hợp, vui lòng kiểm tra trước khi gửi.",
-  "survey.notAsked": "Không còn thuộc khảo sát này",
+  "survey.notSent": "Những câu trả lời sẽ không được gửi",
   "survey.copyAnswers": "Sao chép",
   "survey.answersCopied": "Đã sao chép",
   "survey.answersRestored": "Chúng tôi đã khôi phục các câu trả lời đã lưu của quý vị.",

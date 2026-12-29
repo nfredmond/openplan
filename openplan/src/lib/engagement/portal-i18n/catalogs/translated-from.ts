@@ -337,7 +337,7 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   "survey.draftDeviceOnly": "8a3c3362",
   // 2026-12-29: survey changes and ranking instructions use unreviewed machine translations.
   "survey.changed": "3e489d41",
-  "survey.notAsked": "cbe7f709",
+  "survey.notSent": "13dc2fff",
   "survey.copyAnswers": "658f3664",
   "survey.answersCopied": "8dc21305",
   // 2026-12-29: a marked place on the saved receipt, and the page notice reworded for campaigns not written in English; unreviewed machine translations

@@ -254,7 +254,7 @@ export const PA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.savingDraft": "ਸੁਰੱਖਿਅਤ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ…",
   "survey.draftDeviceOnly": "ਤੁਹਾਡੇ ਜਵਾਬ ਇਸੇ ਡਿਵਾਈਸ ਦੇ ਇਸੇ ਬ੍ਰਾਊਜ਼ਰ ਵਿੱਚ ਰਹਿੰਦੇ ਹਨ। “{save}” ਚੁਣਨ ਨਾਲ ਇਸ ਸਾਈਟ 'ਤੇ ਵੀ ਇੱਕ ਡਰਾਫ਼ਟ {days} ਦਿਨਾਂ ਲਈ ਰੱਖਿਆ ਜਾਂਦਾ ਹੈ।",
   "survey.changed": "ਸਰਵੇਖਣ ਬਦਲ ਗਿਆ ਹੈ। ਜਿਹੜੇ ਜਵਾਬ ਹਾਲੇ ਵੀ ਢੁਕਦੇ ਹਨ, ਅਸੀਂ ਉਹ ਵਾਪਸ ਲੈ ਆਏ ਹਾਂ, ਇਸ ਲਈ ਭੇਜਣ ਤੋਂ ਪਹਿਲਾਂ ਉਨ੍ਹਾਂ ਦੀ ਜਾਂਚ ਕਰੋ।",
-  "survey.notAsked": "ਹੁਣ ਇਸ ਸਰਵੇਖਣ ਦਾ ਹਿੱਸਾ ਨਹੀਂ",
+  "survey.notSent": "ਜਵਾਬ ਜੋ ਨਹੀਂ ਭੇਜੇ ਜਾਣਗੇ",
   "survey.copyAnswers": "ਕਾਪੀ ਕਰੋ",
   "survey.answersCopied": "ਕਾਪੀ ਹੋ ਗਿਆ",
   "survey.answersRestored": "ਅਸੀਂ ਤੁਹਾਡੇ ਸੁਰੱਖਿਅਤ ਜਵਾਬ ਵਾਪਸ ਲੈ ਆਏ ਹਾਂ।",

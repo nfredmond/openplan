@@ -254,7 +254,7 @@ export const SO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.savingDraft": "Waa la kaydinayaa…",
   "survey.draftDeviceOnly": "Jawaabahaagu waxay ku jirayaan biraawsarkan ee qalabkan. “{save}” waxay sidoo kale qabyo ku kaydisaa websaytkan muddo {days} maalmood ah.",
   "survey.changed": "Sahanku wuu is beddelay. Waxaan soo celinay jawaabihii weli khuseeya, ee hubi ka hor intaadan dirin.",
-  "survey.notAsked": "Kama mid aha sahankan hadda",
+  "survey.notSent": "Jawaabaha aan la diri doonin",
   "survey.copyAnswers": "Koobiyee",
   "survey.answersCopied": "Waa la koobiyeeyay",
   "survey.answersRestored": "Waxaan soo celinay jawaabihii aad kaydisay.",

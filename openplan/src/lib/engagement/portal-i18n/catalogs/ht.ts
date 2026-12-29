@@ -254,7 +254,7 @@ export const HT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.savingDraft": "N ap sove…",
   "survey.draftDeviceOnly": "Repons ou yo rete nan navigatè sa a sou aparèy sa a. « {save} » kenbe yon bouyon sou sit sa a tou pandan {days} jou.",
   "survey.changed": "Sondaj la chanje. Nou remete repons ki toujou koresponn yo, kidonk verifye yo anvan ou voye yo.",
-  "survey.notAsked": "Pa fè pati sondaj sa a ankò",
+  "survey.notSent": "Repons ki pap voye",
   "survey.copyAnswers": "Kopye",
   "survey.answersCopied": "Kopye deja",
   "survey.answersRestored": "Nou remete repons ou te sove yo.",

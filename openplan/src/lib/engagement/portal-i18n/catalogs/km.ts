@@ -254,7 +254,7 @@ export const KM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.savingDraft": "កំពុងរក្សាទុក…",
   "survey.draftDeviceOnly": "ចម្លើយរបស់លោកអ្នកស្ថិតនៅក្នុងកម្មវិធីរុករកនេះ នៅលើឧបករណ៍នេះ។ «{save}» ក៏រក្សាទុកសេចក្តីព្រាងនៅលើគេហទំព័រនេះរយៈពេល {days} ថ្ងៃផងដែរ។",
   "survey.changed": "ការស្ទង់មតិបានផ្លាស់ប្តូរ។ យើងបាននាំយកចម្លើយដែលនៅតែត្រូវគ្នាមកវិញ ដូច្នេះសូមពិនិត្យវាមុនពេលផ្ញើ។",
-  "survey.notAsked": "លែងជាផ្នែកនៃការស្ទង់មតិនេះទៀតហើយ",
+  "survey.notSent": "ចម្លើយដែលនឹងមិនត្រូវបានផ្ញើ",
   "survey.copyAnswers": "ចម្លង",
   "survey.answersCopied": "បានចម្លង",
   "survey.answersRestored": "យើងបាននាំយកចម្លើយដែលលោកអ្នកបានរក្សាទុកមកវិញ។",

@@ -254,7 +254,7 @@ export const FA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.savingDraft": "در حال ذخیره…",
   "survey.draftDeviceOnly": "پاسخ‌های شما در همین مرورگر روی همین دستگاه می‌مانند. با انتخاب «{save}» پیش‌نویسی هم به مدت {days} روز در این سایت نگه داشته می‌شود.",
   "survey.changed": "نظرسنجی تغییر کرده است. پاسخ‌هایی را که هنوز مرتبط‌اند بازگرداندیم، پس پیش از ارسال آن‌ها را بررسی کنید.",
-  "survey.notAsked": "دیگر بخشی از این نظرسنجی نیست",
+  "survey.notSent": "پاسخ‌هایی که ارسال نخواهند شد",
   "survey.copyAnswers": "رونوشت",
   "survey.answersCopied": "رونوشت شد",
   "survey.answersRestored": "پاسخ‌های ذخیره‌شدهٔ شما را بازگرداندیم.",

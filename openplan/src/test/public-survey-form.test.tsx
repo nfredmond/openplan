@@ -420,7 +420,7 @@ describe("PublicSurveyForm", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     view.rerender(<PublicSurveyForm {...props} questions={await englishQuestions([...text, SOURCE_QUESTIONS[1]])} configurationVersionId="b" />);
     expect((await screen.findAllByRole("status"))[0]).toHaveTextContent("The survey changed. We brought back the answers that still fit");
-    expect(within(screen.getByRole("region", { name: "Not part of this survey anymore" })).getByRole("listitem")).toHaveTextContent("Top priority?Bike lane");
+    expect(within(screen.getByRole("region", { name: "Answers that will not be sent" })).getByRole("listitem")).toHaveTextContent("Top priority?Bike lane");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByText("Which modes do you use?")).toBeTruthy();
     expect(screen.getByPlaceholderText("Type your response")).toHaveValue("More trees");

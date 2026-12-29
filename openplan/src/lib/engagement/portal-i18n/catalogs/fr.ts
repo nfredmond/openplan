@@ -254,7 +254,7 @@ export const FR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.savingDraft": "Enregistrement…",
   "survey.draftDeviceOnly": "Vos réponses restent dans ce navigateur, sur cet appareil. « {save} » conserve aussi un brouillon sur ce site pendant {days} jours.",
   "survey.changed": "Le questionnaire a changé. Nous avons récupéré les réponses qui correspondent encore, vérifiez-les donc avant l'envoi.",
-  "survey.notAsked": "Ne fait plus partie de ce questionnaire",
+  "survey.notSent": "Réponses qui ne seront pas envoyées",
   "survey.copyAnswers": "Copier",
   "survey.answersCopied": "Copié",
   "survey.answersRestored": "Nous avons récupéré vos réponses enregistrées.",

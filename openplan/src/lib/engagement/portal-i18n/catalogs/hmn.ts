@@ -254,7 +254,7 @@ export const HMN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.savingDraft": "Tab tom khaws…",
   "survey.draftDeviceOnly": "Koj cov lus teb nyob hauv browser no ntawm lub cuab yeej no. “{save}” kuj khaws ib daim ntawv qauv rau ntawm lub vev xaib no tau {days} hnub.",
   "survey.changed": "Daim ntawv nug tau hloov lawm. Peb tau muab cov lus teb uas tseem siv tau rov qab los, yog li thov tshuaj xyuas ua ntej xa.",
-  "survey.notAsked": "Tsis nyob hauv daim ntawv nug no lawm",
+  "survey.notSent": "Cov lus teb uas yuav tsis raug xa",
   "survey.copyAnswers": "Luam",
   "survey.answersCopied": "Luam lawm",
   "survey.answersRestored": "Peb muab koj cov lus teb uas khaws cia rov qab los lawm.",

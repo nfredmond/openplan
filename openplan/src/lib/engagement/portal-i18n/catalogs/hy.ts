@@ -254,7 +254,7 @@ export const HY_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.savingDraft": "Պահվում է…",
   "survey.draftDeviceOnly": "Ձեր պատասխանները մնում են այս սարքի այս դիտարկիչում։ «{save}» կոճակը նաև սևագիր է պահում այս կայքում {days} օր։",
   "survey.changed": "Հարցումը փոխվել է։ Մենք վերականգնել ենք այն պատասխանները, որոնք դեռ համապատասխանում են, ուստի ստուգեք դրանք ուղարկելուց առաջ։",
-  "survey.notAsked": "Այլևս այս հարցման մաս չէ",
+  "survey.notSent": "Պատասխաններ, որոնք չեն ուղարկվի",
   "survey.copyAnswers": "Պատճենել",
   "survey.answersCopied": "Պատճենված է",
   "survey.answersRestored": "Մենք վերականգնեցինք Ձեր պահված պատասխանները։",

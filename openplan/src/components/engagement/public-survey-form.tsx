@@ -1469,20 +1469,24 @@ function shownWording(question: PortalSurveyQuestion): QuestionWording {
 
 /**
  * One answer in words: the question on the first line, then what was answered.
- * A wording nobody kept is given by its reference, never by a newer wording.
+ * A wording nobody kept is given by its reference. With no `id` it is left out,
+ * so only what the resident wrote remains.
  */
-function answerWords(id: string, raw: unknown, question: QuestionWording | undefined, translator: PortalTranslator): string {
+function answerWords(id: string | null, raw: unknown, question: QuestionWording | undefined, translator: PortalTranslator): string {
   const answer = asAnswerRecord(raw) ?? {};
   const position = ([longitude, latitude]: [number, number]) => translator.t("survey.receiptPlace", {
     latitude: String(Number(latitude.toFixed(6))),
     longitude: String(Number(longitude.toFixed(6))),
   });
-  const option = (key: unknown) => question?.options.find((entry) => entry.id === key)?.label ?? String(key);
+  const option = (key: unknown) => question?.options.find((entry) => entry.id === key)?.label ?? (id === null ? "" : String(key));
   const lines: string[] = [];
   if (answer.option_id && answer.option_id !== OTHER_SENTINEL) lines.push(option(answer.option_id));
   if (Array.isArray(answer.option_ids)) lines.push(...answer.option_ids.map(option));
   if (Array.isArray(answer.ranking)) {
-    answer.ranking.forEach((key, i) => lines.push(`${formatPortalNumber(i + 1, translator.bcp47)}. ${option(key)}`));
+    answer.ranking.forEach((key, i) => {
+      const label = option(key);
+      if (label) lines.push(`${formatPortalNumber(i + 1, translator.bcp47)}. ${label}`);
+    });
   }
   if (Array.isArray(answer.allocations)) {
     const unit = question && budgetConfigSchema.safeParse(question.config);
@@ -1492,7 +1496,7 @@ function answerWords(id: string, raw: unknown, question: QuestionWording | undef
       const amount = unit?.success
         ? formatBudgetAmount(allocation.amount, unit.data.unit, translator.bcp47)
         : formatPortalNumber(allocation.amount, translator.bcp47);
-      lines.push(`${option(allocation.option_id)}: ${amount}`);
+      lines.push([option(allocation.option_id), amount].filter(Boolean).join(": "));
     }
   }
   if (typeof answer.value === "number") {
@@ -1512,14 +1516,14 @@ function answerWords(id: string, raw: unknown, question: QuestionWording | undef
       if (typeof filename === "string") lines.push(filename);
     }
   }
-  return [question?.prompt ?? id, ...lines].join("\n");
+  return [question?.prompt ?? id ?? "", ...lines.filter(Boolean)].join("\n");
 }
 
-/** Answers this survey stopped asking for, for the resident to read and copy. Nothing here is sent. */
-function AnswersNotAsked({ answers, translator }: { answers: string[]; translator: PortalTranslator }) {
+/** Answers this survey does not ask for now, for the resident to read and copy. Nothing here is sent. */
+function AnswersNotSent({ answers, translator }: { answers: string[]; translator: PortalTranslator }) {
   const headingId = useId();
   const listRef = useRef<HTMLUListElement>(null);
-  const text = answers.join("\n\n");
+  const text = answers.map((words) => words.trim()).join("\n\n");
   const [copied, setCopied] = useState<string | null>(null);
 
   async function copy() {
@@ -1537,14 +1541,14 @@ function AnswersNotAsked({ answers, translator }: { answers: string[]; translato
   return (
     <section aria-labelledby={headingId} className="mb-4 rounded-xl border border-border/60 p-4 text-sm text-foreground">
       <h3 id={headingId} className="font-semibold">
-        <Copy of={portalMessageView(translator, "survey.notAsked")} />
+        <Copy of={portalMessageView(translator, "survey.notSent")} />
       </h3>
       <ul ref={listRef} tabIndex={-1} aria-labelledby={headingId} className="mt-2 space-y-3 focus:outline-none">
         {answers.map((words, index) => {
           const [question, ...answer] = words.split("\n");
           return (
             <li key={index} className="[overflow-wrap:anywhere]">
-              <p dir="auto" className="font-medium">{question}</p>
+              {question ? <p dir="auto" className="font-medium">{question}</p> : null}
               <p dir="auto" className="whitespace-pre-wrap text-muted-foreground">{answer.join("\n")}</p>
             </li>
           );
@@ -1951,8 +1955,9 @@ export function PublicSurveyForm({
   /**
    * Saved answers, sorted into those this survey still asks for and those it
    * does not. One nobody can place, or whose choice is gone, counts as changed.
+   * `wording` names questions this survey no longer has.
    */
-  function keptAnswers(saved: SavedAnswer[]): KeptAnswers {
+  function keptAnswers(saved: SavedAnswer[], wording: ({ id: string } & QuestionWording)[] = []): KeptAnswers {
     const kept: KeptAnswers = { answers: {}, askedAs: {}, words: {}, aside: [] };
     // The later of two answers to one question is the newer.
     const byQuestion = new Map(saved.filter((entry) => asAnswerRecord(entry.answer)).map((entry) => [entry.questionId, entry]));
@@ -1970,10 +1975,16 @@ export function PublicSurveyForm({
     kept.answers = resolveSurveyVisibility(visibilityQuestions, kept.answers).answers;
     kept.aside = [...byQuestion.values()]
       .filter(({ questionId }) => !(questionId in kept.answers))
-      .map((entry) => ({ ...entry, words: kept.words[entry.questionId] ?? answerWords(entry.questionId, entry.answer, undefined, translator) }));
+      .map((entry) => {
+        const question = questions.find(({ id }) => id === entry.questionId);
+        const asks = question ? shownWording(question) : wording.find(({ id }) => id === entry.questionId);
+        return { ...entry, words: kept.words[entry.questionId] ?? answerWords(null, entry.answer, asks, translator) };
+      });
     return kept;
   }
 
+  // A choice whose wording nobody kept leaves nothing to read.
+  const notSent = aside.map((entry) => String(entry.words)).filter((words) => words.trim());
   const someStillFit = (given: Record<string, unknown>) => questions.some((question) => stillOffered(question, given[question.id]));
 
   // A router refresh preserves client state, including words that could not be saved.
@@ -2048,14 +2059,8 @@ export function PublicSurveyForm({
       setResumeToken(token);
       const site = keptAnswers(
         // A draft from before questions were recorded with it says nothing about them.
-        (payload.answers ?? []).map((entry) => {
-          const gone = fingerprints.has(entry.questionId) ? undefined : payload.wording?.find(({ id }) => id === entry.questionId);
-          return {
-            asked: configurationVersionId ? "" : fingerprints.get(entry.questionId),
-            ...entry,
-            words: gone && answerWords(entry.questionId, entry.answer, gone, translator),
-          };
-        })
+        (payload.answers ?? []).map((entry) => ({ asked: configurationVersionId ? "" : fingerprints.get(entry.questionId), ...entry })),
+        payload.wording
       );
       // A question answered here, or cleared here, stays as it is here.
       const untouched = Object.fromEntries(Object.entries(site.answers).filter(([id]) => !(id in typed.askedAs)));
@@ -2667,7 +2672,7 @@ export function PublicSurveyForm({
       ) : null}
 
       {saveNotice ? null : draftNoticeBox}
-      {aside.length > 0 ? <AnswersNotAsked answers={aside.map((entry) => String(entry.words))} translator={translator} /> : null}
+      {notSent.length > 0 ? <AnswersNotSent answers={notSent} translator={translator} /> : null}
 
       {/* `inert` as well: a map is a canvas, and `disabled` does not reach it. */}
       <fieldset key={formNonce} disabled={held} inert={held} className="min-w-0 space-y-4">

@@ -814,7 +814,8 @@ describe("a survey kept and sent as the resident gave it", () => {
     });
 
     describe("when a question they answered is gone", () => {
-      const list = () => screen.queryByRole("region", { name: "Not part of this survey anymore" });
+      const heading = "Answers that will not be sent";
+      const list = () => screen.queryByRole("region", { name: heading });
 
       it("keeps the answer to read and copy across reloads, never sends it, and drops it once sent", async () => {
         const send = receive();
@@ -843,7 +844,7 @@ describe("a survey kept and sent as the resident gave it", () => {
         await waitFor(() => expect(list()).not.toBeNull());
         vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: undefined }));
         press("Copy");
-        await waitFor(() => expect(screen.getByRole("list", { name: "Not part of this survey anymore" })).toHaveFocus());
+        await waitFor(() => expect(screen.getByRole("list", { name: heading })).toHaveFocus());
         expect(String(window.getSelection())).toContain("Trees");
         expect(screen.queryByText("Copied")).toBeNull();
       });
@@ -899,6 +900,19 @@ describe("a survey kept and sent as the resident gave it", () => {
         view.rerender(form(await questionsFor("en", [CONDITIONAL_SURVEY[0]]), "version-b"));
         await waitFor(() => expect(list()).toHaveTextContent("What should we add?Trees"));
         expect(screen.queryByText(/please reload/)).toBeNull();
+      });
+
+      it("shows only what they wrote when nobody kept the question, and no reference to it", async () => {
+        window.localStorage.setItem(LOCAL_KEY, JSON.stringify({ version: 1, configurationVersionId: "version-a", submittedBy: "", answers: { [Q_WISH]: { text: "Trees" }, [Q_BUS_WHY]: { option_id: OPT_BUS } } }));
+        await open([CONDITIONAL_SURVEY[0]], "version-b");
+        await waitFor(() => expect(screen.getByRole("list", { name: heading }).textContent).toBe("Trees"));
+      });
+
+      it("names a question the survey still has but does not ask now, from a draft on the site", async () => {
+        window.localStorage.setItem(TOKEN_KEY, token);
+        vi.stubGlobal("fetch", vi.fn(async () => reply({ answers: [{ questionId: Q_BUS_WHY, answer: { text: "More buses" } }], wording: [] })));
+        await open(CONDITIONAL_SURVEY, "version-b");
+        await waitFor(() => expect(screen.getByRole("list", { name: heading }).textContent).toBe(`${CONDITIONAL_SURVEY[1].prompt}More buses`));
       });
 
       it("clears it with a new draft", async () => {

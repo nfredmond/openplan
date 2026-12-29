@@ -254,7 +254,7 @@ export const AM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.savingDraft": "በማስቀመጥ ላይ…",
   "survey.draftDeviceOnly": "መልሶችዎ በዚህ መሣሪያ ላይ ባለው በዚህ አሳሽ ውስጥ ይቆያሉ። «{save}» በተጨማሪም ረቂቅዎን በዚህ ድረ ገጽ ላይ ለ{days} ቀናት ያስቀምጣል።",
   "survey.changed": "የዳሰሳ ጥናቱ ተቀይሯል። አሁንም የሚመለከቱትን መልሶች መልሰናል፣ ስለዚህ ከመላክዎ በፊት ያረጋግጧቸው።",
-  "survey.notAsked": "ከእንግዲህ የዚህ ዳሰሳ ጥናት አካል አይደለም",
+  "survey.notSent": "የማይላኩ መልሶች",
   "survey.copyAnswers": "ቅዳ",
   "survey.answersCopied": "ተቀድቷል",
   "survey.answersRestored": "የተቀመጡ መልሶችዎን መልሰናል።",

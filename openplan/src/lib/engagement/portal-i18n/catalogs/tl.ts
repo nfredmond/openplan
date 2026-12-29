@@ -254,7 +254,7 @@ export const TL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.savingDraft": "Sine-save…",
   "survey.draftDeviceOnly": "Nananatili ang inyong mga sagot sa browser na ito sa device na ito. Kapag pinili ninyo ang “{save}”, magtatabi rin ng draft sa site na ito nang {days} araw.",
   "survey.changed": "Nagbago ang survey. Ibinalik namin ang mga sagot na angkop pa rin, kaya suriin ang mga ito bago ipadala.",
-  "survey.notAsked": "Hindi na bahagi ng survey na ito",
+  "survey.notSent": "Mga sagot na hindi ipapadala",
   "survey.copyAnswers": "Kopyahin",
   "survey.answersCopied": "Nakopya na",
   "survey.answersRestored": "Ibinalik namin ang inyong mga naka-save na sagot.",

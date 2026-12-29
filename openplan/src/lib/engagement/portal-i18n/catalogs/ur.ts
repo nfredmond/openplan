@@ -254,7 +254,7 @@ export const UR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.savingDraft": "محفوظ کیا جا رہا ہے…",
   "survey.draftDeviceOnly": "آپ کے جوابات اسی ڈیوائس کے اسی براؤزر میں رہتے ہیں۔ “{save}” منتخب کرنے سے اس سائٹ پر بھی {days} دن تک ایک مسودہ رکھا جاتا ہے۔",
   "survey.changed": "سروے بدل گیا ہے۔ جو جوابات اب بھی متعلقہ ہیں وہ ہم واپس لے آئے ہیں، اس لیے بھیجنے سے پہلے انہیں دیکھ لیں۔",
-  "survey.notAsked": "اب اس سروے کا حصہ نہیں",
+  "survey.notSent": "جو جوابات نہیں بھیجے جائیں گے",
   "survey.copyAnswers": "کاپی کریں",
   "survey.answersCopied": "کاپی ہو گیا",
   "survey.answersRestored": "ہم آپ کے محفوظ جوابات واپس لے آئے ہیں۔",

@@ -254,7 +254,7 @@ export const AR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.savingDraft": "جارٍ الحفظ…",
   "survey.draftDeviceOnly": "تبقى إجاباتك في هذا المتصفح على هذا الجهاز. كما يحتفظ خيار «{save}» بمسودة على هذا الموقع لمدة {days} يومًا.",
   "survey.changed": "تغيّر الاستبيان. استعدنا الإجابات التي ما زالت تنطبق، لذا راجعها قبل الإرسال.",
-  "survey.notAsked": "لم يعد جزءًا من هذا الاستبيان",
+  "survey.notSent": "إجابات لن تُرسل",
   "survey.copyAnswers": "نسخ",
   "survey.answersCopied": "تم النسخ",
   "survey.answersRestored": "استعدنا إجاباتك المحفوظة.",
