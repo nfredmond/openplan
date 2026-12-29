@@ -18,6 +18,7 @@ describe("the regional plan overview", () => {
       />
     );
 
+    expect(document.querySelector(".module-section-description")).toBeNull();
     expect(screen.getByText("Recommended report sections").nextElementSibling).toHaveTextContent("Public Review");
     expect(screen.getByRole("checkbox", { name: /Reset linked reports to the recommended sections/ })).toBeChecked();
     expect(document.body).not.toHaveTextContent(/public_review|preset|phase default/);

@@ -33,9 +33,6 @@ export function RtpCommentResponseSection({
       <div className="module-section-header">
         <div className="module-section-heading">
           <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Public comments and responses</h2>
-          <p className="module-section-description">
-            Approved public comments on this plan, paired with the agency&apos;s published responses.
-          </p>
         </div>
         <span className="flex h-11 w-11 items-center justify-center rounded-[0.6rem] border border-border/70 bg-muted/40 text-muted-foreground">
           <MessageSquare className="h-5 w-5" />

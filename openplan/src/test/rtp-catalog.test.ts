@@ -116,7 +116,7 @@ describe("buildRtpPublicReviewSummary", () => {
     });
 
     expect(summary.label).toBe("Public review not set up");
-    expect(summary.actionItems).toContain("Set a public review open and close window before calling the cycle review-ready.");
+    expect(summary.actionItems).toContain("Set the opening and closing dates for public review.");
     expect(summary.actionItems).toContain("Create and generate a current RTP packet before board or public review begins.");
   });
 
@@ -178,7 +178,7 @@ describe("buildRtpPublicReviewSummary", () => {
 
     expect(summary.label).toBe("Public review active");
     expect(summary.tone).toBe("warning");
-    expect(summary.detail).toMatch(/3 comments? .*waiting for operator review/i);
+    expect(summary.detail).toMatch(/3 comments await staff review/i);
   });
 
   it("recognizes comment-response readiness when packet and approved input are in place", () => {

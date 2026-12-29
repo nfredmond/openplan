@@ -191,6 +191,7 @@ describe("RtpReportDetail", () => {
       expect(grid).toHaveClass("grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]");
       expect(grid).toHaveClass("[overflow-wrap:anywhere]");
     }
+    expect(document.querySelector(".module-section-description")).toBeNull();
     expect(screen.getByText("Public comments and responses")).toBeInTheDocument();
     expect(screen.getAllByText("Approved comments ready").length).toBeGreaterThan(0);
     expect(screen.getByText("Approved and sorted by topic.")).toBeInTheDocument();

@@ -274,7 +274,6 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">RTP packet status</h2>
-                <p className="module-section-description">Compare the latest packet with the current RTP cycle.</p>
               </div>
             </div>
             <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
@@ -316,7 +315,7 @@ export function RtpReportDetail({
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Review at generation</p>
                     <p className="mt-2 text-sm font-semibold text-foreground">{generationContext.publicReviewLabel ?? "Unknown"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{generationContext.publicReviewDetail ?? "No public-review summary was captured on this packet artifact."}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{generationContext.publicReviewDetail ?? "No public review summary saved."}</p>
                   </div>
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Current review</p>
@@ -330,12 +329,12 @@ export function RtpReportDetail({
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Generated packet layout</p>
                     <p className="mt-2 text-sm font-semibold text-foreground">{generationContext.presetStatusLabel ?? "Unknown"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{generationContext.presetDetail ?? "No packet preset alignment captured."}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{generationContext.presetDetail ?? "No layout comparison saved."}</p>
                   </div>
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Current packet layout</p>
                     <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.presetStatusLabel ?? "Unknown"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{currentContext.presetDetail ?? "No current packet preset alignment available."}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{currentContext.presetDetail ?? "Layout comparison unavailable."}</p>
                   </div>
                 </div>
               ) : null}
@@ -344,14 +343,14 @@ export function RtpReportDetail({
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Funding at generation</p>
                     <p className="mt-2 text-sm font-semibold text-foreground">{generationContext.fundingSnapshot?.label ?? "Unknown"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{generationContext.fundingSnapshot?.comparableFunding ? comparableFundingDisclosure(generationContext.fundingSnapshot.comparableFunding) : generationContext.fundingSnapshot?.reason ?? "No RTP funding posture was captured on this artifact."}</p>
-                    <p className="mt-2 text-xs text-muted-foreground">{generationContext.fundingSnapshot?.reimbursementLabel ?? "Unknown reimbursement posture"}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{generationContext.fundingSnapshot?.comparableFunding ? comparableFundingDisclosure(generationContext.fundingSnapshot.comparableFunding) : generationContext.fundingSnapshot?.reason ?? "No funding summary saved."}</p>
+                    <p className="mt-2 text-xs text-muted-foreground">{generationContext.fundingSnapshot?.reimbursementLabel ?? "Reimbursement status unknown"}</p>
                   </div>
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Current funding</p>
                     <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.fundingSnapshot?.label ?? "Unknown"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{currentContext.fundingSnapshot?.comparableFunding ? comparableFundingDisclosure(currentContext.fundingSnapshot.comparableFunding) : currentContext.fundingSnapshot?.reason ?? "No current RTP funding posture is available."}</p>
-                    <p className="mt-2 text-xs text-muted-foreground">{currentContext.fundingSnapshot?.reimbursementLabel ?? "Unknown reimbursement posture"}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{currentContext.fundingSnapshot?.comparableFunding ? comparableFundingDisclosure(currentContext.fundingSnapshot.comparableFunding) : currentContext.fundingSnapshot?.reason ?? "Current funding unavailable."}</p>
+                    <p className="mt-2 text-xs text-muted-foreground">{currentContext.fundingSnapshot?.reimbursementLabel ?? "Reimbursement status unknown"}</p>
                   </div>
                 </div>
               ) : null}
@@ -382,24 +381,16 @@ export function RtpReportDetail({
             <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge tone={currentContext.publicReview?.tone ?? "neutral"}>{currentContext.publicReview?.label ?? "Review status unknown"}</StatusBadge>
-                {campaignCounts ? (
-                  <>
-                    <StatusBadge tone="neutral">{campaignCounts.wholePlan} cycle target{campaignCounts.wholePlan === 1 ? "" : "s"}</StatusBadge>
-                    <StatusBadge tone="neutral">{campaignCounts.oneChapter} chapter target{campaignCounts.oneChapter === 1 ? "" : "s"}</StatusBadge>
-                  </>
-                ) : null}
               </div>
               <p className="mt-3 text-sm text-muted-foreground">{currentContext.publicReview?.detail ?? "No live public-review summary is available for this RTP packet yet."}</p>
               <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
-                  <p className="text-label font-semibold text-muted-foreground">Whole-cycle campaigns</p>
+                  <p className="text-label font-semibold text-muted-foreground">Planwide campaigns</p>
                   <p className="mt-2 text-sm font-semibold text-foreground">{campaignCounts?.wholePlan ?? "Unavailable"}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">On the whole plan.</p>
                 </div>
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">Chapter campaigns</p>
                   <p className="mt-2 text-sm font-semibold text-foreground">{campaignCounts?.oneChapter ?? "Unavailable"}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">On one chapter.</p>
                 </div>
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">Ready comments</p>
@@ -409,7 +400,6 @@ export function RtpReportDetail({
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">Pending comments</p>
                   <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.comments?.pending ?? "Unavailable"}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Waiting for staff review.</p>
                 </div>
               </div>
             </div>
@@ -419,7 +409,6 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Changes since packet generation</h2>
-                <p className="module-section-description">The comparison shows changes to the RTP since the last packet was generated.</p>
               </div>
             </div>
             <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
@@ -450,8 +439,7 @@ export function RtpReportDetail({
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
-                <h2 className="module-section-title">Packet sources</h2>
-                <p className="module-section-description">These values reflect the RTP cycle when the packet was generated.</p>
+                <h2 className="module-section-title">Sources when generated</h2>
               </div>
             </div>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
@@ -480,7 +468,7 @@ export function RtpReportDetail({
                 <p className="module-metric-value text-sm">{generationContext.engagementCampaignCount ?? 0}</p>
               </div>
               <div className="module-metric-card">
-                <p className="module-metric-label">Funding posture</p>
+                <p className="module-metric-label">Funding status</p>
                 <p className="module-metric-value text-sm">{generationContext.fundingSnapshot?.label ?? "Not captured"}</p>
               </div>
               <div className="module-metric-card">
@@ -536,11 +524,6 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Packet structure</h2>
-                {currentContext.enabledSectionKeys === null || !canWrite ? (
-                  <p className="module-section-description">{currentContext.enabledSectionKeys === null
-                    ? "Section order and inclusion could not be read."
-                    : "Review the saved section order and inclusion below."}</p>
-                ) : null}
               </div>
             </div>
             {currentContext.enabledSectionKeys === null ? (
@@ -615,7 +598,6 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">RTP cycle source</h2>
-                <p className="module-section-description">This packet uses the following RTP cycle.</p>
               </div>
               <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
                 <BookOpenText className="h-5 w-5" />
