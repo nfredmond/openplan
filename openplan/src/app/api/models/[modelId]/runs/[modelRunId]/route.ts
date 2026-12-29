@@ -156,20 +156,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       });
     }
 
-    const { error: modelRunUpdateError } = await supabase
-      .from("model_runs")
-      .update({
-        scenario_entry_id: entryRow.id,
-        scenario_set_id: entryRow.scenario_set_id,
-        updated_at: now,
-      })
-      .eq("id", runRow.id);
-
-    if (modelRunUpdateError) {
-      audit.error("model_run_relink_failed", { message: modelRunUpdateError.message, code: modelRunUpdateError.code ?? null });
-      return linkedRecordRefusal(modelRunUpdateError, "The scenario was updated, but not the model run. ") ?? NextResponse.json({ error: "Scenario entry updated, but model run relink failed" }, { status: 500 });
-    }
-
+    // The entry owns its current evidence. The run keeps its launch entry, set and snapshots.
     audit.info("model_run_promoted", {
       modelId: access.model.id,
       modelRunId: runRow.id,
@@ -182,6 +169,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       {
         modelRunId: runRow.id,
         scenarioEntryId: entryRow.id,
+        launchScenarioEntryId: runRow.scenario_entry_id,
         sourceAnalysisRunId: runRow.source_analysis_run_id,
       },
       { status: 200 }

@@ -33,8 +33,15 @@ const existingEntryMaybeSingleMock = vi.fn();
 const existingEntryEqScenarioSetMock = vi.fn(() => ({ maybeSingle: existingEntryMaybeSingleMock }));
 const existingEntryEqIdMock = vi.fn(() => ({ eq: existingEntryEqScenarioSetMock }));
 const existingEntrySelectMock = vi.fn(() => ({ eq: existingEntryEqIdMock }));
-const entryUpdateEqMock = vi.fn().mockResolvedValue({ error: null });
-const entryUpdateMock = vi.fn(() => ({ eq: entryUpdateEqMock }));
+const entryId = "66666666-6666-4666-8666-666666666666";
+const setId = "11111111-1111-4111-8111-111111111111";
+const oldRun = "55555555-5555-4555-8555-555555555555";
+const modelRun = "88888888-8888-4888-8888-888888888888";
+const write = {
+  eq: vi.fn().mockReturnThis(), filter: vi.fn().mockReturnThis(),
+  select: vi.fn().mockReturnThis(), maybeSingle: vi.fn(),
+};
+const entryUpdateMock = vi.fn(() => write);
 
 const mockAudit = {
   info: vi.fn(),
@@ -96,6 +103,7 @@ import { PATCH as patchScenarioEntry } from "@/app/api/scenarios/[scenarioSetId]
 describe("scenario entry routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    write.maybeSingle.mockResolvedValue({ data: { id: entryId, attached_run_id: oldRun, attached_model_run_id: null }, error: null });
 
     createApiAuditLoggerMock.mockReturnValue(mockAudit);
     authGetUserMock.mockResolvedValue({
@@ -160,6 +168,7 @@ describe("scenario entry routes", () => {
         scenario_set_id: "11111111-1111-4111-8111-111111111111",
         entry_type: "alternative",
         label: "Protected bike package",
+        status: "draft",
         attached_run_id: "55555555-5555-4555-8555-555555555555",
       },
       error: null,
@@ -242,12 +251,99 @@ describe("scenario entry routes", () => {
     expect(await response.json()).toMatchObject({ error: "This scenario set already has a baseline entry" });
   });
 
+  const patch = (body: object) => patchScenarioEntry(
+    new NextRequest("http://localhost/api", { method: "PATCH", body: JSON.stringify(body) }),
+    { params: Promise.resolve({ scenarioSetId: setId, entryId }) }
+  );
+
+  it.each(["analysis", "model", "empty"])("PATCH cannot overwrite a newer launch from a stale %s selection", async kind => {
+    const previous = kind === "empty" ? undefined : { kind, id: oldRun };
+    write.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+    const response = await patch({ attachedRunId: null, attachedModelRunId: kind === "model" ? null : modelRun, replaceAttachment: previous });
+    expect(response.status).toBe(409);
+    expect(existingEntrySelectMock).toHaveBeenCalledWith("id, scenario_set_id, entry_type, label, status, attached_run_id");
+    expect(write.eq).toHaveBeenCalledWith("status", "draft");
+    expect(write.eq).toHaveBeenCalledWith("id", entryId);
+    expect(write.eq).toHaveBeenCalledWith("scenario_set_id", setId);
+    expect(write.filter).toHaveBeenCalledWith("attached_run_id", ...(kind === "analysis" ? ["eq", oldRun] : ["is", "null"]));
+    expect(write.filter).toHaveBeenCalledWith("attached_model_run_id", ...(kind === "model" ? ["eq", oldRun] : ["is", "null"]));
+    expect(markScenarioLinkedReportsBasisStaleMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { id: entryId, attached_run_id: oldRun, attached_model_run_id: null },
+    { id: entryId, attached_run_id: null, attached_model_run_id: modelRun },
+    { id: "other", attached_run_id: null, attached_model_run_id: null },
+  ])("PATCH refuses to confirm a clear with a mismatched receipt %j", async data => {
+    write.maybeSingle.mockResolvedValueOnce({ data, error: null });
+    const response = await patch({ attachedRunId: null, attachedModelRunId: null, replaceAttachment: { kind: "analysis", id: oldRun } });
+    expect(response.status).toBe(409);
+    expect(write.select).toHaveBeenCalledWith("id, attached_run_id, attached_model_run_id");
+    expect(markScenarioLinkedReportsBasisStaleMock).not.toHaveBeenCalled();
+  });
+
+  it("PATCH does not mark reports stale after an unconfirmed label edit", async () => {
+    write.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+    expect((await patch({ label: "New label" })).status).toBe(409);
+    expect(markScenarioLinkedReportsBasisStaleMock).not.toHaveBeenCalled();
+  });
+
+  it("PATCH leaves both attachment slots untouched for a label edit", async () => {
+    expect((await patch({ label: "New label" })).status).toBe(200);
+    expect(entryUpdateMock).toHaveBeenCalledWith({ label: "New label", slug: expect.stringMatching(/^new-label-/) });
+    expect(write.filter).not.toHaveBeenCalled();
+    expect(write.select).toHaveBeenCalledWith("id");
+  });
+
+  it("PATCH confirms clearing a model attachment only from the observed run", async () => {
+    write.maybeSingle.mockResolvedValueOnce({ data: { id: entryId, attached_run_id: null, attached_model_run_id: null }, error: null });
+    const response = await patch({ attachedModelRunId: null, replaceAttachment: { kind: "model", id: modelRun } });
+    expect(response.status).toBe(200);
+    expect(write.filter).toHaveBeenCalledWith("attached_model_run_id", "eq", modelRun);
+    expect(markScenarioLinkedReportsBasisStaleMock).toHaveBeenCalledOnce();
+  });
+
+  it("PATCH retries only a confirmed missing model column and keeps the previous analysis guard", async () => {
+    write.maybeSingle.mockResolvedValueOnce({ data: null, error: {
+      code: "42703", message: "column scenario_entries.attached_model_run_id does not exist",
+    }}).mockResolvedValueOnce({ data: null, error: null });
+    const response = await patch({ attachedRunId: null, replaceAttachment: { kind: "analysis", id: oldRun } });
+    expect(response.status).toBe(409);
+    expect(entryUpdateMock).toHaveBeenLastCalledWith({ attached_run_id: null });
+    expect(write.filter).toHaveBeenLastCalledWith("attached_run_id", "eq", oldRun);
+    expect(write.select).toHaveBeenLastCalledWith("id, attached_run_id");
+    expect(markScenarioLinkedReportsBasisStaleMock).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("PATCH probes a cache miss before a legacy write (column absent %s)", async absent => {
+    const original = await existingEntryMaybeSingleMock();
+    existingEntryMaybeSingleMock.mockResolvedValueOnce(original).mockResolvedValueOnce(
+      absent ? { data: null, error: { code: "42703", message: "column scenario_entries.attached_model_run_id does not exist" } }
+        : { data: { attached_model_run_id: modelRun }, error: null }
+    );
+    write.maybeSingle.mockResolvedValueOnce({ data: null, error: {
+      code: "PGRST204", message: "Could not find the 'attached_model_run_id' column of 'scenario_entries' in the schema cache",
+    }});
+    expect((await patch({ attachedRunId: oldRun })).status).toBe(absent ? 200 : 503);
+    expect(existingEntrySelectMock).toHaveBeenLastCalledWith("attached_model_run_id");
+    expect(entryUpdateMock).toHaveBeenCalledTimes(absent ? 2 : 1);
+    expect(markScenarioLinkedReportsBasisStaleMock).toHaveBeenCalledTimes(absent ? 1 : 0);
+  });
+
+  it("PATCH does not drop the model slot guard on a schema cache error", async () => {
+    write.maybeSingle.mockResolvedValueOnce({ data: null, error: { code: "PGRST204", message: "schema cache unavailable" } });
+    expect((await patch({ attachedRunId: oldRun })).status).toBe(503);
+    expect(entryUpdateMock).toHaveBeenCalledTimes(1);
+    expect(markScenarioLinkedReportsBasisStaleMock).not.toHaveBeenCalled();
+  });
+
   it("PATCH updates an entry and marks linked RTP packet basis stale", async () => {
     const response = await patchScenarioEntry(
       new NextRequest("http://localhost/api/scenarios/1/entries/2", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
+          replaceAttachment: { kind: "analysis", id: oldRun },
           label: "Updated alternative",
           status: "ready",
           attachedRunId: "55555555-5555-4555-8555-555555555555",
@@ -284,11 +380,13 @@ describe("scenario entry routes", () => {
   });
 
   it("PATCH attaches a workspace model run and clears the legacy attachment", async () => {
+    write.maybeSingle.mockResolvedValueOnce({ data: { id: entryId, attached_run_id: null, attached_model_run_id: modelRun }, error: null });
     const response = await patchScenarioEntry(
       new NextRequest("http://localhost/api/scenarios/1/entries/2", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
+          replaceAttachment: { kind: "analysis", id: oldRun },
           attachedModelRunId: "88888888-8888-4888-8888-888888888888",
         }),
       }),
@@ -319,6 +417,7 @@ describe("scenario entry routes", () => {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
+          replaceAttachment: { kind: "model", id: modelRun },
           attachedRunId: "55555555-5555-4555-8555-555555555555",
         }),
       }),
@@ -391,7 +490,7 @@ describe("scenario entry routes", () => {
   });
 
   it("PATCH answers 503 when a model attachment hits a pre-migration database", async () => {
-    entryUpdateEqMock.mockResolvedValueOnce({
+    write.maybeSingle.mockResolvedValueOnce({
       error: { message: 'column "attached_model_run_id" of relation "scenario_entries" does not exist' },
     });
 

@@ -419,7 +419,7 @@ describe("a save from an older page names only what was changed", () => {
   // Fields one check reads together are sent together, so a pair cannot be half stale.
   const pairs: Case[] = [
     ["a plan's horizon", planDetails, () => { press("Edit plan details"); type("Horizon end year", "2055"); }, "Save details", { horizonStartYear: 2025, horizonEndYear: 2055, replaces: { horizonStartYear: 2025, horizonEndYear: 2050 } }],
-    ["a scenario's evidence", scenarioEntry, () => type(/evidence|run/i, `model:${MODEL_RUN}`), "Save entry", { attachedRunId: null, attachedModelRunId: MODEL_RUN }],
+    ["a scenario's evidence", scenarioEntry, () => type(/evidence|run/i, `model:${MODEL_RUN}`), "Save entry", { attachedRunId: null, attachedModelRunId: MODEL_RUN, replaceAttachment: { kind: "analysis", id: RUN } }],
   ];
   it.each(pairs)("keeps %s together", async (_name, form, edit, save, sent) => {
     render(form);
@@ -427,6 +427,30 @@ describe("a save from an older page names only what was changed", () => {
     press(save);
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]).toEqual(sent);
+  });
+
+  it("retains the observed evidence when a launch refreshes the page during an edit", async () => {
+    const { rerender } = render(scenarioEntry);
+    type("Attached run", "");
+    const newer = { ...scenarioEntry.props.entries[0], attached_run_id: ID, attachedRun: { id: ID, title: "Newer launch" } };
+    rerender(cloneElement(scenarioEntry, { entries: [newer] }));
+    press("Save entry");
+    await waitFor(() => expect(writes).toEqual([{
+      attachedRunId: null, attachedModelRunId: null, replaceAttachment: { kind: "analysis", id: RUN },
+    }]));
+  });
+
+  it.each(["entry", "other"])("labels an older model option by its actual launch from %s", origin => {
+    const entry = {
+      ...scenarioEntry.props.entries[0], attached_run_id: null, attachedRun: null, attached_model_run_id: MODEL_RUN,
+      attachedModelRun: { id: MODEL_RUN, run_title: "Older model", engine_key: "aequilibrae", status: "succeeded", scenario_entry_id: origin },
+    };
+    render(cloneElement(scenarioEntry, { entries: [entry], modelRunOptions: [] }));
+    const option = screen.getByRole("option", { name: /Older model/ });
+    expect(option.textContent?.includes("launched from this entry")).toBe(origin === "entry");
+    type("Attached run", "");
+    press("Save entry");
+    expect(writes[0]).toEqual({ attachedRunId: null, attachedModelRunId: null, replaceAttachment: { kind: "model", id: MODEL_RUN } });
   });
 
   it("keeps a campaign's plan and chapter together", async () => {

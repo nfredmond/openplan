@@ -120,7 +120,7 @@ const CASES: Array<[name: string, handler: unknown, body: unknown, table: string
   ["new map layer", createLayer, { name: title }, "workspace_gis_layers", "insert"],
   ["map layer", changeLayer, { projectId: ID }, "workspace_gis_layers", "update"],
   ["promoted scenario", promoteRun, { scenarioEntryId: ID }, "scenario_entries", "update", "", { status: "succeeded" }],
-  ["promoted model run", promoteRun, { scenarioEntryId: ID }, "model_runs", "update", "The scenario was updated, but not the model run. ", { status: "succeeded", attached_run_id: ID, attached_model_run_id: null }],
+  ["scenario evidence", changeEntry, { attachedRunId: ID }, "scenario_entries", "update"],
   ["new plan content", saveContent, { operation: "create", nodeKind: "policy", title }, "land_use_plan_content_nodes", "insert"],
   ["plan content", saveContent, { operation: "update", nodeId: ID, title }, "land_use_plan_content_nodes", "update"],
   ["new implementation action", saveImplementation, { operation: "create", title }, "land_use_plan_implementation_actions", "insert"],

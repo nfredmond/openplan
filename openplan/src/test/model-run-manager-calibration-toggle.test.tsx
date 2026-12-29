@@ -77,9 +77,27 @@ describe("ModelRunManager per-run calibration toggle", () => {
       }],
     });
     expect(screen.queryByText("Attached: First")).toBeNull();
+    expect(screen.getByText("Launched from First")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Replace attached evidence" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ scenarioEntryId: "first", replaceAttachment: attachment });
+  });
+
+  it("shows all confirmed attachments separately from the launch and ignores a missing launch option", () => {
+    renderManager({
+      scenarioEntries: ["B", "C"].map(label => ({
+        id: label, label, entryType: "alternative", status: "ready", assumptionCount: 0,
+        attachment: { kind: "analysis" as const, id: "analysis" },
+      })),
+      modelRuns: [{
+        id: "run", status: "succeeded", run_title: "Saved analysis", engine_key: "deterministic_corridor_v1",
+        scenario_entry_id: "A", source_analysis_run_id: "analysis", result_summary_json: null, error_message: null,
+        started_at: null, completed_at: null, created_at: null, stages: [], artifacts: [],
+      }],
+    });
+    expect(screen.getByText("Attached: B")).toBeInTheDocument();
+    expect(screen.getByText("Attached: C")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Attach to scenario" })).toBeDisabled();
   });
 
   it("does not replace existing evidence by default or reuse permission for another entry", async () => {

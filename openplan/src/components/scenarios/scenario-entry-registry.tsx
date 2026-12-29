@@ -66,6 +66,7 @@ type ScenarioEntry = {
   attachedModelRun?: {
     id: string;
     run_title: string;
+    scenario_entry_id?: string | null;
     engine_key: string;
     status: string;
   } | null;
@@ -415,7 +416,7 @@ function ScenarioEntryCard({
         title: entry.attachedModelRun.run_title,
         engineKey: entry.attachedModelRun.engine_key,
         status: entry.attachedModelRun.status,
-        scenarioEntryId: entry.id,
+        scenarioEntryId: entry.attachedModelRun.scenario_entry_id ?? null,
       }
     : null;
   const attachedEvidenceTitle = attachedModelRunAsOption
@@ -486,13 +487,19 @@ function ScenarioEntryCard({
       const attachedRunId = attachedEvidence.startsWith("run:") ? attachedEvidence.slice(4) : null;
       const attachedModelRunId = attachedEvidence.startsWith("model:") ? attachedEvidence.slice(6) : null;
 
+      // Keep the original selection even if a refresh brought in a newer launch during editing.
+      const seen = savedDetails.attachedEvidence;
+      const replaceAttachment = seen.startsWith("run:")
+        ? { kind: "analysis", id: seen.slice(4) }
+        : seen.startsWith("model:") ? { kind: "model", id: seen.slice(6) } : undefined;
+
       const response = await fetch(`/api/scenarios/${scenarioSetId}/entries/${entry.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           ...changes,
           // The two attachments travel together: an entry holds one at most.
-          ...(evidence !== undefined ? { attachedRunId, attachedModelRunId } : {}),
+          ...(evidence !== undefined ? { attachedRunId, attachedModelRunId, replaceAttachment } : {}),
           ...(order !== undefined ? { sortOrder: nextSortOrder } : {}),
           ...(assumptionsChanged ? { assumptions: nextAssumptions } : {}),
         }),
@@ -739,6 +746,12 @@ function ScenarioEntryCard({
               onChange={(event) => setAttachedEvidence(event.target.value)}
             >
               <option value="">No run attached yet</option>
+              {entry.attached_run_id && !runs.some(run => run.id === entry.attached_run_id) ? (
+                <option value={`run:${entry.attached_run_id}`}>{attachedEvidenceTitle}</option>
+              ) : null}
+              {entry.attached_model_run_id && !entryModelRunOptions.some(run => run.id === entry.attached_model_run_id) ? (
+                <option value={`model:${entry.attached_model_run_id}`}>{attachedEvidenceTitle}</option>
+              ) : null}
               {runs.length > 0 ? (
                 <optgroup label="Corridor analysis runs">
                   {runs.map((run) => (

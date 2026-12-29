@@ -26,7 +26,7 @@ const membershipEqUserMock = vi.fn(() => ({ maybeSingle: membershipMaybeSingleMo
 const membershipEqWorkspaceMock = vi.fn(() => ({ eq: membershipEqUserMock }));
 const membershipSelectMock = vi.fn(() => ({ eq: membershipEqWorkspaceMock }));
 
-// model_runs: select (PATCH lookup) + insert (POST create) + update (POST succeed / PATCH relink)
+// model_runs: select (PATCH lookup) + insert (POST create) + update (POST succeed only)
 const modelRunMaybeSingleMock = vi.fn();
 const modelRunEqModelIdMock = vi.fn(() => ({ maybeSingle: modelRunMaybeSingleMock }));
 const modelRunEqIdMock = vi.fn(() => ({ eq: modelRunEqModelIdMock }));
@@ -37,14 +37,14 @@ const modelRunUpdateMock = vi.fn(() => ({ eq: modelRunUpdateEqMock }));
 
 // scenario_entries: select (entry lookup in both routes) + update (attach in both routes)
 const scenarioEntryMaybeSingleMock = vi.fn();
-const scenarioEntryEqMock = vi.fn(() => ({ maybeSingle: scenarioEntryMaybeSingleMock }));
+const scenarioEntryEqMock = vi.fn((_column: string, _id: string) => ({ maybeSingle: scenarioEntryMaybeSingleMock }));
 const scenarioEntrySelectMock = vi.fn(() => ({ eq: scenarioEntryEqMock }));
 const attached = { id: SCENARIO_ENTRY_ID, attached_run_id: SOURCE_RUN_ID, attached_model_run_id: null };
 const write = {
   eq: vi.fn().mockReturnThis(), filter: vi.fn().mockReturnThis(),
   select: vi.fn().mockReturnThis(), maybeSingle: vi.fn(),
 };
-const scenarioEntryUpdateMock = vi.fn(() => write);
+const scenarioEntryUpdateMock = vi.fn((_values: Pick<typeof attached, "attached_run_id" | "attached_model_run_id">) => write);
 
 // model_links: select chain (3 eqs + maybeSingle) + insert
 const modelLinksMaybeSingleMock = vi.fn();
@@ -172,6 +172,49 @@ describe("model run write-back", () => {
   });
 
   describe("PATCH /api/models/[modelId]/runs/[modelRunId] — promote run", () => {
+    it.each([false, true])("keeps the launch and every confirmed attachment when promoting to B and C together (C refused %s)", async (refuseC) => {
+      const b = "77777777-7777-4777-8777-777777777777";
+      const c = "88888888-8888-4888-8888-888888888888";
+      const launch = { ...(await modelRunMaybeSingleMock()).data, scenario_entry_id: SCENARIO_ENTRY_ID };
+      modelRunMaybeSingleMock.mockResolvedValue({ data: launch, error: null });
+      const entry = (await scenarioEntryMaybeSingleMock()).data;
+      const stored = new Map([[SCENARIO_ENTRY_ID, SOURCE_RUN_ID]]);
+      const patch = (scenarioEntryId: string) => patchModelRun(
+        new NextRequest("http://localhost/api", { method: "PATCH", body: JSON.stringify({ scenarioEntryId }) }),
+        { params: Promise.resolve({ modelId: MODEL_ID, modelRunId: MODEL_RUN_ID }) }
+      );
+      // Each request has its own filters. A refused write leaves the earlier attachments intact.
+      scenarioEntryEqMock.mockImplementation((_column: string, id: string) => ({
+        maybeSingle: vi.fn().mockResolvedValue({ data: { ...entry, id }, error: null }),
+      }));
+      scenarioEntryUpdateMock.mockImplementation((values) => {
+        let id = "";
+        const query: typeof write = {
+          eq: vi.fn().mockImplementation((key: string, value: string) => { if (key === "id") id = value; return query; }),
+          filter: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(),
+          maybeSingle: vi.fn().mockImplementation(async () => {
+            if (id === c && refuseC) return { data: null, error: null };
+            stored.set(id, values.attached_run_id);
+            return { data: { ...values, id }, error: null };
+          }),
+        };
+        return query;
+      });
+      try {
+        const [first, second] = await Promise.all([patch(b), patch(c)]);
+        expect([first.status, second.status]).toEqual([200, refuseC ? 409 : 200]);
+        expect(stored).toEqual(new Map((refuseC ? [SCENARIO_ENTRY_ID, b] : [SCENARIO_ENTRY_ID, b, c]).map(id => [id, SOURCE_RUN_ID])));
+        expect(modelRunUpdateMock).not.toHaveBeenCalled();
+        expect(modelRunSelectMock).toHaveBeenCalledWith(expect.stringContaining("scenario_entry_id, scenario_set_id"));
+        expect(await first.json()).toMatchObject({ scenarioEntryId: b, launchScenarioEntryId: SCENARIO_ENTRY_ID, sourceAnalysisRunId: SOURCE_RUN_ID });
+        if (!refuseC) expect(await second.json()).toMatchObject({ scenarioEntryId: c, launchScenarioEntryId: SCENARIO_ENTRY_ID });
+        expect(markScenarioLinkedReportsBasisStaleMock).toHaveBeenCalledTimes(refuseC ? 1 : 2);
+      } finally {
+        scenarioEntryEqMock.mockReset();
+        scenarioEntryUpdateMock.mockReset();
+      }
+    });
+
     it("does not relink or mark reports stale if promotion matched no entry", async () => {
       write.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
       const response = await patchModelRun(
@@ -243,6 +286,7 @@ describe("model run write-back", () => {
       // The same promotion inside one workspace still works.
       expect((await promote()).status).toBe(200);
       expect(scenarioEntryUpdateMock).toHaveBeenCalledTimes(1);
+      expect(modelRunUpdateMock).not.toHaveBeenCalled();
     });
 
     it("logs a warning but still returns 200 when stale write-back fails", async () => {

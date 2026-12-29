@@ -1,5 +1,5 @@
 import { readComparisonEvidence } from "@/lib/scenarios/comparison-evidence-server";
-import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { loadScenarioSetRowForRequest } from "./_components/scenario-set-row-for-request";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -266,9 +266,9 @@ export default async function ScenarioSetDetailPage({
 
   // The entry editor runs in the browser. Launch snapshots stay on the server.
   const attachedModelRunMap = new Map(
-    attachedModelRuns.map(({ id, run_title, engine_key, status, result_summary_json, corridor_geojson }) => [
+    attachedModelRuns.map(({ id, run_title, engine_key, status, scenario_entry_id, result_summary_json, corridor_geojson }) => [
       id,
-      { id, run_title, engine_key, status, result_summary_json, corridor_geojson },
+      { id, run_title, engine_key, status, scenario_entry_id, result_summary_json, corridor_geojson },
     ])
   );
   const entries = entryRows.map((entry) => ({
@@ -294,24 +294,22 @@ export default async function ScenarioSetDetailPage({
   let savedRunEvidence: SavedRunEvidence = { lineItems: null, outcomes: null };
   try {
     const [entryPointedRunsResult, workspaceModelRunsResult, runEvidence] = await Promise.all([
-      entries.length
-        ? supabase
-            .from("model_runs")
-            .select("id, run_title, engine_key, status, scenario_entry_id")
-            .in(
-              "scenario_entry_id",
-              entries.map((entry) => entry.id)
-            )
-            .eq("workspace_id", scenarioSet.workspace_id)
-            .eq("status", "succeeded")
-            .order("created_at", { ascending: false })
-        : Promise.resolve({ data: [], error: null }),
+      readEveryPageByIds<(typeof modelRunOptionRows)[number]>(
+        entries.map(entry => entry.id),
+        (ids, from, to) => supabase.from("model_runs")
+          .select("id, run_title, engine_key, status, scenario_entry_id", { count: "exact" })
+          .in("scenario_entry_id", ids)
+          .eq("workspace_id", scenarioSet.workspace_id)
+          .eq("status", "succeeded")
+          .order("created_at", { ascending: false }).order("id").range(from, to),
+        "Could not read all the runs launched from these entries.", { exactCount: true }
+      ),
       supabase
         .from("model_runs")
         .select("id, run_title, engine_key, status, scenario_entry_id")
         .eq("workspace_id", scenarioSet.workspace_id)
         .eq("status", "succeeded")
-        .order("created_at", { ascending: false })
+        .order("created_at", { ascending: false }).order("id")
         .limit(30),
       loadSavedRunEvidence(supabase, reads, attachedModelRuns),
     ]);
@@ -822,6 +820,7 @@ export default async function ScenarioSetDetailPage({
               },
               attachedModelRun: entry.attachedModelRun && {
                 id: entry.attachedModelRun.id, run_title: entry.attachedModelRun.run_title,
+                scenario_entry_id: entry.attachedModelRun.scenario_entry_id,
                 engine_key: entry.attachedModelRun.engine_key, status: entry.attachedModelRun.status,
               },
             }))}
