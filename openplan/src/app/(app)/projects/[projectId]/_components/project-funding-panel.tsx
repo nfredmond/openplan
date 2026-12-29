@@ -381,11 +381,11 @@ export function ProjectFundingPanel({
               <div className="mt-2">
                 <StatusBadge className={WRAPPING_BADGE} tone={projectFundingStackTone(fundingStackSummary.pipelineStatus)}>{fundingStackSummary.pipelineLabel}</StatusBadge>
               </div>
-              <p className="mt-2 text-sm text-muted-foreground">
+              {comparableFunding && projectFundingProfile?.funding_need_amount != null ? null : <p className="mt-2 text-sm text-muted-foreground">
                 {fundingStackSummary.hasTargetNeed
                   ? `${gapAtMost ? "At least " : ""}${Math.round((fundingStackSummary.pipelineCoverageRatio ?? 0) * 100)}% covered by committed + likely funding`
                   : "Funding target not set yet"}
-              </p>
+              </p>}
               <p className="mt-2 text-sm text-muted-foreground">
                 {fundingStackSummary.hasTargetNeed
                   ? `${fmtCurrency(committedFundingAmount)} committed, ${likelyPhrase}, leaving ${gapAtMost ? "at most " : ""}${fmtCurrency(remainingFundingGap)} still unfunded against a ${fmtCurrency(fundingNeedAmount)} target need.`
@@ -591,7 +591,7 @@ export function ProjectFundingPanel({
                         reader to subtract two figures that are not on the same
                         basis.
                       */}
-                      {drawdownLedger?.managed ? <ManagedAwardLedgerFacts ledger={drawdownLedger.managed} /> : drawdownLedger ? (
+                      {drawdownLedger?.managed ? <ManagedAwardLedgerFacts ledger={drawdownLedger.managed} rescinded={rescinded} /> : drawdownLedger ? (
                         <p className="mt-1 text-label text-muted-foreground">
                           Claim progress: recorded award ceiling {drawdownLedger.recordedAwardCeiling !== null ? fmtCurrency(drawdownLedger.recordedAwardCeiling) : "not entered"} · claimed {fmtCurrency(drawdownLedger.claimedGrossToDate)} gross · paid {fmtCurrency(drawdownLedger.paidToDate)} net
                           {drawdownLedger.remainingAgainstCeiling !== null
