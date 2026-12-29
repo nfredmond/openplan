@@ -14,7 +14,7 @@ const columns:Record<typeof fields[number],string>={sourceKey:"ID",entryDate:"da
 type Preview={hash:string;columns:string[];rows:{row:number;errors:string[];command:ContractActual|null}[]};
 type Intake={requestId:string;csv:string;filename:string;mapping:ContractImportMapping;defaults:ContractActual};
 export function ContractImportForm({state,onSaved,timeZone}:{state:ContractState;onSaved:()=>Promise<void>;timeZone?:string}) {
- const draft=useRetainedDraft<Intake>(`contract-import:${state.engagement.id}`,{requestId:"",csv:"",filename:"",mapping:{},defaults:emptyActual(state.staff[0]?.id??null,timeZone)});
+ const draft=useRetainedDraft<Intake>(`contract-import:${state.engagement.id}`,{requestId:"",csv:"",filename:"",mapping:{},defaults:emptyActual(null,timeZone)});
  const currency=state.baselines.filter(b=>b.state==="approved").at(-1)?.content.currency;
  const owner=useContext(EntryOwner),input=draft.value,[preview,setPreview]=useState<Preview|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  async function run(commit:boolean){setBusy(true);setMessage("");try{const response=await fetch(`/api/invoicing/engagements/${state.engagement.id}/management/import`,{method:"POST",headers:{"Content-Type":"application/json",...expectedUserHeader(owner)},body:JSON.stringify({...input,commit})});const body=await response.json();if(!response.ok)throw new Error(body.error);if(commit){setMessage(`${body.count} draft entries saved. Check each cost before you approve it.`);await onSaved();}else setPreview(body);}catch(e){setMessage(commit?describeRequestFailure(e,"import the entries"):describeReadFailure(e,"check the file"));}finally{setBusy(false);}}

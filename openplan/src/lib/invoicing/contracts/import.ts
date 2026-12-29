@@ -17,6 +17,7 @@ export function previewContractCsv(csv:string,filename:string,mapping:ContractIm
   const person=matchingStaff.length===1?matchingStaff[0]:undefined;
   const attributionErrors=[...(values.taskId&&!task?["Task must match one approved task name or ID"]:[]),...(values.staffId&&!person?["Staff must match one staff name or ID"]:[])];
   if(person)values.staffId=person.id;
+  if(defaults.category==="labor"&&!person&&!values.staffId&&!defaults.staffId)attributionErrors.push("Map the staff column for time entries.");
   const candidate={...defaults,...Object.fromEntries(Object.entries(values).filter(([k])=>k!=="taskId")),kind:"actual",status:"draft",expectedVersion:0,requestId:stableId(requestId,index,"request"),entryId:stableId(requestId,index,"entry"),sourceReference:`${filename}; sha256:${hash}; CSV row ${index+1}; ${defaults.sourceReference}`,allocations:values.taskId?[{taskId:task?.id??values.taskId,deliverableId:task?.deliverableId??null,share:10000}]:defaults.allocations};
   const parsed=contractActualSchema.safeParse(candidate),sourceKey=String(candidate.sourceKey??""),duplicate=seen.has(sourceKey);seen.add(sourceKey);
   return {row:index+1,errors:[...attributionErrors,...(!sourceKey?["Map a stable originating source key"]:[]),...(duplicate?["Duplicate source key in this file"]:[]),...(!parsed.success?parsed.error.issues.map(i=>`${i.path.join(".")}: ${i.message}`):[])],command:parsed.success&&!duplicate&&!attributionErrors.length?parsed.data:null};
