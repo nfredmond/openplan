@@ -317,6 +317,13 @@ export const budgetConfigSchema = questionConfig({
   per_option_min: z.number().nonnegative().optional(),
   per_option_max: z.number().positive().optional(),
 });
+/** An amount as a refusal states it: "$1,250", "40%" or "15 points". */
+function budgetAmountWords(amount: number, unit: "usd" | "points" | "percent"): string {
+  const number = amount.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  if (unit === "usd") return `$${number}`;
+  if (unit === "percent") return `${number}%`;
+  return `${number} ${number === "1" ? "point" : "points"}`;
+}
 export const freeTextConfigSchema = questionConfig({
   max_length: z.number().int().positive().max(SURVEY_FREE_TEXT_HARD_MAX).default(2000),
   min_length: z.number().int().nonnegative().optional(),
@@ -579,12 +586,12 @@ export function validateSurveyAnswer(
       for (const alloc of allocations) {
         if (!question.optionIds.includes(alloc.option_id)) return fail("UNKNOWN_OPTION", "An allocated option is not part of this question.");
         if (alloc.amount < 0) return fail("VALUE_OUT_OF_RANGE", "Allocations cannot be negative.");
-        if (cfg.per_option_min !== undefined && alloc.amount > 0 && alloc.amount < cfg.per_option_min) return fail("VALUE_OUT_OF_RANGE", `Each allocation must be at least ${cfg.per_option_min}.`);
-        if (cfg.per_option_max !== undefined && alloc.amount > cfg.per_option_max) return fail("VALUE_OUT_OF_RANGE", `Each allocation must be at most ${cfg.per_option_max}.`);
+        if (cfg.per_option_min !== undefined && alloc.amount > 0 && alloc.amount < cfg.per_option_min) return fail("VALUE_OUT_OF_RANGE", `Each allocation must be at least ${budgetAmountWords(cfg.per_option_min, cfg.unit)}.`);
+        if (cfg.per_option_max !== undefined && alloc.amount > cfg.per_option_max) return fail("VALUE_OUT_OF_RANGE", `Each allocation must be at most ${budgetAmountWords(cfg.per_option_max, cfg.unit)}.`);
       }
       const sum = allocations.reduce((s, x) => s + x.amount, 0);
-      if (sum > cfg.total + SURVEY_BUDGET_TOLERANCE) return fail("BUDGET_OVER", `Total allocated exceeds the ${cfg.total} budget.`);
-      if (cfg.must_allocate_all && sum < cfg.total - SURVEY_BUDGET_TOLERANCE) return fail("BUDGET_UNDER", `Allocate the full ${cfg.total} budget.`);
+      if (sum > cfg.total + SURVEY_BUDGET_TOLERANCE) return fail("BUDGET_OVER", `${budgetAmountWords(sum, cfg.unit)} is ${budgetAmountWords(sum - cfg.total, cfg.unit)} more than the total of ${budgetAmountWords(cfg.total, cfg.unit)}.`);
+      if (cfg.must_allocate_all && sum < cfg.total - SURVEY_BUDGET_TOLERANCE) return fail("BUDGET_UNDER", `Allocate the full ${budgetAmountWords(cfg.total, cfg.unit)}.`);
       const nonZero = allocations.filter((x) => x.amount > 0);
       const answerText = nonZero.map((x) => `${label(x.option_id)}: ${x.amount}`).join("; ");
       return { ok: true, isEmpty: false, answer: { allocations: nonZero }, answerText };

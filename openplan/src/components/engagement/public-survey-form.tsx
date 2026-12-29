@@ -230,7 +230,8 @@ const PENDING_PORTAL_COPY = {
   /** → survey.budgetAllocated */
   budgetAllocated: (allocated: string, total: string) => `Allocated ${allocated} of ${total}.`,
   /** → survey.budgetOver */
-  budgetOver: (amount: string) => `That is ${amount} more than the total.`,
+  budgetOver: (allocated: string, over: string, total: string) =>
+    `${allocated} is ${over} more than the total of ${total}.`,
   /** → survey.budgetUnreadable */
   budgetUnreadable: "Check the dollar amounts.",
   /** → survey.textMinLength */
@@ -1131,7 +1132,13 @@ function budgetUnitSymbol(unit: "usd" | "points" | "percent", bcp47: string): st
   }
 }
 
-function BudgetWidget({ question, translator, initialAnswer, onChange }: WidgetProps) {
+function BudgetWidget({
+  question,
+  translator,
+  initialAnswer,
+  onChange,
+  refused,
+}: WidgetProps & { refused: boolean }) {
   const cfg = cfgOf<{ total: number; unit: "usd" | "points" | "percent"; must_allocate_all: boolean }>(
     budgetConfigSchema,
     question.config
@@ -1211,17 +1218,22 @@ function BudgetWidget({ question, translator, initialAnswer, onChange }: WidgetP
           </div>
         </div>
       ))}
-      <p className={cn("text-xs", remaining < 0 ? "text-red-600 dark:text-red-400" : "text-muted-foreground")}>
-        {!Number.isFinite(sum) ? <span role="alert"><PendingCopy>{PENDING_PORTAL_COPY.budgetUnreadable}</PendingCopy></span> : <>
-        <PendingCopy>{PENDING_PORTAL_COPY.budgetAllocated(amount(sum), amount(total))}</PendingCopy>{" "}
-        {remaining < 0 ? (
-          <PendingCopy>{PENDING_PORTAL_COPY.budgetOver(amount(Math.abs(remaining)))}</PendingCopy>
-        ) : (
-          // The one budget sentence the catalog carries — in the participant's
-          // language where the catalog has it, marked English where it does not.
-          <Copy of={portalMessageView(translator, "survey.budgetRemaining", { amount: amount(remaining) })} />
-        )}</>}
-      </p>
+      {/* A refused answer over the total already says so beside the question. */}
+      {refused && remaining < 0 ? null : (
+        <p className={cn("text-xs", remaining < 0 ? "text-red-600 dark:text-red-400" : "text-muted-foreground")}>
+          {!Number.isFinite(sum) ? (
+            <span role="alert"><PendingCopy>{PENDING_PORTAL_COPY.budgetUnreadable}</PendingCopy></span>
+          ) : remaining < 0 ? (
+            <PendingCopy>{PENDING_PORTAL_COPY.budgetOver(amount(sum), amount(-remaining), amount(total))}</PendingCopy>
+          ) : (
+            <>
+              <PendingCopy>{PENDING_PORTAL_COPY.budgetAllocated(amount(sum), amount(total))}</PendingCopy>{" "}
+              {/* The one budget sentence the catalog carries, marked English where a language lacks it. */}
+              <Copy of={portalMessageView(translator, "survey.budgetRemaining", { amount: amount(remaining) })} />
+            </>
+          )}
+        </p>
+      )}
     </div>
   );
 }
@@ -1417,6 +1429,8 @@ function FileUploadWidget({
   );
 }
 
+const surveyQuestionElementId = (questionId: string) => `survey-question-${questionId}`;
+
 function QuestionField({
   onUploadChange,
   question,
@@ -1458,7 +1472,7 @@ function QuestionField({
       case "map_point":
         return <MapPointWidget question={question} translator={translator} initialAnswer={initialAnswer} onChange={onChange} />;
       case "budget_allocation":
-        return <BudgetWidget question={question} translator={translator} initialAnswer={initialAnswer} onChange={onChange} />;
+        return <BudgetWidget question={question} translator={translator} initialAnswer={initialAnswer} onChange={onChange} refused={Boolean(error)} />;
       case "free_text":
         return <FreeTextWidget question={question} translator={translator} initialAnswer={initialAnswer} onChange={onChange} />;
       case "file_upload":
@@ -1479,7 +1493,11 @@ function QuestionField({
   }
 
   return (
-    <fieldset className="rounded-xl border border-border/60 p-4">
+    <fieldset
+      id={surveyQuestionElementId(question.id)}
+      tabIndex={-1}
+      className="scroll-mt-24 rounded-xl border border-border/60 p-4 focus:outline-none"
+    >
       <legend className="px-1 text-sm font-semibold text-foreground">
         <OperatorText text={question.promptText} />
         {question.required ? (
@@ -1529,12 +1547,13 @@ function QuestionField({
           ))}
         </p>
       ) : null}
-      <div className="mt-1">{renderWidget()}</div>
+      {/* Above the controls, so it is in view when a refused send moves here. */}
       {error ? (
-        <p className="mt-2 text-xs text-destructive">
+        <p role="alert" className="mb-3 text-sm text-destructive">
           <PendingCopy>{error}</PendingCopy>
         </p>
       ) : null}
+      <div className="mt-1">{renderWidget()}</div>
       {/* The question TYPE, from the operator taxonomy in survey.ts — English. */}
       <p className="sr-only">
         <PendingCopy>{def?.label}</PendingCopy>
@@ -1988,8 +2007,14 @@ export function PublicSurveyForm({
         // `SurveyAnswerErrorCode` yet — see the handoff). They are shown as the
         // server's own words, marked English, rather than passed off as the
         // participant's language.
-        if (payload.questionId) {
+        // Said once, beside the question it is about, and the resident is taken there.
+        const refusedQuestion = payload.questionId
+          ? document.getElementById(surveyQuestionElementId(payload.questionId))
+          : null;
+        if (payload.questionId && refusedQuestion) {
           setFieldErrors({ [payload.questionId]: payload.error || PENDING_PORTAL_COPY.reviewAnswer });
+          refusedQuestion.focus();
+          return;
         }
         throw new Error(payload.error || "");
       }

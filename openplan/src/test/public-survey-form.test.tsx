@@ -588,14 +588,40 @@ describe("PublicSurveyForm", () => {
     fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "Hi" } });
     fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
 
-    // The error text appears both as the field error and the top banner.
-    await waitFor(() => expect(screen.getAllByText("This question is required.").length).toBe(2));
+    // Said once, in the question it is about, which takes the focus.
+    const reason = await screen.findByText("This question is required.");
+    const question = screen.getByLabelText("Bike lane").closest("fieldset");
+    expect(question).toContainElement(reason);
+    expect(question).toHaveFocus();
 
-    // Another answer clears the banner and leaves the reason beside its question.
+    // Another answer leaves the reason beside its question.
     fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "Hello" } });
     expect(screen.getAllByText("This question is required.").length).toBe(1);
     fireEvent.click(screen.getByLabelText("Bike lane"));
     expect(screen.queryByText("This question is required.")).toBeNull();
+  });
+
+  it("says once that a budget answer is over the total, with the unit", async () => {
+    const sentence = "$120 is $20 more than the total of $100.";
+    vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: false,
+      json: async () => ({ error: sentence, code: "BUDGET_OVER", questionId: "q-budget" }),
+    } as unknown as Response);
+    const budget = SOURCE_QUESTIONS.filter((question) => question.questionType === "budget_allocation");
+    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(budget)} messages={EN_BUNDLE} />);
+
+    fireEvent.change(screen.getByLabelText("Paving"), { target: { value: "120" } });
+    expect(screen.getAllByText(sentence)).toHaveLength(1);
+    expect(screen.queryByText(/^Allocated/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(sentence));
+    expect(screen.getAllByText(sentence)).toHaveLength(1);
+
+    // Back under the total, the running count returns.
+    fireEvent.change(screen.getByLabelText("Paving"), { target: { value: "80" } });
+    expect(screen.queryByText(sentence)).toBeNull();
+    expect(screen.getByText("Allocated $80 of $100.")).toBeInTheDocument();
   });
 
   /**

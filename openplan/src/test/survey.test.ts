@@ -167,6 +167,18 @@ describe("validateSurveyAnswer — budget", () => {
   it("must_allocate_all under → BUDGET_UNDER", () => {
     expect(code(validateSurveyAnswer(ctx("budget_allocation", { config: { total: 100, must_allocate_all: true }, options: OPTS }), { allocations: [{ option_id: "a1", amount: 50 }] }))).toBe("BUDGET_UNDER");
   });
+  it("states every budget refusal in the question's own unit", () => {
+    const said = (config: Record<string, unknown>, amount: number) => {
+      const result = validateSurveyAnswer(ctx("budget_allocation", { config: { total: 100, ...config }, options: OPTS }), { allocations: [{ option_id: "a1", amount }] });
+      return result.ok ? null : result.message;
+    };
+    expect(said({}, 120)).toBe("$120 is $20 more than the total of $100.");
+    expect(said({ unit: "percent" }, 101)).toBe("101% is 1% more than the total of 100%.");
+    expect(said({ unit: "points" }, 101)).toBe("101 points is 1 point more than the total of 100 points.");
+    expect(said({ must_allocate_all: true }, 50)).toBe("Allocate the full $100.");
+    expect(said({ per_option_max: 40 }, 50)).toBe("Each allocation must be at most $40.");
+    expect(said({ per_option_min: 10, unit: "points" }, 5)).toBe("Each allocation must be at least 10 points.");
+  });
   it("tolerance: sum just over by epsilon is accepted", () => {
     expect(code(validateSurveyAnswer(ctx("budget_allocation", { config: { total: 100 }, options: OPTS }), { allocations: [{ option_id: "a1", amount: 100.0000001 }] }))).toBe("OK");
   });
