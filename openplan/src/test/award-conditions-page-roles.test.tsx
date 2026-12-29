@@ -22,7 +22,9 @@ vi.mock("@/lib/supabase/server", () => ({
     },
   }),
 }));
-vi.mock("@/components/grants/award-condition-handoff", () => ({ AwardConditionHandoff: () => null }));
+vi.mock("@/components/grants/award-condition-handoff", () => ({
+  AwardConditionHandoff: ({ title, canRecord }: { title: string; canRecord: boolean }) => <div data-testid="conditions">{title}: {canRecord ? "form" : "read only"}</div>,
+}));
 vi.mock("@/components/projects/project-funding-award-creator", () => ({
   ProjectFundingAwardCreator: () => <div data-testid="award-form" />,
 }));
@@ -65,5 +67,20 @@ describe("the award conditions page offers the award form only to roles that can
     expect(screen.queryByText(/Add it below/)).toBeNull();
     // The page itself still reads.
     expect(screen.getByText("Safe Routes 2027")).toBeInTheDocument();
+  });
+
+  // Walk defect 239: the conditions form was shown to every role.
+  it.each([
+    ["owner", "form"], ["admin", "form"], ["member", "form"], ["viewer", "read only"], ["auditor", "read only"],
+  ])("gives a %s the saved award's conditions as %s", async (role, mode) => {
+    tables.funding_awards = { data: [{ id: "award-1", title: "Crossing award", funding_opportunity_id: opportunity.id }], count: 1, error: null };
+    await renderFor({ data: { role }, error: null });
+    expect(screen.getByTestId("conditions")).toHaveTextContent(`Crossing award: ${mode}`);
+  });
+
+  it("gives a role that could not be read the conditions read only", async () => {
+    tables.funding_awards = { data: [{ id: "award-1", title: "Crossing award", funding_opportunity_id: opportunity.id }], count: 1, error: null };
+    await renderFor({ data: null, error: { message: "permission denied for table workspace_members" } });
+    expect(screen.getByTestId("conditions")).toHaveTextContent("Crossing award: read only");
   });
 });

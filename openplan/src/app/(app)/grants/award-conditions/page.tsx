@@ -41,9 +41,10 @@ export default async function AwardConditionsPage({ searchParams }: { searchPara
     if (looksLikePendingSchema(awards.error?.message)) return <AwardConditionsState><SetupPendingNotice consequence="Award conditions are unavailable. No handoff was saved.">Apply migration 20261018000003_award_condition_handoff, then retry.</SetupPendingNotice></AwardConditionsState>;
     return <AwardConditionsState><p>Award conditions could not be read completely. No handoff was saved. {READ_FAILURE_PLANNER_ACTION}</p><OperatorDetail>{awards.error?.message ?? "The exact count does not match the returned award set."}</OperatorDetail></AwardConditionsState>;
   }
-  // Recording an award needs programs.write, and recording one as already
-  // closed is owner or admin only (awards.close). A viewer or an unreadable
-  // role gets no form: the route would refuse the save after it was filled in.
+  // Recording an award or its conditions needs programs.write, and recording
+  // an award as already closed is owner or admin only (awards.close). A viewer
+  // or an unreadable role gets no form: the route would refuse the save after
+  // it was filled in. The saved conditions still read (programs.read).
   const member = await client.from("workspace_members").select("role").eq("workspace_id", o.workspace_id).eq("user_id", user.id).maybeSingle();
   const canRecordAward = !member.error && canAccessWorkspaceAction("programs.write", member.data?.role);
   const canRecordClosure = !member.error && canAccessWorkspaceAction("awards.close", member.data?.role);
@@ -52,7 +53,7 @@ export default async function AwardConditionsPage({ searchParams }: { searchPara
   return <div className="module-page space-y-6">
     <Link href="/grants?tab=awards">Back to Grants</Link>
     <header><h1 className="text-2xl font-semibold">Award conditions</h1><p>{o.title}</p><p className="text-sm text-muted-foreground">Select the specific award. Review the application beside actual notice terms. Issuance, recipient acceptance and spending authorization remain separate.</p></header>
-    {available.map((a) => <AwardConditionHandoff key={a.id} awardId={a.id} opportunityId={o.id} title={a.title} initiallyOpen={a.id === params.awardId} />)}
+    {available.map((a) => <AwardConditionHandoff key={a.id} awardId={a.id} opportunityId={o.id} title={a.title} canRecord={canRecordAward} initiallyOpen={a.id === params.awardId} />)}
     {!available.length ? <p>No matching award exists yet.{canRecordAward ? " Add it below, then select the returned award here." : ""}</p> : null}
     {canRecordAward ? <ProjectFundingAwardCreator projectId={o.project_id} opportunityOptions={[{ id: o.id, title: o.title }]} defaultOpportunityId={o.id} defaultProgramId={o.program_id} titleLabel="Record another award" canRecordClosure={canRecordClosure} calendar={calendar} description="Multiple awards may fund the same opportunity and project. Award entry remains separate from source-confirmed conditions." /> : null}
   </div>;
