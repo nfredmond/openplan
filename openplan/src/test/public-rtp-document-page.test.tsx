@@ -1525,13 +1525,19 @@ describe("public RTP document page — a failed read is disclosed, never rendere
 
 it("publishes results only for this plan and a displayed target, with no private fields", async () => {
   (tableData.rtp_performance_measures as Array<{ target_value: string | null }>)[1].target_value = null;
+  (tableData.rtp_performance_measures as Array<{ target_value: string | null }>)[0].target_value = "0.0125";
   const row = { id: "a", measure_id: "measure-1", own_plan: true, yr: 2020, value: "0", unit: "hours", source: "Survey result",
-    target_value: "0", target_year: 2030, difference: "0", note: "Secret note", reason: "Secret correction", recorded_by: "Secret actor" };
+    target_value: null, target_year: null, difference: null, note: "Secret note", reason: "Secret correction", recorded_by: "Secret actor" };
   tableData.rtp_measure_results = [row, { ...row, id: "b", measure_id: "measure-2", source: "Secret target" },
-    { ...row, id: "c", own_plan: false, source: "Secret area" }];
+    { ...row, id: "c", own_plan: false, source: "Secret area" }, { ...row, id: "d", yr: 2021, source: "Secret withdrawal", withdrawn: true }];
   const { container } = await renderPage();
   expect(container.textContent).toContain("Survey result");
   expect(container.textContent).not.toContain("Secret");
+  expect(screen.getByRole("region", { name: "Performance results" })).toHaveTextContent("2021Withdrawn");
+  // The measure line above the table keeps every stored digit, like the table does.
+  expect(container.textContent).toContain("Target: 0.0125");
+  // The measure has a target now. The result was entered before it did.
+  expect(container.textContent).toContain("0 hoursNoneNot compared");
   const read = readsOf("rtp_measure_results")[0];
   expect(read.columns).not.toMatch(/note|reason|recorded_by/);
   expect(read.filters).toEqual(expect.arrayContaining([

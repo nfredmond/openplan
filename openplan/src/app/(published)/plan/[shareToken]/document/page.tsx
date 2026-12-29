@@ -45,7 +45,7 @@
  * second arithmetic over the same rows that could quietly disagree with it.
  */
 import { PerformanceResultTable } from "@/components/rtp/performance-result-table";
-import { resultYears } from "@/lib/rtp/performance-results";
+import { resultTables } from "@/lib/rtp/performance-results";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -452,7 +452,7 @@ function formatMeasureValue(value: number | string | null, unit: string | null):
   if (value === null || value === undefined) return "Not recorded";
   const parsed = typeof value === "number" ? value : Number.parseFloat(value);
   if (!Number.isFinite(parsed)) return "Not recorded";
-  const formatted = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(parsed);
+  const formatted = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 }).format(parsed);
   return unit?.trim() ? `${formatted} ${unit.trim()}` : formatted;
 }
 
@@ -1034,8 +1034,9 @@ export default async function PublicRtpDocumentPage({
                 </p>
                 {measure.targetValue != null && published && (published.error ?
                   <p role="alert">Performance results could not be loaded. Reload to try again.</p> :
-                  <PerformanceResultTable label="Performance results"
-                    years={resultYears((published.data ?? []).filter((row) => row.measure_id === measure.id && row.own_plan))} />
+                  resultTables((published.data ?? []).filter((row) => row.measure_id === measure.id && row.own_plan)).map(({ id, years }) => (
+                    <PerformanceResultTable key={id} label="Performance results" years={years} />
+                  ))
                 )}
                 {measure.dataSource?.trim() ? (
                   <p className="mt-2 text-[0.95rem] text-muted-foreground">Source: {measure.dataSource}</p>

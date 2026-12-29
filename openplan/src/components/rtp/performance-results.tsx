@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { RetrySave } from "@/components/ui/retry-save";
 import { Textarea } from "@/components/ui/textarea";
 import { sendRecoverableSave } from "@/lib/http/recoverable-save";
-import { resultYears, type ResultEntry } from "@/lib/rtp/performance-results";
+import { resultNumber, resultYears, type ResultEntry } from "@/lib/rtp/performance-results";
 import { formatWorkspaceTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { PerformanceResultTable } from "./performance-result-table";
@@ -107,7 +107,7 @@ export function PerformanceResults({ plan, cycleId, measure, canWrite }: {
       <ol>{[...rows].sort((a, b) => b.recorded_at.localeCompare(a.recorded_at)).map((entry) =>
         <li className="mt-2 border-t pt-2" key={entry.id}>
           {formatWorkspaceTime(entry.recorded_at, plan.calendar)} · {entry.withdrawn ? "Withdrawn" : entry.corrects ? "Corrected" : "Recorded"}
-          <p>{entry.plan_title} · {entry.yr} · {entry.value} {entry.unit} · {entry.source}</p>
+          <p>{entry.plan_title} · {entry.yr} · {resultNumber(entry.value)} {entry.unit} · {entry.source}</p>
           {entry.note && <p>Note: {entry.note}</p>}
           {entry.reason && <p>Reason: {entry.reason}</p>}
         </li>)}</ol>

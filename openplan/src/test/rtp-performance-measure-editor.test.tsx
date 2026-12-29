@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   RtpPerformanceMeasureEditor,
@@ -431,6 +431,32 @@ describe("performance results", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("could not be loaded");
     expect(screen.queryByText("No results recorded")).toBeNull();
     expect(screen.queryByText("Add result")).toBeNull();
+  });
+
+  it("tells a withdrawn year from a missing one and from a measure with nothing entered", () => {
+    const withdraw = (id: string, yr: number) => [{ ...entry, id, yr }, { ...entry, id: id + "-out", yr, corrects: id, withdrawn: true, reason: "Duplicate" }];
+    const show = (rows: typeof entry[]) => <RtpPerformanceMeasureEditor {...props} canWrite={false} results={{ ...results, rows: rows as never }} />;
+    const years = () => within(screen.getByRole("region", { name: "Performance results" })).getAllByRole("row").slice(1).map((row) => row.textContent);
+    // 2021 was withdrawn and entered again. 2023 was withdrawn twice.
+    const { rerender } = render(show([...withdraw("a", 2021), { ...entry, id: "again" }, ...withdraw("b", 2023), ...withdraw("c", 2023)] as never));
+    expect(years()).toEqual([expect.stringMatching(/^20210 minutes/), "2022No result", "2023Withdrawn"]);
+    rerender(show(withdraw("a", 2021) as never));
+    expect(years()).toEqual(["2021Withdrawn"]);
+    expect(screen.queryByText("No results recorded")).toBeNull();
+  });
+
+  it("groups thousands without losing a digit, names a result entered before its target, and splits only the source", () => {
+    render(<RtpPerformanceMeasureEditor {...props} canWrite={false} results={{ ...results, rows: [
+      { ...entry, value: "-99999999999999.9999", target_value: "1234567.5", difference: "-100000001234567.4999" },
+      { ...entry, id: "early", yr: 2022, value: "123.4567", target_value: null, target_year: null, difference: null }] as never }} />);
+    const table = within(screen.getByRole("region", { name: "Performance results" }));
+    expect(table.getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+      "-99,999,999,999,999.9999 minutes", "1,234,567.5 minutes (2030)", "-100,000,001,234,567.4999", expect.stringContaining("Survey"),
+      "123.4567 minutes", "None", "Not compared", expect.stringContaining("Survey")]);
+    expect(table.getByRole("columnheader", { name: "Target when recorded" })).toBeInTheDocument();
+    expect(table.getByRole("table")).toHaveClass("[overflow-wrap:normal]");
+    expect(table.getAllByRole("cell").map((cell) => cell.className.includes("overflow-wrap:anywhere")))
+      .toEqual([false, false, false, true, false, false, false, true]);
   });
 
   it("keeps a refused entry and retries the same exact decimal and request after a lost answer", async () => {
