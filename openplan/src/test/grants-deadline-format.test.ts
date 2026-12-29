@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatDeadline } from "@/lib/grants/deadline-edit";
+import { formatDeadline, fundingOpening } from "@/lib/grants/deadline-edit";
 import { formatWorkspaceRecordTime } from "@/lib/time/workspace-calendar";
 
-// Records tracked from grants.gov synopses carry synthetic sentinel times
-// (00:00:00Z opens, 23:59:59Z closes) because the API publishes dates only.
-// Rendering those as precise local timestamps would fabricate a deadline
-// time grants.gov never stated — sentinels must render date-only.
+// grants.gov publishes days only, stored as 00:00:00Z (opens) and 23:59:59Z
+// (closes). Printing those as local times would state a deadline time
+// grants.gov never gave, so a tracked listing's dates print as days.
+const listing = { opens_at: "2026-07-06T00:00:00.000Z", cadence_label: "grants.gov posted: closes Aug 31, 2026; verify the NOFO." };
 describe("formatDeadline", () => {
   it("uses the same named zone for updates and deadlines", () => {
     const moment = "2027-03-04T23:00:00.000Z";
@@ -21,7 +21,7 @@ describe("formatDeadline", () => {
   });
 
   it("renders the opens sentinel date-only without a pointer", () => {
-    expect(formatDeadline("2026-07-06T00:00:00.000Z", "opens")).toBe("Jul 6, 2026");
+    expect(formatDeadline(fundingOpening(listing), "opens")).toBe("Jul 6, 2026");
   });
 
   // A planner entered 5:00 PM in Chicago. The card printed the server's own
@@ -60,7 +60,7 @@ describe("formatDeadline", () => {
     expect(formatDeadline("2026-08-31T23:59:59.000Z", "closes", "Pacific/Kiritimati")).toBe(
       "Aug 31, 2026 (deadline time per NOFO)"
     );
-    expect(formatDeadline("2026-07-06T00:00:00.000Z", "opens", "America/Los_Angeles")).toBe("Jul 6, 2026");
+    expect(formatDeadline(fundingOpening(listing), "opens", "America/Los_Angeles")).toBe("Jul 6, 2026");
   });
 
   // Entered as January 20, 6:00 PM in Chicago. As a day alone it read

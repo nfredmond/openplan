@@ -88,7 +88,7 @@ describe("the model edit form sends only the links it changed", () => {
           output_summary: null,
           summary: null,
           config_json: null,
-          last_validated_at: null,
+          last_validated_at: "2026-03-01T10:00:37.123Z",
           last_run_recorded_at: null,
         }}
         projects={[{ id: PROJECT, name: "Main Street" }]}
@@ -109,8 +109,8 @@ describe("the model edit form sends only the links it changed", () => {
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Countywide model, recalibrated" } });
     await save(1);
 
-    expect(bodies[0]).toMatchObject({ title: "Countywide model, recalibrated" });
-    expect(Object.keys(bodies[0]).filter((key) => /links/i.test(key))).toEqual([]);
+    // Nor any other detail: a validation time keeps its seconds.
+    expect(bodies[0]).toEqual({ title: "Countywide model, recalibrated" });
     expect(linked()).toEqual([MINE, COLLEAGUES, UNLISTED].sort());
   });
 
@@ -125,8 +125,9 @@ describe("the model edit form sends only the links it changed", () => {
     expect(bodies[0].addLinks).toEqual([{ linkType: "report", linkedId: NEW }]);
     expect(linked()).toEqual([COLLEAGUES, NEW, UNLISTED].sort());
 
-    await save(2);
-    expect(Object.keys(bodies[1]).filter((key) => /links/i.test(key))).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: /save model record/i }));
+    expect(await screen.findByText("No changes to save.")).toHaveAttribute("role", "status");
+    expect(bodies).toHaveLength(1);
     expect(linked()).toEqual([COLLEAGUES, NEW, UNLISTED].sort());
   });
 });

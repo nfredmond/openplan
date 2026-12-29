@@ -1047,6 +1047,17 @@ describe("DELETE /api/invoicing/invoices/[invoiceId]", () => {
     expect(createServiceRoleClientMock).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["was demoted", { workspace_id: workspaceId, role: "member" }],
+    ["left the workspace", null],
+  ])("keeps the draft when the admin %s after the first check", async (_case, later) => {
+    workspaceMembersMaybeSingleMock
+      .mockResolvedValueOnce({ data: { workspace_id: workspaceId, role: "admin" }, error: null })
+      .mockResolvedValueOnce({ data: later, error: null });
+    expect((await send()).status).toBe(403);
+    expect(createServiceRoleClientMock).not.toHaveBeenCalled();
+  });
+
   it("refuses the Planner Agent and a call that does not name the version it saw", async () => {
     expect((await send({}, { "x-openplan-assistant-execution-source": "planner_agent_quick_link" })).status).toBe(403);
     expect((await send({ updatedAt: "" })).status).toBe(400);

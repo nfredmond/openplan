@@ -225,6 +225,7 @@ export const AM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.subscribeFailed": "አሁን ልንመዘግብዎ አልቻልንም። እባክዎ እንደገና ይሞክሩ።",
   "portal.cancelReply": "ምላሹን ሰርዝ",
   "portal.removePhoto": "ፎቶውን አስወግድ",
+  "portal.photoKept": "ቀደም ሲል ያያያዙት ፎቶ አሁንም ተያይዟል።",
   "portal.shareAnother": "ሌላ ምላሽ ያካፍሉ",
   "portal.sortBy": "በዚህ ደርድር",
   "survey.title": "መጠይቅ",

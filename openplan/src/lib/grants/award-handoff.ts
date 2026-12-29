@@ -211,6 +211,13 @@ export type ManagedInvoice = {
   status?: string | null; amount?: ExactMoneyAmount | null; retention_amount?: ExactMoneyAmount | null; net_amount?: ExactMoneyAmount | null;
 };
 export type ManagedInvoiceTotals = { state: "exact" | "unassessed"; currency: string | null; reasons: string[]; grossClaimed: ExactMoneyAmount | null; paid: ExactMoneyAmount | null; outstanding: ExactMoneyAmount | null; draft: ExactMoneyAmount | null; rejected: ExactMoneyAmount | null; retentionHeld: ExactMoneyAmount | null; retentionPending: ExactMoneyAmount | null; rows: ManagedInvoice[] };
+/** The original terms still apply, or a reviewed amendment explicitly carried the invoice forward. */
+export function invoiceUsesAwardTerms(row: ManagedInvoice, award: Pick<ComparableAward, "current_handoff_revision_id">): boolean {
+  const current = award.current_handoff_revision_id;
+  return Boolean(current && row.award_handoff_revision_id &&
+    (row.award_handoff_revision_id === current || row.handoff_applicable_revision_id === current));
+}
+
 export function managedInvoiceTotals(rows: ManagedInvoice[], award?: ComparableAward): ManagedInvoiceTotals {
   const currencies = new Set<string>(); const reasons: string[] = [];
   let claimed = BigInt(0), paid = BigInt(0), outstanding = BigInt(0), draft = BigInt(0), rejected = BigInt(0), held = BigInt(0), pending = BigInt(0);
@@ -220,7 +227,7 @@ export function managedInvoiceTotals(rows: ManagedInvoice[], award?: ComparableA
   for (const row of rows) {
     if (!row.currency_code || !row.award_handoff_revision_id) reasons.push("Unbound or unknown-currency invoice coverage remains unassessed");
     else currencies.add(row.currency_code);
-    if (award && (row.funding_award_id !== award.id || row.currency_code !== award.currency_code || !(row.award_handoff_revision_id === award.current_handoff_revision_id || row.handoff_applicable_revision_id === award.current_handoff_revision_id))) reasons.push("Invoice applicability to current award terms is unresolved");
+    if (award && (row.funding_award_id !== award.id || row.currency_code !== award.currency_code || !invoiceUsesAwardTerms(row, award))) reasons.push("Invoice applicability to current award terms is unresolved");
     try {
       const gross = moneyCents(storageMoney(row.amount!, "invoice")); const retention = moneyCents(storageMoney(row.retention_amount!, "invoice")); const net = moneyCents(storageMoney(row.net_amount!, "invoice"));
       if (gross - retention !== net) throw new Error("Invoice gross/retention/net disagree");

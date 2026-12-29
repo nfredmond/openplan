@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { changedFields } from "@/lib/api/changed-fields";
 import {
   RTP_PRIORITY_CRITERIA,
   RTP_PRIORITY_LEVELS,
@@ -36,12 +37,10 @@ import {
 import type { ModelingClaimStatus } from "@/lib/models/evidence-backbone";
 import { describeRequestFailure } from "@/lib/http/request-failure";
 
-function serialize(scores: RtpPriorityScores): string {
-  const parsed = parsePriorityScores(scores);
-  return Object.keys(parsed)
-    .sort()
-    .map((key) => `${key}:${parsed[key]}`)
-    .join(",");
+/** A rating for every criterion, 0 where there is none, so clearing one is a change that can be sent. */
+function everyRating(scores: RtpPriorityScores): RtpPriorityScores {
+  const rated = parsePriorityScores(scores);
+  return Object.fromEntries(RTP_PRIORITY_CRITERIA.map(({ key }) => [key, rated[key] ?? 0]));
 }
 
 /**
@@ -98,6 +97,8 @@ export function RtpPriorityScoreEditor({
 }) {
   const router = useRouter();
   const [scores, setScores] = useState<RtpPriorityScores>(initialScores ?? {});
+  // The ratings this page opened with or last saved. A save names only the ones changed.
+  const [savedScores, setSavedScores] = useState<RtpPriorityScores>(initialScores ?? {});
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -133,7 +134,8 @@ export function RtpPriorityScoreEditor({
   const visibleScores = canWrite ? scores : initialScores;
   const rationale = useMemo(() => buildRtpPriorityRationale(visibleScores, criteria), [visibleScores, criteria]);
   const partial = rationale.summary.scoredCriteria > 0 && rationale.summary.scoredCriteria < RTP_PRIORITY_CRITERIA.length;
-  const dirty = useMemo(() => serialize(scores) !== serialize(initialScores ?? {}), [scores, initialScores]);
+  const changedScores = changedFields(everyRating(savedScores), everyRating(scores));
+  const dirty = Object.keys(changedScores).length > 0;
 
   function setRating(key: string, value: number) {
     if (!canWrite) return;
@@ -153,10 +155,14 @@ export function RtpPriorityScoreEditor({
       const response = await fetch(`/api/projects/${projectId}/rtp-links`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ linkId, priorityScores: scores }),
+        body: JSON.stringify({ linkId, priorityScores: changedScores }),
       });
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json()) as { error?: string; link?: { priority_scores?: unknown } };
       if (!response.ok) throw new Error(payload.error || "Failed to save priority scores");
+      // What is stored now, a colleague's ratings included.
+      const stored = payload.link ? parsePriorityScores(payload.link.priority_scores) : scores;
+      setSavedScores(stored);
+      setScores(stored);
       router.refresh();
     } catch (saveError) {
       setError(describeRequestFailure(saveError, "save the priority scores"));
@@ -341,6 +347,7 @@ export function RtpPriorityScoreEditor({
                     aria-label={`Rate: ${criterion.label}`}
                     value={scores[criterion.key] ?? 0}
                     onChange={(event) => setRating(criterion.key, Number(event.target.value))}
+                    disabled={saving}
                     className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {RTP_PRIORITY_RATING_SCALE.map((step) => (

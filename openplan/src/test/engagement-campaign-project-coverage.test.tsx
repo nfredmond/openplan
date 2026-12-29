@@ -153,6 +153,7 @@ describe("the operator can see and change which projects the campaign covers", (
     ).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: /Riverfront trail/ })).not.toBeInTheDocument();
 
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Renamed campaign" } });
     await save();
 
     await waitFor(() => expect(patchBodies).toHaveLength(1));

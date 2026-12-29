@@ -62,6 +62,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ rt
     }
 
     const replaced = await replacePublicShareToken({
+      request,
       supabase,
       audit,
       table: "rtp_cycles",

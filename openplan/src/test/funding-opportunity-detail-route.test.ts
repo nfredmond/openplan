@@ -13,7 +13,8 @@ const WORKSPACE_ID = "33333333-3333-4333-8333-333333333333";
 
 const fundingOpportunitiesSingleMock = vi.fn();
 const fundingOpportunitiesSelectMock = vi.fn(() => ({ single: fundingOpportunitiesSingleMock }));
-const fundingOpportunitiesEqMock = vi.fn(() => ({ select: fundingOpportunitiesSelectMock }));
+const fundingOpportunitiesQuery = { filter: vi.fn(), select: fundingOpportunitiesSelectMock };
+const fundingOpportunitiesEqMock = vi.fn(() => fundingOpportunitiesQuery);
 const fundingOpportunitiesUpdateMock = vi.fn(() => ({ eq: fundingOpportunitiesEqMock }));
 
 const mockAudit = {
@@ -48,6 +49,7 @@ function jsonRequest(payload: unknown) {
 describe("/api/funding-opportunities/[opportunityId]", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    fundingOpportunitiesQuery.filter.mockReturnValue(fundingOpportunitiesQuery);
 
     createApiAuditLoggerMock.mockReturnValue(mockAudit);
     authGetUserMock.mockResolvedValue({
@@ -264,7 +266,10 @@ describe("/api/funding-opportunities/[opportunityId]", () => {
 
   it("PATCH compares a closing with a published opening day on the workspace's clock", async () => {
     loadFundingOpportunityAccessMock.mockResolvedValue({
-      opportunity: { id: OPPORTUNITY_ID, workspace_id: WORKSPACE_ID, opens_at: "2027-05-01T00:00:00+00:00", closes_at: null },
+      opportunity: {
+        id: OPPORTUNITY_ID, workspace_id: WORKSPACE_ID, opens_at: "2027-05-01T00:00:00+00:00", closes_at: null,
+        cadence_label: "grants.gov posted: verify current timing in the NOFO.",
+      },
       membership: { workspace_id: WORKSPACE_ID, role: "member" },
       error: null,
       allowed: true,
@@ -276,6 +281,24 @@ describe("/api/funding-opportunities/[opportunityId]", () => {
     // May 1 at 09:00 in Guam, then April 30 at 18:00 in Los Angeles.
     expect(await statusIn("Pacific/Guam", "2027-04-30T23:00:00.000Z")).toBe(200);
     expect(await statusIn("America/Los_Angeles", "2027-05-01T01:00:00.000Z")).toBe(400);
+  });
+
+  it("PATCH keeps a typed opening apart from a listing's published day, on a tracked listing only", async () => {
+    const save = async (row: Record<string, unknown>, opensAt: string) => {
+      loadFundingOpportunityAccessMock.mockResolvedValue({
+        opportunity: { id: OPPORTUNITY_ID, workspace_id: WORKSPACE_ID, opens_at: null, closes_at: null, ...row },
+        membership: { workspace_id: WORKSPACE_ID, role: "member" },
+        error: null,
+        allowed: true,
+      });
+      await patchFundingOpportunity(jsonRequest({ opensAt }), { params: Promise.resolve({ opportunityId: OPPORTUNITY_ID }) });
+      return fundingOpportunitiesUpdateMock.mock.lastCall as unknown;
+    };
+    const listing = { summary: "grants.gov opportunity FTA-2027-001 (posted). Verify it." };
+    // January 4 at 4 p.m. in Los Angeles is midnight UTC on the 5th.
+    expect(await save(listing, "2027-01-05T00:00:00.000Z")).toEqual([{ opens_at: "2027-01-05T00:00:00.001Z" }]);
+    expect(await save(listing, "2027-01-05T00:01:00.000Z")).toEqual([{ opens_at: "2027-01-05T00:01:00.000Z" }]);
+    expect(await save({ summary: "Entered by hand" }, "2027-01-05T00:00:00.000Z")).toEqual([{ opens_at: "2027-01-05T00:00:00.000Z" }]);
   });
 
   it("PATCH still saves other fields on a record whose dates are already out of order", async () => {

@@ -84,6 +84,21 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("records an actual outcome by naming only what was changed",async()=>{
+    const sent:unknown[]=[];
+    vi.stubGlobal("fetch",vi.fn(async(_url:unknown,init?:RequestInit)=>{
+      if(init?.method==="PATCH"){sent.push(JSON.parse(String(init.body)));return reply({});}
+      return reply(history(r1,o1));
+    }));
+    render(<AwardConditionHandoff canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    const record=await screen.findByRole("button",{name:"Record actual outcome",hidden:true});
+    fireEvent.click(record);
+    expect(await screen.findByText("No changes to save.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Actual fulfillment/receipt evidence"),{target:{value:"Filed copy"}});
+    fireEvent.click(record);
+    await waitFor(()=>expect(sent).toEqual([{recordType:"submittal",note:"Filed copy"}]));
+  });
+
   it("reads the current terms and actual work to a read-only member with nothing to fill in or save",async()=>{
     // A review left in this tab before the role changed is not offered either.
     sessionStorage.setItem(`award-handoff-pending:${awardId}`,JSON.stringify(ready(awardTermsFixture())));

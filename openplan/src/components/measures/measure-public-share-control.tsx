@@ -154,9 +154,10 @@ export function MeasurePublicShareControl({
           ) : (
             <p className="min-w-0 flex-1 text-xs text-muted-foreground">Publishing again uses the same link.</p>
           )}
-          {canWrite ? (
+          {canWrite && token ? (
             <ReplacePublicLinkButton
               endpoint={`/api/measures/${measureId}/share-token`}
+              currentToken={token}
               onReplaced={(next) => {
                 setToken(next.token);
                 setEnabled(next.enabled);

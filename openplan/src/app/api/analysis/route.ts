@@ -31,8 +31,8 @@ import { fetchCrashesForStudyArea } from "@/lib/data-sources/crashes";
 import { fetchTransitAccessForBbox } from "@/lib/data-sources/transit";
 import { screenEquity } from "@/lib/data-sources/equity";
 import { computeCorridorScores } from "@/lib/data-sources/scoring";
-import { plainRunText } from "@/lib/analysis/run-summary-presentation";
-import { withMeasuredFigures } from "@/lib/analysis/run-evidence";
+import { plainRunText, presentRunSummary } from "@/lib/analysis/run-summary-presentation";
+import { proxyCountsMeasured, withMeasuredFigures } from "@/lib/analysis/run-evidence";
 import { presentableScoreMetrics, resolveScorePresentation } from "@/lib/analysis/score-presentation";
 import { classifyWalkBikeAccess } from "@/lib/accessibility/isochrone";
 import { buildAnalysisCostThresholdWarning } from "@/lib/ai/cost-threshold";
@@ -158,11 +158,10 @@ function generateSummary(
   transit: Awaited<ReturnType<typeof fetchTransitAccessForBbox>>,
   crashes: Awaited<ReturnType<typeof fetchCrashesForStudyArea>>,
   equity: ReturnType<typeof screenEquity>,
-  scores: ReturnType<typeof computeCorridorScores>,
+  scorePresentation: ReturnType<typeof resolveScorePresentation>,
   walkBikeAccess: ReturnType<typeof classifyWalkBikeAccess> | null
 ): string {
   const lines: string[] = [];
-  const scorePresentation = resolveScorePresentation(scores);
   // Every ACS figure below is read through the reported-figures boundary, never
   // off the summary directly. `null` there means NOT MEASURED, and an unmeasured
   // universe gets a sentence saying so instead of a sentence narrating its
@@ -206,11 +205,13 @@ function generateSummary(
       : `**Demographics:** Not measured. ${censusUniverseUnavailableNote(census, "population") ?? ""}`
   );
 
-  // Commute patterns
+  // Commute patterns. A mode the ACS withheld in every tract is named as not
+  // measured, never printed as 0%.
+  const modeShare = (value: number | null, mode: string) => (value === null ? `${mode} not measured` : `${value}% ${mode}`);
   lines.push(
     census.measured.commuteMode
-      ? `**Commute Mode Share:** ${reported.pctTransit}% transit, ${reported.pctWalk}% walk, ` +
-          `${reported.pctBike}% bike, ${reported.pctWfh}% remote.`
+      ? `**Commute Mode Share:** ${modeShare(reported.pctTransit, "transit")}, ${modeShare(reported.pctWalk, "walk")}, ` +
+          `${modeShare(reported.pctBike, "bike")}, ${modeShare(reported.pctWfh, "remote")}.`
       : `**Commute Mode Share:** Not measured. ${censusUniverseUnavailableNote(census, "commuteMode") ?? ""}`
   );
   lines.push(
@@ -251,6 +252,8 @@ function generateSummary(
     proxyEquityNarrativeLine({
       disadvantagedTracts: equity.disadvantagedTracts,
       totalTracts: equity.totalTracts,
+      unjudgedTracts: equity.unjudgedTracts,
+      measured: proxyCountsMeasured(census.measured),
     })
   );
   lines.push(federalJustice40NarrativeLine(equity.federalJustice40));
@@ -568,14 +571,30 @@ export async function POST(request: NextRequest) {
 
       // Compute composite scores
       const scores = computeCorridorScores(census, lodes, transit, crashes, equity);
-      const scorePresentation = resolveScorePresentation(scores);
+      // The single boundary for every ACS figure that leaves this route. Built
+      // once here so the persisted metrics, the scorecard, the report, and the
+      // AI fact list cannot disagree about which demographics exist.
+      const reportedCensus = censusReportedFigures(census);
+      const scorePresentation = resolveScorePresentation(scores, {
+        unjudgedEquityTracts: equity.scoreUnjudgedTracts,
+        // A study area with no commuters or households has none to count.
+        accessibilityMeasured: ([
+          [reportedCensus.pctTransit, "transitCommutePct"],
+          [reportedCensus.pctWalk, "walkCommutePct"],
+          [reportedCensus.pctBike, "bikeCommutePct"],
+          [reportedCensus.pctZeroVehicle, "zeroVehiclePct"],
+        ] as const).every(([value, share]) => value !== null || !census.tracts.some((tract) => tract.withheldShares?.includes(share))),
+      });
       const presentedScores = presentableScoreMetrics(scorePresentation);
-      const walkBikeAccess = census.measured.commuteMode && census.measured.vehicleAccess ? classifyWalkBikeAccess({
-        pctWalk: census.pctWalk,
-        pctBike: census.pctBike,
-        pctZeroVehicle: census.pctZeroVehicle,
-        transitStopsPerSqMile: transit.stopsPerSqMile,
-      }) : null;
+      const walkBikeAccess =
+        reportedCensus.pctWalk !== null && reportedCensus.pctBike !== null && reportedCensus.pctZeroVehicle !== null
+          ? classifyWalkBikeAccess({
+              pctWalk: reportedCensus.pctWalk,
+              pctBike: reportedCensus.pctBike,
+              pctZeroVehicle: reportedCensus.pctZeroVehicle,
+              transitStopsPerSqMile: transit.stopsPerSqMile,
+            })
+          : null;
 
       const tractOverlayFeatures = await fetchTractOverlayFeatures(bbox, census.tracts);
       // Points come from the same fetch that produced the counts, so the map and
@@ -610,13 +629,8 @@ export async function POST(request: NextRequest) {
       };
 
       // Generate human-readable summary
-      const summary = generateSummary(census, lodes, transit, crashes, equity, scores, walkBikeAccess);
+      const summary = generateSummary(census, lodes, transit, crashes, equity, scorePresentation, walkBikeAccess);
       const analysisGeneratedAt = new Date().toISOString();
-      // The single boundary for every ACS figure that leaves this route. Built
-      // once here so the persisted metrics, the scorecard, the report, and the
-      // AI fact list cannot disagree about which demographics exist.
-      const reportedCensus = censusReportedFigures(census);
-
       // Crash provenance drives three separate disclosures below, so resolve it
       // once. `scores.dataQuality.crashDataAvailable` is derived in scoring.ts
       // from a substring test on the old source-id vocabulary ("...-estimate"),
@@ -699,6 +713,7 @@ export async function POST(request: NextRequest) {
 
         // Equity
         disadvantagedTracts: equity.disadvantagedTracts,
+        proxyUnjudgedTracts: equity.unjudgedTracts,
         pctDisadvantaged: equity.pctDisadvantaged,
         lowIncomeTracts: equity.lowIncomeTracts,
         tractsWithoutReportedMedian: census.measured.tracts ? equity.tractsWithoutReportedMedian : null,
@@ -921,6 +936,7 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      const interpretation = presentRunSummary(stripFactCitationTokens(aiInterpretationResult.text), finalizedMetrics);
       return NextResponse.json(
         {
           runId,
@@ -930,7 +946,7 @@ export async function POST(request: NextRequest) {
           // The stored value keeps its [fact:N] provenance tokens; this response
           // feeds the explore result card directly, so strip for display here
           // just like use-explore-run-history does for the history path.
-          aiInterpretation: stripFactCitationTokens(aiInterpretationResult.text),
+          aiInterpretation: interpretation.withheld ? undefined : interpretation.text,
           aiInterpretationSource: aiInterpretationResult.source,
         },
         { status: 200 }

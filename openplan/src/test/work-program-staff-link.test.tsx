@@ -11,7 +11,7 @@ function network() {
  const fetcher = vi.fn(async (_url: string, init?: RequestInit) => new Response(JSON.stringify(init?.method ? {} : { members: [{ userId, email: "synthetic@example.test", role: "member" }] }), { status: 200, headers: { "Content-Type": "application/json" } }));
  vi.stubGlobal("fetch", fetcher); return fetcher;
 }
-it("creates linked staff through the existing staff API and retains the selected account on edits", async () => {
+it("creates linked staff through the existing staff API and leaves the selected account alone on edits", async () => {
  const fetcher = network();
  const { unmount } = render(<StaffAndRatesPanel workspaceId={workspaceId} canWrite staff={[]} rateTables={[]} engagements={[]}/>);
  fireEvent.click(screen.getByRole("button", { name: "Add staff" }));
@@ -26,9 +26,10 @@ it("creates linked staff through the existing staff API and retains the selected
  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
  await screen.findByRole("option", { name: /synthetic@example.test/ });
  expect(screen.getByLabelText("Workspace account for Synthetic staff")).toHaveValue(userId);
+ fireEvent.change(screen.getByLabelText("Title for Synthetic staff"), { target: { value: "Associate planner" } });
  fireEvent.click(screen.getByRole("button", { name: "Save staff record" }));
  await waitFor(() => expect(fetcher.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(true));
- expect(JSON.parse(fetcher.mock.calls.find(([, init]) => init?.method === "PATCH")![1]!.body as string)).toMatchObject({ workspaceId, userId });
+ expect(JSON.parse(fetcher.mock.calls.find(([, init]) => init?.method === "PATCH")![1]!.body as string)).toEqual({ workspaceId, title: "Associate planner" });
 });
 it("saves a rate table's effective date on create and on edit", async () => {
  const fetcher = network();
@@ -46,7 +47,7 @@ it("saves a rate table's effective date on create and on edit", async () => {
  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
  const bodies = fetcher.mock.calls.map(([, init]) => JSON.parse(init!.body as string));
  expect(bodies[0]).toMatchObject({ name: "2027 rates", effectiveDate: "2027-01-01" });
- expect(bodies[1]).toMatchObject({ name: "2026 rates", effectiveDate: null });
+ expect(bodies[1]).toEqual({ workspaceId, effectiveDate: null });
 });
 it("loads staff account identity in the real projection", () => {
  const page = readFileSync("src/app/(app)/invoicing/_components/receivables-lane.tsx", "utf8");
@@ -84,7 +85,7 @@ it("preserves ordinary unbilled contract corrections and billed-entry protection
  fireEvent.change(screen.getByLabelText("Corrected hours"), { target: { value: "3.5" } });
  fireEvent.click(screen.getByRole("button", { name: "Save correction" }));
  await waitFor(() => expect(fetcher.mock.calls.some(([url, init]) => url === "/api/invoicing/time-entries/contract-time" && init?.method === "PATCH")).toBe(true));
- expect(JSON.parse(fetcher.mock.calls.find(([, init]) => init?.method === "PATCH")![1]!.body as string)).toEqual({ workspaceId, entryDate: "2026-08-01", hours: 3.5, billable: true });
+ expect(JSON.parse(fetcher.mock.calls.find(([, init]) => init?.method === "PATCH")![1]!.body as string)).toEqual({ workspaceId, hours: 3.5 });
  unmount();
  render(<TimeEntryRowControls workspaceId={workspaceId} timeEntryId="billed-contract-time" entryDate="2026-08-01" hours={2} billable billed canWrite/>);
  expect(screen.queryByRole("button", { name: "Correct" })).not.toBeInTheDocument();

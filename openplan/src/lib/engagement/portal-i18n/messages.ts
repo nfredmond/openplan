@@ -494,6 +494,7 @@ export const EN_PORTAL_MESSAGES = {
   */
   "portal.cancelReply": "Cancel reply",
   "portal.removePhoto": "Remove photo",
+  "portal.photoKept": "Your earlier photo is still attached.",
   "portal.shareAnother": "Share another response",
   "portal.sortBy": "Sort by",
 
@@ -825,6 +826,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
 
   "portal.cancelReply": "Cancelar la respuesta",
   "portal.removePhoto": "Quitar la foto",
+  "portal.photoKept": "Su foto anterior sigue adjunta.",
   "portal.shareAnother": "Enviar otro comentario",
   "portal.sortBy": "Ordenar por",
 

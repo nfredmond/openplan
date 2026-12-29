@@ -89,9 +89,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const upsertPayload = {
       workspace_id: access.project.workspace_id,
       project_id: access.project.id,
-      funding_need_amount: parsed.data.fundingNeedAmount ?? null,
-      local_match_need_amount: parsed.data.localMatchNeedAmount ?? null,
-      notes: parsed.data.notes?.trim() || null,
+      // A field the request does not name stays as stored.
+      ...(parsed.data.fundingNeedAmount !== undefined ? { funding_need_amount: parsed.data.fundingNeedAmount } : {}),
+      ...(parsed.data.localMatchNeedAmount !== undefined ? { local_match_need_amount: parsed.data.localMatchNeedAmount } : {}),
+      ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes?.trim() || null } : {}),
       created_by: user.id,
     };
     const assistantAction = {

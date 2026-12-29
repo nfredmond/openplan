@@ -176,6 +176,20 @@ describe("compareSurveyQuestions", () => {
     expect(swapped.rows.map((row) => row.cells)).toEqual([0, 1, 2].map((c) => first.rows.map((row) => row.cells[c])));
   });
 
+  it("makes no table for two questions a show-when rule ties together", () => {
+    // Of 20 people, 10 take the bus and only they are asked about the wait. One says Long.
+    // "Long: 1" on its result card would be the hidden Bus and Long cell, since nobody else could pick Long.
+    const given = [...people(9, { [TRAVEL]: "Bus", wait: "Short" }), ...people(1, { [TRAVEL]: "Bus", wait: "Long" }), ...people(10, { [TRAVEL]: "Car" })];
+    expect(compareSurveyQuestions(version, travel, wait, given)).toEqual({ state: "linked" });
+    expect(compareSurveyQuestions(version, wait, travel, given)).toEqual({ state: "linked" });
+    // Two questions the same earlier answer decides are tied the same way.
+    const rule = { visible_when: { question_id: TRAVEL, operator: "equals", value: `${TRAVEL}-Bus` } };
+    const both = { id: "v4", questions: [travel, wait, question("seat", ["Yes", "No"], rule)] } as unknown as SurveyComparisonVersion;
+    expect(compareSurveyQuestions(both, wait, both.questions[2], given)).toEqual({ state: "linked" });
+    // A question asked only of some is still compared with one that rule does not touch, as the first test shows.
+    expect(compareSurveyQuestions(version, wait, want, given).state).not.toBe("linked");
+  });
+
   it("withholds a table of fewer than five responses", () => {
     expect(compareSurveyQuestions(version, travel, want, people(4, { [TRAVEL]: "Bus", want: "Lanes" }))).toEqual({ state: "withheld" });
   });

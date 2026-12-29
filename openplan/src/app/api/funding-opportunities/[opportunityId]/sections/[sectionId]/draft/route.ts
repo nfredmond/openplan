@@ -33,6 +33,7 @@ import {
   parseApplicationSectionRow,
 } from "@/lib/grants/application";
 import { loadOpportunityPursuitContext, withPursuitColumns } from "@/lib/grants/pursuit";
+import { isWriteFailure, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import type { GrantApplicationEvidenceKind } from "@/lib/grants/program-catalog";
 
 const DEFAULT_NARRATIVE_MODEL_ID = defaultClaudeModelId("orchestrator");
@@ -450,12 +451,23 @@ export async function POST(request: NextRequest, context: RouteContext) {
       // Best-effort status bump: a first draft moves the section into
       // 'drafting'; later states (operator_review, final) are operator moves
       // and are never regressed by generating another draft.
+      // The caller gets the moved section back: its next save names that version.
+      let movedSection: unknown = null;
       if (section.status === "not_started") {
-        await supabase
+        const moved = await supabase
           .from("funding_opportunity_application_sections")
           .update({ status: "drafting", updated_by: user.id, updated_at: new Date().toISOString() })
           .eq("id", section.id)
-          .eq("opportunity_id", opportunity.id);
+          .eq("opportunity_id", opportunity.id)
+          // Drafting takes a while, and somebody may have finalized it meanwhile.
+          .eq("status", "not_started")
+          .select(APPLICATION_SECTION_SELECT)
+          .maybeSingle();
+        if (isWriteFailure(moved.error)) {
+          audit.warn("section_status_bump_failed", { sectionId: section.id, message: moved.error?.message ?? null });
+        } else if (!writeMatchedNoRows(moved)) {
+          movedSection = moved.data;
+        }
       }
 
       const inputTokens = nullIfUndefined(usage?.inputTokens);
@@ -494,6 +506,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json(
         {
           draft,
+          ...(movedSection ? { section: movedSection } : {}),
           usage: {
             inputTokens,
             outputTokens,

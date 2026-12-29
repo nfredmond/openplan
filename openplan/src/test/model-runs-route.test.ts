@@ -117,6 +117,7 @@ const SKETCH_CENSUS_FIXTURE = {
   totalCommuters: 2900,
   // Commute shares (of all commuters) — a real CensusSummary always carries
   // these, and the benchmark-fit reference is now derived from them.
+  measured: { commuteMode: true },
   pctTransit: 2,
   pctWalk: 4,
   pctBike: 1,
@@ -650,6 +651,20 @@ describe("/api/models/[modelId]/runs", () => {
     expect(JSON.stringify(benchmarkFit)).not.toMatch(/validat|calibrat|forecast/i);
 
     // Successful sketch launch records a quota-weighted usage event.
+  });
+
+  it.each([false, true])("scores the sketch against a zero bike share only when reported (%s)", async (bikeCommute) => {
+    fetchCensusForCorridorMock.mockResolvedValue({
+      ...SKETCH_CENSUS_FIXTURE, pctBike: 0, measured: { commuteMode: true, bikeCommute },
+    });
+    const response = await postModelRun(launchRequest({ engineKey: "sketch_abm" }), {
+      params: Promise.resolve({ modelId: MODEL_ID }),
+    });
+    expect(response.status).toBe(201);
+    expect(modelRunUpdateMock).toHaveBeenCalledWith(expect.objectContaining({
+      status: "succeeded",
+      result_summary_json: expect.objectContaining({ benchmark_fit: bikeCommute ? expect.any(Object) : null }),
+    }));
   });
 
   it("marks the run failed and returns 500 when sketch input fetch fails", async () => {
