@@ -239,6 +239,34 @@ describe("the regional plan's money lines and periods", () => {
     expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
   });
 
+  it("keeps typed words on Escape, and closes a form nobody typed in", () => {
+    const typeThenEscape = (label: RegExp, value: string) => {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      fireEvent.keyDown(screen.getByLabelText(label), { key: "Escape" });
+      expect(screen.getByLabelText(label)).toHaveValue(value);
+    };
+    const ledger = render(<RtpFinancialLedgerEditor rtpCycleId="cycle" bands={BANDS} lines={[line("a", "Sales tax")]} canWrite />);
+    fireEvent.click(button("Edit Sales tax"));
+    typeThenEscape(/^Notes/, "Voters renewed it.");
+    fireEvent.click(button("Cancel"));
+
+    const add = () => screen.getAllByRole("button", { name: /^Add/ })[0];
+    fireEvent.click(add());
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(document.querySelector("form")).toBeNull();
+    fireEvent.click(add());
+    typeThenEscape(/^Notes/, "Not adopted yet.");
+    ledger.unmount();
+
+    render(<RtpHorizonBandEditor rtpCycleId="cycle" bands={BANDS} canWrite />);
+    const edit = () => screen.getAllByRole("button", { name: /^Edit/ })[0];
+    fireEvent.click(edit());
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(document.querySelector("form")).toBeNull();
+    fireEvent.click(edit());
+    typeThenEscape(/^What this period is called/, "First ten years");
+  });
+
   it("moves to the period's name when a line is removed", async () => {
     ok();
     render(<RtpFinancialLedgerEditor rtpCycleId="cycle" bands={BANDS} lines={[line("a", "Sales tax", "far")]} canWrite />);
@@ -295,6 +323,15 @@ describe("a billing client", () => {
     fireEvent.submit(document.querySelector("form")!);
     expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
     expect(edit()).toHaveFocus();
+  });
+
+  it.each([["Edit client", client], ["Add client", null]])("keeps typed notes on Escape in %s", (name, record) => {
+    render(<ClientComposer workspaceId="workspace" canWrite client={record} />);
+    fireEvent.click(screen.getByRole("button", { name }));
+    const notes = screen.getByLabelText("Notes");
+    fireEvent.change(notes, { target: { value: "Bills in March." } });
+    fireEvent.keyDown(notes, { key: "Escape" });
+    expect(screen.getByLabelText("Notes")).toHaveValue("Bills in March.");
   });
 });
 

@@ -333,6 +333,26 @@ describe("where the keyboard goes", () => {
     fireEvent.click(screen.getByRole("button", { name: /Remove Trips/i }));
     await confirmDestructiveAction("Remove this measure");
     await waitFor(() => expect(screen.getByRole("heading", { name: "Performance measures" })).toHaveFocus());
+    expect(screen.getByRole("status")).toHaveTextContent("Removed.");
+  });
+
+  it("stays on the list heading when the removed measure's form was open", async () => {
+    list();
+    fireEvent.click(screen.getByRole("button", { name: /Edit Trips/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Remove Trips/i }));
+    await confirmDestructiveAction("Remove this measure");
+    expect(await screen.findByText("Removed.")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Measure name$/)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Performance measures" })).toHaveFocus();
+  });
+
+  it.each([/Edit Trips/i, /Add performance measure/i])("keeps typed notes on Escape after %s", (open) => {
+    list();
+    fireEvent.click(screen.getByRole("button", { name: open }));
+    const notes = screen.getByLabelText(/^Notes/);
+    fireEvent.change(notes, { target: { value: "Counted in May." } });
+    fireEvent.keyDown(notes, { key: "Escape" });
+    expect(screen.getByLabelText(/^Notes/)).toHaveValue("Counted in May.");
   });
 });
 

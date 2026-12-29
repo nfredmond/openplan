@@ -539,12 +539,14 @@ export function RtpPerformanceMeasureEditor({
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // The form opened last, whose button takes the keyboard back, and the one saved last.
+  // The form opened last, whose button takes the keyboard back.
   const [lastForm, setLastForm] = useState<string | null>(null);
-  const [savedForm, setSavedForm] = useState<string | null>(null);
+  /** The write that just went through: the form that was saved, or "removed". */
+  const [done, setDone] = useState<string | null>(null);
   const headingId = `rtp-measures-${rtpCycleId}`;
+  // Escape closes the form only while nothing typed would be lost.
   const focus = useInlineFormFocus<HTMLButtonElement>(openForm ?? false, () => {
-    if (!isSaving) closeForm();
+    if (!isSaving && Object.keys(changedFields(openedDraft, draft)).length === 0) closeForm();
   });
 
   function showForm(form: string, values: MeasureDraft) {
@@ -553,7 +555,7 @@ export function RtpPerformanceMeasureEditor({
     setOpenedDraft(values);
     setOpenForm(form);
     setLastForm(form);
-    setSavedForm(null);
+    setDone(null);
   }
 
   const orderedMeasures = useMemo(() => {
@@ -622,7 +624,7 @@ export function RtpPerformanceMeasureEditor({
       }
 
       setOpenForm(null);
-      setSavedForm(openForm);
+      setDone(openForm);
       router.refresh();
     } catch (submitError) {
       setError(describeRequestFailure(submitError, "save this performance measure"));
@@ -641,6 +643,7 @@ export function RtpPerformanceMeasureEditor({
     if (!confirmed) return;
 
     setError(null);
+    setDone(null);
     setRemovingId(measure.id);
 
     try {
@@ -655,7 +658,11 @@ export function RtpPerformanceMeasureEditor({
         throw new Error(payload.error || "This performance measure was not removed. Try again.");
       }
 
-      if (openForm === measure.id) setOpenForm(null);
+      if (openForm === measure.id) {
+        setOpenForm(null);
+        setLastForm(null);
+      }
+      setDone("removed");
       // The row and its buttons are about to go, so the keyboard stays in the list.
       document.getElementById(headingId)?.focus();
       router.refresh();
@@ -744,7 +751,7 @@ export function RtpPerformanceMeasureEditor({
 
                     {canWrite ? (
                       <div className="flex flex-wrap items-center gap-2">
-                        {savedForm === measure.id ? <p role="status" className="text-label text-muted-foreground">Saved.</p> : null}
+                        {done === measure.id ? <p role="status" className="text-label text-muted-foreground">Saved.</p> : null}
                         <Button
                           ref={lastForm === measure.id ? focus.triggerRef : undefined}
                           type="button"
@@ -864,7 +871,9 @@ export function RtpPerformanceMeasureEditor({
                 <Plus />
                 Add performance measure
               </Button>
-              {savedForm === "create" ? <p role="status" className="text-label text-muted-foreground">Saved.</p> : null}
+              {done === "create" || done === "removed" ? (
+                <p role="status" className="text-label text-muted-foreground">{done === "create" ? "Saved." : "Removed."}</p>
+              ) : null}
             </div>
           )
         ) : null}

@@ -75,8 +75,9 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  // Escape closes the form only while nothing typed would be lost.
   const focus = useInlineFormFocus<HTMLButtonElement>(open, () => {
-    if (!isSaving) setOpen(false);
+    if (!isSaving && Object.keys(changedFields(opened, details)).length === 0) setOpen(false);
   });
 
   if (!canWrite) {

@@ -390,8 +390,9 @@ export function RtpFinancialLedgerEditor({
   }
 
   const openFormScope = addingBandId ? `add:${addingBandId}` : editingLineId ? `save:${editingLineId}` : null;
+  // Escape closes the form only while nothing typed would be lost.
   const focus = useInlineFormFocus<HTMLButtonElement>(openFormScope ?? false, () => {
-    if (!isBusy) resetForms();
+    if (!isBusy && Object.keys(changedFields(openedDraft, draft)).length === 0) resetForms();
   });
 
   /** Closes the form over a saved write and hands the keyboard to the button named by `key`. */
@@ -411,7 +412,9 @@ export function RtpFinancialLedgerEditor({
     setTriggerKey(`add:${bandId}`);
     setEditingLineId(null);
     setAddingBandId(bandId);
-    setDraft({ ...EMPTY_DRAFT, horizonBandId: bandId });
+    const blank = { ...EMPTY_DRAFT, horizonBandId: bandId };
+    setDraft(blank);
+    setOpenedDraft(blank);
   }
 
   /** The refusal for one write, rendered where that write was asked for. */
