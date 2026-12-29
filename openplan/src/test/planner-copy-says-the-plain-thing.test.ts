@@ -246,7 +246,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   schema: 2,
   signal: 4,
   spine: 2,
-  "study area": 20,
+  "study area": 19,
   submission: 3,
   surface: 7,
   trace: 0,

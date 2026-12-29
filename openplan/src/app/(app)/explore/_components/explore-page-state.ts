@@ -78,7 +78,7 @@ export function describeRunAnalysisBlock({
     return "Set the study area (search a place or draw one) and write the question this run should answer.";
   }
   if (needsArea) {
-    return "Set the study area first: search a place, draw one on the map, or upload a boundary file.";
+    return "Set the study area first: search a place, draw one, or upload a boundary file.";
   }
   if (needsQuestion) {
     return "Write the question this run should answer. The study area is set.";
