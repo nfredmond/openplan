@@ -114,7 +114,7 @@ function applicationPayload(overrides: Record<string, unknown> = {}) {
   };
 }
 
-async function openWorkspace(getPayload: Record<string, unknown>, props: { trackedCatalogKey?: string | null; canEdit?: boolean } = {}) {
+async function openWorkspace(getPayload: Record<string, unknown>, props: { trackedCatalogKey?: string | null; canEdit?: boolean; calendar?: { timeZone: string; source: "workspace_setting" } } = {}) {
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
     if ((init?.method ?? "GET") === "GET") {
       return jsonResponse(200, getPayload);
@@ -186,6 +186,22 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     ]);
     expect(screen.queryByTestId("application-export")).toBeNull();
     expect(recordedCalls().every((call) => call.method === "GET")).toBe(true);
+  });
+
+  // Review of walk defects 260 and 263: a draft's day and an artifact's day were on each reader's own clock, with no zone.
+  it("shows draft and artifact times on the workspace clock with the zone named", async () => {
+    await openWorkspace(
+      applicationPayload({
+        latestDraftsBySectionId: {
+          // 03:30 UTC on July 28 is the evening of the 27th in Chicago.
+          [SECTION_ID]: { id: DRAFT_ID, section_id: SECTION_ID, draft_markdown: "Working draft text.", model: null, created_at: "2026-07-28T03:30:00+00:00" },
+        },
+      }),
+      { calendar: { timeZone: "America/Chicago", source: "workspace_setting" } }
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Project description and scope" }));
+    expect(screen.getByText("AI draft · July 27, 2026 at 22:30 (America/Chicago). Review before use")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Corridor evidence packet · PDF · July 19, 2026 at 19:00 (America/Chicago)" })).toBeInTheDocument();
   });
 
   it("tells a viewer an application is not set up, without the set-up form", async () => {

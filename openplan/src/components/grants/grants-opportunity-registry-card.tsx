@@ -339,6 +339,7 @@ export function GrantsOpportunityRegistryCard({
           // A proposal has no template picker and its set-up refuses a catalog key (review 76).
           trackedCatalogKey={trackedCatalogKey}
           canEdit={canEdit}
+          calendar={calendar ?? null}
         />
 
         {projectHref || programHref || projectGrantModelingEvidence || projectGrantDualDemandAgreementEvidence ? (

@@ -14,6 +14,7 @@ import {
   type GrantsGovFacetOption,
   type GrantsGovOpportunity,
 } from "@/lib/grants/grants-gov";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * Live federal opportunity discovery from grants.gov, lazy-loaded on demand
@@ -39,7 +40,11 @@ interface FacetLists {
   eligibilities: GrantsGovFacetOption[];
 }
 
-export function GrantsGovLiveSection({ trackedTitles }: { trackedTitles: string[] }) {
+export function GrantsGovLiveSection({ trackedTitles, calendar = null }: {
+  trackedTitles: string[];
+  /** The workspace's calendar. The fetch time is shown on its clock with the zone named. */
+  calendar?: WorkspaceCalendar | null;
+}) {
   const router = useRouter();
   const [loadState, setLoadState] = useState<LoadState>({ phase: "idle" });
   const [keywordInput, setKeywordInput] = useState("");
@@ -268,7 +273,7 @@ export function GrantsGovLiveSection({ trackedTitles }: { trackedTitles: string[
           <>
             <p className="mt-4 text-xs text-muted-foreground">
               Showing {loadState.opportunities.length} of {loadState.hitCount} matches · fetched{" "}
-              {new Date(loadState.fetchedAt).toLocaleTimeString("en-US")}{" "}
+              {formatWorkspaceRecordTime(loadState.fetchedAt, calendar)}{" "}
               {loadState.cached ? "(cached)" : "(live)"}
             </p>
             <div className="mt-2 divide-y divide-border/60 rounded-2xl border border-border/60 bg-background/70">

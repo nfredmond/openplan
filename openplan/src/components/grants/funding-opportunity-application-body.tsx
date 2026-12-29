@@ -42,6 +42,7 @@ import {
   countUnverifiedItems,
   unverifiedItemsLabel,
 } from "@/lib/grants/application-draft-stamps";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * The application workspace for one funding opportunity: initialize from a
@@ -166,13 +167,6 @@ function parseDraftView(value: unknown): ApplicationSectionDraftView | null {
   };
 }
 
-function formatDate(value: string | null): string {
-  if (!value) return "";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-}
-
 export type FundingOpportunityApplicationBodyProps = {
   opportunityId: string;
   /** Drives the per-kind copy; the server decides seeding independently. */
@@ -186,6 +180,8 @@ export type FundingOpportunityApplicationBodyProps = {
    * sections, drafts and checklist (programs.read) with nothing to fill in.
    */
   canEdit?: boolean;
+  /** The workspace's calendar. Draft, run and artifact times are shown on its clock with the zone named. */
+  calendar?: WorkspaceCalendar | null;
 };
 
 export function FundingOpportunityApplicationBody({
@@ -194,6 +190,7 @@ export function FundingOpportunityApplicationBody({
   linkedProjectId = null,
   trackedCatalogKey = null,
   canEdit = true,
+  calendar = null,
 }: FundingOpportunityApplicationBodyProps) {
   const [hasLoaded, setHasLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -656,7 +653,7 @@ export function FundingOpportunityApplicationBody({
             </p>
           ) : null}
 
-          {showAtpPacket ? <AtpScoringPacketPanel key={linkedProjectId ?? "unlinked"} opportunityId={opportunityId} /> : null}
+          {showAtpPacket ? <AtpScoringPacketPanel key={linkedProjectId ?? "unlinked"} opportunityId={opportunityId} calendar={calendar} /> : null}
           {isSs4aApplication && canEdit ? (
             <SafetyPlanSeedPanel opportunityId={opportunityId} onApplied={loadApplication} />
           ) : null}
@@ -689,6 +686,7 @@ export function FundingOpportunityApplicationBody({
                 }
                 opportunityId={opportunityId}
                 canEdit={canEdit}
+                calendar={calendar}
               />
             ))}
 
@@ -757,6 +755,7 @@ export function FundingOpportunityApplicationBody({
                 artifactOptions={artifactOptions}
                 onPatch={(body) => void patchAttachment(attachment.id, body)}
                 canEdit={canEdit}
+                calendar={calendar}
               />
             ))}
 
@@ -913,6 +912,7 @@ function SectionRowView({
   onDraftStored,
   opportunityId,
   canEdit,
+  calendar,
 }: {
   section: ApplicationSectionRow;
   index: number;
@@ -928,6 +928,7 @@ function SectionRowView({
   onDraftStored: (draft: ApplicationSectionDraftView) => void;
   opportunityId: string;
   canEdit: boolean;
+  calendar: WorkspaceCalendar | null;
 }) {
   const unverified = section.status === "final" ? countUnverifiedItems(section.final_markdown) : null;
   return (
@@ -993,6 +994,7 @@ function SectionRowView({
           onDraftStored={onDraftStored}
           opportunityId={opportunityId}
           canEdit={canEdit}
+          calendar={calendar}
         />
       ) : null}
     </div>
@@ -1007,6 +1009,7 @@ function SectionDetailView({
   onDraftStored,
   opportunityId,
   canEdit,
+  calendar,
 }: {
   section: ApplicationSectionRow;
   latestDraft: ApplicationSectionDraftView | null;
@@ -1017,6 +1020,7 @@ function SectionDetailView({
   onDraftStored: (draft: ApplicationSectionDraftView) => void;
   opportunityId: string;
   canEdit: boolean;
+  calendar: WorkspaceCalendar | null;
 }) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [isAiOffline, setIsAiOffline] = useState(false);
@@ -1178,7 +1182,7 @@ function SectionDetailView({
       ) : null}
       {safetySeed ? (
         <div className="space-y-2" data-testid="safety-seed-working-draft">
-          <p className="font-semibold">Safety plan draft (no AI) · {formatDate(latestDraft!.created_at)} · review before use</p>
+          <p className="font-semibold">Safety plan draft (no AI) · {formatWorkspaceRecordTime(latestDraft!.created_at, calendar)} · review before use</p>
           <p>{safetySeed!.caveat}</p>
           <pre className="whitespace-pre-wrap break-words rounded-xl border p-3">{latestDraft!.draft_markdown}</pre>
         </div>
@@ -1189,7 +1193,7 @@ function SectionDetailView({
             <div className="space-y-2">
               <p className="text-label font-semibold text-foreground/70">
                 AI draft{latestDraft.model ? ` · ${latestDraft.model}` : ""} ·{" "}
-                {formatDate(latestDraft.created_at)}. Review before use
+                {formatWorkspaceRecordTime(latestDraft.created_at, calendar)}. Review before use
               </p>
               <NarrativeGroundingSummaryLine
                 groundingJson={latestDraft.grounding_json}
@@ -1424,6 +1428,7 @@ function AttachmentRowView({
   artifactOptions,
   onPatch,
   canEdit,
+  calendar,
 }: {
   attachment: ApplicationAttachmentRow;
   /** "Required", "Required if applicable" or "Optional". */
@@ -1432,6 +1437,7 @@ function AttachmentRowView({
   artifactOptions: ReportArtifactAttachOption[];
   onPatch: (body: Record<string, unknown>) => void;
   canEdit: boolean;
+  calendar: WorkspaceCalendar | null;
 }) {
   const [selectedKbId, setSelectedKbId] = useState("");
   const [selectedArtifactId, setSelectedArtifactId] = useState("");
@@ -1532,7 +1538,7 @@ function AttachmentRowView({
             <option key={option.id} value={option.id}>
               {option.reportTitle}
               {option.artifactKind ? ` · ${option.artifactKind.toUpperCase()}` : ""}
-              {option.generatedAt ? ` (${formatDate(option.generatedAt)})` : ""}
+              {option.generatedAt ? ` · ${formatWorkspaceRecordTime(option.generatedAt, calendar)}` : ""}
             </option>
           ))}
         </select>

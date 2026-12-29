@@ -215,8 +215,8 @@ vi.mock("@/components/grants/program-catalog-section", () => ({
 }));
 
 vi.mock("@/components/grants/grants-gov-live-section", () => ({
-  GrantsGovLiveSection: (props: { trackedTitles: string[] }) => (
-    <div data-testid="grants-gov-live-section" data-tracked-count={props.trackedTitles.length} />
+  GrantsGovLiveSection: (props: { trackedTitles: string[]; calendar?: unknown }) => (
+    <div data-testid="grants-gov-live-section" data-tracked-count={props.trackedTitles.length} data-calendar={JSON.stringify(props.calendar)} />
   ),
 }));
 
@@ -1086,6 +1086,12 @@ describe("GrantsPage", () => {
     expect(invoiceStatusAdvanceMock).toHaveBeenCalledWith(expect.objectContaining({ workspaceCalendar: expected }));
     expect(workspacesSelectMock).toHaveBeenCalledWith("time_zone, home_country_code");
     expect(workspacesEqMock).toHaveBeenCalledWith("id", "workspace-1");
+  });
+
+  it("gives the grants.gov list the workspace calendar for its fetch time", async () => {
+    workspacesMaybeSingleMock.mockResolvedValue({ data: { time_zone: "Asia/Tokyo", home_country_code: "US" }, error: null });
+    await renderPage({ tab: "opportunities" });
+    expect(screen.getByTestId("grants-gov-live-section")).toHaveAttribute("data-calendar", JSON.stringify({ timeZone: "Asia/Tokyo", source: "workspace_setting" }));
   });
 
   it.each(["error", "missing", "invalid"])("passes an unavailable %s calendar to both Grants callers", async (kind) => {

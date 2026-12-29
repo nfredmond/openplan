@@ -195,6 +195,24 @@ describe("where the control appears", () => {
     );
   });
 
+  it("hands the workspace the card's calendar and whether this member can save", () => {
+    const calendar = { timeZone: "America/Chicago", source: "workspace_setting" as const };
+    for (const [projectLinkOptions, canEdit] of [[PROJECTS, true], [null, false]] as const) {
+      workspaceProps.mockClear();
+      const view = render(
+        <GrantsOpportunityRegistryCard
+          opportunity={opportunity}
+          activeFocusedOpportunityId={null}
+          projectGrantModelingEvidence={null}
+          projectLinkOptions={projectLinkOptions ? [...projectLinkOptions] : null}
+          calendar={calendar}
+        />
+      );
+      expect(workspaceProps).toHaveBeenLastCalledWith(expect.objectContaining({ canEdit, calendar }));
+      view.unmount();
+    }
+  });
+
   it("is where the ATP panel's Link a project prompt points", async () => {
     transport.mockResolvedValue(response({ packet: null, missing: "project", scoreRun: null }));
     render(<AtpScoringPacketPanel opportunityId={OPPORTUNITY_ID} />);
