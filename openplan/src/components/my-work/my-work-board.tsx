@@ -129,7 +129,7 @@ const PERSON_SCOPED_SOURCES: readonly MyWorkSourceId[] = [
   "issues",
 ];
 
-function WorkItemRow({ item, roster, timeZone }: { item: MyWorkItem; roster: ProjectAssigneeRoster; timeZone: string }) {
+export function WorkItemRow({ item, roster, timeZone }: { item: MyWorkItem; roster: ProjectAssigneeRoster; timeZone: string }) {
   const due = formatWorkDeadlineDate(item.dueOn, timeZone);
   return (
     <div className="module-record-row scroll-mt-24">

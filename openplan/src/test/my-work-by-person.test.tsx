@@ -1,0 +1,248 @@
+// My Work reads report-packet freshness through a server-only module.
+vi.mock("server-only", () => ({}));
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a>,
+}));
+import type React from "react";
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { MyWorkByPerson } from "@/components/my-work/my-work-by-person";
+import { loadTeamWork, MY_WORK_DEFAULT_LIMIT_PER_SOURCE } from "@/lib/my-work/query";
+import { MY_WORK_SOURCES } from "@/lib/my-work/sources";
+import { groupTeamWorkByPerson, normalizeTeamWorkInterval, type TeamWorkLine } from "@/lib/my-work/types";
+import {
+  buildDb,
+  createFakeSupabase,
+  FAKE_POSTGREST_MAX_ROWS,
+  ME,
+  NOW,
+  P1,
+  P_B,
+  ROSTER,
+  TEAMMATE,
+  WS_A,
+  WS_B,
+  type Db,
+} from "./helpers/fake-my-work-tables";
+
+/**
+ * The by-person count, read over the same fake that models PostgREST's joins
+ * and its 1,000-row response cap.
+ *
+ * Each assertion was seen to fail without the line it protects: reading once
+ * with a limit instead of paging (25 became 20, and 1,205 became 1,000),
+ * dropping the workspace filter, counting a failed source as zero, counting a
+ * record with no assignee column as unassigned, and merging departed people
+ * into the unassigned line.
+ */
+
+const THROUGH = "2026-08-25"; // 14 days from NOW (2026-08-11)
+
+function milestone(index: number, overrides: Record<string, unknown> = {}) {
+  return {
+    id: `m-team-${String(index).padStart(4, "0")}`,
+    project_id: P1,
+    title: `Team milestone ${index}`,
+    status: "in_progress",
+    target_date: "2026-08-20",
+    owner_label: null,
+    assignee_user_id: TEAMMATE,
+    milestone_type: "schedule",
+    phase_code: "design",
+    funding_award_id: null,
+    ...overrides,
+  };
+}
+
+function dbWith(milestones: Array<Record<string, unknown>>): Db {
+  const db = buildDb();
+  return { ...db, project_milestones: [...db.project_milestones, ...milestones] };
+}
+
+async function load(db: Db = buildDb(), failures: Record<string, string> = {}, intercept?: Parameters<typeof createFakeSupabase>[2]) {
+  const fake = createFakeSupabase(db, failures, intercept);
+  const work = await loadTeamWork(fake.client, { workspaceId: WS_A, timeZone: "UTC", dueOnOrBefore: THROUGH, now: NOW });
+  const lines = groupTeamWorkByPerson(work.items, ROSTER.ok ? ROSTER.members : []);
+  const line = (key: string) => lines.find((candidate) => candidate.key === key) as TeamWorkLine;
+  return { work, lines, line, queries: fake.queries };
+}
+
+const ids = (line: TeamWorkLine, bucket: "overdue" | "due" | "undated") => line.items[bucket].map((item) => item.id).sort();
+
+describe("team work by person, the complete read", () => {
+  it("finds all 25 milestones of one assignee, past the list's cap of 20", async () => {
+    expect(MY_WORK_DEFAULT_LIMIT_PER_SOURCE).toBeLessThan(25);
+    const { line, work } = await load(dbWith(Array.from({ length: 25 }, (_, index) => milestone(index + 1))));
+
+    expect(work.unread).toEqual([]);
+    const due = line(TEAMMATE).items.due.filter((item) => item.id.startsWith("m-team-"));
+    expect(due).toHaveLength(25);
+    // The last one opens its own record.
+    expect(due.at(-1)).toMatchObject({ id: "m-team-0025", href: `/projects/${P1}#project-milestone-m-team-0025` });
+  });
+
+  it("reads past the 1,000 rows one response can carry", async () => {
+    const { line, work } = await load(dbWith(Array.from({ length: FAKE_POSTGREST_MAX_ROWS + 205 }, (_, index) => milestone(index + 1))));
+
+    expect(work.unread).toEqual([]);
+    expect(line(TEAMMATE).items.due.filter((item) => item.id.startsWith("m-team-"))).toHaveLength(FAKE_POSTGREST_MAX_ROWS + 205);
+  });
+
+  it("keeps a member, a person who left, a vacant record and a shared deadline on four lines", async () => {
+    const { line, lines } = await load();
+
+    expect(lines.map((candidate) => candidate.owner.kind)).toEqual(["member", "member", "departed", "vacant", "shared"]);
+    expect(ids(line(TEAMMATE), "overdue")).toContain("d-teammate");
+    expect(ids(line("departed"), "overdue")).toEqual(["d-departed"]);
+    expect(ids(line("vacant"), "due")).toContain("d-unassigned");
+    // A grant has no assignee column, so it is on nobody's line and is not called unassigned.
+    const grant = line("shared").items.overdue.find((item) => item.sourceId === "grant_decisions");
+    expect(grant).toMatchObject({ id: "f-pending" });
+    expect(grant).not.toHaveProperty("assigneeUserId");
+    const personal = lines.filter((candidate) => candidate.key !== "shared").flatMap((candidate) => Object.values(candidate.items).flat());
+    expect(personal.some((item) => item.assigneeUserId === undefined)).toBe(false);
+  });
+
+  it("puts an undated issue under no date, and leaves out work due after the last day", async () => {
+    const { work, line } = await load();
+
+    expect(line(ME).items.undated.map((item) => item.sourceId)).toContain("issues");
+    // d-mine-upcoming is due 2026-09-01, a week past the last day.
+    expect(work.items.map((item) => item.id)).not.toContain("d-mine-upcoming");
+    expect(work.items.every((item) => !item.dueOn || item.dueOn.slice(0, 10) <= THROUGH)).toBe(true);
+  });
+
+  it("counts nothing from another workspace, and asks every source for this one", async () => {
+    const { work, queries } = await load(dbWith([milestone(1, { project_id: P_B })]));
+
+    expect(work.items.map((item) => item.id)).not.toContain("m-team-0001");
+    expect(work.items.some((item) => /decoy/.test(item.id) || item.projectId === P_B)).toBe(false);
+    const sources = MY_WORK_SOURCES.filter((source) => ["deadlines", "undated", "workspace_deadlines"].includes(source.block));
+    expect(queries.length).toBeGreaterThanOrEqual(sources.length);
+    for (const query of queries) {
+      const column = sources.find((source) => source.table === query.table)?.workspaceFilterColumn;
+      expect(query.ops.some((op) => op.verb === "eq" && op.args[0] === column && op.args[1] === WS_A), query.table).toBe(true);
+      expect(JSON.stringify(query.ops)).not.toContain(WS_B);
+      // A stable total order before every range.
+      const verbs = query.ops.map((op) => op.verb);
+      expect(verbs.indexOf("order")).toBeLessThan(verbs.indexOf("range"));
+      expect(query.ops.find((op) => op.verb === "order")?.args[0]).toBe("id");
+    }
+  });
+
+  it("never reads holds or review queues, which are nobody's assignment", async () => {
+    const { queries } = await load();
+    const tables = new Set(queries.map((query) => query.table));
+    for (const table of ["stage_gate_decisions", "engagement_items", "model_runs", "document_narrative_drafts"]) {
+      expect(tables.has(table), table).toBe(false);
+    }
+  });
+
+  it("names a source that failed and counts none of it", async () => {
+    const { work } = await load(dbWith([milestone(1)]), { active_project_milestones: "permission denied" });
+
+    expect(work.unread).toEqual(["project milestones"]);
+    expect(work.items.some((item) => item.sourceId === "milestones")).toBe(false);
+    expect(work.reads.messages()).toEqual(["project milestones: permission denied"]);
+    // The other sources still arrive.
+    expect(work.items.some((item) => item.sourceId === "deliverables")).toBe(true);
+  });
+
+  it("drops the pages already read when a later page fails", async () => {
+    const many = dbWith(Array.from({ length: 600 }, (_, index) => milestone(index + 1)));
+    const { work } = await load(many, {}, (result, query) =>
+      query.table === "active_project_milestones" && (query.range?.from ?? 0) > 0
+        ? { data: null, error: { message: "connection reset" } }
+        : result
+    );
+
+    expect(work.unread).toEqual(["project milestones"]);
+    expect(work.items.some((item) => item.sourceId === "milestones")).toBe(false);
+  });
+
+  it("offers only the listed intervals", () => {
+    expect(normalizeTeamWorkInterval("30")).toBe(30);
+    expect(normalizeTeamWorkInterval(["7", "90"])).toBe(7);
+    for (const value of [undefined, "", "15", "-7", "9999", "7; drop"]) expect(normalizeTeamWorkInterval(value)).toBe(14);
+  });
+});
+
+describe("team work by person, on the page", () => {
+  async function renderPage(options: { db?: Db; failures?: Record<string, string>; selected?: { who: string; bucket: string }; rosterOk?: boolean } = {}) {
+    const { work } = await load(options.db, options.failures);
+    return render(
+      <MyWorkByPerson
+        items={work.items}
+        unread={work.unread}
+        unreadDetail={work.reads.messages()}
+        roster={options.rosterOk === false ? { ok: false } : ROSTER}
+        viewerId={ME}
+        days={14}
+        throughDay={THROUGH}
+        timeZone="UTC"
+        selected={options.selected ?? null}
+      />
+    );
+  }
+
+  const row = (name: RegExp | string) => screen.getByRole("row", { name });
+
+  it("links each count to the records behind it, and lists all of them", async () => {
+    const db = dbWith(Array.from({ length: 25 }, (_, index) => milestone(index + 1)));
+    const view = await renderPage({ db });
+
+    expect(screen.getByRole("heading", { level: 1, name: "Work by person" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Due through Aug 25, 2026" })).toBeInTheDocument();
+    const due = within(row(/^colleague@example\.gov/)).getByRole("link", { name: /^25 due, colleague@example\.gov$/ });
+    expect(due).toHaveAttribute("href", `/my-work/by-person?days=14&who=${TEAMMATE}&show=due#records`);
+    expect(within(row(/^planner@example\.gov \(you\)/)).getAllByRole("cell")).toHaveLength(4);
+    view.unmount();
+
+    await renderPage({ db, selected: { who: TEAMMATE, bucket: "due" } });
+    const records = screen.getByRole("heading", { level: 2, name: "colleague@example.gov: due (25)" }).closest("article")!;
+    const titles = within(records).getAllByRole("link", { name: /^Team milestone \d+$/ });
+    expect(titles).toHaveLength(25);
+    expect(titles.at(-1)).toHaveAttribute("href", `/projects/${P1}#project-milestone-m-team-0025`);
+  });
+
+  it("gives the grant deadline to no person", async () => {
+    await renderPage({ selected: { who: "shared", bucket: "overdue" } });
+
+    expect(within(row(/^Shared deadlines/)).getByRole("link", { name: /overdue, Shared deadlines$/ })).toBeInTheDocument();
+    const records = screen.getByRole("heading", { level: 2, name: /^Shared deadlines: overdue/ }).closest("article")!;
+    expect(within(records).getByRole("link", { name: "Active transportation program call" })).toBeInTheDocument();
+    expect(within(records).queryByText(/example\.gov|Unassigned/)).toBeNull();
+    expect(row(/^No longer on the team/)).toBeInTheDocument();
+    expect(row(/^Unassigned/)).toBeInTheDocument();
+  });
+
+  it("says which source is missing and marks every count as a floor", async () => {
+    await renderPage({ failures: { active_project_milestones: "permission denied" } });
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Could not read project milestones. Every count below leaves them out and may be short. Reload to try again."
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("project milestones: permission denied");
+    const cells = screen.getAllByRole("cell").filter((cell) => /\d/.test(cell.textContent ?? ""));
+    expect(cells.length).toBeGreaterThan(0);
+    for (const cell of cells) expect(cell.textContent).toMatch(/^\d+\+$/);
+  });
+
+  it("shows no counts when the team list could not be read", async () => {
+    await renderPage({ rosterOk: false });
+
+    expect(screen.getByText("The team list could not be read")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("ignores a count link that names no line or column, and says nothing of hours or capacity", async () => {
+    const { container } = await renderPage({ selected: { who: "someone-else", bucket: "overdue; drop" } });
+
+    expect(container.querySelector("#records")).toBeNull();
+    expect(container.textContent).not.toMatch(/capacity|hours|workload|available|busy/i);
+    expect(screen.getByRole("link", { name: "By person" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "14 days" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "30 days" })).toHaveAttribute("href", "/my-work/by-person?days=30");
+  });
+});

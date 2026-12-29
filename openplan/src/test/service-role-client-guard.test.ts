@@ -114,9 +114,10 @@ type Category = keyof typeof CATEGORIES;
  * to use the session client instead, not a reason to be here.
  */
 const SERVICE_ROLE_USERS: Record<string, Category> = {
-  // AFTER_MEMBERSHIP_CHECK (116)
+  // AFTER_MEMBERSHIP_CHECK (117)
   "src/app/(app)/aerial/missions/[missionId]/page.tsx": "AFTER_MEMBERSHIP_CHECK",
   "src/app/(app)/engagement/[campaignId]/page.tsx": "AFTER_MEMBERSHIP_CHECK",
+  "src/app/(app)/my-work/by-person/page.tsx": "AFTER_MEMBERSHIP_CHECK",
   "src/app/(app)/my-work/page.tsx": "AFTER_MEMBERSHIP_CHECK",
   "src/app/(app)/projects/[projectId]/management/page.tsx": "AFTER_MEMBERSHIP_CHECK",
   "src/app/(app)/projects/[projectId]/page.tsx": "AFTER_MEMBERSHIP_CHECK",

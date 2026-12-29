@@ -19,7 +19,14 @@ import {
  * state — Nathaniel's decision (2026-08-11): "nothing is assigned to you" is a
  * dead end unless the next question is right there.
  */
-export function MyWorkScopeToggles({ scope, label = "Assignment filters" }: { scope: MyWorkScope; label?: string }) {
+export function MyWorkScopeToggles({
+  scope,
+  label = "Assignment filters",
+}: {
+  /** `by_person` is the team count on its own page, offered beside the three lists. */
+  scope: MyWorkScope | "by_person";
+  label?: string;
+}) {
   return (
     <nav className="module-filter-rail" aria-label={label}>
       {MY_WORK_SCOPES.map((candidate) => {
@@ -36,6 +43,14 @@ export function MyWorkScopeToggles({ scope, label = "Assignment filters" }: { sc
           </Link>
         );
       })}
+      <Link
+        href="/my-work/by-person"
+        aria-current={scope === "by_person" ? "page" : undefined}
+        className={["module-filter-link", scope === "by_person" ? "is-active" : ""].filter(Boolean).join(" ")}
+        title="Open work, counted for each person."
+      >
+        <span className="module-filter-label">By person</span>
+      </Link>
     </nav>
   );
 }

@@ -33,6 +33,7 @@
 
 import { addDays } from "@/lib/dashboard/coming-up";
 import type { ProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
+import { readEveryPageAsResult, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { unsettledObligationFilter } from "@/lib/projects/award-obligation";
 import { calendarDayOf, instantFromWallClock, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
@@ -448,59 +449,70 @@ async function readStageGateHistory(
   }
 }
 
+type SourceReadOptions = {
+  workspaceId: string;
+  userId: string;
+  scope: MyWorkScope;
+  roster: ProjectAssigneeRoster;
+  dueBefore?: string;
+  dueOnOrAfter?: string;
+  dueOnOrBefore?: string;
+  datedOnly?: boolean;
+  timeZone: string;
+  now: Date;
+};
+
+/**
+ * One source's read with its workspace, scope, open-work and date filters
+ * applied. The caller orders and bounds it. A request is sent once, so a paged
+ * read builds this again for each page.
+ */
+function filteredSourceQuery(client: WorkReadClient, source: MyWorkSource, options: SourceReadOptions) {
+  const base = client
+    .from(source.table)
+    .select(source.select)
+    .eq(source.workspaceFilterColumn, options.workspaceId);
+  const scoped = applyScope(base, source, options);
+  let query = applyStaticFilters(scoped.query, source);
+  if (source.id === "award_obligations") {
+    query = query.or(unsettledObligationFilter(options.now, options.timeZone));
+  }
+  const dueColumn = dueDateColumn(source);
+  // A source that may be undated keeps its undated rows, except in a read
+  // of dated work only, which also takes its soonest rows first.
+  const datedRead = Boolean(source.dueColumn && options.datedOnly);
+  if (dueColumn) {
+    query = applyDueBounds(
+      query,
+      dueColumn,
+      options,
+      Boolean(source.dueColumn) && !options.datedOnly,
+      source.dueIsInstant ? { timeZone: options.timeZone } : null
+    );
+  }
+  if (datedRead && dueColumn) query = query.not(dueColumn, "is", null);
+  return { query, departedIncluded: scoped.departedIncluded, dueColumn, datedRead };
+}
+
 async function readSource(
   client: WorkReadClient,
   source: MyWorkSource,
-  options: {
-    workspaceId: string;
-    userId: string;
-    scope: MyWorkScope;
-    roster: ProjectAssigneeRoster;
-    limitPerSource: number;
-    dueBefore?: string;
-    dueOnOrAfter?: string;
-    dueOnOrBefore?: string;
-    datedOnly?: boolean;
-    timeZone: string;
-    now: Date;
-  }
+  options: SourceReadOptions & { limitPerSource: number }
 ): Promise<{ result: WorkReadResult; departedIncluded: boolean }> {
   try {
     if (source.id === "stage_gate_holds") {
       return { result: await readStageGateHistory(client, source, options), departedIncluded: true };
     }
-    const base = client
-      .from(source.table)
-      .select(source.select)
-      .eq(source.workspaceFilterColumn, options.workspaceId);
-    const scoped = applyScope(base, source, options);
-    let filtered = applyStaticFilters(scoped.query, source);
-    if (source.id === "award_obligations") {
-      filtered = filtered.or(unsettledObligationFilter(options.now, options.timeZone));
-    }
-    const dueColumn = dueDateColumn(source);
-    // A source that may be undated keeps its undated rows, except in a read
-    // of dated work only, which also takes its soonest rows first.
-    const datedRead = Boolean(source.dueColumn && options.datedOnly);
-    if (dueColumn) {
-      filtered = applyDueBounds(
-        filtered,
-        dueColumn,
-        options,
-        Boolean(source.dueColumn) && !options.datedOnly,
-        source.dueIsInstant ? { timeZone: options.timeZone } : null
-      );
-    }
-    if (datedRead && dueColumn) filtered = filtered.not(dueColumn, "is", null);
+    const { query, departedIncluded, dueColumn, datedRead } = filteredSourceQuery(client, source, options);
     const readLimit = source.readLimit
       ? source.readLimit(options.limitPerSource)
       : options.limitPerSource;
-    const result = await filtered
+    const result = await query
       .order(datedRead && dueColumn ? dueColumn : source.orderColumn, {
         ascending: datedRead ? true : source.orderAscending,
       })
       .limit(readLimit);
-    return { result, departedIncluded: scoped.departedIncluded };
+    return { result, departedIncluded };
   } catch (error) {
     // A thrown read (network, malformed response) is still a failed read, not
     // an empty source; shape it like one so the classification below sees it.
@@ -670,4 +682,79 @@ export async function loadMyWork(
     limitPerSource,
     departedIncludedInUnassigned: scope === "unassigned" ? departedIncludedInUnassigned : true,
   };
+}
+
+/**
+ * The groups that hold work with a date or an assignee. A hold belongs to a
+ * project and a review waits for whoever reaches it, so neither is counted
+ * against a person.
+ */
+const TEAM_WORK_BLOCKS: readonly MyWorkBlockId[] = ["deadlines", "undated", "workspace_deadlines"];
+
+export type TeamWorkResult = {
+  /**
+   * Every open record due on or before the last day, and every undated one,
+   * from the sources that were read whole. Overdue first, then soonest.
+   */
+  items: MyWorkItem[];
+  /** The sources that were not read whole. `items` leaves them out, so a count over it is not a total. */
+  unread: string[];
+  reads: ReadFailureLog;
+};
+
+/**
+ * Everyone's open work in one workspace, through one calendar day, read to the
+ * end. `loadMyWork` keeps the soonest few of each source for a list. A count
+ * needs every row, so each source is paged in id order with the same filters
+ * and the same row rules, and a source that fails or does not finish is named
+ * instead of counted short. The caller's own client reads, so a record the
+ * reader may not open is not here.
+ */
+export async function loadTeamWork(
+  supabase: unknown,
+  options: { workspaceId: string; timeZone: string; dueOnOrBefore: string; now?: Date }
+): Promise<TeamWorkResult> {
+  const client = supabase as WorkReadClient;
+  const now = options.now ?? new Date();
+  const timeZone = options.timeZone || UTC_TIME_ZONE;
+  const sources = MY_WORK_SOURCES.filter((source) => TEAM_WORK_BLOCKS.includes(source.block));
+  // Every project, whoever is assigned: that scope asks nothing about the reader or the roster.
+  const readOptions: SourceReadOptions = {
+    workspaceId: options.workspaceId,
+    userId: "",
+    scope: "all_projects",
+    roster: { ok: false },
+    dueOnOrBefore: options.dueOnOrBefore,
+    timeZone,
+    now,
+  };
+  const results = await Promise.all(
+    sources.map(async (source) => {
+      try {
+        return await readEveryPageAsResult<Record<string, unknown>>(
+          (from, to) =>
+            filteredSourceQuery(client, source, readOptions)
+              .query.order("id", { ascending: true })
+              .range(from, to) as PromiseLike<PagedReadPage<Record<string, unknown>>>,
+          `${source.readLabel} have more rows than could be read`
+        );
+      } catch (error) {
+        return { data: null, error: { message: error instanceof Error ? error.message : "read threw" } };
+      }
+    })
+  );
+
+  const reads = new ReadFailureLog();
+  const unread: string[] = [];
+  const collected: MyWorkItem[] = [];
+  sources.forEach((source, index) => {
+    const result = results[index];
+    if (reads.check(source.readLabel, result) || !result.data) {
+      unread.push(source.readLabel);
+      return;
+    }
+    collected.push(...source.toItems(result.data, { now, limitPerSource: Number.MAX_SAFE_INTEGER, timeZone }));
+  });
+
+  return { items: orderBlock("deadlines", deduplicate(collected, timeZone)), unread, reads };
 }
