@@ -1,3 +1,4 @@
+import { todayIn } from "@/lib/time/workspace-calendar";
 import * as XLSX from "xlsx";
 import JSZip from "jszip";
 import { formatReviewWorkbook } from "@/lib/export/review-workbook-layout";
@@ -156,6 +157,6 @@ export async function buildPortfolioRoundTripWorkbook(input: {
   return new Uint8Array(await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
 }
 
-export function portfolioRoundTripFilename(workspaceName: string, generatedAt: Date): string {
-  return `openplan-${workspaceFileSlug(workspaceName)}-projects-${generatedAt.toISOString().slice(0, 10)}.xlsx`;
+export function portfolioRoundTripFilename(workspaceName: string, generatedAt: Date, timeZone: string): string {
+  return `openplan-${workspaceFileSlug(workspaceName)}-projects-${todayIn(timeZone, generatedAt)}.xlsx`;
 }

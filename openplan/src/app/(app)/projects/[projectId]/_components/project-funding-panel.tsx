@@ -25,10 +25,12 @@ import {
   formatFundingOpportunityStatusLabel,
   fundingAwardClosureBasisTone,
   fundingAwardMatchPostureTone,
+  fundingAwardMatchZeroOrBlankText,
   fundingAwardRiskFlagTone,
   fundingAwardSpendingStatusTone,
   fundingOpportunityDecisionTone,
   fundingOpportunityStatusTone,
+  isFundingAwardMatchZeroOrBlank,
 } from "@/lib/programs/catalog";
 import { buildAwardDrawdownLedger, type AwardDrawdownLedger } from "@/lib/invoicing/drawdown-ledger";
 import {
@@ -50,6 +52,7 @@ import type {
   FundingOpportunity,
   ProjectFundingProfileRow,
 } from "./_types";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type FundingStackSummary = ReturnType<typeof buildProjectFundingStackSummary>;
 
@@ -119,6 +122,8 @@ type ProjectFundingPanelProps = {
   projectId: string;
   /** The workspace's time zone. Every time here is printed on its clock. */
   timeZone: string;
+  /** The same calendar, for the new award form to enter its time on and name. */
+  calendar: WorkspaceCalendar | null;
   /**
    * The workspace this project belongs to, needed by the per-award reimbursement
    * worksheet download (the route answers 404 on a workspace mismatch rather
@@ -156,7 +161,7 @@ type ProjectFundingPanelProps = {
   /** True when the opportunity read FAILED for a reason the pending check does not own. */
   fundingOpportunitiesReadFailed?: boolean;
   fundingAwards: FundingAwardWithClosureProvenance[];
-  fundingOpportunities: FundingOpportunity[];
+  fundingOpportunities: (FundingOpportunity & { awardRecorded?: boolean })[];
   fundingStackSummary: FundingStackSummary;
   fundingNeedAmount: number;
   committedFundingAmount: number;
@@ -186,18 +191,19 @@ type ProjectFundingPanelProps = {
 };
 
 /**
- * The award's match as a planner reads it. The column is NOT NULL DEFAULT 0, so
- * a typed $0 match cannot be told from a match nobody entered, and this line
- * says both are possible rather than calling a typed zero "not recorded".
+ * The award's match as a planner reads it. A typed $0 match cannot be told
+ * from a match nobody entered, and this line says both are possible rather
+ * than calling a typed zero "not recorded".
  */
 function awardMatchText(amount: number | string | null | undefined, posture: string | null | undefined): string {
-  if (Number(amount ?? 0) !== 0) return fmtCurrency(amount);
-  return posture === "not_required" ? "not required" : "$0.00 or not entered";
+  if (isFundingAwardMatchZeroOrBlank(amount, posture)) return fundingAwardMatchZeroOrBlankText();
+  return Number(amount ?? 0) !== 0 ? fmtCurrency(amount) : "not required";
 }
 
 export function ProjectFundingPanel({
   projectId,
   timeZone,
+  calendar,
   workspaceId,
   canWriteAwards,
   projectFundingProfile,
@@ -470,6 +476,7 @@ export function ProjectFundingPanel({
                 projectId={projectId}
                 opportunityOptions={fundingOpportunities.map((opportunity) => ({ id: opportunity.id, title: opportunity.title }))}
                 canRecordClosure={canCloseAwards}
+                calendar={calendar}
               />
             </div>
           ) : null}
@@ -556,7 +563,7 @@ export function ProjectFundingPanel({
                         expenditureDeadlineAt={award.expenditure_deadline_at}
                         canWrite={canWriteAwards}
                       />}
-                      <AwardObligatedOnControl awardId={award.id} obligatedOn={award.obligated_on} canWrite={canWriteAwards} />
+                      <AwardObligatedOnControl timeZone={timeZone} awardId={award.id} obligatedOn={award.obligated_on} canWrite={canWriteAwards} />
 
                       {/*
                         Gross claimed beside net paid, each labelled, because
@@ -699,12 +706,14 @@ export function ProjectFundingPanel({
                 <div key={opportunity.id} className="module-record-row">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
+                      {opportunity.awardRecorded ? <StatusBadge tone="success">Award linked</StatusBadge> : <>
                       <StatusBadge tone={fundingOpportunityStatusTone(opportunity.opportunity_status)}>
                         {formatFundingOpportunityStatusLabel(opportunity.opportunity_status)}
                       </StatusBadge>
                       <StatusBadge tone={fundingOpportunityDecisionTone(opportunity.decision_state)}>
                         {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}
                       </StatusBadge>
+                      </>}
                       {opportunity.program ? <StatusBadge tone="info">{opportunity.program.title}</StatusBadge> : null}
                     </div>
 

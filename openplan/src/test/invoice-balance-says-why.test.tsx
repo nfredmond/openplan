@@ -74,8 +74,11 @@ describe("the balance under an invoice", () => {
     mocks.contractAccess.mockResolvedValue(allowed("finance"));
     mocks.settlementPosition.mockReturnValue([{ ...position, currency: "", currentlyDue: null }]);
     const html = await render();
-    expect(html).toContain("Documented open balance 4032.45 (currency unassessed); currently due unassessed;");
+    expect(html).toContain("Documented open balance 4,032.45 (no currency stated); currently due not known yet;");
     expect(html).not.toContain("$");
+    // The settlement calculation stands "unassessed" in for a currency the invoice never stated.
+    mocks.settlementPosition.mockReturnValue([{ ...position, currency: "unassessed", currentlyDue: null }]);
+    expect(await render()).not.toContain("unassessed");
   });
 
   it.each([["a refused reader", refused], ["a member without a finance role on the contract", allowed("staff")]])(
@@ -88,11 +91,24 @@ describe("the balance under an invoice", () => {
       expect(html).not.toContain("<a");
     });
 
-  it("says unassessed only when that is the reason", async () => {
-    mocks.contractAccess.mockResolvedValue(failed);
+  it.each([["read", failed], ["calculation", allowed("finance")]])(
+    "says the balance could not be read when the %s fails, and never that none is recorded", async (_label, access) => {
+      mocks.contractAccess.mockResolvedValue(access);
+      mocks.settlementPosition.mockImplementation(() => { throw new Error("synthetic"); });
+      const html = await render();
+      expect(html).toContain("This invoice&#x27;s balance could not be read. Reload to try again.");
+      expect(html).not.toContain("No balance is recorded");
+      expect(html).toContain(settlementLink);
+      expect(html).not.toContain("access");
+    });
+
+  it("says no balance is recorded when a successful read does not hold the invoice", async () => {
+    // A draft or void invoice has no settlement position.
+    mocks.contractAccess.mockResolvedValue(allowed("finance"));
+    mocks.settlementPosition.mockReturnValue([{ ...position, id: "invoice-2" }]);
     const html = await render();
-    expect(html).toContain("Documented settlement balance is unassessed.");
+    expect(html).toContain("No balance is recorded for this invoice yet.");
+    expect(html).not.toContain("could not be read");
     expect(html).toContain(settlementLink);
-    expect(html).not.toContain("access");
   });
 });

@@ -62,7 +62,7 @@ import {
   type ProjectRecordLaneSupabaseLike,
 } from "./_components/_record-lanes";
 import { ProjectUnreadableNotice } from "./_components/project-unreadable-notice";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, todayIn, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ProjectBudgetPanel } from "./_components/project-budget-panel";
 import { ProjectFundingPanel } from "./_components/project-funding-panel";
 import { ProjectDeliveryBoard } from "./_components/project-delivery-board";
@@ -207,6 +207,7 @@ export default async function ProjectDetailPage({
 
   // The clock and calendar every recorded time on this page is printed on.
   const calendar = await loadWorkspaceCalendar(supabase, project.workspace_id);
+  const workspaceCalendar = verifiedCalendar(calendar);
 
   // The project's own corridors, for the backdrop-presence panel. Read through
   // the pending-schema fallback like every other optional table on this page, so
@@ -624,10 +625,12 @@ export default async function ProjectDetailPage({
     .eq("project_id", project.id)
     .order("updated_at", { ascending: false });
   if(!fundingOpportunitiesResult.error && fundingOpportunitiesResult.count!==fundingOpportunitiesResult.data?.length)return <p>Complete project funding details are unavailable. Totals remain unassessed.</p>;
+  const awardedIds = new Set(fundingAwards.map((award) => award.funding_opportunity_id));
   const fundingOpportunities = looksLikePendingSchema(fundingOpportunitiesResult.error?.message)
     ? []
     : ((fundingOpportunitiesResult.data ?? []) as FundingOpportunityRow[]).map((item) => ({
         ...item,
+        awardRecorded: awardedIds.has(item.id),
         program: Array.isArray(item.programs) ? (item.programs[0] ?? null) : item.programs ?? null,
       }));
   const fundingOpportunitiesPending = looksLikePendingSchema(fundingOpportunitiesResult.error?.message);
@@ -753,8 +756,10 @@ export default async function ProjectDetailPage({
       }));
   const awardInvoiceTotalsWithheldReason = countedReadWithheldReason(awardInvoicesResult, awardInvoiceRows.length, { failed: "Award invoice records could not be read, so no reimbursement totals are shown.", withheld: "Reimbursement totals withheld", records: "award invoice records" });
   const obligationCompletedOnByAwardId = await loadObligationCompletedOnByAwardId(supabase, project.id, fundingAwardIds.length > 0, reads);
+  const obligationToday = todayIn(calendar.timeZone);
   const awardsWithObligations = fundingAwards.map((award) => ({
     ...award,
+    obligationToday,
     obligation_completed_on: obligationCompletedOnByAwardId.get(award.id) ?? null,
   }));
   const fundingStackSummary = buildProjectFundingStackSummary(
@@ -770,12 +775,12 @@ export default async function ProjectDetailPage({
   // the aliases existed at all.
   const { fundingNeedAmount, committedFundingAmount, committedMatchAmount, likelyFundingAmount, unfundedAfterLikelyAmount: remainingFundingGap, awardRiskCount: awardWatchCount } = fundingStackSummary;
   const nextObligationAward = awardForNextObligation(awardsWithObligations, fundingStackSummary.nextObligationAt);
-  const pursueFundingCount = fundingOpportunities.filter((item) => item.decision_state === "pursue").length;
-  const monitorFundingCount = fundingOpportunities.filter((item) => item.decision_state === "monitor").length;
-  const skipFundingCount = fundingOpportunities.filter((item) => item.decision_state === "skip").length;
-  const openFundingCount = fundingOpportunities.filter((item) => item.opportunity_status === "open").length;
+  const pursueFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.decision_state === "pursue").length;
+  const monitorFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.decision_state === "monitor").length;
+  const skipFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.decision_state === "skip").length;
+  const openFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.opportunity_status === "open").length;
   const pursuedFundingAmount = fundingOpportunities.reduce((sum, item) => {
-    if (item.has_source_backed_issuance || item.decision_state !== "pursue" || item.opportunity_status === "awarded" || item.opportunity_status === "archived") {
+    if (item.awardRecorded || item.has_source_backed_issuance || item.decision_state !== "pursue" || item.opportunity_status === "awarded" || item.opportunity_status === "archived") {
       return sum;
     }
     return sum + Number(item.expected_award_amount ?? 0);
@@ -1283,7 +1288,7 @@ export default async function ProjectDetailPage({
       </PageTabPanel>
 
       <PageTabPanel tabKey="delivery" active={activeTab === "delivery"}>
-          {canAccessWorkspaceAction("plans.write", projectRole) ? <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} recordTypes={deliverableReadState === "readable" ? ["milestone", "submittal", "deliverable"] : ["milestone", "submittal"]} /> : null}
+          {canAccessWorkspaceAction("plans.write", projectRole) ? <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} calendar={workspaceCalendar} recordTypes={deliverableReadState === "readable" ? ["milestone", "submittal", "deliverable"] : ["milestone", "submittal"]} /> : null}
 
           <ProjectDeliveryBoard
             project={project}
@@ -1317,7 +1322,7 @@ export default async function ProjectDetailPage({
 
       <PageTabPanel tabKey="funding" active={activeTab === "funding"}>
           <ProjectEstimatedCostEditor project={project} canWrite={canAccessWorkspaceAction("plans.write", projectRole)} documents={documentsLane.library.entries} estimateSource={documentsLane.estimateSource} />
-          <ProjectFundingPanel timeZone={calendar.timeZone}
+          <ProjectFundingPanel timeZone={calendar.timeZone} calendar={workspaceCalendar}
             projectId={project.id}
             workspaceId={project.workspace_id}
             canWriteAwards={canAccessWorkspaceAction("programs.write", projectRole)}
@@ -1409,7 +1414,7 @@ export default async function ProjectDetailPage({
       </PageTabPanel>
 
       <PageTabPanel tabKey="record" active={activeTab === "record"}>
-          {canAccessWorkspaceAction("plans.write", projectRole) ? <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} recordTypes={["risk", "issue", "decision", "meeting"]} /> : null}
+          {canAccessWorkspaceAction("plans.write", projectRole) ? <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} calendar={workspaceCalendar} recordTypes={["risk", "issue", "decision", "meeting"]} /> : null}
 
           <ProjectRiskAndDecisionLog
             projectId={project.id}

@@ -1,5 +1,6 @@
 import { ShieldCheck } from "lucide-react";
-import { formatRtpDate } from "@/lib/rtp/catalog";
+import { formatRtpDate, formatRtpReviewWindow } from "@/lib/rtp/catalog";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type SectionReadState = "ok" | "pending_schema" | "failed";
 
@@ -20,11 +21,13 @@ export function RtpCycleOverviewSummary({
   fundedProjectCount,
   likelyCoveredProjectCount,
   unfundedProjectCount,
+  needNotSetProjectCount,
   scenarioComparisonState,
   scenarioComparisonIndicatorCount,
   scenarioComparisonReadyCount,
   workflow,
   cycle,
+  calendar,
 }: {
   chaptersState: SectionReadState;
   chapterCount: number;
@@ -36,6 +39,7 @@ export function RtpCycleOverviewSummary({
   fundedProjectCount: number;
   likelyCoveredProjectCount: number;
   unfundedProjectCount: number;
+  needNotSetProjectCount: number;
   scenarioComparisonState: SectionReadState;
   scenarioComparisonIndicatorCount: number;
   scenarioComparisonReadyCount: number;
@@ -48,6 +52,8 @@ export function RtpCycleOverviewSummary({
     public_review_open_at: string | null;
     public_review_close_at: string | null;
   };
+  /** The clock for the public review window. Null when it could not be read. */
+  calendar: WorkspaceCalendar | null;
 }) {
   return (
     <>
@@ -63,7 +69,7 @@ export function RtpCycleOverviewSummary({
           <p className="module-summary-detail">
             {chaptersState === "failed"
               ? "The chapter sections could not be read, so this is not a count of zero."
-              : "Initial RTP shell sections seeded for this cycle."}
+              : "In this plan."}
           </p>
         </div>
         <div className="module-summary-card">
@@ -72,7 +78,7 @@ export function RtpCycleOverviewSummary({
           <p className="module-summary-detail">
             {chaptersState === "failed"
               ? "Unavailable while the chapter sections cannot be read."
-              : "Sections that can move into coordinated review."}
+              : "Chapters ready for others to review."}
           </p>
         </div>
         <div className="module-summary-card">
@@ -81,7 +87,7 @@ export function RtpCycleOverviewSummary({
           <p className="module-summary-detail">
             {chaptersState === "failed"
               ? "Unavailable while the chapter sections cannot be read."
-              : "Sections already marked complete."}
+              : "Chapters marked complete."}
           </p>
         </div>
         <div className="module-summary-card">
@@ -90,7 +96,7 @@ export function RtpCycleOverviewSummary({
           <p className="module-summary-detail">
             {projectLinksState === "failed"
               ? "The project links could not be read, so this is not a count of zero."
-              : "Portfolio records currently attached to this cycle."}
+              : "In this plan."}
           </p>
         </div>
         <div className="module-summary-card">
@@ -101,7 +107,9 @@ export function RtpCycleOverviewSummary({
           <p className="module-summary-detail">
             {projectLinksState === "failed" || fundingReadFailed
               ? "Funding posture is unavailable because part of the funding record could not be read. This is not a finding that nothing is funded."
-              : `${likelyCoveredProjectCount} more look coverable from pursued funding, while ${unfundedProjectCount} still carry a remaining gap.`}
+              : `${likelyCoveredProjectCount} more likely covered, ${unfundedProjectCount} with a gap${
+                  needNotSetProjectCount > 0 ? `, ${needNotSetProjectCount} with no funding need set` : ""
+                }.`}
           </p>
         </div>
         <div className="module-summary-card">
@@ -114,7 +122,7 @@ export function RtpCycleOverviewSummary({
               ? "Scenario comparisons could not be read, so this page cannot say whether any are linked."
               : scenarioComparisonIndicatorCount === 0
                 ? "No ready scenario comparisons are linked to these projects yet."
-                : `${scenarioComparisonReadyCount} ready comparison snapshot${scenarioComparisonReadyCount === 1 ? "" : "s"} aggregated across linked projects.`}
+                : `${scenarioComparisonReadyCount} saved comparison${scenarioComparisonReadyCount === 1 ? "" : "s"} across linked projects.`}
           </p>
         </div>
       </div>
@@ -124,7 +132,7 @@ export function RtpCycleOverviewSummary({
             <ShieldCheck className="h-5 w-5 text-emerald-200" />
           </span>
           <div>
-            <p className="module-operator-eyebrow">Digital RTP document</p>
+            <p className="module-operator-eyebrow">Plan document</p>
             <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-operator-title">Plan chapters and schedule</h2>
           </div>
         </div>
@@ -154,9 +162,7 @@ export function RtpCycleOverviewSummary({
           <div className="module-metric-card">
             <p className="module-metric-label">Public review</p>
             <p className="module-metric-value text-sm">
-              {cycle.public_review_open_at && cycle.public_review_close_at
-                ? `${formatRtpDate(cycle.public_review_open_at)} → ${formatRtpDate(cycle.public_review_close_at)}`
-                : "Not set"}
+              {formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, calendar)}
             </p>
           </div>
         </div>

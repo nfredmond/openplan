@@ -15,9 +15,9 @@ import { isNoRowsMatchedError, isWriteFailure, noRowsMatchedResponse, writeMatch
 import { exactInvoiceAmounts } from "@/lib/grants/award-handoff";
 import { type AwardCeilingReview, checkClaimAgainstAwardCeiling } from "@/lib/invoicing/award-ceiling";
 import { fixedAwardLinkMessage, invoiceAwardLinkIsFixed, isActiveInvoiceStatus, isClaimedInvoiceStatus } from "@/lib/invoicing/invoice-records";
-import { loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
+import { refuseFutureDate } from "@/lib/time/refuse-future-date";
 import { optionalRequestDate, requestDate } from "@/lib/invoicing/request-date-schema";
-import { type RequestDateWarning, requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
+import { type RequestDateWarning, invoiceDateOrderProblem, requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
 import { formatMoney } from "@/lib/money/format";
 
 const paramsSchema = z.object({
@@ -34,7 +34,7 @@ const INVOICE_SELECT =
 
 // Read before a change, and read again when the change matched nothing.
 const INVOICE_REVIEW_SELECT =
-  "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, updated_at";
+  "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at";
 
 const REQUEST_CHANGED = "This request changed. Reload and try again.";
 
@@ -284,9 +284,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
       const periodStart = edit.periodStart === undefined ? invoice.period_start : edit.periodStart || null;
       const periodEnd = edit.periodEnd === undefined ? invoice.period_end : edit.periodEnd || null;
-      if (periodStart && periodEnd && periodEnd < periodStart) {
-        return NextResponse.json({ error: "The billing period cannot end before it starts." }, { status: 422 });
-      }
+      const invoiceDate = edit.invoiceDate === undefined ? invoice.invoice_date : edit.invoiceDate || null;
+      const dueDate = edit.dueDate === undefined ? invoice.due_date : edit.dueDate || null;
+      // A due date saved before its invoice date does not hold back the other fields.
+      const datesEntered = edit.invoiceDate !== undefined || edit.dueDate !== undefined;
+      const dateOrderProblem = invoiceDateOrderProblem({ periodStart, periodEnd, ...(datesEntered ? { invoiceDate, dueDate } : {}) });
+      if (dateOrderProblem) return NextResponse.json({ error: dateOrderProblem }, { status: 422 });
 
       let money: Record<string, unknown> = {};
       if (edit.amount !== undefined || edit.retentionPercent !== undefined) {
@@ -318,7 +321,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         editWarnings = requestCostsBeforeObligation({
           obligatedOn: award.obligated_on,
           periodStart,
-          invoiceDate: edit.invoiceDate === undefined ? invoice.invoice_date : edit.invoiceDate || null,
+          invoiceDate,
         });
       }
 
@@ -375,13 +378,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     )) return staleLinkResponse();
     const markingPaid = parsed.data.status === "paid";
     if (markingPaid && parsed.data.paidDate) {
-      const calendar = await loadWorkspaceCalendar(supabase, invoice.workspace_id);
-      if (calendar.readError !== null || (calendar.setting && calendar.source !== "workspace_setting")) {
-        return NextResponse.json({ error: "Could not verify the workspace calendar. Check the time zone and try again." }, { status: 503 });
-      }
-      if (parsed.data.paidDate > todayIn(calendar.timeZone)) {
-        return NextResponse.json({ error: "The payment date is in the future on the workspace calendar." }, { status: 422 });
-      }
+      const futurePayment = await refuseFutureDate(supabase, invoice.workspace_id, [parsed.data.paidDate], "payment date");
+      if (futurePayment) return futurePayment;
       if (invoice.invoice_date != null && !requestDate.safeParse(invoice.invoice_date).success) {
         return NextResponse.json({ error: "Check the recorded invoice date before marking this request paid." }, { status: 422 });
       }

@@ -54,11 +54,11 @@ vi.mock("@/lib/supabase/server", () => ({
 import { PATCH } from "@/app/api/workspaces/name/route";
 import { WorkspaceNameField } from "@/components/workspaces/workspace-name-field";
 
-function patch(body: unknown) {
+function patch(body: unknown, headers: Record<string, string> = {}) {
   return PATCH(
     new NextRequest("http://localhost/api/workspaces/name", {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...headers },
       body: JSON.stringify(body),
     }),
   );
@@ -76,6 +76,15 @@ beforeEach(() => {
 });
 
 describe("PATCH /api/workspaces/name", () => {
+  it("refuses a request marked as coming from the Planner Agent, even from an owner", async () => {
+    const response = await patch(
+      { workspaceId: A, name: "Agency" },
+      { "x-openplan-assistant-execution-source": "planner_agent_quick_link" },
+    );
+    expect(response.status).toBe(403);
+    expect(workspaces[0].name).toBe("Agncy");
+  });
+
   it.each(["owner", "admin"])("lets an %s change the name and nothing else", async (role) => {
     members[0].role = role;
     const response = await patch({ workspaceId: A, name: "  Agency  " });
@@ -113,6 +122,16 @@ describe("PATCH /api/workspaces/name", () => {
       expect((await patch({ workspaceId: A, name })).status, name).toBe(200);
       expect(workspaces[0].name).toBe(name);
     }
+  });
+
+  it.each([
+    ["!!!", "Use at least one letter or number."],
+    ["\u200b", "Use at least one letter or number."],
+    ["", "Enter a name of 1 to 120 characters."],
+    ["a".repeat(121), "Enter a name of 1 to 120 characters."],
+    ["Two\nlines", "Put the name on one line, without tabs."],
+  ])("names the rule %j broke", async (name, error) => {
+    expect(await (await patch({ workspaceId: A, name })).json()).toEqual({ error });
   });
 
   it("does not claim a save the database refused", async () => {

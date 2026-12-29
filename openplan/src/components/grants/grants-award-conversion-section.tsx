@@ -6,10 +6,8 @@ import { ProjectFundingAwardCreator } from "@/components/projects/project-fundin
 import { StatusBadge } from "@/components/ui/status-badge";
 import { projectLinkAnchorId } from "@/lib/grants/opportunity-project-link";
 import { formatFundingOpportunityDecisionLabel } from "@/lib/programs/catalog";
-import {
-  type FundingOpportunityRow,
-  formatDateTime,
-} from "@/lib/grants/page-helpers";
+import type { FundingOpportunityRow } from "@/lib/grants/page-helpers";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type AwardedOpportunity = FundingOpportunityRow & {
   program: { id: string; title: string; funding_classification: string | null } | null;
@@ -23,6 +21,7 @@ export function GrantsAwardConversionSection({
   awardCommandCallout,
   canRecordClosure = false,
   canWriteGrants,
+  workspaceCalendar,
 }: {
   awardedOpportunitiesMissingRecords: AwardedOpportunity[];
   awardConversionOpportunity: AwardedOpportunity | null;
@@ -30,8 +29,13 @@ export function GrantsAwardConversionSection({
   awardCommandCallout: ReactNode | null;
   /** Owner or admin (awards.close): may record an award as already closed. */
   canRecordClosure?: boolean;
-  /** May write grants (programs.write): may record an award here, or link a project on the opportunity's card. */
+  /**
+   * May write grants (programs.write). Only then is there an award form, which
+   * the save would refuse, and a project link on the opportunity's card.
+   */
   canWriteGrants: boolean;
+  /** Null when the workspace calendar could not be read. Times then say UTC. */
+  workspaceCalendar: WorkspaceCalendar | null;
 }) {
   return (
     <article id="grants-award-conversion-lane" className="module-section-surface">
@@ -48,7 +52,12 @@ export function GrantsAwardConversionSection({
         </StatusBadge>
       </div>
 
-      {canWriteGrants && awardConversionOpportunity ? (
+      {awardConversionOpportunity && !canWriteGrants ? (
+        // Links from the dashboard and the assistant still land here.
+        <p id="grants-award-conversion-composer" className="mt-5 scroll-mt-24 text-sm text-muted-foreground">
+          Your current access does not allow recording awards.
+        </p>
+      ) : awardConversionOpportunity ? (
         <div
           id="grants-award-conversion-composer"
           className={`mt-5 scroll-mt-24 rounded-3xl ${
@@ -64,6 +73,7 @@ export function GrantsAwardConversionSection({
             defaultProgramId={awardConversionOpportunity.program?.id ?? null}
             defaultTitle={`${awardConversionOpportunity.title} award`}
             canRecordClosure={canRecordClosure}
+            calendar={workspaceCalendar}
             titleLabel="Record the award"
             description={awardConversionOpportunity.title}
           />
@@ -106,7 +116,7 @@ export function GrantsAwardConversionSection({
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-2 text-sm text-muted-foreground">
-                  <span className="module-inline-item">Updated {formatDateTime(opportunity.updated_at)}</span>
+                  <span className="module-inline-item">Updated {formatWorkspaceRecordTime(opportunity.updated_at, workspaceCalendar)}</span>
                   <span className="module-inline-item">Decision {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}</span>
                   <span className="module-inline-item">Agency {opportunity.agency_name ?? "Not set"}</span>
                 </div>

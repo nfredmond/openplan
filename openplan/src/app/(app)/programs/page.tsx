@@ -15,8 +15,8 @@ import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-m
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { createClient } from "@/lib/supabase/server";
-import { formatDeadline } from "@/lib/grants/page-helpers";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatDeadline } from "@/lib/grants/deadline-edit";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import {
   formatFundingOpportunityDecisionLabel,
@@ -25,12 +25,12 @@ import {
   formatFundingOpportunityStatusLabel,
   formatFiscalWindow,
   formatProgramFundingClassificationLabel,
-  formatProgramDateTime,
   formatProgramStatusLabel,
   formatProgramTypeLabel,
   fundingOpportunityDecisionTone,
   fundingOpportunityStatusTone,
   programStatusTone,
+  summarizePursuedDollars,
 } from "@/lib/programs/catalog";
 import {
   getReportNavigationHref,
@@ -43,11 +43,6 @@ import { formatMoney, ROUNDED_MONEY_NOTE } from "@/lib/money/format";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 
 export const metadata = moduleMetadata("Programming cycles");
-
-/** Programming-cycle totals round to the dollar; the page discloses that once. */
-function formatCurrency(value: number | string | null | undefined) {
-  return formatMoney(value, { precision: "whole", absent: formatMoney(0, { precision: "whole" }) });
-}
 
 type ProgramsPageSearchParams = Promise<{
   projectId?: string;
@@ -116,6 +111,7 @@ type FundingOpportunityRow = {
   title: string;
   opportunity_status: string;
   decision_state: string;
+  has_source_backed_issuance: boolean;
   agency_name: string | null;
   owner_label: string | null;
   cadence_label: string | null;
@@ -200,16 +196,25 @@ export default async function ProgramsPage({
       .select("id, workspace_id, name, status, delivery_phase, updated_at")
       .eq("workspace_id", membership.workspace_id)
       .order("updated_at", { ascending: false }),
-    supabase
-      .from("funding_opportunities")
-      .select(
-        "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, summary, created_at, updated_at, programs(id, title, funding_classification), projects(id, name)"
-      )
-      .eq("workspace_id", membership.workspace_id)
-      .order("updated_at", { ascending: false }),
+    // Paged: a single read stops at PostgREST's 1,000-row cap with no error.
+    readEveryPageAsResult<FundingOpportunityRow>(
+      (from, to) =>
+        supabase
+          .from("funding_opportunities")
+          .select(
+            "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, has_source_backed_issuance, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, summary, created_at, updated_at, programs(id, title, funding_classification), projects(id, name)"
+          )
+          .eq("workspace_id", membership.workspace_id)
+          .order("updated_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to),
+      "The funding call read stopped before its last page."
+    ),
     // An opportunity's dates are shown on the workspace's clock, as on Grants.
     loadWorkspaceCalendar(supabase, membership.workspace_id),
   ]);
+
+  const workspaceCalendar = verifiedCalendar(calendar);
 
   const programsUnreadable = reads.check("the programming-cycle catalog", programsResult);
   reads.check("selectable projects", projectsResult);
@@ -220,7 +225,7 @@ export default async function ProgramsPage({
   const fundingOpportunitiesData = fundingOpportunitiesResult.data;
 
   const programs = (programsData ?? []) as ProgramRow[];
-  const fundingOpportunities = ((fundingOpportunitiesData ?? []) as FundingOpportunityRow[])
+  const fundingOpportunities = (fundingOpportunitiesData ?? [])
     .map((opportunity) => ({
       ...opportunity,
       program: Array.isArray(opportunity.programs) ? (opportunity.programs[0] ?? null) : opportunity.programs ?? null,
@@ -664,12 +669,7 @@ export default async function ProgramsPage({
     });
   const openOpportunityCount = fundingOpportunities.filter((opportunity) => opportunity.opportunity_status === "open").length;
   const upcomingOpportunityCount = fundingOpportunities.filter((opportunity) => opportunity.opportunity_status === "upcoming").length;
-  const likelyOpportunityAmount = fundingOpportunities.reduce((sum, opportunity) => {
-    if (opportunity.decision_state !== "pursue" || opportunity.opportunity_status === "awarded" || opportunity.opportunity_status === "archived") {
-      return sum;
-    }
-    return sum + Number(opportunity.expected_award_amount ?? 0);
-  }, 0);
+  const pursuedDollars = summarizePursuedDollars(fundingOpportunities);
 
   return (
     <section className="module-page">
@@ -691,7 +691,7 @@ export default async function ProgramsPage({
           // #create-program still land on the button.
           canWritePrograms ? (
             <div id="create-program" className="scroll-mt-24">
-              <ProgramCreator projects={projectsData ?? []} />
+              <ProgramCreator projects={projectsData ?? []} calendar={workspaceCalendar} />
             </div>
           ) : (
             <ReadOnlyAccessNote />
@@ -861,7 +861,7 @@ export default async function ProgramsPage({
                         <h3 className="module-record-title text-[1.05rem] transition group-hover:text-primary">
                           {program.title}
                         </h3>
-                        <p className="module-record-stamp">Updated {formatProgramDateTime(program.updated_at)}</p>
+                        <p className="module-record-stamp">Updated {formatWorkspaceRecordTime(program.updated_at, workspaceCalendar)}</p>
                       </div>
                       <p className="module-record-summary line-clamp-2">
                         {program.summary ||
@@ -881,7 +881,12 @@ export default async function ProgramsPage({
                     {formatProgramFundingClassificationLabel(program.funding_classification)}
                   </span>
                   <span className="module-record-chip">Window {formatFiscalWindow(program.fiscal_year_start, program.fiscal_year_end)}</span>
-                  <span className="module-record-chip">Project {program.project?.name ?? "No primary project"}</span>
+                  {program.project ? (
+                    <span className="module-record-chip">Project {program.project.name}</span>
+                  ) : null}
+                  {rowBasisUnreadable || (program.project && program.linkageCounts.relatedProjects === 1) ? null : (
+                    <span className="module-record-chip">Projects {program.linkageCounts.relatedProjects}</span>
+                  )}
                   <span className="module-record-chip">Program lead {program.owner_label ?? "Not set"}</span>
                   <span className="module-record-chip">Program frequency {program.cadence_label ?? "Not set"}</span>
                   {rowBasisUnreadable ? (
@@ -935,6 +940,7 @@ export default async function ProgramsPage({
           <FundingOpportunityCreator
             programs={typedPrograms.map((program) => ({ id: program.id, title: program.title }))}
             projects={(projectsData ?? []).map((project) => ({ id: project.id, name: project.name }))}
+            calendar={workspaceCalendar}
             title="New funding opportunity"
             description="Keep open and upcoming calls visible, even before you have set up the grant itself."
           />
@@ -971,10 +977,12 @@ export default async function ProgramsPage({
                 {
                   // A failed read used to print $0 here, which reads as a finding.
                   label: "Likely dollars",
-                  value: fundingOpportunitiesUnreadable ? "—" : formatCurrency(likelyOpportunityAmount),
+                  value: fundingOpportunitiesUnreadable
+                    ? "—"
+                    : formatMoney(pursuedDollars.amount, { precision: "whole", absent: "Not set" }),
                   note: fundingOpportunitiesUnreadable
                     ? "Unavailable while funding calls cannot be read."
-                    : `For calls you are pursuing. ${ROUNDED_MONEY_NOTE}`,
+                    : `${pursuedDollars.note} ${ROUNDED_MONEY_NOTE}`,
                 },
                 {
                   label: "Missing a report",
@@ -1035,7 +1043,7 @@ export default async function ProgramsPage({
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <h3 className="module-record-title text-[1.05rem]">{opportunity.title}</h3>
-                          <p className="module-record-stamp">Updated {formatProgramDateTime(opportunity.updated_at)}</p>
+                          <p className="module-record-stamp">Updated {formatWorkspaceRecordTime(opportunity.updated_at, workspaceCalendar)}</p>
                         </div>
                         <p className="module-record-summary line-clamp-2">
                           {opportunity.summary || "No summary on file yet for this funding opportunity."}

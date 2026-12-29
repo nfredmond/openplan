@@ -92,9 +92,6 @@ export function CampaignHandoffReadinessSection({
         <div className="module-section-heading">
           <p className="module-section-label">Handoff readiness</p>
           <h2 className="module-section-title">Planning handoff readiness</h2>
-          <p className="module-section-description">
-            Campaigns stay explicitly tied to planning context, moderation load, map coverage, and downstream report awareness.
-          </p>
         </div>
       </div>
 
@@ -338,7 +335,7 @@ export function CampaignHandoffReadinessSection({
               </div>
               <h3 className="module-record-title text-[1rem]">Engagement handoff packet</h3>
               <p className="module-record-summary">
-                Seed a project-linked report with this campaign as an explicit source section so planning review does not rely on manual copy-paste.
+                Create a project report that lists this campaign as a source.
               </p>
             </div>
           </div>

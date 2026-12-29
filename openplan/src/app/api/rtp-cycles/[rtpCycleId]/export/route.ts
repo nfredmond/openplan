@@ -91,7 +91,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       audit,
       cycle,
       presentation: {
-        titleSuffix: "OpenPlan RTP Export",
+        documentTitle: null,
         // No report exists behind this button, so there are no `report_sections`
         // rows to compose from. The whole plan is exported, and the document
         // says so rather than leaving a reader to assume it matches a packet.
@@ -149,7 +149,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     if (parsedFormat.data.format === "pdf") {
       // The board packet PDF is now the SAME document as the HTML export. The
       // replaced builder assembled its own, much shorter line list — omitting
-      // the modeling-evidence claim posture, the funding source-context scans,
+      // the modeling evidence, the project funding,
       // the adoption-record checklist and the appendix outright — and then cut
       // it to 60 lines on a single `/Count 1` page. A multi-chapter packet a
       // planner spent hours on left the building as one clipped page.

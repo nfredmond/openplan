@@ -69,7 +69,7 @@ import { formatModelDateTime } from "@/lib/models/catalog";
 
 const TrafficVolumeMap = dynamic(
   () => import("@/components/models/traffic-volume-map").then((m) => m.TrafficVolumeMap),
-  { ssr: false, loading: () => <div className="h-[520px] w-full animate-pulse rounded-[0.5rem] bg-zinc-800/50" /> }
+  { ssr: false, loading: () => <div className="h-[520px] w-full animate-pulse rounded-[0.5rem] bg-placeholder" /> }
 );
 const DemandAgreementMap = dynamic(
   () => import("@/components/models/demand-agreement-map").then((module) => module.DemandAgreementMap),
@@ -385,10 +385,14 @@ function ManagedRunPromotionControl({
   );
 }
 
-/** The complete files a finished traffic run registers for its street volumes. */
-const STREET_VOLUME_FILES = [
-  { artifactType: "link_volumes", format: "CSV" },
-  { artifactType: "volumes_geojson", format: "GeoJSON" },
+/**
+ * The volume files a finished traffic run registers. Only the CSV holds every
+ * link: the worker writes the map file from links that carry traffic and have a
+ * shape, and rounds their volumes.
+ */
+const VOLUME_FILES = [
+  { artifactType: "link_volumes", contents: "All links", format: "CSV" },
+  { artifactType: "volumes_geojson", contents: "Mapped links with traffic, rounded", format: "GeoJSON" },
 ];
 
 /**
@@ -400,9 +404,9 @@ function TrafficRunMap({ modelId, runs }: { modelId: string; runs: ManagedModelR
   const run = runs.find((candidate) => candidate.id === chosenRunId) ?? runs[0];
   const labelFor = (candidate: ManagedModelRun) =>
     `${candidate.run_title} · ${formatModelDateTime(candidate.completed_at ?? candidate.started_at ?? candidate.created_at)}`;
-  const files = STREET_VOLUME_FILES.flatMap(({ artifactType, format }) => {
+  const files = VOLUME_FILES.flatMap(({ artifactType, contents, format }) => {
     const artifact = run.artifacts.find((candidate) => candidate.artifact_type === artifactType);
-    return artifact ? [{ id: artifact.id, format }] : [];
+    return artifact ? [{ id: artifact.id, label: `${contents} (${format})` }] : [];
   });
 
   return (
@@ -425,7 +429,7 @@ function TrafficRunMap({ modelId, runs }: { modelId: string; runs: ManagedModelR
         ) : null}
         {files.length > 0 ? (
           <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
-            <span className="text-muted-foreground">Download all street volumes</span>
+            <span className="text-muted-foreground">Download volumes</span>
             {files.map((file) => (
               <a
                 key={file.id}
@@ -433,9 +437,9 @@ function TrafficRunMap({ modelId, runs }: { modelId: string; runs: ManagedModelR
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-semibold underline hover:text-foreground"
-                aria-label={`Download all street volumes for ${run.run_title} as ${file.format}`}
+                aria-label={`Download volumes for ${run.run_title}: ${file.label}`}
               >
-                {file.format}
+                {file.label}
               </a>
             ))}
           </p>
@@ -1744,7 +1748,7 @@ function RunProgressBar({ stages }: { stages: ModelRunStage[] }) {
         </span>
       </div>
       <div
-        className="h-2 w-full overflow-hidden rounded-full bg-muted"
+        className="h-2 w-full overflow-hidden rounded-full bg-placeholder"
         role="progressbar"
         aria-valuenow={progress.percent}
         aria-valuemin={0}

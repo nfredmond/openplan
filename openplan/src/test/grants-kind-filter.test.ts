@@ -46,6 +46,15 @@ describe("grants registry kind filter", () => {
 });
 
 describe("grants registry order", () => {
+  it("puts an overdue decision before closing, upcoming and awarded calls", () => {
+    const now = Date.now();
+    const row = { opportunity_status: "open", decision_state: "monitor", closes_at: null, decision_due_at: new Date(now - 86400000).toISOString() } as const;
+    const soon = new Date(now + 86400000).toISOString();
+    for (const other of [{ ...row, closes_at: soon, decision_due_at: null }, { ...row, decision_due_at: soon }, { ...row, awardRecorded: true }]) {
+      expect(getOpportunityPriority(row)).toBeLessThan(getOpportunityPriority(other));
+    }
+  });
+
   it("puts a call decided as awarded after the calls still in play, whatever its status says", () => {
     const priority = (opportunity_status: "open" | "upcoming" | "awarded", decision_state: "monitor" | "pursue" | "awarded") =>
       getOpportunityPriority({ opportunity_status, decision_state, closes_at: null, decision_due_at: null });

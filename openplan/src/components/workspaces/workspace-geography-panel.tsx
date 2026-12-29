@@ -197,6 +197,7 @@ export function WorkspaceGeographyPanel({
 
   return (
     <section
+      id={embedded ? undefined : "workspace-geography"}
       className={embedded ? undefined : "rounded-xl border border-border/70 p-5"}
       aria-label="Workspace geography"
     >
@@ -204,8 +205,8 @@ export function WorkspaceGeographyPanel({
           the one place in this lane where the jargon ledger loses. Eight
           remedy sentences in `lib/geographies`, `lib/cartographic`,
           `lib/title-vi` and `lib/grants` tell a planner to "set it in the
-          Workspace geography panel on the dashboard", and one of them is
-          asserted by `a-poverty-rate-uses-the-poverty-universe.test.ts`.
+          Workspace geography panel in Workspace setup & health", and one of
+          them is asserted by `a-poverty-rate-uses-the-poverty-universe.test.ts`.
           Renaming the heading alone would leave every one of those pointing at
           a panel that no longer exists by that name — a worse defect than the
           jargon. Rename the panel and its eight pointers together, or not at

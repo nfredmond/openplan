@@ -188,6 +188,10 @@ describe("/my-work page wiring", () => {
     const unread = await renderPage();
     expect(loadMyWorkMock.mock.calls[0][1]).toMatchObject({ timeZone: "UTC" });
     expect(unread.props.timeZone).toBe("UTC");
+    expect(unread.props.calendarNotice).toContain("workspace calendar is unavailable");
+    expect(pacific.props.calendarNotice).toBeNull();
+    workspaceRow = { time_zone: null, home_country_code: "US" };
+    expect((await renderPage()).props.calendarNotice).toContain("no workspace time zone is set");
   });
 
   it("hands the board the roster it read, and the caller's role", async () => {

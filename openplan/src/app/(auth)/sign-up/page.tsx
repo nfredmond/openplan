@@ -4,7 +4,7 @@ import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { signUpFailureMessage } from "@/lib/auth/auth-form-errors";
+import { SIGN_UP_FAILED, signUpFailureMessage } from "@/lib/auth/auth-form-errors";
 import { safeNextPath } from "@/lib/auth/callback-destination";
 import { invitationPath } from "@/lib/workspaces/invitation-path";
 import { Button } from "@/components/ui/button";
@@ -228,6 +228,20 @@ function SignUpForm() {
           {error ? (
             <p className={noticeClass("danger")} role="alert">
               {error}
+              {error === SIGN_UP_FAILED ? (
+                <>
+                  {" "}
+                  If you already have one,{" "}
+                  <Link href={signInHref} className="font-semibold underline underline-offset-4">
+                    sign in
+                  </Link>{" "}
+                  or{" "}
+                  <Link href="/forgot-password" className="font-semibold underline underline-offset-4">
+                    reset your password
+                  </Link>
+                  .
+                </>
+              ) : null}
             </p>
           ) : null}
 

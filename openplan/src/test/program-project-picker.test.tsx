@@ -28,6 +28,7 @@ const props = (over: Partial<Props> = {}): Props => ({
   engagementCampaigns: [],
   selectedLinks: { plans: ["plan-1"], reports: [], engagementCampaigns: [], relatedProjects: ["p-main"] },
   linksUnreadable: false,
+  calendar: { timeZone: "America/New_York", source: "workspace_setting" },
   ...over,
 });
 
@@ -40,6 +41,34 @@ const sent = (call = 0) => {
 const offered = () =>
   within(screen.getByRole("list", { name: "Projects to add" })).getAllByRole("checkbox").map((box) => box.closest("label")?.textContent);
 const tick = (name: string) => fireEvent.click(screen.getByRole("checkbox", { name }));
+
+describe("the dates on a program", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("says the calendar is unavailable, not unset, when it could not be read", () => {
+    render(<ProgramDetailControls {...props()} calendar={null} />);
+    expect(screen.getByLabelText("Nomination due (UTC, workspace calendar unavailable)")).toBeInTheDocument();
+  });
+
+  it("reads and saves on the workspace's clock, not the browser's", async () => {
+    answer({});
+    const base = props();
+    // 8 p.m. in Honolulu (UTC-10) on October 14.
+    const program = { ...base.program, nomination_due_at: "2026-10-15T06:00:00+00:00" };
+    render(<ProgramDetailControls {...base} program={program} calendar={{ timeZone: "Pacific/Honolulu", source: "workspace_setting" }} />);
+    expect(screen.getByLabelText("Nomination due (Pacific/Honolulu)")).toHaveValue("2026-10-14T20:00");
+
+    fireEvent.change(screen.getByLabelText("Adoption target (Pacific/Honolulu)"), { target: { value: "2026-12-01T09:00" } });
+    fireEvent.submit(screen.getByLabelText("Title").closest("form")!);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    // The date nobody touched is not sent.
+    expect(sent().body).toEqual({ adoptionTargetAt: "2026-12-01T19:00:00.000Z" });
+  });
+});
 
 describe("the project picker on a program", () => {
   beforeEach(() => {
@@ -124,48 +153,113 @@ describe("the project picker on a program", () => {
     expect(offered()).not.toContain("Oak Street sidewalks");
   });
 
-  it("sends no links when only the details changed, so a colleague's new links stay", async () => {
+  const saveButton = () => screen.getByRole("button", { name: "Save program record" });
+  const press = async () => {
+    fireEvent.click(saveButton());
+    await screen.findByText("Saved.");
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+  };
+  const choose = (list: string, option: string, on: boolean) => {
+    (screen.getByRole("option", { name: option }) as HTMLOptionElement).selected = on;
+    fireEvent.change(screen.getByLabelText(list));
+  };
+
+  it("sends only the details that changed", async () => {
     render(<ProgramDetailControls {...props()} />);
     answer({ ok: true });
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "2027 TIP, amended" } });
     fireEvent.change(screen.getByLabelText("Primary project"), { target: { value: "p-elm" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save program record" }));
+    await press();
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(sent()).toMatchObject({
+    expect(sent()).toEqual({
       url: "/api/programs/program-1", method: "PATCH", body: { title: "2027 TIP, amended", projectId: "p-elm" },
     });
-    expect(sent().body).not.toHaveProperty("links");
-    expect(sent().body).not.toHaveProperty("replaceLinkTypes");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Save program record" })).toBeEnabled());
+
+    // Saved once, they are not sent again.
+    fireEvent.click(saveButton());
+    expect(screen.getByText("No changes to save.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("sends the whole plan list, and only plans, once the plans change", async () => {
+  // 17:00:59, and the second 1:30 a.m. of the night clocks go back. The inputs can hold neither.
+  const dates = { nomination_due_at: "2027-03-01T22:00:59.000Z", adoption_target_at: "2027-11-07T06:30:00.000Z" };
+
+  it("shows dates on the workspace's clock and leaves an unedited one as stored", async () => {
+    render(<ProgramDetailControls {...props({ program: { ...props().program, ...dates } })} />);
+    const nomination = screen.getByLabelText("Nomination due (America/New_York)");
+    expect(nomination).toHaveValue("2027-03-01T17:00");
+    expect(screen.getByLabelText("Adoption target (America/New_York)")).toHaveValue("2027-11-07T01:30");
+
+    answer({ ok: true });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "2027 TIP, amended" } });
+    await press();
+    expect(sent().body).toEqual({ title: "2027 TIP, amended" });
+
+    answer({ ok: true });
+    fireEvent.change(nomination, { target: { value: "2027-07-01T17:00" } });
+    await press();
+    expect(sent(1).body).toEqual({ nominationDueAt: "2027-07-01T21:00:00.000Z" });
+
+    answer({ ok: true });
+    fireEvent.change(nomination, { target: { value: "" } });
+    await press();
+    expect(sent(2).body).toEqual({ nominationDueAt: null });
+  });
+
+  it.each([
+    ["a year with a fifth digit", "20277-03-01T17:00", "Enter a date and time for the nomination deadline."],
+    ["a time the clocks skip", "2027-03-14T02:30", "The clocks skip that time in America/New_York. Choose another for the nomination deadline."],
+  ])("refuses %s and sends nothing", async (_name, typed, refusal) => {
+    render(<ProgramDetailControls {...props({ program: { ...props().program, ...dates } })} />);
+    const nomination = screen.getByLabelText("Nomination due (America/New_York)");
+    fireEvent.change(nomination, { target: { value: typed } });
+    expect(nomination).toHaveValue(typed);
+    fireEvent.click(saveButton());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(refusal);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(nomination).toHaveValue(typed);
+    expect(saveButton()).toBeEnabled();
+  });
+
+  it("sends the plans added and the plans taken out, not the whole list", async () => {
     render(
       <ProgramDetailControls
         {...props({ plans: [{ id: "plan-1", title: "Plan" }, { id: "plan-2", title: "Second plan" }] })}
       />
     );
-    const save = screen.getByRole("button", { name: "Save program record" });
     answer({ ok: true });
-    (screen.getByRole("option", { name: "Second plan" }) as HTMLOptionElement).selected = true;
-    fireEvent.change(screen.getByLabelText("Linked plans"));
-    fireEvent.click(save);
+    choose("Linked plans", "Second plan", true);
+    await press();
+    expect(sent().body).toEqual({ addLinks: [{ linkType: "plan", linkedId: "plan-2" }] });
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(sent().body.replaceLinkTypes).toEqual(["plan"]);
-    expect(sent().body.links).toEqual([
-      { linkType: "plan", linkedId: "plan-1" },
-      { linkType: "plan", linkedId: "plan-2" },
-    ]);
-
-    // Saved once, the plans are not sent again.
-    await waitFor(() => expect(save).toBeEnabled());
     answer({ ok: true });
-    fireEvent.click(save);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(sent(1).body).not.toHaveProperty("links");
-    await waitFor(() => expect(save).toBeEnabled());
+    choose("Linked plans", "Plan", false);
+    await press();
+    expect(sent(1).body).toEqual({ removeLinks: [{ linkType: "plan", linkedId: "plan-1" }] });
+  });
+
+  it("never takes out a linked record that is missing from the list", async () => {
+    const base = props({ reports: [{ id: "report-new", title: "New report" }] });
+    render(<ProgramDetailControls {...base} selectedLinks={{ ...base.selectedLinks, reports: ["report-old"] }} />);
+    answer({ ok: true });
+    choose("Linked reports", "New report", true);
+    await press();
+
+    expect(sent().body).toEqual({ addLinks: [{ linkType: "report", linkedId: "report-new" }] });
+  });
+
+  it("keeps the edits, and sends them again, after a refused save", async () => {
+    render(<ProgramDetailControls {...props()} />);
+    answer({ error: "Failed to update program. Nothing was saved." }, false);
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Amended" } });
+    fireEvent.click(saveButton());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nothing was saved.");
+    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+
+    answer({ ok: true });
+    await press();
+    expect(sent(1).body).toEqual({ title: "Amended" });
   });
 
   it("points to Projects when the workspace has none", () => {
@@ -184,11 +278,9 @@ describe("the project picker on a program", () => {
     expect(screen.getByText("Projects unavailable")).toBeInTheDocument();
     expect(screen.queryByText("No projects yet")).not.toBeInTheDocument();
     answer({ ok: true });
-    fireEvent.click(screen.getByRole("button", { name: "Save program record" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Amended" } });
+    await press();
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(sent().body).toHaveProperty("title", "2027 TIP");
-    expect(sent().body).not.toHaveProperty("links");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Save program record" })).toBeEnabled());
+    expect(sent().body).toEqual({ title: "Amended" });
   });
 });

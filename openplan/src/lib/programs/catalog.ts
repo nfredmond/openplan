@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/money/format";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 
 export const PROGRAM_TYPE_OPTIONS = [
@@ -50,6 +51,23 @@ export const FUNDING_AWARD_MATCH_POSTURE_OPTIONS = [
   { value: "unfunded", label: "Unfunded" },
   { value: "not_required", label: "Not required" },
 ] as const;
+
+/**
+ * `funding_awards.match_amount` is NOT NULL DEFAULT 0, so a typed zero cannot
+ * be told from a match nobody entered unless the status says none is required.
+ * A surface prints `fundingAwardMatchZeroOrBlankText` for such a match instead
+ * of claiming either.
+ */
+export function isFundingAwardMatchZeroOrBlank(
+  amount: number | string | null | undefined,
+  posture: string | null | undefined
+): boolean {
+  return Number(amount ?? 0) === 0 && posture !== "not_required";
+}
+
+export function fundingAwardMatchZeroOrBlankText(currency?: string | null): string {
+  return `${formatMoney(0, { precision: "cents", currency })} or not entered`;
+}
 
 /**
  * The spending statuses a planner may set directly, on a create form or an edit.
@@ -210,6 +228,44 @@ export function formatFundingOpportunityDecisionLabel(value: string | null | und
   return FUNDING_OPPORTUNITY_DECISION_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
 }
 
+/**
+ * Likely dollars across the calls a team is pursuing. A call with no amount is
+ * not $0: `amount` is null when calls are pursued and none has one, and `note`
+ * says how many amounts stand behind a partial total. A call with an award
+ * notice on file is no longer likely money, so every caller must read that
+ * flag: the programs list once left it out and counted such calls.
+ */
+export function summarizePursuedDollars(
+  opportunities: Array<{
+    decision_state: string;
+    opportunity_status: string;
+    expected_award_amount: number | string | null;
+    has_source_backed_issuance: boolean | null;
+  }>
+): { amount: number | null; note: string } {
+  const pursued = opportunities.filter(
+    (opportunity) =>
+      opportunity.decision_state === "pursue" &&
+      !opportunity.has_source_backed_issuance &&
+      opportunity.opportunity_status !== "awarded" &&
+      opportunity.opportunity_status !== "archived"
+  );
+  if (pursued.length === 0) return { amount: 0, note: "No calls are being pursued." };
+
+  const amounts = pursued
+    .map((opportunity) => opportunity.expected_award_amount)
+    .filter((value) => value !== null && value !== "")
+    .map(Number)
+    .filter(Number.isFinite);
+  if (amounts.length === pursued.length) {
+    return { amount: amounts.reduce((sum, value) => sum + value, 0), note: "For calls you are pursuing." };
+  }
+  return {
+    amount: amounts.length > 0 ? amounts.reduce((sum, value) => sum + value, 0) : null,
+    note: `${amounts.length} of ${pursued.length} pursued calls have an amount.`,
+  };
+}
+
 export function formatFundingAwardMatchPostureLabel(value: string | null | undefined): string {
   return FUNDING_AWARD_MATCH_POSTURE_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
 }
@@ -349,17 +405,12 @@ export function fundingAwardRiskFlagTone(
   return "neutral";
 }
 
-export function formatProgramDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
-
 export function formatFiscalWindow(
   fiscalYearStart: number | null | undefined,
   fiscalYearEnd: number | null | undefined
 ): string {
   if (typeof fiscalYearStart === "number" && typeof fiscalYearEnd === "number") {
+    if (fiscalYearStart === fiscalYearEnd) return `FY ${fiscalYearStart}`;
     return `FY ${fiscalYearStart}-${String(fiscalYearEnd).slice(-2)}`;
   }
 
@@ -576,10 +627,12 @@ export function buildProgramWorkflowSummary({
 
   return {
     label: programStatus === "assembling" ? "Assembling package" : "Needs package setup",
-    reason: readiness.reason,
+    // A count, not the first missing item: every page that shows this also lists
+    // the items, so naming one here printed it twice.
+    reason: `${readiness.missingCheckCount} of ${readiness.totalCheckCount} items still missing.`,
     tone: readiness.readyCheckCount >= 4 ? "warning" : "neutral",
-    packageLabel: "Transparent gaps remain",
-    packageDetail: "This module shows what is missing instead of implying a complete programming packet.",
+    packageLabel: "Items still missing",
+    packageDetail: "What this program has on file and what it still needs.",
     packageTone: readiness.readyCheckCount >= 4 ? "warning" : "neutral",
     actionItems,
     reviewNotes,

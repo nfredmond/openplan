@@ -16,6 +16,7 @@ process.env.TZ = "America/Los_Angeles";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildRtpExportHtml, type RtpExportHtmlInput } from "@/lib/rtp/export";
+import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 const PACIFIC: WorkspaceCalendar = { timeZone: "America/Los_Angeles", source: "workspace_setting" };
@@ -23,7 +24,8 @@ const NO_ZONE_SET: WorkspaceCalendar = { timeZone: "UTC", source: "utc_fallback"
 
 function render(
   calendar: WorkspaceCalendar | null | undefined,
-  cycle: Partial<RtpExportHtmlInput["cycle"]> = {}
+  cycle: Partial<RtpExportHtmlInput["cycle"]> = {},
+  options: RtpExportHtmlInput["options"] = {}
 ): string {
   const input: RtpExportHtmlInput = {
     priorityCriteria: [],
@@ -50,7 +52,7 @@ function render(
       { id: "c1", title: "Draft plan open house", status: "open", engagement_type: "map_comment", summary: null, rtp_cycle_chapter_id: null },
       { id: "c2", title: "Transit chapter survey", status: "open", engagement_type: "survey", summary: null, rtp_cycle_chapter_id: "chapter-1" },
     ],
-    options: calendar === undefined ? {} : { calendar },
+    options: calendar === undefined ? options : { ...options, calendar },
   };
   return buildRtpExportHtml(input);
 }
@@ -130,6 +132,12 @@ describe("the RTP document's words", () => {
       "completeness backstop",
       "chapter-targeted",
       "cycle-targeted",
+      "Operator",
+      "operator",
+      "artifact",
+      "packet",
+      "posture",
+      "claim-grade",
     ]) {
       expect(html, gone).not.toContain(gone);
     }
@@ -139,7 +147,7 @@ describe("the RTP document's words", () => {
     const text = readerText(render(PACIFIC));
     expect(text).toContain("At a glance");
     expect(text).toContain("0/0 chapters complete or ready");
-    expect(text).toContain("2 engagement targets attached");
+    expect(text).toContain("2 engagement campaigns");
     expect(text).toContain("1 for the whole plan · 1 for one chapter");
     expect(text).toMatch(/Draft plan open house · Open · Map Comment · for the whole plan/);
     expect(text).toMatch(/Transit chapter survey · Open · Survey · for one chapter/);
@@ -147,7 +155,7 @@ describe("the RTP document's words", () => {
 
   it("states what is missing from the adoption record without telling staff what to do", () => {
     const text = readerText(render(PACIFIC));
-    expect(text).toContain("Cycle status: Public Review This plan is not adopted yet.");
+    expect(text).toContain("Plan status: Public Review This plan is not adopted yet.");
     expect(text).toContain("Adoption and compliance chapter: Missing This plan has no adoption or compliance chapter.");
     expect(text).toContain("Chapters: 0 of 0 complete or ready for review This plan has no chapters yet.");
   });
@@ -156,32 +164,98 @@ describe("the RTP document's words", () => {
     const text = readerText(
       render(PACIFIC, {
         status: "draft",
+        geography_label: null,
+        horizon_start_year: null,
         adoption_target_date: null,
         public_review_open_at: null,
         public_review_close_at: null,
       })
     );
-    expect(text).toContain("In progress Not recorded: adoption target, public review window.");
-    expect(text).toContain("Setup still needed · Not recorded: adoption target, public review window.");
-    expect(text).toContain("Adoption target Not recorded");
-    expect(text).toContain("Public review window Not recorded");
-    // What is recorded still prints as it did.
-    expect(text).toContain("Geography label Ready Example region");
-    expect(text).toContain("Horizon years Ready 2027–2050");
+    expect(text).toContain("Region Not set");
+    expect(text).toContain("Plan years Not set");
+    expect(text).toContain("Adoption target: Not set No adoption target date is recorded.");
+    expect(text).toContain(
+      "Public review window: Not set The public review open and close dates are not both recorded."
+    );
+    // The setup card and its steps are the app's advice to staff.
     for (const gone of [
       "Add a target board adoption date",
       "Add the dates public review opens and closes",
       "Add the area this plan covers",
       "Add the first and last year of the plan",
+      "Needs setup",
+      "In progress",
+      "Setup still needed",
     ]) {
       expect(text, gone).not.toContain(gone);
     }
   });
 
-  it("still says the setup is complete when nothing is missing", () => {
+  it("states what the financial element is missing without telling staff what to do", () => {
+    const period = {
+      id: "band-1",
+      label: "Near term",
+      startYear: 2027,
+      endYear: 2050,
+      escalationTargetYear: null,
+      costEstimateBasis: "itemized" as const,
+      sortOrder: 0,
+    };
+    const nothingEntered = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026,
+      annualInflationRate: null,
+      bands: [],
+      lines: [],
+      projects: [],
+    });
+    const noRevenue = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026,
+      annualInflationRate: null,
+      bands: [period],
+      lines: [],
+      projects: [],
+    });
+
+    const empty = readerText(render(PACIFIC, {}, { fiscalConstraint: nothingEntered }));
+    expect(empty).toContain("The agency has not published costs and revenue for this plan yet.");
+    const partial = readerText(render(PACIFIC, {}, { fiscalConstraint: noRevenue }));
+    expect(partial).toContain("The agency has not published expected revenue for this plan yet");
+    // A packet prints its project list with a cost subtotal, so a plan with a
+    // priced project and no periods must not say no costs are published.
+    const pricedNoPeriods = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026,
+      annualInflationRate: null,
+      bands: [],
+      lines: [],
+      projects: [
+        {
+          linkId: "link-1",
+          projectId: "project-1",
+          projectName: "Main Street",
+          portfolioRole: "constrained",
+          horizonBandId: null,
+          estimatedCost: 12_000_000,
+          costBasisYear: 2026,
+        },
+      ],
+    });
+    const priced = readerText(render(PACIFIC, {}, { fiscalConstraint: pricedNoPeriods }));
+    expect(priced).not.toContain("The agency has not published costs and revenue for this plan yet.");
+    expect(priced).toContain("The agency has not published the periods this plan");
+    expect(priced).toContain("1 project in the constrained program is not assigned to a funding period");
+    for (const text of [empty, partial, priced]) {
+      expect(text).not.toMatch(/Add the periods|Zero revenue|No revenue assumptions have been recorded/);
+    }
+  });
+
+  it("prints what is recorded and no gap when nothing is missing", () => {
     const text = readerText(render(PACIFIC, { status: "draft" }));
-    expect(text).toContain("Setup complete The plan area, years and dates are set.");
-    expect(text).toContain("Ready to start · The plan area, years and dates are set.");
-    expect(text).not.toContain("Not recorded:");
+    expect(text).toContain("Region Example region");
+    expect(text).toContain("Plan years 2027–2050");
+    expect(text).toContain(
+      "Adoption target: March 15, 2027 Public review window: May 1, 2027 at 08:00 to May 20, 2027 at 23:59 (America/Los_Angeles)"
+    );
+    expect(text).not.toContain("Not set");
+    expect(text).not.toContain("Setup complete");
   });
 });

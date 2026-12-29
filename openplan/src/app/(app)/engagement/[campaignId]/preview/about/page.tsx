@@ -8,7 +8,9 @@ import { loadPortalPreviewResult } from "@/lib/engagement/public-portal-data";
 import { PORTAL_LOCALE_QUERY_PARAM } from "@/lib/engagement/portal-i18n/locales";
 import {
   portalRequestedLocale,
+  portalRequestedView,
   portalSearchString,
+  portalSearchStringWithoutView,
   type PortalSearchParams,
 } from "@/lib/engagement/portal-search-params";
 import { isUuid } from "@/lib/uuid";
@@ -85,8 +87,9 @@ export default async function EngagementPortalPreviewAboutPage({
   }
 
   const search = portalSearchString(resolvedSearch);
-  const mapHref = search
-    ? `/engagement/${campaignId}/preview?${search}`
+  const mapSearch = portalSearchStringWithoutView(resolvedSearch);
+  const mapHref = mapSearch
+    ? `/engagement/${campaignId}/preview?${mapSearch}`
     : `/engagement/${campaignId}/preview`;
 
   return (
@@ -113,6 +116,7 @@ export default async function EngagementPortalPreviewAboutPage({
         backHref={mapHref}
         languagePickerPathname={`/engagement/${campaignId}/preview/about`}
         languagePickerSearch={search}
+        initialView={portalRequestedView(resolvedSearch)}
         previewMode
       />
     </section>

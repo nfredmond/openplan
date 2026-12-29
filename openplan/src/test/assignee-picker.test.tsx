@@ -43,6 +43,8 @@ describe("AssigneePicker", () => {
 
     const select = await screen.findByRole("combobox", { name: "Assignee" });
     await waitFor(() => expect(screen.getByText(/second@agency\.gov/)).toBeTruthy());
+    // The role is written as a name, not as the stored lowercase value.
+    expect(screen.getByRole("option", { name: "second@agency.gov (Admin)" })).toBeTruthy();
 
     expect(fetchMock).toHaveBeenCalledWith(
       `/api/workspaces/roster?workspaceId=${encodeURIComponent(WORKSPACE)}`

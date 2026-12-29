@@ -55,8 +55,9 @@ const OK: QueryResult = { data: [], error: null };
  * also assert projections, exact-count requests and linked-project filters.
  */
 let selectCalls: Record<string, string[]> = {};
-let selectOptions: Record<string, unknown[]> = {};
 let inCalls: Record<string, unknown[][]> = {};
+/** Tables whose read fails once it asks for rows from this offset on: a later page that breaks. */
+let failFromRow: Record<string, number> = {};
 
 const POSTGREST_MAX_ROWS = 1000;
 
@@ -67,7 +68,6 @@ function makeQuery(fixture: QueryResult, table?: string) {
     query[method] = vi.fn((...args: unknown[]) => {
       if (method === "select" && table && typeof args[0] === "string") {
         selectCalls[table] = [...(selectCalls[table] ?? []), args[0]];
-        selectOptions[table] = [...(selectOptions[table] ?? []), args[1]];
       }
       if (
         method === "select" &&
@@ -92,11 +92,14 @@ function makeQuery(fixture: QueryResult, table?: string) {
     ).then(resolve, reject);
   // A paged read asks for slices until one comes back empty, so a range answers
   // its slice. Handing back the whole result for every range would never end.
-  query.range = vi.fn(async (from: number, toInclusive: number): Promise<QueryResult> =>
-    result.error || !Array.isArray(result.data)
+  query.range = vi.fn(async (from: number, toInclusive: number): Promise<QueryResult> => {
+    if (table && from >= (failFromRow[table] ?? Number.POSITIVE_INFINITY)) {
+      return { data: null, error: { message: `connection lost reading ${table}` } };
+    }
+    return result.error || !Array.isArray(result.data)
       ? result
-      : { data: result.data.slice(from, from + Math.min(toInclusive - from + 1, POSTGREST_MAX_ROWS)), error: null }
-  );
+      : { data: result.data.slice(from, from + Math.min(toInclusive - from + 1, POSTGREST_MAX_ROWS)), error: null };
+  });
   return query;
 }
 
@@ -189,6 +192,7 @@ vi.mock("@/components/rtp/rtp-registry-packet-row-action", () => ({
 import RtpCycleDetailPage from "@/app/(app)/rtp/[rtpCycleId]/page";
 import RtpCycleDocumentPage from "@/app/(app)/rtp/[rtpCycleId]/document/page";
 import RtpRegistryPage from "@/app/(app)/rtp/page";
+import { PUBLIC_COMMENT_CAMPAIGN_COLUMNS } from "@/lib/engagement/public-comment-link";
 
 /**
  * The cycle page is a record hub with URL tabs, and a closed tab is not
@@ -220,8 +224,8 @@ async function renderRegistry() {
 beforeEach(() => {
   vi.clearAllMocks();
   selectCalls = {};
-  selectOptions = {};
   inCalls = {};
+  failFromRow = {};
   tableResults = {
     rtp_cycles: { data: CYCLE_ROW, error: null },
   };
@@ -311,6 +315,52 @@ describe("the publish control is reachable for every state of the project list",
     await renderDetail("document");
 
     expect(screen.getByTestId("rtp-public-share-controls")).toBeInTheDocument();
+  });
+});
+
+describe("the plan's pages show times the way the plan list does", () => {
+  const PACKET = {
+    id: "report-1", title: "Board packet", report_type: "board_packet", rtp_cycle_id: CYCLE_ROW.id,
+    status: "generated", generated_at: "2026-04-14T07:00:00.000Z", latest_artifact_kind: "html",
+    updated_at: "2026-04-14T07:00:00.000Z",
+  };
+  const LIST_TIME = "April 14, 2026 at 07:00 (UTC)";
+
+  beforeEach(() => {
+    tableResults.workspaces = { data: { time_zone: null, home_country_code: "US" }, error: null };
+    tableResults.reports = { data: [PACKET], error: null };
+  });
+
+  it("gives one packet the same time on the list and on the plan, and says once why it is in UTC", async () => {
+    tableResults.rtp_cycles = { data: [CYCLE_ROW], error: null };
+    await renderRegistry();
+    expect(screen.getByText(new RegExp(LIST_TIME.replace(/[()]/g, "\\$&")))).toBeInTheDocument();
+    cleanup();
+
+    tableResults.rtp_cycles = { data: CYCLE_ROW, error: null };
+    await renderDetail();
+    expect(screen.getByText(`Report updated ${LIST_TIME}`)).toBeInTheDocument();
+    expect(document.body.textContent?.match(/time zone is set/g)).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Set the time zone" })).toBeInTheDocument();
+    cleanup();
+
+    await renderDocument();
+    expect(screen.getByText("Last changed April 14, 2026 at 06:30 (UTC)")).toBeInTheDocument();
+    expect(document.body.textContent?.match(/time zone is set/g)).toHaveLength(1);
+  });
+
+  it("uses the workspace's zone, and then says nothing about it", async () => {
+    tableResults.workspaces = { data: { time_zone: "America/Chicago" }, error: null };
+    await renderDetail();
+    expect(screen.getByText("Report updated April 14, 2026 at 02:00 (America/Chicago)")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/time zone/i);
+  });
+
+  it("does not call an unreadable time zone an unset one", async () => {
+    tableResults.workspaces = { data: null, error: { message: "permission denied" } };
+    await renderDetail();
+    expect(screen.getByText("The workspace time zone could not be read. Times are in UTC.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set the time zone" })).toBeNull();
   });
 });
 
@@ -557,6 +607,86 @@ describe("the fiscal-constraint finding is rendered where a planner will see it"
     expect(screen.getByText("Financial element unavailable")).toBeInTheDocument();
     expect(screen.queryByText("Fiscally constrained")).not.toBeInTheDocument();
     expect(screen.queryByText("Not determined")).not.toBeInTheDocument();
+  });
+});
+
+describe("a plan with more projects than one database response holds", () => {
+  const BAND = {
+    id: "band-1", label: "Whole plan", start_year: 2025, end_year: 2050,
+    escalation_target_year: 2030, cost_estimate_basis: "itemized", sort_order: 0,
+  };
+  /** 1,001 linked projects, costing nothing except the last one. */
+  const LINKS = Array.from({ length: 1001 }, (_, index) => ({
+    id: `link-${index + 1}`,
+    rtp_cycle_id: CYCLE_ROW.id,
+    project_id: `project-${index + 1}`,
+    portfolio_role: "constrained",
+    priority_rationale: null,
+    priority_scores: {},
+    horizon_band_id: BAND.id,
+    estimated_cost: index === 1000 ? 90_000_000 : 0,
+    cost_basis_year: 2026,
+    created_at: "2026-04-01T00:00:00.000Z",
+    projects: {
+      id: `project-${index + 1}`, name: `Project ${index + 1}`, status: "active",
+      delivery_phase: "planning", summary: null, rtp_posture_updated_at: null,
+    },
+  }));
+
+  beforeEach(() => {
+    tableResults.rtp_horizon_bands = { data: [BAND], error: null };
+    tableResults.rtp_financial_assumptions = {
+      data: [{
+        id: "line-1", horizon_band_id: BAND.id, entry_kind: "revenue", source_name: "Programme revenue",
+        amount: 10_000_000, amount_basis_year: 2026, notes: null,
+      }],
+      error: null,
+    };
+    tableResults.project_rtp_cycle_links = { data: LINKS, error: null };
+    tableResults.projects = {
+      data: [...LINKS.map((link) => link.projects), { id: "project-new", name: "New bridge", status: "active" }],
+      error: null,
+    };
+  });
+
+  it("counts the last project's cost in the plan's totals", async () => {
+    await renderDetail("financial");
+
+    // The other 1,000 projects cost nothing, so a short read says "Fiscally constrained".
+    expect(screen.getByText("Costs exceed revenue")).toBeInTheDocument();
+    expect(screen.queryByText("Fiscally constrained")).not.toBeInTheDocument();
+  });
+
+  it("counts all 1,001 and offers only the project that is not in the plan", async () => {
+    await renderDetail("projects");
+
+    // Found by text and selector: a role query walks this 1,001-row page for many seconds.
+    expect(screen.getByText("Cycle-linked projects").closest("article")).toHaveTextContent(/1,?001 projects in this plan\./);
+    fireEvent.click(screen.getByText("Add projects", { selector: "button" }));
+    const offered = [...document.querySelectorAll("input[type=checkbox]")].map((box) => box.closest("label")?.textContent);
+    expect(offered).toHaveLength(1);
+    expect(offered[0]).toMatch(/^New bridge/);
+  });
+
+  it("withholds the picker, the count and the totals when a later page fails", async () => {
+    failFromRow.project_rtp_cycle_links = 1000;
+
+    await renderDetail("projects");
+    expect(screen.getByText("Partial cycle data unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Linked projects unavailable")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add projects" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/projects in this plan/)).not.toBeInTheDocument();
+    cleanup();
+
+    await renderDetail("financial");
+    expect(screen.queryByText("Costs exceed revenue")).not.toBeInTheDocument();
+    expect(screen.queryByText("Fiscally constrained")).not.toBeInTheDocument();
+  });
+
+  it("counts every project on the plan list", async () => {
+    tableResults.rtp_cycles = { data: [CYCLE_ROW], error: null };
+    await renderRegistry();
+    expect(document.body).toHaveTextContent(/1,?001/);
   });
 });
 
@@ -896,9 +1026,8 @@ describe("a read-only member reads the plan registry without controls that would
   });
 });
 
-// These drive the actual server pages and their rendered disclosures. Counts
-// are supplied only for exact-count selects; an explicit missing/null count is
-// retained so the mock cannot turn an incomplete read into a complete one.
+// These drive the actual server pages and their rendered disclosures. The mock
+// holds the server's 1,000-row cap, so an unpaged read comes back short.
 const FUNDING_READS = [
   { table: "funding_awards", label: "committed awards for the linked projects" },
   { table: "funding_opportunities", label: "pursued funding for the linked projects" },
@@ -994,7 +1123,7 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     }
   });
 
-  it("renders complete nonempty funding data and requests its version/currency projections and exact counts", async () => {
+  it("renders complete nonempty funding data and requests its version and currency columns", async () => {
     seedLinkedFunding(name);
 
     await renderPage();
@@ -1008,9 +1137,11 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
       billing_invoice_records: "project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
     };
     for (const { table } of FUNDING_READS) {
-      expect(selectCalls[table].map(sortedSelectColumns)).toEqual([sortedSelectColumns(projections[table])]);
-      expect(selectOptions[table]).toEqual([{ count: "exact" }]);
-      expect(inCalls[table]).toEqual([["project_id", ["project-1"]]]);
+      for (const columns of selectCalls[table]) {
+        expect(sortedSelectColumns(columns)).toEqual(expect.arrayContaining(sortedSelectColumns(projections[table])));
+      }
+      expect(inCalls[table].length).toBeGreaterThan(0);
+      for (const call of inCalls[table]) expect(call).toEqual(["project_id", ["project-1"]]);
     }
   });
 
@@ -1024,42 +1155,35 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
   });
 
-  describe.each(FUNDING_READS)("$table successful-read refusal", ({ table }) => {
-    it.each([
-      { state: "truncated", count: 2 },
-      { state: "missing count", count: undefined },
-      { state: "null count", count: null },
-    ])("refuses a successful nonempty $state result", async ({ count }) => {
-      seedLinkedFunding(name);
-      tableResults[table] = { ...tableResults[table], count };
+  it("counts the award on row 1,001, past the server's cap", async () => {
+    seedLinkedFunding(name);
+    const [award] = tableResults.funding_awards.data as Array<Record<string, unknown>>;
+    tableResults.funding_awards = {
+      data: Array.from({ length: 1001 }, (_, index) => ({
+        ...award, id: `award-${index + 1}`, awarded_amount: index === 1000 ? 10 : 0,
+      })),
+      error: null,
+    };
 
-      await expect(renderPage()).rejects.toThrow("No partial financial snapshot is accepted");
-      expect(screen.queryByText(CYCLE_ROW.title)).not.toBeInTheDocument();
-    });
+    await renderPage();
 
-    it.each([undefined, null])("refuses successful empty data with an absent count (%s)", async (count) => {
-      seedLinkedFunding(name, false);
-      tableResults[table] = { data: [], error: null, count };
+    expectFundingCount(name, true);
+    expect(screen.queryByText(failureTitle)).not.toBeInTheDocument();
+  });
 
-      await expect(renderPage()).rejects.toThrow("No partial financial snapshot is accepted");
-    });
+  it.each(DISCLOSED_FUNDING_READS)("discloses a $table read that breaks on a later page, and keeps none of its rows", async ({ table, label }) => {
+    seedLinkedFunding(name);
+    failFromRow[table] = 1;
 
-    it("refuses null successful data even when the count is zero", async () => {
-      seedLinkedFunding(name, false);
-      tableResults[table] = { data: null, error: null, count: 0 };
+    await renderPage();
 
-      await expect(renderPage()).rejects.toThrow("No partial financial snapshot is accepted");
-    });
-
-    it.each(["permission denied", "schema cache unavailable"])("still refuses a truncated success beside a classified error (%s)", async (message) => {
-      seedLinkedFunding(name);
-      const other = FUNDING_READS.find((read) => read.table !== table);
-      if (!other) throw new Error("A separate funding query is required");
-      tableResults[other.table] = { data: null, error: { message } };
-      tableResults[table] = { ...tableResults[table], count: 2 };
-
-      await expect(renderPage()).rejects.toThrow("No partial financial snapshot is accepted");
-    });
+    expect(screen.getByText(failureTitle)).toBeInTheDocument();
+    expect(screen.getAllByText(new RegExp(label)).length).toBeGreaterThan(0);
+    if (name === "cycle detail") {
+      expect(screen.getByText(/Funding posture is unavailable because part of the funding record could not be read/)).toBeInTheDocument();
+    } else if (table === "funding_awards") {
+      expectFundingCount(name, false);
+    }
   });
 });
 
@@ -1160,6 +1284,118 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
     expect(screen.queryByText("Project funding summary unavailable")).not.toBeInTheDocument();
     expect(screen.queryByText("Partial cycle data unavailable")).not.toBeInTheDocument();
     expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
+  });
+});
+
+/*
+  The public plan page tells residents "Public review is open". When no campaign
+  of the plan is taking comments, that page now says there is no online comment
+  page, and staff are told here, on every tab, so they can fix it.
+*/
+describe("staff are told when an open review has nowhere to comment", () => {
+  const NOTICE = "Residents have nowhere to comment online";
+  const DAY = 24 * 60 * 60 * 1000;
+  const openReview = {
+    ...CYCLE_ROW,
+    status: "public_review",
+    public_review_open_at: new Date(Date.now() - 30 * DAY).toISOString(),
+    public_review_close_at: new Date(Date.now() + 30 * DAY).toISOString(),
+  };
+  const liveCampaign = {
+    id: "campaign-1",
+    title: "Plan review",
+    summary: null,
+    status: "active",
+    engagement_type: "comment_collection",
+    rtp_cycle_chapter_id: null,
+    updated_at: "2026-04-14T06:30:00.000Z",
+    projects: null,
+    workspace_id: CYCLE_ROW.workspace_id,
+    rtp_cycle_id: CYCLE_ROW.id,
+    share_token: "livecampaigntoken1",
+    allow_public_submissions: true,
+    submissions_closed_at: null,
+    participation_starts_at: null,
+    participation_ends_at: null,
+  };
+
+  it("says so, with a way to the Comments tab, when no campaign takes comments", async () => {
+    tableResults.rtp_cycles = { data: openReview, error: null };
+    tableResults.engagement_campaigns = { data: [{ ...liveCampaign, status: "closed" }], error: null };
+
+    await renderDetail();
+
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Comments" })).toHaveAttribute(
+      "href",
+      `/rtp/${CYCLE_ROW.id}?tab=comments`
+    );
+  });
+
+  it("says nothing when a campaign is taking comments", async () => {
+    tableResults.rtp_cycles = { data: openReview, error: null };
+    tableResults.engagement_campaigns = { data: [liveCampaign], error: null };
+
+    await renderDetail();
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+
+  it("says nothing when the campaigns could not be read, because that is not none", async () => {
+    tableResults.rtp_cycles = { data: openReview, error: null };
+    tableResults.engagement_campaigns = { data: null, error: { message: "permission denied" } };
+
+    await renderDetail();
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+
+  /*
+    The page reads campaigns twice: once for its own lists and once to ask where
+    residents can comment. When only the second read failed the warning went
+    away and nothing said the check had not run.
+  */
+  it("says the check did not run when only the read behind it failed", async () => {
+    tableResults.rtp_cycles = { data: openReview, error: null };
+    tableResults.engagement_campaigns = { data: [{ ...liveCampaign, status: "closed" }], error: null };
+    const answer = fromMock.getMockImplementation()!;
+    fromMock.mockImplementation((table: string) => {
+      const query = answer(table);
+      if (table !== "engagement_campaigns") return query;
+      const select = query.select as (...args: unknown[]) => unknown;
+      query.select = vi.fn((...args: unknown[]) =>
+        args[0] === PUBLIC_COMMENT_CAMPAIGN_COLUMNS
+          ? makeQuery({ data: null, error: { message: "statement timeout" } })
+          : select(...args)
+      );
+      return query;
+    });
+
+    try {
+      await renderDetail();
+    } finally {
+      fromMock.mockImplementation(answer);
+    }
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+    expect(screen.getByText("Partial cycle data unavailable")).toBeInTheDocument();
+    expect(
+      screen.getByText(/where residents can comment on this plan: statement timeout/)
+    ).toBeInTheDocument();
+    // Only that read failed, so it is the only one named.
+    expect(screen.queryByText(/the engagement campaigns for this cycle: /)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["has no review dates", { public_review_open_at: null, public_review_close_at: null }],
+    ["has closed its review", { public_review_close_at: new Date(Date.now() - DAY).toISOString() }],
+    ["is adopted", { status: "adopted" }],
+  ])("says nothing when the plan %s", async (_name, fields) => {
+    tableResults.rtp_cycles = { data: { ...openReview, ...fields }, error: null };
+
+    await renderDetail();
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
   });
 });
 
@@ -1270,5 +1506,50 @@ describe("a planner adds projects from the plan's own page", () => {
 
     const period = screen.getByLabelText("Period") as HTMLSelectElement;
     expect([...period.options].map((option) => option.text)).toEqual(["Periods could not be loaded"]);
+  });
+});
+
+describe("the public review window reads on the workspace clock", () => {
+  // Entered as "Public review closes (America/Los_Angeles)" at 5 p.m. on July 31.
+  // Each page printed the server's UTC day, 8/1/2027, with no zone named.
+  const reviewed = {
+    ...CYCLE_ROW,
+    public_review_open_at: "2027-07-01T16:00:00.000Z",
+    public_review_close_at: "2027-08-01T00:00:00.000Z",
+  };
+  const window = "July 1, 2027 at 09:00 to July 31, 2027 at 17:00 (America/Los_Angeles)";
+
+  beforeEach(() => {
+    tableResults.workspaces = { data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null };
+    tableResults.rtp_cycles = { data: reviewed, error: null };
+  });
+
+  it("on the plan registry", async () => {
+    tableResults.rtp_cycles = { data: [reviewed], error: null };
+    await renderRegistry();
+    expect(screen.getByText(window)).toBeInTheDocument();
+  });
+
+  it("on the plan overview, beside the adoption target it does not shift", async () => {
+    await renderDetail();
+    expect(screen.getByText(window)).toBeInTheDocument();
+    expect(screen.queryByText(/8\/1\/2027/)).not.toBeInTheDocument();
+  });
+
+  it("in the adoption record's review window check", async () => {
+    await renderDetail("comments");
+    expect(screen.getByText(`Review window recorded: ${window}.`)).toBeInTheDocument();
+  });
+
+  it("on the plan document page", async () => {
+    await renderDocument();
+    expect(screen.getByText(window)).toBeInTheDocument();
+  });
+
+  it("says UTC when the workspace calendar could not be read", async () => {
+    tableResults.workspaces = { data: null, error: { message: "permission denied for table workspaces" } };
+    await renderDocument();
+    expect(screen.getByText("July 1, 2027 at 16:00 to August 1, 2027 at 00:00 (UTC)")).toBeInTheDocument();
+    expect(screen.getByText("The workspace time zone could not be read. Times are in UTC.")).toBeInTheDocument();
   });
 });

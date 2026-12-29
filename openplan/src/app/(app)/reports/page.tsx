@@ -45,7 +45,6 @@ import {
   getReportNavigationHref,
   getReportPacketActionLabel,
   getReportPacketPriority,
-  getReportPacketWorkStatus,
   matchesReportFreshnessFilter,
   matchesReportPostureFilter,
   normalizeReportFreshnessFilter,
@@ -59,7 +58,7 @@ import {
   type ReportFreshnessFilter,
   type ReportPostureFilter,
 } from "@/lib/reports/catalog";
-import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+import { PACKET_FRESHNESS_LABELS, getReportPacketWorkStatus } from "@/lib/reports/packet-labels";
 import {
   describeReportSourceReviewPosture,
   reportRecordsProjectEvidence,
@@ -511,16 +510,16 @@ export default async function ReportsPage({
           : grantsFollowThroughFirst
             ? `First action: ${grantsFollowThroughFirst.actionLabel.toLowerCase()} in Grants for ${report.title}`
             : report.storedRtpFundingReview?.needsAttention
-              ? `First action: run funding-backed release review on ${report.title}`
+              ? `First action: review funding for ${report.title}`
               : releaseReviewSummary && releaseReviewSummary.state !== "ready"
                 ? `First action: ${releaseReviewSummary.nextActionLabel.toLowerCase()} for ${report.title}`
               : report.evidenceChainDigest?.blockedGateDetail
-                ? `First action: review governance hold in ${report.title}`
+                ? `First action: review the gate on hold in ${report.title}`
                 : packetWorkStatus.key === "generate-first"
                   ? `First action: generate the first packet for ${report.title}`
                   : packetWorkStatus.key === "refresh"
                     ? `First action: refresh ${report.title}`
-                    : `First action: run release review on ${report.title}`,
+                    : `First action: review ${report.title}`,
         detail: packetWorkStatus.key === "review-evidence"
           ? report.packetFreshness.detail
           : (grantsFollowThroughFirst ? grantsFollowThroughFirst.title : null) ??

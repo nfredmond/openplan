@@ -1,4 +1,4 @@
-import { dateTimeInputOf, instantFromWallClock } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, dateTimeInputOf, formatRecordedMoment, instantFromWallClock } from "@/lib/time/workspace-calendar";
 import { validTimeZone } from "@/lib/work/deadlines";
 
 export type RecordedGrantDeadlines = { closesAt: string | null; decisionDueAt: string | null };
@@ -10,18 +10,51 @@ export const GRANT_DEADLINE_FIELDS = [
   { name: "decisionDueAt", label: "Grant decision deadline" },
 ] as const;
 
-/** Read the browser's declared zone without a jurisdiction or UTC fallback. */
-export function browserDeadlineTimeZone(): string | null {
-  try {
-    return validTimeZone(Intl.DateTimeFormat("en-US").resolvedOptions().timeZone);
-  } catch {
-    return null;
-  }
+/**
+ * An opportunity date with its time. Records created from grants.gov
+ * synopses carry synthetic sentinel times (00:00:00Z opens, 23:59:59Z closes)
+ * because the API publishes dates only — rendering those as precise local
+ * timestamps would fabricate a deadline time. Sentinels render date-only,
+ * with closes flagged to check the NOFO.
+ *
+ * A time a planner entered is shown on the workspace's clock with the zone
+ * named: "March 4, 2027 at 17:00 (America/Chicago)". Printed on the server's
+ * own clock with no zone, a 5:00 PM deadline read as 3:00 PM on one machine
+ * and 11:00 PM on a UTC host, which is after the real deadline. A caller with
+ * no workspace zone gets UTC, said out loud.
+ *
+ * A pursue-or-skip decision date ("decision") is always one a planner entered,
+ * so it has no sentinel and always carries its time and zone. Shown as a day
+ * alone, 6:00 PM on January 20 in Chicago read "Jan 21" in a workspace with
+ * no saved zone, with nothing to say the day was a UTC one.
+ */
+export function formatDeadline(
+  value: string | null | undefined,
+  kind: "opens" | "closes" | "decision",
+  timeZone: string = UTC_TIME_ZONE
+) {
+  if (!value) return "Not set";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  const isSentinel =
+    kind === "decision"
+      ? false
+      : kind === "opens"
+        ? parsed.getUTCHours() === 0 && parsed.getUTCMinutes() === 0 && parsed.getUTCSeconds() === 0
+        : parsed.getUTCHours() === 23 && parsed.getUTCMinutes() === 59 && parsed.getUTCSeconds() === 59;
+  if (!isSentinel) return formatRecordedMoment(value, validTimeZone(timeZone) ?? UTC_TIME_ZONE) ?? value;
+  const dateOnly = parsed.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  return kind === "closes" ? `${dateOnly} (deadline time per NOFO)` : dateOnly;
 }
 
-/** Display local minutes without replacing the original timestamp strings. */
+/** Display minutes on the workspace's clock without replacing the original timestamp strings. */
 export function grantDeadlineDraft(recorded: RecordedGrantDeadlines, timeZone: string): GrantDeadlineDraft {
-  if (!validTimeZone(timeZone)) throw new Error("The browser time zone could not be read. Reopen the editor to try again.");
+  if (!validTimeZone(timeZone)) throw new Error("The workspace time zone could not be read. Reload before editing dates.");
   const draft: GrantDeadlineDraft = { closesAt: "", decisionDueAt: "" };
   for (const { name, label } of GRANT_DEADLINE_FIELDS) {
     const value = recorded[name];
@@ -46,12 +79,12 @@ export function grantDeadlinePatch(
       patch[name] = null;
       continue;
     }
-    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) throw new Error(`Enter a valid local date and time for ${label.toLowerCase()}.`);
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) throw new Error(`Enter a valid date and time for ${label.toLowerCase()}.`);
     const instant = instantFromWallClock(local, timeZone);
     // The shared helper advances a nonexistent daylight-saving time. An edit
     // must instead ask the person for a time that exists in the displayed zone.
     if (!instant || dateTimeInputOf(instant, timeZone) !== local) {
-      throw new Error(`${label} is not a valid local time in ${timeZone}. Choose another time.`);
+      throw new Error(`${label} is not a valid time in ${timeZone}. Choose another time.`);
     }
     patch[name] = instant;
   }

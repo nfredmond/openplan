@@ -1,7 +1,11 @@
-import { exactCountResult } from "./helpers/exact-count-result";
+import { pagingFake } from "./helpers/paging-fake";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
+const paged = (read: (...args: unknown[]) => unknown) => (...args: unknown[]) =>
+  pagingFake(() => read(...args), { serverCap: 1000 }).chain;
 
 const createClientMock = vi.fn();
 const redirectMock = vi.fn((..._args: unknown[]) => {
@@ -15,41 +19,55 @@ const rtpCyclesEqMock = vi.fn(() => ({ order: rtpCyclesOrderMock }));
 const rtpCyclesSelectMock = vi.fn(() => ({ eq: rtpCyclesEqMock }));
 
 const projectRtpLinksInMock = vi.fn();
-const projectRtpLinksSelectMock = vi.fn(() => ({ in: projectRtpLinksInMock }));
+const projectRtpLinksSelectMock = vi.fn(() => ({ in: paged(projectRtpLinksInMock) }));
 
 const reportsOrderMock = vi.fn();
-const reportsEqMock = vi.fn(() => ({ order: reportsOrderMock }));
-const reportsInMock = vi.fn(() => ({ eq: reportsEqMock, order: reportsOrderMock }));
+const reportsInMock = vi.fn(paged(reportsOrderMock));
 const reportsSelectMock = vi.fn(() => ({ in: reportsInMock }));
 
 const fundingProfilesInMock = vi.fn();
-const fundingProfilesSelectMock = vi.fn(() => ({ in: fundingProfilesInMock }));
+const fundingProfilesSelectMock = vi.fn(() => ({ in: paged(fundingProfilesInMock) }));
 
 const fundingAwardsInMock = vi.fn();
-const fundingAwardsSelectMock = vi.fn(() => ({ in: (...args: unknown[]) => fundingAwardsInMock(...args).then(exactCountResult) }));
+const fundingAwardsSelectMock = vi.fn(() => ({ in: paged(fundingAwardsInMock) }));
 
 const fundingOpportunitiesInMock = vi.fn();
-const fundingOpportunitiesSelectMock = vi.fn(() => ({ in: (...args: unknown[]) => fundingOpportunitiesInMock(...args).then(exactCountResult) }));
+const fundingOpportunitiesSelectMock = vi.fn(() => ({ in: paged(fundingOpportunitiesInMock) }));
 
 const billingInvoicesInMock = vi.fn();
-const billingInvoicesSelectMock = vi.fn(() => ({ in: (...args: unknown[]) => billingInvoicesInMock(...args).then(exactCountResult) }));
+const billingInvoicesSelectMock = vi.fn(() => ({ in: paged(billingInvoicesInMock) }));
 
 const reportSectionsInMock = vi.fn();
-const reportSectionsSelectMock = vi.fn(() => ({ in: reportSectionsInMock }));
+const reportSectionsSelectMock = vi.fn(() => ({ in: paged(reportSectionsInMock) }));
 
 const reportArtifactsOrderMock = vi.fn();
-const reportArtifactsInMock = vi.fn(() => ({ order: reportArtifactsOrderMock }));
+const reportArtifactsInMock = vi.fn(paged(reportArtifactsOrderMock));
 const reportArtifactsSelectMock = vi.fn(() => ({ in: reportArtifactsInMock }));
 
 /*
-  What has been copied out of a plan DOCUMENT into each cycle. Two columns and
-  a cap: the registry labels a cycle with how many transcriptions were saved
-  and how many are waiting, and shows "Copied text unknown" rather than zeroes
-  when this read fails.
+  What has been copied out of a plan DOCUMENT into each cycle: the registry
+  labels a cycle with how many transcriptions were saved and how many are
+  waiting, and shows "Copied text unknown" rather than zeroes when this read
+  fails.
 */
-const transcriptionCandidatesLimitMock = vi.fn();
-const transcriptionCandidatesInMock = vi.fn(() => ({ limit: transcriptionCandidatesLimitMock }));
-const transcriptionCandidatesSelectMock = vi.fn(() => ({ in: transcriptionCandidatesInMock }));
+const transcriptionCandidatesReadMock = vi.fn();
+/** Answers like the server: the exact count of the matching rows, beside no more than the rows asked for. */
+const transcriptionCandidatesSelectMock = vi.fn((_columns: string, options?: { count?: string }) => {
+  const filters: Array<[string, unknown]> = [];
+  const query = {
+    eq: (column: string, value: unknown) => {
+      filters.push([column, value]);
+      return query;
+    },
+    limit: async (rowLimit: number) => {
+      const { data, error } = await transcriptionCandidatesReadMock();
+      if (error) return { data: null, count: null, error };
+      const rows = (data as Array<Record<string, unknown>>).filter((row) => filters.every(([column, value]) => row[column] === value));
+      return { data: rows.slice(0, rowLimit), count: options?.count === "exact" ? rows.length : null, error: null };
+    },
+  };
+  return query;
+});
 
 const workspaceMaybeSingleMock = vi.fn();
 
@@ -256,7 +274,7 @@ describe("RtpPage", () => {
       error: null,
     });
 
-    transcriptionCandidatesLimitMock.mockResolvedValue({
+    transcriptionCandidatesReadMock.mockResolvedValue({
       data: [],
       error: null,
     });
@@ -376,7 +394,7 @@ describe("RtpPage", () => {
     try {
       await renderPage({ archived: "1" });
       expect(screen.getByText(/2 board packets not made yet\. 2 board packets out of date\. 1 will go back/)).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
+      fireEvent.click(screen.getByRole("button", { name: "Make or update 4 board packets" }));
       await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(6));
     } finally {
       vi.unstubAllGlobals();
@@ -392,6 +410,19 @@ describe("RtpPage", () => {
     ]);
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toMatchObject({ rtpCycleId: "missing" });
     expect(JSON.parse(String(fetchMock.mock.calls[1][1].body))).toEqual({ cycleIds: ["custom"] });
+  });
+
+  it("names the packet button after what it will do", async () => {
+    projectRtpLinksInMock.mockResolvedValue({ data: [], error: null });
+    rtpCyclesOrderMock.mockResolvedValue({ data: [plan("a", "One", "draft"), plan("b", "Two", "draft")], error: null });
+    const none = await renderPage();
+    expect(screen.getByRole("button", { name: "Make 2 board packets" })).toBeInTheDocument();
+    none.unmount();
+
+    const before = "2026-04-13T07:00:00.000Z";
+    reportsOrderMock.mockResolvedValue({ data: [packet("a", before), packet("b", before)], error: null });
+    await renderPage();
+    expect(screen.getByRole("button", { name: "Update 2 board packets" })).toBeInTheDocument();
   });
 
   it("does not reset a layout it could not read", async () => {
@@ -412,8 +443,93 @@ describe("RtpPage", () => {
     await renderPage();
 
     expect(listed()).toContain("No packet");
-    expect(screen.queryByRole("button", { name: "Update all board packets" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /board packets?$/ })).toBeNull();
     expect(screen.queryByTestId("rtp-packet-row-action")).toBeNull();
+  });
+
+  it("names every role a linked project holds, so the parts add up", async () => {
+    const roles = [...Array(6).fill("constrained"), "illustrative", "illustrative", "candidate"];
+    projectRtpLinksInMock.mockResolvedValue({
+      data: roles.map((portfolio_role, index) => ({
+        id: `link-${index}`, project_id: `project-${index}`, rtp_cycle_id: "rtp-1", portfolio_role,
+      })),
+      error: null,
+    });
+    const page = await renderPage();
+    expect(screen.getByText("9 linked: 6 constrained, 2 illustrative, 1 candidate")).toBeInTheDocument();
+    page.unmount();
+
+    projectRtpLinksInMock.mockResolvedValue({ data: [], error: null });
+    const empty = await renderPage();
+    expect(screen.getByText("None linked")).toBeInTheDocument();
+    empty.unmount();
+
+    projectRtpLinksInMock.mockResolvedValue({ data: null, error: { message: "permission denied" } });
+    await renderPage();
+    expect(screen.queryByText("None linked")).toBeNull();
+    expect(screen.getByText("Could not be loaded")).toBeInTheDocument();
+  });
+
+  it("says once that no time zone is set, and links the setting only for someone who can change it", async () => {
+    workspaceMaybeSingleMock.mockResolvedValue({ data: { time_zone: null, home_country_code: "US" }, error: null });
+    rtpCyclesOrderMock.mockResolvedValue({ data: [plan("a", "One", "draft"), plan("b", "Two", "draft")], error: null });
+    reportsOrderMock.mockResolvedValue({ data: [packet("a", "2026-04-14T07:00:00.000Z")], error: null });
+
+    const owner = await renderPage();
+    expect(document.body.textContent?.match(/time zone is set/g)).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Set the time zone" })).toHaveAttribute("href", "/workspace#workspace-time-zone");
+    expect(screen.getByText("Made April 14, 2026 at 07:00 (UTC)")).toBeInTheDocument();
+    owner.unmount();
+
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role: "member" },
+      workspace: { id: "workspace-1", name: "OpenPlan QA", plan: "pilot" },
+    });
+    const member = await renderPage();
+    expect(screen.getByText(/An owner or admin can set it\./)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set the time zone" })).toBeNull();
+    member.unmount();
+
+    workspaceMaybeSingleMock.mockResolvedValue({ data: { time_zone: "America/Los_Angeles" }, error: null });
+    await renderPage();
+    expect(document.body.textContent).not.toMatch(/time zone/i);
+  });
+
+  it("dates the plan on the workspace calendar, and says Not set for an empty adoption target", async () => {
+    rtpCyclesOrderMock.mockResolvedValue({
+      data: [
+        {
+          ...plan("a", "One", "public_review"),
+          adoption_target_date: "2026-10-01",
+          public_review_open_at: "2026-05-01T16:00:00+00:00",
+          // 11 p.m. on June 15 in the workspace.
+          public_review_close_at: "2026-06-16T06:00:00+00:00",
+        },
+      ],
+      error: null,
+    });
+    const dated = await renderPage();
+    expect(screen.getByText("October 1, 2026")).toBeInTheDocument();
+    expect(screen.getByText("May 1, 2026 at 09:00 to June 15, 2026 at 23:00 (America/Los_Angeles)")).toBeInTheDocument();
+    dated.unmount();
+
+    rtpCyclesOrderMock.mockResolvedValue({ data: [plan("b", "Two", "draft")], error: null });
+    await renderPage();
+    expect(screen.getByText("Adoption target").nextElementSibling).toHaveTextContent("Not set");
+  });
+
+  it("offers a new plan only to a role that can create one, and tells the others who can", async () => {
+    rtpCyclesOrderMock.mockResolvedValue({ data: [], error: null });
+    for (const [role, offered] of [["owner", true], ["admin", true], ["member", true], ["viewer", false]] as const) {
+      loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+        membership: { workspace_id: "workspace-1", role },
+        workspace: { id: "workspace-1", name: "OpenPlan QA", plan: "pilot" },
+      });
+      const page = await renderPage();
+      expect(screen.queryAllByTestId("rtp-cycle-creator")).toHaveLength(offered ? 1 : 0);
+      expect(screen.queryAllByText("An owner, admin or member can start one.")).toHaveLength(offered ? 0 : 1);
+      page.unmount();
+    }
   });
 
   it("shows a new workspace a short invitation and no figures, filters or packets", async () => {
@@ -425,6 +541,24 @@ describe("RtpPage", () => {
     expect(screen.queryByRole("group")).toBeNull();
     expect(screen.queryByText("Reimbursement outstanding")).toBeNull();
     expect(screen.queryByText("Your plans")).toBeNull();
+  });
+
+  it("counts copied text past the server's 1,000-row cap", async () => {
+    transcriptionCandidatesReadMock.mockResolvedValue({
+      data: Array.from({ length: 1204 }, (_, index) => ({ rtp_cycle_id: "rtp-1", status: index < 1100 ? "accepted" : "pending" })),
+      error: null,
+    });
+    await renderPage();
+    expect(document.body).toHaveTextContent("Read from a document · 1100 saved, 104 waiting");
+    // Two counts for the one plan, however many rows were copied.
+    expect(transcriptionCandidatesReadMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("says copied text is unknown when it could not be counted", async () => {
+    transcriptionCandidatesReadMock.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+    await renderPage();
+    expect(document.body).toHaveTextContent("Copied text unknown");
+    expect(document.body).not.toHaveTextContent("Read from a document");
   });
 
   it("shows one plan without filters", async () => {

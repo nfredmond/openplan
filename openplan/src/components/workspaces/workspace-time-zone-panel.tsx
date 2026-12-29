@@ -98,7 +98,7 @@ export function WorkspaceTimeZonePanel({
   }
 
   return (
-    <section className="rounded-xl border border-border/70 p-5" aria-label="Time zone">
+    <section id="workspace-time-zone" className="scroll-mt-24 rounded-xl border border-border/70 p-5" aria-label="Time zone">
       <h2 className="text-sm font-semibold text-foreground">Time zone</h2>
       {unavailable ? (
         <p className="mt-2 text-sm text-muted-foreground">Dates use UTC. This setting is not available yet.</p>

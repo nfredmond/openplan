@@ -51,6 +51,7 @@ import {
   defaultReportTitle,
   type ReportType,
 } from "@/lib/reports/catalog";
+import { REPORT_SUMMARY_MAX_LENGTH, REPORT_TITLE_MAX_LENGTH } from "@/lib/reports/text-limits";
 import { selectInitialPlanningProjectId } from "@/lib/projects/planning-context";
 import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
 import type { ReportSafetyIngestOption } from "@/lib/reports/safety-evidence-selection";
@@ -357,8 +358,8 @@ export function ReportCreator({
         hint: "The type decides which sections the packet starts with. You can leave the name to us.",
         fields: [
           { name: "reportType", label: "Report type", required: true },
-          { name: "title", label: "Title" },
-          { name: "summary", label: "Summary" },
+          { name: "title", label: "Title", maxLength: REPORT_TITLE_MAX_LENGTH },
+          { name: "summary", label: "Summary", maxLength: REPORT_SUMMARY_MAX_LENGTH },
         ],
         render: (flowState) => {
           const suggested = suggestedTitleFor(flowState.values);
@@ -406,10 +407,9 @@ export function ReportCreator({
         hint: "Optional. You can attach analysis later, and a report with nothing attached simply makes no modelling claims.",
         fields: [
           { name: "modelingCountyRunId", label: "Modeling evidence" },
-          { name: "guidedSnapshotId", label: "Saved guided comparison" },
           { name: "runIds", label: "Linked analysis runs" },
-          // `safetyIngestId` is not declared: its control renders only when
-          // the project has crash evidence, and the field is never required.
+          // `safetyIngestId` and `guidedSnapshotId` are not declared: each
+          // control renders only when it can be used, and neither is required.
         ],
         render: (flowState) => {
           const project = projectFor(flowState.values);
@@ -477,11 +477,13 @@ export function ReportCreator({
                   )}
                 </div>
               ) : null}
-              <GuidedComparisonPicker
-                fieldProps={flowState.fieldProps("guidedSnapshotId")}
-                projectId={project?.id ?? null} disabled={!project || flowState.values.reportType !== "analysis_summary"}
-                value={flowState.values.guidedSnapshotId}
-                onChange={(snapshotId) => flowState.setValue("guidedSnapshotId", snapshotId)} />
+              {project && flowState.values.reportType === "analysis_summary" ? (
+                <GuidedComparisonPicker
+                  fieldProps={flowState.fieldProps("guidedSnapshotId")}
+                  projectId={project.id}
+                  value={flowState.values.guidedSnapshotId}
+                  onChange={(snapshotId) => flowState.setValue("guidedSnapshotId", snapshotId)} />
+              ) : null}
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <label

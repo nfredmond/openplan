@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, CheckCircle2, Copy, Download, Loader2, Send } from "lucide-react";
+import { workspaceRoleLabel } from "@/lib/auth/role-matrix";
 import { PROJECT_EVIDENCE_BUNDLE_CREATED_EVENT } from "./project-evidence-bundle-panel";
 
 type Bundle = {
@@ -212,7 +213,7 @@ export function ProjectDecisionPackagePanel({ projectId, canSubmit }: {
                     className="rounded-[0.4rem] border border-border bg-background px-3 py-2"
                   >
                     <option value="">Choose a different approver</option>
-                    {eligibleApprovers.map((approver) => <option key={approver.user_id} value={approver.user_id}>{approver.label} · {approver.role}</option>)}
+                    {eligibleApprovers.map((approver) => <option key={approver.user_id} value={approver.user_id}>{approver.label} · {workspaceRoleLabel(approver.role)}</option>)}
                   </select>
                 </label>
                 <button type="button" disabled={busy || !approverByBundle[bundle.id]} onClick={() => void submit(bundle, returnedToReplace?.id)} className="inline-flex items-center gap-1 rounded-[0.4rem] bg-primary px-3 py-2 text-primary-foreground disabled:opacity-50">

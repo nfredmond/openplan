@@ -22,8 +22,8 @@ import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/ro
 import { readRecordWorkspaceRole } from "@/lib/workspaces/membership";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { createClient } from "@/lib/supabase/server";
-import { formatDeadline } from "@/lib/grants/page-helpers";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatDeadline } from "@/lib/grants/deadline-edit";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ProgramCycleMetadataCard, ProgramReadinessCard } from "./_components/program-overview-cards";
 import { resolvePageTab, unreadableLanes, type PageTabDefinition } from "@/lib/ui/page-tabs";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -33,12 +33,12 @@ import {
   formatFundingOpportunityDecisionLabel,
   formatFundingOpportunityStatusLabel,
   formatFiscalWindow,
-  formatProgramDateTime,
   formatProgramStatusLabel,
   formatProgramTypeLabel,
   fundingOpportunityDecisionTone,
   fundingOpportunityStatusTone,
   programStatusTone,
+  summarizePursuedDollars,
 } from "@/lib/programs/catalog";
 import {
   buildModelWorkspaceSummary,
@@ -64,10 +64,6 @@ import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 import { isUuid } from "@/lib/uuid";
 import { loadProgramRowForRequest } from "./_components/program-row-for-request";
-
-function formatCurrency(value: number | string | null | undefined) {
-  return formatMoney(Number(value ?? 0), { precision: "whole" });
-}
 
 function mergeRecords<T extends { id: string }>(
   projectItems: T[],
@@ -141,7 +137,7 @@ function modelSupportBasisLabel(value: "project" | "plan" | "both"): string {
 }
 
 type FundingOpportunityDetailRow = {
-  has_source_backed_issuance?:boolean;
+  has_source_backed_issuance: boolean;
   id: string;
   workspace_id: string;
   program_id: string | null;
@@ -312,17 +308,25 @@ export default async function ProgramDetailPage({
             .eq("project_id", program.project_id)
             .order("updated_at", { ascending: false })
         : Promise.resolve({ data: [], error: null }),
-      supabase
-        .from("funding_opportunities")
-        .select(
-          "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, summary, created_at, updated_at, projects(id, name), has_source_backed_issuance"
-        )
-        .eq("program_id", program.id)
-        .order("updated_at", { ascending: false }),
+      // Paged: a single read stops at PostgREST's 1,000-row cap with no error.
+      readEveryPageAsResult<FundingOpportunityDetailRow>(
+        (from, to) =>
+          supabase
+            .from("funding_opportunities")
+            .select(
+              "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, summary, created_at, updated_at, projects(id, name), has_source_backed_issuance"
+            )
+            .eq("program_id", program.id)
+            .order("updated_at", { ascending: false })
+            .order("id", { ascending: true })
+            .range(from, to),
+        "The funding opportunity read stopped before its last page."
+      ),
       // An opportunity's dates are shown on the workspace's clock, as on Grants.
       loadWorkspaceCalendar(supabase, program.workspace_id),
     ]);
 
+  const workspaceCalendar = verifiedCalendar(calendar);
   const selectableProjectsUnreadable = reads.check("selectable projects", projectsResult);
   const primaryProjectUnreadable = reads.check("this program's primary project", primaryProjectResult);
   const linksUnreadable = reads.check("this program's link set", linksResult);
@@ -346,21 +350,39 @@ export default async function ProgramDetailPage({
     explicitCampaignsResult,
     explicitProjectsResult,
   ] = await Promise.all([
-      supabase
-        .from("plans")
-        .select("id, title, status, geography_label, horizon_year, project_id, updated_at")
-        .eq("workspace_id", program.workspace_id)
-        .order("updated_at", { ascending: false }),
-      supabase
-        .from("reports")
-        .select("id, title, status, latest_artifact_kind, generated_at, updated_at, metadata_json")
-        .eq("workspace_id", program.workspace_id)
-        .order("updated_at", { ascending: false }),
-      supabase
-        .from("engagement_campaigns")
-        .select("id, title")
-        .eq("workspace_id", program.workspace_id)
-        .order("updated_at", { ascending: false }),
+      readEveryPageAsResult<{ id: string; title: string }>(
+        (from, to) =>
+          supabase
+            .from("plans")
+            .select("id, title")
+            .eq("workspace_id", program.workspace_id)
+            .order("updated_at", { ascending: false })
+            .order("id", { ascending: true })
+            .range(from, to),
+        "The plan choices stopped before their last page."
+      ),
+      readEveryPageAsResult<{ id: string; title: string }>(
+        (from, to) =>
+          supabase
+            .from("reports")
+            .select("id, title")
+            .eq("workspace_id", program.workspace_id)
+            .order("updated_at", { ascending: false })
+            .order("id", { ascending: true })
+            .range(from, to),
+        "The report choices stopped before their last page."
+      ),
+      readEveryPageAsResult<{ id: string; title: string }>(
+        (from, to) =>
+          supabase
+            .from("engagement_campaigns")
+            .select("id, title")
+            .eq("workspace_id", program.workspace_id)
+            .order("updated_at", { ascending: false })
+            .order("id", { ascending: true })
+            .range(from, to),
+        "The campaign choices stopped before their last page."
+      ),
       readLinkedRecords(planLinkIds, (ids) =>
         supabase
           .from("plans")
@@ -688,16 +710,11 @@ export default async function ProgramDetailPage({
     };
   });
 
-  const fundingOpportunities = ((fundingOpportunitiesResult.data ?? []) as FundingOpportunityDetailRow[]).map((item) => ({
+  const fundingOpportunities = (fundingOpportunitiesResult.data ?? []).map((item) => ({
     ...item,
     project: Array.isArray(item.projects) ? (item.projects[0] ?? null) : item.projects ?? null,
   }));
-  const likelyOpportunityAmount = fundingOpportunities.reduce((sum, opportunity) => {
-    if (opportunity.has_source_backed_issuance || opportunity.decision_state !== "pursue" || opportunity.opportunity_status === "awarded" || opportunity.opportunity_status === "archived") {
-      return sum;
-    }
-    return sum + Number(opportunity.expected_award_amount ?? 0);
-  }, 0);
+  const pursuedDollars = summarizePursuedDollars(fundingOpportunities);
 
   // The readiness checklist and the workflow verdict are computed FROM those
   // counts. A zero that came from a failed read produces a confident "nothing is
@@ -909,7 +926,7 @@ export default async function ProgramDetailPage({
 
       <div className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
         <ProgramReadinessCard readiness={readiness} workflow={workflow} basisUnreadable={readinessBasisUnreadable} />
-        <ProgramCycleMetadataCard program={program} linkedProjectCount={linkedProjects.length} />
+        <ProgramCycleMetadataCard program={program} linkedProjectCount={linkedProjects.length} calendar={workspaceCalendar} />
       </div>
         </div>
       </PageTabPanel>
@@ -945,32 +962,37 @@ export default async function ProgramDetailPage({
               <div className="module-summary-card">
                 <p className="module-summary-label">Likely dollars</p>
                 <p className="module-summary-value text-base leading-tight">
-                  {fundingOpportunitiesUnreadable ? UNKNOWN_COUNT : formatCurrency(likelyOpportunityAmount)}
+                  {fundingOpportunitiesUnreadable
+                    ? UNKNOWN_COUNT
+                    : formatMoney(pursuedDollars.amount, { precision: "whole", absent: "Not set" })}
                 </p>
                 <p className="module-summary-detail">
                   {fundingOpportunitiesUnreadable
                     ? "A dollar total cannot be shown when the opportunities behind it could not be read. A $0 here would read as a finding."
-                    : "Expected dollars attached to pursue decisions within this cycle."}
+                    : pursuedDollars.note}
                 </p>
               </div>
             </div>
 
             <div className="mt-5 space-y-5">
-              <FundingOpportunityCreator
-                programs={[{ id: program.id, title: program.title }]}
-                projects={(projectsResult.data ?? []).map((project) => ({ id: project.id, name: project.name }))}
-                defaultProgramId={program.id}
-                defaultProjectId={program.project_id}
-                title="New cycle opportunity"
-                description="Log a specific grant or formula opportunity tied to this program record."
-              />
+              {canEdit ? (
+                <FundingOpportunityCreator
+                  programs={[{ id: program.id, title: program.title }]}
+                  projects={(projectsResult.data ?? []).map((project) => ({ id: project.id, name: project.name }))}
+                  defaultProgramId={program.id}
+                  defaultProjectId={program.project_id}
+                  calendar={workspaceCalendar}
+                  title="New cycle opportunity"
+                  description="Log a specific grant or formula opportunity tied to this program record."
+                />
+              ) : null}
 
               {fundingOpportunitiesUnreadable ? (
                 <SectionReadFailure title="Funding opportunities unavailable" noun="funding opportunities" compact={false} />
               ) : fundingOpportunities.length === 0 ? (
                 <EmptyState
                   title="No linked funding opportunities"
-                  description="Add the first open or upcoming opportunity so the cycle record can carry real pursuit timing and ownership."
+                  description={canEdit ? "Add the first open or upcoming opportunity so the cycle record can carry real pursuit timing and ownership." : undefined}
                 />
               ) : (
                 <div className="space-y-3">
@@ -992,7 +1014,7 @@ export default async function ProgramDetailPage({
                               <h3 className="module-record-title text-[1.02rem]">{opportunity.title}</h3>
                               <Link className="text-sm underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>{canEdit ? "Save award conditions" : "Award conditions"}</Link>
                               {opportunity.has_source_backed_issuance?<p className="text-sm">Source-backed issuance is documented, independent of pursuit status.</p>:null}
-                              <p className="module-record-stamp">Updated {formatProgramDateTime(opportunity.updated_at)}</p>
+                              <p className="module-record-stamp">Updated {formatWorkspaceRecordTime(opportunity.updated_at, workspaceCalendar)}</p>
                             </div>
                             <p className="module-record-summary line-clamp-2">
                               {opportunity.summary || "No summary on file yet for this funding opportunity."}
@@ -1206,7 +1228,7 @@ export default async function ProgramDetailPage({
                                     : `${report.artifactCount} artifacts`}
                                 </MetaItem>
                                 <MetaItem>
-                                  {report.generated_at ? `Generated ${formatProgramDateTime(report.generated_at)}` : "Not generated"}
+                                  {report.generated_at ? `Generated ${formatWorkspaceRecordTime(report.generated_at, workspaceCalendar)}` : "Not generated"}
                                 </MetaItem>
                                 <MetaItem>{report.packetFreshness.detail}</MetaItem>
                               </MetaList>
@@ -1273,14 +1295,15 @@ export default async function ProgramDetailPage({
       {canEdit ? (
         <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
           <ProgramDetailControls
+            calendar={workspaceCalendar}
             // The form keeps its choices between reloads, so choices left empty by a failed read must not survive it.
             key={linksUnreadable ? "links-unreadable" : "links-read"}
             program={program}
             projects={projectsResult.data ?? []}
             projectsUnreadable={selectableProjectsUnreadable}
-            plans={(allPlansResult.data ?? []) as Array<{ id: string; title: string }>}
-            reports={(allReportsResult.data ?? []) as Array<{ id: string; title: string }>}
-            engagementCampaigns={(allCampaignsResult.data ?? []) as Array<{ id: string; title: string }>}
+            plans={allPlansResult.data ?? []}
+            reports={allReportsResult.data ?? []}
+            engagementCampaigns={allCampaignsResult.data ?? []}
             selectedLinks={{
               plans: planLinkIds,
               reports: reportLinkIds,

@@ -86,6 +86,7 @@ export function AerialMissionCreator({
           {
             name: "title",
             label: "a name",
+            maxLength: 200,
             required: true,
             requiredMessage: "Give the mission a name before you log it.",
           },
@@ -125,9 +126,9 @@ export function AerialMissionCreator({
         title: "Mission location and date",
         hint: "All optional. A mission is still worth logging without them.",
         fields: [
-          { name: "geographyLabel", label: "the area flown" },
+          { name: "geographyLabel", label: "the area flown", maxLength: 200 },
           { name: "collectedAt", label: "a collection date" },
-          { name: "notes", label: "notes" },
+          { name: "notes", label: "notes", maxLength: 4000 },
         ],
         render: (flow) => (
           <>

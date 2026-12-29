@@ -204,7 +204,7 @@ describe("explore page state helpers", () => {
         statusLabel: "Loading",
       },
       loaded: {
-        helperText: "Connected to Nevada County (owner).",
+        helperText: "Connected to Nevada County (Owner).",
         statusLabel: "Workspace loaded",
       },
       signedOut: {
@@ -240,7 +240,7 @@ describe("explore page state helpers", () => {
         workspaceName: null,
         workspaceRole: null,
       })
-    ).toBe("Connected to workspace (member).");
+    ).toBe("Connected to workspace (Member).");
   });
 
   /**

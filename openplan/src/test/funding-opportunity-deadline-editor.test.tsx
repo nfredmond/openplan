@@ -9,14 +9,17 @@ vi.mock("@/components/grants/funding-opportunity-narrative-draft-panel", () => (
 
 import { FundingOpportunityDeadlineEditor } from "@/components/grants/funding-opportunity-deadline-editor";
 import { GrantsOpportunityRegistryCard } from "@/components/grants/grants-opportunity-registry-card";
-import * as deadlineEdit from "@/lib/grants/deadline-edit";
 
+// The workspace is in Kolkata and the browser in Los Angeles. Every time below
+// is on the workspace's clock: read on the browser's, 11:45 would save as 18:45Z.
+const calendar = { timeZone: "Asia/Kolkata", source: "workspace_setting" } as const;
+const BROWSER_ZONE = "America/Los_Angeles";
 const props = {
   opportunityId: "11111111-1111-4111-8111-111111111111", workspaceId: "22222222-2222-4222-8222-222222222222",
-  closesAt: "2026-10-19T18:23:45.123456Z", decisionDueAt: "2026-10-20T13:15:32.654321Z",
+  closesAt: "2026-10-19T18:23:45.123456Z", decisionDueAt: "2026-10-20T13:15:32.654321Z", calendar,
 };
-const closing = "Application closing deadline";
-const decision = "Grant decision deadline";
+const closing = "Application closing deadline (Asia/Kolkata)";
+const decision = "Grant decision deadline (Asia/Kolkata)";
 const response = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 const saved = (values = props) => ({ id: values.opportunityId, workspace_id: values.workspaceId, closes_at: values.closesAt, decision_due_at: values.decisionDueAt });
 let membership = { workspaceId: props.workspaceId, role: "member" };
@@ -41,18 +44,27 @@ async function open(writable = true) {
 beforeEach(() => {
   membership = { workspaceId: props.workspaceId, role: "member" }; patchReply = null;
   refresh.mockReset(); transport.mockReset(); transport.mockImplementation(defaultTransport); vi.stubGlobal("fetch", transport);
-  vi.spyOn(deadlineEdit, "browserDeadlineTimeZone").mockReturnValue("Asia/Kolkata");
+  process.env.TZ = BROWSER_ZONE;
 });
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+const machineZone = process.env.TZ;
+afterEach(() => {
+  vi.unstubAllGlobals(); vi.restoreAllMocks();
+  if (machineZone === undefined) delete process.env.TZ; else process.env.TZ = machineZone;
+});
 
 describe("normal-user recorded deadline editor", () => {
-  it("opens lazily with explicit browser zone/current instants and sends only the changed field", async () => {
+  it("opens lazily on the workspace clock with the current instants and sends only the changed field", async () => {
+    expect(new Date("2026-10-21T11:45").toISOString()).toBe("2026-10-21T18:45:00.000Z");
     render(<FundingOpportunityDeadlineEditor {...props} />);
     expect(transport).not.toHaveBeenCalled();
     await open();
-    expect(screen.getByText(/Browser time zone:/).textContent).toContain("Asia/Kolkata");
-    expect(screen.getByText(props.closesAt)).toBeTruthy();
-    expect(screen.getByText(props.decisionDueAt)).toBeTruthy();
+    expect(screen.queryByText(/Browser time zone/)).toBeNull();
+    // 18:23Z on the 19th is 23:53 in Kolkata, where the browser's clock reads 11:23.
+    expect((screen.getByLabelText(closing) as HTMLInputElement).value).toBe("2026-10-19T23:53");
+    // The saved dates read on the same clock as the boxes. Runtimes differ on this zone's alias.
+    const zone = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kolkata" }).resolvedOptions().timeZone;
+    expect(screen.getByText("October 19, 2026 at 23:53 (" + zone + ")")).toBeTruthy();
+    expect(screen.getByText("October 20, 2026 at 18:45 (" + zone + ")")).toBeTruthy();
     fireEvent.change(screen.getByLabelText(closing), { target: { value: "2026-10-21T11:45" } });
     fireEvent.click(screen.getByRole("button", { name: "Save dates" }));
     await screen.findByText("Recorded dates saved.");
@@ -188,7 +200,7 @@ describe("normal-user recorded deadline editor", () => {
     transport.mockImplementationOnce(async () => response({ error: "Synthetic permission read failure" }, 500));
     render(<FundingOpportunityDeadlineEditor {...props} />); await open(false);
     expect((await screen.findByRole("alert")).textContent).toContain("Synthetic permission read failure");
-    expect(screen.getByText(props.closesAt)).toBeTruthy();
+    expect(screen.getByText(/October 19, 2026 at 23:53/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save dates" })).toBeDisabled(); expect(patches()).toEqual([]);
   });
 
@@ -208,24 +220,40 @@ describe("normal-user recorded deadline editor", () => {
     Object.defineProperty(input, "validity", { configurable: true, value: { badInput: true } });
     fireEvent.change(input, { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Save dates" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Complete the local date and time");
+    expect((await screen.findByRole("alert")).textContent).toContain("Complete the date and time");
     expect(patches()).toEqual([]); expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("refuses to reinterpret a draft after the browser time zone changes", async () => {
+  it("saves the same instant wherever the browser is", async () => {
     render(<FundingOpportunityDeadlineEditor {...props} />); await open();
     fireEvent.change(screen.getByLabelText(closing), { target: { value: "2026-10-21T11:45" } });
-    vi.mocked(deadlineEdit.browserDeadlineTimeZone).mockReturnValue("UTC");
+    process.env.TZ = "UTC";
     fireEvent.click(screen.getByRole("button", { name: "Save dates" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("browser time zone changed");
-    expect(patches()).toEqual([]); expect(refresh).not.toHaveBeenCalled();
+    await screen.findByText("Recorded dates saved.");
+    expect(JSON.parse(String(patches()[0][1]?.body))).toEqual({ closesAt: "2026-10-21T06:15:00.000Z" });
   });
 
-  it("keeps a missing browser zone explicit and never substitutes UTC", async () => {
-    vi.mocked(deadlineEdit.browserDeadlineTimeZone).mockReturnValue(null);
-    render(<FundingOpportunityDeadlineEditor {...props} />); await open(false);
-    expect((await screen.findByRole("alert")).textContent).toContain("browser time zone could not be read");
-    expect(screen.getByText(props.closesAt)).toBeTruthy();
+  it.each([
+    ["has no time zone", { timeZone: "UTC", source: "utc_fallback" } as const, "UTC, no workspace time zone set"],
+    ["could not be read", null, "UTC, workspace calendar unavailable"],
+  ])("names UTC beside both fields when the workspace calendar %s, and reads them on it", async (_case, utcCalendar, zone) => {
+    render(<FundingOpportunityDeadlineEditor {...props} calendar={utcCalendar} />);
+    fireEvent.click(screen.getByText("Edit recorded dates"));
+    const input = screen.getByLabelText(`Application closing deadline (${zone})`) as HTMLInputElement;
+    expect(screen.getByLabelText(`Grant decision deadline (${zone})`)).toBeInTheDocument();
+    await waitFor(() => expect(input).toBeEnabled());
+    expect(input.value).toBe("2026-10-19T18:23");
+    fireEvent.change(input, { target: { value: "2026-10-21T11:45" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save dates" }));
+    await screen.findByText("Recorded dates saved.");
+    expect(JSON.parse(String(patches()[0][1]?.body))).toEqual({ closesAt: "2026-10-21T11:45:00.000Z" });
+  });
+
+  it("refuses a zone it cannot read and never substitutes another", async () => {
+    render(<FundingOpportunityDeadlineEditor {...props} calendar={{ timeZone: "Invalid/Zone", source: "workspace_setting" }} />);
+    fireEvent.click(screen.getByText("Edit recorded dates"));
+    expect((await screen.findByRole("alert")).textContent).toContain("workspace time zone could not be read");
+    expect(screen.getByText("October 19, 2026 at 18:23 (UTC)")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save dates" })).toBeDisabled(); expect(transport).not.toHaveBeenCalled();
   });
 
@@ -263,7 +291,7 @@ describe("normal-user recorded deadline editor", () => {
     view.rerender(<FundingOpportunityDeadlineEditor {...next} />);
     await act(async () => { finish?.(response({ opportunity: saved() })); });
     expect(refresh).not.toHaveBeenCalled(); expect(screen.queryByLabelText(closing)).toBeNull();
-    await open(); expect(screen.getByText(next.closesAt)).toBeTruthy();
+    await open(); expect(screen.getByText(/October 22, 2026 at 17:30/)).toBeTruthy();
     patchReply = response({ opportunity: saved(next) });
     fireEvent.change(screen.getByLabelText(decision), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Save dates" }));
@@ -279,11 +307,16 @@ describe("normal-user recorded deadline editor", () => {
       expected_award_amount: null, opens_at: null, closes_at: props.closesAt, decision_due_at: props.decisionDueAt,
       fit_notes: null, readiness_notes: null, decision_rationale: null, decided_at: null, summary: null,
       created_at: "2026-10-18T00:00:00Z", updated_at: "2026-10-18T00:00:00Z", programs: null, projects: null, program: null, project: null,
-    }} activeFocusedOpportunityId={null} projectGrantModelingEvidence={null} projectLinkOptions={[]} />);
-    await open(); expect(screen.getByText(props.closesAt)).toBeTruthy();
+    }} activeFocusedOpportunityId={null} projectGrantModelingEvidence={null} projectLinkOptions={[]} calendar={calendar} />);
+    await open();
+    // The card and the editor's saved line print the date on one clock, and the box edits it there.
+    expect(screen.getByText(/^Closes\s+October 19, 2026 at 23:53 /)).toBeInTheDocument();
+    expect(screen.getByText(/^October 19, 2026 at 23:53 /)).toBeInTheDocument();
+    expect((screen.getByLabelText(closing) as HTMLInputElement).value).toBe("2026-10-19T23:53");
+    fireEvent.change(screen.getByLabelText(closing), { target: { value: "2026-10-21T11:45" } });
     fireEvent.change(screen.getByLabelText(decision), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Save dates" })); await screen.findByText("Recorded dates saved.");
     expect(patches()[0][0]).toBe(`/api/funding-opportunities/${props.opportunityId}`);
-    expect(JSON.parse(String(patches()[0][1]?.body))).toEqual({ decisionDueAt: null });
+    expect(JSON.parse(String(patches()[0][1]?.body))).toEqual({ closesAt: "2026-10-21T06:15:00.000Z", decisionDueAt: null });
   });
 });

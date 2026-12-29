@@ -210,7 +210,7 @@ function renderFundingPanel({
   const invoicesByAward = new Map<string, Loose[]>([[AWARD_ID, invoices]]);
 
   return render(
-    <ProjectFundingPanel timeZone="UTC"
+    <ProjectFundingPanel calendar={null} timeZone="UTC"
       projectId={PROJECT_ID}
       workspaceId={WORKSPACE_ID}
       canWriteAwards

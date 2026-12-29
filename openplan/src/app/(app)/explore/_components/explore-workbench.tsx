@@ -906,7 +906,7 @@ export function ExploreWorkbench({
 
                 {bootstrapChecklist.length > 0 ? (
                   <div className="analysis-studio-inline-meta">
-                    <p className="analysis-studio-inline-meta-label">Workspace setup requirements</p>
+                    <p className="analysis-studio-inline-meta-label">Getting started</p>
                     <ul className="analysis-studio-checklist">
                       {bootstrapChecklist.map((item) => (
                         <li key={item}>{item}</li>

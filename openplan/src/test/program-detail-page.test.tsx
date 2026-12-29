@@ -52,6 +52,7 @@ const programLinksSelectMock = vi.fn(() => ({ eq: programLinksEqMock }));
 
 const plansProjectOrderMock = vi.fn();
 const plansWorkspaceOrderMock = vi.fn();
+const plansChoicesPaging = pagingFake(() => plansWorkspaceOrderMock(), { serverCap: 1000 });
 const plansInMock = vi.fn();
 const plansEqMock = vi.fn((column: string) => {
   if (column === "project_id") {
@@ -59,7 +60,7 @@ const plansEqMock = vi.fn((column: string) => {
   }
 
   if (column === "workspace_id") {
-    return { order: plansWorkspaceOrderMock };
+    return plansChoicesPaging.chain;
   }
 
   throw new Error(`Unexpected plans eq column: ${column}`);
@@ -68,6 +69,7 @@ const plansSelectMock = vi.fn(() => ({ eq: plansEqMock, in: plansInMock }));
 
 const reportsProjectOrderMock = vi.fn();
 const reportsWorkspaceOrderMock = vi.fn();
+const reportsChoicesPaging = pagingFake(() => reportsWorkspaceOrderMock(), { serverCap: 1000 });
 const reportsInMock = vi.fn();
 const reportsEqMock = vi.fn((column: string) => {
   if (column === "project_id") {
@@ -75,7 +77,7 @@ const reportsEqMock = vi.fn((column: string) => {
   }
 
   if (column === "workspace_id") {
-    return { order: reportsWorkspaceOrderMock };
+    return reportsChoicesPaging.chain;
   }
 
   throw new Error(`Unexpected reports eq column: ${column}`);
@@ -84,6 +86,7 @@ const reportsSelectMock = vi.fn(() => ({ eq: reportsEqMock, in: reportsInMock })
 
 const campaignsProjectOrderMock = vi.fn();
 const campaignsWorkspaceOrderMock = vi.fn();
+const campaignsChoicesPaging = pagingFake(() => campaignsWorkspaceOrderMock(), { serverCap: 1000 });
 const campaignsInMock = vi.fn();
 const campaignsEqMock = vi.fn((column: string) => {
   if (column === "project_id") {
@@ -91,7 +94,7 @@ const campaignsEqMock = vi.fn((column: string) => {
   }
 
   if (column === "workspace_id") {
-    return { order: campaignsWorkspaceOrderMock };
+    return campaignsChoicesPaging.chain;
   }
 
   throw new Error(`Unexpected engagement_campaigns eq column: ${column}`);
@@ -108,9 +111,11 @@ const engagementItemsSelectMock = vi.fn((...args: unknown[]) => {
 
 const fundingOpportunitiesProgramOrderMock = vi.fn();
 const fundingOpportunitiesWorkspaceOrderMock = vi.fn();
+// Paged, through a fake that slices like PostgREST and holds its 1,000-row cap.
+const fundingOpportunitiesPaging = pagingFake(() => fundingOpportunitiesProgramOrderMock(), { serverCap: 1000 });
 const fundingOpportunitiesEqMock = vi.fn((column: string) => {
   if (column === "program_id") {
-    return { order: fundingOpportunitiesProgramOrderMock };
+    return fundingOpportunitiesPaging.chain;
   }
 
   if (column === "workspace_id") {
@@ -272,8 +277,9 @@ vi.mock("@/lib/programs/project-list-read", () => ({
 }));
 
 vi.mock("@/components/programs/program-detail-controls", () => ({
-  ProgramDetailControls: ({ projects, linksUnreadable }: { projects: unknown[]; linksUnreadable: boolean }) => (
-    <div data-testid="program-detail-controls" data-links-unreadable={linksUnreadable}>
+  ProgramDetailControls: ({ projects, plans, reports, engagementCampaigns, linksUnreadable, calendar }: Record<"projects" | "plans" | "reports" | "engagementCampaigns", unknown[]> & { linksUnreadable: boolean; calendar: unknown }) => (
+    <div data-testid="program-detail-controls" data-links-unreadable={linksUnreadable} data-calendar={JSON.stringify(calendar)}
+      data-choices={[plans, reports, engagementCampaigns].map((list) => list.length).join(",")}>
       {projects.length} project choices
     </div>
   ),
@@ -314,6 +320,10 @@ describe("ProgramDetailPage", () => {
     vi.clearAllMocks();
     engagementItemsPaging.reset();
     projectChoicesPaging.reset();
+    plansChoicesPaging.reset();
+    reportsChoicesPaging.reset();
+    campaignsChoicesPaging.reset();
+    fundingOpportunitiesPaging.reset();
     readProgramProjectRowsMock.mockResolvedValue({ data: [], error: null });
     engagementItemsFixtureMock.mockResolvedValue({ data: [], error: null });
     membershipMaybeSingleMock.mockResolvedValue({ data: { role: "member" }, error: null });
@@ -470,6 +480,71 @@ describe("ProgramDetailPage", () => {
     expect(engagementItemsPaging.calls).toContainEqual(["in", "campaign_id", ["campaign-1"]]);
   });
 
+  const pursuedCall = (id: string, amount: number | null, updatedAt = "2026-12-01T18:00:00.000Z") => ({
+    id, workspace_id: "workspace-1", program_id: "program-1", project_id: null, title: `Call ${id}`,
+    opportunity_status: "open", decision_state: "pursue", agency_name: null, owner_label: null, cadence_label: null,
+    expected_award_amount: amount, opens_at: null, closes_at: null, decision_due_at: null, summary: null,
+    created_at: updatedAt, updated_at: updatedAt, projects: null,
+  });
+
+  it("offers the opportunity form to a person who can save one", async () => {
+    await renderPage("funding");
+    expect(screen.getByTestId("funding-opportunity-creator")).toBeInTheDocument();
+    expect(screen.getByText(/Add the first open or upcoming opportunity/)).toBeInTheDocument();
+  });
+
+  it("counts and totals every opportunity on a cycle past the 1,000-row cap", async () => {
+    fundingOpportunitiesProgramOrderMock.mockResolvedValue({
+      data: [
+        ...Array.from({ length: 1000 }, (_, index) => pursuedCall(`new-${index}`, 1000)),
+        pursuedCall("oldest", 5000, "2025-01-01T18:00:00.000Z"),
+      ],
+      error: null,
+    });
+
+    await renderPage("funding");
+
+    const total = screen.getByText("Likely dollars").parentElement;
+    expect(total).toHaveTextContent("$1,005,000");
+    expect(screen.getByText("Tracked opportunities").parentElement).toHaveTextContent("1001");
+    // A stable total order, so a row cannot be read twice or skipped between pages.
+    expect(fundingOpportunitiesPaging.calls.filter(([method]) => method === "order").slice(0, 2)).toEqual([
+      ["order", "updated_at", { ascending: false }],
+      ["order", "id", { ascending: true }],
+    ]);
+  });
+
+  it("withholds the cycle's count and dollars when a later page of opportunities fails", async () => {
+    fundingOpportunitiesProgramOrderMock.mockResolvedValue({
+      data: Array.from({ length: 1001 }, (_, index) => pursuedCall(`call-${index}`, 1000)),
+      error: null,
+    });
+    fundingOpportunitiesPaging.failPage(2, { message: "statement timeout" });
+
+    await renderPage("funding");
+
+    expect(within(screen.getByText("Likely dollars").parentElement!).getByText("—")).toBeInTheDocument();
+    expect(screen.getByText("Tracked opportunities").parentElement).toHaveTextContent("—");
+    expect(screen.getByText("Funding opportunities unavailable")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["no pursued call has an amount", [null, null], "Not set", "0 of 2 pursued calls have an amount."],
+    ["some pursued calls have an amount", [250000, null], "$250,000", "1 of 2 pursued calls have an amount."],
+    ["every pursued call has an amount", [250000, 0], "$250,000", "For calls you are pursuing."],
+  ])("does not call a missing amount $0 when %s", async (_name, amounts, value, note) => {
+    fundingOpportunitiesProgramOrderMock.mockResolvedValue({
+      data: amounts.map((amount, index) => pursuedCall(`call-${index}`, amount)),
+      error: null,
+    });
+
+    await renderPage("funding");
+
+    const total = screen.getByText("Likely dollars").parentElement;
+    expect(within(total!).getByText(value)).toBeInTheDocument();
+    expect(within(total!).getByText(note)).toBeInTheDocument();
+  });
+
   it("counts every linked report in the queue, not only the four it shows", async () => {
     reportsProjectOrderMock.mockResolvedValue({
       data: Array.from({ length: 6 }, (_, index) => ({
@@ -520,6 +595,18 @@ describe("ProgramDetailPage", () => {
     expect(screen.getByText("Opens February 1, 2027 at 09:00 (America/Chicago)")).toBeInTheDocument();
     expect(screen.getByText("Closes March 4, 2027 at 17:00 (America/Chicago)")).toBeInTheDocument();
     expect(screen.getByText("Decision due February 20, 2027 at 00:30 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Updated December 1, 2026 at 12:00 (America/Chicago)")).toBeInTheDocument();
+  });
+
+  it("shows the cycle dates on the workspace's clock, and says a missing one is not set", async () => {
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null });
+    const { data } = await programMaybeSingleMock();
+    // 8 p.m. Pacific on the 14th is already the 15th in UTC.
+    programMaybeSingleMock.mockResolvedValue({ data: { ...data, nomination_due_at: "2026-10-15T03:00:00+00:00" }, error: null });
+    await renderPage("overview");
+
+    expect(screen.getByText("Nomination due").nextElementSibling).toHaveTextContent("October 14, 2026 at 20:00 (America/Los_Angeles)");
+    expect(screen.getByText("Adoption target").nextElementSibling).toHaveTextContent("Not set");
   });
 
   it("keeps artifact-backed linked reports in refresh posture when report generated_at is null", async () => {
@@ -752,9 +839,15 @@ describe("ProgramDetailPage", () => {
   it.each([
     ["a viewer", { data: { role: "viewer" }, error: null }],
     ["a person whose role could not be read", { data: null, error: { message: "statement timeout" } }],
-  ])("hides the edit tab and the add link from %s", async (_name, membership) => {
+  ])("hides the edit tab, the add link and the opportunity form from %s", async (_name, membership) => {
     membershipMaybeSingleMock.mockResolvedValue(membership);
 
+    await renderPage("funding");
+    expect(screen.getByText("No linked funding opportunities")).toBeInTheDocument();
+    expect(screen.queryByTestId("funding-opportunity-creator")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Add the first open or upcoming opportunity/)).not.toBeInTheDocument();
+
+    cleanup();
     await renderPage("linked");
     expect(screen.getByText("No linked projects")).toBeInTheDocument();
     expect(screen.queryByText("Add or remove projects")).not.toBeInTheDocument();
@@ -777,6 +870,29 @@ describe("ProgramDetailPage", () => {
 
     expect(screen.getByText("1234 project choices")).toBeInTheDocument();
     expect(screen.getByTestId("program-detail-controls")).toHaveAttribute("data-links-unreadable", "false");
+  });
+
+  it("tells the edit form when the workspace calendar could not be read", async () => {
+    await renderPage("edit");
+    expect(screen.getByTestId("program-detail-controls")).toHaveAttribute("data-calendar", '{"timeZone":"UTC","source":"utc_fallback"}');
+    cleanup();
+    workspaceCalendarMock.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+    await renderPage("edit");
+    expect(screen.getByTestId("program-detail-controls")).toHaveAttribute("data-calendar", "null");
+  });
+
+  it("offers every plan, report and campaign past the 1,000-row cap", async () => {
+    const choices = (count: number) => ({
+      data: Array.from({ length: count }, (_, index) => ({ id: `choice-${index}`, title: `Choice ${index}` })),
+      error: null,
+    });
+    plansWorkspaceOrderMock.mockResolvedValue(choices(1001));
+    reportsWorkspaceOrderMock.mockResolvedValue(choices(1234));
+    campaignsWorkspaceOrderMock.mockResolvedValue(choices(1002));
+
+    await renderPage("edit");
+
+    expect(screen.getByTestId("program-detail-controls")).toHaveAttribute("data-choices", "1001,1234,1002");
   });
 
   it("tells the edit form when the program's links could not be read", async () => {

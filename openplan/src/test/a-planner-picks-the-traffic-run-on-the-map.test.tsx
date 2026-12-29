@@ -66,16 +66,16 @@ describe("the traffic run on the volume map", () => {
     fireEvent.change(picker, { target: { value: "baseline" } });
     expect(screen.getByTestId("volume-map")).toHaveAttribute("data-url", "/api/models/model-1/runs/baseline/volumes");
     expect(screen.getByTestId("volume-map")).toHaveTextContent(/^Baseline · 12\/1\/2026/);
-    expect(screen.getByRole("link", { name: "Download all street volumes for Baseline as CSV" }))
+    expect(screen.getByRole("link", { name: "Download volumes for Baseline: All links (CSV)" }))
       .toHaveAttribute("href", "/api/models/model-1/runs/baseline/artifacts/baseline-link_volumes/download");
-    expect(screen.getByRole("link", { name: "Download all street volumes for Baseline as GeoJSON" }))
+    expect(screen.getByRole("link", { name: "Download volumes for Baseline: Mapped links with traffic, rounded (GeoJSON)" }))
       .toHaveAttribute("href", "/api/models/model-1/runs/baseline/artifacts/baseline-volumes_geojson/download");
   });
 
   it("offers no picker for one run and no download for a run without files", () => {
     show([run("only", "Only run", "2026-12-01T18:00:00Z", { artifacts: [] })]);
     expect(screen.queryByRole("combobox", { name: "Run on the map" })).toBeNull();
-    expect(screen.queryByText("Download all street volumes")).toBeNull();
+    expect(screen.queryByText("Download volumes")).toBeNull();
     expect(screen.getByTestId("volume-map")).toHaveTextContent(/^Only run/);
   });
 

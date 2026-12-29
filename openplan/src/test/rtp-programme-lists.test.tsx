@@ -21,6 +21,7 @@ import {
   type RtpProgrammeListEntry,
 } from "@/app/(app)/rtp/[rtpCycleId]/_components/rtp-programme-lists";
 
+import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { buildRtpPriorityRationale } from "@/lib/rtp/priority-scoring";
 import { resolveRtpPriorityCriteria } from "@/lib/rtp/priority-frameworks";
 import { RTP_PRIORITY_CRITERIA } from "@/lib/rtp/priority-criteria";
@@ -42,6 +43,7 @@ function entry(overrides: Partial<RtpProgrammeListEntry> & { id: string }): RtpP
     funding: {
       pipelineLabel: "Likely covered",
       pipelineStatus: "likely_covered",
+      hasTargetNeed: true,
       committedFundingAmount: 0,
       unfundedAfterLikelyAmount: 0,
     },
@@ -144,6 +146,18 @@ describe("subtotals never treat an unpriced project as zero", () => {
     );
 
     expect(screen.getByText("No cost recorded")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Add the plan cost/ })).toBeNull();
+  });
+
+  it("takes a person who may change the plan to where the cost is entered", () => {
+    render(
+      <RtpProgrammeLists cycleId="cycle-1" bands={BANDS} readFailed={false} entries={[entry({ id: "a", estimatedCost: null })]} addProjects={<button>Add projects</button>} />
+    );
+
+    expect(screen.getByRole("link", { name: /Add the plan cost for/ })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/projects\/[^/]+#project-rtp-cycle$/)
+    );
   });
 });
 
@@ -212,6 +226,7 @@ describe("the project's own funding is labelled as a different question", () => 
             funding: {
               pipelineLabel: "Partially covered",
               pipelineStatus: "partially_covered",
+              hasTargetNeed: true,
               committedFundingAmount: 3_000_000,
               unfundedAfterLikelyAmount: 7_000_000,
             },
@@ -225,6 +240,27 @@ describe("the project's own funding is labelled as a different question", () => 
     // plan is funded when it is not.
     expect(screen.getByText(/Project funding: \$3,000,000 committed/)).toBeInTheDocument();
     expect(screen.getByText("$10,000,000")).toBeInTheDocument();
+  });
+
+  it("says the funding need is not set instead of $0 still to raise", () => {
+    const unset = buildProjectFundingStackSummary(null, []);
+    render(
+      <RtpProgrammeLists cycleId="cycle-1"
+        bands={BANDS}
+        readFailed={false}
+        entries={[
+          entry({ id: "unset", funding: unset }),
+          entry({ id: "covered" }),
+        ]}
+      />
+    );
+
+    const row = (name: string) => screen.getByRole("link", { name }).closest("li") as HTMLElement;
+    expect(within(row("Project unset")).getByText("Funding need not set")).toBeInTheDocument();
+    expect(row("Project unset")).toHaveTextContent("Project funding: $0 committed");
+    expect(row("Project unset")).not.toHaveTextContent(/still to raise|unknown/);
+    // A need that is met really does leave $0.
+    expect(row("Project covered")).toHaveTextContent("$0 still to raise");
   });
 });
 

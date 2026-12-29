@@ -1,5 +1,5 @@
 import { DRAWN_PLACE_SOURCE, type PlaceOfRecord } from "@/lib/geographies/place-of-record";
-import { MAP_FEATURE_LAYER_LIMIT } from "@/lib/geographies/census-tract-scope";
+import { MAP_FEATURE_LAYER_LIMIT, WORKSPACE_SETUP_PAGE_LABEL } from "@/lib/geographies/census-tract-scope";
 import { PLACE_KIND_LABELS } from "@/lib/api/place-geographies";
 import { tigerwebCountyFipsFromProjectPlace } from "@/lib/projects/project-place";
 import type { CountyIngestResult } from "@/lib/data-sources/census-tract-ingest";
@@ -246,7 +246,7 @@ export function describeCoverageLoadOutcome(
   const name = coveragePlaceName(options.label);
   const stored = `${options.storedTractCount.toLocaleString("en-US")} census tracts are stored for this county now.`;
   const censusKeyRemedy =
-    "The usual cause is a missing Census API key: add one under Integration keys on the dashboard, or " +
+    `The usual cause is a missing Census API key: add one under Integration keys in ${WORKSPACE_SETUP_PAGE_LABEL}, or ` +
     "ask whoever runs this deployment to set CENSUS_API_KEY.";
 
   switch (result.status) {

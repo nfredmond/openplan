@@ -97,7 +97,7 @@ export function EngagementItemComposer({
           <p className="module-section-label">Intake</p>
           <h3 className="module-section-title">Manual feedback entry</h3>
           <p className="module-section-description">
-            This is the internal registry path for meeting notes, inbox triage, and manually-entered public input.
+            Add a comment you received by email, phone or at a meeting.
           </p>
         </div>
         <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-copper/12 text-[color:var(--copper)]">

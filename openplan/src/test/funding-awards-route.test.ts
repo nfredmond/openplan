@@ -1,6 +1,7 @@
 vi.mock("server-only", () => ({}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { OBLIGATION_DATE_MESSAGE } from "@/lib/projects/award-obligation";
 
 const createClientMock = vi.fn();
 const createApiAuditLoggerMock = vi.fn();
@@ -235,6 +236,22 @@ describe("/api/funding-awards", () => {
     );
   });
 
+  it("refuses an obligation that is still tomorrow in the workspace", async () => {
+    vi.useFakeTimers({ now: new Date("2026-04-11T01:00:00Z"), toFake: ["Date"] });
+    try {
+      workspaceTimeZone = "America/Los_Angeles";
+      const send = (obligatedOn: string) => postFundingAwards(jsonRequest({
+        projectId: PROJECT_ID, title: "ATP award", awardedAmount: 1000, obligatedOn,
+      }));
+      expect((await send("2026-04-11")).status).toBe(400);
+      expect(awardsInsertMock).not.toHaveBeenCalled();
+      expect((await send("2026-04-10")).status).toBe(201);
+    } finally {
+      workspaceTimeZone = null;
+      vi.useRealTimers();
+    }
+  });
+
   it("files the obligation milestone as complete when the award is already obligated", async () => {
     const send = (obligatedOn?: string) =>
       postFundingAwards(jsonRequest({
@@ -445,6 +462,13 @@ describe("/api/funding-awards", () => {
     expect(awardsInsertMock).toHaveBeenCalledWith(expect.objectContaining({ obligated_on: "2026-02-12" }));
     const bad = await postFundingAwards(jsonRequest({ projectId: PROJECT_ID, title: "ATP award", awardedAmount: 1000, obligatedOn: "2026-02-12T00:00:00Z" }));
     expect(bad.status).toBe(400);
+  });
+
+  it("refuses an award obligated on a day still ahead", async () => {
+    const response = await postFundingAwards(jsonRequest({ projectId: PROJECT_ID, title: "ATP award", awardedAmount: 1000, obligatedOn: "2999-01-01" }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: OBLIGATION_DATE_MESSAGE });
+    expect(awardsInsertMock).not.toHaveBeenCalled();
   });
 
   it("never records an imported closure without a stated basis", async () => {

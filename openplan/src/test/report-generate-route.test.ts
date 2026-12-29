@@ -137,10 +137,14 @@ const meetingsOrderMock = vi.fn(() => ({ limit: meetingsLimitMock }));
 const meetingsEqMock = vi.fn(() => ({ order: meetingsOrderMock }));
 const meetingsSelectMock = vi.fn(() => ({ eq: meetingsEqMock }));
 
+/** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
+const paged = (read: (...args: unknown[]) => unknown) => (...args: unknown[]) =>
+  pagingFake(() => read(...args), { serverCap: 1000 }).chain;
+
 const fundingProfilesMaybeSingleMock = vi.fn();
 const fundingProfilesInMock = vi.fn();
 const fundingProfilesEqMock = vi.fn(() => ({ maybeSingle: fundingProfilesMaybeSingleMock }));
-const fundingProfilesSelectMock = vi.fn(() => ({ eq: fundingProfilesEqMock, in: fundingProfilesInMock }));
+const fundingProfilesSelectMock = vi.fn(() => ({ eq: fundingProfilesEqMock, in: paged(fundingProfilesInMock) }));
 
 type FundingReadResult = { data: unknown[] | null; error: unknown; count?: unknown };
 type FundingSelectOptions = { count?: string };
@@ -161,7 +165,7 @@ const fundingAwardsSelectMock = vi.fn((_columns: string, options?: FundingSelect
     const query = fundingAwardsEqMock(...args);
     return { order: (...orderArgs: unknown[]) => countedFundingRead(query.order(...orderArgs), options) };
   },
-  in: (...args: unknown[]) => countedFundingRead(fundingAwardsInMock(...args), options),
+  in: paged(fundingAwardsInMock),
 }));
 
 const fundingOpportunitiesOrderMock = vi.fn();
@@ -172,7 +176,7 @@ const fundingOpportunitiesSelectMock = vi.fn((_columns: string, options?: Fundin
     const query = fundingOpportunitiesEqMock(...args);
     return { order: (...orderArgs: unknown[]) => countedFundingRead(query.order(...orderArgs), options) };
   },
-  in: (...args: unknown[]) => countedFundingRead(fundingOpportunitiesInMock(...args), options),
+  in: paged(fundingOpportunitiesInMock),
 }));
 
 const billingInvoicesOrderMock = vi.fn();
@@ -183,7 +187,7 @@ const billingInvoicesSelectMock = vi.fn((_columns: string, options?: FundingSele
     const query = billingInvoicesEqMock(...args);
     return { order: (...orderArgs: unknown[]) => countedFundingRead(query.order(...orderArgs), options) };
   },
-  in: (...args: unknown[]) => countedFundingRead(billingInvoicesInMock(...args), options),
+  in: paged(billingInvoicesInMock),
 }));
 
 // Aerial provenance for the packet. Loaded through the aerial module's own
@@ -223,9 +227,8 @@ const rtpChaptersOrderMock = vi.fn();
 const rtpChaptersEqMock = vi.fn(() => ({ order: rtpChaptersOrderMock }));
 const rtpChaptersSelectMock = vi.fn(() => ({ eq: rtpChaptersEqMock }));
 
-const projectRtpLinksOrderMock = vi.fn();
-const projectRtpLinksEqMock = vi.fn(() => ({ order: projectRtpLinksOrderMock }));
-const projectRtpLinksSelectMock = vi.fn(() => ({ eq: projectRtpLinksEqMock }));
+const projectRtpLinksReadMock = vi.fn();
+const projectRtpLinksSelectMock = vi.fn(() => ({ in: paged(projectRtpLinksReadMock) }));
 
 const countyRunsLimitMock = vi.fn();
 const countyRunsOrderMock = vi.fn(() => ({ limit: countyRunsLimitMock }));
@@ -238,19 +241,19 @@ const countyRunsEqMock = vi.fn((column?: string) => {
   return { order: countyRunsOrderMock };
 });
 const countyRunsInMock = vi.fn();
-const countyRunsSelectMock = vi.fn(() => ({ eq: countyRunsEqMock, in: countyRunsInMock }));
+const countyRunsSelectMock = vi.fn(() => ({ eq: countyRunsEqMock, in: paged(countyRunsInMock) }));
 
 const modelRunsInMock = vi.fn();
 const modelRunMaybeSingleMock = vi.fn();
 const modelRunsEqMock = vi.fn((..._args: [string, unknown]) => ({
   eq: modelRunsEqMock,
-  in: modelRunsInMock,
+  in: paged(modelRunsInMock),
   maybeSingle: modelRunMaybeSingleMock,
 }));
 const modelRunsSelectMock = vi.fn((columns: string) =>
   columns === "id, status, workspace_id, project_id, model_id"
     ? { eq: modelRunsEqMock }
-    : { eq: modelRunsEqMock, in: modelRunsInMock }
+    : { eq: modelRunsEqMock, in: paged(modelRunsInMock) }
 );
 const agreementArtifactsLimitMock = vi.fn();
 const agreementArtifactsOrderMock = vi.fn(() => ({ limit: agreementArtifactsLimitMock }));
@@ -272,7 +275,7 @@ const modelingClaimEqCountyRunMock = vi.fn(() => ({ eq: modelingClaimEqTrackMock
 const modelingClaimInMock = vi.fn();
 const modelingClaimSelectMock = vi.fn(() => ({
   eq: modelingClaimEqCountyRunMock,
-  in: modelingClaimInMock,
+  in: paged(modelingClaimInMock),
 }));
 
 const modelingAssessmentOrderMock = vi.fn();
@@ -301,18 +304,17 @@ const modelingValidationsEqCountyRunMock = vi.fn(() => ({ eq: modelingValidation
 const modelingValidationsSelectMock = vi.fn(() => ({ eq: modelingValidationsEqCountyRunMock }));
 
 const engagementCampaignMaybeSingleMock = vi.fn();
-const engagementCampaignEqIdMock = vi.fn(() => ({ maybeSingle: engagementCampaignMaybeSingleMock }));
 const rtpEngagementCampaignsOrderMock = vi.fn();
-const engagementCampaignEqWorkspaceMock = vi.fn((column?: string) => {
-  if (column === "rtp_cycle_id") {
-    // Two reads take this chain: the packet's campaign list awaits it, and the
-    // comment-response record pages it. Each read draws one answer from
-    // `rtpEngagementCampaignsOrderMock`, held to the server's 1,000-row cap.
-    return pagingFake(() => rtpEngagementCampaignsOrderMock(), { serverCap: 1000 }).chain;
-  }
-
-  return { eq: engagementCampaignEqIdMock };
-});
+// Two reads page a cycle's campaigns: the packet's campaign list and the
+// comment-response record. Each page request draws one answer from
+// `rtpEngagementCampaignsOrderMock`, held to the server's 1,000-row cap.
+const rtpCampaignsPage = () => pagingFake(() => rtpEngagementCampaignsOrderMock(), { serverCap: 1000 }).chain;
+const engagementCampaignEqIdMock = vi.fn((column?: string) =>
+  column === "rtp_cycle_id" ? rtpCampaignsPage() : { maybeSingle: engagementCampaignMaybeSingleMock }
+);
+const engagementCampaignEqWorkspaceMock = vi.fn((column?: string) =>
+  column === "rtp_cycle_id" ? rtpCampaignsPage() : { eq: engagementCampaignEqIdMock }
+);
 const engagementCampaignSelectMock = vi.fn(() => ({ eq: engagementCampaignEqWorkspaceMock }));
 
 const engagementCategoriesOrderCreatedMock = vi.fn();
@@ -880,7 +882,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       ],
       error: null,
     });
-    projectRtpLinksOrderMock.mockResolvedValue({ data: [], error: null });
+    projectRtpLinksReadMock.mockResolvedValue({ data: [], error: null });
     rtpEngagementCampaignsOrderMock.mockResolvedValue({ data: [], error: null });
     countyRunsLimitMock.mockResolvedValue({ data: [], error: null });
     countyRunsMaybeSingleMock.mockResolvedValue({ data: null, error: null });
@@ -3098,26 +3100,21 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const html = artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.htmlContent as string;
 
     // It says which document it is …
-    // `esc()` turns the apostrophe into `&#39;`, so the assertion is split
-    // rather than written as prose that never appears in the output.
-    expect(html).toContain("Composed from this report");
-    expect(html).toContain("own section selection");
-    expect(html).not.toContain("whole-plan export");
+    expect(html).not.toContain("This is the whole plan");
     // … names what it left out, because a reader cannot see an omission …
-    expect(html).toContain("are excluded from this document");
-    expect(html).toContain("Comment Response");
+    expect(html).toMatch(/Not in this document: [^.<]*Comment-response record/);
     // … and actually leaves it out.
-    expect(html).toContain("<h2>Cycle overview</h2>");
-    expect(html).not.toContain("<h2>Comment-response record</h2>");
+    expect(html).toContain('<h2 class="section-title">Plan overview</h2>');
+    expect(html).not.toContain('<h2 class="section-title">Comment-response record</h2>');
 
     // The packet IS a packet record and is generating that record's artifact,
     // so it must not borrow the whole-plan export's "not examined" answer — the
-    // same falsehood in the other direction. (Mutation-checked: without the
-    // review window and campaign above, flipping the packet route to
-    // `{ examined: false }` left the suite green — neither answer reached the
-    // rendered page, so the assertion could not fail.)
-    expect(html).toContain("1 packet record (1 generated)");
-    expect(html).not.toContain("did not examine packet records");
+    // same falsehood in the other direction. The answer is staff review, so it
+    // lives in the saved record and not in the document.
+    expect(artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.sourceContext).toMatchObject({
+      publicReviewSummary: { detail: expect.stringContaining("1 packet record (1 generated)") },
+    });
+    expect(html).not.toContain("packet record");
   });
 
   it("adds modeling evidence claim posture to RTP packet artifacts", async () => {
@@ -3221,7 +3218,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(metadata).toEqual(
       expect.objectContaining({
         generationMode: "rtp_html_packet",
-        htmlContent: expect.stringContaining("Assignment modeling claim posture"),
+        htmlContent: expect.stringContaining("Traffic modeling</h2>"),
         sourceContext: expect.objectContaining({
           reportOrigin: "rtp_cycle_packet",
           modelingEvidenceCount: 1,
@@ -3241,7 +3238,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     );
     expect(metadata?.htmlContent).toContain("Worst matched facility APE 237.62% exceeds the 50% claim-grade threshold.");
     expect(metadata?.htmlContent).toContain("Observed count validation");
-    expect(metadata?.htmlContent).toContain("not describe it as a validated behavioral forecast or certified calibration");
+    expect(metadata?.htmlContent).toContain("not a validated behavioral forecast or a certified calibration");
     expectProvenanceLanguageOnly(metadata?.htmlContent);
   });
 
@@ -3262,7 +3259,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       },
       error: null,
     });
-    projectRtpLinksOrderMock.mockResolvedValueOnce({
+    projectRtpLinksReadMock.mockResolvedValueOnce({
       data: [
         {
           id: "link-1",
@@ -3378,12 +3375,12 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expectProvenanceLanguageOnly(JSON.stringify(sourceContext.rtpFundingSourceContextReadiness));
 
     const htmlContent = String(generatedArtifact?.metadata_json?.htmlContent ?? "");
-    expect(htmlContent).toContain("Funding source context");
-    expect(htmlContent).toContain("Captured during packet generation");
+    // The document carries the funding. The staff review of it, saved above,
+    // stays out of what a board reads.
+    expect(htmlContent).toContain("<h3>Project funding</h3>");
+    expect(htmlContent).toContain("does not promise or predict an award");
     expect(htmlContent).toContain("Nevada County Safety Action Program");
-    expect(htmlContent).toContain("Funding profile needs operator review");
-    expect(htmlContent).toContain("Operator-review caveat");
-    expect(htmlContent).toContain("not legal compliance automation, award prediction, or autonomous approval");
+    expect(htmlContent).not.toMatch(/operator/i);
     expect(htmlContent).not.toMatch(/grant-award/i);
     expect(htmlContent).not.toMatch(/legal (?:sign-off|approval|determination) (?:is|was) (?:ready|complete|granted)/i);
     expect(htmlContent).not.toMatch(/autonomous (?:approval|planning|decision) (?:is|was) (?:ready|complete|granted)/i);
@@ -3409,7 +3406,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       },
       error: null,
     });
-    projectRtpLinksOrderMock.mockResolvedValueOnce({
+    projectRtpLinksReadMock.mockResolvedValueOnce({
       data: [
         {
           id: "link-1",

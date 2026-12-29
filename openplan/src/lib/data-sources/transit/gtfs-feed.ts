@@ -79,6 +79,7 @@ import {
   gtfsCaveatContextFromVersionRow,
 } from "@/lib/gtfs/route-projections";
 import { filterToCurrentReadyVersion } from "@/lib/gtfs/persist";
+import { readEveryPage, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { selectGtfsCaveats } from "@/lib/gtfs/caveats";
 import {
   DEFAULT_SERVICE_DAY_GROUPING_PROFILE,
@@ -138,7 +139,7 @@ export const GTFS_CORRIDOR_STOP_COLUMNS = [
 /* Bounds                                                                       */
 /* -------------------------------------------------------------------------- */
 
-/** Rows per PostgREST page. Supabase caps a single response near this anyway. */
+/** Rows asked for per page. A server may return fewer, so the read never assumes it got them. */
 const STOP_ROW_PAGE_SIZE = 1000;
 
 /**
@@ -372,34 +373,33 @@ async function readStopDaysInBbox(
   context: TransitFetchContext,
   versionId: string
 ): Promise<{ rows: StopDayRow[]; truncated: boolean }> {
-  const rows: StopDayRow[] = [];
-  let truncated = false;
+  // Only an empty page ends the read. A page shorter than the one asked for is
+  // what a server with a lower row cap returns, not the end of the stops. The
+  // page ceiling is the row cap and one page more, so a read that ends inside
+  // the cap is seen to end; reaching the ceiling with rows still coming is the
+  // incomplete read the summary discloses.
+  const read = await readEveryPage<StopDayRow>(
+    (from, to) =>
+      context.client
+        .from("gtfs_stop_service_levels")
+        .select(GTFS_CORRIDOR_STOP_COLUMNS)
+        .eq("workspace_id", context.workspaceId)
+        .eq("feed_version_id", versionId)
+        .gte("latitude", context.bbox.minLat)
+        .lte("latitude", context.bbox.maxLat)
+        .gte("longitude", context.bbox.minLon)
+        .lte("longitude", context.bbox.maxLon)
+        // A stable order is what makes paging correct rather than merely usual:
+        // without it PostgREST may return the same row on two pages and omit
+        // another, which would move a stop count that nobody could reproduce.
+        .order("stop_id", { ascending: true })
+        .order("service_day", { ascending: true })
+        .range(from, to) as unknown as PromiseLike<PagedReadPage<StopDayRow>>,
+    { pageSize: STOP_ROW_PAGE_SIZE, maxPages: STOP_ROW_CAP / STOP_ROW_PAGE_SIZE + 1 }
+  );
 
-  for (let offset = 0; offset < STOP_ROW_CAP; offset += STOP_ROW_PAGE_SIZE) {
-    const { data, error } = await context.client
-      .from("gtfs_stop_service_levels")
-      .select(GTFS_CORRIDOR_STOP_COLUMNS)
-      .eq("workspace_id", context.workspaceId)
-      .eq("feed_version_id", versionId)
-      .gte("latitude", context.bbox.minLat)
-      .lte("latitude", context.bbox.maxLat)
-      .gte("longitude", context.bbox.minLon)
-      .lte("longitude", context.bbox.maxLon)
-      // A stable order is what makes paging correct rather than merely usual:
-      // without it PostgREST may return the same row on two pages and omit
-      // another, which would move a stop count that nobody could reproduce.
-      .order("stop_id", { ascending: true })
-      .order("service_day", { ascending: true })
-      .range(offset, offset + STOP_ROW_PAGE_SIZE - 1);
-
-    if (error) throw new Error(error.message);
-    const page = (data ?? []) as unknown as StopDayRow[];
-    rows.push(...page);
-    if (page.length < STOP_ROW_PAGE_SIZE) return { rows, truncated };
-    if (rows.length >= STOP_ROW_CAP) truncated = true;
-  }
-
-  return { rows, truncated };
+  if (read.error) throw new Error(read.error.message);
+  return { rows: read.rows, truncated: !read.complete };
 }
 
 /* -------------------------------------------------------------------------- */

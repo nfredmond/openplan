@@ -1,5 +1,6 @@
 "use client";
 
+import { readTypedAmount, typedAmountOrThrow } from "@/lib/money/typed-amount";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -21,6 +22,7 @@ import {
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
 import { AssigneePicker } from "@/components/workspaces/assignee-picker";
+import { browserToday, todayIn, typedInstant, UTC_TIME_ZONE, workspaceZoneLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * The record types this composer can create, in the order it presents them.
@@ -75,6 +77,11 @@ type ProjectRecordComposerProps = {
    * a member of two workspaces can be looking at either.
    */
   workspaceId: string;
+  /**
+   * The workspace's calendar. Times are entered on its clock, or on UTC without
+   * one, and it says what day it is for a date that has already happened.
+   */
+  calendar: WorkspaceCalendar | null;
   /**
    * Which record types this instance offers. The project page splits its record
    * lanes across two tabs — what is owed in Delivery, what was decided in
@@ -138,10 +145,12 @@ function AssigneeRow({
  *
  * WHAT DID NOT CHANGE. Every field, every option, the same one POST to
  * `/api/projects/[projectId]/records` with byte-identical bodies — including
- * the three date conversions (`new Date(x).toISOString()` for the two
- * datetime-local fields and the submittal's submitted-at), the review cycle's
- * `parseInt(…) || 1`, and the deliverable's two `parseFloat`-or-`undefined`
- * numbers. Blank still means "not answered", not zero.
+ * the review cycle's `parseInt(…) || 1` and the deliverable's two
+ * `parseFloat`-or-`undefined` numbers. Blank still means "not answered", not
+ * zero.
+ *
+ * THE THREE TIMES ARE ON THE WORKSPACE'S CLOCK, AND SAY SO. They were read on
+ * the browser's, while the lists and the edit form show the workspace's.
  *
  * WHAT DID CHANGE, ON PURPOSE. The four titles that carried the browser's
  * `required` attribute are now declared required in the flow's step data. A
@@ -152,9 +161,16 @@ function AssigneeRow({
 export function ProjectRecordComposer({
   projectId,
   workspaceId,
+  calendar,
   recordTypes = PROJECT_RECORD_COMPOSER_TYPES,
 }: ProjectRecordComposerProps) {
   const router = useRouter();
+  const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
+  const zoneLabel = workspaceZoneLabel(calendar);
+  /** The latest day the calendar offers for something that has already happened. */
+  const today = !calendar || calendar.source === "utc_fallback" ? browserToday() : todayIn(timeZone);
+  /** The same for a time, which is typed on the zone its label names. */
+  const latestTime = `${todayIn(timeZone)}T23:59`;
 
   // Presentation order is this component's, not the caller's: two tabs whose
   // lists were written in different orders would otherwise offer the same
@@ -206,10 +222,11 @@ export function ProjectRecordComposer({
         {
           name: "milestoneTitle",
           label: "a name",
+          maxLength: 160,
           required: true,
           requiredMessage: "Name the milestone before you add it.",
         },
-        { name: "milestoneSummary", label: "a description" },
+        { name: "milestoneSummary", label: "a description", maxLength: 2000 },
         { name: "milestoneType", label: "a kind" },
         { name: "milestonePhaseCode", label: "a phase" },
       ],
@@ -265,11 +282,11 @@ export function ProjectRecordComposer({
       hint: "All optional. You can fill these in later.",
       fields: [
         { name: "milestoneStatus", label: "a status" },
-        { name: "milestoneOwner", label: "an owner" },
+        { name: "milestoneOwner", label: "an owner", maxLength: 120 },
         { name: "milestoneAssignee", label: "a teammate" },
         { name: "milestoneTargetDate", label: "a target date" },
         { name: "milestoneActualDate", label: "the date it happened" },
-        { name: "milestoneNotes", label: "notes" },
+        { name: "milestoneNotes", label: "notes", maxLength: 2000 },
       ],
       render: (flow) => (
         <>
@@ -298,7 +315,7 @@ export function ProjectRecordComposer({
               <Input type="date" {...flow.text("milestoneTargetDate")} />
             </GuidedFlowRow>
             <GuidedFlowRow flow={flow} name="milestoneActualDate" label="Actual date">
-              <Input type="date" {...flow.text("milestoneActualDate")} />
+              <Input type="date" max={today} {...flow.text("milestoneActualDate")} />
             </GuidedFlowRow>
           </div>
           <GuidedFlowRow flow={flow} name="milestoneNotes" label="Notes">
@@ -367,12 +384,13 @@ export function ProjectRecordComposer({
         {
           name: "submittalTitle",
           label: "a name",
+          maxLength: 160,
           required: true,
           requiredMessage: "Name the submittal before you add it.",
         },
         { name: "submittalType", label: "a kind" },
-        { name: "submittalAgency", label: "the reviewing agency" },
-        { name: "submittalReferenceNumber", label: "a reference number" },
+        { name: "submittalAgency", label: "the reviewing agency", maxLength: 160 },
+        { name: "submittalReferenceNumber", label: "a reference number", maxLength: 160 },
       ],
       render: (flow) => (
         <>
@@ -412,7 +430,7 @@ export function ProjectRecordComposer({
         { name: "submittalAssignee", label: "a teammate" },
         { name: "submittalDueDate", label: "a due date" },
         { name: "submittalSubmittedAt", label: "the date it went out" },
-        { name: "submittalNotes", label: "notes" },
+        { name: "submittalNotes", label: "notes", maxLength: 4000 },
       ],
       render: (flow) => (
         <>
@@ -445,8 +463,8 @@ export function ProjectRecordComposer({
             <GuidedFlowRow flow={flow} name="submittalDueDate" label="Due date">
               <Input type="date" {...flow.text("submittalDueDate")} />
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="submittalSubmittedAt" label="Submission date">
-              <Input type="datetime-local" {...flow.text("submittalSubmittedAt")} />
+            <GuidedFlowRow flow={flow} name="submittalSubmittedAt" label={`Submission date (${zoneLabel})`}>
+              <Input type="datetime-local" max={latestTime} {...flow.text("submittalSubmittedAt")} />
             </GuidedFlowRow>
           </div>
           <GuidedFlowRow flow={flow} name="submittalNotes" label="Notes">
@@ -487,9 +505,7 @@ export function ProjectRecordComposer({
         assigneeUserId: values.submittalAssignee ?? undefined,
         referenceNumber: values.submittalReferenceNumber,
         dueDate: values.submittalDueDate,
-        submittedAt: values.submittalSubmittedAt
-          ? new Date(values.submittalSubmittedAt).toISOString()
-          : undefined,
+        submittedAt: typedInstant(values.submittalSubmittedAt, timeZone, "the submittal") ?? undefined,
         reviewCycle: Number.parseInt(values.submittalReviewCycle, 10) || 1,
         notes: values.submittalNotes,
       }),
@@ -515,10 +531,11 @@ export function ProjectRecordComposer({
         {
           name: "deliverableTitle",
           label: "a name",
+          maxLength: 160,
           required: true,
           requiredMessage: "Name the deliverable before you add it.",
         },
-        { name: "deliverableSummary", label: "a description" },
+        { name: "deliverableSummary", label: "a description", maxLength: 2000 },
       ],
       render: (flow) => (
         <>
@@ -540,13 +557,17 @@ export function ProjectRecordComposer({
       title: "Assignment, budget and schedule",
       hint: "All optional. Leave the money and percentage blank if you are not tracking them.",
       fields: [
-        { name: "deliverableOwner", label: "an owner" },
+        { name: "deliverableOwner", label: "an owner", maxLength: 120 },
         { name: "deliverableAssignee", label: "a teammate" },
         { name: "deliverableDueDate", label: "a due date" },
         { name: "deliverableStatus", label: "a status" },
         { name: "deliverableBudget", label: "a budget" },
         { name: "deliverablePercentComplete", label: "a percentage" },
       ],
+      check: (values) => {
+        const budget = readTypedAmount(values.deliverableBudget, "budget");
+        return budget.ok ? null : { field: "deliverableBudget", message: budget.message };
+      },
       render: (flow) => (
         <>
           <GuidedFlowRow flow={flow} name="deliverableOwner" label="Owner">
@@ -579,9 +600,8 @@ export function ProjectRecordComposer({
               hint="Leave blank if this deliverable is not budgeted separately. Blank means unknown, not zero."
             >
               <Input
-                type="number"
-                min="0"
-                step="0.01"
+                type="text"
+                inputMode="decimal"
                 {...flow.text("deliverableBudget")}
                 placeholder="Optional, leave blank if not budgeted"
               />
@@ -625,9 +645,7 @@ export function ProjectRecordComposer({
         assigneeUserId: values.deliverableAssignee ?? undefined,
         dueDate: values.deliverableDueDate,
         status: values.deliverableStatus,
-        budgetAmount: values.deliverableBudget.trim()
-          ? Number.parseFloat(values.deliverableBudget)
-          : undefined,
+        budgetAmount: typedAmountOrThrow(values.deliverableBudget, "budget") ?? undefined,
         percentComplete: values.deliverablePercentComplete.trim()
           ? Number.parseFloat(values.deliverablePercentComplete)
           : undefined,
@@ -651,10 +669,11 @@ export function ProjectRecordComposer({
         {
           name: "riskTitle",
           label: "a name",
+          maxLength: 160,
           required: true,
           requiredMessage: "Say what the risk is before you add it.",
         },
-        { name: "riskDescription", label: "a description" },
+        { name: "riskDescription", label: "a description", maxLength: 2000 },
       ],
       render: (flow) => (
         <>
@@ -680,7 +699,7 @@ export function ProjectRecordComposer({
       fields: [
         { name: "riskSeverity", label: "a severity" },
         { name: "riskStatus", label: "a status" },
-        { name: "riskMitigation", label: "a mitigation" },
+        { name: "riskMitigation", label: "a mitigation", maxLength: 2000 },
       ],
       render: (flow) => (
         <>
@@ -754,10 +773,11 @@ export function ProjectRecordComposer({
         {
           name: "issueTitle",
           label: "a name",
+          maxLength: 160,
           required: true,
           requiredMessage: "Say what the problem is before you add it.",
         },
-        { name: "issueDescription", label: "a description" },
+        { name: "issueDescription", label: "a description", maxLength: 2000 },
       ],
       render: (flow) => (
         <>
@@ -780,7 +800,7 @@ export function ProjectRecordComposer({
       fields: [
         { name: "issueSeverity", label: "a severity" },
         { name: "issueStatus", label: "a status" },
-        { name: "issueOwner", label: "an owner" },
+        { name: "issueOwner", label: "an owner", maxLength: 120 },
         { name: "issueAssignee", label: "a teammate" },
       ],
       render: (flow) => (
@@ -858,12 +878,14 @@ export function ProjectRecordComposer({
         {
           name: "decisionTitle",
           label: "a decision",
+          maxLength: 160,
           required: true,
           requiredMessage: "Say what was decided before you record it.",
         },
         {
           name: "decisionRationale",
           label: "the reasoning",
+          maxLength: 2000,
           required: true,
           requiredMessage: "Say why it was decided. A decision with no reason cannot be revisited.",
         },
@@ -892,7 +914,7 @@ export function ProjectRecordComposer({
       fields: [
         { name: "decisionStatus", label: "a status" },
         { name: "decisionAt", label: "a date" },
-        { name: "decisionImpact", label: "the effects" },
+        { name: "decisionImpact", label: "the effects", maxLength: 2000 },
       ],
       render: (flow) => (
         <>
@@ -904,8 +926,12 @@ export function ProjectRecordComposer({
                 <option value="rejected">Rejected</option>
               </select>
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="decisionAt" label="Decision date">
-              <Input type="datetime-local" {...flow.text("decisionAt")} />
+            <GuidedFlowRow flow={flow} name="decisionAt" label={`Decision date (${zoneLabel})`}>
+              <Input
+                type="datetime-local"
+                max={flow.values.decisionStatus === "proposed" ? undefined : latestTime}
+                {...flow.text("decisionAt")}
+              />
             </GuidedFlowRow>
           </div>
           <GuidedFlowRow flow={flow} name="decisionImpact" label="Expected effects">
@@ -938,7 +964,7 @@ export function ProjectRecordComposer({
         rationale: values.decisionRationale,
         status: values.decisionStatus,
         impactSummary: values.decisionImpact,
-        decidedAt: values.decisionAt ? new Date(values.decisionAt).toISOString() : undefined,
+        decidedAt: typedInstant(values.decisionAt, timeZone, "the decision") ?? undefined,
       }),
   });
 
@@ -957,11 +983,12 @@ export function ProjectRecordComposer({
         {
           name: "meetingTitle",
           label: "a name",
+          maxLength: 160,
           required: true,
           requiredMessage: "Name the meeting before you add it.",
         },
         { name: "meetingAt", label: "a time" },
-        { name: "meetingAttendees", label: "who was there" },
+        { name: "meetingAttendees", label: "who was there", maxLength: 500 },
       ],
       render: (flow) => (
         <>
@@ -969,7 +996,7 @@ export function ProjectRecordComposer({
             <Input {...flow.text("meetingTitle")} placeholder="Weekly project sync" />
           </GuidedFlowRow>
           <div className="grid gap-4 sm:grid-cols-2">
-            <GuidedFlowRow flow={flow} name="meetingAt" label="Meeting date and time">
+            <GuidedFlowRow flow={flow} name="meetingAt" label={`Meeting date and time (${zoneLabel})`}>
               <Input type="datetime-local" {...flow.text("meetingAt")} />
             </GuidedFlowRow>
             <GuidedFlowRow flow={flow} name="meetingAttendees" label="Attendees">
@@ -983,7 +1010,7 @@ export function ProjectRecordComposer({
       id: "notes",
       title: "Meeting notes",
       hint: "Key points, action items, and anything still open.",
-      fields: [{ name: "meetingNotes", label: "notes" }],
+      fields: [{ name: "meetingNotes", label: "notes", maxLength: 4000 }],
       render: (flow) => (
         <GuidedFlowRow flow={flow} name="meetingNotes" label="Notes">
           <Textarea
@@ -1011,7 +1038,7 @@ export function ProjectRecordComposer({
         recordType: "meeting",
         title: values.meetingTitle,
         notes: values.meetingNotes,
-        meetingAt: values.meetingAt ? new Date(values.meetingAt).toISOString() : undefined,
+        meetingAt: typedInstant(values.meetingAt, timeZone, "the meeting") ?? undefined,
         attendeesSummary: values.meetingAttendees,
       }),
   });

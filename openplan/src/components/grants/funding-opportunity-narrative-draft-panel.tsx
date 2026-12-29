@@ -3,10 +3,14 @@
 import { useMemo, useState } from "react";
 import { Check, CloudOff, Copy, Loader2, PenLine, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { loadOnUse } from "@/components/ui/load-on-use";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { NarrativeGroundingSummaryLine } from "@/components/grants/narrative-grounding-line";
-import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
+
+const NarrativeDraftText = loadOnUse<{ markdown: string }>("The draft", () =>
+  import("@/components/grants/narrative-draft-text").then((module) => module.NarrativeDraftText)
+);
 
 export type FundingOpportunityNarrativeDraftRow = {
   id: string;
@@ -161,10 +165,7 @@ export function FundingOpportunityNarrativeDraftPanel({
             groundedCount={draft.grounded_sentence_count ?? null}
             totalCount={draft.total_sentence_count ?? null}
           />
-          <div
-            className="chapter-markdown rounded-xl border border-border/70 bg-background px-4 py-4 text-sm leading-7 text-foreground/90"
-            dangerouslySetInnerHTML={{ __html: renderChapterMarkdownToHtml(displayMarkdown ?? "", 4) }}
-          />
+          <NarrativeDraftText markdown={displayMarkdown ?? ""} />
         </div>
       ) : (
         <p className="mt-3 text-muted-foreground">

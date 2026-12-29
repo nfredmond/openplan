@@ -12,6 +12,7 @@ import {
   todayIn,
   timeZoneInputLabel,
   todayInWorkspace,
+  typedInstant,
   wallClockTimeOf,
   WORKSPACE_CALENDAR_COLUMNS,
 } from "@/lib/time/workspace-calendar";
@@ -270,5 +271,27 @@ describe("loadWorkspaceCalendar", () => {
     const fake = reader({ data: { time_zone: LA, home_country_code: null }, error: null });
     const result = await todayInWorkspace(fake.client, "workspace-1", new Date("2026-10-13T01:00:00Z"));
     expect(result.today).toBe("2026-10-12");
+  });
+});
+
+// A year typed with five digits used to save the record with no date at all.
+describe("a date and time typed into a form", () => {
+  it("is the instant on the workspace's clock, or nothing for an empty field", () => {
+    expect(typedInstant("2027-07-31T17:00", "America/Los_Angeles", "the meeting")).toBe("2027-08-01T00:00:00.000Z");
+    expect(typedInstant("", "America/Los_Angeles", "the meeting")).toBeNull();
+    expect(typedInstant("  ", "America/Los_Angeles", "the meeting")).toBeNull();
+  });
+
+  it.each(["20277-08-01T17:00", "2027-02-30T09:00", "2027-07-31", "soon"])("refuses %s and names the field", (typed) => {
+    expect(() => typedInstant(typed, "America/Los_Angeles", "the meeting")).toThrow("Enter a date and time for the meeting.");
+  });
+
+  it("refuses a time the clocks skip instead of saving the next hour, and keeps one that exists", () => {
+    expect(() => typedInstant("2027-03-14T02:30", "America/Los_Angeles", "the meeting")).toThrow(
+      "The clocks skip that time in America/Los_Angeles. Choose another for the meeting."
+    );
+    expect(typedInstant("2027-03-14T03:30", "America/Los_Angeles", "the meeting")).toBe("2027-03-14T10:30:00.000Z");
+    // Arizona does not change its clocks, so the same time is real there.
+    expect(typedInstant("2027-03-14T02:30", "America/Phoenix", "the meeting")).toBe("2027-03-14T09:30:00.000Z");
   });
 });

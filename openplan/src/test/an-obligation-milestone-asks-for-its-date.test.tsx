@@ -64,6 +64,28 @@ describe("the obligation milestone status control", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ recordType: "milestone", status: "complete", actualDate: "2026-12-20" });
   });
 
+  it("takes no completion date after today", () => {
+    render(<RecordStatusAdvanceButton projectId="p" recordId="m" recordType="milestone" currentStatus="in_progress" today="2026-12-24" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark complete" }));
+    const date = screen.getByLabelText("Date completed (optional)") as HTMLInputElement;
+    fireEvent.change(date, { target: { value: "2031-01-01" } });
+    expect(date.checkValidity()).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Mark complete" }));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("moves focus to the date, and back to the status when it closes", async () => {
+    render(<RecordStatusAdvanceButton projectId="p" recordId="m" recordType="milestone" currentStatus="in_progress" today="2026-12-24" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark complete" }));
+    expect(screen.getByLabelText("Date completed (optional)")).toHaveFocus();
+    fireEvent.keyDown(screen.getByLabelText("Date completed (optional)"), { key: "Escape" });
+    expect(screen.queryByLabelText("Date completed (optional)")).toBeNull();
+    expect(screen.getByLabelText("Set milestone status")).toHaveFocus();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("completes without a date when the date is cleared", async () => {
     render(<RecordStatusAdvanceButton projectId="p" recordId="m" recordType="milestone" currentStatus="in_progress" today="2026-12-24" />);
 

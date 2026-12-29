@@ -103,7 +103,7 @@ export function RtpFinancialElementSection({
       <div className="module-section-heading">
         <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Financial element</h2>
         <p className="module-section-description">
-          The constrained programme, the revenue behind it, and the cost of operating and
+          The constrained program, the revenue behind it, and the cost of operating and
           maintaining the system, compared period by period.
         </p>
       </div>

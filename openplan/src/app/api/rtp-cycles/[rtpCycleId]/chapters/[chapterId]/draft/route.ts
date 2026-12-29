@@ -1,4 +1,3 @@
-import { assertCompleteFundingRead } from "@/lib/grants/award-handoff";
 import { readEveryPage } from "@/lib/supabase/paged-read";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -7,6 +6,7 @@ import { defaultClaudeModelId, estimateClaudeListPriceUsd } from "@/lib/ai/model
 import { anthropicModel, hasAnthropicAccess } from "@/lib/integrations/anthropic-access";
 import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-keys";
 import { createClient } from "@/lib/supabase/server";
+import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
@@ -29,18 +29,14 @@ import {
 } from "@/lib/grants/kb-evidence";
 import { loadKnowledgeBaseExcerpts } from "@/lib/knowledge-base/retrieval";
 import { loadCountyRunModelingEvidence } from "@/lib/models/evidence-backbone";
-import {
-  buildPortfolioFundingSnapshot,
-  type FundingAwardLike,
-  type FundingInvoiceLike,
-  type FundingOpportunityLike,
-} from "@/lib/projects/funding";
+import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
 import { factsHash, parseStoredDraft } from "@/lib/reports/narrative-drafts";
 import type { ReportModelingEvidence } from "@/lib/reports/modeling-evidence";
 import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary } from "@/lib/rtp/catalog";
 import { buildRtpChapterFacts } from "@/lib/rtp/narrative-facts";
 import { loadRtpFinancialElement } from "@/lib/rtp/financial-element-queries";
+import { groupByProject, readPlanCampaigns, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
 import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 
 /**
@@ -268,8 +264,22 @@ export async function POST(request: NextRequest, context: RouteContext) {
         return NextResponse.json({ error: "ai_offline" }, { status: 503 });
       }
 
+      type LinkRow = {
+        id: string;
+        project_id: string;
+        portfolio_role: string | null;
+        horizon_band_id: string | null;
+        estimated_cost: number | string | null;
+        cost_basis_year: number | null;
+        projects:
+          | { id: string; name: string; status: string | null; updated_at: string | null }
+          | Array<{ id: string; name: string; status: string | null; updated_at: string | null }>
+          | null;
+      };
+
       // Deterministic cycle context — the same summaries the RTP packet renders.
-      const [cycleResult, linksResult, campaignsResult, countyRunsResult] = await Promise.all([
+      const [calendar, cycleResult, linksResult, campaignsResult, countyRunsResult] = await Promise.all([
+        loadWorkspaceCalendar(supabase, chapter.workspace_id),
         supabase
           .from("rtp_cycles")
           .select(
@@ -281,20 +291,19 @@ export async function POST(request: NextRequest, context: RouteContext) {
           )
           .eq("id", chapter.rtp_cycle_id)
           .maybeSingle(),
-        supabase
-          .from("project_rtp_cycle_links")
-          // The cost/band columns are here so this route can compute the same
-          // fiscal-constraint finding the export renders. Without them a chapter
-          // draft had no fiscal fact to cite at all — see buildRtpChapterFacts.
-          .select(
-            "id, project_id, portfolio_role, horizon_band_id, estimated_cost, cost_basis_year, projects(id, name, status, updated_at)"
-          )
-          .eq("rtp_cycle_id", chapter.rtp_cycle_id),
-        supabase
-          .from("engagement_campaigns")
-          .select("id, rtp_cycle_chapter_id")
-          .eq("workspace_id", chapter.workspace_id)
-          .eq("rtp_cycle_id", chapter.rtp_cycle_id),
+        // The cost/band columns are here so this route can compute the same
+        // fiscal-constraint finding the export renders. Without them a chapter
+        // draft had no fiscal fact to cite at all — see buildRtpChapterFacts.
+        readPlanProjectLinks<LinkRow>(
+          supabase,
+          [chapter.rtp_cycle_id],
+          "id, project_id, portfolio_role, horizon_band_id, estimated_cost, cost_basis_year, projects(id, name, status, updated_at)"
+        ),
+        readPlanCampaigns<{ id: string; rtp_cycle_chapter_id: string | null }>(
+          supabase,
+          { id: chapter.rtp_cycle_id, workspace_id: chapter.workspace_id },
+          "id, rtp_cycle_chapter_id"
+        ),
         supabase
           .from("county_runs")
           .select("id, workspace_id, run_name, geography_label, stage, updated_at")
@@ -319,19 +328,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       ]);
       if (cycleContextFailure) return cycleContextFailure;
 
-      type LinkRow = {
-        id: string;
-        project_id: string;
-        portfolio_role: string | null;
-        horizon_band_id: string | null;
-        estimated_cost: number | string | null;
-        cost_basis_year: number | null;
-        projects:
-          | { id: string; name: string; status: string | null; updated_at: string | null }
-          | Array<{ id: string; name: string; status: string | null; updated_at: string | null }>
-          | null;
-      };
-      const linkRows = (linksResult.data ?? []) as LinkRow[];
+      const linkRows = linksResult.data ?? [];
       const linkedProjects = linkRows.map((link) => {
         const project = Array.isArray(link.projects) ? (link.projects[0] ?? null) : link.projects;
         return {
@@ -347,62 +344,22 @@ export async function POST(request: NextRequest, context: RouteContext) {
       });
       const linkedProjectIds = linkedProjects.map((link) => link.projectId).filter(Boolean);
 
-      const [fundingProfilesResult, fundingAwardsResult, fundingOpportunitiesResult, invoicesResult] =
-        linkedProjectIds.length > 0
-          ? await Promise.all([
-              supabase
-                .from("project_funding_profiles")
-                .select("project_id, funding_need_amount, local_match_need_amount, updated_at")
-                .in("project_id", linkedProjectIds),
-              supabase
-                .from("funding_awards")
-                .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance",{count:"exact"})
-                .in("project_id", linkedProjectIds),
-              supabase
-                .from("funding_opportunities")
-                .select("project_id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance",{count:"exact"})
-                .in("project_id", linkedProjectIds),
-              supabase
-                .from("billing_invoice_records")
-                .select("project_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",{count:"exact"})
-                .in("project_id", linkedProjectIds),
-            ])
-          : [
-              { data: [], error: null },
-              { data: [], error: null },
-              { data: [], error: null },
-              { data: [], error: null },
-            ];
+      const funding = await readPlanFunding(supabase, linkedProjectIds);
 
       const fundingFailure = refuseOnEvidenceReadFailure(audit, chapter.id, [
-        ["project funding profiles", fundingProfilesResult],
-        ["funding awards", fundingAwardsResult],
-        ["funding opportunities", fundingOpportunitiesResult],
-        ["grant reimbursement invoices", invoicesResult],
+        ["project funding profiles", funding.profiles],
+        ["funding awards", funding.awards],
+        ["funding opportunities", funding.opportunities],
+        ["grant reimbursement invoices", funding.invoices],
       ]);
       if (fundingFailure) return fundingFailure;
-      if (linkedProjectIds.length) assertCompleteFundingRead(fundingAwardsResult, fundingOpportunitiesResult, invoicesResult);
 
-      type ByProject<T> = Map<string, T[]>;
-      const groupByProject = <T extends { project_id: string }>(rows: T[] | null | undefined): ByProject<T> => {
-        const map: ByProject<T> = new Map();
-        for (const row of rows ?? []) {
-          const current = map.get(row.project_id) ?? [];
-          current.push(row);
-          map.set(row.project_id, current);
-        }
-        return map;
-      };
       const profilesByProject = new Map(
-        ((fundingProfilesResult.data ?? []) as Array<{ project_id: string; funding_need_amount: number | null; local_match_need_amount: number | null; updated_at: string | null }>).map(
-          (profile) => [profile.project_id, profile]
-        )
+        (funding.profiles.data ?? []).map((profile) => [profile.project_id, profile])
       );
-      const awardsByProject = groupByProject(fundingAwardsResult.data as Array<{ project_id: string }> | null);
-      const opportunitiesByProject = groupByProject(
-        fundingOpportunitiesResult.data as Array<{ project_id: string }> | null
-      );
-      const invoicesByProject = groupByProject(invoicesResult.data as Array<{ project_id: string }> | null);
+      const awardsByProject = groupByProject(funding.awards.data);
+      const opportunitiesByProject = groupByProject(funding.opportunities.data);
+      const invoicesByProject = groupByProject(funding.invoices.data);
 
       const portfolioFunding =
         linkedProjectIds.length > 0
@@ -410,9 +367,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
               projects: linkedProjects.map((link) => ({
                 projectUpdatedAt: link.projectUpdatedAt,
                 profile: profilesByProject.get(link.projectId) ?? null,
-                awards: (awardsByProject.get(link.projectId) ?? []) as FundingAwardLike[],
-                opportunities: (opportunitiesByProject.get(link.projectId) ?? []) as FundingOpportunityLike[],
-                invoices: (invoicesByProject.get(link.projectId) ?? []) as FundingInvoiceLike[],
+                awards: awardsByProject.get(link.projectId) ?? [],
+                opportunities: opportunitiesByProject.get(link.projectId) ?? [],
+                invoices: invoicesByProject.get(link.projectId) ?? [],
               })),
               capturedAt: new Date().toISOString(),
             })
@@ -598,6 +555,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       const facts = buildRtpChapterFacts({
         chapter,
         cycle,
+        calendar: verifiedCalendar(calendar),
         readiness,
         workflow,
         linkedProjects,

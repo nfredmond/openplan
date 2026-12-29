@@ -18,6 +18,7 @@ import {
   GTFS_FEED_VERSION_COLUMNS,
   gtfsCaveatContextFromVersionRow,
 } from "@/lib/gtfs/route-projections";
+import { FEED_ADDRESS_PROBLEM, FEED_NAME_MAX_LENGTH, FEED_NAME_PROBLEM } from "@/lib/data-sources/record-input";
 import { selectGtfsCaveats } from "@/lib/gtfs/caveats";
 import { managedGtfsEnabled, managedGtfsRouteSubmission } from "@/lib/gtfs/managed-route";
 import { resolveManagedGtfsSubmission } from "@/lib/gtfs/managed-source";
@@ -93,7 +94,7 @@ const urlSourceSchema = z
     workspaceId: z.string().uuid(),
     url: z.string().trim().url().max(2048),
     /** What to call the feed until the parse names it. The hostname otherwise. */
-    label: z.string().trim().min(1).max(120).optional(),
+    label: z.string().trim().min(1).max(FEED_NAME_MAX_LENGTH).optional(),
   })
   .strict();
 
@@ -234,11 +235,18 @@ export async function POST(request: NextRequest) {
     if (!body.ok) return body.response;
     const payload = createFeedSchema.safeParse(body.data);
     if (!payload.success) {
+      // A planner types two things here, the address and an optional name, so
+      // a refusal about either says so in their words. Anything else is a
+      // request the page built.
+      const issues = payload.error.issues;
+      const aboutAddress = issues.some((issue) => issue.path[0] === "url");
+      const nameTooLong = issues.some((issue) => issue.path[0] === "label" && issue.code === "too_big");
       return NextResponse.json(
-        {
-          error: "Invalid feed payload",
-          hint: 'Send { source: "catalog", workspaceId, catalogId } or { source: "url", workspaceId, url }.',
-        },
+        aboutAddress
+          ? { error: FEED_ADDRESS_PROBLEM, field: "url" }
+          : nameTooLong
+            ? { error: FEED_NAME_PROBLEM, field: "label" }
+            : { error: "This feed request could not be read. Reload the page and try again." },
         { status: 400 }
       );
     }

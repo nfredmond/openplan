@@ -22,22 +22,42 @@
 import { isDeadlinePast } from "@/lib/work/deadlines";
 
 export const FUNDING_CLOSING_SOON_WINDOW_DAYS = 14;
+const FUNDING_CLOSING_SOON_WINDOW_MS = FUNDING_CLOSING_SOON_WINDOW_DAYS * 86400000;
 
 const PENDING_DECISION_OPPORTUNITY_STATUSES: readonly string[] = ["open", "upcoming"];
 
+/** A linked award ends outstanding work without changing the saved decision or certifying an award notice. */
+export function fundingDeadlineFacts(row: Record<string, unknown>) {
+  return {
+    awardRecorded: Array.isArray(row.funding_awards) && row.funding_awards.length > 0,
+    has_source_backed_issuance: typeof row.has_source_backed_issuance === "boolean" ? row.has_source_backed_issuance : undefined,
+    opportunityStatus: typeof row.opportunity_status === "string" ? row.opportunity_status : null,
+    decisionState: typeof row.decision_state === "string" ? row.decision_state : null,
+    closesAt: typeof row.closes_at === "string" ? row.closes_at : null,
+    decisionDueAt: typeof row.decision_due_at === "string" ? row.decision_due_at : null,
+  };
+}
+
 export type FundingOpportunityDeadlineFacts = {
+  awardRecorded?: boolean;
+  has_source_backed_issuance?: boolean;
   opportunityStatus?: string | null;
   decisionState?: string | null;
   closesAt?: string | null;
   decisionDueAt?: string | null;
 };
 
+/** Either a linked award or a retained notice ends pending work on this call. */
+export function fundingAwardEndsWork(facts: FundingOpportunityDeadlineFacts): boolean {
+  return facts.awardRecorded === true || isAwardedFundingOpportunity(facts);
+}
+
 /** Keep the register intact. Only unissued calls still being monitored or pursued need deadline reminders. */
 export function isCurrentFundingCall(
-  facts: FundingOpportunityDeadlineFacts & { has_source_backed_issuance?: boolean },
+  facts: FundingOpportunityDeadlineFacts,
   now: Date
 ): boolean {
-  return facts.has_source_backed_issuance === false
+  return !fundingAwardEndsWork(facts) && facts.has_source_backed_issuance === false
     && PENDING_DECISION_OPPORTUNITY_STATUSES.includes(facts.opportunityStatus ?? "")
     && (facts.decisionState === "monitor" || facts.decisionState === "pursue")
     && !isDeadlinePast(facts.closesAt, now);
@@ -60,11 +80,11 @@ export function isAwardedFundingOpportunity(
 /** Count each kind of deadline. A single call can have both a coming close and an overdue decision. */
 export function describeFundingDeadlines(counts: {
   closingSoon: number;
-  decisionOnlySoon?: number;
+  decisionSoon?: number;
   overdueDecision: number;
 }) {
-  const internal = counts.decisionOnlySoon ?? 0;
-  const windows = counts.closingSoon - internal;
+  const windows = counts.closingSoon;
+  const internal = counts.decisionSoon ?? 0;
   return [
     windows ? `${windows} ${windows === 1 ? "window closes" : "windows close"} within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days.` : null,
     internal ? `${internal} internal ${internal === 1 ? "decision is" : "decisions are"} due within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days.` : null,
@@ -81,8 +101,9 @@ export function fundingDaysUntil(value: string | null | undefined, now: Date): n
 
 /** An open or upcoming opportunity still marked 'monitor' — the pursue-or-skip call has not been made. */
 export function isPendingFundingDecision(
-  facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState">
+  facts: FundingOpportunityDeadlineFacts
 ): boolean {
+  if (fundingAwardEndsWork(facts)) return false;
   if (!PENDING_DECISION_OPPORTUNITY_STATUSES.includes(facts.opportunityStatus ?? "")) return false;
   return (facts.decisionState ?? "") === "monitor";
 }
@@ -97,9 +118,11 @@ export const UNDECIDED_FUNDING_STATES: readonly string[] = ["monitor", "under_re
  * under review has usually closed, so only a call set aside or won ends it.
  */
 export function isFundingDecisionOutstanding(
-  facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState">
+  facts: FundingOpportunityDeadlineFacts
 ): boolean {
-  if (facts.decisionState === "under_review") return !["archived", "awarded"].includes(facts.opportunityStatus ?? "");
+  if (facts.decisionState === "under_review") {
+    return !fundingAwardEndsWork(facts) && facts.opportunityStatus !== "archived";
+  }
   return isPendingFundingDecision(facts);
 }
 
@@ -121,24 +144,6 @@ export function isOverdueFundingDecision(
 }
 
 /**
- * An open opportunity whose close (or, failing that, decision due date) is
- * still ahead and falls within the shared window. A passed date is not
- * closing soon: the window check alone counted a call that closed eleven days
- * earlier, because -11 is at most 14 (live Planner Agent test, 2026-10-11).
- * "Passed" follows the shared calendar-day rule in `lib/work/deadlines.ts`.
- */
-export function isClosingSoonFundingOpportunity(
-  facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "closesAt" | "decisionDueAt">,
-  now: Date
-): boolean {
-  if ((facts.opportunityStatus ?? "") !== "open") return false;
-  const deadline = facts.closesAt ?? facts.decisionDueAt;
-  if (!deadline || isDeadlinePast(deadline, now)) return false;
-  const days = fundingDaysUntil(deadline, now);
-  return days !== null && days <= FUNDING_CLOSING_SOON_WINDOW_DAYS;
-}
-
-/**
  * A call whose application window closes within the shared window, for a
  * planner who could still apply: one being watched or pursued. Once a call is
  * awarded, denied, submitted for review, skipped, closed or archived there is
@@ -147,15 +152,53 @@ export function isClosingSoonFundingOpportunity(
  * the "Closing in 14 days" figure, because only the date was read.
  */
 export function isFundingWindowClosingSoon(
-  facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState" | "closesAt"> & {
-    has_source_backed_issuance?: boolean;
-  },
+  facts: FundingOpportunityDeadlineFacts,
   now: Date
 ): boolean {
   // A missing notice flag reads as no notice, as on a database that predates it.
   if (!isCurrentFundingCall({ ...facts, has_source_backed_issuance: facts.has_source_backed_issuance === true }, now)) {
     return false;
   }
+  // A current call's close has not passed, by the shared calendar-day rule.
   const ahead = facts.closesAt ? new Date(facts.closesAt).getTime() - now.getTime() : Number.NaN;
-  return ahead >= 0 && ahead <= FUNDING_CLOSING_SOON_WINDOW_DAYS * 86400000;
+  return ahead <= FUNDING_CLOSING_SOON_WINDOW_MS;
+}
+
+/**
+ * A pursue-or-skip decision still to make whose recorded date is ahead and
+ * inside the shared window. It is our own deadline, never the funder's closing
+ * date: a call with only a decision date was once counted as closing.
+ */
+export function isFundingDecisionDueSoon(
+  facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState" | "decisionDueAt">,
+  now: Date
+): boolean {
+  if (!isPendingFundingDecision(facts) || isDeadlinePast(facts.decisionDueAt, now)) return false;
+  const ahead = facts.decisionDueAt ? new Date(facts.decisionDueAt).getTime() - now.getTime() : Number.NaN;
+  return ahead <= FUNDING_CLOSING_SOON_WINDOW_MS;
+}
+
+/**
+ * The call to name first among those near a deadline, by the date that makes
+ * each one near: its closing date, or its decision date. Nothing else ranks
+ * them. An open call closing in twelve days was once named ahead of an
+ * upcoming one closing in two, and ahead of a decision due tomorrow.
+ */
+export function nearestFundingDeadline<T>(
+  calls: readonly T[],
+  factsOf: (call: T) => Parameters<typeof isFundingWindowClosingSoon>[0] & Pick<FundingOpportunityDeadlineFacts, "decisionDueAt">,
+  now: Date
+): { call: T; kind: "close" | "decision" } | null {
+  let nearest: { call: T; kind: "close" | "decision"; at: number } | null = null;
+  for (const call of calls) {
+    const facts = factsOf(call);
+    const dates = [
+      isFundingWindowClosingSoon(facts, now) ? { kind: "close" as const, at: Date.parse(facts.closesAt!) } : null,
+      isFundingDecisionDueSoon(facts, now) ? { kind: "decision" as const, at: Date.parse(facts.decisionDueAt!) } : null,
+    ];
+    for (const date of dates) {
+      if (date && (!nearest || date.at < nearest.at)) nearest = { call, ...date };
+    }
+  }
+  return nearest && { call: nearest.call, kind: nearest.kind };
 }

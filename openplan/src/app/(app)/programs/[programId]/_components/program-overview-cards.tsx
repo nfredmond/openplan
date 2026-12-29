@@ -3,11 +3,11 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { StateBlock } from "@/components/ui/state-block";
 import {
   formatFiscalWindow,
-  formatProgramDateTime,
   formatProgramFundingClassificationLabel,
   type ProgramReadinessSummary,
   type ProgramWorkflowSummary,
 } from "@/lib/programs/catalog";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * The two cards on the program record's Overview tab. They live here only to
@@ -77,19 +77,6 @@ export function ProgramReadinessCard({
             <p className="text-label font-semibold text-muted-foreground">Workflow summary</p>
             <p className="mt-2 text-base font-semibold text-foreground">{workflow.label}</p>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{workflow.reason}</p>
-            <div className="mt-4 space-y-2">
-              {workflow.actionItems.length > 0 ? (
-                workflow.actionItems.map((item) => (
-                  <div key={item} className="rounded-xl border border-border/60 bg-card px-3 py-2 text-sm text-muted-foreground">
-                    {item}
-                  </div>
-                ))
-              ) : (
-                <div className="rounded-xl border border-border/60 bg-card px-3 py-2 text-sm text-muted-foreground">
-                  No immediate action items surfaced by the current metadata and linked records.
-                </div>
-              )}
-            </div>
           </div>
         </>
       )}
@@ -97,10 +84,16 @@ export function ProgramReadinessCard({
   );
 }
 
-/** Cycle identity and timing, straight from the program row. */
+/**
+ * Cycle identity and timing, straight from the program row. The dates are on
+ * the workspace's clock with the zone named, as the form that takes them says.
+ * Printed on the server's, a deadline saved for 5 p.m. read as midnight the
+ * next day.
+ */
 export function ProgramCycleMetadataCard({
   program,
   linkedProjectCount,
+  calendar,
 }: {
   program: {
     funding_classification: string | null;
@@ -115,6 +108,8 @@ export function ProgramCycleMetadataCard({
     updated_at: string | null;
   };
   linkedProjectCount: number;
+  /** Null when the workspace calendar could not be read. Times then say UTC. */
+  calendar: WorkspaceCalendar | null;
 }) {
   return (
     <article className="module-section-surface">
@@ -156,17 +151,17 @@ export function ProgramCycleMetadataCard({
         </div>
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
           <p className="text-label font-semibold text-muted-foreground">Nomination due</p>
-          <p className="mt-1 text-sm font-semibold text-foreground">{formatProgramDateTime(program.nomination_due_at)}</p>
+          <p className="mt-1 text-sm font-semibold text-foreground">{program.nomination_due_at ? formatWorkspaceRecordTime(program.nomination_due_at, calendar) : "Not set"}</p>
         </div>
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
           <p className="text-label font-semibold text-muted-foreground">Adoption target</p>
-          <p className="mt-1 text-sm font-semibold text-foreground">{formatProgramDateTime(program.adoption_target_at)}</p>
+          <p className="mt-1 text-sm font-semibold text-foreground">{program.adoption_target_at ? formatWorkspaceRecordTime(program.adoption_target_at, calendar) : "Not set"}</p>
         </div>
       </div>
 
       <div className="module-inline-list mt-5">
-        <span className="module-inline-item">Created {formatProgramDateTime(program.created_at)}</span>
-        <span className="module-inline-item">Updated {formatProgramDateTime(program.updated_at)}</span>
+        <span className="module-inline-item">Created {formatWorkspaceRecordTime(program.created_at, calendar)}</span>
+        <span className="module-inline-item">Updated {formatWorkspaceRecordTime(program.updated_at, calendar)}</span>
       </div>
     </article>
   );

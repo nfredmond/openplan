@@ -91,6 +91,26 @@ describe("ReportCreator", () => {
     expect(document.getElementById("report-creator-selected-project")).toHaveClass("[overflow-wrap:anywhere]");
   });
 
+  it("stops an over-long title on its own step and keeps it", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <ReportCreator projects={[{ id: "project-1", workspace_id: "workspace-1", name: "Downtown Mobility Plan" }]} runs={[]} />
+    );
+    openFlow();
+    goToStep(2);
+    const typed = "t".repeat(204);
+    fireEvent.change(screen.getByLabelText("Title (optional)"), { target: { value: typed } });
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+
+    expect(await screen.findByTestId("guided-flow-report-creator-problems")).toHaveTextContent(
+      "Title: use 160 characters or fewer. It has 204 now."
+    );
+    expect(screen.getByLabelText("Title (optional)")).toHaveValue(typed);
+    expect(screen.queryByRole("button", { name: /create report/i })).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("does not trust an initial project outside the available workspace list", () => {
     render(
       <ReportCreator

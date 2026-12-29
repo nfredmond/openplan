@@ -42,6 +42,8 @@ import {
   type WorkspaceAssistantContext,
 } from "@/lib/assistant/context";
 import { buildAssistantChatContextLines, buildAssistantChatSystemPrompt } from "@/lib/assistant/chat-context";
+import { isOpportunityClosingSoon } from "@/lib/grants/page-helpers";
+import { buildProjectFundingSnapshot } from "@/lib/projects/funding";
 import { buildAssistantChatTools, createChatToolBudget } from "@/lib/assistant/chat-tools";
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -201,7 +203,7 @@ describe("module lane loaders", () => {
     const opportunityQuery = findQuery(supabase, "funding_opportunities");
     expect(opportunityQuery.select).toBe(MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS);
     expect(opportunityQuery.select?.split(", ")).toEqual([
-      "id", "title", "opportunity_status", "decision_state", "closes_at", "decision_due_at", "updated_at", "has_source_backed_issuance",
+      "id", "title", "opportunity_status", "decision_state", "closes_at", "decision_due_at", "updated_at", "has_source_backed_issuance", "funding_awards(id)",
     ]);
     expect(opportunityQuery.count).toBe("exact");
     expect(opportunityQuery.filters).toContainEqual(["workspace_id", "ws-grants-1"]);
@@ -234,11 +236,17 @@ describe("module lane loaders", () => {
       { id: "opp-6", title: "Issued", opportunity_status: "open", has_source_backed_issuance: true, decision_state: "monitor", closes_at: iso(1), decision_due_at: iso(-8), program_id: null, updated_at: iso(-1) },
       { id: "opp-7", title: "Skipped", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "skip", closes_at: iso(1), decision_due_at: null, program_id: null, updated_at: iso(-1) },
       { id: "opp-8", title: "Lapsed", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor", closes_at: iso(-1), decision_due_at: iso(-4), program_id: null, updated_at: iso(-1) },
+      // An upcoming call closes like an open one. Grants counted it and the
+      // workspace count did not, because one rule asked for an open status.
+      { id: "opp-9", title: "Upcoming, closing in a week", opportunity_status: "upcoming", has_source_backed_issuance: false, decision_state: "monitor", closes_at: iso(7), decision_due_at: null, program_id: null, updated_at: iso(-1) },
+      // Our own decision date is not the funder's closing date. The workspace
+      // count read it as one when no closing date was recorded.
+      { id: "opp-10", title: "Decision date only", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor", closes_at: null, decision_due_at: iso(9), program_id: null, updated_at: iso(-1) },
     ];
 
     const supabase = createRecordingSupabase({
       workspaceId: "ws-grants-agree",
-      responses: { funding_opportunities: { data: sharedRows, count: 8, error: null } },
+      responses: { funding_opportunities: { data: sharedRows, count: 10, error: null } },
     });
     const context = await loadLane("grants", supabase, "ws-grants-agree");
     if (context.moduleLane?.module !== "grants") throw new Error("wrong lane");
@@ -261,11 +269,55 @@ describe("module lane loaders", () => {
     expect(lane?.closingSoon).toBe(summary.counts.closingSoonFundingOpportunities);
     // And both surfaces see the real pressure — agreement on zero proves nothing.
     expect(lane?.overdueDecision).toBe(1);
-    expect(lane?.closingSoon).toBe(1);
-    expect(lane?.awaitingDecision).toBe(1);
-    expect(lane).toMatchObject({ total: 8, monitor: 5, pursue: 1, skip: 2, lead: { id: "opp-1" } });
+    expect(lane?.closingSoon).toBe(2);
+    expect(lane?.decisionSoon).toBe(1);
+    // Grants and a project's funding snapshot count the same two calls.
+    expect(sharedRows.filter((row) => isOpportunityClosingSoon(row as never)).map((row) => row.id)).toEqual(["opp-1", "opp-9"]);
+    expect(
+      buildProjectFundingSnapshot({ profile: null, awards: [], opportunities: sharedRows as never, invoices: [] })
+        .closingSoonOpportunityCount
+    ).toBe(2);
+    expect(lane?.awaitingDecision).toBe(3);
+    expect(lane).toMatchObject({ total: 10, monitor: 7, pursue: 1, skip: 2, lead: { id: "opp-1" } });
     expect(summary.fullCommandQueue.find((row) => row.key === "funding-windows-closing")?.targetOpportunityId).toBe("opp-1");
     expect(summary.fullCommandQueue.find((row) => row.key === "resolve-overdue-funding-decisions")?.targetOpportunityId).toBe("opp-3");
+  });
+
+  it.each([
+    {
+      reason: "an upcoming call that closes before an open one",
+      first: { opportunity_status: "upcoming", closes_at: iso(2), decision_due_at: null },
+      kind: "close",
+    },
+    {
+      reason: "a decision due before another call closes",
+      first: { opportunity_status: "open", closes_at: iso(60), decision_due_at: iso(1) },
+      kind: "decision",
+    },
+  ])("grants: the lane and the workspace summary both lead with $reason", async ({ first, kind }) => {
+    const row = { has_source_backed_issuance: false, decision_state: "monitor", program_id: null, updated_at: iso(-1) };
+    // The later call comes first in the list, so list order cannot pick the lead.
+    const rows = [
+      { ...row, id: "later", title: "Closes in twelve days", opportunity_status: "open", closes_at: iso(12), decision_due_at: null },
+      { ...row, id: "first", title: "Nearest deadline", ...first },
+    ];
+    const supabase = createRecordingSupabase({
+      workspaceId: "ws-grants-lead",
+      responses: { funding_opportunities: { data: rows, count: 2, error: null } },
+    });
+    const context = await loadLane("grants", supabase, "ws-grants-lead");
+    if (context.moduleLane?.module !== "grants") throw new Error("wrong lane");
+    expect(context.moduleLane.opportunities?.lead).toMatchObject({ id: "first", deadlineKind: kind });
+
+    const { buildWorkspaceOperationsSummaryFromSourceRows } = await vi.importActual<
+      typeof import("@/lib/operations/workspace-summary")
+    >("@/lib/operations/workspace-summary");
+    const summary = buildWorkspaceOperationsSummaryFromSourceRows({
+      projects: [], plans: [], programs: [], reports: [], fundingOpportunities: rows,
+    });
+    const item = summary.fullCommandQueue.find((entry) => entry.key === "funding-windows-closing");
+    expect(item?.targetOpportunityId).toBe("first");
+    expect(item?.detail).toContain("Nearest deadline is the first deadline to reopen.");
   });
 
   it.each([
@@ -849,7 +901,7 @@ describe("module lane chat serialization", () => {
     grants.moduleLane = {
       module: "grants",
       opportunities: {
-        total: 1, awaitingDecision: 1, monitor: 1, pursue: 0, skip: 0, closingSoon: 1, decisionOnlySoon: 1, overdueDecision: 0,
+        total: 1, awaitingDecision: 1, monitor: 1, pursue: 0, skip: 0, closingSoon: 0, decisionSoon: 1, overdueDecision: 0,
         lead: { id: "opp-1", title: "County routes", status: "open", decisionState: "monitor", closesAt: null,
           deadlineKind: "decision", decisionDueAt: "2026-10-01T06:59:00.000Z" },
       },

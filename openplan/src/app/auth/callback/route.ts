@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
-import { resolveCallbackDestination, safeNextPath } from "@/lib/auth/callback-destination";
+import { RESET_PASSWORD_PATH, resolveCallbackDestination, safeNextPath } from "@/lib/auth/callback-destination";
 import { classifyAuthLinkError, type AuthLinkError } from "@/lib/auth/link-errors";
 
 /**
@@ -32,11 +32,19 @@ function signInWithError(url: NextRequest["nextUrl"], reason: AuthLinkError) {
   return NextResponse.redirect(failed);
 }
 
+/**
+ * The auth library stores "this was a password reset" beside the code verifier
+ * and returns it with the session as `redirectType`, which its types omit.
+ */
+function isRecoveryExchange(data: unknown): boolean {
+  return typeof data === "object" && data !== null && (data as { redirectType?: unknown }).redirectType === "recovery";
+}
+
 export async function GET(request: NextRequest) {
   const audit = createApiAuditLogger("auth.callback", request);
   const url = request.nextUrl;
   const code = url.searchParams.get("code");
-  const next = safeNextPath(url.searchParams.get("next"));
+  const requestedNext = url.searchParams.get("next");
 
   // Supabase reports link failures (expired, already used) on the redirect
   // itself. Explain them instead of bouncing to a bare sign-in page, but send
@@ -53,13 +61,17 @@ export async function GET(request: NextRequest) {
   if (!code) return signInWithError(url, "incomplete");
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.exchangeCodeForSession(code);
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
   if (error) {
     audit.warn("auth_callback_exchange_failed", { message: error.message });
     return signInWithError(url, classifyAuthLinkError({ code: error.code, message: error.message }));
   }
 
+  // A link that arrives without `next` lost it on the way: the provider sent it
+  // to the site root, and the proxy forwarded it here. The browser that asked
+  // for a password reset remembers that, so the reset still reaches its page.
+  const next = safeNextPath(requestedNext ?? (isRecoveryExchange(data) ? RESET_PASSWORD_PATH : null));
   audit.info("auth_callback_exchanged", { next });
   return NextResponse.redirect(resolveCallbackDestination(next, url.origin));
 }

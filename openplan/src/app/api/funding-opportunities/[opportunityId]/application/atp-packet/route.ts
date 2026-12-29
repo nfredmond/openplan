@@ -17,7 +17,7 @@ import {
 } from "@/lib/grants/atp-packet";
 import { renderAtpPacketMarkdown } from "@/lib/planner-pack/render";
 import { APP_VERSION } from "@/lib/runtime/app-version";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { calendarDayOf, loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
 
 /**
  * The ATP scoring packet for one application, read-only. JSON for the panel;
@@ -135,7 +135,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     }
 
     const runs = (runResult.data ?? []) as AtpPacketRun[];
-    // The crash retrieval day prints on the workspace calendar; a failed read is UTC.
+    // The crash retrieval day and the file name use the workspace calendar; a failed read is UTC.
     const { timeZone } = await loadWorkspaceCalendar(supabase, opportunity.workspace_id);
     const view = buildAtpPacketView({ project: packetProject, run: runs[0] ?? null, timeZone });
 
@@ -148,7 +148,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
         status: 200,
         headers: {
           "content-type": "text/markdown; charset=utf-8",
-          "content-disposition": `attachment; filename="atp-scoring-packet-${view.packet.generated_at.slice(0, 10)}.md"`,
+          "content-disposition": `attachment; filename="atp-scoring-packet-${calendarDayOf(view.packet.generated_at, timeZone) ?? todayIn(timeZone)}.md"`,
           "cache-control": "no-store",
         },
       });

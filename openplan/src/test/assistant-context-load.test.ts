@@ -1,3 +1,4 @@
+import { pagingFake } from "./helpers/paging-fake";
 import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
 import { describe, expect, it, vi } from "vitest";
 
@@ -337,22 +338,17 @@ function createRtpCycleSupabaseStub() {
   });
 
   const eqArray = async (data: unknown[]) => ({ data, error: null });
-  const packetReportsOrder = async () => ({
-    data: [
-      {
-        id: "report-1",
-        title: "2027 RTP Packet",
-        generated_at: null,
-        latest_artifact_kind: "html",
-        updated_at: "2026-03-28T17:35:00.000Z",
-      },
-    ],
-    error: null,
-  });
-  const artifactsIn = async () => ({
-    data: [{ report_id: "report-1", generated_at: "2026-03-28T18:00:00.000Z" }],
-    error: null,
-  });
+  const paged = (data: unknown[]) => pagingFake(() => ({ data, error: null }), { serverCap: 1000 }).chain;
+  const packetReports = paged([
+    {
+      id: "report-1",
+      title: "2027 RTP Packet",
+      generated_at: null,
+      latest_artifact_kind: "html",
+      updated_at: "2026-03-28T17:35:00.000Z",
+    },
+  ]);
+  const packetArtifacts = paged([{ report_id: "report-1", generated_at: "2026-03-28T18:00:00.000Z" }]);
 
   return {
     from(table: string) {
@@ -397,53 +393,19 @@ function createRtpCycleSupabaseStub() {
       }
 
       if (table === "project_rtp_cycle_links") {
-        return {
-          select() {
-            return {
-              eq() {
-                return eqArray([{ id: "link-1" }]);
-              },
-            };
-          },
-        };
+        return paged([{ id: "link-1" }]);
       }
 
       if (table === "engagement_campaigns") {
-        return {
-          select() {
-            return {
-              eq() {
-                return eqArray([]);
-              },
-            };
-          },
-        };
+        return paged([]);
       }
 
       if (table === "reports") {
-        return {
-          select() {
-            return {
-              eq() {
-                return {
-                  eq() {
-                    return { order: packetReportsOrder };
-                  },
-                };
-              },
-            };
-          },
-        };
+        return packetReports;
       }
 
       if (table === "report_artifacts") {
-        return {
-          select() {
-            return {
-              in: artifactsIn,
-            };
-          },
-        };
+        return packetArtifacts;
       }
 
       if (table === "modeling_claim_decisions") {
@@ -464,8 +426,7 @@ function createRtpCycleSupabaseStub() {
       ) {
         const ordered: Record<string, unknown> = {
           order: () => ordered,
-          then: (resolve: (value: { data: unknown[]; error: null }) => unknown) =>
-            Promise.resolve({ data: [], error: null }).then(resolve),
+          range: async () => ({ data: [], error: null }),
         };
         return {
           select() {
@@ -1385,6 +1346,22 @@ describe("assistant issuance guidance from complete scoped reads", () => {
     expect(decisionOnly.fundingSummary).toMatchObject({ awardRecordCount: 1, leadAwardOpportunity: { id: "opportunity-issued", decisionState: "awarded" } });
     const denied = await loadSuggestionFixture(kind, { awards: [], invoices: [], opportunities: [{ ...issuedOpportunity, decision_state: "denied", has_source_backed_issuance: false }] });
     expect(denied.fundingSummary).toMatchObject({ awardRecordCount: 0, leadAwardOpportunity: null });
+  });
+
+  // A decision date was once read as a closing date here. It then stopped being
+  // counted at all, so a decision due in five days went unmentioned.
+  it.each(["project", "program"] as const)("counts a %s decision due soon apart from a closing call", async (kind) => {
+    const inDays = (days: number) => new Date(Date.now() + days * 86400000).toISOString();
+    const pending = { ...issuedOpportunity, has_source_backed_issuance: false };
+    const context = await loadSuggestionFixture(kind, {
+      awards: [], invoices: [], opportunities: [
+        { ...pending, id: "decide", title: "Decide soon", closes_at: inDays(60), decision_due_at: inDays(5) },
+        { ...pending, id: "close", title: "Closes soon", closes_at: inDays(3), decision_due_at: null },
+        { ...pending, id: "later", title: "Decide later", closes_at: inDays(60), decision_due_at: inDays(30) },
+      ],
+    });
+    expect(context.fundingSummary).toMatchObject({ closingSoonCount: 1, decisionSoonCount: 1, overdueDecisionCount: 0 });
+    expect(buildAssistantChatContextLines(context).join("\n")).toContain("1 closing soon · 1 decision due soon · 0 overdue decisions");
   });
 
   it.each(["project", "program"] as const)("preserves actual %s decisions and excludes issued rows from the lead and deadline queue", async (kind) => {

@@ -18,8 +18,16 @@ enabled = true
 # The base URL of your website. Used as an allow-list for redirects and for constructing URLs used
 # in emails.
 site_url = "http://127.0.0.1:3000"
-# A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-additional_redirect_urls = ["https://127.0.0.1:3000"]
+# Addresses an emailed link may return to, besides the site_url host. A reset
+# or confirmation asked for from an address missing here is sent to the site_url
+# root instead, so the app is reachable as localhost or 127.0.0.1 on any port.
+# `*` stops at `.` and `/`; `**` does not.
+additional_redirect_urls = [
+  "http://127.0.0.1/**",
+  "http://127.0.0.1:*/**",
+  "http://localhost/**",
+  "http://localhost:*/**",
+]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
 jwt_expiry = 3600
 # If disabled, the refresh token will never expire.

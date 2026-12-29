@@ -137,6 +137,19 @@ afterEach(() => {
 });
 
 describe("FundingOpportunityApplicationWorkspace", () => {
+  it("reads nothing until it is opened, and keeps typed text when it is closed and opened again", async () => {
+    fetchMock.mockImplementation(async () => jsonResponse(200, applicationPayload()));
+    render(<FundingOpportunityApplicationWorkspace canWrite opportunityId={OPPORTUNITY_ID} />);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
+    fireEvent.change(await screen.findByLabelText("New section title"), { target: { value: "Letters" } });
+    fireEvent.click(screen.getByRole("button", { name: /close application workspace/i }));
+    expect(screen.queryByRole("textbox", { name: "New section title" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
+    expect(screen.getByRole("textbox", { name: "New section title" })).toHaveValue("Letters");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("shows a protected code seed in a never-AI budget section and offers explicit code finalization", async () => {
     const provenance = buildSafetySeedPreview(safetySeedFixture()).sections[5].provenance;
     await openWorkspace(applicationPayload({ latestDraftsBySectionId: { [BUDGET_SECTION_ID]: {

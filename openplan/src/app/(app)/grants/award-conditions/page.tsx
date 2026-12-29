@@ -12,6 +12,7 @@ import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/ro
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { readRecordWorkspaceRole } from "@/lib/workspaces/membership";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
+import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 
 export const metadata = moduleMetadata("Award conditions");
 
@@ -50,6 +51,7 @@ export default async function AwardConditionsPage({ searchParams }: { searchPara
   const canRecordClosure = canAccessWorkspaceAction("awards.close", role);
   const canWrite = canAccessWorkspaceAction("programs.write", role);
   const available = awards.data.filter((a) => !a.funding_opportunity_id || a.funding_opportunity_id === o.id);
+  const calendar = verifiedCalendar(await loadWorkspaceCalendar(client, o.workspace_id));
   return <div className="module-page space-y-6">
     <Link href="/grants?tab=awards">Back to Grants</Link>
     <header><h1 className="text-2xl font-semibold">Award conditions</h1><p>{o.title}</p><p className="text-sm text-muted-foreground">Select the specific award. Review the application beside actual notice terms. Issuance, recipient acceptance and spending authorization remain separate.</p></header>
@@ -57,6 +59,6 @@ export default async function AwardConditionsPage({ searchParams }: { searchPara
     <ReadFailureNotice reads={reads} />
     {available.map((a) => <AwardConditionHandoff key={a.id} awardId={a.id} opportunityId={o.id} title={a.title} initiallyOpen={a.id === params.awardId} canWrite={canWrite} />)}
     {!available.length ? <p>No matching award exists yet.{canWrite ? " Add it below, then select the returned award here." : null}</p> : null}
-    {canWrite ? <ProjectFundingAwardCreator projectId={o.project_id} opportunityOptions={[{ id: o.id, title: o.title }]} defaultOpportunityId={o.id} defaultProgramId={o.program_id} titleLabel="Record another award" canRecordClosure={canRecordClosure} description="Multiple awards may fund the same opportunity and project. Award entry remains separate from source-confirmed conditions." /> : null}
+    {canWrite ? <ProjectFundingAwardCreator projectId={o.project_id} opportunityOptions={[{ id: o.id, title: o.title }]} defaultOpportunityId={o.id} defaultProgramId={o.program_id} titleLabel="Record another award" canRecordClosure={canRecordClosure} calendar={calendar} description="Multiple awards may fund the same opportunity and project. Award entry remains separate from source-confirmed conditions." /> : null}
   </div>;
 }

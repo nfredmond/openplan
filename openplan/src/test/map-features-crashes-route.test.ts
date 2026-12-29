@@ -400,7 +400,7 @@ describe("GET /api/map-features/crashes", () => {
    *
    * `coverage_unknown` looks like an honest unknown and is not: its copy states
    * that this workspace HAS NOT STATED A HOME GEOGRAPHY and tells the planner to
-   * state one on the dashboard. A read that failed saw no row, so it establishes
+   * state one in workspace setup. A read that failed saw no row, so it establishes
    * neither half — the area may be set, and a storable source may well cover it.
    * The route already holds that a coverage sentence it cannot build honestly
    * makes the whole layer fail; this read is one of the two the sentence is

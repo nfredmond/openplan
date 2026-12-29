@@ -5,9 +5,11 @@ import { downloadText } from "@/lib/export/download";
 import { carryoverAllocations, closeoutRefundBalance, closeoutClaimBalance, closeoutCommandSchema, initialCloseoutAssessment, type CloseoutAssessment, type CloseoutCommand, type CloseoutData } from "@/lib/programs/work-program/closeout";
 import type { PeriodReport } from "@/lib/programs/work-program/reporting";
 import { Field, SelectField } from "./fields";
+import { TechnicalDetails, useSavedTime, workProgramWord } from "./display";
 
 const buttonClass = "h-auto min-h-10 max-w-full whitespace-normal hover:bg-background hover:text-foreground";
 export function CloseoutPanel({ programId, userId, reports }: { programId: string; userId: string; reports: PeriodReport[] }) {
+  const savedTime = useSavedTime();
   const [reportId, setReportId] = useState(""), [data, setData] = useState<CloseoutData | null>(null);
   const [assessment, setAssessment] = useState<CloseoutAssessment | null>(null), [note, setNote] = useState("");
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [pending, setPending] = useState<CloseoutCommand | null>(null);
@@ -59,7 +61,7 @@ export function CloseoutPanel({ programId, userId, reports }: { programId: strin
     {message && <p role="status" className="break-words rounded-lg border p-3">{message}</p>}
     {pending && <div role="alert" className="space-y-2"><p>A save may have reached the server. Retry its retained request before another action.</p><Button className={buttonClass} disabled={busy} onClick={() => send(pending)}>Retry reconciliation save</Button></div>}
     {data && assessment && <>
-      <p>Baseline revision {data.source.report.snapshot.baseline.revision} · {data.source.report.snapshot.baseline.content_json.currency}. Report through {data.source.report.snapshot.period.ends_on}. {latest ? `Latest reconciliation: version ${latest.version}, ${latest.state}.` : "No reconciliation saved yet."}</p>
+      <p>Baseline revision {data.source.report.snapshot.baseline.revision} · {data.source.report.snapshot.baseline.content_json.currency}. Report through {data.source.report.snapshot.period.ends_on}. {latest ? `Latest reconciliation: version ${latest.version}, ${workProgramWord(latest.state)}.` : "No reconciliation saved yet."}</p>
       {data.source.report.snapshot.period.ends_on !== data.source.report.snapshot.baseline.content_json.periodEnd && <p role="status">This is an interim reconciliation. The report does not reach the cycle end.</p>}
       {latest && latest.source_hash !== data.sourceHash && <p role="status">Sources changed since the retained reconciliation. Its approval applies to the saved evidence only. Reopen if approved, reconcile again and save a new version.</p>}
       <form onSubmit={event => { event.preventDefault(); void send({ ...base(), kind: "save", assessment }); }}>
@@ -72,7 +74,7 @@ export function CloseoutPanel({ programId, userId, reports }: { programId: strin
             let balance: string | null = null, refundBalance: string | null = null;
             try { balance = closeoutClaimBalance(data.source, row.claimId, assessment); refundBalance = closeoutRefundBalance(row); } catch { /* Incomplete amount input stays unknown. */ }
             return <article key={row.claimId} className="min-w-0 space-y-3 rounded-lg border p-3">
-              <h5 className="font-semibold break-words">{claim.draft.title} · {claim.state}</h5>
+              <h5 className="font-semibold break-words">{claim.draft.title} · {workProgramWord(claim.state)}</h5>
               <p>Requested less matched receipts: {balance ?? "Unknown"}. A negative balance identifies overpayment; refunds are assessed separately.</p>
               {row.receipts.map((receipt, receiptIndex) => <div key={receiptIndex} className="space-y-2">
                 <SelectField label={`Claim ${index + 1} receipt ${receiptIndex + 1}`} value={receipt.actualVersionId} onChange={actualVersionId => claimChange(index, { receipts: row.receipts.map((r, i) => i === receiptIndex ? { ...r, actualVersionId } : r) })}><option value="">Select an approved payment</option>{data.source.actuals.filter(a => a.kind === "payment" && a.status === "approved" && a.currency === data.source.report.snapshot.baseline.content_json.currency).map(a => <option key={a.id} value={a.id}>{a.entry_date} · {a.source_key} · {a.amount ?? "Unvalued"}</option>)}</SelectField>
@@ -152,8 +154,8 @@ export function CloseoutPanel({ programId, userId, reports }: { programId: strin
       </section>
       <h4 className="font-semibold">Retained reconciliation history</h4>
       {data.records.map(record => <article key={record.id} className="space-y-2 rounded-lg border p-3 text-sm">
-        <p>Version {record.version} · {record.state} · {record.created_at}</p><p className="break-words">{record.content.note}</p>
-        <p className="break-all text-xs">SHA256 {record.content_hash}</p>
+        <p>Version {record.version} · {workProgramWord(record.state)} · {savedTime(record.created_at)}</p><p className="break-words">{record.content.note}</p>
+        <TechnicalDetails>Reconciliation checksum (SHA-256): {record.content_hash}</TechnicalDetails>
         <Button className={buttonClass} variant="outline" onClick={() => downloadText(JSON.stringify(record, null, 2), `owp-reconciliation-v${record.version}-${record.id}.json`, "application/json")}>Save reconciliation version {record.version} JSON</Button>
       </article>)}
     </>}

@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadProjectAccess } from "@/lib/programs/api";
-import { buildProjectFactSheet, FACT_SHEET_DELIVERABLE_LIMIT } from "@/lib/projects/fact-sheet";
+import { milestoneObligationMetOn } from "@/lib/projects/award-obligation";
+import { buildProjectFactSheet, FACT_SHEET_UPCOMING_LIMIT } from "@/lib/projects/fact-sheet";
 import { PROJECT_PLACE_COLUMNS, placeOfRecordFromProject, type ProjectPlaceRow } from "@/lib/projects/project-place";
 import type { PacketGeographyCorridor } from "@/lib/reports/geography-figure";
 import { renderReportPdf } from "@/lib/reports/pdf";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, verifiedCalendar, todayIn } from "@/lib/time/workspace-calendar";
 
 export const runtime = "nodejs";
 
@@ -139,19 +141,43 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pro
     const corridors = corridorRows.slice(0, CORRIDOR_LIMIT);
 
     // Due today or later on the workspace calendar, and not finished.
+    const today = todayIn(calendar.timeZone, generatedAt);
     const deliverableRead = await supabase
       .from("project_deliverables")
       .select("id, title, due_date", { count: "exact" })
       .eq("project_id", scope.projectId)
       .neq("status", "complete")
-      .gte("due_date", todayIn(calendar.timeZone, generatedAt))
+      .gte("due_date", today)
       .order("due_date", { ascending: true })
       .order("id", { ascending: true })
-      .limit(FACT_SHEET_DELIVERABLE_LIMIT);
+      .limit(FACT_SHEET_UPCOMING_LIMIT);
     if (deliverableRead.error || typeof deliverableRead.count !== "number") {
       return unreadable("project deliverables", deliverableRead.error?.message ?? "no count");
     }
     const deliverables = (deliverableRead.data ?? []) as Array<{ title: string; due_date: string }>;
+    // Read in full, because an obligation already met on its award is finished
+    // whatever the milestone says, and only the row can tell.
+    const milestoneRead = await readEveryPageAsResult<{ title: string; target_date: string }>(
+      (from, to) =>
+        supabase
+          .from("project_milestones")
+          .select("id, title, target_date, milestone_type, funding_awards(obligated_on)")
+          .eq("project_id", scope.projectId)
+          .neq("status", "complete")
+          .gte("target_date", today)
+          .order("target_date", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      "project milestones have more rows than could be read"
+    );
+    if (milestoneRead.error || !milestoneRead.data) {
+      return unreadable("project milestones", milestoneRead.error?.message);
+    }
+    const milestones = milestoneRead.data.filter((row) => !milestoneObligationMetOn(row));
+    const upcoming = [
+      ...milestones.map((row) => ({ title: row.title, dueDate: row.target_date })),
+      ...deliverables.map((row) => ({ title: row.title, dueDate: row.due_date })),
+    ].sort((left, right) => (left.dueDate < right.dueDate ? -1 : left.dueDate > right.dueDate ? 1 : 0));
 
     let sourceTitle: string | null = null;
     if (project.estimated_cost_source_document_id) {
@@ -188,11 +214,11 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pro
         marker: latitude !== null && longitude !== null ? { latitude, longitude } : null,
         workspaceFallbackLabel: null,
       },
-      upcomingDeliverables: deliverables.map((row) => ({ title: row.title, dueDate: row.due_date })),
-      upcomingDeliverableCount: deliverableRead.count,
+      upcoming: upcoming.slice(0, FACT_SHEET_UPCOMING_LIMIT),
+      upcomingCount: milestones.length + deliverableRead.count,
       generatedAt: generatedAt.toISOString(),
       // A calendar that could not be read prints its times as UTC and says so.
-      calendar: calendar.readError ? null : calendar,
+      calendar: verifiedCalendar(calendar),
     });
 
     const common = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };

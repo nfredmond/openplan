@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/guided-flow";
 import { RTP_CYCLE_STATUS_OPTIONS } from "@/lib/rtp/catalog";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
+import { UTC_TIME_ZONE, workspaceZoneLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type CreateResponse = {
   rtpCycleId: string;
@@ -73,8 +74,13 @@ const INITIAL_VALUES: RtpCycleValues = {
  * IT STILL DOES NOT NAVIGATE. A cycle is created from the board a planner is
  * working on, so the flow closes and the board refreshes underneath.
  */
-export function RtpCycleCreator() {
+export function RtpCycleCreator({ calendar }: {
+  /** The workspace's calendar. The review window is entered on its clock, or on UTC without one. */
+  calendar: WorkspaceCalendar | null;
+}) {
   const router = useRouter();
+  const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
+  const zoneLabel = workspaceZoneLabel(calendar);
   // Drives the StudyAreaPicker only. `rtp_cycles` stores no boundary — the
   // cycle keeps a label and a display pin, not a geometry.
   const [pickerCorridorText, setPickerCorridorText] = useState("");
@@ -89,6 +95,7 @@ export function RtpCycleCreator() {
           {
             name: "title",
             label: "a name",
+            maxLength: 160,
             required: true,
             requiredMessage: "Give the plan a name before you create it.",
           },
@@ -117,7 +124,7 @@ export function RtpCycleCreator() {
         title: "Plan area",
         hint: "Search for the place and the label and map pin fill themselves. All of it is optional.",
         fields: [
-          { name: "geographyLabel", label: "a plan area" },
+          { name: "geographyLabel", label: "a plan area", maxLength: 160 },
           { name: "anchorLatitude", label: "a map pin latitude" },
           { name: "anchorLongitude", label: "a map pin longitude" },
         ],
@@ -205,7 +212,7 @@ export function RtpCycleCreator() {
           { name: "adoptionTargetDate", label: "an adoption target" },
           { name: "publicReviewOpenAt", label: "a review opening" },
           { name: "publicReviewCloseAt", label: "a review closing" },
-          { name: "summary", label: "a summary" },
+          { name: "summary", label: "a summary", maxLength: 4000 },
         ],
         check: (values) => {
           const start = values.horizonStartYear.trim();
@@ -242,11 +249,11 @@ export function RtpCycleCreator() {
               <Input {...flow.text("adoptionTargetDate")} type="date" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="publicReviewOpenAt" label="Public review opens">
+            <GuidedFlowRow flow={flow} name="publicReviewOpenAt" label={`Public review opens (${zoneLabel})`}>
               <Input {...flow.text("publicReviewOpenAt")} type="datetime-local" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="publicReviewCloseAt" label="Public review closes">
+            <GuidedFlowRow flow={flow} name="publicReviewCloseAt" label={`Public review closes (${zoneLabel})`}>
               <Input {...flow.text("publicReviewCloseAt")} type="datetime-local" />
             </GuidedFlowRow>
 
@@ -260,7 +267,7 @@ export function RtpCycleCreator() {
         ),
       },
     ],
-    [pickerCorridorText]
+    [pickerCorridorText, zoneLabel]
   );
 
   const flow = useGuidedFlow<RtpCycleValues>({
@@ -270,8 +277,8 @@ export function RtpCycleCreator() {
     initialValues: INITIAL_VALUES,
     steps,
     onSubmit: async (values) => {
-      // Unchanged from the inline form, deliberately: same route, same keys,
-      // same "" → undefined, same ISO conversion on the two review timestamps.
+      // Same route, same keys, same "" → undefined as the inline form. The two
+      // review times are read on the workspace's clock, which the labels name.
       const response = await fetch("/api/rtp-cycles", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -282,12 +289,8 @@ export function RtpCycleCreator() {
           horizonStartYear: values.horizonStartYear ? Number(values.horizonStartYear) : undefined,
           horizonEndYear: values.horizonEndYear ? Number(values.horizonEndYear) : undefined,
           adoptionTargetDate: values.adoptionTargetDate || undefined,
-          publicReviewOpenAt: values.publicReviewOpenAt
-            ? new Date(values.publicReviewOpenAt).toISOString()
-            : undefined,
-          publicReviewCloseAt: values.publicReviewCloseAt
-            ? new Date(values.publicReviewCloseAt).toISOString()
-            : undefined,
+          publicReviewOpenAt: typedInstant(values.publicReviewOpenAt, timeZone, "when public review opens") ?? undefined,
+          publicReviewCloseAt: typedInstant(values.publicReviewCloseAt, timeZone, "when public review closes") ?? undefined,
           summary: values.summary || undefined,
           anchorLatitude: values.anchorLatitude.trim() ? Number(values.anchorLatitude) : undefined,
           anchorLongitude: values.anchorLongitude.trim()
@@ -295,6 +298,12 @@ export function RtpCycleCreator() {
             : undefined,
         }),
       });
+
+      // The button is not offered to a viewer. This is a role changed while the
+      // form was open.
+      if (response.status === 403) {
+        throw new Error("Your role cannot create plans. An owner, admin or member can.");
+      }
 
       const payload = (await response.json()) as CreateResponse;
       if (!response.ok) {

@@ -116,6 +116,12 @@ export interface RtpPriorityFrameworkDisclosure {
   isUncited: boolean;
   headline: string;
   detail: string;
+  /**
+   * The same fact for a resident reading the published plan. `detail` speaks of
+   * "this workspace" and what OpenPlan could not tell, which is a planner's
+   * view; a resident only needs to know what the plan does not state.
+   */
+  publicDetail: string;
   /** What a planner can do about it; null when nothing is required. */
   action: string | null;
 }
@@ -138,6 +144,8 @@ export function describeRtpPriorityFrameworkBinding(
       isUncited: true,
       headline: "Priority scores cite no policy basis",
       detail: `${UNCITED_DETAIL[reason]} Projects are still scored and ranked; the plan simply does not state which statute or regulation each priority answers to.`,
+      publicDetail:
+        "This plan does not state which statute or regulation each priority answers to. Projects are still scored and ranked.",
       action:
         reason === "no_workspace_jurisdiction"
           ? "Set this workspace's home geography to cite the law that applies to it."
@@ -149,6 +157,7 @@ export function describeRtpPriorityFrameworkBinding(
     isUncited: false,
     headline: `Priority basis: ${binding.framework.label}`,
     detail: binding.framework.framingNote,
+    publicDetail: binding.framework.framingNote,
     action: null,
   };
 }

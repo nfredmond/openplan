@@ -1,6 +1,11 @@
 import { addDays } from "@/lib/dashboard/coming-up";
 import { csvCellForValue, escapeCsvField } from "@/lib/export/csv";
-import type { PortfolioBurnBasis, ProjectPortfolioRow } from "@/lib/projects/portfolio";
+import {
+  hasNoProjectBudget,
+  projectSpend,
+  type PortfolioBurnBasis,
+  type ProjectPortfolioRow,
+} from "@/lib/projects/portfolio";
 import {
   PROJECT_DELIVERY_PHASE_LABELS,
   PROJECT_STATUS_LABELS,
@@ -53,7 +58,7 @@ const CSV_COLUMNS = [
   "Phase",
   "Next due item",
   "Next due date",
-  "Open dated items",
+  "Open items with a date",
   "Overdue items",
   "Budget",
   "Spent to date",
@@ -64,7 +69,7 @@ const CSV_COLUMNS = [
   "As of",
 ] as const;
 
-/** An unknown figure says why. A blank or a zero would read as an answer. */
+/** A figure that could not be read says why. A blank or a zero would read as an answer. */
 function notAvailable(reason: string | null): string {
   return `Not available: ${reason ?? "no reason was recorded."}`;
 }
@@ -72,7 +77,9 @@ function notAvailable(reason: string | null): string {
 function csvCells(row: ProjectPortfolioRow, today: string, timeZone: string): unknown[] {
   const { deadlines, burn } = row;
   const noDates = notAvailable(deadlines.unavailableReason);
-  const noBudget = notAvailable(burn.unavailableReason);
+  // With no budget the number columns stay empty and "Budget basis" says so once.
+  const noBudget = hasNoProjectBudget(burn);
+  const noFigure = noBudget ? null : notAvailable(burn.unavailableReason);
   return [
     row.name,
     projectStatusText(row.status),
@@ -81,12 +88,13 @@ function csvCells(row: ProjectPortfolioRow, today: string, timeZone: string): un
     deadlines.available ? deadlines.next?.dueOn ?? "None" : noDates,
     deadlines.available ? deadlines.openDatedCount : noDates,
     deadlines.available ? deadlines.overdueCount : noDates,
-    burn.budgetAmount ?? noBudget,
-    burn.actualToDate ?? noBudget,
-    // Blank unless the budget is the deliverables' own and some spending names none of them.
-    burn.unlinkedSpend,
-    burn.burnPercent ?? noBudget,
-    burn.basis ? STATUS_REPORT_BUDGET_BASIS[burn.basis] : noBudget,
+    burn.budgetAmount ?? noFigure,
+    projectSpend(burn) ?? noFigure,
+    // Blank unless the budget is the deliverables' own and some spending names
+    // none of them. "Percent used" leaves that part out.
+    burn.actualToDate === null ? noFigure : burn.unlinkedSpend,
+    burn.burnPercent ?? noFigure,
+    burn.basis ? STATUS_REPORT_BUDGET_BASIS[burn.basis] : noBudget ? burn.unavailableReason : noFigure,
     calendarDayOf(row.updatedAt, timeZone) ?? notAvailable("the date could not be read."),
     today,
   ];

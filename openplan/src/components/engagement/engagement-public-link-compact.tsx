@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useState } from "react";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EngagementPortalStatusChip } from "@/components/engagement/portal-status-chip";
+import { useBrowserOrigin } from "@/lib/ui/use-browser-origin";
 import { getPublicPortalState, type PublicPortalCampaignLike } from "@/lib/engagement/public-portal";
 
 /**
@@ -13,10 +14,6 @@ import { getPublicPortalState, type PublicPortalCampaignLike } from "@/lib/engag
  * submission mode, embed snippet, regeneration — stays in the full
  * EngagementShareControls block under Operator Actions; this links down to it.
  */
-// The origin never changes within a page's lifetime; useSyncExternalStore
-// gives a hydration-safe read (server snapshot is empty) without an effect.
-const subscribeToNothing = () => () => {};
-
 export function EngagementPublicLinkCompact({
   campaign,
   timeZone,
@@ -28,11 +25,7 @@ export function EngagementPublicLinkCompact({
   /** The workspace calendar's zone, for dates in the status line. Absent means UTC. */
   timeZone?: string;
 }) {
-  const browserOrigin = useSyncExternalStore(
-    subscribeToNothing,
-    () => window.location.origin,
-    () => ""
-  );
+  const browserOrigin = useBrowserOrigin();
   const [copied, setCopied] = useState(false);
 
   const portal = getPublicPortalState(campaign, { timeZone });

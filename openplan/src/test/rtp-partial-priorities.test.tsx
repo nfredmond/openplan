@@ -1,3 +1,4 @@
+import { pagingFake } from "./helpers/paging-fake";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RTP_PRIORITY_CRITERIA } from "@/lib/rtp/priority-criteria";
@@ -36,7 +37,7 @@ function query(table: string) {
   for (const method of ["in", "not", "is", "order", "limit", "gte", "lte", "neq", "or"]) q[method] = () => q;
   q.maybeSingle = async () => result();
   q.single = async () => result();
-  q.range = async () => result();
+  q.range = pagingFake(result, { serverCap: 1000 }).range;
   q.then = (resolve: (value: ReturnType<typeof result>) => unknown) => Promise.resolve(result()).then(resolve);
   return q;
 }
@@ -105,6 +106,9 @@ describe("partial ratings on the public portfolio", () => {
     expect(screen.queryByText(/lower.priority/i)).toBeNull();
     expect(screen.queryByRole("heading", { name: "Projects, ranked by priority" })).toBeNull();
     expect(screen.getByText(/without a priority ranking/)).toBeInTheDocument();
+    // A resident is told what the plan does not state, not about a workspace.
+    expect(screen.getByText(/This plan does not state which statute or regulation each priority answers to\./)).toBeInTheDocument();
+    expect(screen.queryByText(/workspace has not recorded|OpenPlan cannot tell/)).toBeNull();
     const linkRead = reads.find((read) => read.table === "project_rtp_cycle_links" && read.columns.includes("priority_scores"));
     expect(linkRead?.columns.split(", ")).toContain("priority_scores");
     expect(linkRead?.filters).toEqual(expect.arrayContaining([["rtp_cycle_id", CYCLE_ID], ["workspace_id", WORKSPACE]]));

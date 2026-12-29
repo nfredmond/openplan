@@ -783,7 +783,7 @@ describe("DashboardPage", () => {
 
       expect(screen.getByRole("link", { name: "Open workspace geography" })).toHaveAttribute(
         "href",
-        "/workspace",
+        "/workspace#workspace-geography",
       );
     });
 
@@ -958,7 +958,10 @@ describe("DashboardPage", () => {
         expect(loadWorkspaceDatesMock.mock.calls[0][5]).toBe(zone);
         expect(commentsChartCalls[0][2]).toBe(zone);
       }
+      await renderInZone("UTC");
+      expect(screen.queryByText(/no workspace time zone is set/)).toBeNull();
       await renderInZone(null);
+      expect(screen.getByText(/Dates use UTC because no workspace time zone is set/)).toBeVisible();
       expect(loadWorkspaceDatesMock.mock.calls.at(-1)?.[5]).toBe("UTC");
     });
 

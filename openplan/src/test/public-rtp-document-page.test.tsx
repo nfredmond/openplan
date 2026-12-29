@@ -1,3 +1,4 @@
+import { pagingFake } from "./helpers/paging-fake";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -98,6 +99,7 @@ function fakeQuery(tableName: string, columns: string, record: RecordedRead) {
     in: (column: string, values: unknown) => typeof q;
     order: () => typeof q;
     limit: () => typeof q;
+    range: (from: number, toInclusive: number) => Promise<unknown>;
     maybeSingle: () => Promise<FakeResult>;
     then: (resolve: (value: FakeResult) => unknown) => Promise<unknown>;
   } = {
@@ -111,6 +113,7 @@ function fakeQuery(tableName: string, columns: string, record: RecordedRead) {
     },
     order: () => q,
     limit: () => q,
+    range: pagingFake(() => resolveResult(), { serverCap: 1000 }).range,
     maybeSingle: async () => resolveResult(),
     then: (resolve) => Promise.resolve(resolveResult()).then(resolve),
   };
@@ -321,6 +324,21 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 // Projections
 // ---------------------------------------------------------------------------
+
+describe("public RTP document page: a plan with more projects than one database response holds", () => {
+  it("publishes all 1,001 projects and the last one's cost", async () => {
+    const [first] = tableData.project_rtp_cycle_links as Array<Record<string, unknown>>;
+    tableData.project_rtp_cycle_links = Array.from({ length: 1001 }, (_, index) => ({
+      ...first,
+      id: `link-${index + 1}`,
+      estimated_cost: index === 1000 ? "7654321" : "0",
+      projects: { id: `p${index + 1}`, workspace_id: WORKSPACE_ID, name: `Project ${index + 1}`, summary: null },
+    }));
+    const { container } = await renderPage();
+    expect(container.textContent).toContain("Project 1001");
+    expect(container.textContent).toContain("$7,654,321");
+  });
+});
 
 describe("public RTP document page — it asks the database for the columns it renders", () => {
   it("selects every cycle column the header, the review window, and the money need", async () => {
@@ -1118,6 +1136,54 @@ describe("public RTP document page: a resident can send a comment while review i
     expect(screen.getByText(/could not read the comment page for this plan/)).toBeTruthy();
     expect(screen.getByText("The comment page could not be loaded. Try again shortly.")).toBeTruthy();
     expect(container.textContent ?? "").not.toContain("permission denied");
+    // A failed read is not "none": the page must not say nothing takes comments.
+    expect(screen.queryByText(NO_COMMENT_PAGE)).toBeNull();
+  });
+
+  /*
+    The dead end: "Public review is open", the dates, and no way to comment.
+    A plan with no campaign taking comments now says so and says what to do.
+    It says only what was checked. A campaign can be live and view-only, or
+    open for comments next month, so the line never says no comment page exists.
+  */
+  const NO_COMMENT_PAGE =
+    "This plan is not taking comments online right now. To comment, contact the agency that published it.";
+
+  it.each([
+    ["has no campaign", []],
+    ["has only a closed campaign", [{ status: "closed" }]],
+    ["has only a view-only campaign", [{ allow_public_submissions: false }]],
+    ["has only a campaign whose comment dates start later", [{ participation_starts_at: NEXT_MONTH }]],
+  ])("tells a resident how to comment when the plan %s", async (_name, overridesList) => {
+    tableData.engagement_campaigns = (overridesList as Record<string, unknown>[]).map((overrides) => campaign(overrides));
+
+    const { container } = await renderPage();
+
+    expect(screen.getByText("Public review is open")).toBeTruthy();
+    expect(screen.getByText(NO_COMMENT_PAGE)).toBeTruthy();
+    expect(container.textContent ?? "").not.toMatch(/no online comment page/i);
+  });
+
+  it("does not say there is no comment page when there is one", async () => {
+    tableData.engagement_campaigns = [campaign()];
+
+    await renderPage();
+
+    expect(screen.getByRole("link", { name: "Send a comment" })).toBeTruthy();
+    expect(screen.queryByText(NO_COMMENT_PAGE)).toBeNull();
+  });
+
+  it.each([
+    ["closed", { public_review_open_at: LAST_MONTH, public_review_close_at: YESTERDAY }],
+    ["not open yet", { public_review_open_at: NEXT_MONTH, public_review_close_at: NEXT_YEAR }],
+    ["over because the plan is adopted", { status: "adopted" }],
+  ])("does not say it when review is %s", async (_name, fields) => {
+    tableData.engagement_campaigns = [];
+    setCycle(fields);
+
+    await renderPage();
+
+    expect(screen.queryByText(NO_COMMENT_PAGE)).toBeNull();
   });
 });
 
@@ -1206,8 +1272,70 @@ describe("public RTP document page — the fiscal verdict is never computed from
     await renderPage();
 
     expect(screen.getAllByText("Not determined").length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/has no cost recorded/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/has no published cost/).length).toBeGreaterThan(0);
+    // The period row uses the resident sentence too, not the planner's.
+    expect(screen.getByText("1 project in this period has no published cost.")).toBeTruthy();
     expect(screen.queryAllByText("Fiscally constrained")).toEqual([]);
+  });
+
+  /*
+    Residents read instructions meant for staff: "Add the periods this plan
+    programmes money across" and "Zero revenue is an empty financial element,
+    not an over-committed plan." A plan with nothing entered now says one plain
+    line, for a draft and for an adopted plan alike.
+  */
+  it.each(["draft", "adopted"])("says one plain line when a %s plan has no financial records", async (status) => {
+    Object.assign(tableData.rtp_cycles as Record<string, unknown>, { status });
+    tableData.rtp_horizon_bands = [];
+    tableData.rtp_financial_assumptions = [];
+    tableData.project_rtp_cycle_links = [];
+
+    const { container } = await renderPage();
+
+    expect(screen.getByText("The agency has not published costs and revenue for this plan yet.")).toBeTruthy();
+    expect(screen.getByText("No projects have been published for this plan yet.")).toBeTruthy();
+    const text = container.textContent ?? "";
+    expect(text).not.toMatch(/Add the periods|Zero revenue|horizon bands|has not been determined/);
+    expect(screen.queryByText("Not determined")).toBeNull();
+  });
+
+  /*
+    The one line used to show for every plan with no periods. This plan has no
+    periods and a $400,000 project, so the page said "has not published costs"
+    and then listed that cost under Project lists.
+  */
+  it("does not say no costs are published above a project list that shows a cost", async () => {
+    tableData.rtp_horizon_bands = [];
+    tableData.rtp_financial_assumptions = [];
+
+    const { container } = await renderPage();
+
+    const text = container.textContent ?? "";
+    expect(text).toContain("$400,000");
+    expect(text).not.toContain("The agency has not published costs and revenue for this plan yet.");
+    expect(screen.getByText("Not determined")).toBeTruthy();
+    expect(text).toContain("The agency has not published the periods this plan's money is planned across");
+    expect(text).toContain("1 project in the constrained program is not assigned to a funding period, so its cost is not counted.");
+    expect(text).toContain("1 project is in the fiscally constrained program, and 1 is on the illustrative list");
+    expect(text).not.toMatch(/Add the periods|Zero revenue|horizon bands/);
+  });
+
+  it("tells residents what is missing without telling them to fix it", async () => {
+    // Revenue is gone but the periods are still there: a part-entered plan.
+    tableData.rtp_financial_assumptions = [];
+
+    const { container } = await renderPage();
+
+    const text = container.textContent ?? "";
+    expect(text).toContain("The agency has not published expected revenue for this plan yet");
+    expect(text).not.toMatch(/Zero revenue|No revenue assumptions have been recorded|Record an annual/);
+  });
+
+  it("uses American spelling throughout the page", async () => {
+    const { container } = await renderPage();
+
+    expect(container.textContent ?? "").not.toMatch(/programmes?\b|colour|recognis|neighbour/i);
+    expect(container.textContent ?? "").toContain("in the fiscally constrained program");
   });
 
   it("shows an unpriced project as unpriced, never as $0", async () => {

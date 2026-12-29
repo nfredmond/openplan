@@ -1,3 +1,5 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -67,6 +69,32 @@ describe("module-lane target resolution", () => {
   it("still resolves unknown surfaces to the workspace fallback", () => {
     expect(resolveAssistantTarget("/dashboard", params()).kind).toBe("workspace");
     expect(resolveAssistantTarget("/help", params()).kind).toBe("workspace");
+  });
+});
+
+/**
+ * /reports/project-status was read as a saved report whose id was
+ * "project-status", so every visit asked for its context and got a 400. The
+ * list of pages comes from the app folder, so the next fixed page is checked too.
+ */
+describe("pages with no record in their address", () => {
+  const appRoot = join(process.cwd(), "src/app/(app)");
+  const fixedPages = readdirSync(appRoot, { recursive: true, encoding: "utf8" })
+    .map((file) => file.replaceAll("\\", "/"))
+    .filter((file) => file.endsWith("/page.tsx") && !file.includes("["))
+    .map((file) => `/${file.slice(0, -"/page.tsx".length)}`);
+
+  it("asks for no record on any of them", () => {
+    expect(fixedPages).toContain("/reports/project-status");
+    const named = fixedPages.filter((page) => resolveAssistantTarget(page, new URLSearchParams()).id !== null);
+    expect(named).toEqual([]);
+  });
+
+  it("still reads a saved report's id", () => {
+    expect(resolveAssistantTarget("/reports/2f9f2f6a-1d34-4b9e-8a55-1f0b1a2c3d4e", new URLSearchParams())).toMatchObject({
+      kind: "report",
+      id: "2f9f2f6a-1d34-4b9e-8a55-1f0b1a2c3d4e",
+    });
   });
 });
 

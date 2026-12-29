@@ -22,7 +22,7 @@
 import { esc } from "./html-escape";
 import { parseCurrencyAmount } from "./invoice-records";
 import type { EngagementBilledSummary } from "./receivables";
-import { ENGAGEMENT_CURRENCY_DISCLOSURE, formatEngagementMoney, formatInvoiceMoney } from "./invoice-currency";
+import { ENGAGEMENT_CURRENCY_DISCLOSURE, formatInvoiceFigure, formatInvoiceMoney } from "./invoice-currency";
 
 export type ClientInvoicePdfWorkspace = {
   name?: string | null;
@@ -178,22 +178,22 @@ export function buildClientInvoiceHtml(data: ClientInvoicePdfData): string {
     const nte = billed?.source?.state === "complete" ? billed.notToExceed : data.engagement.not_to_exceed_amount;
     let ntePart = "";
     if (billed?.unavailable?.notToExceed) {
-      ntePart = "<p>Legacy ceiling calculation unavailable (invalid amount); agreement terms unassessed.</p>";
+      ntePart = "<p>The not-to-exceed on record is not a valid amount.</p>";
     } else if (nte !== null && nte !== undefined) {
-      ntePart = `<p>Not-to-exceed ${esc(formatEngagementMoney(billed?.notToExceed ?? nte))}; agreement terms unassessed.</p>`;
+      ntePart = `<p>Not-to-exceed ${esc(formatInvoiceFigure(billed?.notToExceed ?? nte))}.</p>`;
     }
     if (billed?.source && billed.source.state !== "complete") {
       ntePart += `<p>Engagement invoice summary ${billed.source.state === "pending" ? "pending schema upgrade" : "source unavailable"}. Gross billed, remaining and draft positions are unknown.</p>`;
     } else if (billed) {
       const billedPart = billed.billedToDate === null
         ? `Gross billed calculation unavailable (${esc(billed.unavailable?.billedToDate ?? "unavailable")} amount)`
-        : `billed to date ${esc(formatEngagementMoney(billed.billedToDate))} gross before retention`;
+        : `billed to date ${esc(formatInvoiceFigure(billed.billedToDate))} gross before retention`;
       const remainingPart = billed.remaining === null
         ? ", remaining unavailable"
-        : `, remaining ${esc(formatEngagementMoney(billed.remaining))}`;
+        : `, remaining ${esc(formatInvoiceFigure(billed.remaining))}`;
       const draftPart = billed.draftedUnbilled === null
         ? `; draft calculation unavailable (${esc(billed.unavailable?.draftedUnbilled ?? "unavailable")} amount)`
-        : `; gross draft ${esc(formatEngagementMoney(billed.draftedUnbilled))}`;
+        : `; gross draft ${esc(formatInvoiceFigure(billed.draftedUnbilled))}`;
       ntePart += `<p>${billedPart}${remainingPart}${draftPart}.</p>`;
     }
 

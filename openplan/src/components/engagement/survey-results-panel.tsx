@@ -154,9 +154,12 @@ function renderBody(q: SurveyQuestionAggregation) {
 
 export function EngagementSurveyResults({
   approvedResponseCount,
+  waitingForReviewCount = 0,
   questions,
 }: {
   approvedResponseCount: number;
+  /** Responses staff have not decided on. They are not in these results. */
+  waitingForReviewCount?: number;
   questions: SurveyQuestionAggregation[];
 }) {
   return (
@@ -167,6 +170,9 @@ export function EngagementSurveyResults({
           <h2 className="module-section-title">Response summary</h2>
           <p className="module-section-description">
             {approvedResponseCount} approved response{approvedResponseCount === 1 ? "" : "s"}. These are the people who chose to answer, not a sample of the whole community.
+            {waitingForReviewCount > 0
+              ? ` ${waitingForReviewCount} more ${waitingForReviewCount === 1 ? "is" : "are"} waiting for review.`
+              : ""}
           </p>
         </div>
       </div>

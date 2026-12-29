@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { focusInvalidAmount } from "@/components/ui/money-field";
+import { useRef, useState } from "react";
 import type { BcaDocument } from "@/lib/bca/workbench/schema";
 import { newBcaFlow } from "@/lib/bca/workbench/document";
 import {
@@ -44,7 +45,9 @@ export function BcaQuantityBuilder({
           ["years", "Observation years"],
           ["cmf", "Crash modification factor (not percent)"],
         ];
+  const builder = useRef<HTMLDetailsElement>(null);
   function add() {
+    if (focusInvalidAmount(builder.current)) return;
     try {
       let result: { noBuild: number; build: number; method: string };
       const read = (key: string) => {
@@ -148,7 +151,7 @@ export function BcaQuantityBuilder({
     }
   }
   return (
-    <details className="rounded-lg border bg-card p-4">
+    <details ref={builder} className="rounded-lg border bg-card p-4">
       <summary className="cursor-pointer font-semibold">
         Quantity calculations from evidence
       </summary>
@@ -158,6 +161,7 @@ export function BcaQuantityBuilder({
             className={selectClass}
             value={kind}
             onChange={(e) => {
+              if (focusInvalidAmount(builder.current)) return;
               setKind(e.target.value);
               setError("");
             }}
@@ -233,6 +237,7 @@ export function BcaQuantityBuilder({
                           buildLoss: "Build loss, constant dollars",
                         }[k]
                       }
+                      money={k !== "probability" && "cents"}
                       value={b[k]}
                       onChange={(v) =>
                         setBins(

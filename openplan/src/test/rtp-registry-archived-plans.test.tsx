@@ -45,8 +45,7 @@ function cycle(overrides: Partial<RtpRegistryCycle> & { id: string; title: strin
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-02T00:00:00.000Z",
     linkedProjectCount: 0,
-    constrainedProjectCount: 0,
-    illustrativeProjectCount: 0,
+    linkedProjectSummary: "None linked",
     fundedProjectCount: 0,
     likelyCoveredProjectCount: 0,
     unfundedProjectCount: 0,
@@ -83,8 +82,8 @@ function renderTable(overrides: Partial<Parameters<typeof RtpCycleRegistryTable>
       packetsUnavailable={false}
       canMakePackets
       calendar={null}
+      canSetTimeZone={false}
       transcriptionCountsUnavailable={false}
-      transcriptionCountsTruncated={false}
       {...overrides}
     />
   );
@@ -111,7 +110,7 @@ describe("archived plans in the registry", () => {
     expect(screen.getByText("2020 Regional Transportation Plan")).toBeInTheDocument();
     // Both plans need a packet. The archived one is not swept into the shared button.
     expect(screen.getAllByRole("button", { name: "Make board packet" })).toHaveLength(2);
-    expect(screen.queryByRole("button", { name: "Update all board packets" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /\d+ board packets?$/ })).toBeNull();
   });
 
   it("does not say archived plans are included when a filter leaves none in the list", () => {
@@ -163,8 +162,8 @@ describe("money that cannot be compared is never totaled", () => {
         packetsUnavailable={false}
         canMakePackets
         calendar={null}
+      canSetTimeZone={false}
         transcriptionCountsUnavailable={false}
-        transcriptionCountsTruncated={false}
       />
     );
     rerender(row(Number.NaN));
@@ -204,14 +203,6 @@ describe("a cycle read out of a document says so", () => {
     expect(screen.queryByText(/Read from a document/i)).toBeNull();
   });
 
-  it("marks the counts as a floor when the scan hit its ceiling", () => {
-    renderTable({
-      transcriptionCountsTruncated: true,
-      typedCycles: [cycle({ ...CURRENT, transcription: { acceptedCount: 900, waitingCount: 100 } })],
-    });
-    expect(screen.getByText(/\(at least\)/)).toBeInTheDocument();
-  });
-
   it("shows no score, percentage or certainty anywhere on the row", () => {
     const { container } = renderTable({
       typedCycles: [cycle({ ...CURRENT, transcription: { acceptedCount: 18, waitingCount: 6 } })],
@@ -233,8 +224,6 @@ describe("a cycle read out of a document says so", () => {
   3. `transcriptionCountsUnavailable` short-circuited to `false`, so a failed
      read renders as no label at all →
      FAILED "says the counts are UNKNOWN when the read failed — never zero" (1).
-  4. The "(at least)" truncation marker removed →
-     FAILED "marks the counts as a floor when the scan hit its ceiling" (1).
-  5. The toggle hardcoded to `archived: true`, making it a one-way door →
+  4. The toggle hardcoded to `archived: true`, making it a one-way door →
      FAILED "offers the way back, and says so, once they are shown" (1).
 */

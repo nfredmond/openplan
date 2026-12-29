@@ -565,7 +565,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     const otherId = "33333333-3333-4333-8333-333333333333";
     const revisionId = "55555555-5555-4555-8555-555555555555";
     const reviewedLink = { projectId: null, fundingAwardId: null, awardProjectId: projectId };
-    const invoiceReadColumns = "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, updated_at";
+    const invoiceReadColumns = "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at";
     const awardReadColumns = "id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status";
 
     // Reads honor the real select. Writes evaluate real filters after the race.
@@ -895,6 +895,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
         [{ retentionPercent: "101" }, 422, "retention"],
         [{ periodEnd: "2026-09-30" }, 422, "cannot end before it starts"],
         [{ dueDate: "2026-02-30" }, 400, "valid calendar date"],
+        [{ invoiceDate: "2026-12-10", dueDate: "2026-12-01" }, 422, "due date cannot be before the invoice date"],
         [{ invoiceNumber: "  " }, 400, "Invalid"],
         [{ status: "submitted" }, 400, "Invalid"],
         [{}, 400, "Invalid"],
@@ -904,6 +905,18 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
         expect(response.status).toBe(status);
         expect((await response.json()).error).toContain(message);
         expect(state.saved).toEqual([]);
+      });
+
+      it("compares a corrected date with the saved one, and leaves a saved pair alone when neither is sent", async () => {
+        const state = draft({ invoice_date: "2026-12-10", due_date: "2026-12-01" });
+        for (const changes of [{ invoiceDate: "2026-12-02" }, { dueDate: "2026-12-09" }]) {
+          const response = await edit(changes);
+          expect(response.status).toBe(422);
+          expect((await response.json()).error).toBe("The due date cannot be before the invoice date.");
+        }
+        expect(state.saved).toEqual([]);
+        expect((await edit({ notes: "Revised" })).status).toBe(200);
+        expect(state.saved).toEqual([{ notes: "Revised" }]);
       });
 
       it("keeps an edit apart from a status move, an award change and an unnamed version", async () => {

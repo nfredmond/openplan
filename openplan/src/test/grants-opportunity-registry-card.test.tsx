@@ -118,7 +118,7 @@ describe("GrantsOpportunityRegistryCard", () => {
         }}
         activeFocusedOpportunityId={null}
         projectGrantModelingEvidence={null}
-        timeZone="America/Chicago"
+        calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }}
       />
     );
 
@@ -177,7 +177,8 @@ describe("GrantsOpportunityRegistryCard", () => {
       />
     );
     fireEvent.click(screen.getByText("Edit recorded dates"));
-    expect(screen.getByText(/Browser time zone/)).toBeInTheDocument();
+    // The form is open, so a missing note is the decision state and not a closed form.
+    expect(screen.getByLabelText("Grant decision deadline (UTC, workspace calendar unavailable)")).toBeInTheDocument();
     expect(screen.queryByText(note)).toBeNull();
   });
 
@@ -257,10 +258,9 @@ describe("GrantsOpportunityRegistryCard", () => {
     const awardHref = (overrides: Partial<Opportunity>, awardRecorded = false) => {
       const { unmount } = render(
         <GrantsOpportunityRegistryCard
-          opportunity={{ ...baseOpportunity, ...overrides } as Opportunity}
+          opportunity={{ ...baseOpportunity, ...overrides, awardRecorded } as Opportunity}
           activeFocusedOpportunityId={null}
           projectGrantModelingEvidence={null}
-          awardRecorded={awardRecorded}
           projectLinkOptions={[]}
         />
       );

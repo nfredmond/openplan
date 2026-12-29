@@ -118,7 +118,7 @@ function translationCount(count: number): string {
 }
 
 const PUBLISH_MACHINE_CONSEQUENCE =
-  "This publishes the model's wording to the public portal straight away, labelled as a machine " +
+  "This publishes the model's wording to the public portal straight away, labeled as a machine " +
   "translation. Residents will see it in their language with a caveat saying a machine produced it, " +
   "until someone here accepts or replaces it.";
 
@@ -611,7 +611,7 @@ export function CampaignTranslationsPanel({
                           // language OpenPlan's own copy falls back to is a
                           // property of the catalog, and a literal here would go
                           // on saying "English" after that stopped being true.
-                          `OpenPlan's own page text: ${rowChrome.translated} of ${rowChrome.total} phrases. The rest of the page shows in ${TRANSLATION_LANGUAGE_LABELS[PORTAL_DEFAULT_LOCALE]}, labelled.`}
+                          `OpenPlan's own page text: ${rowChrome.translated} of ${rowChrome.total} phrases. The rest of the page shows in ${TRANSLATION_LANGUAGE_LABELS[PORTAL_DEFAULT_LOCALE]}, labeled.`}
                     </p>
                   )}
                   {row.staleCount > 0 ? (
@@ -664,7 +664,7 @@ export function CampaignTranslationsPanel({
               OpenPlan&rsquo;s own page text is {chrome.translated} of {chrome.total} phrases translated into{" "}
               {englishName}. Even with everything below translated, a participant reading {englishName} sees the
               rest of the page in {TRANSLATION_LANGUAGE_LABELS[PORTAL_DEFAULT_LOCALE]}. The portal tells them so
-              rather than leaving it unlabelled.
+              rather than leaving it unlabeled.
             </p>
           )}
         </div>

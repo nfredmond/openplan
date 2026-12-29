@@ -1,6 +1,5 @@
 import { withAwardObligation } from "@/lib/projects/award-obligation";
-import { formatWorkspaceRecordTime, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { ManagedInvoiceFacts } from "@/components/grants/managed-invoice-facts";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { InvoiceRegisterAmounts } from "@/components/invoicing/invoice-register-amounts";
 import Link from "next/link";
 import { InvoiceTriageLinkCopy } from "@/components/invoicing/invoice-triage-link-copy";
@@ -25,6 +24,7 @@ import {
   type FundingAwardSubstantiationMilestoneLike,
   type FundingAwardSubstantiationSubmittalLike,
   type FundingAwardSubstantiationSummary,
+  type ManagedAwardOccurrence,
 } from "@/lib/invoicing/invoice-records";
 import {
   INTERIM_DEFAULT_RATIONALE,
@@ -34,6 +34,7 @@ import {
 import { reimbursementProfileRegistry } from "@/lib/invoicing/reimbursement-profiles";
 import { buildInvoicingHref, buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import { loadWorkspaceOperationsSummaryForWorkspace, type WorkspaceOperationsSupabaseLike } from "@/lib/operations/workspace-summary";
+import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { createClient } from "@/lib/supabase/server";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
@@ -53,6 +54,9 @@ import {
   normalizeProjectFilterId,
   normalizeRelinkedInvoiceId,
   panelClass,
+  registerFigureNotes,
+  registerFigures,
+  rejectedFigure,
   substantiationReadinessLabel,
   titleCase,
   toneForInvoiceStatus,
@@ -155,9 +159,7 @@ export async function ReimbursementLane({
   // interim default. A failed geography read (columns pending on an older
   // deployment) resolves as "jurisdiction unknown" — a disclosed fallback,
   // never a guess.
-  const workspaceCalendar = !calendar.readError && (!calendar.setting || calendar.source === "workspace_setting")
-    ? { timeZone: calendar.timeZone, source: calendar.source }
-    : null;
+  const workspaceCalendar = verifiedCalendar(calendar);
 
   const reimbursementProfileResolution = resolveReimbursementProfile({
     workspaceJurisdiction: resolveJurisdiction(
@@ -220,27 +222,42 @@ export async function ReimbursementLane({
         .filter((projectId): projectId is string => Boolean(projectId))
     )
   );
-  const emptySubstantiationRead = {
-    data: [] as Array<Record<string, unknown>>,
-    error: null as { message?: string } | null,
-  };
-  const [awardMilestonesResult, awardSubmittalsResult, fulfillmentRead] = await Promise.all([
-    substantiationAwardIds.length > 0
-      ? supabase
+  // An award's only support can sit past the server's row limit, so each of
+  // these reads every page or fails and shows no badge.
+  const [awardMilestonesResult, awardSubmittalsResult, fulfillment] = await Promise.all([
+    readEveryPageByIds<FundingAwardSubstantiationMilestoneLike>(
+      substantiationAwardIds,
+      (batch, from, to) =>
+        supabase
           .from("project_milestones")
           .select("funding_award_id, milestone_type, status, funding_awards(obligated_on)")
-          .in("funding_award_id", substantiationAwardIds)
-      : Promise.resolve(emptySubstantiationRead),
-    substantiationAwardProjectIds.length > 0
-      ? supabase
+          .in("funding_award_id", batch)
+          .order("id", { ascending: true })
+          .range(from, to),
+      "The award milestones could not be read to the end."
+    ),
+    readEveryPageByIds<FundingAwardSubstantiationSubmittalLike>(
+      substantiationAwardProjectIds,
+      (batch, from, to) =>
+        supabase
           .from("project_submittals")
-          .select("project_id, submitted_at")
-          .in("project_id", substantiationAwardProjectIds)
-      : Promise.resolve(emptySubstantiationRead),
-    supabase
-      .from("funding_award_handoff_fulfillment")
-      .select("award_id, revision_id, submittal_status, submitted_at, fulfillment_evidence, milestone_status, actual_date", { count: "exact" })
-      .in("award_id", substantiationAwardIds),
+          .select("project_id, funding_award_id, submitted_at")
+          .in("project_id", batch)
+          .order("id", { ascending: true })
+          .range(from, to),
+      "The project submittals could not be read to the end."
+    ),
+    readEveryPageByIds<ManagedAwardOccurrence>(
+      substantiationAwardIds,
+      (batch, from, to) =>
+        supabase
+          .from("funding_award_handoff_fulfillment")
+          .select("award_id, revision_id, submittal_status, submitted_at, fulfillment_evidence, milestone_status, actual_date")
+          .in("award_id", batch)
+          .order("id", { ascending: true })
+          .range(from, to),
+      "Complete managed fulfillment set unavailable. Fulfillment is unassessed, not absent."
+    ),
   ]);
   const awardSubstantiationPending =
     looksLikePendingSchema(awardMilestonesResult.error?.message) ||
@@ -251,19 +268,13 @@ export async function ReimbursementLane({
   }
   const awardSubstantiationAvailable =
     !awardSubstantiationPending && !awardMilestonesResult.error && !awardSubmittalsResult.error;
-  const fulfillment = {
-    ...fulfillmentRead,
-    error: fulfillmentRead.error ?? (fulfillmentRead.count !== fulfillmentRead.data?.length
-      ? { message: "Complete managed fulfillment set unavailable. Fulfillment is unassessed, not absent." }
-      : null),
-  };
   reads.check("managed award fulfillment",fulfillment);
   const awardSubstantiation = awardSubstantiationAvailable
     ? summarizeAwardSubstantiation({
         awards: workspaceFundingAwards,
-        managedOccurrences:!fulfillment.error && fulfillment.count===fulfillment.data?.length ? fulfillment.data : undefined,
-        milestones: ((awardMilestonesResult.data ?? []) as FundingAwardSubstantiationMilestoneLike[]).map(withAwardObligation),
-        submittals: (awardSubmittalsResult.data ?? []) as FundingAwardSubstantiationSubmittalLike[],
+        managedOccurrences: fulfillment.data ?? undefined,
+        milestones: (awardMilestonesResult.data ?? []).map(withAwardObligation),
+        submittals: awardSubmittalsResult.data ?? [],
       })
     : new Map<string, FundingAwardSubstantiationSummary>();
   const invoiceSummary = summarizeBillingInvoiceRecords(invoiceRecords);
@@ -344,55 +355,43 @@ export async function ReimbursementLane({
       value: "all" as const,
       label: "All",
       count: registerScopedInvoiceSummary.totalCount,
-      outstandingNetAmount: registerScopedInvoiceSummary.outstandingNetAmount,
-      claimedNetAmount: registerScopedInvoiceSummary.claimedNetAmount,
       overdueCount: registerScopedInvoiceSummary.overdueCount,
     },
     {
       value: "linked" as const,
       label: "With an award",
       count: registerScopedLinkageSummary.linkedCount,
-      outstandingNetAmount: registerScopedLinkageSummary.linkedOutstandingNetAmount,
-      claimedNetAmount: registerScopedLinkageSummary.linkedClaimedNetAmount,
       overdueCount: registerScopedLinkageSummary.linkedOverdueCount,
     },
     {
       value: "unlinked" as const,
       label: "Without an award",
       count: registerScopedLinkageSummary.unlinkedCount,
-      outstandingNetAmount: registerScopedLinkageSummary.unlinkedOutstandingNetAmount,
-      claimedNetAmount: registerScopedLinkageSummary.unlinkedClaimedNetAmount,
       overdueCount: registerScopedLinkageSummary.unlinkedOverdueCount,
     },
   ] satisfies Array<{
     value: BillingInvoiceLinkageFilter;
     label: string;
     count: number;
-    outstandingNetAmount: number;
-    claimedNetAmount: number;
     overdueCount: number;
   }>;
-  const activeLinkageFilterOption = linkageFilterOptions.find((option) => option.value === linkageFilter) ?? linkageFilterOptions[0];
   const overdueFilterOptions = [
     {
       value: "all" as const,
       label: "Any due date",
       count: linkageScopedInvoiceSummary.totalCount,
-      netAmount: linkageScopedInvoiceSummary.totalNetAmount,
     },
     {
       value: "overdue" as const,
       label: "Overdue only",
       count: linkageScopedInvoiceSummary.overdueCount,
-      netAmount: linkageScopedInvoiceSummary.overdueNetAmount,
     },
   ] satisfies Array<{
     value: BillingInvoiceOverdueFilter;
     label: string;
     count: number;
-    netAmount: number;
   }>;
-  const activeOverdueFilterOption = overdueFilterOptions.find((option) => option.value === overdueFilter) ?? overdueFilterOptions[0];
+  const rejectedAmount = rejectedFigure(invoiceRecords);
 
   return (
     <section className="space-y-4">
@@ -438,25 +437,23 @@ export async function ReimbursementLane({
           <div className="grid gap-4 sm:grid-cols-3">
             {/* `claimedNetAmount`, never `totalNetAmount`: a draft has not been
                 requested of anyone, and a rejected request was refused. */}
-            <div>
-              <p className="text-xs font-semibold text-muted-foreground">Net requested</p>
-              <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{formatCurrency(invoiceSummary.claimedNetAmount)}</p>
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-muted-foreground">Outstanding</p>
-              <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{formatCurrency(invoiceSummary.outstandingNetAmount)}</p>
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-muted-foreground">Paid</p>
-              <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{formatCurrency(invoiceSummary.paidNetAmount)}</p>
-            </div>
+            {([["Net requested", "requested"], ["Outstanding", "outstanding"], ["Paid", "paid"]] as const).map(([label, figure]) => (
+              <div key={figure}>
+                <p className="text-xs font-semibold text-muted-foreground">{label}</p>
+                {registerFigures(invoiceRecords, figure).map((amount, index) => (
+                  <p key={index} className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{amount}</p>
+                ))}
+              </div>
+            ))}
             {/* In the same block as the figures: the award journey reads all four from it. */}
             <p className="text-sm text-muted-foreground sm:col-span-3">
               {requestCount(invoiceSummary.totalCount)}. Not counted: {invoiceSummary.draftCount} draft and {invoiceSummary.rejectedCount} rejected
-              {invoiceSummary.rejectedCount > 0 ? `, holding ${formatCurrency(invoiceSummary.rejectedNetAmount)} the funder refused` : ""}.
+              {invoiceSummary.rejectedCount > 0 && rejectedAmount ? `, holding ${rejectedAmount} the funder refused` : ""}.
             </p>
           </div>
-          {invoiceSummary.managed ? <ManagedInvoiceFacts facts={invoiceSummary.managed} /> : null}
+          {registerFigureNotes(invoiceRecords).map((note) => (
+            <p key={note} className="mt-2 text-sm text-muted-foreground">{note}</p>
+          ))}
           {invoiceLinkageSummary.unlinkedCount > 0 ? (
             <details className="mt-3 text-sm text-muted-foreground">
               <summary className="cursor-pointer font-semibold text-foreground">
@@ -465,7 +462,7 @@ export async function ReimbursementLane({
               <dl className="mt-2 grid gap-2 sm:grid-cols-3">
                 <div>
                   <dt>Net requested against awards</dt>
-                  <dd className="font-semibold text-foreground">{formatCurrency(invoiceLinkageSummary.linkedClaimedNetAmount)}</dd>
+                  <dd className="font-semibold text-foreground">{registerFigures(filterBillingInvoiceRecordsByLinkage(invoiceRecords, "linked"), "requested").join(" and ")}</dd>
                 </div>
                 <div>
                   <dt>Net requested without an award</dt>
@@ -521,7 +518,7 @@ export async function ReimbursementLane({
                       {invoice.project_id ? `Project ${projectNameById.get(invoice.project_id) ?? "name unavailable"}` : "Workspace-level record"}
                       {invoice.due_date ? ` · Due ${invoice.due_date}` : ""}
                     </span>
-                    <span className="font-semibold text-foreground">{formatCurrency(entry.netAmount)}</span>
+                    <span className="font-semibold text-foreground">{registerFigures([invoice], "unsettled")}</span>
                   </div>
                   <p className="mt-2 text-xs text-muted-foreground">{entry.reason}</p>
                   <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/50 pt-3">
@@ -630,11 +627,11 @@ export async function ReimbursementLane({
           </div>
         ) : null}
 
-        {!invoiceRegisterUnavailable && (activeProjectFilterId || linkageFilter !== "all" || overdueFilter !== "all") ? (
+        {!invoiceRegisterUnavailable && filteredInvoiceRecords.length > 0 && (activeProjectFilterId || linkageFilter !== "all" || overdueFilter !== "all") ? (
           <p className="mt-3 text-xs text-muted-foreground">
             {overdueFilter === "overdue"
-              ? `${formatCurrency(activeOverdueFilterOption.netAmount)} net past due.`
-              : `${formatCurrency(activeLinkageFilterOption.claimedNetAmount)} net requested, ${formatCurrency(activeLinkageFilterOption.outstandingNetAmount)} outstanding.`}
+              ? `${registerFigures(filteredInvoiceRecords, "unsettled").join(" and ")} net past due.`
+              : `${registerFigures(filteredInvoiceRecords, "requested").join(" and ")} net requested, ${registerFigures(filteredInvoiceRecords, "outstanding").join(" and ")} outstanding.`}
           </p>
         ) : null}
 

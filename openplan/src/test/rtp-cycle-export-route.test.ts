@@ -25,8 +25,8 @@ type TableError = { message: string; code?: string | null } | null;
 let rows: Record<string, Row[]>;
 let errors: Record<string, TableError>;
 let selects: Record<string, string[]>;
-/** The exact row count the server reports for a table, when a test sets one. */
-let counts: Record<string, number>;
+/** Tables whose read fails from this row on: a later page that breaks. */
+let failFromRow: Record<string, number>;
 
 function baseRows(): Record<string, Row[]> {
   return {
@@ -164,16 +164,15 @@ function chainable(table: string) {
   };
   for (const method of ["eq", "in", "order", "limit", "not", "is"]) node[method] = self;
   const result = () => ({
-    data: rows[table] ?? [],
+    data: (rows[table] ?? []).slice(0, 1000),
     error: errors[table] ?? null,
-    ...(table in counts ? { count: counts[table] } : {}),
   });
   node.maybeSingle = async () => ({ data: (rows[table] ?? [])[0] ?? null, error: errors[table] ?? null });
   // The engagement comment read pages. A range answers its slice, held to the
   // server's 1,000-row cap, so an empty slice past the end ends the read.
   node.range = async (from: number, toInclusive: number) =>
-    errors[table]
-      ? { data: null, error: errors[table] }
+    errors[table] || from >= (failFromRow[table] ?? Number.POSITIVE_INFINITY)
+      ? { data: null, error: errors[table] ?? { message: "connection lost" } }
       : { data: (rows[table] ?? []).slice(from, Math.min(toInclusive + 1, from + 1000)), error: null };
   node.then = (resolve: (value: unknown) => unknown) => Promise.resolve(result()).then(resolve);
   return node;
@@ -211,7 +210,7 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     rows = baseRows();
     errors = {};
     selects = {};
-    counts = {};
+    failFromRow = {};
     vi.clearAllMocks();
   });
 
@@ -266,20 +265,29 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
       expect(noPeriods.headers.get("content-type")).not.toContain("text/csv");
     });
 
-    it("refuses every format when the server cut the project list short", async () => {
-      // The server caps one read and reports no error, only a larger count.
-      counts.project_rtp_cycle_links = 1204;
+    it("exports all 1,001 projects of a plan past the server's row cap, and refuses when a later page fails", async () => {
+      const [first] = rows.project_rtp_cycle_links;
+      rows.project_rtp_cycle_links = Array.from({ length: 1001 }, (_, index) => ({
+        ...first,
+        id: `link-${index + 1}`,
+        project_id: `p${index + 1}`,
+        estimated_cost: index === 1000 ? "7654321" : "0",
+        projects: { id: `p${index + 1}`, name: `Project ${index + 1}`, status: "active", delivery_phase: null, summary: null },
+      }));
+      const lines = (await (await callExport("csv")).text()).trimEnd().split("\r\n");
+      expect(lines).toHaveLength(1002);
+      expect(lines.filter((line) => line.includes(",Project 1001,") && line.includes(",7654321,"))).toHaveLength(1);
+      const html = await (await callExport()).text();
+      expect(html).toContain("Project 1001");
+      // Every other project costs nothing, so this is the plan's whole programme cost.
+      expect(html).toContain("$7,654,321");
+
+      failFromRow.project_rtp_cycle_links = 1000;
       for (const format of ["csv", "html", "pdf"]) {
         const response = await callExport(format);
         expect(response.status, format).toBe(500);
-        const body = await response.json();
-        expect(body.error).toBe("This plan's project list could not be read in full");
-        expect(body.hint).toBe("The plan lists 1204 projects and 1 were read, so nothing was exported.");
+        expect(response.headers.get("content-type"), format).toContain("application/json");
       }
-      // A count that matches what was read is a complete list.
-      counts.project_rtp_cycle_links = 1;
-      expect((await callExport("csv")).status).toBe(200);
-      expect((selects.project_rtp_cycle_links ?? []).length).toBeGreaterThan(0);
     });
   });
 
@@ -290,10 +298,10 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
 
     // This section used to be ABSENT from this document while the board packet
     // contained it, and neither document said so.
-    expect(html).toContain("Funding source context");
+    expect(html).toContain("<h3>Project funding</h3>");
     expect(html).toContain("recorded award ceilings captured");
-    // And the public-review posture card, which was also packet-only.
-    expect(html).toMatch(/\d+ for the whole plan · \d+ for one chapter · \d+ ready comments/);
+    // And the comment counts, which were also packet-only.
+    expect(html).toMatch(/Comments: \d+ approved and sorted by topic, \d+ waiting for review/);
   });
 
   /**
@@ -301,7 +309,7 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
    *
    * The shared builder used to answer "no run named" by reading the workspace's
    * five most recently updated `county_runs` and printing them under
-   * "Assignment modeling claim posture". Nothing in the schema links a
+   * the modeling section. Nothing in the schema links a
    * `county_run` to an `rtp_cycle`, so those rows were chosen by RECENCY: this
    * fixture's workspace HAS a run, for a different purpose, and the export used
    * to present it as this plan's own modeling evidence.
@@ -312,8 +320,8 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
   it("states that no modeling evidence is linked to this plan, and cites no unrelated run", async () => {
     const html = await (await callExport()).text();
 
-    expect(html).toContain("Assignment modeling claim posture");
-    expect(html).toContain("makes no assignment-model claim");
+    expect(html).toContain("Traffic modeling</h2>");
+    expect(html).toContain("makes no modeling claim");
     // The workspace's unrelated run is present in the fixture and must not
     // appear anywhere in the document.
     expect(html).not.toContain("Example County screening run");
@@ -329,25 +337,21 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
    * Passing zero instead would only reverse the falsehood, so both directions
    * are asserted: no packet is claimed, and none is declared missing either.
    */
-  it("says packet records were not examined rather than asserting a board packet", async () => {
+  it("says nothing about packet records, which it never read", async () => {
     const html = await (await callExport()).text();
 
-    expect(html).toContain("did not examine packet records");
-    expect(html).not.toContain("packet record (1 generated)");
-    expect(html).not.toContain("Public review foundation ready");
-    expect(html).not.toContain("Create and generate a current RTP packet");
+    expect(html).toContain("Comments: ");
+    expect(html).not.toMatch(/packet record|board packet|RTP packet/i);
+    expect(html).not.toContain("Public review set up");
     expect(selects.reports ?? []).toEqual([]);
     expect(selects.report_artifacts ?? []).toEqual([]);
   });
 
   it("says it is a whole-plan export rather than leaving a reader to assume", async () => {
     const html = await (await callExport()).text();
-    expect(html).toContain("How this document was composed:");
-    expect(html).toContain("whole-plan export");
-    expect(html).toContain("OpenPlan RTP Export");
-    // The other polarity: this document has no report behind it, so it must not
-    // claim a report's section selection composed it.
-    expect(html).not.toContain("own section selection");
+    expect(html).toContain("This is the whole plan. Every section is included.");
+    // The other polarity: nothing was left out, so it may not say something was.
+    expect(html).not.toContain("Not in this document");
   });
 
   it("prints the review window and the cover time on the workspace's own calendar", async () => {
@@ -358,7 +362,7 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
 
     const html = await (await callExport()).text();
     expect(html).toContain("September 1, 2026 at 08:00 to October 14, 2026 at 23:59 (America/Los_Angeles)");
-    expect(html).toMatch(/OpenPlan RTP Export · Generated [A-Z][a-z]+ \d{1,2}, \d{4} at \d{2}:\d{2} \(America\/Los_Angeles\)/);
+    expect(html).toMatch(/<dt>Generated<\/dt><dd>[A-Z][a-z]+ \d{1,2}, \d{4} at \d{2}:\d{2} \(America\/Los_Angeles\)/);
     expect(html).toContain("<strong>Adoption target</strong><br/>June 1, 2027");
   });
 

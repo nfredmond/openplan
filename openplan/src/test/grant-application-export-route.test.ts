@@ -827,8 +827,9 @@ describe("GET .../application/export/[exportId]/download", () => {
     params: Promise.resolve({ opportunityId: OPPORTUNITY_ID, exportId: EXPORT_ID }),
   };
 
-  function installExportRow(storagePath: string | null) {
+  function installExportRow(storagePath: string | null, timeZone: string | null = null) {
     installTables({
+      workspaces: () => makeQuery({ data: { time_zone: timeZone, home_country_code: null }, error: null }),
       funding_opportunity_application_exports: () =>
         makeQuery({
           data: storagePath
@@ -857,6 +858,13 @@ describe("GET .../application/export/[exportId]/download", () => {
       900,
       { download: "corridor-safety-package-2026-07-27.pdf" }
     );
+  });
+
+  it("dates the filename on the workspace calendar", async () => {
+    // 03:00 UTC July 27 is 8 p.m. July 26 in Los Angeles.
+    installExportRow(`${WORKSPACE_ID}/${OPPORTUNITY_ID}/${EXPORT_ID}.pdf`, "America/Los_Angeles");
+    expect((await downloadExport(getRequest(), getContext)).status).toBe(307);
+    expect(createSignedUrlMock.mock.lastCall?.[2]).toEqual({ download: "corridor-safety-package-2026-07-26.pdf" });
   });
 
   it("refuses to sign a stored path outside this opportunity's own prefix", async () => {

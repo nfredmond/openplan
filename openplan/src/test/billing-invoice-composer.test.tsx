@@ -374,7 +374,7 @@ describe("InvoiceRecordComposer", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<InvoiceRecordComposer {...reviewProps} />);
     openReview();
-    expect(await screen.findByText("No retained award conditions are recorded. Award applicability remains unassessed.")).toBeInTheDocument();
+    expect(await screen.findByText("No retained award conditions are recorded. OpenPlan cannot tell whether this award covers the request.")).toBeInTheDocument();
     expect(screen.queryByLabelText(/I reviewed this exact current terms version/)).not.toBeInTheDocument();
     finishReviewForm();
     await waitFor(() => expect(refreshMock).toHaveBeenCalledOnce());

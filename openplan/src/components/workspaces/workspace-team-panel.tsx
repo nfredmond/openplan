@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState, useTransition } from "react";
+import { calendarDayOf } from "@/lib/time/workspace-calendar";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
-import { WORKSPACE_ROLE_DESCRIPTIONS } from "@/lib/auth/role-matrix";
+import { WORKSPACE_ROLE_DESCRIPTIONS, workspaceRoleLabel } from "@/lib/auth/role-matrix";
 
 /**
  * Invite teammates into a workspace, and manage the members already in it.
@@ -75,13 +77,6 @@ function invitationOutcome(invitation: Invitation, now: number): InvitationOutco
   }
 }
 
-function shortDate(value: string | null): string | null {
-  const date = value ? new Date(value) : null;
-  return date && !Number.isNaN(date.getTime())
-    ? date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
-    : null;
-}
-
 const RECENT_INVITATION_LIMIT = 5;
 
 /** Latest answer first. An answer with no readable date goes last. */
@@ -112,12 +107,14 @@ type Member = {
   joinedAt: string | null;
 };
 
-type InviteRole = "member" | "admin" | "viewer";
+const INVITE_ROLES = ["member", "admin", "viewer"] as const;
+type InviteRole = (typeof INVITE_ROLES)[number];
 
 // The descriptions come from the role vocabulary itself, so this panel and the
 // invitation page a colleague reads cannot describe the same role differently.
 
 type WorkspaceTeamPanelProps = {
+  timeZone?: string;
   workspaceId: string;
   /** Named in the ready-written email. */
   workspaceName: string | null;
@@ -130,7 +127,7 @@ function isManagerRole(role: string): boolean {
   return role === "owner" || role === "admin";
 }
 
-export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: WorkspaceTeamPanelProps) {
+export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage, timeZone = "UTC" }: WorkspaceTeamPanelProps) {
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirmDialog();
   const [invitations, setInvitations] = useState<Invitation[]>([]);
@@ -290,8 +287,8 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
         const stillManages = isManagerRole(nextRole);
         applySelfMembershipChange(
           stillManages
-            ? `You changed your own role to ${nextRole}.`
-            : `Your role is now ${nextRole}, which cannot manage this team.`,
+            ? `You changed your own role to ${workspaceRoleLabel(nextRole)}.`
+            : `Your role is now ${workspaceRoleLabel(nextRole)}, which cannot manage this team.`,
           stillManages
         );
         return;
@@ -353,6 +350,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
 
   if (!canManage) return null;
 
+  const shortDate = (value: string | null) => formatWorkDeadlineDate(calendarDayOf(value, timeZone));
   const pending = invitations.filter(
     (invitation) => invitation.status === "pending" && !invitationOutcome(invitation, loadedAt)
   );
@@ -360,6 +358,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
   // an old "Declined" does not sit beside the new invitation that replaced it.
   // The answers are then ordered by when they happened, not by when the
   // invitation was created, so today's decline of an old invitation is not cut.
+  const memberAddresses = new Set(members.map((member) => member.email?.trim().toLowerCase()));
   const seenAddresses = new Set<string>();
   const recent = invitations
     .filter((invitation) => {
@@ -402,7 +401,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
 
       <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={invite}>
         <div className="min-w-56 flex-1 space-y-1">
-          <label htmlFor="invite-email" className="text-xs font-medium text-muted-foreground">
+          <label htmlFor="invite-email" className="block text-xs font-medium text-muted-foreground">
             Work email
           </label>
           <Input
@@ -415,7 +414,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
           />
         </div>
         <div className="space-y-1">
-          <label htmlFor="invite-role" className="text-xs font-medium text-muted-foreground">
+          <label htmlFor="invite-role" className="block text-xs font-medium text-muted-foreground">
             Role
           </label>
           <select
@@ -424,9 +423,11 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
             onChange={(e) => setRole(e.target.value as InviteRole)}
             className="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
           >
-            <option value="member">Member</option>
-            <option value="admin">Admin</option>
-            <option value="viewer">Viewer</option>
+            {INVITE_ROLES.map((option) => (
+              <option key={option} value={option}>
+                {workspaceRoleLabel(option)}
+              </option>
+            ))}
           </select>
         </div>
         <Button type="submit" disabled={busy}>
@@ -497,7 +498,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
                         <span className="font-medium">{member.email ?? "Unknown email"}</span>
                         {isSelf ? <span className="text-muted-foreground"> (you)</span> : null}{" "}
                         <span className="rounded bg-secondary px-1.5 py-0.5 text-xs text-muted-foreground">
-                          {member.role}
+                          {workspaceRoleLabel(member.role)}
                         </span>
                       </span>
                       <span className="flex items-center gap-2">
@@ -514,7 +515,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
                               : [member.role, ...assignableRoles]
                             ).map((option) => (
                               <option key={option} value={option}>
-                                {option.charAt(0).toUpperCase() + option.slice(1)}
+                                {workspaceRoleLabel(option)}
                               </option>
                             ))}
                           </select>
@@ -546,11 +547,11 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
                   <li key={invitation.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                     <span className="min-w-0 [overflow-wrap:anywhere]">
                       <span className="font-medium">{invitation.email}</span>{" "}
-                      <span className="text-muted-foreground">· {invitation.role}</span>
+                      <span className="text-muted-foreground">· {workspaceRoleLabel(invitation.role)}</span>
                       {invitation.expires_at ? (
                         <span className="text-muted-foreground">
                           {" "}
-                          · expires {new Date(invitation.expires_at).toLocaleDateString("en-US")}
+                          · expires {shortDate(invitation.expires_at) ?? "on an unknown date"}
                         </span>
                       ) : null}
                     </span>
@@ -573,11 +574,11 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
                         <span className="min-w-0 [overflow-wrap:anywhere]">
                           <span className="font-medium">{invitation.email}</span>{" "}
                           <span className="text-muted-foreground">
-                            · {invitation.role} · {outcome.word}
+                            · {workspaceRoleLabel(invitation.role)} · {outcome.word}
                             {when ? ` ${when}` : ""}
                           </span>
                         </span>
-                        {outcome.word !== "Joined" ? (
+                        {outcome.word !== "Joined" && !memberAddresses.has(invitation.email.trim().toLowerCase()) ? (
                           <Button
                             type="button"
                             variant="outline"

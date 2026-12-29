@@ -1,3 +1,4 @@
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -103,6 +104,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pro
     const project = projectRead.data as unknown as ProjectGeoPackageProject;
     const engagement = await loadPublishableProjectEngagementGeometry(supabase, access.project);
     if (engagement.error) return NextResponse.json({ error: engagement.error.message }, { status: 503 });
+    const { timeZone } = await loadWorkspaceCalendar(supabase, access.project.workspace_id);
     const generatedAt = new Date();
     const artifact = buildProjectGeoPackage({
       project,
@@ -110,7 +112,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pro
       generatedAt,
       engagementGeometries: engagement.data ?? [],
     });
-    const filename = projectGeoPackageFilename(project.name, generatedAt);
+    const filename = projectGeoPackageFilename(project.name, generatedAt, timeZone);
 
     audit.info("project_geopackage_exported", {
       projectId: access.project.id,

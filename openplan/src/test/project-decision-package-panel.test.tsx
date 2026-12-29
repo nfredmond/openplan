@@ -66,6 +66,40 @@ describe("project decision package custody UI", () => {
     );
   });
 
+  it("names each approver's role the way the team list does", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        currentUserId: "creator-1",
+        canApprove: false,
+        bundles: [{
+          id: "bundle-2",
+          bundle_sha256: BUNDLE_HASH,
+          generated_by: "creator-1",
+          generated_at: "2026-08-27T18:00:00Z",
+          readinessError: null,
+          freshnessError: null,
+          staleForCurrentUse: false,
+        }],
+        submissions: [],
+        decisions: [],
+        approvers: [
+          { user_id: "approver-1", role: "owner", label: "director@example.gov" },
+          { user_id: "approver-2", role: "admin", label: "manager@example.gov" },
+        ],
+      }),
+    }));
+
+    render(<ProjectDecisionPackagePanel projectId={PROJECT_ID} canSubmit />);
+
+    const menu = await screen.findByRole("combobox", { name: "Assigned approver" });
+    expect(Array.from(menu.querySelectorAll("option")).map((option) => option.textContent)).toEqual([
+      "Choose a different approver",
+      "director@example.gov · Owner",
+      "manager@example.gov · Admin",
+    ]);
+  });
+
   it.each([true, false])("offers submission only to a role the submit route accepts (canSubmit %s)", async (canSubmit) => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
       ok: true,

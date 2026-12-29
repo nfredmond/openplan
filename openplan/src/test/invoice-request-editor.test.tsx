@@ -47,7 +47,7 @@ describe("correcting a saved reimbursement request", () => {
     expect(screen.getByLabelText("Period start")).toHaveValue("2026-10-01");
     expect(saveButton()).toBeDisabled();
 
-    type("Gross amount", "1050.00");
+    type("Gross amount", "$1,050.00");
     expect(screen.getByText("Retention $52.50 · Net $997.50")).toBeInTheDocument();
     answer({ warnings: [{ message: "Check the obligation date." }] });
     fireEvent.click(saveButton());
@@ -57,6 +57,20 @@ describe("correcting a saved reimbursement request", () => {
     expect(sent()).toEqual({ workspaceId: "w1", edit: { amount: "1050.00" }, editedFrom: openedAt });
     expect(await screen.findByRole("status")).toHaveTextContent("Changes saved. Check the obligation date.");
     expect(screen.queryByLabelText("Gross amount")).toBeNull();
+  });
+
+  it("keeps keyboard focus on the request when a form closes", async () => {
+    show();
+    openForm();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("group", { name: "Actions for INV-1" })).toHaveFocus();
+
+    fireEvent.click(screen.getByRole("button", { name: "Update document status" }));
+    expect(screen.getByLabelText("Supporting documents")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Supporting documents"), { target: { value: "complete" } });
+    answer({});
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("group", { name: "Actions for INV-1" })).toHaveFocus());
   });
 
   it("does not count the same amount written another way as a change", () => {
@@ -96,15 +110,27 @@ describe("correcting a saved reimbursement request", () => {
 
   it.each([
     ["Gross amount", "0", "Enter a gross amount above zero."],
-    ["Gross amount", "1,050", "Enter the gross amount as a plain number, such as 1050.00, and retention from 0 to 100."],
+    ["Gross amount", "1,05", "Give the gross amount in dollars and cents, such as $1,250.50."],
     ["Request number", " ", "Enter the request number."],
-    ["Period end", "2026-09-01", "The period cannot end before it starts."],
+    ["Period end", "2026-09-01", "The billing period cannot end before it starts."],
+    ["Due date", "2026-11-01", "The due date cannot be before the invoice date."],
   ])("asks for a correction when %s is %j", (label, value, problem) => {
     show();
     openForm();
     type(label, value);
     expect(screen.getByText(problem)).toBeInTheDocument();
     expect(saveButton()).toBeDisabled();
+  });
+
+  it("still saves the other fields of a request already due before it was dated", async () => {
+    show({ due_date: "2026-11-01" });
+    openForm();
+    type("Notes", "Revised");
+    expect(saveButton()).toBeEnabled();
+    answer({});
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
+    expect(sent()).toMatchObject({ edit: { notes: "Revised" } });
   });
 
   it("shows the currency of a request bound to award terms", () => {

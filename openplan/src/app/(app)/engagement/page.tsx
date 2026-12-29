@@ -542,6 +542,11 @@ export default async function EngagementPage({
                         {titleizeEngagementValue(campaign.status)}
                       </StatusBadge>
                       <EngagementPortalStatusChip campaign={campaign} />
+                      {campaign.counts.moderationQueue.actionableCount > 0 ? (
+                        <StatusBadge tone="warning">
+                          {campaign.counts.moderationQueue.actionableCount} comment{campaign.counts.moderationQueue.actionableCount === 1 ? "" : "s"} waiting for review
+                        </StatusBadge>
+                      ) : null}
                       <span className="module-record-chip"><span>Type</span><strong>{titleizeEngagementValue(campaign.engagement_type)}</strong></span>
                     </div>
 
@@ -559,8 +564,6 @@ export default async function EngagementPage({
                         {campaign.project?.name ?? "No project linked"}
                         {campaign.categoryCount > 0 ? ` · ${campaign.categoryCount} categor${campaign.categoryCount === 1 ? "y" : "ies"}` : ""}
                         {campaign.counts.totalItems > 0 ? ` · ${campaign.counts.totalItems} item${campaign.counts.totalItems === 1 ? "" : "s"}` : ""}
-                        {campaign.counts.statusCounts.flagged > 0 ? ` · ${campaign.counts.statusCounts.flagged} flagged` : ""}
-                        {campaign.counts.geolocatedItems > 0 ? ` · ${campaign.counts.geolocatedItems} geolocated` : ""}
                       </p>
                     </div>
                   </div>

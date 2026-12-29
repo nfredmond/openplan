@@ -11,6 +11,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { BODY_LIMITS, readJsonWithLimit } from "@/lib/http/body-limit";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
@@ -19,17 +20,20 @@ import { checkWorkspaceMembership } from "@/lib/workspaces/membership";
 
 const RENAME_ACTION = "workspace.configure";
 
+const NAME_LENGTH = "Enter a name of 1 to 120 characters.";
+
+/** Each rule names itself, so the refusal says what to change. */
 const renameSchema = z.object({
   workspaceId: z.string().uuid(),
   // 120 is the limit workspace creation uses. A name must hold a letter or a
   // number: invisible characters alone would leave a blank name everywhere.
   name: z
-    .string()
+    .string({ error: NAME_LENGTH })
     .trim()
-    .min(1)
-    .max(120)
-    .regex(/[\p{L}\p{N}]/u)
-    .regex(/^[^\p{Cc}\u2028\u2029]*$/u),
+    .min(1, NAME_LENGTH)
+    .max(120, NAME_LENGTH)
+    .regex(/[\p{L}\p{N}]/u, "Use at least one letter or number.")
+    .regex(/^[^\p{Cc}\u2028\u2029]*$/u, "Put the name on one line, without tabs."),
 });
 
 export async function PATCH(request: NextRequest) {
@@ -37,6 +41,14 @@ export async function PATCH(request: NextRequest) {
   const startedAt = Date.now();
 
   try {
+    if (readAssistantExecutionSource(request) !== "manual") {
+      audit.warn("planner_agent_execution_refused");
+      return NextResponse.json(
+        { error: "Renaming a workspace is not a registered Planner Agent action. Rename it in workspace settings." },
+        { status: 403 }
+      );
+    }
+
     const bodyResult = await readJsonWithLimit(request, BODY_LIMITS.smallJson);
     if (!bodyResult.ok) {
       return bodyResult.response;
@@ -47,7 +59,8 @@ export async function PATCH(request: NextRequest) {
 
     const parsed = renameSchema.safeParse(bodyResult.data);
     if (!parsed.success) {
-      return NextResponse.json({ error: "Enter a name of 1 to 120 characters." }, { status: 400 });
+      const nameIssue = parsed.error.issues.find((issue) => issue.path[0] === "name");
+      return NextResponse.json({ error: nameIssue?.message ?? "Invalid workspace id" }, { status: 400 });
     }
     const { workspaceId, name } = parsed.data;
 

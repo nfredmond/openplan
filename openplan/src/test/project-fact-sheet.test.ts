@@ -56,8 +56,8 @@ const bareInput: ProjectFactSheetInput = {
     estimated_cost_source_title: null,
   },
   geography: emptyGeography,
-  upcomingDeliverables: [],
-  upcomingDeliverableCount: 0,
+  upcoming: [],
+  upcomingCount: 0,
   generatedAt: "2026-12-24T21:40:00.000Z",
   calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" },
 };
@@ -86,12 +86,12 @@ const fullInput: ProjectFactSheetInput = {
     ],
     marker: { latitude: 40.005, longitude: -100.01 },
   },
-  upcomingDeliverables: [
+  upcoming: [
     { title: "Draft concept plan", dueDate: "2027-01-15" },
     { title: "Public workshop", dueDate: "2027-02-03" },
     { title: "Final design", dueDate: "2027-06-30" },
   ],
-  upcomingDeliverableCount: 3,
+  upcomingCount: 3,
 };
 
 const count = (text: string, needle: string) => text.split(needle).length - 1;
@@ -127,7 +127,7 @@ describe("buildProjectFactSheet", () => {
     expect(html).not.toContain("<svg");
     expect(html).not.toContain("Not recorded");
     expect(html).toContain(
-      "Not yet recorded for this project: a summary, a location, an estimated cost and deliverables due from today on."
+      "Not yet recorded for this project: a summary, a location, an estimated cost and a milestone or deliverable due from today on."
     );
     expect(html).toContain("<strong>Status:</strong> Active &middot; <strong>Phase:</strong> Analysis</p>");
   });
@@ -313,12 +313,12 @@ describe("buildProjectFactSheet", () => {
     const longInput: ProjectFactSheetInput = {
       ...fullInput,
       project: { ...fullInput.project, summary: longSummary },
-      upcomingDeliverableCount: 5,
+      upcomingCount: 5,
     };
     const mapHeight = (html: string) => Number(/class="drawing" style="height: ([\d.]+)in"/.exec(html)?.[1]);
 
     it("keeps a long summary whole and cuts the list and the map, not the type", () => {
-      const short = buildProjectFactSheet({ ...fullInput, upcomingDeliverableCount: 5 }).html;
+      const short = buildProjectFactSheet({ ...fullInput, upcomingCount: 5 }).html;
       const long = buildProjectFactSheet(longInput).html;
 
       expect(longSummary.length).toBe(1988);
@@ -328,7 +328,7 @@ describe("buildProjectFactSheet", () => {
       expect(count(long, "<li>")).toBe(2);
       expect(long).toContain("<li><strong>January 15, 2027:</strong> Draft concept plan</li>");
       expect(long).toContain('<p class="more">3 more are due later.</p>');
-      expect(buildProjectFactSheet({ ...fullInput, upcomingDeliverableCount: 4 }).html).toContain(
+      expect(buildProjectFactSheet({ ...fullInput, upcomingCount: 4 }).html).toContain(
         '<p class="more">1 more is due later.</p>'
       );
       for (const html of [short, long]) expect(html).not.toContain("on the project record.<");
@@ -393,6 +393,7 @@ function fakeClient(
     kb_documents: { id: SOURCE_ID, title: "2025 capital program" },
     project_corridors: [],
     project_deliverables: [{ id: "d1", title: "Draft concept plan", due_date: "2027-01-15" }],
+    project_milestones: [],
     ...options.rows,
   };
   return {
@@ -404,16 +405,18 @@ function fakeClient(
         const failed = options.failTable === table;
         const list = Array.isArray(rows[table]) ? (rows[table] as unknown[]) : [];
         const chain: Record<string, unknown> = {};
-        for (const method of ["select", "eq", "neq", "gte", "order", "limit"]) {
+        let window: [number, number] = [0, Infinity];
+        for (const method of ["select", "eq", "neq", "gte", "order", "limit", "range"]) {
           chain[method] = (...args: unknown[]) => {
             seen.push([method, ...args]);
+            if (method === "range") window = args as [number, number];
             return chain;
           };
         }
         chain.maybeSingle = async () =>
           failed ? { data: null, error: { message: "read failed" } } : { data: rows[table], error: null };
         chain.then = (resolve: (value: unknown) => unknown) =>
-          resolve(failed ? { data: null, count: null, error: { message: "read failed" } } : { data: list, count: list.length, error: null });
+          resolve(failed ? { data: null, count: null, error: { message: "read failed" } } : { data: list.slice(window[0], window[1] + 1), count: list.length, error: null });
         return chain;
       },
     },
@@ -521,6 +524,37 @@ describe("GET /api/projects/[projectId]/fact-sheet", () => {
     expect(await response.text()).toContain("generated December 24, 2026 at 19:00 (America/Los_Angeles).");
   });
 
+  it("lists milestones and deliverables together, soonest first, and leaves out an obligation its award has met", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-25T03:00:00Z"), toFake: ["Date"] });
+    const milestone = (id: string, title: string, target_date: string, more: Record<string, unknown> = {}) =>
+      ({ id, title, target_date, milestone_type: "schedule", funding_awards: null, ...more });
+    const fake = fakeClient({
+      timeZone: "America/Los_Angeles",
+      rows: {
+        project_milestones: [
+          milestone("m0", "Award obligated", "2027-01-02", { milestone_type: "obligation", funding_awards: { obligated_on: "2026-11-01" } }),
+          milestone("m1", "Final plans", "2027-01-10"),
+          milestone("m2", "Funds obligated", "2027-01-20", { milestone_type: "obligation", funding_awards: { obligated_on: null } }),
+          milestone("m3", "Advertise for bids", "2027-03-15"),
+          milestone("m4", "Construction start", "2027-06-01"),
+          milestone("m5", "Open to traffic", "2027-09-01"),
+        ],
+      },
+    });
+    createClientMock.mockResolvedValue(fake.client);
+
+    const html = await (await GET(request("?format=html"), params)).text();
+
+    const listed = [...html.matchAll(/<li><strong>[^<]*<\/strong> ([^<]*)<\/li>/g)].map((match) => match[1]);
+    expect(listed).toEqual(["Final plans", "Draft concept plan", "Funds obligated", "Advertise for bids", "Construction start"]);
+    expect(html).toContain('<p class="more">1 more is due later.</p>');
+    expect(fake.calls.project_milestones.slice(1, 4)).toEqual([
+      ["eq", "project_id", PROJECT_ID],
+      ["neq", "status", "complete"],
+      ["gte", "target_date", "2026-12-24"],
+    ]);
+  });
+
   it("says more corridors exist only when the project has more than the map draws", async () => {
     const corridorRows = (total: number) =>
       Array.from({ length: total }, (_, index) => ({
@@ -586,7 +620,7 @@ describe("GET /api/projects/[projectId]/fact-sheet", () => {
     expect(renderReportPdfMock).not.toHaveBeenCalled();
   });
 
-  it.each(["projects", "workspaces", "project_corridors", "project_deliverables", "kb_documents"])(
+  it.each(["projects", "workspaces", "project_corridors", "project_deliverables", "project_milestones", "kb_documents"])(
     "makes no sheet when the %s read fails",
     async (failTable) => {
       // The calendar read shares the workspaces table and falls back to UTC by design.

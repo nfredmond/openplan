@@ -5,8 +5,10 @@ import { downloadText } from "@/lib/export/download";
 import { reviewWorkProgramCloseout, type CloseoutHistory } from "@/lib/programs/work-program/closeout-review";
 import type { PeriodReport } from "@/lib/programs/work-program/reporting";
 import { SelectField } from "./fields";
+import { reimbursementEventWord, TechnicalDetails, useSavedTime, workProgramWord } from "./display";
 
 export function CloseoutReview({ reports, history }: { reports: PeriodReport[]; history: CloseoutHistory | null }) {
+  const savedTime = useSavedTime();
   const [reportId, setReportId] = useState("");
   const report = reports.find(candidate => candidate.id === reportId);
   let review: ReturnType<typeof reviewWorkProgramCloseout> | null = null;
@@ -23,9 +25,9 @@ export function CloseoutReview({ reports, history }: { reports: PeriodReport[]; 
     {!history && <p role="status">Reimbursement history is unavailable or loading. Reload reimbursement history above before reviewing claims.</p>}
     {error && <p role="alert">Closeout review unavailable: {error}</p>}
     {review && <>
-      <p className="text-sm">Baseline revision {review.baselineRevision} · {review.currency} · cycle {review.cycleStart} to {review.cycleEnd}. Report through {review.reportThrough}; sources saved through {review.sourceCutoff}.</p>
+      <p className="text-sm">Baseline revision {review.baselineRevision} · {review.currency} · cycle {review.cycleStart} to {review.cycleEnd}. Report through {review.reportThrough}; sources saved through {savedTime(review.sourceCutoff)}.</p>
       {!review.fullCycleThrough && <p role="status">This report does not end at the cycle end. Final-period reconciliation remains incomplete.</p>}
-      <p className="break-all text-xs">Retained baseline SHA256 {review.baselineHash}</p>
+      <TechnicalDetails>Adopted version checksum (SHA-256): {review.baselineHash}</TechnicalDetails>
       <div className="grid gap-3 sm:grid-cols-2">
         <p>Incurred cost in this report: {review.recorded.incurred} {review.currency}</p>
         <p>Commitments in this report: {review.recorded.commitments} {review.currency}</p>
@@ -35,11 +37,11 @@ export function CloseoutReview({ reports, history }: { reports: PeriodReport[]; 
       <h4 className="font-semibold">Claims requiring reconciliation</h4>
       {!review.claims.length && <p>No claims appear in the loaded history. Completeness of the agency claim register remains unassessed.</p>}
       {review.claims.map(claim => <article key={claim.claimId} className="space-y-2 rounded-lg border p-3 text-sm">
-        <h5 className="font-semibold break-words">{claim.title} · {claim.state}</h5>
+        <h5 className="font-semibold break-words">{claim.title} · {workProgramWord(claim.state)}</h5>
         <p>Retained request: {claim.retainedRequest ?? "Unresolved for this baseline"} {claim.baselineMatches ? review.currency : ""}. Outstanding balance: Unknown.</p>
         <p>{claim.reconciliation} Earlier versions are retained history and are not added to the current request.</p>
-        <p className="break-all text-xs">Reviewed request {claim.packetId ?? "Not reviewed"} · SHA256 {claim.packetHash ?? "Unavailable"}</p>
-        <details><summary>Review retained claim evidence</summary>{claim.evidence.map(event => <p key={event.id} className="mt-2 break-words">{event.sequence}. {event.kind} · {event.created_at} · {event.note}</p>)}</details>
+        {claim.packetId ? <TechnicalDetails>Reviewed request ID: {claim.packetId}. Checksum (SHA-256): {claim.packetHash ?? "Unavailable"}</TechnicalDetails> : <p>No request reviewed yet.</p>}
+        <details><summary>Review retained claim evidence</summary>{claim.evidence.map(event => <p key={event.id} className="mt-2 break-words">{event.sequence}. {reimbursementEventWord(event.kind)} · {savedTime(event.created_at)} · {event.note}</p>)}</details>
       </article>)}
       <h4 className="font-semibold">Next-cycle work mapping</h4>
       {review.unfinishedWork.map(element => <article key={element.elementId} className="space-y-2 rounded-lg border p-3 text-sm">
