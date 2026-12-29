@@ -242,6 +242,8 @@ export function FlightPlanEditor({
       currentHash !== savedGeneratedWith ||
       // The export refuses lines that do not name the settings they came from.
       (savedSnapshot !== null && savedSnapshot.paramsHash !== currentHash));
+  // Every plan saved before lines named their settings. Nothing may have changed.
+  const savedLinesUnnamed = savedSnapshot !== null && savedSnapshot.paramsHash === null;
   const previewStale = grid !== null && (currentHash === null || currentHash !== gridParamsHash || gridBattery !== batteryValue);
   const exportsReady = savedSnapshot !== null && savedGeneratedWith !== null && !savedPlanStale &&
     batteryValue === savedSnapshot.input.flightMinutesPerBattery;
@@ -922,8 +924,16 @@ export function FlightPlanEditor({
       {savedPlanStale ? (
         <StateBlock
           tone="warning"
-          title="Saved flight lines do not match"
-          description="They cannot be matched to the current area and settings. Generate the lines again, check them and save to unlock exports."
+          title={savedLinesUnnamed ? "Generate the flight lines again" : "Saved flight lines do not match"}
+          description={`${
+            savedLinesUnnamed
+              ? "These lines were saved before OpenPlan recorded their area and settings."
+              : "They cannot be matched to the current area and settings."
+          } ${
+            canEdit
+              ? "Generate the lines again, check them and save to unlock exports."
+              : "Ask an editor to generate, check and save them again to unlock exports."
+          }`}
           compact
         />
       ) : null}
@@ -1035,7 +1045,9 @@ export function FlightPlanEditor({
           <p className="text-xs text-muted-foreground">
             {savedSnapshot === null
               ? "Exports unlock once a generated flight plan is saved. Generate the lines, review them, then save."
-              : "Exports are locked until the saved lines match the current area and settings."}
+              : savedLinesUnnamed
+                ? "Exports are locked until the lines are generated again and saved."
+                : "Exports are locked until the saved lines match the current area and settings."}
           </p>
         )}
       </div>}

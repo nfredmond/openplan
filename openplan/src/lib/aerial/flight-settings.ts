@@ -119,6 +119,13 @@ export function flightLinesForSettings(plan: unknown, settings: FlightPlanHashIn
   const camera = getCamera(settings.cameraKey);
   const height = camera ? resolveVerticalProfile(camera, settings)?.altitudeAglM : null;
   const { paramsHash, altitudeM, input } = parsed.snapshot;
+  if (paramsHash === null) {
+    return {
+      ok: false,
+      message:
+        "The flight lines were made before OpenPlan recorded their area and settings. Reload the mission, generate the lines again, check them and save.",
+    };
+  }
   if (
     paramsHash === hashFlightPlanParams(settings) &&
     altitudeM === height &&

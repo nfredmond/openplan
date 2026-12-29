@@ -266,6 +266,16 @@ describe("GET /api/aerial/missions/[missionId]/flight-plan/export", () => {
     }
   });
 
+  it("does not say the area or settings changed for lines saved before they were recorded", async () => {
+    planMaybeSingleMock.mockResolvedValue({
+      data: freshPlanRow({ generated_plan: { ...snapshotJson(), paramsHash: undefined } }),
+      error: null,
+    });
+    const { error } = await (await exportFlightPlan(request("kml"), context())).json();
+    expect(error).toContain("made before OpenPlan recorded their area and settings");
+    expect(error).not.toContain("do not match");
+  });
+
   it("serves the WPML kmz with the right content type, filename, and contents", async () => {
     const response = await exportFlightPlan(request("wpml"), context());
     expect(response.status).toBe(200);
