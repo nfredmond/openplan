@@ -53,7 +53,7 @@ export function resolveKbDocumentMaxBytes(
 }
 
 /**
- * The one sentence a stored document gets, everywhere it appears. Honest on
+ * For files kept only for reference. PDFs awaiting a read have their own line. Honest on
  * both edges: never "processing" (nothing is coming), and never "no text
  * layer". Binary spreadsheets and drawings remain stored; CSV is now parsed
  * deterministically and never reaches this notice.

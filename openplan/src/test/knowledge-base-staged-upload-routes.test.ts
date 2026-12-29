@@ -493,6 +493,7 @@ describe("POST /api/knowledge-base/documents/upload/complete", () => {
       post("complete", completeBody({ filename: "2045-rtp.pdf", contentType: "application/pdf", byteSize: PDF_BYTES.byteLength }))
     );
     expect(response.status).toBe(202);
+    expect((await response.json()).notice).toBe("Waiting to read the PDF text. It cannot be cited yet.");
     expect(inserts[0].rows).toMatchObject({ source_kind: "uploaded_pdf", status: "stored", content_type: "application/pdf" });
     const documentId = (inserts[0].rows as Row).id;
     expect(mocks.enqueueExtraction).toHaveBeenCalledWith(documentId, USER_ID, "text", "https://planning.example.test");

@@ -534,7 +534,7 @@ export function KnowledgeBaseWorkspace({
       }
       if (payload.document) {
         upsertDocument(payload.document);
-        if (payload.stored) {
+        if (payload.stored || payload.notice) {
           // The route's own honest sentence: kept, findable, not citable.
           setNotice(`Kept "${payload.document.title}". ${payload.notice ?? KB_STORED_DOCUMENT_NOTICE}`);
         } else if (payload.warning) {
@@ -758,10 +758,8 @@ export function KnowledgeBaseWorkspace({
             />
             <p className="module-note mt-2 flex items-center gap-2">
               {busy ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
-              PDF, Word (.docx), plain text, and Markdown are indexed for citation. Extraction runs
-              immediately. Images (JPEG/PNG/TIFF), spreadsheets, CAD files, and other office documents
-              are kept for reference: findable and downloadable, not citable. Up to {maxUploadMiB} MiB
-              per file on this deployment.
+              You can cite PDFs, Word files (.docx), plain text, Markdown and CSV after OpenPlan reads
+              their text. Other files are kept for reference. Up to {maxUploadMiB} MiB per file.
             </p>
           </TabsContent>
 
@@ -1079,8 +1077,9 @@ export function KnowledgeBaseWorkspace({
                           doc.page_count ? ` · ${doc.page_count} page${doc.page_count === 1 ? "" : "s"}` : ""
                         }`
                       : ""}
-                    {/* The one honest sentence a stored file gets, here too — never "processing". */}
-                    {doc.status === "stored" ? ` · ${KB_STORED_DOCUMENT_NOTICE}` : ""}
+                    {doc.status === "stored" && (doc.source_kind === "uploaded_pdf"
+                      ? " · PDF text has not been read yet. Citations are unavailable."
+                      : ` · ${KB_STORED_DOCUMENT_NOTICE}`)}
                     {/*
                       NOT the stored `extraction_error` verbatim. That string was
                       written at upload time and ends "OCR is not enabled" — a

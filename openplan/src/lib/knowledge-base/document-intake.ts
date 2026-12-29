@@ -344,7 +344,7 @@ export async function storeKbDocument(input: {
     if (inserted.error || !inserted.data) return NextResponse.json({ error: "The original bytes were stored but the document record could not be confirmed. Retry the same upload." }, { status: 503 });
     try {
       const job = await enqueueExtraction(documentId, userId, "text", input.origin);
-      return NextResponse.json({ document: inserted.data, job, notice: "Original retained. Text extraction is queued; you can review the original while processing runs." }, { status: 202 });
+      return NextResponse.json({ document: inserted.data, job, notice: "Waiting to read the PDF text. It cannot be cited yet." }, { status: 202 });
     } catch {
       return NextResponse.json({ document: inserted.data, warning: "Original retained. Text extraction could not be queued. Use Retry reading in the source controls." }, { status: 201 });
     }

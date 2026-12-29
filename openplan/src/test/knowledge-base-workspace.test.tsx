@@ -233,6 +233,21 @@ describe("KnowledgeBaseWorkspace", () => {
     { id: "proj-2", name: "Bridge Study", status: "active" },
   ];
 
+  it("distinguishes a queued PDF from a file kept only for reference", async () => {
+    const pdf = doc({ status: "stored", chunk_count: 0 });
+    const staged = stagedUploadFetch({ complete: () => jsonAnswer({
+      document: pdf, notice: "Waiting to read the PDF text. It cannot be cited yet.",
+    }, 202) });
+    vi.stubGlobal("fetch", staged.fetch);
+    render(<KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[]} projects={PROJECTS} />);
+    fireEvent.change(screen.getByLabelText("Upload a file", { selector: "input" }), {
+      target: { files: [new File(["%PDF-1.7"], "rtp.pdf", { type: "application/pdf" })] },
+    });
+    expect(await screen.findByText(/Waiting to read the PDF text/)).toBeInTheDocument();
+    expect(screen.getByText(/PDF text has not been read yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/runs immediately/i)).toBeNull();
+  });
+
   it("selecting a project filters the list and attaches subsequent uploads to it", async () => {
     const filteredDoc = doc({ id: "doc-2", title: "Corridor comment letter", project_id: "proj-1" });
     const uploadedDoc = doc({ id: "doc-3", title: "Corridor NOFO", project_id: "proj-1" });
