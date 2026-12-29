@@ -52,7 +52,7 @@ export function ReimbursementPanel({ programId, userId, reports }: { programId: 
  }
  return <><section id="reimbursement-packets" className="space-y-5 rounded-xl border p-4 min-w-0">
   <h3 className="text-xl font-semibold">Reimbursement packets</h3>
-  <p className="text-sm">Connect an issued period report to reviewed eligibility and funding shares. Private cost records are restricted to owners and administrators. Recording an external receipt does not send a packet or record a payment.</p>
+  <p className="text-sm">Connect an issued period report to reviewed eligibility and funding shares. Only owners and administrators can view private costs. Checking sources does not authorize a claim. Recording an external receipt does not send a packet or record a payment.</p>
   <div className="flex flex-wrap gap-2">{data.claims.map(c => <Button className={buttonClass} variant="outline" key={c.id} disabled={busy || !!pending} onClick={() => { setClaim(c); setNote(""); }}>{c.draft.title} · {workProgramWord(c.state)}</Button>)}<Button className={buttonClass} variant="outline" disabled={busy || !!pending} onClick={() => setClaim(blank())}>New reimbursement packet</Button><Button className={buttonClass} variant="outline" onClick={() => void load().catch(e => setMessage(e.message))}>Reload packet history</Button></div>
   {message && <p role="status" className="rounded-lg border p-3">{message}</p>}
   {pending && <div role="alert"><p>A save may have reached the server. Retry its retained request before another action.</p><Button className={buttonClass} disabled={busy} onClick={() => save(pending)}>Retry packet save</Button></div>}
