@@ -812,7 +812,7 @@ export async function ReimbursementLane({
                       <StatusBadge tone={toneForSubstantiationReadiness(awardSubstantiationSummary.readiness)}>
                         {substantiationReadinessLabel(awardSubstantiationSummary.readiness)}
                       </StatusBadge>
-                      <span className="text-xs text-muted-foreground">{describeAwardSubstantiation(awardSubstantiationSummary)}</span>
+                      <span className="text-xs text-muted-foreground">{describeAwardSubstantiation(awardSubstantiationSummary, calendar.timeZone)}</span>
                       {substantiationProjectId ? (
                         <Link href={`/projects/${substantiationProjectId}`} className="openplan-inline-label">
                           Open project milestones and submittals

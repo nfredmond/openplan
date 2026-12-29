@@ -11,7 +11,7 @@ import { awardsLeftOutText, CURRENCIES_NOT_ADDED } from "@/lib/grants/award-hand
 import { requestTotals, type RequestFigure } from "@/lib/grants/reimbursement-summary";
 import { formatMoney } from "@/lib/money/format";
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { isInvoiceOverdue } from "@/lib/work/deadlines";
+import { formatWorkDeadlineDate, isInvoiceOverdue } from "@/lib/work/deadlines";
 
 export function sentenceCase(input: string | null | undefined): string {
   if (!input) {
@@ -104,14 +104,14 @@ export function substantiationReadinessLabel(readiness: FundingAwardSubstantiati
   return "No substantiation on record";
 }
 
-export function describeAwardSubstantiation(summary: FundingAwardSubstantiationSummary): string {
+export function describeAwardSubstantiation(summary: FundingAwardSubstantiationSummary, timeZone?: string): string {
   if (summary.readiness === "unavailable") return "The complete managed occurrence/fulfillment set could not be read. This does not establish that no work was fulfilled.";
   const obligationPart = summary.obligationMilestoneStatus
     ? `Obligation milestone ${sentenceCase(summary.obligationMilestoneStatus).toLowerCase()}`
     : "No obligation deadline milestone recorded";
   const milestonePart = `${summary.milestoneCount} award milestone${summary.milestoneCount === 1 ? "" : "s"}`;
   const submittalPart = `${summary.submittalCount} project submittal${summary.submittalCount === 1 ? "" : "s"}${
-    summary.latestSubmittalAt ? ` (latest submitted ${summary.latestSubmittalAt.slice(0, 10)})` : ""
+    summary.latestSubmittalAt ? ` (latest submitted ${formatWorkDeadlineDate(summary.latestSubmittalAt, timeZone)})` : ""
   }`;
 
   const unlinked = summary.unlinkedSubmittalCount ?? 0;
