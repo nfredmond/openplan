@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
-import { UTC_TIME_ZONE, browserToday, timeZoneInputLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, browserToday, typedInstant, workspaceZoneLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * Edit the wording and dates of a saved project record.
@@ -141,8 +141,8 @@ export function RecordEditControl({
   awardManaged?: boolean;
   /** Today on the workspace's own calendar. Left out when it has none, and the browser's day stands in. */
   today?: string;
-  /** The workspace's calendar, which a meeting's time is read and typed on. */
-  calendar?: WorkspaceCalendar;
+  /** The workspace's calendar, which a meeting's time is read and typed on. Null when it could not be verified; UTC stands in. */
+  calendar?: WorkspaceCalendar | null;
 }) {
   const router = useRouter();
   const fields = FIELDS[recordType].filter((field) => (field.outcome ? values[field.key] !== undefined : !awardManaged));
@@ -263,7 +263,7 @@ export function RecordEditControl({
             <div key={field.key} className={field.kind === "area" || field.key === "title" ? "space-y-1 sm:col-span-2" : "space-y-1"}>
               <label htmlFor={id} className="text-label font-medium text-muted-foreground">
                 {field.label}
-                {field.kind === "datetime" ? ` (${timeZoneInputLabel(calendar)})` : null}
+                {field.kind === "datetime" ? ` (${workspaceZoneLabel(calendar)})` : null}
               </label>
               {field.kind === "area" ? (
                 <Textarea id={id} rows={field.key === "notes" ? 6 : 3} maxLength={field.maxLength} value={draft[field.key] ?? ""} disabled={isSaving} onChange={(event) => set(event.target.value)} />

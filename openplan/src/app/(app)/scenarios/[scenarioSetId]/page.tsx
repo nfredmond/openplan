@@ -17,6 +17,7 @@ import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { resolvePageTab, unreadableLanes, type PageTabDefinition } from "@/lib/ui/page-tabs";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
   getReportPacketFreshness,
@@ -39,12 +40,12 @@ import {
   buildScenarioLinkedReports,
   buildScenarioStudioHref,
   scenarioStatusTone,
-  titleizeScenarioValue,
 } from "@/lib/scenarios/catalog";
 import { ReadFailureNotice } from "@/components/ui/read-failure-notice";
 import { PlanningContextStripForProject } from "@/components/projects/planning-context-strip";
 import { ScenarioLinkedReportsSection } from "./_components/scenario-linked-reports-section";
 import { isUuid } from "@/lib/uuid";
+import { titleize } from "@/lib/ui/value-label";
 
 type ScenarioSetRow = {
   id: string;
@@ -100,12 +101,6 @@ type ScenarioTripGenModelRunRow = {
 };
 
 type ScenarioTabKey = "overview" | "alternatives" | "comparisons" | "edit";
-
-function formatStamp(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
 
 /**
  * Classify one `model_runs` read before collecting it.
@@ -181,6 +176,7 @@ export default async function ScenarioSetDetailPage({
 
   const scenarioSet = scenarioSetData as ScenarioSetRow;
 
+  const calendarRead = loadWorkspaceCalendar(supabase, scenarioSet.workspace_id);
   const [projectResult, entriesResult, runsResult, modelsResult] = await Promise.all([
     supabase
       .from("projects")
@@ -208,6 +204,7 @@ export default async function ScenarioSetDetailPage({
       .eq("scenario_set_id", scenarioSet.id)
       .order("updated_at", { ascending: false }),
   ]);
+  const workspaceCalendar = verifiedCalendar(await calendarRead);
 
   const project = projectResult.data;
   const projectUnreadable = reads.check("the parent project", projectResult);
@@ -680,7 +677,7 @@ export default async function ScenarioSetDetailPage({
         title={scenarioSet.title}
         status={
           <>
-            <StatusBadge tone={scenarioStatusTone(scenarioSet.status)}>{titleizeScenarioValue(scenarioSet.status)}</StatusBadge>
+            <StatusBadge tone={scenarioStatusTone(scenarioSet.status)}>{titleize(scenarioSet.status)}</StatusBadge>
             <span className="module-record-chip">
               <span>Baseline</span>
               {/* "Missing" is a finding. It may only be shown when the entries
@@ -924,6 +921,7 @@ export default async function ScenarioSetDetailPage({
           ) : null}
           <ScenarioEntryComposer scenarioSetId={scenarioSet.id} hasBaseline={Boolean(baselineEntry)} runs={runsData ?? []} />
           <ScenarioEntryRegistry
+            calendar={workspaceCalendar}
             scenarioSetId={scenarioSet.id}
             scenarioSetTitle={scenarioSet.title}
             planningQuestion={scenarioSet.planning_question}
@@ -1011,11 +1009,11 @@ export default async function ScenarioSetDetailPage({
                           <p className="module-record-summary line-clamp-2">
                             Alternative run: {card.candidateRunTitle}
                             {card.candidateModelRun
-                              ? ` (${getManagedRunModeDefinition(card.candidateModelRun.engineKey).engineLabel} · ${titleizeScenarioValue(card.candidateModelRun.status)})`
+                              ? ` (${getManagedRunModeDefinition(card.candidateModelRun.engineKey).engineLabel} · ${titleize(card.candidateModelRun.status)})`
                               : ""}{" "}
                             · Baseline run: {card.baselineRunTitle}
                             {card.baselineModelRun
-                              ? ` (${getManagedRunModeDefinition(card.baselineModelRun.engineKey).engineLabel} · ${titleizeScenarioValue(card.baselineModelRun.status)})`
+                              ? ` (${getManagedRunModeDefinition(card.baselineModelRun.engineKey).engineLabel} · ${titleize(card.baselineModelRun.status)})`
                               : ""}
                           </p>
                         </div>
@@ -1173,7 +1171,7 @@ export default async function ScenarioSetDetailPage({
                       <div className="module-record-main">
                         <div className="module-record-kicker">
                           <StatusBadge tone={snapshot.status === "ready" ? "success" : snapshot.status === "archived" ? "warning" : "neutral"}>
-                            {titleizeScenarioValue(snapshot.status)}
+                            {titleize(snapshot.status)}
                           </StatusBadge>
                           <StatusBadge
                             tone={
@@ -1210,7 +1208,7 @@ export default async function ScenarioSetDetailPage({
                             {snapshot.summary || "No summary yet. Add a durable narrative so downstream reports can reuse this comparison cleanly."}
                           </p>
                           <p className="text-sm text-muted-foreground">
-                            {snapshot.candidateEntry?.label ?? "Unknown alternative"} vs {snapshot.baselineEntry?.label ?? "Unknown baseline"} · Updated {formatStamp(snapshot.updated_at)}
+                            {snapshot.candidateEntry?.label ?? "Unknown alternative"} vs {snapshot.baselineEntry?.label ?? "Unknown baseline"} · Updated {formatWorkspaceRecordTime(snapshot.updated_at, workspaceCalendar)}
                           </p>
                         </div>
                       </div>

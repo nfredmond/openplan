@@ -13,12 +13,14 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/state-block";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { createClient } from "@/lib/supabase/server";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
-import { scenarioStatusTone, titleizeScenarioValue } from "@/lib/scenarios/catalog";
+import { scenarioStatusTone } from "@/lib/scenarios/catalog";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { ReadFailureNotice } from "@/components/ui/read-failure-notice";
 import { resolvePlanningContext, withPlanningContext } from "@/lib/projects/planning-context";
+import { titleize } from "@/lib/ui/value-label";
 
 export const metadata = moduleMetadata("Scenarios");
 
@@ -85,12 +87,6 @@ type ScenarioSetRow = {
     | null;
 };
 
-function fmtDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
-
 export default async function ScenariosPage({
   searchParams,
 }: {
@@ -126,6 +122,7 @@ export default async function ScenariosPage({
   // no scenario sets, and its empty state says so out loud. Register every read
   // and disclose whatever failed.
   const reads = new ReadFailureLog();
+  const calendarRead = loadWorkspaceCalendar(supabase, membership.workspace_id);
 
   const [scenarioSetsResult, projectsResult] = await Promise.all([
     supabase
@@ -137,6 +134,7 @@ export default async function ScenariosPage({
       .order("updated_at", { ascending: false }),
     supabase.from("projects").select("id, workspace_id, name").eq("workspace_id", membership.workspace_id).order("updated_at", { ascending: false }),
   ]);
+  const workspaceCalendar = verifiedCalendar(await calendarRead);
   const scenarioSetsUnreadable = reads.check("your scenario sets", scenarioSetsResult);
   const projectsUnreadable = reads.check("your projects", projectsResult);
   const scenarioSetsData = scenarioSetsResult.data;
@@ -207,7 +205,7 @@ export default async function ScenariosPage({
   // to, not merely that it is filtered.
   const activeFilterLabels = [
     projectFilterId ? `project ${projectFilterName ?? projectFilterId}` : null,
-    statusFilter ? `status ${titleizeScenarioValue(statusFilter)}` : null,
+    statusFilter ? `status ${titleize(statusFilter)}` : null,
   ].filter((label): label is string => Boolean(label));
 
   const activeCount = scenarioSets.filter((scenarioSet) => scenarioSet.status === "active").length;
@@ -403,8 +401,8 @@ title="Scenario sets unavailable"
                   kind: "run",
                   title: scenarioSet.title,
                   kicker: entriesUnreadable
-                    ? `${titleizeScenarioValue(scenarioSet.status)} · alternatives unreadable`
-                    : `${titleizeScenarioValue(scenarioSet.status)} · ${scenarioSet.counts.alternativeCount} alternatives`,
+                    ? `${titleize(scenarioSet.status)} · alternatives unreadable`
+                    : `${titleize(scenarioSet.status)} · ${scenarioSet.counts.alternativeCount} alternatives`,
                   avatarChar: scenarioSet.title[0],
                   meta: [
                     ...(scenarioSet.project?.name ? [{ label: "project", value: scenarioSet.project.name }] : []),
@@ -420,7 +418,7 @@ title="Scenario sets unavailable"
                   <div className="module-record-main">
                     <div className="module-record-kicker">
                       <StatusBadge tone={scenarioStatusTone(scenarioSet.status)}>
-                        {titleizeScenarioValue(scenarioSet.status)}
+                        {titleize(scenarioSet.status)}
                       </StatusBadge>
                       {/* "Baseline missing" is a finding. Only a successful
                           entries read can support it. */}
@@ -442,7 +440,7 @@ title="Scenario sets unavailable"
                         <h3 className="module-record-title text-[1.05rem] transition group-hover:text-primary">
                           {scenarioSet.title}
                         </h3>
-                        <p className="module-record-stamp">Updated {fmtDateTime(scenarioSet.updated_at)}</p>
+                        <p className="module-record-stamp">Updated {formatWorkspaceRecordTime(scenarioSet.updated_at, workspaceCalendar)}</p>
                       </div>
                       <p className="module-record-summary line-clamp-2">
                         {scenarioSet.summary ||
@@ -456,7 +454,7 @@ title="Scenario sets unavailable"
 
                 <p className="mt-1.5 text-label text-muted-foreground">
                   {scenarioSet.project?.name ?? "No project"} ·{" "}
-                  {entriesUnreadable ? "alternatives unreadable" : `${scenarioSet.counts.alternativeCount} alternatives`} · {scenarioSet.planning_question ? "Planning question captured" : "Planning question pending"} · Updated {fmtDateTime(scenarioSet.updated_at)}
+                  {entriesUnreadable ? "alternatives unreadable" : `${scenarioSet.counts.alternativeCount} alternatives`} · {scenarioSet.planning_question ? "Planning question captured" : "Planning question pending"} · Updated {formatWorkspaceRecordTime(scenarioSet.updated_at, workspaceCalendar)}
                 </p>
               </CartographicSelectionLink>
             ))}

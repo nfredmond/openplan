@@ -56,6 +56,7 @@ import {
   todayInWorkspace,
   type WorkspaceCalendar,
 } from "@/lib/time/workspace-calendar";
+import { titleize } from "@/lib/ui/value-label";
 
 export const metadata = moduleMetadata("Data hub");
 
@@ -145,16 +146,6 @@ type ProjectRow = {
   delivery_phase: string | null;
   updated_at: string;
 };
-
-function titleize(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
 
 /**
  * A stored time on the workspace's clock, with the zone named. Formatting on
@@ -714,7 +705,7 @@ export default async function DataHubPage() {
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <h3 className="module-record-title">{connector.display_name}</h3>
-                          <p className="module-record-stamp min-w-0 max-w-full shrink whitespace-normal [overflow-wrap:anywhere]">Updated {fmtDateTime(connector.updated_at)}</p>
+                          <p className="module-record-stamp">Updated {fmtDateTime(connector.updated_at)}</p>
                         </div>
                         <p className="module-record-summary line-clamp-2">
                           {connector.description || "No description yet."}
@@ -836,7 +827,7 @@ export default async function DataHubPage() {
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <h3 className="module-record-title text-[1.04rem]">{dataset.name}</h3>
-                            <p className="module-record-stamp min-w-0 max-w-full shrink whitespace-normal [overflow-wrap:anywhere]">Updated {fmtDateTime(dataset.updated_at)}</p>
+                            <p className="module-record-stamp">Updated {fmtDateTime(dataset.updated_at)}</p>
                           </div>
                           <p className="module-record-summary line-clamp-2">
                             {dataset.coverage_summary || dataset.notes || "No description yet."}
@@ -989,7 +980,7 @@ export default async function DataHubPage() {
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <h3 className="module-record-title">{job.job_name}</h3>
-                            <p className="module-record-stamp min-w-0 max-w-full shrink whitespace-normal [overflow-wrap:anywhere]">
+                            <p className="module-record-stamp">
                               {job.started_at ? "Started" : "Logged"} {fmtDateTime(job.started_at || job.created_at)}
                             </p>
                           </div>

@@ -48,9 +48,10 @@ vi.mock("@/lib/supabase/server", () => ({
   createServiceRoleClient: () => serviceRecorder.client,
 }));
 
+const auditError = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/observability/audit", () => ({
   createApiAuditLogger: () => ({
-    error: vi.fn(),
+    error: auditError,
     failure: vi.fn(),
     success: vi.fn(),
     info: vi.fn(),
@@ -119,6 +120,7 @@ function defaultTables(): Record<string, unknown> {
       {
         id: VERSION_ID,
         feed_id: "feed-1",
+        feed: { agency_name: "River Bus" },
         tract_service_rows: 4,
         tract_service_computed_at: "2026-08-01T00:00:00Z",
         service_start_date: "2026-01-01",
@@ -184,6 +186,58 @@ async function get(search = `workspaceId=${WORKSPACE_ID}&serviceDay=monday`) {
 beforeEach(() => {
   currentUser = { id: USER_ID };
   install(defaultTables());
+});
+
+describe("the source of the comparison", () => {
+  /** One answer for every unfinished feed list, in the shape the tract reads use. */
+  const expectFeedListRefused = async (message: string) => {
+    auditError.mockClear();
+    const { status, body } = await get();
+    expect(status).toBe(503);
+    expect(body).toEqual({
+      error: "Could not read every current transit feed",
+      hint: "This is a read failure, not a finding that a feed is missing. Try again.",
+    });
+    expect(auditError).toHaveBeenCalledExactlyOnceWith("version_read_failed", { message });
+    expect(serviceRecorder.queries).toHaveLength(0);
+  };
+
+  it("names the feed used and all others for a viewer, including later pages", async () => {
+    const tables = defaultTables();
+    const versions = tables.gtfs_feed_versions as Record<string, unknown>[];
+    const rows = [...versions, ...Array.from({ length: 1001 }, (_, i) => ({
+      ...versions[0], id: "version-" + i, feed_id: "other-" + i, feed: { agency_name: "Transit " + i },
+    }))];
+    install({ ...tables, gtfs_feed_versions: rows, workspace_members: { role: "viewer" } }, {}, 400);
+    const { body } = await get();
+    expect(body.feedName).toBe("River Bus");
+    expect(body.excludedFeeds).toHaveLength(1001);
+    expect(body.excludedFeeds).toContain("Transit 1000");
+    expect(body.feedVersionId).toBe(VERSION_ID);
+    for (const query of recorder.queriesFor("gtfs_feed_versions")) {
+      expect(query.projection).toContain("feed:gtfs_feeds!gtfs_feed_versions_feed_same_workspace(agency_name)");
+      expect(query.ops.filter(op => op.verb === "order").map(op => op.args[0])).toEqual(["created_at", "id"]);
+      expect(equalityFilters(query)).toEqual({ workspace_id: WORKSPACE_ID, status: "ready", is_current: true });
+    }
+  });
+
+  it("distinguishes two feeds with the same name and refuses missing source records", async () => {
+    const tables = defaultTables();
+    const first = (tables.gtfs_feed_versions as Record<string, unknown>[])[0];
+    install({ ...tables, gtfs_feed_versions: [first, { ...first, id: "v2", feed_id: "feed-2" }] });
+    expect((await get()).body).toMatchObject({ feedName: "River Bus (feed-1)", excludedFeeds: ["River Bus (feed-2)"] });
+    install({ ...tables, gtfs_feed_versions: [{ ...first, feed: null }] });
+    await expectFeedListRefused("a current feed was unnamed or repeated");
+    install({ ...tables, gtfs_feed_versions: [first, { ...first, id: "v2" }] });
+    await expectFeedListRefused("a current feed was unnamed or repeated");
+  });
+
+  it("withholds the comparison when a later feed page fails", async () => {
+    const original = respond;
+    respond = query => query.table === "gtfs_feed_versions" && query.ops.some(op => op.verb === "range" && Number(op.args[0]) > 0)
+      ? { data: null, error: { message: "connection reset" } } : original(query);
+    await expectFeedListRefused("connection reset");
+  });
 });
 
 describe("the tenant boundary is the .eq() chain, because nothing else is there", () => {
@@ -440,6 +494,23 @@ describe("a short read is never answered as a whole one", () => {
 });
 
 describe("what it computes with what it read", () => {
+  it.each([
+    [4, "no_service_day"],
+    [0, "no_tract_coverage"],
+    [null, "tract_service_not_computed"],
+  ] as const)("distinguishes an empty Sunday with %s stored tract rows", async (count, code) => {
+    const tables = defaultTables();
+    const version = (tables.gtfs_feed_versions as Record<string, unknown>[])[0];
+    install({ ...tables, gtfs_feed_versions: [{ ...version, tract_service_rows: count }], gtfs_tract_service: [] });
+    const { body } = await get(`workspaceId=${WORKSPACE_ID}&serviceDay=sunday`);
+    expect(body.result).toMatchObject({ ok: false, refusal: { code } });
+    if (count) {
+      expect(body.result).toMatchObject({ refusal: { message: expect.stringContaining("no Sunday service") } });
+      expect(JSON.stringify(body.result)).not.toContain("Load tract");
+    }
+    expect(recorder.queriesFor("gtfs_feed_versions")[0].projection).toContain("tract_service_rows");
+  });
+
   it("classifies on each share's own universe and returns a comparison", async () => {
     const { status, body } = await get();
 

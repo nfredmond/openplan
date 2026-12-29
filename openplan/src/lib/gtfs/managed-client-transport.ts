@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { GtfsClientDecision } from "./managed-client-decision";
-import { readGtfsClientProgress } from "./managed-progress";
+import { GTFS_REVIEW_MAX_BYTES, readGtfsClientProgress } from "./managed-progress";
 
 const id = z.string().uuid().transform(value => value.toLowerCase());
 const count = z.number().int().nonnegative().max(2147483647);
@@ -39,6 +39,8 @@ export async function fetchGtfsClientJson(fetcher: typeof fetch, path: string, i
  if (!Number.isInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > 60000) throw new Error("Transit transport deadline differs");
  signal.throwIfAborted();
  const ending = new AbortController(), bounded = AbortSignal.any([signal, ending.signal]);
+ // A completed review can carry both schedules. Keep command and status replies small.
+ const maxBytes = /^\/api\/gtfs\/versions\/[a-f0-9-]+\/review$/i.test(target.pathname) ? GTFS_REVIEW_MAX_BYTES : 65536;
  const timer = setTimeout(() => ending.abort(new Error("Transit acknowledgement is unavailable. Retain the same request or command.")), deadlineMs);
  let abort = () => {}, reader: ReadableStreamDefaultReader<Uint8Array> | undefined, finished = false;
  const cancelled = new Promise<never>((_, reject) => { abort = () => reject(bounded.reason); bounded.addEventListener("abort", abort, { once: true }); if (bounded.aborted) abort(); });
@@ -51,7 +53,7 @@ export async function fetchGtfsClientJson(fetcher: typeof fetch, path: string, i
   if (reader) while (true) {
    const next = await Promise.race([reader.read(), cancelled]); bounded.throwIfAborted();
    if (next.done) { finished = true; break; }
-   length += next.value.byteLength; if (length > 65536) throw new Error("Transit response exceeds the browser bound"); chunks.push(next.value);
+   length += next.value.byteLength; if (length > maxBytes) throw new Error("Transit response exceeds the browser bound"); chunks.push(next.value);
   }
   const bytes = new Uint8Array(length); let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }

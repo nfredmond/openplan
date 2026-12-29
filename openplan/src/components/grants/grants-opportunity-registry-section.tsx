@@ -48,6 +48,7 @@ export function GrantsOpportunityRegistrySection({
   focusedDraftUnavailable = false,
   projectLinkOptions = null,
   calendar,
+  viewerId = null,
 }: {
   creator?: ReactNode;
   filteredOpportunities: NormalizedOpportunity[];
@@ -69,6 +70,8 @@ export function GrantsOpportunityRegistrySection({
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
   /** The workspace's calendar. Dates and times are shown and edited on its clock. */
   calendar: WorkspaceCalendar | null;
+  /** The signed-in person, passed to each card's application workspace. */
+  viewerId?: string | null;
 }) {
   return (
     <article className="module-section-surface">
@@ -158,7 +161,7 @@ export function GrantsOpportunityRegistrySection({
 
       {showModelingCaveat ? (
         <p className="mt-3 text-sm text-muted-foreground">
-          Within the same grant timing and decision status, opportunities with modeling support that appears decision-ready rise ahead of refresh-recommended, thin, or unsupported work. Unassessed evidence stays in review ahead of thin support. Treat that as planning support only, not proof of award likelihood or a replacement for funding-source review.
+          Among opportunities with the same timing and decision, those with stronger modeling support are listed first. Modeling support does not show how likely an award is.
         </p>
       ) : null}
 
@@ -173,7 +176,15 @@ export function GrantsOpportunityRegistrySection({
         <div className="mt-5">
           <EmptyState
             title="No matching opportunities"
-            description="Try a broader status or decision filter to bring the workspace grants registry back into view."
+            description="No opportunity matches these filters."
+            action={
+              <Link
+                href={buildGrantsFilterHref({ status: "all", decision: "all", kind: "all" })}
+                className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40"
+              >
+                Show all opportunities
+              </Link>
+            }
           />
         </div>
       ) : (
@@ -210,6 +221,7 @@ export function GrantsOpportunityRegistrySection({
               }
               projectLinkOptions={projectLinkOptions}
               calendar={calendar}
+              viewerId={viewerId}
             />
           ))}
         </div>

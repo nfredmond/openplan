@@ -224,6 +224,17 @@ describe("project record lists", () => {
     expect(within(deliverables).getByText("Deliverable 8").closest("details")).toBeNull();
   });
 
+  it("names the control for what it will do: 'Show fewer' once the list is open", async () => {
+    await loadAndRender();
+    const summary = panel("project-milestones").querySelector("details > summary") as HTMLElement;
+
+    // The page's stylesheet is not loaded here, so the test reads the classes
+    // that swap the two labels with the list's open state.
+    expect(within(summary).getByText("Show all 12")).toHaveClass("group-open:hidden");
+    expect(within(summary).getByText("Show fewer")).toHaveClass("hidden", "group-open:inline");
+    expect(summary.closest("details")).toHaveClass("group");
+  });
+
   it("opens the list on arrival when the link names a row behind the control", async () => {
     setHash("project-milestone-m-9");
     await loadAndRender();
@@ -286,5 +297,23 @@ describe("project record lists", () => {
     expect(items.filter((item) => item.type === "milestone")).toHaveLength(8);
     expect(items.filter((item) => item.type === "risk")).toHaveLength(6);
     expect(items.filter((item) => item.type === "deliverable")).toHaveLength(6);
+  });
+
+  it("writes the activity timeline in labels: a gate by its name, a status in sentence case", () => {
+    const none = { milestones: [], submittals: [], projectInvoices: [], deliverables: [], risks: [], issues: [], decisions: [], meetings: [], recentRuns: [], citedModelRuns: [], citedCountyRuns: [] };
+    const gate = { id: "d1", gate_id: "G03_ENVIRONMENTAL_CLEARANCE", decision: "PASS", rationale: "Cleared.", decided_at: "2026-12-01T18:00:00Z" };
+    const submittal = { id: "s1", title: "Plans package", status: "revise_and_resubmit", submittal_type: "ps_e", agency_label: null, notes: null, due_date: "2026-12-11" };
+    const items = buildProjectTimelineItems({
+      ...none,
+      submittals: [submittal] as never,
+      recentGateDecisions: [gate, { ...gate, id: "d2", gate_id: "G99_RETIRED" }],
+      gates: [{ gateId: "G03_ENVIRONMENTAL_CLEARANCE", name: "Environmental clearance" }],
+    });
+
+    expect(items.map((item) => [item.title, item.badge, item.description])).toEqual([
+      ["Plans package", "Submittal · Revise and resubmit", "PS&E"],
+      ["Environmental clearance", "Stage gate · PASS", "Cleared."],
+      ["Gate decision", "Stage gate · PASS", "Cleared."],
+    ]);
   });
 });

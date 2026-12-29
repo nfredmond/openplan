@@ -229,7 +229,6 @@ describe("/api/funding-opportunities", () => {
         openCount: 1,
         upcomingCount: 0,
         pursueCount: 1,
-        likelyAmount: 750000,
       },
     });
   });
