@@ -574,7 +574,7 @@ export function PortalSubmissionForm({
         : result.photoError === "unreadable" ? portalMessageView(translator, "portal.photoUnreadable")
         : portalMessageView(translator, result.stage === "photo" ? "portal.photoFailed" : "portal.submitFailed")
     );
-    if (result.previousReceipt) setPriorReceipt(result.previousReceipt);
+    if (result.previousReceipt) { setFocusReceipt(true); setPriorReceipt(result.previousReceipt); }
     setOperatorErrorDetail(result.serverMessage);
   }
 
@@ -632,7 +632,8 @@ export function PortalSubmissionForm({
     );
   }
 
-  if (priorReceipt) return <PortalPriorReceipt translator={translator} receipt={priorReceipt} onContinue={() => {
+  if (priorReceipt) return <PortalPriorReceipt translator={translator} receipt={priorReceipt} focus={focusReceipt} onContinue={() => {
+    setFocusReceipt(false);
     const next = crypto.randomUUID();
     try { const photo = localStorage.getItem(`openplan-engagement-photo:${shareToken}:${requestId}`); if(photo)localStorage.setItem(`openplan-engagement-photo:${shareToken}:${next}`,photo); } catch { /* The selected file can still be uploaded. */ }
     setRequestId(next); setPriorReceipt(null); setError(null); setStep("send");

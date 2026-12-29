@@ -404,6 +404,35 @@ describe("PublicSurveyForm", () => {
     await screen.findByText("Thank you. Your survey response has been received.");
   });
 
+  it("moves the resident to the receipt after sending, and not after a reload", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue(mockOkResponse());
+    const text = SOURCE_QUESTIONS.filter((question) => question.questionType === "free_text");
+    const form = <PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(text)} messages={EN_BUNDLE} />;
+    const view = render(form);
+    fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "More trees" } });
+    fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Receipt" })).toHaveFocus());
+
+    view.unmount();
+    render(form);
+    await screen.findByRole("heading", { name: "Receipt" });
+    expect(document.body).toHaveFocus();
+  });
+
+  it("moves the resident to the earlier receipt when an edited response was not sent", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: async () => ({ error: "Already received", previousReceipt: { submissionId: "earlier-id", receivedAt: null } }),
+    } as unknown as Response);
+    const text = SOURCE_QUESTIONS.filter((question) => question.questionType === "free_text");
+    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(text)} messages={EN_BUNDLE} />);
+    fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "More trees" } });
+    fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveFocus());
+    expect(screen.getByRole("alert")).toHaveTextContent("earlier-id");
+  });
+
   it("gives no map instructions when there is no map to tap", async () => {
     const map = SOURCE_QUESTIONS.filter((question) => question.questionType === "map_point").map((question) => ({
       ...question,
