@@ -917,6 +917,23 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
     );
   });
 
+  it("shows flagged comments beside the pending count, and asks for their review", async () => {
+    tableResults.engagement_campaigns = {
+      data: [{ id: "campaign-1", title: "Plan review", status: "closed", engagement_type: "comment_collection", rtp_cycle_chapter_id: null, projects: null }],
+      error: null,
+    };
+    tableResults.engagement_items = {
+      data: [{ id: "item-1", campaign_id: "campaign-1", category_id: null, status: "flagged", source_type: "public", latitude: null, longitude: null, moderation_notes: null, created_at: "2026-03-28T17:20:00.000Z", updated_at: "2026-03-28T18:10:00.000Z" }],
+      error: null,
+    };
+
+    await renderDetail("comments");
+
+    expect(screen.getByText("Pending comments").parentElement).toHaveTextContent("Pending comments0Flagged comments: 1");
+    expect(screen.getByText("Review 1 waiting public comment before finalizing the packet.")).toBeInTheDocument();
+    expect(selectCalls.engagement_campaigns?.join(" ")).toContain("participation_ends_at");
+  });
+
   it("dates a packet and marks its comparison from the newest file only", async () => {
     tableResults.reports = {
       data: [{

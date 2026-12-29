@@ -138,12 +138,12 @@ export async function loadRtpLivePlans(
         chapterCampaignCount: oneChapter,
         campaigns: planCampaigns,
         packets: { examined: true, recordCount: 1, generatedCount: generated ? 1 : 0 },
-        pendingCommentCount: counts.pendingCount,
+        waitingCommentCount: counts.actionableCount,
         approvedCommentCount: counts.approvedCount,
         readyCommentCount: counts.readyForHandoffCount,
       }),
       campaignCounts: planCampaigns && { wholePlan, oneChapter },
-      comments: counts && { pending: counts.pendingCount, approved: counts.approvedCount, ready: counts.readyForHandoffCount },
+      comments: counts && { pending: counts.pendingCount, flagged: counts.flaggedCount, approved: counts.approvedCount, ready: counts.readyForHandoffCount },
       funding: fundingUnread || !planLinks ? null : buildPortfolioFundingSnapshot({
         projects: planLinks.map(({ project_id: projectId }) => ({
           profile: profileByProject.get(projectId) ?? null,

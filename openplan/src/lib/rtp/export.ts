@@ -115,6 +115,8 @@ export type RtpExportCampaign = {
   title: string;
   status: string;
   submissions_closed_at?: string | null;
+  participation_starts_at?: string | null;
+  participation_ends_at?: string | null;
   engagement_type: string;
   summary: string | null;
   rtp_cycle_chapter_id: string | null;
@@ -501,7 +503,7 @@ export type RtpExportOptions = {
   publicReviewSummary: (RtpPublicReviewSummary & {
     cycleLevelCampaignCount?: number;
     chapterLevelCampaignCount?: number;
-    pendingCommentCount?: number;
+    waitingCommentCount?: number;
     readyCommentCount?: number;
   }) | null;
   modelingEvidence: RtpExportModelingEvidence[];
@@ -821,7 +823,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
     <p class="muted">${esc(`${stats.cycleTargetedCampaignCount} for the whole plan · ${stats.chapterTargetedCampaignCount} for one chapter`)}</p>
     ${
       publicReviewSummary
-        ? `<p>${esc(`Comments: ${publicReviewSummary.readyCommentCount ?? 0} approved and sorted by topic, ${publicReviewSummary.pendingCommentCount ?? 0} waiting for review`)}</p>`
+        ? `<p>${esc(`Comments: ${publicReviewSummary.readyCommentCount ?? 0} approved and sorted by topic, ${publicReviewSummary.waitingCommentCount ?? 0} waiting for review`)}</p>`
         : '<p class="muted">Comment counts were not included when this document was made.</p>'
     }
     ${campaigns.length === 0 ? '<p class="muted">No engagement campaigns are linked to this plan yet.</p>' : ""}

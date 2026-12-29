@@ -209,7 +209,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     readPlanCampaigns<EngagementCampaignRow>(
       supabase,
       cycle,
-      "id, title, summary, status, submissions_closed_at, engagement_type, rtp_cycle_chapter_id, updated_at, projects(id, name)"
+      "id, title, summary, status, submissions_closed_at, participation_starts_at, participation_ends_at, engagement_type, rtp_cycle_chapter_id, updated_at, projects(id, name)"
     ),
     readEveryPageAsResult<RtpPacketReportRow>(
       (from, to) =>
@@ -487,7 +487,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           recordCount: packetReportsWithComparison.length,
           generatedCount: generatedPacketCount,
         },
-    pendingCommentCount: engagementSummary.moderationQueue.pendingCount,
+    waitingCommentCount: engagementSummary.moderationQueue.actionableCount,
     approvedCommentCount: engagementSummary.moderationQueue.approvedCount,
     readyCommentCount: engagementSummary.moderationQueue.readyForHandoffCount,
   });
@@ -1191,6 +1191,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                 </p>
                 {commentCountsUnavailable ? (
                   <p className="mt-1 text-xs text-muted-foreground">Pending comments could not be counted. Some may need review.</p>
+                ) : engagementSummary.moderationQueue.flaggedCount > 0 ? (
+                  <p className="mt-1 text-xs text-muted-foreground">Flagged comments: {engagementSummary.moderationQueue.flaggedCount}</p>
                 ) : null}
               </div>
             </div>

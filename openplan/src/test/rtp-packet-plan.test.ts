@@ -6,6 +6,7 @@ import { sumAssessedFunding } from "@/lib/grants/award-handoff";
 import { loadReportPacketFreshness } from "@/lib/reports/packet-freshness-loader";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { buildRtpPacketPlanRecord } from "@/lib/reports/rtp-packet-plan";
+import { loadRtpLivePlans } from "@/lib/reports/rtp-packet-plan-reads";
 import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { DEFAULT_RTP_EXPORT_SECTION_KEYS, normalizeRtpLinkedProjects } from "@/lib/rtp/export";
 import { toRtpFinancialLine, toRtpHorizonBand } from "@/lib/rtp/financial-element-queries";
@@ -130,6 +131,21 @@ describe("a board packet is judged by what it printed", () => {
     db.rtp_cycle_chapters.forEach((chapter) => { chapter.updated_at = LATER; chapter.summary = "  "; });
     db.rtp_financial_assumptions[1].amount = "8000000.250";
     expect(await judge()).toMatchObject({ label: PACKET_FRESHNESS_LABELS.CURRENT, changes: [] });
+  });
+
+  it("counts a flagged comment as waiting for staff, and reads the campaign's own end date", async () => {
+    Object.assign(db.rtp_cycles[0], { status: "public_review", public_review_open_at: EARLIER, public_review_close_at: LATER });
+    db.engagement_campaigns[0].participation_ends_at = "2020-01-01T00:00:00Z";
+    const review = async () => {
+      const { plans } = await loadRtpLivePlans(createFakeSupabase(db).client, FRESH_WS, [{ reportId: REPORT, rtpCycleId: CYCLE, generated: true }]);
+      return plans.get(REPORT);
+    };
+    expect((await review())?.publicReview?.actionItems).toEqual(["Review the packet for release."]);
+
+    db.engagement_items = [{ id: "item-1", campaign_id: "campaign-1", category_id: null, status: "flagged", source_type: "public", latitude: null, longitude: null, moderation_notes: null, created_at: EARLIER, updated_at: EARLIER }];
+    const plan = await review();
+    expect(plan?.publicReview).toMatchObject({ tone: "warning", detail: "1 comment awaits staff review. 0 approved comments are ready for the packet." });
+    expect(plan?.comments).toMatchObject({ pending: 0, flagged: 1 });
   });
 
   it("ignores a change to something this packet leaves out", async () => {

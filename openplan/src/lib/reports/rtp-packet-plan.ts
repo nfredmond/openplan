@@ -144,7 +144,7 @@ export type RtpLivePlan = {
   workflow: RtpCycleWorkflowSummary | null;
   publicReview: RtpPublicReviewSummary | null;
   campaignCounts: { wholePlan: number; oneChapter: number } | null;
-  comments: { pending: number; approved: number; ready: number } | null;
+  comments: { pending: number; flagged: number; approved: number; ready: number } | null;
   funding: PortfolioFundingSnapshot | null;
 };
 

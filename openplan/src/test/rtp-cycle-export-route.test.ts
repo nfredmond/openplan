@@ -345,6 +345,11 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     expect(html).toMatch(/Comments: \d+ approved and sorted by topic, \d+ waiting for review/);
   });
 
+  it("counts a flagged comment as waiting for review", async () => {
+    rows.engagement_items = [{ id: "item-1", campaign_id: "campaign-1", category_id: null, status: "flagged", source_type: "public", created_at: "2026-03-28T17:20:00.000Z", updated_at: "2026-03-28T17:20:00.000Z" }];
+    expect(await (await callExport()).text()).toContain("Comments: 0 approved and sorted by topic, 1 waiting for review");
+  });
+
   /**
    * A PLAN EXPORT MAY NOT CITE MODEL RUNS THAT HAVE NOTHING TO DO WITH THE PLAN.
    *

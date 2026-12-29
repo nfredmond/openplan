@@ -164,7 +164,7 @@ describe("buildRtpExportHtml", () => {
           actionItems: ["Carry approved comments into the board-ready response summary."],
           cycleLevelCampaignCount: 1,
           chapterLevelCampaignCount: 0,
-          pendingCommentCount: 0,
+          waitingCommentCount: 0,
           readyCommentCount: 5,
         },
       },
