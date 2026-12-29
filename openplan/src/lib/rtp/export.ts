@@ -237,6 +237,25 @@ function resolveEnabledSectionKeys(sectionKeys?: string[]): RtpExportSectionKey[
   return resolved.length > 0 ? resolved : DEFAULT_RTP_EXPORT_SECTION_KEYS;
 }
 
+type RtpPrintedSection = { key: RtpExportSectionKey | "traffic_modeling"; title: string };
+
+/**
+ * Every section this document prints, in the order it prints them. The list at
+ * the front and the body both read this, so they cannot disagree.
+ *
+ * Traffic modeling always prints, ahead of the appendix: a modeling section
+ * that vanishes when there is no model looks the same as a plan that has one.
+ */
+function resolvePrintedSections(enabledSectionKeys: RtpExportSectionKey[]): RtpPrintedSection[] {
+  const printed: RtpPrintedSection[] = enabledSectionKeys.map((key) => ({ key, title: rtpSectionTitle(key) }));
+  const appendixAt = enabledSectionKeys.indexOf("appendix_references");
+  printed.splice(appendixAt === -1 ? printed.length : appendixAt, 0, {
+    key: "traffic_modeling",
+    title: "Traffic modeling",
+  });
+  return printed;
+}
+
 function buildRtpExportStats(input: {
   chapters: RtpExportChapter[];
   linkedProjects: RtpExportNormalizedLinkedProject[];
@@ -332,6 +351,7 @@ function describeRtpExportComposition(
 }
 
 function buildRtpPacketScanSummary(input: {
+  printedSections: RtpPrintedSection[];
   enabledSectionKeys: RtpExportSectionKey[];
   composition: RtpExportComposition;
   stats: ReturnType<typeof buildRtpExportStats>;
@@ -339,8 +359,8 @@ function buildRtpPacketScanSummary(input: {
   linkedProjects: RtpExportNormalizedLinkedProject[];
   campaigns: RtpExportCampaign[];
 }): string {
-  const { enabledSectionKeys, composition, stats, chapters, linkedProjects, campaigns } = input;
-  const visibleSections = enabledSectionKeys.map((key) => rtpSectionTitle(key)).join(" · ");
+  const { printedSections, enabledSectionKeys, composition, stats, chapters, linkedProjects, campaigns } = input;
+  const visibleSections = printedSections.map((section) => section.title).join(" · ");
 
   return `
   <section aria-label="At a glance">
@@ -357,8 +377,6 @@ function buildRtpPacketScanSummary(input: {
 
 function modelingEvidenceMarkup(modelingEvidence: RtpExportModelingEvidence[], calendar: RtpExportCalendar): string {
   return `
-  <section>
-    <h2 class="section-title">Traffic modeling</h2>
     ${
       // Stated, never silent. This section used to return an empty string, so a
       // plan with no model run reached a board with a modeling heading and
@@ -422,8 +440,7 @@ function modelingEvidenceMarkup(modelingEvidence: RtpExportModelingEvidence[], c
         </div>`;
       })
       .join("")
-    }
-  </section>`;
+    }`;
 }
 
 /**
@@ -578,26 +595,22 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
   const documentTitle = options?.documentTitle?.trim() || cycle.title;
   const publicReviewSummary = options?.publicReviewSummary ?? null;
   const modelingEvidence = options?.modelingEvidence ?? [];
-  const sections: string[] = [];
+  const printedSections = resolvePrintedSections(enabledSectionKeys);
+  const bodies: Partial<Record<RtpPrintedSection["key"], string>> = {};
 
   if (enabledSectionKeys.includes("cycle_overview")) {
-    sections.push(`
-  <section>
-    <h2 class="section-title">${esc(rtpSectionTitle("cycle_overview"))}</h2>
+    bodies.cycle_overview = `
     <p>${esc(cycle.summary?.trim() || "No summary is recorded for this plan.")}</p>
     <div class="grid">
       <div class="card"><strong>Adoption target</strong><br/>${esc(formatRtpDate(cycle.adoption_target_date))}</div>
       <div class="card"><strong>Public review window</strong><br/>${esc(reviewWindow)}</div>
       <div class="card"><strong>Projects</strong><br/>${linkedProjects.length}</div>
       <div class="card"><strong>Engagement campaigns</strong><br/>${campaigns.length}</div>
-    </div>
-  </section>`);
+    </div>`;
   }
 
   if (enabledSectionKeys.includes("chapter_digest")) {
-    sections.push(`
-  <section>
-    <h2 class="section-title">${esc(rtpSectionTitle("chapter_digest"))}</h2>
+    bodies.chapter_digest = `
     <p class="muted">${esc(`${stats.chapterCompleteCount} complete · ${stats.chapterReadyForReviewCount} ready for review · ${stats.chapterInProgressCount} in progress`)}</p>
     ${chapters
       .map(
@@ -605,7 +618,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
           // `guidance` is the instruction to whoever drafts the chapter. It is
           // never printed: it reads as plan text.
           const chapterCampaignCount = campaignsByChapter.get(chapter.id)?.length ?? 0;
-          return `<div class="card">
+          return `<div class="card chapter">
           <h3>${esc(chapter.title)}</h3>
           <p class="muted">${esc(formatRtpChapterStatusLabel(chapter.status))}</p>
           ${chapter.summary?.trim() ? `<p>${esc(chapter.summary.trim())}</p>` : ""}
@@ -618,15 +631,12 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
         </div>`;
         }
       )
-      .join("")}
-  </section>`);
+      .join("")}`;
   }
 
   if (enabledSectionKeys.includes("financial_element")) {
     const fiscal = options?.fiscalConstraint ?? null;
-    sections.push(`
-  <section>
-    <h2 class="section-title">${esc(rtpSectionTitle("financial_element"))}</h2>
+    bodies.financial_element = `
     ${
       fiscal
         ? `<p><strong>${esc(rtpFiscalVerdictLabel(fiscal))}</strong> · ${esc(
@@ -661,8 +671,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
         : // Enabled but not supplied. Stated, never silent — a blank financial
           // element in an adopted packet reads as "nothing to report".
           '<p class="muted">The comparison of recorded costs and revenue was not included when this document was made.</p>'
-    }
-  </section>`);
+    }`;
   }
 
   if (enabledSectionKeys.includes("project_lists")) {
@@ -699,9 +708,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
         ? '<p class="muted">Where these figures came from could not be read when this document was generated, so no page citations are shown against them. This does not mean they were entered by hand.</p>'
         : "";
 
-    sections.push(`
-  <section>
-    <h2 class="section-title">${esc(rtpSectionTitle("project_lists"))}</h2>
+    bodies.project_lists = `
     ${citationsUnavailable}
     ${
       groups.size === 0
@@ -743,15 +750,12 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
         </div>`;
             })
             .join("")
-    }
-  </section>`);
+    }`;
   }
 
   if (enabledSectionKeys.includes("comment_response")) {
     const record = options?.commentResponse ?? null;
-    sections.push(`
-  <section>
-    <h2 class="section-title">${esc(rtpSectionTitle("comment_response"))}</h2>
+    bodies.comment_response = `
     ${
       record
         ? `<p>${esc(describeRtpCommentResponse(record))}</p>
@@ -770,8 +774,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
             .join("")}</ul>`
     }`
         : '<p class="muted">The comment-response record was not included when this document was made, so it says nothing about what the public said or how the agency answered.</p>'
-    }
-  </section>`);
+    }`;
   }
 
   if (enabledSectionKeys.includes("portfolio_posture")) {
@@ -779,9 +782,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
     const { tierCounts } = portfolioPriority;
     const priorityRollup = `${tierCounts.high} high · ${tierCounts.medium} moderate · ${tierCounts.low} lower · ${tierCounts.partial} partial · ${tierCounts.unscored} unscored`;
 
-    sections.push(`
-  <section>
-    <h2 class="section-title">${esc(rtpSectionTitle("portfolio_posture"))}</h2>
+    bodies.portfolio_posture = `
     <p class="muted">${esc(`${stats.constrainedProjectCount} constrained · ${stats.illustrativeProjectCount} illustrative · ${stats.candidateProjectCount} candidate`)}</p>
     ${
       linkedProjects.length === 0
@@ -811,14 +812,11 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
         </div>`;
       })
       .join("")}
-    ${projectFundingMarkup(options?.fundingSnapshot ?? null)}
-  </section>`);
+    ${projectFundingMarkup(options?.fundingSnapshot ?? null)}`;
   }
 
   if (enabledSectionKeys.includes("engagement_posture")) {
-    sections.push(`
-  <section>
-    <h2 class="section-title">${esc(rtpSectionTitle("engagement_posture"))}</h2>
+    bodies.engagement_posture = `
     <p class="muted">${esc(`${stats.cycleTargetedCampaignCount} for the whole plan · ${stats.chapterTargetedCampaignCount} for one chapter`)}</p>
     ${
       publicReviewSummary
@@ -836,36 +834,25 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
           )}</li>`
         )
         .join("")}
-    </ul>
-  </section>`);
+    </ul>`;
   }
 
   if (enabledSectionKeys.includes("adoption_readiness")) {
-    sections.push(`
-  <section>
-    <h2 class="section-title">${esc(rtpSectionTitle("adoption_readiness"))}</h2>
+    bodies.adoption_readiness = `
     <ul class="compact-list">
       ${adoptionRecordChecklist
         .map(
           (item) => `<li><strong>${esc(item.label)}:</strong> ${esc(item.status)}${item.detail ? `<br/><span class="muted">${esc(item.detail)}</span>` : ""}</li>`
         )
         .join("")}
-    </ul>
-  </section>`);
+    </ul>`;
   }
 
-  // Unconditional. A `length > 0` guard here was what actually dropped this
-  // section from a document — not the empty-string return inside the builder,
-  // which this guard made unreachable — and a modeling section that vanishes
-  // when there is no model is indistinguishable from a plan that has one.
-  sections.push(modelingEvidenceMarkup(modelingEvidence, calendar));
+  bodies.traffic_modeling = modelingEvidenceMarkup(modelingEvidence, calendar);
 
   if (enabledSectionKeys.includes("appendix_references")) {
-    sections.push(`
-  <section>
-    <h2 class="section-title">${esc(rtpSectionTitle("appendix_references"))}</h2>
-    <p><strong>Plan last updated:</strong> ${esc(formatRtpExportMoment(cycle.updated_at, calendar))}</p>
-  </section>`);
+    bodies.appendix_references = `
+    <p><strong>Plan last updated:</strong> ${esc(formatRtpExportMoment(cycle.updated_at, calendar))}</p>`;
   }
 
   return `<!doctype html>
@@ -930,16 +917,22 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
     .chapter-markdown a { color: #34404a; text-decoration: underline; text-underline-offset: 2px; }
     .chapter-markdown strong { font-weight: 600; color: #16202a; }
     .chapter-markdown hr { border: 0; border-top: 1px solid #dadfe4; margin: 1.2em 0; }
+    /* A chapter runs over many pages. Every other card stays whole. */
     @media print {
-      .grid .card { break-inside: avoid; }
+      .card, li { break-inside: avoid; }
+      .card.chapter { break-inside: auto; }
+      .section-title + p, .card > h3 + p { break-after: avoid; }
+      .financial-table, .financial-table tbody { font-size: 12px; }
+    }
+    /* Too narrow for eight columns: each period becomes a labeled block. */
+    @media print, (max-width: 900px) {
       .financial-table-wrap { overflow: visible; }
-      .financial-table, .financial-table tbody { display: block; font-size: 12px; }
+      .financial-table, .financial-table tbody { display: block; }
       .financial-table thead { display: none; }
       .financial-table tr { display: grid; grid-template-columns: 1fr 1fr; break-inside: avoid; }
       .financial-table td { text-align: left; white-space: normal; overflow-wrap: anywhere; }
       .financial-table td:first-child { grid-column: 1 / -1; font-weight: bold; }
       ${RTP_PERIOD_COLUMNS.map((label, i) => `.financial-table td:nth-child(${i + 2})::before { content: "${label}: "; }`).join("\n")}
-
     }
   </style>
 </head>
@@ -960,8 +953,14 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
       <div><dt>Generated</dt><dd>${esc(formatRtpExportMoment(generatedAt, calendar))}</dd></div>
     </dl>
   </header>
-  ${buildRtpPacketScanSummary({ enabledSectionKeys, composition, stats, chapters, linkedProjects, campaigns })}
-  ${sections.join("\n")}
+  ${buildRtpPacketScanSummary({ printedSections, enabledSectionKeys, composition, stats, chapters, linkedProjects, campaigns })}
+  ${printedSections
+    .map(
+      ({ key, title }) => `<section>
+    <h2 class="section-title">${esc(title)}</h2>${bodies[key]}
+  </section>`
+    )
+    .join("\n")}
   </main>
 </body>
 </html>`;
