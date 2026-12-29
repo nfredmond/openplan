@@ -204,12 +204,12 @@ export function MeasureFundPanel({
     setEditing((current) => (current ? { ...current, draft: { ...current.draft, ...patch } } : current));
   const setEditActed = (acted: boolean) => setEditing((current) => (current ? { ...current, acted } : current));
 
-  // Said once above the table, not in every row: the categories a blank edition would leave empty.
-  const waitingOnEdition = canWrite
+  // Said once above the table, not in every row, and kept while the boxes fill: they point at it.
+  const editionCategories = canWrite
     ? [
         ...new Set(
           periods.flatMap((period) =>
-            period.receivedAmount !== null && period.allocation.available && !vintages[period.id]?.trim()
+            period.receivedAmount !== null && period.allocation.available
               ? period.allocation.vintageDependentCategoryLabels
               : []
           )
@@ -495,10 +495,10 @@ export function MeasureFundPanel({
         </form>
       ) : null}
 
-      {waitingOnEdition.length > 0 ? (
-        <p id="measure-edition-note" role="status" className="mt-4 max-w-2xl text-sm text-foreground">
-          Enter the edition of the figures the ordinance names before applying it to a period. Without one,
-          recipients would be allocated nothing from {waitingOnEdition.join(", ")}.
+      {editionCategories.length > 0 ? (
+        <p id="measure-edition-note" className="mt-4 max-w-2xl text-sm text-foreground">
+          Enter the edition of the figures the ordinance names, written as it is under Apportionment values.
+          Without a match, recipients would be allocated nothing from {editionCategories.join(", ")}.
         </p>
       ) : null}
 

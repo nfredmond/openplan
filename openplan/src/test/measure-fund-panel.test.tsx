@@ -622,7 +622,6 @@ describe("the allocation column says little, and says it once", () => {
     const prompts = screen.getAllByText(/edition of the figures/);
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).toHaveTextContent("allocated nothing from Street repair, Bus service.");
-    expect(screen.getAllByRole("status")).toHaveLength(1);
     for (const quarter of [1, 2, 3]) {
       const box = screen.getByLabelText(`Edition for FY27 Q${quarter}`);
       expect(box).toHaveAttribute("aria-describedby", prompts[0].id);
@@ -631,14 +630,22 @@ describe("the allocation column says little, and says it once", () => {
     expect(document.body.textContent).not.toMatch(/vintage/i);
   });
 
-  it("stops asking when every waiting period has its edition", () => {
-    show(THREE, { allocation: needsEdition });
-    for (const quarter of [1, 2]) {
-      fireEvent.change(screen.getByLabelText(`Edition for FY27 Q${quarter}`), { target: { value: "2026 estimate" } });
-    }
-    expect(screen.getByRole("status")).toHaveTextContent("Street repair");
-    fireEvent.change(screen.getByLabelText("Edition for FY27 Q3"), { target: { value: "2026 estimate" } });
-    expect(screen.queryByRole("status")).toBeNull();
+  it("keeps the edition note in place while the boxes fill", () => {
+    show([THREE[0]], { allocation: needsEdition });
+    const box = screen.getByLabelText("Edition for FY27 Q1");
+    fireEvent.change(box, { target: { value: "2" } });
+    const note = document.getElementById(box.getAttribute("aria-describedby")!);
+    expect(note).toHaveTextContent("written as it is under Apportionment values");
+    expect(note).toHaveTextContent("allocated nothing from Street repair, Bus service.");
+  });
+
+  it("shows no edition note when no period has a box for one", () => {
+    const pooled = show(THREE, {});
+    expect(screen.queryByText(/edition of the figures/)).toBeNull();
+    pooled.unmount();
+    show([{ ...THREE[0], received_amount: null, received_on: null }], { allocation: needsEdition });
+    expect(screen.queryByLabelText("Edition for FY27 Q1")).toBeNull();
+    expect(screen.queryByText(/edition of the figures/)).toBeNull();
   });
 
   it("counts one stretch of missing calendar as one", () => {
@@ -654,6 +661,12 @@ describe("the allocation column says little, and says it once", () => {
     ];
     const found = files.filter((file) => /[a-z]\((?:s|es)\)/.test(readFileSync(file, "utf8")));
     expect(found).toEqual([]);
+  });
+
+  it("answers a duplicate figure in the same word as the box it was typed in", () => {
+    const route = readFileSync(path.join(process.cwd(), "src/app/api/measures/[measureId]/basis-values/route.ts"), "utf8");
+    expect(route).toMatch(/"[^"\n]*\bedition\b[^"\n]*"/);
+    expect(route).not.toMatch(/"[^"\n]*\bvintage\b[^"\n]*"/i);
   });
 });
 

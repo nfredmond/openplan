@@ -432,7 +432,7 @@ describe("the fund panel refuses an allocation that would distribute nothing", (
 
     // NAMED, not counted: the planner has to know which part of the ordinance
     // is waiting on them.
-    const refusal = screen.getByRole("status");
+    const refusal = screen.getByText(/edition of the figures/);
     expect(refusal.textContent).toContain("Neighbourhood street repair");
     expect(refusal.textContent).toContain("Bus operations");
     expect(refusal.textContent).toContain("would be allocated nothing");
@@ -447,7 +447,6 @@ describe("the fund panel refuses an allocation that would distribute nothing", (
     });
 
     expect(screen.getByRole("button", { name: "Apply the ordinance" })).toBeEnabled();
-    expect(screen.queryByRole("status")).toBeNull();
     view.unmount();
   });
 
@@ -462,7 +461,7 @@ describe("the fund panel refuses an allocation that would distribute nothing", (
 
     const view = renderPanel(labels);
     expect(screen.getByRole("button", { name: "Apply the ordinance" })).toBeEnabled();
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(/edition of the figures/)).toBeNull();
     view.unmount();
   });
 
@@ -843,7 +842,7 @@ describe("the apportionment editor and the vintage in force", () => {
     // old one must produce a gap for Braywood — in either row order.
     for (const values of [VALUES, [...VALUES].reverse()]) {
       const view = renderEditor(values, OLD_VINTAGE);
-      const banner = screen.getByText(/has no figure for vintage/i).closest("div");
+      const banner = screen.getByText(/has no figure for edition/i).closest("div");
       expect(banner?.textContent).toContain(OLD_VINTAGE);
       expect(banner?.textContent).toContain("Braywood Township");
       expect(banner?.textContent).not.toContain("City of Alderwick");
@@ -863,7 +862,7 @@ describe("the apportionment editor and the vintage in force", () => {
     expect(screen.getByText(/OpenPlan will not choose one/i)).toBeTruthy();
     // No row is badged, and no gap list is offered against a vintage nobody named.
     expect(badgedVintages(view.container)).toEqual([]);
-    expect(screen.queryByText(/has no figure for vintage/i)).toBeNull();
+    expect(screen.queryByText(/has no figure for edition/i)).toBeNull();
     view.unmount();
   });
 });

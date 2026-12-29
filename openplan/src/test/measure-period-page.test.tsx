@@ -116,10 +116,15 @@ describe("filing and allocating under the same period rule", () => {
     const basis = within(screen.getByLabelText("Basis"));
     expect(basis.getByRole("option", { name: "Lane miles" })).toHaveValue("lane_miles");
     expect(basis.queryByRole("option", { name: "Population" })).toBeNull();
-    expect(screen.getByText(/has no figure for vintage/)).toHaveTextContent("2025 road report");
+    expect(screen.getByText(/has no figure for edition/)).toHaveTextContent("2025 road report");
+    // The receipts box and the figures table name the same thing with the same word, because the two must match exactly.
+    const editionNote = document.getElementById(screen.getByLabelText("Edition for Quarter 1").getAttribute("aria-describedby")!);
+    expect(editionNote).toHaveTextContent("under Apportionment values");
+    expect(screen.getByRole("columnheader", { name: "Edition" })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/vintage/i);
     const editor = within(screen.getByText("Apportionment values").closest("section")!);
     for (const [label, value] of [["Recipient", "recipient"], ["Basis", "lane_miles"],
-      ["Vintage", "2025 road report"], ["Figure", "12.25"], ["Where it came from", "Certified Q1 report"]]) {
+      ["Edition", "2025 road report"], ["Figure", "12.25"], ["Where it came from", "Certified Q1 report"]]) {
       fireEvent.change(editor.getByLabelText(label), { target: { value } });
     }
     fireEvent.click(editor.getByRole("button", { name: "Record the figure" }));
