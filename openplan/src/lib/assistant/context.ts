@@ -74,7 +74,9 @@ import {
 } from "@/lib/operations/workspace-summary";
 import {
   isAwardedFundingOpportunity,
-  isClosingSoonFundingOpportunity,
+  isFundingDecisionDueSoon,
+  isFundingWindowClosingSoon,
+  nearestFundingDeadline,
   isCurrentFundingCall,
   isOverdueFundingDecision,
   isPendingFundingDecision,
@@ -332,7 +334,7 @@ export type GrantsAssistantLaneSummary = {
     pursue: number;
     skip: number;
     closingSoon: number;
-    decisionOnlySoon?: number;
+    decisionSoon?: number;
     overdueDecision: number;
     lead: {
       id: string; title: string; status: string | null; decisionState: string | null;
@@ -623,6 +625,8 @@ export type ProjectAssistantContext = {
     opportunityCount: number | null;
     openCount: number | null;
     closingSoonCount: number | null;
+    /** Pursue-or-skip decisions due inside the same window. Ours, so never part of the closing count. */
+    decisionSoonCount?: number | null;
     overdueDecisionCount: number | null;
     pursueCount: number | null;
     activePursueCount: number | null;
@@ -886,6 +890,8 @@ export type ProgramAssistantContext = {
     opportunityCount: number | null;
     openCount: number | null;
     closingSoonCount: number | null;
+    /** Pursue-or-skip decisions due inside the same window. Ours, so never part of the closing count. */
+    decisionSoonCount?: number | null;
     overdueDecisionCount: number | null;
     pursueCount: number | null;
     activePursueCount: number | null;
@@ -1160,6 +1166,10 @@ function fundingDeadlineFacts(row: {
     closesAt: row.closes_at ?? null,
     decisionDueAt: row.decision_due_at ?? null,
   };
+}
+
+function fundingDecisionSoonCount(calls: Parameters<typeof fundingDeadlineFacts>[0][], now: Date): number {
+  return calls.filter((row) => isFundingDecisionDueSoon(fundingDeadlineFacts(row), now)).length;
 }
 
 type AssistantFundingOpportunity = {
@@ -1650,13 +1660,12 @@ async function loadGrantsLaneSummary(
 
   const now = new Date();
   const currentCalls = currentFundingCalls(opportunityRows, now);
-  const closing = currentCalls
-    .filter((row) => isClosingSoonFundingOpportunity(fundingDeadlineFacts(row), now))
-    .sort((left, right) => Date.parse(left.closes_at ?? left.decision_due_at!) - Date.parse(right.closes_at ?? right.decision_due_at!));
+  const closing = currentCalls.filter((row) => isFundingWindowClosingSoon(fundingDeadlineFacts(row), now));
   const overdue = currentCalls
     .filter((row) => isOverdueFundingDecision(fundingDeadlineFacts(row), now))
     .sort((left, right) => Date.parse(left.decision_due_at!) - Date.parse(right.decision_due_at!));
-  const lead = closing[0] ?? overdue[0];
+  const nearest = nearestFundingDeadline(currentCalls, fundingDeadlineFacts, now);
+  const lead = nearest?.call ?? overdue[0];
 
   const awardedAmounts = awardRows
     .map((row) => row.awarded_amount)
@@ -1678,7 +1687,7 @@ async function loadGrantsLaneSummary(
           pursue: opportunityRows.filter((row) => row.decision_state === "pursue").length,
           skip: opportunityRows.filter((row) => row.decision_state === "skip").length,
           closingSoon: closing.length,
-          decisionOnlySoon: closing.filter((row) => !row.closes_at).length,
+          decisionSoon: fundingDecisionSoonCount(currentCalls, now),
           overdueDecision: overdue.length,
           lead: lead
             ? {
@@ -1688,7 +1697,7 @@ async function loadGrantsLaneSummary(
                 decisionState: lead.decision_state,
                 closesAt: lead.closes_at,
                 decisionDueAt: lead.decision_due_at,
-                deadlineKind: closing.length && lead.closes_at ? "close" : "decision",
+                deadlineKind: nearest?.kind ?? "decision",
               }
             : null,
         },
@@ -2444,7 +2453,7 @@ async function loadProjectContext(
     return new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime();
   })[0] ?? null;
   const closingSoonFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>
-    isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), nowForDecisions)
+    isFundingWindowClosingSoon(fundingDeadlineFacts(opportunity), nowForDecisions)
   );
   const leadClosingFundingOpportunity = [...closingSoonFundingOpportunities].sort((left, right) => {
     const leftDueRaw = left.closes_at ?? left.decision_due_at;
@@ -2617,6 +2626,7 @@ async function loadProjectContext(
       opportunitiesUnavailable: !opportunitiesAvailable,
       openCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => ["open", "upcoming"].includes(opportunity.opportunity_status ?? "")).length : null,
       closingSoonCount: opportunitiesAvailable ? closingSoonFundingOpportunities.length : null,
+      decisionSoonCount: opportunitiesAvailable ? fundingDecisionSoonCount(actionableFundingOpportunities, nowForDecisions) : null,
       overdueDecisionCount: opportunitiesAvailable ? overdueMonitoredFundingOpportunities.length : null,
       activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === "pursue").length : null,
       pursueCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => opportunity.decision_state === "pursue").length : null,
@@ -3418,7 +3428,7 @@ async function loadProgramContext(
   const nowForDecisions = new Date();
   const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions);
   const closingSoonFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>
-    isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), nowForDecisions)
+    isFundingWindowClosingSoon(fundingDeadlineFacts(opportunity), nowForDecisions)
   );
   const fundingClosingSoonCount = closingSoonFundingOpportunities.length;
   const leadClosingFundingOpportunity = [...closingSoonFundingOpportunities].sort((left, right) => {
@@ -3583,6 +3593,7 @@ async function loadProgramContext(
       opportunitiesUnavailable: !opportunitiesAvailable,
       openCount: opportunitiesAvailable ? fundingOpenCount : null,
       closingSoonCount: opportunitiesAvailable ? fundingClosingSoonCount : null,
+      decisionSoonCount: opportunitiesAvailable ? fundingDecisionSoonCount(actionableFundingOpportunities, nowForDecisions) : null,
       overdueDecisionCount: opportunitiesAvailable ? fundingOverdueDecisionCount : null,
       activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === "pursue").length : null,
       pursueCount: opportunitiesAvailable ? fundingPursueCount : null,

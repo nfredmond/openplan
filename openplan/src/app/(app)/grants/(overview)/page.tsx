@@ -843,7 +843,7 @@ export default async function GrantsPage({
             focusedOpportunityNarrativeDraft={focusedOpportunityNarrativeDraft}
             focusedDraftUnavailable={focusedDraftUnavailable}
             projectLinkOptions={canWritePrograms ? projectOptions : null}
-            timeZone={calendar.timeZone}
+            calendar={calendar}
             recordedAwardOpportunityIds={fundingAwardOpportunityIds}
             decisionCommandCallout={
               leadDecisionCommand ? (
@@ -876,15 +876,23 @@ export default async function GrantsPage({
             {leadSourcingCommand ? (
               <GrantsQueueCallout kind="sourcing" command={leadSourcingCommand} className="mb-5" />
             ) : null}
-            <GrantsOpportunityCreatorSection
-              fundingOpportunityCreatorProject={fundingOpportunityCreatorProject}
-              fundingOpportunityCreatorMode={fundingOpportunityCreatorMode}
-              focusedFundingGapProject={focusedFundingGapProject}
-              focusedFundingSourcingProject={focusedFundingSourcingProject}
-              activeFocusedProjectId={activeFocusedProjectId}
-              programOptions={programOptions}
-              projectOptions={projectOptions}
-            />
+            {canWritePrograms ? (
+              <GrantsOpportunityCreatorSection
+                fundingOpportunityCreatorProject={fundingOpportunityCreatorProject}
+                fundingOpportunityCreatorMode={fundingOpportunityCreatorMode}
+                focusedFundingGapProject={focusedFundingGapProject}
+                focusedFundingSourcingProject={focusedFundingSourcingProject}
+                activeFocusedProjectId={activeFocusedProjectId}
+                programOptions={programOptions}
+                projectOptions={projectOptions}
+                calendar={calendar}
+              />
+            ) : (
+              // Links from the dashboard, the assistant and a plan still land here.
+              <p id="grants-opportunity-creator" className="scroll-mt-24 text-sm text-muted-foreground">
+                Your current access does not allow adding funding opportunities.
+              </p>
+            )}
           </div>
           {leadModelingCommand || opportunityLinkedModelingProjects.length > 0 ? (
             <GrantsModelingTriageSection
@@ -907,6 +915,7 @@ export default async function GrantsPage({
           <GrantsAwardConversionSection
             canRecordClosure={canAccessWorkspaceAction("awards.close", membership.role)}
             canLinkProject={canWritePrograms}
+            calendar={calendar}
             awardedOpportunitiesMissingRecords={awardedOpportunitiesMissingRecords}
             awardConversionOpportunity={awardConversionOpportunity}
             activeFocusedOpportunityId={activeFocusedOpportunityId}

@@ -517,7 +517,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
       <RtpRegistryOverview
         actions={
           <div id="create-rtp-cycle" className="scroll-mt-24">
-            <RtpCycleCreator />
+            <RtpCycleCreator calendar={calendar} />
           </div>
         }
         showFigures={!noPlansYet}

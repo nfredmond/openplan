@@ -28,6 +28,7 @@ import {
   type ProjectGrantDualDemandAgreementEvidence,
 } from "@/lib/grants/modeling-evidence";
 import { AGREEMENT_METHOD_SENSITIVITY_STATEMENT } from "@/lib/models/verified-dual-demand-agreement";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   buildGrantEvidenceReadinessCues,
   summarizeGrantEvidenceReadiness,
@@ -73,7 +74,7 @@ export function GrantsOpportunityRegistryCard({
   latestNarrativeDraft = null,
   draftUnavailable = false,
   projectLinkOptions = null,
-  timeZone,
+  calendar,
   awardRecorded = false,
 }: {
   opportunity: NormalizedOpportunity;
@@ -87,11 +88,12 @@ export function GrantsOpportunityRegistryCard({
   draftUnavailable?: boolean;
   /** Workspace projects for the link control; null hides it, the details form and the award link (read-only callers). */
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
-  /** The workspace's zone. Dates and times are shown on its calendar and clock. */
-  timeZone?: string;
+  /** The workspace's calendar. Dates and times are shown and edited on its clock. */
+  calendar?: WorkspaceCalendar | null;
   /** An award record already names this opportunity. */
   awardRecorded?: boolean;
 }) {
+  const timeZone = calendar?.timeZone;
   const projectHref = opportunity.project
     ? `/projects/${opportunity.project.id}#project-funding-opportunities`
     : null;
@@ -413,6 +415,7 @@ export function GrantsOpportunityRegistryCard({
           closesAt={opportunity.closes_at}
           decisionDueAt={opportunity.decision_due_at}
           decisionState={opportunity.decision_state}
+          calendar={calendar}
         />
 
         <details className="mt-4" open={isFocused || undefined}>

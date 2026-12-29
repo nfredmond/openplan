@@ -117,7 +117,7 @@ describe("GrantsOpportunityRegistryCard", () => {
         }}
         activeFocusedOpportunityId={null}
         projectGrantModelingEvidence={null}
-        timeZone="America/Chicago"
+        calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }}
       />
     );
 
@@ -174,7 +174,8 @@ describe("GrantsOpportunityRegistryCard", () => {
       />
     );
     fireEvent.click(screen.getByText("Edit recorded dates"));
-    expect(screen.getByText(/Browser time zone/)).toBeInTheDocument();
+    // The form is open, so a missing note is the decision state and not a closed form.
+    expect(screen.getByLabelText("Grant decision deadline (UTC, no workspace time zone set)")).toBeInTheDocument();
     expect(screen.queryByText(note)).toBeNull();
   });
 

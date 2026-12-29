@@ -1348,6 +1348,22 @@ describe("assistant issuance guidance from complete scoped reads", () => {
     expect(denied.fundingSummary).toMatchObject({ awardRecordCount: 0, leadAwardOpportunity: null });
   });
 
+  // A decision date was once read as a closing date here. It then stopped being
+  // counted at all, so a decision due in five days went unmentioned.
+  it.each(["project", "program"] as const)("counts a %s decision due soon apart from a closing call", async (kind) => {
+    const inDays = (days: number) => new Date(Date.now() + days * 86400000).toISOString();
+    const pending = { ...issuedOpportunity, has_source_backed_issuance: false };
+    const context = await loadSuggestionFixture(kind, {
+      awards: [], invoices: [], opportunities: [
+        { ...pending, id: "decide", title: "Decide soon", closes_at: inDays(60), decision_due_at: inDays(5) },
+        { ...pending, id: "close", title: "Closes soon", closes_at: inDays(3), decision_due_at: null },
+        { ...pending, id: "later", title: "Decide later", closes_at: inDays(60), decision_due_at: inDays(30) },
+      ],
+    });
+    expect(context.fundingSummary).toMatchObject({ closingSoonCount: 1, decisionSoonCount: 1, overdueDecisionCount: 0 });
+    expect(buildAssistantChatContextLines(context).join("\n")).toContain("1 closing soon · 1 decision due soon · 0 overdue decisions");
+  });
+
   it.each(["project", "program"] as const)("preserves actual %s decisions and excludes issued rows from the lead and deadline queue", async (kind) => {
     const fresh = { ...issuedOpportunity, id: "opportunity-pending", title: "Pending grant", has_source_backed_issuance: false };
     const context = await loadSuggestionFixture(kind, {
