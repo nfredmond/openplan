@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { AwardNoticePicker } from "./award-notice-picker";
 import { serializeHandoffApply, awardTermsSchema, type AwardTerms, type AwardOccurrence } from "@/lib/grants/award-handoff";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { InvoiceAwardTermsReview } from "@/components/invoicing/invoice-award-terms";
 
 type Revision = { id: string; sequence: number; proposal: unknown; terms: AwardTerms; receipt: unknown; created_at: string };
 type History = { legacyObligations:Array<{id:string;title:string;status:string;actual_date:string|null;assignee_user_id:string|null;notes:string|null}>; issuance?:{source_backed_award_count:number|string;award_ids:string[]}|null; award: { id:string; workspace_id:string; project_id:string; current_handoff_revision_id: string | null; latest_handoff_revision_id: string | null; has_source_backed_issuance: boolean }; application:unknown; history: Revision[]; occurrences: Array<{ id: string; requirement: AwardOccurrence; submittal_id: string | null; milestone_id: string | null; submittal_status:string|null;submitted_at:string|null;fulfillment_evidence:string|null;milestone_status:string|null;actual_date:string|null }>; invoices:Array<{id:string;invoice_number:string;award_handoff_revision_id:string|null;currency_code:string|null;status:string}>; sourceLimits: string };
@@ -28,7 +30,9 @@ function Field({ label, value, change, multiline = false }: { label: string; val
 
 type HandoffProps = { awardId:string; opportunityId:string; title:string; initiallyOpen?:boolean;
   /** May write grants (programs.write). A read-only member reads the current terms and history. */
-  canWrite:boolean };
+  canWrite:boolean;
+  /** The workspace's calendar. Revision times are shown on its clock with the zone named. */
+  calendar?:WorkspaceCalendar|null };
 export function AwardConditionHandoff(props:HandoffProps) {
   return <AwardConditionHandoffSession key={JSON.stringify([props.awardId,props.opportunityId])} {...props} />;
 }
@@ -43,7 +47,7 @@ function editingTerms(data:History):AwardTerms {
 }
 
 /** One pending exact request survives response loss and reload in this tab. */
-function AwardConditionHandoffSession({ awardId, opportunityId, title, initiallyOpen = false, canWrite }: HandoffProps) {
+function AwardConditionHandoffSession({ awardId, opportunityId, title, initiallyOpen = false, canWrite, calendar = null }: HandoffProps) {
   const router = useRouter(); const [manualOpen, setOpen] = useState<boolean|null>(null); const open=manualOpen??initiallyOpen; const [history, setHistory] = useState<History | null>(null);
   const [terms, setTerms] = useState<AwardTerms>(emptyTerms); const [review, setReview] = useState<Review | null>(null);
   const [key, setKey] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
@@ -95,7 +99,9 @@ function AwardConditionHandoffSession({ awardId, opportunityId, title, initially
     } catch (error) { if(active.current)setMessage(String(error)); } finally { if(active.current)setBusy(false); }
   }
   const set = <K extends keyof AwardTerms>(field: K, value: AwardTerms[K]) => setTerms((old) => ({ ...old, [field]: value }));
-  const currentTerms = history?.history.find((revision) => revision.id === history.award.current_handoff_revision_id)?.terms;
+  // A reader gets the complete current version, rescission included, or is told it cannot be shown.
+  const current = history?.history.find((revision) => revision.id === history.award.current_handoff_revision_id);
+  const currentTerms = current ? awardTermsSchema.safeParse(current.terms) : null;
   return <section className="module-section-surface space-y-4">
     <Button variant="outline" onClick={() => { setOpen(!open); if (!open) void load(); }}>{canWrite ? "Record award conditions" : "Award conditions"}: {title}</Button>
     {open ? <>
@@ -107,7 +113,7 @@ function AwardConditionHandoffSession({ awardId, opportunityId, title, initially
         <div className="min-w-0 space-y-3"><h2 className="font-semibold">Retained proposal and earlier terms</h2>
           {history?.application?<details><summary>Current application text and revision history</summary><pre className="whitespace-pre-wrap break-words text-xs">{JSON.stringify(history.application,null,2)}</pre></details>:null}
           <p className="text-sm">Current application text does not prove what was submitted. Historical exports and external receipt remain separately qualified.</p>
-          {history?.history.map((r) => <details key={r.id}><summary>Revision {r.sequence}, {r.created_at}</summary><pre className="whitespace-pre-wrap break-words text-xs">{JSON.stringify({ proposal: r.proposal, terms: r.terms, receipt: r.receipt }, null, 2)}</pre></details>)}
+          {history?.history.map((r) => <details key={r.id}><summary>Revision {r.sequence}, {formatWorkspaceRecordTime(r.created_at, calendar)}</summary><pre className="whitespace-pre-wrap break-words text-xs">{JSON.stringify({ proposal: r.proposal, terms: r.terms, receipt: r.receipt }, null, 2)}</pre></details>)}
           {canWrite && !history?.history.length ? <p className="text-sm">The complete current application will appear before you save the handoff.</p> : null}
         </div>
         {canWrite ? <fieldset disabled={!!review || busy || !history || recoveryBlocked} className="min-w-0 space-y-3"><legend className="font-semibold">Award notice terms</legend>
@@ -131,7 +137,7 @@ function AwardConditionHandoffSession({ awardId, opportunityId, title, initially
           {history?.invoices.length ? <div className="space-y-2"><h3 className="font-semibold">Earlier invoice applicability</h3><p className="text-sm">Original invoice versions stay unchanged. Explicitly carry compatible invoices to the new current version, with a reason. Unknown currency or unbound invoices remain unassessed.</p>{history.invoices.map((invoice)=><div key={invoice.id}><label><input type="checkbox" disabled={!invoice.award_handoff_revision_id || invoice.currency_code!==terms.currency.code} checked={terms.invoiceApplicability.some((i)=>i.invoiceId===invoice.id)} onChange={(e)=>set("invoiceApplicability",e.target.checked?[...terms.invoiceApplicability,{invoiceId:invoice.id,reason:''}]:terms.invoiceApplicability.filter((i)=>i.invoiceId!==invoice.id))}/>{invoice.invoice_number}, {invoice.status}, {invoice.currency_code??'currency unknown'}, original terms {invoice.award_handoff_revision_id??'unbound'}</label>{terms.invoiceApplicability.some((i)=>i.invoiceId===invoice.id)?<Field label="Source-backed applicability reason" value={terms.invoiceApplicability.find((i)=>i.invoiceId===invoice.id)!.reason} change={(v)=>set("invoiceApplicability",terms.invoiceApplicability.map((i)=>i.invoiceId===invoice.id?{...i,reason:v}:i))}/>:null}</div>)}</div>:null}
 
           <label className="flex gap-2 text-sm"><input type="checkbox" checked={terms.effective} onChange={(e) => set("effective", e.target.checked)} />Use this source-confirmed version as current administrative terms. A pending amendment stays historical until explicitly effective.</label>
-        </fieldset> : currentTerms ? <div className="min-w-0 space-y-3"><h2 className="font-semibold">Current terms</h2><ReviewTerms terms={currentTerms}/></div> : null}
+        </fieldset> : history ? <div className="min-w-0 space-y-3"><h2 className="font-semibold">Current terms</h2>{currentTerms?.success ? <InvoiceAwardTermsReview terms={currentTerms.data}/> : <p className="text-sm">{currentTerms ? "The current terms could not be read completely. The stored record is under its revision." : "No current terms yet."}</p>}</div> : null}
       </div>
       {!canWrite ? null : review ? <div className="space-y-3"><h2 className="font-semibold">Award condition review</h2><ReviewTerms terms={review.reviewed.terms as AwardTerms}/><details><summary>Exact proposal, sources and review record</summary><pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(review.reviewed,null,2)}</pre></details>
         <label className="flex gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />I checked the actual notice, entered amounts, independent authority states and occurrence reconciliation.</label>

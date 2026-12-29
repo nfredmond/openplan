@@ -315,6 +315,7 @@ export function GrantsOpportunityRegistryCard({
               opportunityId={opportunity.id}
               initialDraft={latestNarrativeDraft}
               canGenerate={canWrite}
+              calendar={calendar ?? null}
             />
           )
         ) : null}
@@ -329,6 +330,7 @@ export function GrantsOpportunityRegistryCard({
           trackedCatalogKey={trackedCatalogKey}
           viewerId={viewerId}
           canWrite={canWrite}
+          calendar={calendar ?? null}
         />
 
         {projectHref || programHref || projectGrantModelingEvidence || projectGrantDualDemandAgreementEvidence ? (

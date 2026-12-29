@@ -215,11 +215,12 @@ vi.mock("@/components/grants/program-catalog-section", () => ({
 }));
 
 vi.mock("@/components/grants/grants-gov-live-section", () => ({
-  GrantsGovLiveSection: (props: { trackedTitles: string[]; canTrack: boolean }) => (
+  GrantsGovLiveSection: (props: { trackedTitles: string[]; canTrack: boolean; calendar?: unknown }) => (
     <div
       data-testid="grants-gov-live-section"
       data-tracked-count={props.trackedTitles.length}
       data-can-track={String(props.canTrack)}
+      data-calendar={JSON.stringify(props.calendar)}
     />
   ),
 }));
@@ -1018,7 +1019,9 @@ describe("GrantsPage", () => {
     // The row a link pointed at is marked the same way as every other list on this page.
     expect(awardRow).toHaveClass("ring-2");
     expect(within(awardRow).getByText("Selected")).toBeInTheDocument();
+    // A read-only member gets no decision form at all (walk defect 240), so no award link inside one.
     const decision = fundingOpportunityDecisionControlsMock.mock.calls.at(-1)?.[0] as { awardHref: string | null } | undefined;
+    expect(fundingOpportunityDecisionControlsMock.mock.calls.length > 0).toBe(offered);
     expect(Boolean(decision?.awardHref)).toBe(offered);
   });
 
@@ -1141,6 +1144,12 @@ describe("GrantsPage", () => {
     expect(invoiceStatusAdvanceMock).toHaveBeenCalledWith(expect.objectContaining({ workspaceCalendar: expected }));
     expect(workspacesSelectMock).toHaveBeenCalledWith("time_zone, home_country_code");
     expect(workspacesEqMock).toHaveBeenCalledWith("id", "workspace-1");
+  });
+
+  it("gives the grants.gov list the workspace calendar for its fetch time", async () => {
+    workspacesMaybeSingleMock.mockResolvedValue({ data: { time_zone: "Asia/Tokyo", home_country_code: "US" }, error: null });
+    await renderPage({ tab: "opportunities" });
+    expect(screen.getByTestId("grants-gov-live-section")).toHaveAttribute("data-calendar", JSON.stringify({ timeZone: "Asia/Tokyo", source: "workspace_setting" }));
   });
 
   it.each(["error", "missing", "invalid"])("passes an unavailable %s calendar to both Grants callers", async (kind) => {

@@ -128,6 +128,27 @@ describe("one invoice figure, two surfaces", () => {
     expect(broken).toContain("Some requests have an amount, currency or status that cannot be used, so their total is not shown.");
   });
 
+  // Walk defect 259: an overdue draft was counted after "1 request in review",
+  // though it is in neither that count nor the amount above it.
+  it("counts only outstanding requests as overdue and names an overdue draft as a draft", async () => {
+    const { InvoicingCashStrip } = await import("@/app/(app)/invoicing/_components/invoicing-cash-strip");
+    const draft = { status: "draft", amount: 900.45, retention_percent: 0, retention_amount: 0, due_date: "2020-01-01" };
+    const text = async (records: unknown[]) => {
+      createClientMock.mockResolvedValue(supabaseReturning(records));
+      const view = render(await InvoicingCashStrip({ workspaceId: "w1" }));
+      const content = view.container.textContent?.replace(/\u00a0/g, " ") ?? "";
+      view.unmount();
+      return content;
+    };
+    expect(await text([INVOICE_RECORDS[0], draft])).toContain(
+      "$12,000.341 request in review, submitted or approved for payment · none overdue · 1 draft past due totaling $900.45."
+    );
+    expect(await text([{ ...INVOICE_RECORDS[0], due_date: "2020-01-01" }, draft, draft])).toContain(
+      "1 request in review, submitted or approved for payment · 1 overdue totaling $12,000.34 · 2 drafts past due totaling $1,800.90."
+    );
+    expect(await text([INVOICE_RECORDS[0], { ...draft, due_date: null }])).toContain("approved for payment · none overdue.");
+  });
+
   it.each([null, 4])("withholds a partial amount when the complete count is %s", async (count) => {
     const { InvoicingCashStrip } = await import("@/app/(app)/invoicing/_components/invoicing-cash-strip");
     createClientMock.mockResolvedValue(supabaseReturning(INVOICE_RECORDS, count));
