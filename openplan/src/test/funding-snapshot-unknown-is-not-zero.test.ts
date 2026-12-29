@@ -162,3 +162,19 @@ describe("a saved funding snapshot with real zeros", () => {
     expect(drift?.detail).toContain("Uninvoiced awards: $0 -> $500,000.");
   });
 });
+
+describe("a packet saved before the funding labels were reworded", () => {
+  const saved = storedSnapshot({
+    label: "Recorded award ceilings; coverage unassessed",
+    pipelineLabel: "Pipeline comparison unassessed",
+    reimbursementLabel: "Review version-bound award ledger",
+  });
+
+  it("is unchanged when only the wording differs", () => {
+    expect(buildFundingPostureDriftItem(saved, storedSnapshot({}), null)?.status).toBe("unchanged");
+  });
+
+  it.each(["status", "pipelineStatus", "reimbursementStatus"])("still reports a changed %s", (field) => {
+    expect(buildFundingPostureDriftItem(saved, storedSnapshot({ [field]: "changed_since" }), null)?.status).toBe("updated");
+  });
+});
