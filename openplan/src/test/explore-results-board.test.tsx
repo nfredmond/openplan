@@ -272,6 +272,14 @@ describe("ExploreResultsBoard", () => {
     expect(screen.getAllByText(/Transit stop inventory unavailable, area-based estimate\./).length).toBeGreaterThanOrEqual(1);
   });
 
+  it("says how many tracts the accessibility score leaves out", () => {
+    const result = buildAnalysisResult();
+    result.metrics = { ...result.metrics, tractCount: 12, accessibilityTractsLeftOut: 3 };
+    render(<ExploreResultsBoard analysisResult={result} comparisonRun={null} queryText="Access"
+      currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
+    expect(screen.getByText(/jobs-access posture\. Left out of this score: 3 of 12 census tracts with a withheld commute count\.$/)).toBeInTheDocument();
+  });
+
   it("never calls two datasets with one name like for like", () => {
     const board = (datasetId: string) => {
       const current = buildAnalysisResult();

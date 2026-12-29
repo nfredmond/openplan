@@ -58,6 +58,9 @@ const CENSUS_FIXTURE = {
   },
 };
 
+/** One tract whose commute counts give the fixture's shares: 3.1% transit, 2.4% walk, 1.1% bike, 8.6% remote. */
+const COMMUTE_TRACT = { totalCommuters: 1000, transitCommuters: 31, walkCommuters: 24, bikeCommuters: 11, wfhCommuters: 86 };
+
 const LODES_FIXTURE = {
   totalJobs: 1000,
   jobsPerResident: 0.2,
@@ -405,6 +408,7 @@ describe("/api/analysis grounding provenance contract", () => {
 
   it.each(["commuteMode", "vehicleAccess"] as const)("withholds a walk/bike tier when only %s is missing", async (universe) => {
     fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE,
+      tracts: [universe === "commuteMode" ? { totalCommuters: 0 } : COMMUTE_TRACT],
       measured: { ...CENSUS_FIXTURE.measured, [universe]: false },
     });
     const response = await postAnalysis(analysisRequest(VALID_BODY));
@@ -428,7 +432,9 @@ describe("/api/analysis grounding provenance contract", () => {
 
   it("retains measured zero employment and observed zero proxy inputs", async () => {
     fetchLODESForCorridorMock.mockResolvedValue({ ...LODES_FIXTURE, totalJobs: 0, jobsPerResident: 0 });
-    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, pctWalk: 0, pctBike: 0, pctZeroVehicle: 0 });
+    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, pctWalk: 0, pctBike: 0, pctZeroVehicle: 0,
+      tracts: [{ ...COMMUTE_TRACT, walkCommuters: 0, bikeCommuters: 0 }],
+    });
     const response = await postAnalysis(analysisRequest(VALID_BODY));
     expect(response.status).toBe(200);
     const { metrics } = await response.json();
@@ -576,7 +582,8 @@ describe("/api/analysis records the transit measurement on the run", () => {
   });
 
   it("saves only the commute shares read and never infers a walk/bike tier from a missing mode", async () => {
-    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, tracts: [{}], pctBike: 0,
+    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, pctBike: 0,
+      tracts: [{ ...COMMUTE_TRACT, bikeCommuters: 0, overlayAvailability: { transitCommutePct: false, walkCommutePct: false, bikeCommutePct: true, wfhCommutePct: false } }],
       measured: { ...CENSUS_FIXTURE.measured, transitCommute: false, walkCommute: false, bikeCommute: true, wfhCommute: false },
     });
     const metrics = await persistedMetrics(TRANSIT_FIXTURE);
@@ -586,7 +593,8 @@ describe("/api/analysis records the transit measurement on the run", () => {
   });
 
   it.each([false, true])("uses a zero bike share for accessibility only when reported (%s)", async (bikeCommute) => {
-    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, tracts: [bikeCommute ? {} : { withheldShares: ["bikeCommutePct"] }], pctBike: 0,
+    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, pctBike: 0,
+      tracts: [{ ...COMMUTE_TRACT, bikeCommuters: 0, overlayAvailability: { bikeCommutePct: bikeCommute } }],
       measured: { ...CENSUS_FIXTURE.measured, bikeCommute },
     });
     computeCorridorScoresMock.mockReturnValue({ ...SCORES_FIXTURE, dataQuality: {
@@ -597,6 +605,39 @@ describe("/api/analysis records the transit measurement on the run", () => {
       overallScore: bikeCommute ? SCORES_FIXTURE.overallScore : null,
       equityScore: SCORES_FIXTURE.equityScore,
     });
+  });
+
+  it("combines commute shares from the same tracts and says how many it left out", async () => {
+    const walkers = { ...COMMUTE_TRACT, walkCommuters: 600, bikeCommuters: 0, overlayAvailability: { transitCommutePct: false } };
+    const riders = { ...COMMUTE_TRACT, transitCommuters: 600, bikeCommuters: 0, overlayAvailability: { walkCommutePct: false } };
+    computeCorridorScoresMock.mockReturnValue({ ...SCORES_FIXTURE, dataQuality: {
+      censusAvailable: true, transitDataAvailable: true, crashDataAvailable: true, crashDataComplete: true,
+    } });
+
+    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, pctTransit: 60, pctWalk: 60, pctBike: 0, tracts: [walkers, riders] });
+    const none = await persistedMetrics(TRANSIT_FIXTURE);
+    // Each share stands alone; the score that would add them to 120% is withheld.
+    expect(none).toMatchObject({ pctTransit: 60, pctWalk: 60, accessibilityScore: null, overallScore: null, accessibilityTractsLeftOut: 2 });
+    // The walk/bike rating needs no transit count, so it keeps the first tract.
+    expect(classifyWalkBikeAccessMock).toHaveBeenLastCalledWith(expect.objectContaining({ pctWalk: 60, pctBike: 0 }));
+    expect(none.walkBikeAccessRationale).toBe(
+      `${WALK_BIKE_FIXTURE.rationale} Left out of the walk/bike rating: 1 of 2 census tracts with a withheld commute count.`
+    );
+
+    runsInsertMock.mockClear();
+    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, tracts: [walkers, riders, COMMUTE_TRACT] });
+    const some = await persistedMetrics(TRANSIT_FIXTURE);
+    expect(some).toMatchObject({ accessibilityScore: SCORES_FIXTURE.accessibilityScore, accessibilityTractsLeftOut: 2 });
+    expect(runsInsertMock.mock.calls[0][0].summary_text).toContain(
+      "Left out of the accessibility score: 2 of 3 census tracts with a withheld commute count."
+    );
+
+    runsInsertMock.mockClear();
+    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, tracts: [COMMUTE_TRACT] });
+    const all = await persistedMetrics(TRANSIT_FIXTURE);
+    expect(all).not.toHaveProperty("accessibilityTractsLeftOut");
+    expect(all.walkBikeAccessRationale).toBe(WALK_BIKE_FIXTURE.rationale);
+    expect(runsInsertMock.mock.calls[0][0].summary_text).not.toContain("Left out");
   });
 
   it("keeps every score where nobody lives, commutes or keeps house", async () => {

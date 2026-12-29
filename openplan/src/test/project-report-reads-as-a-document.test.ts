@@ -61,6 +61,13 @@ describe("an analysis summary report", () => {
     expect(map).toContain("Crash layerHidden");
   });
 
+  it("says beside the accessibility score how many tracts it leaves out", () => {
+    const note = "Left out of the accessibility score: 2 of 12 census tracts with a withheld commute count.";
+    const leftOut = report({ runs: [run({ accessibilityTractsLeftOut: 2, tractCount: 12 })] });
+    expect(text(leftOut.querySelector("#key_metrics"))).toContain(note);
+    expect(text(report().querySelector("#key_metrics"))).not.toContain("Left out");
+  });
+
   it("says so in one line when no run saved a map view", () => {
     const line = "Attached map and artifact context No map view is saved with the runs in this report.";
     expect(text(report().querySelector("#artifacts_context"))).toBe(line);

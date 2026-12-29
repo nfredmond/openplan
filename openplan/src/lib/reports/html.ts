@@ -105,6 +105,7 @@ import {
 // runtime (narrative-drafts imports compactModelRunKpiLine from here).
 import type { AcceptedSectionNarrative } from "@/lib/reports/narrative-drafts";
 import { formatMoney } from "@/lib/money/format";
+import { commuteTractsLeftOutNote } from "@/lib/analysis/census-score-inputs";
 import { scoreValueForPresentation, scoreWithheldReason, type HeadlineScoreKey } from "@/lib/analysis/score-presentation";
 import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { normalizeMapViewState, summarizeMapViewState } from "@/lib/analysis/map-view-state";
@@ -2077,6 +2078,7 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
               ["Safety", scoreValueForPresentation(metrics, "safetyScore") === null ? "Withheld" : `${scoreValueForPresentation(metrics, "safetyScore")}/100`],
               ["Equity", scoreValueForPresentation(metrics, "equityScore") === null ? "Withheld" : `${scoreValueForPresentation(metrics, "equityScore")}/100`],
             ];
+            const leftOut = commuteTractsLeftOutNote("the accessibility score", metrics.accessibilityTractsLeftOut, metrics.tractCount);
 
             return `<article class="metric-card">
               <h3>${esc(run.title)}</h3>
@@ -2087,6 +2089,7 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
                   )
                   .join("")}
               </dl>
+              ${leftOut ? `<p class="meta">${esc(leftOut)}</p>` : ""}
             </article>`;
           })
           .join("")}</div>`

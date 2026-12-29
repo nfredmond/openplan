@@ -8,9 +8,9 @@
  * citable facts. It did not fix the SCORES, and the scores are the largest
  * numbers on the board.
  *
- * `computeAccessibility` reads `census.pctTransit + census.pctWalk +
- * census.pctBike` and `census.pctZeroVehicle` straight off the summary, where an
- * unanswered read leaves placeholder zeros. `computeEquity` reads a tract screen
+ * `computeAccessibility` adds the transit, walk and bike shares and reads
+ * `census.pctZeroVehicle` straight off the summary, where an unanswered read
+ * leaves placeholder zeros. `computeEquity` reads a tract screen
  * over zero tracts. Driving the real `POST /api/analysis` with an empty ACS
  * result produces, today: **Accessibility 5, Equity 0, Overall 3** — three
  * headline numbers, none of them measurements, one of them the literal 0 that a
@@ -129,4 +129,11 @@ export function censusNotMeasuredReason(metrics: MetricsLike): string | null {
  */
 export function withCensusInputCaveat(note: string, coverage: CensusScoreInputCoverage): string {
   return coverage.caveat ? `${note} ${coverage.caveat}` : note;
+}
+
+/** What a reader is told beside a figure built from combined commute shares. Empty when no tract was left out. */
+export function commuteTractsLeftOutNote(figure: string, tractsLeftOut: unknown, tractCount: unknown): string {
+  if (typeof tractsLeftOut !== "number" || tractsLeftOut <= 0) return "";
+  const of = typeof tractCount === "number" ? ` of ${tractCount}` : "";
+  return `Left out of ${figure}: ${tractsLeftOut}${of} census ${tractCount === 1 ? "tract" : "tracts"} with a withheld commute count.`;
 }
