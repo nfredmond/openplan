@@ -933,7 +933,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     const stored = (status: string): SafetyIngestSummary => ({
       id: "ingest-1", sourceId: "ccrs-ca", sourceLabel: "CCRS", attribution: null, coverageState: "covered", severityCompleteness: "fatal_injury_only",
       status, crashCount: 0, geocodedCount: 0, truncated: false, yearsRequested: [2025], publishedThrough: null, publishedThroughProvenance: null,
-      fetchError: null, createdAt: "2026-01-01T00:00:00Z", dimensionCoverage: null, studyArea: null,
+      fetchError: null, createdAt: "2026-01-01T00:00:00Z", dimensionCoverage: null,
     });
     const own = render(<SafetyWorkspace canWriteReports={false} workspaceId="ws-1" latestIngest={stored("ready")} studyArea={seededStudyArea()} />);
     expect(screen.queryByRole("button", { name: /Retrieve crash data|Try again/i })).toBeNull();
