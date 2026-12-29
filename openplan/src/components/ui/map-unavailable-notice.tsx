@@ -25,6 +25,10 @@ export const MAP_CANNOT_START_SENTENCE = "This browser could not start the map."
  */
 export type MapUnavailableCause = "not_set_up" | "cannot_start";
 
+// The button unmounts during a retry. Its map ref survives even on pages
+// that replace the whole canvas with a failure notice.
+const retryingMaps = new WeakSet<React.RefObject<HTMLElement | null>>();
+
 /**
  * Pressing it removes the notice and this button with it, so keyboard focus
  * moves to the map's own box, `mapRef`, instead of the top of the page.
@@ -38,17 +42,29 @@ export function MapRetryButton({
   mapRef: React.RefObject<HTMLElement | null>;
   label?: string;
 }) {
+  const button = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => {
+    if (!retryingMaps.delete(mapRef)) return;
+    // Leave focus alone if the user moved on while the map was starting.
+    if (document.activeElement === document.body || mapRef.current?.contains(document.activeElement)) {
+      button.current?.focus();
+    }
+  }, [mapRef]);
+
   const retry = () => {
+    retryingMaps.add(mapRef);
     onRetry();
     // After the commit, when the map's box is back on the page and not inert.
     window.setTimeout(() => {
+      if (!retryingMaps.has(mapRef)) return;
       const box = mapRef.current;
+      if (document.activeElement !== document.body && document.activeElement !== box) return;
       if (box && !box.hasAttribute("tabindex")) box.tabIndex = -1;
       box?.focus();
     });
   };
   return (
-    <button type="button" className="block min-h-11 font-medium text-foreground underline" onClick={retry}>
+    <button ref={button} type="button" className="block min-h-11 font-medium text-foreground underline" onClick={retry}>
       {label}
     </button>
   );
