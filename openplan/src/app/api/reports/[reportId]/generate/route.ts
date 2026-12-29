@@ -771,7 +771,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         audit,
         cycle,
         presentation: {
-          titleSuffix: "OpenPlan RTP Packet",
+          documentTitle: report.title,
           composition: { kind: "report_sections", sectionKeys: enabledSectionKeys },
         },
         // This request IS the packet record it describes, and it is generating

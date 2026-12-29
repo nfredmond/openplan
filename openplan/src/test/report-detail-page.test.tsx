@@ -1277,7 +1277,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     artifactsOrderMock.mockResolvedValueOnce({ data: [], error: null });
     await renderReport("evidence");
     expect(screen.getByText("No linked runs")).toBeInTheDocument();
-    expect(screen.getByText("No artifacts yet")).toBeInTheDocument();
+    expect(screen.getByText("No files yet")).toBeInTheDocument();
     if (access === "member") {
       expect(screen.getByText(/Use the generation control/)).toBeInTheDocument();
       expect(screen.getByText(/Attach analysis runs when creating a report/)).toBeInTheDocument();
@@ -1293,7 +1293,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     artifactsOrderMock.mockResolvedValueOnce({ data: null, error: { message: "private saved file diagnostic" } });
     await renderReport("evidence");
     expect(screen.getByText("Saved report files could not be read. Reload this page to try again.")).toBeInTheDocument();
-    expect(screen.queryByText(/No artifacts yet|Use the generation control|A report editor can generate/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No files yet|Use the generation control|A report editor can generate/)).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent("private saved file diagnostic");
   });
 
@@ -1470,7 +1470,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         "/api/engagement/campaigns/campaign-1/reports/export-complete/download?format=csv");
       expect(discovery).toHaveBeenCalledWith(campaignFiles);
       if (access === "writer") {
-        expect(await screen.findByText("No ready guided snapshots are available for this project.")).toBeInTheDocument();
+        expect(await screen.findByText("This project has no saved baseline and build comparison to include.")).toBeInTheDocument();
         expect(discovery).toHaveBeenCalledWith(comparisons, expect.objectContaining({ signal: expect.anything() }));
         expect(screen.getByRole("button", { name: "Cancel preparation" })).toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Retry saved snapshot" })).toBeInTheDocument();
@@ -1517,7 +1517,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(screen.queryByText(/Exact four-output selection verified/)).not.toBeInTheDocument();
     expect(screen.queryByText(/KPI receipts, assumptions, population and artifact bytes match/)).not.toBeInTheDocument();
     if (tab === "packet") expect(screen.getByText("Saved binding checked; live evidence unassessed")).toBeInTheDocument();
-    if (tab === "history") expect(screen.getByText(/Live files and their source history are unassessed on this page/)).toBeInTheDocument();
+    if (tab === "history") expect(screen.getByText(/This page does not check the model files again/)).toBeInTheDocument();
   });
 
   it("separates each scenario set and preserves its latest assumption, package, indicator and comparison dates", () => {
@@ -1712,7 +1712,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
   it("reports a changed stored artifact binding without asserting a fresh byte audit", async () => {
     selectGuidedPageFixture("stale artifact");
     await renderReport("history");
-    expect(screen.getByText(/The saved report selection differs from the retained artifact/)).toBeInTheDocument();
+    expect(screen.getByText(/The comparison chosen now differs from the one in the saved file/)).toBeInTheDocument();
     expectNoGuidedWorkerReads();
   });
 
@@ -1975,16 +1975,16 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(screen.queryByTestId("page-tab-unreadable-history")).not.toBeInTheDocument();
 
     expect(
-      screen.getByText("Governance and stage-gate history")
+      screen.getByText("Project review gates")
     ).toBeInTheDocument();
-    expect(screen.getByText("ca_stage_gates_v0_1")).toBeInTheDocument();
+    expect(screen.getByText("California review checklist")).toBeInTheDocument();
     expect(screen.getByText(/Version 0.1.0/i)).toBeInTheDocument();
-    expect(
-      screen.getAllByText(/G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS/i).length
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText("Agreements, Procurement, and Civil Rights Setup").length).toBeGreaterThan(0);
+    // Names only: no template, gate, evidence or file id.
+    expect(document.body.textContent).not.toMatch(/ca_stage_gates_v0_1|G02_|artifact-1/);
     expect(screen.getByText(/Civil rights plan is still missing\./i)).toBeInTheDocument();
-    expect(screen.getByText(/Missing artifacts: G02_E03\./i)).toBeInTheDocument();
-    expect(screen.getByText(/3 operator control evidence items/i)).toBeInTheDocument();
+    expect(screen.getByText("Civil rights plan is still missing. Missing: Civil rights/DBE/ADA/Title VI compliance plan.")).toBeInTheDocument();
+    expect(screen.getByText(/3 checklist items with staff checks/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Review project settings/i })).toHaveAttribute(
       "href",
       "/projects/project-1#project-governance"
@@ -2191,7 +2191,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       screen.getByText(/Deliverables: 2 -> 3\./i)
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Blocked .* -> .*\. Next .* -> .*\./i)
+      screen.getByText(/On hold: .* -> .*\. Next: .* -> .*\./i)
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Review engagement source/i })).toHaveAttribute(
       "href",
@@ -2265,8 +2265,8 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     await renderReport("history");
 
     expect(screen.getByText("Stage gates")).toBeInTheDocument();
-    expect(screen.getByText(/Blocked G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS -> none/)).toBeInTheDocument();
-    expect(screen.getByText(/Next G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS -> G01_INITIATION_AUTHORIZATION/)).toBeInTheDocument();
+    expect(screen.getByText(/On hold: Agreements, Procurement, and Civil Rights Setup -> none/)).toBeInTheDocument();
+    expect(screen.getByText(/Next: Agreements, Procurement, and Civil Rights Setup -> /)).toBeInTheDocument();
     expect(screen.queryByTestId("page-tab-unreadable-history")).not.toBeInTheDocument();
     expect(stageGateRangeMock).not.toHaveBeenCalled();
   });

@@ -186,7 +186,7 @@ export function ReportCompositionAudit({
             <p>Saved report files could not be read. Reload this page to try again.</p>
           ) : artifactList.length === 0 ? (
             <EmptyState
-              title="No artifacts yet"
+              title="No files yet"
               description={canWrite
                 ? "Use the generation control to produce the first packet for this report."
                 : "A report editor can generate the first packet."}
@@ -201,7 +201,7 @@ export function ReportCompositionAudit({
               >
                 <div className="min-w-0">
                   <h3 className="text-sm font-semibold tracking-tight">
-                    {artifact.artifact_kind.toUpperCase()} artifact
+                    {artifact.artifact_kind.toUpperCase()} file
                   </h3>
                   <p className="text-label text-muted-foreground">
                     Generated {formatDateTime(artifact.generated_at, timeZone)}
@@ -222,9 +222,6 @@ export function ReportCompositionAudit({
                   >
                     Download {artifact.artifact_kind.toUpperCase()}
                   </a>
-                  <StatusBadge tone="info" className="shrink-0">
-                    {artifact.id.slice(0, 8)}
-                  </StatusBadge>
                 </div>
               </div>
             ))

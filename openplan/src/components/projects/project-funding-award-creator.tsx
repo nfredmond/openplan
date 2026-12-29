@@ -95,6 +95,7 @@ export function ProjectFundingAwardCreator({
           {
             name: "title",
             label: "a name",
+            maxLength: 160,
             required: true,
             requiredMessage: "Give the award a name before you record it.",
           },
@@ -251,6 +252,7 @@ export function ProjectFundingAwardCreator({
           {
             name: "closureNote",
             label: "a basis for the closure",
+            maxLength: 2000,
             required: true,
             requiredMessage:
               "Recording an award as already closed needs a written basis: what closed it, and on whose record.",
@@ -273,7 +275,7 @@ export function ProjectFundingAwardCreator({
           { name: "obligationDueAt", label: "an obligation date" },
           { name: "obligatedOn", label: "the date it was obligated" },
           { name: "expenditureDeadlineAt", label: "an expenditure deadline" },
-          { name: "notes", label: "notes" },
+          { name: "notes", label: "notes", maxLength: 4000 },
         ],
         render: (flow) => (
           <>

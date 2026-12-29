@@ -347,11 +347,10 @@ export function ReportDetailControls({
         <fieldset disabled={isGenerating} className="space-y-4">
         {!metadataOnly && guidedComparison ? <div className="space-y-2">
           <GuidedComparisonPicker projectId={guidedComparison.projectId} value={guidedSnapshotId} onChange={setGuidedSnapshotId} />
-          {guidedComparison.bindingSha256 ? <p className="break-all text-sm">Saved comparison binding SHA-256: {guidedComparison.bindingSha256}</p> : null}
-          {guidedComparison.includedRunIds.length ? <p className="break-all text-sm">Included by the saved comparison: {guidedComparison.includedRunIds.join(", ")}. These citations follow the snapshot selection.</p> : null}
-          {guidedComparison.problem ? <p role="alert">{guidedComparison.problem} Historical files retain their original bytes. Clear or review and save the selection before generating again.</p> : null}
-          {guidedComparison.problem && guidedSnapshotId ? <Button type="button" variant="outline" onClick={() => setResealGuided(true)}>Review and save this exact snapshot again</Button> : null}
-          {guidedComparison.problem ? <Button type="button" variant="outline" onClick={() => { setGuidedSnapshotId(null); setResealGuided(true); }}>Clear saved comparison selection</Button> : null}
+          {guidedComparison.includedRunIds.length ? <p className="text-sm">The saved comparison also cites {guidedComparison.includedRunIds.length} model run{guidedComparison.includedRunIds.length === 1 ? "" : "s"}.</p> : null}
+          {guidedComparison.problem ? <p role="alert">{guidedComparison.problem} Older downloads do not change. Review or clear the comparison before generating again.</p> : null}
+          {guidedComparison.problem && guidedSnapshotId ? <Button type="button" variant="outline" onClick={() => setResealGuided(true)}>Review and save this comparison again</Button> : null}
+          {guidedComparison.problem ? <Button type="button" variant="outline" onClick={() => { setGuidedSnapshotId(null); setResealGuided(true); }}>Clear the comparison</Button> : null}
         </div> : null}
         {/* Title */}
         <div className="space-y-1.5">
@@ -413,17 +412,14 @@ export function ReportDetailControls({
             onChange={(event) => setStatus(event.target.value)}
           >
             {status === "generated" ? (
-              metadataOnly ? <option value="generated">Files saved</option> : <option value="generated">Generated from artifact output</option>
+              metadataOnly ? <option value="generated">Files saved</option> : <option value="generated">Generated</option>
             ) : null}
             <option value="draft">Draft</option>
             <option value="archived">Archived</option>
           </select>
           {metadataOnly ? <p className="text-xs leading-relaxed text-muted-foreground">Filing status helps organize this report. Changing it keeps the saved files and their history.</p> : <p className="text-xs leading-relaxed text-muted-foreground">
-            Artifact generation moves a report into the generated state.
-            Metadata edits can keep it in draft or archive it after review.
-            {report.hasGeneratedArtifact
-              ? " Existing artifact history remains attached to this record."
-              : ""}
+            Generating a file marks the report generated.
+            {report.hasGeneratedArtifact ? " Saved files stay when the status changes." : ""}
           </p>}
         </div>
 
@@ -599,14 +595,14 @@ export function ReportDetailControls({
         {aerialOrthoCatalog ? (
           <div className="space-y-3 rounded-xl border border-border/70 bg-background/70 p-4" data-testid="report-aerial-ortho-panel">
             <div>
-              <p className="text-label font-semibold text-muted-foreground">Held orthophoto evidence</p>
+              <p className="text-label font-semibold text-muted-foreground">Aerial image</p>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                Choose one held preview only when it belongs in this report. Nothing is selected automatically, and generation does not publish the image publicly.
+                Choose an image to print in this report. This does not make it public.
               </p>
             </div>
             <label className="flex cursor-pointer gap-3 rounded-lg border border-border/60 px-3 py-2">
               <input type="radio" name="aerial-ortho" checked={selectedAerialCustodyId === null} onChange={() => setSelectedAerialCustodyId(null)} />
-              <span className="text-xs"><span className="block font-semibold text-foreground">Do not include aerial imagery</span><span className="text-muted-foreground">The generated report will contain no orthophoto preview.</span></span>
+              <span className="text-xs"><span className="block font-semibold text-foreground">Do not include aerial imagery</span><span className="text-muted-foreground">The report will have no aerial image.</span></span>
             </label>
             {aerialOrthoCatalog.layers.map((layer) => (
               <label key={layer.custodyId} className="flex cursor-pointer gap-3 rounded-lg border border-border/60 px-3 py-2">
@@ -615,15 +611,14 @@ export function ReportDetailControls({
                   <span className="block font-semibold text-foreground">{layer.missionTitle}</span>
                   <span className="block text-muted-foreground">
                     {layer.collectedAt ? `Captured ${formatDateTime(layer.collectedAt, timeZone)} · ` : "Capture date not recorded · "}
-                    {layer.pixelSizeM ? `${layer.pixelSizeM.toLocaleString("en-US")} m/pixel · ` : "Resolution not recorded · "}
-                    SHA-256 {layer.checksumSha256.slice(0, 12)}…
+                    {layer.pixelSizeM ? `${layer.pixelSizeM.toLocaleString("en-US")} m/pixel` : "Resolution not recorded"}
                   </span>
                 </span>
               </label>
             ))}
             {aerialOrthoCatalog.state !== "verified" ? (
               <p className="rounded-lg border border-amber-300/70 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
-                {aerialOrthoCatalog.notes[0] ?? "No verified held preview is available for this project."}
+                {aerialOrthoCatalog.notes[0] ?? "This project has no checked aerial image."}
               </p>
             ) : null}
             <p className="text-xs leading-relaxed text-muted-foreground">Orientation only; not survey-grade and not evidence of property boundaries or legal location.</p>

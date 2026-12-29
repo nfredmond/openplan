@@ -409,7 +409,11 @@ describe("/api/reports", () => {
       summary: ` ${"s".repeat(summaryLength)} `,
     }));
     expect(response.status).toBe(expectedStatus);
-    if (expectedStatus === 400) expect(reportsInsertMock).not.toHaveBeenCalled();
+    if (expectedStatus === 400) {
+      expect(reportsInsertMock).not.toHaveBeenCalled();
+      // The refusal names the field that is too long.
+      expect((await response.json()).error).toMatch(titleLength > 160 ? /^The title is longer than 160/ : /^The summary is longer than 2,000/);
+    }
     else expect(reportsInsertMock).toHaveBeenCalledWith(expect.objectContaining({
       title: "t".repeat(titleLength), summary: "s".repeat(summaryLength),
     }));

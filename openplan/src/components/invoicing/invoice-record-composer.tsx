@@ -221,10 +221,11 @@ function InvoiceRecordComposerSession({
           {
             name: "invoiceNumber",
             label: "an invoice number",
+            maxLength: 120,
             required: true,
             requiredMessage: "Give the invoice number before you log it.",
           },
-          { name: "consultantName", label: "a consultant" },
+          { name: "consultantName", label: "a consultant", maxLength: 160 },
           { name: "billingBasis", label: "a billing basis" },
         ],
         render: (flow) => (
@@ -332,7 +333,7 @@ function InvoiceRecordComposerSession({
             requiredMessage: "Give the gross amount before you log it.",
           },
           { name: "retentionPercent", label: "a retention percentage" },
-          { name: "submittedTo", label: "who it was submitted to" },
+          { name: "submittedTo", label: "who it was submitted to", maxLength: 160 },
           { name: "supportingDocsStatus", label: "a supporting-documents status" },
           ...(reimbursementProfile
             ? [{ name: "reimbursementPosture" as const, label: "a reimbursement posture" }]
@@ -497,7 +498,7 @@ function InvoiceRecordComposerSession({
           { name: "periodEnd", label: "a period end" },
           { name: "invoiceDate", label: "an invoice date" },
           { name: "dueDate", label: "a due date" },
-          { name: "notes", label: "notes" },
+          { name: "notes", label: "notes", maxLength: 4000 },
         ],
         check: (values) => {
           if (values.periodStart && values.periodEnd && values.periodEnd < values.periodStart) {

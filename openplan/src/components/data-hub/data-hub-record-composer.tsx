@@ -257,11 +257,12 @@ export function DataHubRecordComposer({
           {
             name: "connectorName",
             label: "Connector name",
+            maxLength: 120,
             required: true,
             requiredMessage: "Give the source a name you will recognise in a list.",
           },
-          { name: "connectorKey", label: "Connector key" },
-          { name: "connectorDescription", label: "Description" },
+          { name: "connectorKey", label: "Connector key", maxLength: 80 },
+          { name: "connectorDescription", label: "Description", maxLength: 2000 },
         ],
         render: (flow) => (
           <>
@@ -368,9 +369,9 @@ export function DataHubRecordComposer({
         title: "Source access and stewardship",
         hint: "All optional. Fill in what you know now; the record can be edited later.",
         fields: [
-          { name: "connectorEndpointUrl", label: "Endpoint or source URL" },
+          { name: "connectorEndpointUrl", label: "Endpoint or source URL", maxLength: 500 },
           { name: "connectorAuthMode", label: "Auth mode" },
-          { name: "connectorOwner", label: "Owner label" },
+          { name: "connectorOwner", label: "Owner label", maxLength: 120 },
           { name: "connectorPolicyMonitorEnabled", label: "Policy monitoring" },
         ],
         render: (flow) => (
@@ -458,6 +459,7 @@ export function DataHubRecordComposer({
           {
             name: "datasetName",
             label: "Dataset name",
+            maxLength: 160,
             required: true,
             requiredMessage: "Give the dataset a name you will recognise in a list.",
           },
@@ -541,8 +543,8 @@ export function DataHubRecordComposer({
         fields: [
           { name: "datasetStatus", label: "Status", required: true },
           { name: "datasetGeographyScope", label: "Geography", required: true },
-          { name: "datasetCoverageSummary", label: "Coverage summary" },
-          { name: "datasetVintageLabel", label: "Vintage" },
+          { name: "datasetCoverageSummary", label: "Coverage summary", maxLength: 500 },
+          { name: "datasetVintageLabel", label: "Vintage", maxLength: 120 },
           { name: "datasetRefreshCadence", label: "Refresh cadence", required: true },
         ],
         render: (flow) => (
@@ -612,7 +614,7 @@ export function DataHubRecordComposer({
         fields: [
           { name: "datasetGeometryAttachment", label: "Geometry attachment", required: true },
           { name: "datasetThematicMetricKey", label: "Thematic metric" },
-          { name: "datasetThematicMetricLabel", label: "Thematic label" },
+          { name: "datasetThematicMetricLabel", label: "Thematic label", maxLength: 120 },
         ],
         render: (flow) => {
           const attachment = flow.values.datasetGeometryAttachment;
@@ -686,13 +688,13 @@ export function DataHubRecordComposer({
         title: "Source and citation",
         hint: "All optional, and all of it is what lets somebody else defend this number in a hearing.",
         fields: [
-          { name: "datasetSourceUrl", label: "Source URL" },
-          { name: "datasetLicenseLabel", label: "License and permitted use" },
-          { name: "datasetSchemaVersion", label: "Schema version" },
-          { name: "datasetChecksum", label: "Checksum" },
+          { name: "datasetSourceUrl", label: "Source URL", maxLength: 500 },
+          { name: "datasetLicenseLabel", label: "License and permitted use", maxLength: 160 },
+          { name: "datasetSchemaVersion", label: "Schema version", maxLength: 80 },
+          { name: "datasetChecksum", label: "Checksum", maxLength: 160 },
           { name: "datasetRowCount", label: "Row count" },
-          { name: "datasetCitationText", label: "Citation" },
-          { name: "datasetNotes", label: "Notes" },
+          { name: "datasetCitationText", label: "Citation", maxLength: 2000 },
+          { name: "datasetNotes", label: "Notes", maxLength: 3000 },
         ],
         render: (flow) => (
           <>
@@ -793,6 +795,7 @@ export function DataHubRecordComposer({
           {
             name: "jobName",
             label: "Job name",
+            maxLength: 160,
             required: true,
             requiredMessage: "Give the run a name you will recognise in the history.",
           },
@@ -900,8 +903,8 @@ export function DataHubRecordComposer({
         fields: [
           { name: "jobStartedAt", label: "Started at" },
           { name: "jobCompletedAt", label: "Completed at" },
-          { name: "jobTriggeredBy", label: "Triggered by" },
-          { name: "jobErrorSummary", label: "Failure note" },
+          { name: "jobTriggeredBy", label: "Triggered by", maxLength: 120 },
+          { name: "jobErrorSummary", label: "Failure note", maxLength: 2000 },
         ],
         render: (flow) => (
           <>

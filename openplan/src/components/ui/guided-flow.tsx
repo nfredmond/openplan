@@ -119,6 +119,12 @@ export type GuidedFlowField = {
   required?: boolean;
   /** Overrides the default "Add …" sentence. Say what to do, not what is wrong. */
   requiredMessage?: string;
+  /**
+   * The server's limit for this answer. A longer one stops Next on the step
+   * that owns it, names the field and keeps every typed character. Without it
+   * the limit is met at the last step as an unexplained refusal.
+   */
+  maxLength?: number;
 };
 
 export type GuidedFlowProblem = {
@@ -220,6 +226,15 @@ function fieldDomId(flowId: string, name: string): string {
   return `${flowId}-${name}`;
 }
 
+/** "Title: use 160 characters or fewer. It has 204 now." Null when it fits. */
+function tooLongMessage(field: GuidedFlowField, value: unknown): string | null {
+  // Trimmed, because every route trims before it measures.
+  const length = typeof value === "string" ? value.trim().length : 0;
+  if (!field.maxLength || length <= field.maxLength) return null;
+  const label = field.label.replace(/^an? /, "");
+  return `${label.charAt(0).toUpperCase()}${label.slice(1)}: use ${field.maxLength.toLocaleString("en-US")} characters or fewer. It has ${length.toLocaleString("en-US")} now.`;
+}
+
 /** Every problem in the flow, in step order, whatever is mounted. */
 function collectProblems<V extends GuidedFlowValues>(
   steps: GuidedFlowStep<V>[],
@@ -228,6 +243,8 @@ function collectProblems<V extends GuidedFlowValues>(
   const found: Array<GuidedFlowProblem & { stepIndex: number }> = [];
   steps.forEach((step, stepIndex) => {
     for (const field of step.fields) {
+      const tooLong = tooLongMessage(field, values[field.name]);
+      if (tooLong) found.push({ stepIndex, field: field.name, message: tooLong });
       if (!field.required) continue;
       if (!isBlank(values[field.name])) continue;
       found.push({
@@ -524,6 +541,7 @@ export function GuidedFlow<V extends GuidedFlowValues>({
   const dialogRef = React.useRef<HTMLDialogElement | null>(null);
   const bodyRef = React.useRef<HTMLDivElement | null>(null);
   const headingRef = React.useRef<HTMLHeadingElement | null>(null);
+  const submitErrorRef = React.useRef<HTMLParagraphElement | null>(null);
   const returnFocusRef = React.useRef<HTMLElement | null>(null);
   const titleId = React.useId();
   const submitReasonId = React.useId();
@@ -559,6 +577,12 @@ export function GuidedFlow<V extends GuidedFlowValues>({
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
     headingRef.current?.focus();
   }, [isOpen, stepIndex]);
+
+  // The submit button is disabled while it saves, and a disabled button drops
+  // the keyboard onto the page behind. A failed save puts it on the reason.
+  React.useEffect(() => {
+    if (isOpen && flow.submitError) submitErrorRef.current?.focus();
+  }, [isOpen, flow.submitError]);
 
   // A field that is validated but has nowhere to be typed is the defect this
   // primitive exists to make impossible, so it may not survive one render.
@@ -701,7 +725,7 @@ export function GuidedFlow<V extends GuidedFlowValues>({
               >
                 {stepProblems.length === 1
                   ? stepProblems[0].message
-                  : `${stepProblems.length} things still need an answer. ${stepProblems[0].message}`}
+                  : `${stepProblems.length} answers need attention. ${stepProblems[0].message}`}
               </p>
             ) : null}
 
@@ -713,9 +737,11 @@ export function GuidedFlow<V extends GuidedFlowValues>({
 
             {flow.submitError ? (
               <p
+                ref={submitErrorRef}
+                tabIndex={-1}
                 role="alert"
                 data-testid={`guided-flow-${flow.id}-error`}
-                className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
+                className="outline-none rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
               >
                 {flow.submitError}
               </p>

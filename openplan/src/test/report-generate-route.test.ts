@@ -3155,17 +3155,12 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const html = artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.htmlContent as string;
 
     // It says which document it is …
-    // `esc()` turns the apostrophe into `&#39;`, so the assertion is split
-    // rather than written as prose that never appears in the output.
-    expect(html).toContain("This report has its own section selection");
-    expect(html).toContain("own section selection");
-    expect(html).not.toContain("whole-plan export");
+    expect(html).not.toContain("This is the whole plan");
     // … names what it left out, because a reader cannot see an omission …
-    expect(html).toContain("are excluded from this document");
-    expect(html).toContain("Comment Response");
+    expect(html).toMatch(/Not in this document: [^.<]*Comment-response record/);
     // … and actually leaves it out.
-    expect(html).toContain("<h2>Cycle overview</h2>");
-    expect(html).not.toContain("<h2>Comment-response record</h2>");
+    expect(html).toContain('<h2 class="section-title">Plan overview</h2>');
+    expect(html).not.toContain('<h2 class="section-title">Comment-response record</h2>');
 
     // The packet IS a packet record and is generating that record's artifact,
     // so it must not borrow the whole-plan export's "not examined" answer — the
@@ -3278,7 +3273,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(metadata).toEqual(
       expect.objectContaining({
         generationMode: "rtp_html_packet",
-        htmlContent: expect.stringContaining("Assignment modeling claim posture"),
+        htmlContent: expect.stringContaining("Traffic modeling</h2>"),
         sourceContext: expect.objectContaining({
           reportOrigin: "rtp_cycle_packet",
           modelingEvidenceCount: 1,
@@ -3298,7 +3293,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     );
     expect(metadata?.htmlContent).toContain("Worst matched facility APE 237.62% exceeds the 50% claim-grade threshold.");
     expect(metadata?.htmlContent).toContain("Observed count validation");
-    expect(metadata?.htmlContent).toContain("not describe it as a validated behavioral forecast or certified calibration");
+    expect(metadata?.htmlContent).toContain("not a validated behavioral forecast or a certified calibration");
     expectProvenanceLanguageOnly(metadata?.htmlContent);
   });
 
@@ -3435,12 +3430,13 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expectProvenanceLanguageOnly(JSON.stringify(sourceContext.rtpFundingSourceContextReadiness));
 
     const htmlContent = String(generatedArtifact?.metadata_json?.htmlContent ?? "");
-    expect(htmlContent).toContain("Funding source context");
-    expect(htmlContent).toContain("Project funding records as of the date");
+    // The document carries the funding. The staff review of it, saved above,
+    // stays out of what a board reads.
+    expect(htmlContent).toContain("<h3>Project funding</h3>");
+    expect(htmlContent).toContain("does not promise or predict an award");
     expect(htmlContent).toContain("Nevada County Safety Action Program");
-    expect(htmlContent).toContain("Funding details need review");
-    expect(htmlContent).toContain("The agency must review these figures");
-    expect(htmlContent).toContain("do not establish legal compliance, predict awards or authorize spending");
+    expect(htmlContent).not.toMatch(/operator/i);
+    expect(htmlContent).toContain("establish legal compliance or authorize spending");
     expect(htmlContent).not.toMatch(/grant-award/i);
     expect(htmlContent).not.toMatch(/legal (?:sign-off|approval|determination) (?:is|was) (?:ready|complete|granted)/i);
     expect(htmlContent).not.toMatch(/autonomous (?:approval|planning|decision) (?:is|was) (?:ready|complete|granted)/i);

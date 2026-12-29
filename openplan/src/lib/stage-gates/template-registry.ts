@@ -415,6 +415,15 @@ export const stageGateTemplateRegistry = createStageGateTemplateRegistry(
   BUILT_IN_STAGE_GATE_TEMPLATE_REGISTRATIONS
 );
 
+/** A checklist item's title for the id a decision saved, or the id when no registered checklist has it. */
+export function stageGateEvidenceTitle(templateId: string, evidenceId: string): string {
+  for (const gate of stageGateTemplateRegistry.get(templateId)?.document.gates ?? []) {
+    const item = gate.required_evidence?.find((candidate) => candidate.evidence_id === evidenceId);
+    if (item) return item.title;
+  }
+  return evidenceId;
+}
+
 /** Labels explain the selected checklist without making a new jurisdiction decision. */
 export function projectReviewLabels(
   input: ProjectReviewLabels & { templateId: string },
