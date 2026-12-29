@@ -294,6 +294,13 @@ describe("POST /api/aerial/missions/[missionId]/imagery/upload/start", () => {
     expect(mocks.createSignedUploadUrl).not.toHaveBeenCalled();
   });
 
+  it("refuses a DNG by name before signing anything", async () => {
+    const response = await start(...post("start", startBody({ filename: "DJI_0042.DNG" })));
+    expect(response.status).toBe(415);
+    expect((await response.json()).error).toContain("DNG");
+    expect(mocks.createSignedUploadUrl).not.toHaveBeenCalled();
+  });
+
   it("refuses an empty file", async () => {
     expect((await start(...post("start", startBody({ byteSize: 0 })))).status).toBe(400);
     expect(mocks.createSignedUploadUrl).not.toHaveBeenCalled();
@@ -385,6 +392,15 @@ describe("POST /api/aerial/missions/[missionId]/imagery/upload/complete", () => 
     const response = await complete(...post("complete", completeBody({ byteSize: notAPhoto.byteLength })));
     expect(response.status).toBe(415);
     expect(mocks.remove).toHaveBeenCalledWith([STAGED_PATH]);
+    expect(objects.has(STAGED_PATH)).toBe(false);
+    expectNothingStored();
+  });
+
+  it("refuses and removes a staged DNG", async () => {
+    const dng = new Uint8Array([0x49, 0x49, 0x2a, 0, 8, 0, 0, 0]);
+    objects.set(STAGED_PATH, dng);
+    const response = await complete(...post("complete", completeBody({ byteSize: dng.byteLength, filename: "DJI_0042.dng" })));
+    expect(response.status).toBe(415);
     expect(objects.has(STAGED_PATH)).toBe(false);
     expectNothingStored();
   });

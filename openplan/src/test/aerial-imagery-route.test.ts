@@ -68,7 +68,12 @@ const userFromMock = vi.fn((table: string) => {
     return {
       select: (columns: string) => {
         capturedListSelects.push(columns);
-        return { eq: () => ({ order: listResultMock }) };
+        // Pages like PostgREST: a page holds what was asked for and no more.
+        const range = async (from: number, to: number) => {
+          const { data, error } = await listResultMock();
+          return { data: data && data.slice(from, to + 1), error };
+        };
+        return { eq: () => ({ order: () => ({ order: () => ({ range }) }) }) };
       },
     };
   }
@@ -236,7 +241,13 @@ describe("GET /api/aerial/missions/[missionId]/imagery", () => {
     const body = await response.json();
     expect(body.imagery).toHaveLength(1);
     expect(body.imagery[0].gps_lat).toBe(12.5);
-    expect(capturedListSelects).toEqual([AERIAL_IMAGERY_COLUMNS]);
+    expect(new Set(capturedListSelects)).toEqual(new Set([AERIAL_IMAGERY_COLUMNS]));
+  });
+
+  it("lists every photo of a flight larger than one page", async () => {
+    listResultMock.mockResolvedValue({ data: Array.from({ length: 1201 }, () => storedRow()), error: null });
+    const body = await (await listImagery(getRequest(), context())).json();
+    expect(body.imagery).toHaveLength(1201);
   });
 
   it("checks membership against the MISSION'S OWN workspace, not anything client-supplied", async () => {
@@ -331,8 +342,20 @@ describe("POST /api/aerial/missions/[missionId]/imagery", () => {
 
   it("refuses a file whose bytes are not an image, whatever the header claimed", async () => {
     const zip = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]);
-    const response = await uploadImagery(postRequest(zip, "photos.zip"), context());
+    const response = await uploadImagery(postRequest(zip, "photos.jpg"), context());
     expect(response.status).toBe(415);
+    expect((await response.json()).error).toContain("not a JPEG, PNG, or TIFF");
+    expect(capturedUploadPaths).toHaveLength(0);
+    expect(capturedInserts).toHaveLength(0);
+  });
+
+  // A DNG starts with TIFF bytes and a .jfif holds JPEG bytes, so only the name
+  // says that processing will skip them.
+  it.each(["DJI_0001.DNG", "IMG_0001.nef", "photo.jfif", "DJI_0001"])("refuses %s, which processing skips", async (name) => {
+    const bytes = name === "photo.jfif" ? JPEG_BYTES : new Uint8Array([0x49, 0x49, 0x2a, 0, 8, 0, 0, 0]);
+    const response = await uploadImagery(postRequest(bytes, name), context());
+    expect(response.status).toBe(415);
+    expect((await response.json()).error).toContain("Convert this one to JPEG or TIFF");
     expect(capturedUploadPaths).toHaveLength(0);
     expect(capturedInserts).toHaveLength(0);
   });

@@ -64,7 +64,11 @@ const fromMock = vi.fn((table: string) => {
         if (options?.head) {
           return { eq: imageryCountMock };
         }
-        return { eq: () => ({ order: imageryListMock }) };
+        const range = async (from: number, to: number) => {
+          const { data, error } = await imageryListMock();
+          return { data: data && data.slice(from, to + 1), error };
+        };
+        return { eq: () => ({ order: () => ({ order: () => ({ range }) }) }) };
       },
     };
   }
@@ -740,6 +744,64 @@ describe("POST /api/aerial/missions/[missionId]/process", () => {
           imagery_size_bytes: 17_000_000,
         })
       );
+    });
+
+    function acceptEveryDispatch(rows: ReturnType<typeof storedImageryRows>) {
+      imageryListMock.mockResolvedValue({ data: rows, error: null });
+      storageSignedUrlsMock.mockImplementation(async (paths: string[]) => ({
+        data: paths.map((path) => ({ path, signedUrl: `https://supabase.example.com/${path}`, error: null })),
+        error: null,
+      }));
+      const fetchMock = vi.fn(async (_url: string, init: RequestInit) => ({
+        status: 202,
+        json: async () =>
+          acceptedWorkerResponse(JSON.parse(String(init.body)).requestId, "natford-aerial-processing.v1.1"),
+        text: async () => "",
+      }));
+      vi.stubGlobal("fetch", fetchMock);
+      return fetchMock;
+    }
+
+    it("dispatches every photo of a flight larger than one page", async () => {
+      const [photo] = storedImageryRows();
+      const fetchMock = acceptEveryDispatch(Array.from({ length: 1201 }, () => photo));
+      expect((await postProcessMission(request({}), routeContext())).status).toBe(202);
+      expect(JSON.parse(String(fetchMock.mock.calls[0][1].body)).imagery.imageCount).toBe(1201);
+    });
+
+    it("names stored photos the worker would skip, and goes on without them only when told to", async () => {
+      const [first, second] = storedImageryRows();
+      const fetchMock = acceptEveryDispatch([first, { ...second, original_filename: "DJI_0002.DNG" }]);
+
+      const refused = await postProcessMission(request({}), routeContext());
+      expect(refused.status).toBe(422);
+      const payload = await refused.json();
+      expect(payload).toMatchObject({ error: "stored_imagery_unsupported", canLeaveOut: true });
+      expect(payload.detail).toContain("DJI_0002.DNG");
+      expect(payload.detail).not.toContain("DJI_0001.JPG");
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(jobInsertMock).not.toHaveBeenCalled();
+      expect(storageSignedUrlsMock).not.toHaveBeenCalled();
+
+      expect((await postProcessMission(request({ leaveOutUnreadable: true }), routeContext())).status).toBe(202);
+      const { imagery } = JSON.parse(String(fetchMock.mock.calls[0][1].body));
+      expect(imagery.photos.map((photo: { filename: string }) => photo.filename)).toEqual(["DJI_0001.JPG"]);
+      expect(jobInsertMock).toHaveBeenCalledWith(
+        expect.objectContaining({ imagery_image_count: 1, imagery_size_bytes: 8_000_000 })
+      );
+    });
+
+    it("refuses a mission whose stored photos would all be skipped, even with a ZIP link and leave out", async () => {
+      const fetchMock = acceptEveryDispatch(
+        storedImageryRows().map((row) => ({ ...row, original_filename: row.original_filename.replace("JPG", "dng") }))
+      );
+      const response = await postProcessMission(
+        request({ leaveOutUnreadable: true, imageryZipUrl: "https://storage.example.com/imagery.zip" }),
+        routeContext()
+      );
+      expect(response.status).toBe(422);
+      expect((await response.json()).canLeaveOut).toBe(false);
+      expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it("falls back to the pasted ZIP link when nothing is stored — and still declares v1", async () => {

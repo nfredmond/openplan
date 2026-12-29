@@ -908,6 +908,27 @@ describe("the processing request control's refusals", () => {
     expect(posted).not.toHaveProperty("imageryZipUrl");
     expect(posted.presetId).toBe("balanced");
   });
+
+  it("names photos processing cannot use and leaves them out only when the planner says so", async () => {
+    const json = (body: unknown, status = 200) => Response.json(body, { status });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json({ workerConfigured: true, workerContract: "v1.1", storedImagery: { status: "counted", count: 2 } }))
+      .mockResolvedValueOnce(json({ error: "stored_imagery_unsupported", detail: "Nothing was sent. It cannot use b.dng.", canLeaveOut: true }, 422))
+      .mockResolvedValueOnce(json({ requestId: "r-1", status: "accepted", imageryType: "photo_manifest" }, 202));
+    vi.stubGlobal("fetch", fetchMock);
+    const form = renderForm();
+    await screen.findByTestId("aerial-stored-photos-source");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.submit(form);
+    expect(await screen.findByRole("alert")).toHaveTextContent("b.dng");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Leave out photos that cannot be processed" }));
+    fireEvent.submit(form);
+    await screen.findByRole("status");
+    const sent = fetchMock.mock.calls.slice(1).map((call) => JSON.parse(String(call[1].body)));
+    expect(sent[0]).not.toHaveProperty("leaveOutUnreadable");
+    expect(sent[1].leaveOutUnreadable).toBe(true);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
 });
 
 describe("the silence boundary itself", () => {

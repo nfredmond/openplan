@@ -7,8 +7,10 @@ import {
   AERIAL_IMAGE_MAX_BYTES_ENV,
   AERIAL_IMAGERY_BUCKET,
   AERIAL_IMAGERY_COLUMNS,
+  AERIAL_PHOTO_FILES,
   buildAerialImageryStoragePath,
   extractAerialImageExif,
+  isProcessablePhotoName,
   sniffImageFormat,
 } from "@/lib/aerial/imagery";
 import { checkWorkspaceStorageRoom, workspaceStorageRefusal } from "@/lib/workspaces/storage-quota";
@@ -112,6 +114,19 @@ export function aerialImageEmptyResponse(): NextResponse {
   return NextResponse.json({ error: "The uploaded photo is empty" }, { status: 400 });
 }
 
+/** Processing skips this file because of its name, so it is not stored either. */
+export function aerialImageNameRefusal(filename: string): NextResponse | null {
+  if (isProcessablePhotoName(filename)) return null;
+  return NextResponse.json(
+    {
+      error:
+        `Photos must be ${AERIAL_PHOTO_FILES} files. DNG and other raw photos cannot be processed. ` +
+        "Convert this one to JPEG or TIFF, then upload it. Nothing was stored.",
+    },
+    { status: 415 }
+  );
+}
+
 /**
  * Validate, dedupe, store and record one photo whose bytes are already in
  * memory and already within the per-file ceiling.
@@ -128,6 +143,8 @@ export async function storeAerialImage(input: {
   const { service, mission, userId, filename, bytes, audit, startedAt } = input;
 
   if (bytes.byteLength === 0) return aerialImageEmptyResponse();
+  const nameRefusal = aerialImageNameRefusal(filename);
+  if (nameRefusal) return nameRefusal;
 
   // The BYTES decide the format, never the Content-Type header — cameras and
   // transfer tools mislabel routinely, and a mislabel must not lose data.

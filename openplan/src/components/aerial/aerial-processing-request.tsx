@@ -64,24 +64,22 @@ type DispatchCapability = {
  * sentence that says what actually happened, because "Failed to process" would
  * hide the one difference that matters: whether the imagery was ever dispatched.
  */
-async function describeFailure(response: Response): Promise<string> {
-  const payload = (await response.json().catch(() => null)) as
-    | {
-        error?: string;
-        detail?: string;
-        requestId?: string;
-        reason?: string;
-        nextStep?: string;
-        issues?: Array<{ message?: unknown }>;
-      }
-    | null;
+type RefusalPayload = {
+  error?: string;
+  detail?: string;
+  requestId?: string;
+  reason?: string;
+  issues?: Array<{ message?: unknown }>;
+  canLeaveOut?: boolean;
+};
 
+function describeFailure(status: number, payload: RefusalPayload | null): string {
   // The route validates the imagery URL with zod and returns the reason in
   // `issues`. Collapsing that to "Invalid processing request payload" would hide
   // the single most likely refusal — an http:// link the worker will not accept
   // — behind a sentence that names nothing. The rule is not restated here; the
   // server's own wording is shown.
-  if (response.status === 400 && Array.isArray(payload?.issues)) {
+  if (status === 400 && Array.isArray(payload?.issues)) {
     const reasons = payload.issues
       .map((issue) => (typeof issue?.message === "string" ? issue.message.trim() : ""))
       .filter((message) => message.length > 0);
@@ -90,34 +88,34 @@ async function describeFailure(response: Response): Promise<string> {
     }
   }
 
-  if (response.status === 409 && payload?.error === "processing_already_active") {
+  if (status === 409 && payload?.error === "processing_already_active") {
     return `This mission already has an open processing job${
       payload.requestId ? ` (request ${payload.requestId})` : ""
     }. It is listed below. Wait for it to finish, or have it canceled on the worker, before requesting another.`;
   }
 
-  if (response.status === 422 && payload?.error === "no_imagery_available") {
+  if (status === 422 && payload?.error === "no_imagery_available") {
     return payload.detail ?? "This mission has no imagery to dispatch.";
   }
 
-  if (response.status === 501) {
+  if (status === 501) {
     return (
       payload?.reason ??
       "This deployment has no processing worker configured, so nothing can be dispatched."
     );
   }
 
-  if (response.status === 502) {
+  if (status === 502) {
     return `The worker did not accept the request, so no processing was started: ${
       payload?.detail ?? "no detail was returned"
     }. The attempt is recorded below as a failed dispatch.`;
   }
 
-  if (response.status === 403) {
+  if (status === 403) {
     return payload?.error ?? "You do not have permission to request processing in this workspace.";
   }
 
-  return payload?.detail ?? payload?.error ?? `The request failed (HTTP ${response.status}).`;
+  return payload?.detail ?? payload?.error ?? `The request failed (HTTP ${status}).`;
 }
 
 export function AerialProcessingRequestForm({ missionId }: { missionId: string }) {
@@ -130,6 +128,9 @@ export function AerialProcessingRequestForm({ missionId }: { missionId: string }
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Offered only after the server has named stored photos it cannot process.
+  const [canLeaveOut, setCanLeaveOut] = useState(false);
+  const [leaveOut, setLeaveOut] = useState(false);
 
   // null = still asking; "unreadable" = the capability read itself failed, and
   // the form says so rather than treating it as "the worker speaks v1".
@@ -201,7 +202,9 @@ export function AerialProcessingRequestForm({ missionId }: { missionId: string }
           // pasted-link fields are not sent at all: the server reads the
           // photos, mints the links, and computes the counts itself.
           ...(usingStoredPhotos
-            ? {}
+            ? leaveOut
+              ? { leaveOutUnreadable: true }
+              : {}
             : {
                 imageryZipUrl: imageryZipUrl.trim(),
                 ...(parsedImageCount !== undefined ? { imageCount: parsedImageCount } : {}),
@@ -213,7 +216,10 @@ export function AerialProcessingRequestForm({ missionId }: { missionId: string }
       });
 
       if (!response.ok) {
-        setError(await describeFailure(response));
+        const refusal = (await response.json().catch(() => null)) as RefusalPayload | null;
+        setCanLeaveOut(refusal?.canLeaveOut === true);
+        setLeaveOut(false);
+        setError(describeFailure(response.status, refusal));
         // A refused dispatch still writes a row (dispatch_failed), so the list
         // below has to be re-read either way.
         router.refresh();
@@ -228,6 +234,8 @@ export function AerialProcessingRequestForm({ missionId }: { missionId: string }
       setImageCount("");
       setSizeBytes("");
       setNotes("");
+      setCanLeaveOut(false);
+      setLeaveOut(false);
       setMessage(
         `The worker accepted ${
           payload?.imageryType === "photo_manifest"
@@ -358,6 +366,13 @@ export function AerialProcessingRequestForm({ missionId }: { missionId: string }
           placeholder="Flight conditions, ground control, overlap, or anything the operator should know."
         />
       </div>
+
+      {canLeaveOut ? (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={leaveOut} onChange={(event) => setLeaveOut(event.target.checked)} />
+          Leave out photos that cannot be processed
+        </label>
+      ) : null}
 
       <Button type="submit" disabled={isSubmitting}>
         {isSubmitting ? (
