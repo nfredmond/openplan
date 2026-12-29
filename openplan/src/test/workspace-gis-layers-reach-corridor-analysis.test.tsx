@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
 import type { WorkspaceGisLayerListing } from "@/lib/workspace-gis/types";
 
 /**
@@ -240,6 +241,7 @@ async function renderWorkbench() {
     </CartographicProvider>,
   );
 
+  await mapLibraryLoaded();
   const instance = mapboxMocks.instances.at(-1) as MockMapInstance;
 
   // Explore creates the map in an effect and marks it ready on "load". Nothing
