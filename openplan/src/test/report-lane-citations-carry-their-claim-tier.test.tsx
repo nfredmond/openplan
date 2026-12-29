@@ -306,6 +306,19 @@ describe("report-lane run citations carry their claim tier", () => {
       if (tab === "history") expect(screen.getByText(/The run audit is unavailable/)).toBeInTheDocument();
     });
 
+    it("starts model lookups with analysis runs and safety choices with imagery", async () => {
+      seedPage({ report_runs: [CITATION_LINK, { ...CITATION_LINK, id: "other", run_id: "analysis-1", model_run_id: null }] });
+      const observed: string[] = [];
+      for (const [first, next] of [["runs", "model_runs"], ["aerial_artifact_custody", "safety_crash_ingests"]]) {
+        Object.defineProperty(tableData, first, { get() {
+          if (selectCalls[next]?.length) observed.push(next);
+          return [];
+        } });
+      }
+      await renderReportPage();
+      expect(observed).toEqual(["model_runs", "safety_crash_ingests"]);
+    });
+
     it("retains complete empty citation findings on evidence and history", async () => {
       seedPage({ report_runs: [] });
       await renderReportPage("evidence");
