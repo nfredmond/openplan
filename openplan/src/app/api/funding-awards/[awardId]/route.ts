@@ -25,6 +25,7 @@ import {
   actOnFundingAwardClosure,
   evaluateFundingAwardFinancialCloseout,
   fundingAwardRetentionRefusal,
+  obligationMilestoneRow,
   rebuildFundingAwardProjectPosture,
   type CloseableFundingAward,
 } from "./award-closure";
@@ -635,34 +636,69 @@ async function refuseUnconfirmedAmountBelowClaims({
 /**
  * Creating an award files an obligation milestone on the same day. Move it with
  * the award's date, but only while it is unfinished and still on the old day: a
- * milestone somebody re-dated is theirs. False when it could not be checked.
+ * milestone somebody re-dated is theirs. An open award given its first date, or
+ * a date after it was cleared, gets the milestone creation would have filed.
+ * False when it could not be checked.
  */
 async function moveObligationMilestone({
   supabase,
   audit,
   award,
-  obligationDueAt,
-}: Pick<HandlerInput, "supabase" | "audit" | "award"> & { obligationDueAt: string | null }): Promise<boolean> {
-  if (!award.obligation_due_at) return true;
+  isClosed,
+  user,
+  payload,
+}: Pick<HandlerInput, "supabase" | "audit" | "award" | "isClosed" | "user" | "payload">): Promise<boolean> {
+  const obligationDueAt = payload.obligationDueAt ?? null;
+  if (!award.obligation_due_at && !obligationDueAt) return true;
   const calendar = verifiedWorkspaceCalendar(await loadWorkspaceCalendar(supabase, award.workspace_id));
   const previousDay = calendar && calendarDayOf(award.obligation_due_at, calendar.timeZone);
-  if (!calendar || !previousDay) {
+  if (!calendar || (award.obligation_due_at && !previousDay)) {
     audit.warn("funding_award_obligation_milestone_not_moved", { awardId: award.id, message: "calendar unavailable" });
     return false;
   }
-  const { error } = await supabase
+  const targetDate = calendarDayOf(obligationDueAt, calendar.timeZone);
+  const unfinished = supabase
     .from("project_milestones")
-    .update({ target_date: calendarDayOf(obligationDueAt, calendar.timeZone) })
+    .update({ target_date: targetDate })
     .eq("project_id", award.project_id)
     .eq("funding_award_id", award.id)
     .eq("milestone_type", "obligation")
-    .eq("target_date", previousDay)
-    .neq("status", "complete")
-    .select("id");
+    .neq("status", "complete");
+  const { data, error } = await (
+    previousDay ? unfinished.eq("target_date", previousDay) : unfinished.is("target_date", null)
+  ).select("id");
   if (error) {
     audit.warn("funding_award_obligation_milestone_not_moved", { awardId: award.id, message: error.message });
     return false;
   }
+  if (previousDay || isClosed || data.length > 0) return true;
+
+  const { error: insertError } = await supabase.from("project_milestones").insert(
+    obligationMilestoneRow({
+      projectId: award.project_id,
+      awardId: award.id,
+      awardTitle: payload.title ?? award.title,
+      targetDate,
+      obligatedOn: payload.obligatedOn === undefined ? (award.obligated_on ?? null) : payload.obligatedOn,
+      userId: user.id,
+    })
+  );
+  // The award already has its one obligation milestone, finished or dated by hand. Leave it.
+  if (insertError?.code === "23505") return true;
+  if (insertError) {
+    audit.warn("funding_award_obligation_milestone_failed", {
+      awardId: award.id,
+      projectId: award.project_id,
+      message: insertError.message,
+      code: insertError.code ?? null,
+    });
+    return false;
+  }
+  audit.info("funding_award_obligation_milestone_created", {
+    awardId: award.id,
+    projectId: award.project_id,
+    targetDate,
+  });
   return true;
 }
 
@@ -785,6 +821,10 @@ async function handleFieldEdit({
       projectId: award.project_id,
       userId: user.id,
       fields: Object.keys(patch),
+      ...(patch.awarded_amount === undefined
+        ? {}
+        : { awardedAmount: { from: award.awarded_amount, to: patch.awarded_amount } }),
+      ...(patch.match_amount === undefined ? {} : { matchAmount: { from: award.match_amount, to: patch.match_amount } }),
       durationMs: Date.now() - startedAt,
     },
   });
@@ -797,7 +837,7 @@ async function handleFieldEdit({
 
   const milestoneMoved =
     payload.obligationDueAt === undefined ||
-    (await moveObligationMilestone({ supabase, audit, award, obligationDueAt: payload.obligationDueAt }));
+    (await moveObligationMilestone({ supabase, audit, award, isClosed, user, payload }));
 
   return NextResponse.json(
     {
@@ -805,7 +845,7 @@ async function handleFieldEdit({
       award: result.award,
       ...(milestoneMoved
         ? {}
-        : { warning: "The project's obligation milestone may still show the old date." }),
+        : { warning: "The project's obligation milestone may not match the award." }),
     },
     { status: 200 }
   );

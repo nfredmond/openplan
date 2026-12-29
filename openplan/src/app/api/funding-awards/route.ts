@@ -13,7 +13,7 @@ import {
   FUNDING_AWARD_RISK_FLAG_OPTIONS,
 } from "@/lib/programs/catalog";
 import { calendarDayOf, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { actOnFundingAwardClosure, type CloseableFundingAward } from "./[awardId]/award-closure";
+import { actOnFundingAwardClosure, obligationMilestoneRow, type CloseableFundingAward } from "./[awardId]/award-closure";
 
 const FUNDING_AWARD_MATCH_POSTURES = FUNDING_AWARD_MATCH_POSTURE_OPTIONS.map((option) => option.value) as [
   string,
@@ -390,19 +390,16 @@ export async function POST(request: NextRequest) {
         audit.warn("workspace_calendar_unreadable", { awardId: award.id, message: calendar.readError });
       }
       const obligationTargetDate = calendarDayOf(parsed.data.obligationDueAt, calendar.timeZone);
-      const { error: milestoneError } = await supabase.from("project_milestones").insert({
-        project_id: access.project.id,
-        funding_award_id: award.id,
-        title: `Obligation: ${parsed.data.title.trim()}`,
-        summary: "Auto-generated from funding award obligation deadline.",
-        milestone_type: "obligation",
-        phase_code: "programming",
-        // An award entered as already obligated has met this deadline.
-        status: parsed.data.obligatedOn ? "complete" : "scheduled",
-        target_date: obligationTargetDate,
-        ...(parsed.data.obligatedOn ? { actual_date: parsed.data.obligatedOn } : {}),
-        created_by: user.id,
-      });
+      const { error: milestoneError } = await supabase.from("project_milestones").insert(
+        obligationMilestoneRow({
+          projectId: access.project.id,
+          awardId: award.id,
+          awardTitle: parsed.data.title.trim(),
+          targetDate: obligationTargetDate,
+          obligatedOn: parsed.data.obligatedOn ?? null,
+          userId: user.id,
+        })
+      );
 
       if (milestoneError) {
         audit.warn("funding_award_obligation_milestone_failed", {
