@@ -21,8 +21,8 @@ const CURRENT_TERMS = "${CURRENT_TERMS_SELECT}";
 
 /** Selects in a reader file that never reach the funding totals. */
 const NOT_FUNDING_TOTALS: Record<string, readonly string[]> = {
-  // The Planner Agent's module lists: awards and calls by title and status, no totals.
-  "lib/assistant/context.ts": ["MODULE_LANE_FUNDING_AWARD_COLUMNS", "MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS"],
+  // The Planner Agent's module list: calls by title and status, no totals.
+  "lib/assistant/context.ts": ["MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS"],
 };
 
 function sourceFiles(dir: string): string[] {

@@ -18,7 +18,11 @@ import {
   buildPlanReadiness,
   buildPlanWorkflowSummary,
 } from "@/lib/plans/catalog";
-import { CURRENT_TERMS_SELECT, checkedFundingRead, sumAssessedFunding } from "@/lib/grants/award-handoff";
+import {
+  CURRENT_TERMS_SELECT, checkedFundingRead, comparableAwardFunding, comparableFundingTotals, isRescindedAward, sumAssessedFunding,
+  type AwardsLeftOut, type ComparableAward,
+} from "@/lib/grants/award-handoff";
+import type { ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { loadWorkspaceCalendar, verifiedCalendar, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { resolveExactBillingInvoiceAwardMatch } from "@/lib/invoicing/invoice-records";
 import { amountsLeftOut, buildProjectFundingStackSummary, type FundingAwardLike, type FundingInvoiceLike } from "@/lib/projects/funding";
@@ -351,7 +355,10 @@ export type GrantsAssistantLaneSummary = {
   } | null;
   awards: {
     total: number;
-    awardedAmount: number | null;
+    /** One total for each currency, never added together. */
+    awarded: Array<{ amount: ExactMoneyAmount; currency: string }>;
+    /** The awards in none of those totals, such as one the funder rescinded. */
+    leftOut: AwardsLeftOut[];
     activeSpending: number;
     riskFlagged: number;
   } | null;
@@ -525,7 +532,7 @@ export type AssistantModuleLaneSummary =
 export const MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS =
   "id, title, opportunity_status, decision_state, closes_at, decision_due_at, updated_at, has_source_backed_issuance, funding_awards(id)";
 export const MODULE_LANE_FUNDING_AWARD_COLUMNS =
-  "id, title, awarded_amount, spending_status, risk_flag, updated_at";
+  `id, title, awarded_amount, match_amount, currency_code, current_handoff_revision_id, latest_handoff_revision_id, funding_opportunity_id, spending_status, risk_flag, updated_at, ${CURRENT_TERMS_SELECT}`;
 export const MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS =
   "id, funding_award_id, status, amount, net_amount, due_date";
 export const MODULE_LANE_CLIENT_INVOICE_COLUMNS = "id, status, total_amount, due_date";
@@ -1664,13 +1671,14 @@ async function loadGrantsLaneSummary(
   const awardsFailed = laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.fundingAwards, awardsResult);
 
   const opportunityRows = (opportunitiesResult.data ?? []) as AssistantFundingOpportunity[];
-  const awardRows = (awardsResult?.data ?? []) as Array<{
+  const awardRows = (awardsResult?.data ?? []) as Array<ComparableAward & {
     id: string;
     title: string | null;
-    awarded_amount: number | null;
     spending_status: string | null;
     risk_flag: string | null;
   }>;
+
+  const awardFunding = comparableAwardFunding(awardRows);
 
   const now = new Date();
   const currentCalls = currentFundingCalls(opportunityRows, now);
@@ -1713,9 +1721,9 @@ async function loadGrantsLaneSummary(
       ? null
       : {
           total: awardRows.length,
-          // One award with no readable amount makes the total unknown, not lower.
-          awardedAmount: awardRows.length ? sumAssessedFunding(awardRows.map((row) => row.awarded_amount)) : null,
-          activeSpending: awardRows.filter((row) => row.spending_status === "active").length,
+          awarded: comparableFundingTotals(awardFunding, "ceiling"),
+          leftOut: awardFunding.leftOut ?? [],
+          activeSpending: awardRows.filter((row) => row.spending_status === "active" && !isRescindedAward(row)).length,
           riskFlagged: awardRows.filter((row) => Boolean(row.risk_flag) && row.risk_flag !== "none").length,
         },
     calendar: verifiedCalendar(calendar),
