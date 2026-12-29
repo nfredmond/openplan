@@ -1,3 +1,4 @@
+import { mergeArtifacts } from "@/lib/api/merge-linked-records";
 import type { LinkTargetRow } from "@/lib/api/validate-links";
 import { LINK_TARGET_CONFIG, validatePlanLinks } from "@/lib/plans/validate-links";
 import { NextRequest, NextResponse } from "next/server";
@@ -185,28 +186,6 @@ async function loadPlanLinkOptions(
   );
 
   return Object.fromEntries(entries) as PlanLinkOptionsByType;
-}
-
-function mergeArtifacts<T extends { id: string }>(
-  projectItems: T[],
-  explicitItems: T[]
-): Array<T & { linkBasis: "project" | "plan_link" | "both" }> {
-  const merged = new Map<string, T & { linkBasis: "project" | "plan_link" | "both" }>();
-
-  for (const item of projectItems) {
-    merged.set(item.id, { ...item, linkBasis: "project" });
-  }
-
-  for (const item of explicitItems) {
-    const current = merged.get(item.id);
-    if (current) {
-      merged.set(item.id, { ...current, ...item, linkBasis: "both" });
-      continue;
-    }
-    merged.set(item.id, { ...item, linkBasis: "plan_link" });
-  }
-
-  return [...merged.values()];
 }
 
 export async function GET(request: NextRequest, context: RouteContext) {
