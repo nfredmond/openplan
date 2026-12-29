@@ -246,6 +246,12 @@ describe("the cutoff of a period not saved yet", () => {
     start();
     click("Preview current budget position");
     expect(money()).toContain("Cost$100.00");
+    // The figures are far below the button, so it goes to them, and again when they are already shown.
+    const figures = () => screen.getByRole("heading", { name: "Budget position" });
+    expect(figures()).toHaveFocus();
+    screen.getByLabelText(CUTOFF_BOX).focus();
+    click("Preview current budget position");
+    expect(figures()).toHaveFocus();
     expect(money()).not.toContain("after this time");
 
     type(CUTOFF_BOX, "2026-10-01T18:00");
