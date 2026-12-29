@@ -40,7 +40,7 @@ import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-not
 import { createClient } from "@/lib/supabase/server";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
-  buildScenarioComparisonSummary,
+  buildScenarioComparisonSummary, comparisonRefusalFor,
   buildScenarioLinkedReports,
   buildScenarioStudioHref,
   scenarioStatusTone,
@@ -401,9 +401,16 @@ export default async function ScenarioSetDetailPage({
     entries.find((entry) => entry.entry_type === "baseline") ??
     null;
   const alternativeEntries = entries.filter((entry) => entry.entry_type === "alternative");
+  const comparisonBoard = buildScenarioComparisonBoard({
+    scenarioSetId: scenarioSet.id,
+    baselineEntry,
+    alternativeEntries,
+  });
+  const comparisonRefusal = comparisonRefusalFor(comparisonBoard);
   const comparisonSummary = buildScenarioComparisonSummary({
     baselineEntryId: baselineEntry?.id,
     baselineRunId: baselineEntry?.attached_run_id ?? baselineEntry?.attached_model_run_id ?? null,
+    refusals: alternativeEntries.map(comparisonRefusal),
     candidateRunIds: alternativeEntries.map((entry) => entry.attached_run_id ?? entry.attached_model_run_id ?? null),
   });
   // Narrow model_runs lookup for the trip-gen comparison save affordance: the
@@ -526,11 +533,6 @@ export default async function ScenarioSetDetailPage({
   const reportRunsUnreadable = reads.check("report-to-run linkage", reportRunsResult);
   const reportArtifactsUnreadable = reads.check("report packet artifacts", reportArtifactsResult);
   const reportRunsData = reportRunsResult.data;
-  const comparisonBoard = buildScenarioComparisonBoard({
-    scenarioSetId: scenarioSet.id,
-    baselineEntry,
-    alternativeEntries,
-  });
   const reportLinkage = buildScenarioLinkedReports({
     reports: (reportsData ?? []) as Array<{
       id: string;
@@ -904,7 +906,18 @@ export default async function ScenarioSetDetailPage({
             scenarioSetTitle={scenarioSet.title}
             planningQuestion={scenarioSet.planning_question}
             projectId={scenarioSet.project_id}
-            entries={entries}
+            entries={entries.map(entry => ({
+              ...entry,
+              comparisonRefusal: comparisonRefusal(entry),
+              attachedRun: entry.attachedRun && {
+                id: entry.attachedRun.id, title: entry.attachedRun.title,
+                summary_text: entry.attachedRun.summary_text, created_at: entry.attachedRun.created_at,
+              },
+              attachedModelRun: entry.attachedModelRun && {
+                id: entry.attachedModelRun.id, run_title: entry.attachedModelRun.run_title,
+                engine_key: entry.attachedModelRun.engine_key, status: entry.attachedModelRun.status,
+              },
+            }))}
             runs={runsData ?? []}
             models={((modelsData ?? []) as Array<{ id: string; title: string | null; status: string | null; last_run_recorded_at: string | null }>).map((model) => ({
               id: model.id,

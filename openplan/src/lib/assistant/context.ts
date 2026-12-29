@@ -54,7 +54,7 @@ import {
   buildScenarioComparisonBoard,
 } from "@/lib/scenarios/comparison-board";
 import {
-  buildScenarioComparisonSummary,
+  buildScenarioComparisonSummary, comparisonRefusalFor,
   buildScenarioLinkedReports,
 } from "@/lib/scenarios/catalog";
 import { extractEngagementCampaignId } from "@/lib/reports/engagement";
@@ -3781,17 +3781,19 @@ async function loadScenarioContext(
     null;
   const alternativeEntries = entries.filter((entry) => entry.entry_type === "alternative");
 
-  const comparisonSummary = buildScenarioComparisonSummary({
-    baselineEntryId: baselineEntry?.id,
-    baselineRunId: baselineEntry?.attached_run_id ?? null,
-    candidateRunIds: alternativeEntries.map((entry) => entry.attached_run_id),
-  });
-
   const comparisonBoard = buildScenarioComparisonBoard({
     scenarioSetId: scenarioSet.id,
     baselineEntry,
     alternativeEntries,
   });
+  const comparisonRefusal = comparisonRefusalFor(comparisonBoard);
+  const comparisonSummary = buildScenarioComparisonSummary({
+    baselineEntryId: baselineEntry?.id,
+    baselineRunId: baselineEntry?.attached_run_id ?? null,
+    refusals: alternativeEntries.map(comparisonRefusal),
+    candidateRunIds: alternativeEntries.map((entry) => entry.attached_run_id),
+  });
+
 
   const linkedReports = buildScenarioLinkedReports({
     reports: (reportsData ?? []) as Array<{

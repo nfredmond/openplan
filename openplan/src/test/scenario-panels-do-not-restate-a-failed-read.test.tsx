@@ -209,6 +209,17 @@ describe("the scenario entry registry, rendered for real, never restates a faile
     cleanup();
   });
 
+  it("does not count distinct attachments without a comparable figure as ready", async () => {
+    setTable("scenario_entries", { data: [
+      { ...ALTERNATIVE_ENTRY_ROW, id: "base", entry_type: "baseline", attached_run_id: "a" },
+      { ...ALTERNATIVE_ENTRY_ROW, attached_run_id: "b" },
+    ], error: null });
+    setTable("runs", { data: ["a", "b"].map(id => ({ id, title: id, metrics: { equityScore: 5 } })), error: null });
+    await renderDetailPage("alternatives");
+    expect(screen.queryAllByText(/Ready to compare|from this ready comparison/i)).toHaveLength(0);
+    expect(screen.getAllByText(/Cannot tell whether the study areas match/).length).toBeGreaterThan(0);
+  });
+
   it("lists named assumptions on the entry card and counts the rest without printing them", async () => {
     setTable("scenario_entries", { data: [{ ...ALTERNATIVE_ENTRY_ROW,
       assumptions_json: { solver: "private", baseYear: 2020, costYear: 2025, horizonYear: 2045, transitService: "Hourly" },

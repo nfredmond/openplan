@@ -45,6 +45,7 @@ type ScenarioEntry = {
   label: string;
   summary: string | null;
   assumptions_json: Record<string, unknown>;
+  comparisonRefusal?: string | null;
   attached_run_id: string | null;
   attached_model_run_id?: string | null;
   status: string;
@@ -412,6 +413,7 @@ function ScenarioEntryCard({
       ? getScenarioComparisonReadiness({
           baselineEntryId,
           baselineRunId: baselineRunId ?? baselineModelRunId,
+          refusal: entry.comparisonRefusal,
           candidateRunId: entry.attached_run_id ?? entry.attached_model_run_id,
         })
       : null;
@@ -791,6 +793,7 @@ export function ScenarioEntryRegistry({
   const comparisonSummary = buildScenarioComparisonSummary({
     baselineEntryId: baselineEntry?.id,
     baselineRunId: baselineEntry?.attached_run_id ?? baselineEntry?.attached_model_run_id ?? null,
+    refusals: alternativeEntries.map(entry => entry.comparisonRefusal),
     candidateRunIds: alternativeEntries.map((entry) => entry.attached_run_id ?? entry.attached_model_run_id ?? null),
   });
 
@@ -898,7 +901,7 @@ export function ScenarioEntryRegistry({
               {unreadable.entries
                 ? "This set's entries could not be read, so readiness cannot be counted. This is not a count of zero."
                 : comparisonSummary.totalAlternatives > 0
-                  ? `${comparisonSummary.readyAlternatives} of ${comparisonSummary.totalAlternatives} alternatives have distinct runs attached on both sides.`
+                  ? `${comparisonSummary.readyAlternatives} of ${comparisonSummary.totalAlternatives} alternatives can be compared.`
                   : "No alternatives are registered yet."}
             </p>
           </div>
@@ -919,7 +922,7 @@ export function ScenarioEntryRegistry({
                 : !comparisonSummary.baselineEntryPresent
                   ? "Register a baseline entry before alternatives can compare."
                   : comparisonSummary.baselineRunPresent
-                    ? "The baseline has the evidence needed for alternative comparison."
+                    ? "A run is attached to the baseline."
                     : "Attach a run to the baseline so alternatives can become comparison-ready."}
             </p>
           </div>
@@ -944,6 +947,7 @@ export function ScenarioEntryRegistry({
               const readiness = getScenarioComparisonReadiness({
                 baselineEntryId: baselineEntry?.id ?? null,
                 baselineRunId: baselineEntry?.attached_run_id ?? baselineEntry?.attached_model_run_id ?? null,
+                refusal: entry.comparisonRefusal,
                 candidateRunId: entry.attached_run_id ?? entry.attached_model_run_id ?? null,
               });
 
