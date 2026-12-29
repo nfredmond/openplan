@@ -6,7 +6,7 @@ import { formatMoney } from "@/lib/money/format";
 import { postureLabel } from "@/lib/invoicing/reimbursement-profile-binding";
 import { reimbursementProfileRegistry } from "@/lib/invoicing/reimbursement-profiles";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
-import { fmtCurrency, recordCodeLabel, toneForInvoiceStatus } from "./_helpers";
+import { recordCodeLabel, toneForInvoiceStatus } from "./_helpers";
 import { RecordRows } from "./record-rows";
 import type { BillingInvoice } from "./_types";
 
