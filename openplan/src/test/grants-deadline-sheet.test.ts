@@ -77,6 +77,12 @@ describe("award deadline sheet", () => {
     expect(csvLines([obligated])[1]).toMatch(/^No open deadline recorded,.*,2026-06-30,2026-05-02,Not recorded,/);
   });
 
+  it("does not print an upcoming obligation for a closed award with an unknown closure date", () => {
+    const closed = { ...SOON, spendingStatus: "fully_spent" };
+    expect(build([closed]).obligate.rows).toHaveLength(0);
+    expect(csvLines([closed])).toHaveLength(1);
+  });
+
   it("calls an obligation late exactly when My Work and the reminder do", () => {
     const closedLate = award("closed-late", { ...SPENT, id: "closed-late", closedAt: "2026-08-01T00:00:00+00:00" });
     const today = award("today", { obligationDueAt: "2026-12-24T19:59:00+00:00" });

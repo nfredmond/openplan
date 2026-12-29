@@ -1,6 +1,6 @@
 import { fundingAwardEndsWork, fundingClosing, fundingDeadlineFacts, isApplicationOutstanding, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
-import { FUNDING_AWARD_CLOSED_SPENDING_STATUS, fundingAwardObligationStanding } from "@/lib/programs/catalog";
-import { awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded } from "@/lib/projects/award-obligation";
+import { FUNDING_AWARD_CLOSED_SPENDING_STATUS } from "@/lib/programs/catalog";
+import { listedAwardObligation, awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded } from "@/lib/projects/award-obligation";
 import { SUBMITTAL_AWARD_SELECT } from "@/lib/projects/submittal-award";
 import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { calendarDayOf, formatLongMoment, formatRecordedMoment, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -45,15 +45,15 @@ async function readRows(query: () => FactQuery): Promise<Row[]> {
   }
 }
 
-/** Only a complete view read can establish that an occurrence was retired. */
-async function activeRows(ids: string[], query: () => FactSelection) {
+/** Only a complete read can establish that a date or notice was retired. */
+async function completeRows(ids: string[], query: () => FactSelection, column = "id") {
   try {
     const { data, error } = await readEveryPageByIds<Row>(ids, async (batch, from, to) => {
-      const result = await query().in("id", batch).order("id", { ascending: true }).range(from, to);
-      if (!result.error && !Array.isArray(result.data)) throw new Error("Missing active dates");
+      const result = await query().in(column, batch).order("id", { ascending: true }).range(from, to);
+      if (!result.error && !Array.isArray(result.data)) throw new Error("Missing dates");
       return result;
     },
-      "The active dates could not all be read.", { exactCount: true });
+      "The dates could not all be read.", { exactCount: true });
     return error ? null : data;
   } catch {
     return null;
@@ -64,7 +64,7 @@ const text = (value: unknown) => (typeof value === "string" && value ? value : n
 
 /** `fundingAwardObligationStanding` for an award row as the database returns it. */
 export function awardObligationStanding(award: Row, now: Date) {
-  return fundingAwardObligationStanding(
+  return listedAwardObligation(
     {
       spendingStatus: text(award.spending_status),
       closureBasis: text(award.closure_basis),
@@ -116,12 +116,12 @@ export async function loadRecordReminderFacts(
           db.from("funding_awards").select("id, obligated_on, obligation_due_at, expenditure_deadline_at, spending_status, closure_basis, closed_at, current_handoff_revision_id, project_milestones(milestone_type, status, actual_date)").in("id", awardIds)
         )
       : [],
-    activeRows(milestoneIds, () => db.from("active_project_milestones")
+    completeRows(milestoneIds, () => db.from("active_project_milestones")
       .select(`id, milestone_type, status, target_date, actual_date, ${MILESTONE_AWARD_SELECT}`, { count: "exact" })),
     deliverableIds.length
       ? readRows(() => db.from("project_deliverables").select("id, status, due_date").in("id", deliverableIds))
       : [],
-    activeRows(submittalIds, () => db.from("active_project_submittals")
+    completeRows(submittalIds, () => db.from("active_project_submittals")
       .select(`id, status, due_date, ${SUBMITTAL_AWARD_SELECT}`, { count: "exact" })),
     invoiceIds.length
       ? readRows(() => db.from("billing_invoice_records").select("id, status, due_date").in("id", invoiceIds))
@@ -155,7 +155,7 @@ export async function loadRecordReminderFacts(
     if (award.current_handoff_revision_id) return true;
     if (row.kind === "award_expenditure_due" && award.spending_status === FUNDING_AWARD_CLOSED_SPENDING_STATUS) return true;
     if (row.kind === "award_obligation_due" && (
-      awardRowObligationMet(award, today) || awardObligationStanding(award, now).state === "closed_before_deadline"
+      awardRowObligationMet(award, today) || !awardObligationStanding(award, now)
     )) return true;
     return dateMoved(row, award[dateColumn]);
   };
@@ -196,13 +196,27 @@ export function isApplicationReminderFor(row: Row, closesAt: string, calendar: W
   return !timeZone || calendarDayOf(closesAt, timeZone) === row.due_on;
 }
 
+// Read the journal, including changes whose notices the recipient has read.
+// Comparing just the date would revive an old notice if a date changed back.
+async function latestGrantChanges(client: FactClient, ids: string[]) {
+  const latest = new Map<string, Row>();
+  const data = await completeRows(ids, () => client.from("funding_opportunity_deadline_changes")
+    .select("id, opportunity_id, deadline_field, changed_at", { count: "exact" }), "opportunity_id");
+  for (const change of data ?? []) {
+    const key = `${change.opportunity_id}:${change.deadline_field}`;
+    const previous = latest.get(key);
+    if (!previous || String(change.changed_at) > String(previous.changed_at)) latest.set(key, change);
+  }
+  return latest;
+}
+
 const GRANT_DATE_KINDS = ["grant_deadline_changed", "grant_application_due", "grant_decision_due"];
 
 /**
  * The grants behind stored reminders as they stand now, and the reminders to
  * leave out: completed work, a call no longer pursued, a date since moved or
  * cleared, dates already past on entry, and a second reminder of one closing.
- * Notices of changed dates stay.
+ * Keep the last change to each date until read.
  */
 export async function loadGrantReminderFacts(
   client: unknown,
@@ -212,9 +226,12 @@ export async function loadGrantReminderFacts(
 ): Promise<{ byId: ReadonlyMap<string, Row>; obsoleteIds: ReadonlySet<string> }> {
   const ids = subjectIds(rows, GRANT_DATE_KINDS, "funding_opportunities");
   if (ids.length === 0) return { byId: new Map(), obsoleteIds: new Set() };
-  const grants = await readRows(() =>
-    (client as FactClient).from("funding_opportunities").select("id, created_at, agency_name, closes_at, decision_due_at, opportunity_status, decision_state, has_source_backed_issuance, funding_awards(id)").in("id", ids)
-  );
+  const [latest, grants] = await Promise.all([
+    latestGrantChanges(client as FactClient, subjectIds(rows, ["grant_deadline_changed"], "funding_opportunities")),
+    readRows(() =>
+      (client as FactClient).from("funding_opportunities").select("id, created_at, agency_name, closes_at, decision_due_at, opportunity_status, decision_state, has_source_backed_issuance, funding_awards(id)").in("id", ids)
+    ),
+  ]);
   const byId = new Map(grants.map((grant) => [String(grant.id), grant]));
   const obsoleteIds = new Set(
     rows
@@ -223,7 +240,22 @@ export async function loadGrantReminderFacts(
         const grant = byId.get(String(row.subject_id));
         if (!grant) return false;
         const facts = fundingDeadlineFacts(grant);
-        if (row.kind !== "grant_deadline_changed" && fundingAwardEndsWork(facts)) return true;
+        if (fundingAwardEndsWork(facts)) return true;
+        if (row.kind === "grant_deadline_changed") {
+          if (facts.opportunityStatus === "archived" || facts.decisionState === "skip" || facts.decisionState === "denied") return true;
+          const change = parseDeadlineChange(String(row.body ?? ""));
+          if (!change) return false;
+          const closing = change.field === "closing";
+          if (facts.opportunityStatus && facts.decisionState && !isFundingDecisionOutstanding(facts)
+            && !(closing && isApplicationOutstanding(facts))) return true;
+          const field = closing ? "closes_at" : "decision_due_at";
+          const last = latest.get(`${grant.id}:${field}`);
+          if (last && last.id !== row.deadline_change_id) return true;
+          const current = grant[field];
+          if (current === null && change.nextAt) return true;
+          if (typeof current === "string" && (!change.nextAt || Date.parse(current) !== Date.parse(change.nextAt))) return true;
+          return Boolean(!change.previousAt && typeof grant.created_at === "string" && wasPastWhenEntered(change.nextAt, grant.created_at));
+        }
         if (row.kind === "grant_decision_due" && facts.opportunityStatus && facts.decisionState && !isFundingDecisionOutstanding(facts)) return true;
         if (row.kind === "grant_decision_due" && dateMoved(row, grant.decision_due_at)) return true;
         const calendar = calendarFor(String(row.workspace_id));
@@ -237,11 +269,6 @@ export async function loadGrantReminderFacts(
         }
         const entered = grant.created_at;
         if (typeof entered !== "string") return false;
-        if (row.kind === "grant_deadline_changed") {
-          const change = parseDeadlineChange(String(row.body ?? ""));
-          // A date that replaced or cleared another one is still news.
-          return Boolean(change && !change.previousAt && wasPastWhenEntered(change.nextAt, entered));
-        }
         const enteredOn = calendarDayOf(entered, timeZone);
         const dueOn = calendarDayOf(row.kind === "grant_decision_due" ? facts.decisionDueAt : fundingClosing(facts.closesAt), timeZone) ?? row.due_on;
         return typeof dueOn === "string" && enteredOn !== null && dueOn < enteredOn;

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { hashFrozenRecord } from "@/lib/land-use-plans/versioning";
+import { fundingWords } from "@/lib/projects/funding";
 import { PACKET_WORDS } from "@/lib/reports/rtp-packet-plan";
 import { buildRtpExportParts, packetCountMarkup, packetHeader } from "@/lib/rtp/export";
 import { samplePackets } from "./helpers/rtp-packet-samples";
@@ -72,7 +73,7 @@ describe("the words that identify a packet", () => {
       return [packetHeader(input.cycle, parts.documentTitle), packetCountMarkup(parts.stats, input.chapters, input.linkedProjects as never, input.campaigns), ...Object.values(parts.bodies)].join(" ");
     }).join(" ");
     const printed = squash(html.replace(/<[^>]*>/g, " ").replaceAll("&#39;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&"));
-    const missed = Object.entries(PRINTERS).flatMap(([file, names]) => sentences(file, names)).filter((text) => !printed.includes(text));
+    const missed = Object.entries(PRINTERS).flatMap(([file, names]) => sentences(file, names).map(fundingWords)).filter((text) => !printed.includes(text));
     expect([...new Set(missed)].sort()).toEqual([...NOT_PRINTED].sort());
   });
 

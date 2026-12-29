@@ -1751,7 +1751,7 @@ export function buildAssistantChatTools(params: BuildAssistantChatToolsParams): 
               targetDate: typeof row.target_date === "string" ? row.target_date : null,
               actualDate: typeof row.actual_date === "string" ? row.actual_date : null,
               ownerLabel: typeof row.owner_label === "string" ? row.owner_label : null,
-              ...(row.withdrawn ? { awardRescinded: true } : {}),
+              ...(row.withdrawn === "closed" ? { awardClosed: true } : row.withdrawn ? { awardRescinded: true } : {}),
             };
           }),
         };

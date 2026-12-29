@@ -83,6 +83,13 @@ export function calendarDayOf(value: string | null | undefined, timeZone: string
   return calendarDateInTimeZone(parsed, timeZone);
 }
 
+/** Compare day labels, so a short or long day at a clock change still counts once. */
+export function calendarDaysUntil(value: string | null | undefined, now: Date, timeZone = UTC_TIME_ZONE): number | null {
+  const day = calendarDayOf(value, timeZone);
+  if (!day || !Number.isFinite(Date.parse(day))) return null;
+  return (Date.parse(day) - Date.parse(todayIn(timeZone, now))) / DAY_MS;
+}
+
 /** The wall-clock time, `HH:MM` on a 24-hour clock, of an instant in a zone. Null for a date-only or unreadable value. */
 export function wallClockTimeOf(value: string | null | undefined, timeZone: string): string | null {
   if (!value) return null;

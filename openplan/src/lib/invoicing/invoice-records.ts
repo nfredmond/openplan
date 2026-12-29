@@ -161,6 +161,7 @@ export type FundingAwardSubstantiationAwardLike = {
 };
 
 export type FundingAwardSubstantiationMilestoneLike = {
+  withdrawn?: "closed" | "rescinded";
   funding_award_id?: string | null;
   milestone_type?: string | null;
   status?: string | null;
@@ -610,14 +611,25 @@ export function summarizeAwardSubstantiation({
       continue;
     }
 
+    const awardMilestones = milestoneRecords.filter((milestone) => milestone.funding_award_id === award.id);
+    const obligation = awardMilestones.find((milestone) => milestone.milestone_type === "obligation");
+    const milestoneCount = awardMilestones.length;
+    const obligationMilestoneStatus = obligation?.withdrawn === "closed" ? "award closed"
+      : obligation?.withdrawn === "rescinded" ? "award rescinded" : obligation?.status ?? null;
+
     if (award.latest_handoff_revision_id) {
-      if (!managedOccurrences) { summaries.set(award.id,{obligationMilestoneStatus:null,milestoneCount:0,submittalCount:0,latestSubmittalAt:null,readiness:'unavailable'}); continue; }
-      const current=(managedOccurrences).filter((o)=>o.award_id===award.id && o.revision_id===award.current_handoff_revision_id);
-      const fulfilled=current.filter((o)=>((o.submittal_status==='accepted' && o.submitted_at)||(o.milestone_status==='complete' && o.actual_date)) && o.fulfillment_evidence?.trim());
-      summaries.set(award.id,{obligationMilestoneStatus:null,milestoneCount:0,submittalCount:fulfilled.length,latestSubmittalAt:fulfilled.map((o)=>o.submitted_at!).sort().at(-1)??null,readiness:current.length>0 && fulfilled.length===current.length?'substantiated':fulfilled.length?'partial':'none'});
+      const current = (managedOccurrences ?? []).filter((o) => o.award_id === award.id && o.revision_id === award.current_handoff_revision_id);
+      const fulfilled = current.filter((o) => ((o.submittal_status === "accepted" && o.submitted_at)
+        || (o.milestone_status === "complete" && o.actual_date)) && o.fulfillment_evidence?.trim());
+      summaries.set(award.id, {
+        obligationMilestoneStatus, milestoneCount,
+        submittalCount: fulfilled.length,
+        latestSubmittalAt: fulfilled.map((o) => o.submitted_at).filter(Boolean).sort().at(-1) ?? null,
+        readiness: !managedOccurrences ? "unavailable" : !fulfilled.length ? "none"
+          : fulfilled.length === current.length ? "substantiated" : "partial",
+      });
       continue;
     }
-    const awardMilestones = milestoneRecords.filter((milestone) => milestone.funding_award_id === award.id);
     const unlinkedSubmittals = submittalRecords.filter(
       (submittal) => !submittal.funding_award_id && Boolean(award.project_id) && submittal.project_id === award.project_id
     );
@@ -625,8 +637,6 @@ export function summarizeAwardSubstantiation({
     const awardSubmittals = submittalRecords
       .filter((submittal) => submittal.funding_award_id === award.id)
       .concat(onlyAwardOnProject ? unlinkedSubmittals : []);
-
-    const obligationMilestone = awardMilestones.find((milestone) => milestone.milestone_type === "obligation") ?? null;
 
     let latestSubmittalAt: string | null = null;
     let latestSubmittalAtMs = Number.NEGATIVE_INFINITY;
@@ -642,7 +652,6 @@ export function summarizeAwardSubstantiation({
       latestSubmittalAtMs = submittedAtMs;
     }
 
-    const milestoneCount = awardMilestones.length;
     const submittalCount = awardSubmittals.length;
     const readiness: FundingAwardSubstantiationReadiness =
       milestoneCount > 0 && submittalCount > 0
@@ -652,7 +661,7 @@ export function summarizeAwardSubstantiation({
           : "none";
 
     summaries.set(award.id, {
-      obligationMilestoneStatus: typeof obligationMilestone?.status === "string" ? obligationMilestone.status : null,
+      obligationMilestoneStatus,
       milestoneCount,
       submittalCount,
       ...(!onlyAwardOnProject && unlinkedSubmittals.length > 0 ? { unlinkedSubmittalCount: unlinkedSubmittals.length } : {}),

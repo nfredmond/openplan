@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useWorkspaceSwitchWarning } from "@/components/workspaces/workspace-switcher";
 import { Button } from "@/components/ui/button";
@@ -51,6 +51,17 @@ export type NotificationInboxProps = {
 export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays = 7 }: NotificationInboxProps) {
   const { canSwitch, confirmDialog } = useWorkspaceSwitchWarning();
   const router = useRouter();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [afterRead, setAfterRead] = useState<{ id: string; index: number } | null>(null);
+  const restore = useRef(false);
+  useEffect(() => {
+    if (!restore.current || !afterRead || !inbox.ok || inbox.rows.some(row => row.id === afterRead.id)) return;
+    restore.current = false;
+    const buttons = list.current?.querySelectorAll<HTMLButtonElement>("[data-mark-read]");
+    (buttons?.[Math.min(afterRead.index, buttons.length - 1)] ?? heading.current)?.focus();
+  }, [inbox, afterRead]);
+
   const [busy, setBusy] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -88,6 +99,11 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
             "That reminder could not be marked read. It is still in your list, which is the honest state."
         );
         return;
+      }
+      if (inbox.ok) {
+        const index = inbox.rows.findIndex(row => row.id === key);
+        restore.current = true;
+        setAfterRead({ id: index < 0 ? inbox.rows[0].id : key, index: Math.max(0, index) });
       }
       router.refresh();
     } catch {
@@ -146,10 +162,12 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
     // — that is the one state where an empty panel is honest. A sweep that has
     // never run, or has gone quiet, must say so rather than imply "nothing is
     // due"; both keyed on the recorded heartbeat, never on a secret's presence.
-    if (sweepFreshness === "healthy") return null;
+    if (sweepFreshness === "healthy") return afterRead ? (
+      <h2 ref={heading} tabIndex={-1} className="module-section-title">Reminders (0)</h2>
+    ) : null;
     return (
       <article className="module-section-surface">
-        <h2 className="module-section-title">Reminders</h2>
+        <h2 ref={heading} tabIndex={-1} className="module-section-title">Reminders</h2>
         {/* What is off and who can turn it on, in the planner's sentence. The
             schedule to add is the operator's business and stays folded away. */}
         <div className="module-note">
@@ -178,7 +196,7 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
     <article className="module-section-surface">
       {confirmDialog}
       <div className="module-section-header">
-        <h2 className="module-section-title">
+        <h2 ref={heading} tabIndex={-1} className="module-section-title">
           Reminders ({inbox.rows.length}
           {inbox.truncated ? "+" : ""})
         </h2>
@@ -214,7 +232,7 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
         </p>
       ) : null}
       {[...utcNotices].map((notice) => (notice ? <p key={notice} className="module-note">{notice}</p> : null))}
-      <div className="module-record-list">
+      <div ref={list} className="module-record-list">
         {inbox.rows.map((row) => (
           <div key={row.id} className="module-record-row">
             <div className="module-record-main">
@@ -242,6 +260,7 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
                 variant="ghost"
                 size="sm"
                 disabled={busy !== null}
+                data-mark-read
                 onClick={() => markRead({ notificationId: row.id }, row.id)}
               >
                 {busy === row.id ? "Marking…" : "Mark read"}

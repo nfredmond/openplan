@@ -28,7 +28,7 @@ export function buildRtpCycleTabs(flags: RtpCycleTabReadFlags): PageTabDefinitio
     {
       key: "overview",
       label: "Overview",
-      anchorPrefixes: ["rtp-edit-", "rtp-cycle-"],
+      anchorPrefixes: ["rtp-cycle-"],
       unreadable: unreadableLanes([
         ["the board packet records for this cycle", flags.overview.packetReports],
         ["the generated packet artifacts", flags.overview.packetArtifacts],

@@ -382,6 +382,18 @@ describe("getReportPacketFreshness", () => {
       .toBe("2 awards · $650,000 committed · $350,000 current gap, not counting local match");
   });
 
+  it("describes award terms as money, closing each reason a file saved without a period", () => {
+    const revisionId = "73000000-0000-4000-8000-000000000001";
+    const snapshot = parseStoredFundingSnapshot({ sourceContext: { projectFundingSnapshot: {
+      comparableFunding: { state: "unassessed", amountMeaning: "recorded_award_ceiling", currency: null, ceiling: null, match: null,
+        totals: [{ currency: "USD", ceiling: 800000, match: null }], reasons: ["Award currency is unresolved", "1 award left out."], versions: [{ awardId: revisionId, revisionId }] },
+    } } });
+    expect(describeFundingSnapshot(snapshot)).toMatchObject({
+      headline: "Award limits recorded. Coverage unknown",
+      detail: "$800,000 awarded, match not assessed. Award currency is unresolved. 1 award left out. The funding gap has not been assessed.",
+    });
+  });
+
   it("includes modeling evidence posture when report artifacts have claim decisions", () => {
     expect(
       describeEvidenceChainSummary({

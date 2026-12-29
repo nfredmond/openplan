@@ -1,5 +1,5 @@
 import { GAP_LEAVES_OUT, fundingWords } from "@/lib/projects/funding";
-import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
+import { planAwardAmounts } from "@/lib/grants/award-currency";
 import { Compass, Plane } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -90,7 +90,7 @@ export function ProjectPostureUnified({
               </p>
             </div>
             <p className="mt-2 text-sm font-medium leading-relaxed text-foreground">
-              {rtpPosture.comparableFunding ? comparableFundingDisclosure(rtpPosture.comparableFunding) : <>Committed {fmtCurrency(rtpPosture.committedFundingAmount)} ·{" "}
+              {rtpPosture.comparableFunding ? planAwardAmounts(rtpPosture.comparableFunding) : <>Committed {fmtCurrency(rtpPosture.committedFundingAmount)} ·{" "}
               {rtpPosture.fundingNeedAmount ? (
                 <>
                   remaining gap{" "}

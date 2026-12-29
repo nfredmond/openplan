@@ -1402,6 +1402,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       modelRunsLimitMock.mockResolvedValueOnce({ data: [pickerOption], error: null });
       savedEvidencePageMocks.agreement.mockResolvedValue({ evidence: [], selections: [] });
       await renderReport("packet");
+      if (campaign) expect(screen.getByText("Engagement report")).toBeInTheDocument();
       // A report with no project has no project jurisdiction baseline to have lost.
       if (scope === "no project" || campaign) expect(document.body).not.toHaveTextContent(/historically untracked|historical packet did not track/i);
       expect(modelRunsSelectMock).toHaveBeenCalledWith("id, workspace_id, project_id, run_title, engine_key, status, created_at");
@@ -2776,6 +2777,20 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       artifactsOrderMock.mockResolvedValueOnce({ data: [artifact], error: null });
       render(await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) }));
       expect(screen.getByText(`${amount} still uncovered after likely dollars, not counting local match.`)).toBeInTheDocument();
+    });
+
+    it("shows saved award terms as money, without the records' ids", async () => {
+      const revisionId = "73000000-0000-4000-8000-000000000001";
+      const artifact = structuredClone(FUNDING_ARTIFACT);
+      Object.assign(artifact.metadata_json.sourceContext.projectFundingSnapshot, {
+        comparableFunding: { state: "exact", amountMeaning: "recorded_award_ceiling", currency: "USD", ceiling: 800000, match: 100000,
+          reasons: [], versions: [{ awardId: "73000000-0000-4000-8000-000000000002", revisionId }] },
+      });
+      artifactsOrderMock.mockResolvedValueOnce({ data: [artifact], error: null });
+      render(await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) }));
+      expect(screen.getAllByText("$800,000 awarded, $100,000 match. The funding gap has not been assessed.").length).toBeGreaterThan(0);
+      expect(document.body).not.toHaveTextContent(revisionId);
+      expect(document.body).not.toHaveTextContent("800000 USD");
     });
 
     it("withholds the funding-posture drift row when the live funding reads FAILED", async () => {

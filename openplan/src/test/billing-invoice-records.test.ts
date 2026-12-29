@@ -542,6 +542,15 @@ describe("invoice award suggestions and active follow-ups", () => {
 });
 
 describe("summarizeAwardSubstantiation", () => {
+  it("counts the recorded milestone independently of evidence for the current terms", () => {
+    const award = { id: "award", latest_handoff_revision_id: "terms", current_handoff_revision_id: "terms" };
+    const milestones = ["award", "other"].map(funding_award_id => ({ funding_award_id, milestone_type: "obligation", status: "scheduled" }));
+    for (const managedOccurrences of [undefined, []]) {
+      expect(summarizeAwardSubstantiation({ awards: [award], milestones, managedOccurrences }).get("award"))
+        .toMatchObject({ obligationMilestoneStatus: "scheduled", milestoneCount: 1, readiness: managedOccurrences ? "none" : "unavailable" });
+    }
+  });
+
   const awards = [
     { id: "award-1", project_id: "project-1" },
     { id: "award-2", project_id: "project-2" },
