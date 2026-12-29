@@ -23,15 +23,12 @@ import {
   formatFundingAwardMatchPostureLabel,
   formatFundingAwardRiskFlagLabel,
   formatFundingAwardSpendingStatusLabel,
-  formatFundingOpportunityDecisionLabel,
-  formatFundingOpportunityStatusLabel,
+  fundingOpportunityBadges,
   fundingAwardClosureBasisTone,
   fundingAwardMatchPostureTone,
   fundingAwardMatchZeroOrBlankText,
   fundingAwardRiskFlagTone,
   fundingAwardSpendingStatusTone,
-  fundingOpportunityDecisionTone,
-  fundingOpportunityStatusTone,
   isFundingAwardMatchZeroOrBlank,
 } from "@/lib/programs/catalog";
 import { buildAwardDrawdownLedger, type AwardDrawdownLedger } from "@/lib/invoicing/drawdown-ledger";
@@ -695,14 +692,9 @@ export function ProjectFundingPanel({
                 <div key={opportunity.id} className="module-record-row">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      {opportunity.awardRecorded ? <StatusBadge tone="success">Award linked</StatusBadge> : <>
-                      <StatusBadge tone={fundingOpportunityStatusTone(opportunity.opportunity_status)}>
-                        {formatFundingOpportunityStatusLabel(opportunity.opportunity_status)}
-                      </StatusBadge>
-                      <StatusBadge tone={fundingOpportunityDecisionTone(opportunity.decision_state)}>
-                        {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}
-                      </StatusBadge>
-                      </>}
+                      {fundingOpportunityBadges(opportunity).map((badge) => (
+                        <StatusBadge key={badge.label} tone={badge.tone}>{badge.label}</StatusBadge>
+                      ))}
                       {opportunity.program ? <StatusBadge tone="info">{opportunity.program.title}</StatusBadge> : null}
                     </div>
 
@@ -712,7 +704,7 @@ export function ProjectFundingPanel({
                         <p className="module-record-stamp">Updated {fmtDateTime(opportunity.updated_at, timeZone)}</p>
                       </div>
                       <p className="module-record-summary">
-                        {opportunity.summary || "No summary recorded yet for this funding opportunity."}
+                        {opportunity.summary || "No summary yet."}
                       </p>
                     </div>
 

@@ -364,6 +364,28 @@ export function fundingOpportunityDecisionTone(
   return "neutral";
 }
 
+/**
+ * The status and decision chips for one opportunity. "Awarded" is a value of
+ * both fields, so a card that printed each showed the same word twice. Once an
+ * award is linked, neither says anything still to act on.
+ */
+export function fundingOpportunityBadges(opportunity: {
+  opportunity_status: string | null | undefined;
+  decision_state: string | null | undefined;
+  awardRecorded?: boolean;
+}) {
+  if (opportunity.awardRecorded) return [{ label: "Award linked", tone: "success" as const }];
+  const status = {
+    label: formatFundingOpportunityStatusLabel(opportunity.opportunity_status),
+    tone: fundingOpportunityStatusTone(opportunity.opportunity_status),
+  };
+  const decision = {
+    label: formatFundingOpportunityDecisionLabel(opportunity.decision_state),
+    tone: fundingOpportunityDecisionTone(opportunity.decision_state),
+  };
+  return status.label === decision.label ? [status] : [status, decision];
+}
+
 export function fundingAwardMatchPostureTone(
   posture: string | null | undefined
 ): "info" | "success" | "warning" | "danger" | "neutral" {

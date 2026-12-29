@@ -1,4 +1,5 @@
 import { loadReportPacketFreshness, packetEvidenceUnavailable } from "@/lib/reports/packet-freshness-loader";
+import { formatMoney } from "@/lib/money/format";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { redirect } from "next/navigation";
 import { GrantsFundingNeedEditorSection } from "@/components/grants/grants-funding-need-editor-section";
@@ -14,6 +15,7 @@ import { GrantsBcaScreeningSection } from "@/components/grants/grants-bca-screen
 import { GrantsGovLiveSection } from "@/components/grants/grants-gov-live-section";
 import { GrantsPageIntroHeader } from "@/components/grants/grants-page-intro-header";
 import { GrantsProgramCatalogSection } from "@/components/grants/program-catalog-section";
+import { GrantsSavedNotice } from "@/components/grants/grants-saved-notice";
 import { GrantsQueueCallout } from "@/components/grants/grants-queue-callout";
 import type { FundingOpportunityNarrativeDraftRow } from "@/components/grants/funding-opportunity-narrative-draft-panel";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
@@ -788,6 +790,12 @@ export default async function GrantsPage({
   const thinnestModelingProject = thinModelingProjects[0] ?? null;
   const missingModelingProject = missingModelingProjects[0] ?? null;
 
+  // Named from the saved records, so a stale or edited link announces nothing.
+  const savedAward = fundingAwards.find((award) => award.id === filters.savedAwardId) ?? null;
+  const savedAwardProject = savedAward?.project ?? null;
+  const savedNeedProject = projectOptions.find((project) => project.id === filters.savedNeedProjectId) ?? null;
+  const savedNeed = savedNeedProject ? projectFundingProfileByProjectId.get(savedNeedProject.id) ?? null : null;
+
   const activeTab = resolvePageTab(
     GRANTS_TABS,
     filters.tab,
@@ -825,7 +833,7 @@ export default async function GrantsPage({
         tabs={GRANTS_TABS}
         activeKey={activeTab}
         basePath="/grants"
-        searchParams={filters}
+        searchParams={{ ...filters, savedAwardId: undefined, savedNeedProjectId: undefined }}
         ariaLabel="Grants sections"
       />
 
@@ -868,6 +876,16 @@ export default async function GrantsPage({
       </PageTabPanel>
 
       <PageTabPanel tabKey="gaps" active={activeTab === "gaps"} className="grid gap-6">
+          {savedNeedProject && savedNeed ? (
+            <GrantsSavedNotice
+              id="grants-need-saved"
+              savedId={savedNeedProject.id}
+              title={`Funding profile saved for ${savedNeedProject.name}.`}
+              detail={`Need ${formatMoney(savedNeed.funding_need_amount, { precision: "cents", absent: "not set" })}. Local match ${formatMoney(savedNeed.local_match_need_amount, { precision: "cents", absent: "not set" })}.`}
+              href={`/projects/${savedNeedProject.id}#project-funding-opportunities`}
+              linkLabel="Open project funding"
+            />
+          ) : null}
           {fundingNeedEditorProject ? (
             <GrantsFundingNeedEditorSection
               fundingNeedEditorProject={fundingNeedEditorProject}
@@ -918,6 +936,20 @@ export default async function GrantsPage({
       </PageTabPanel>
 
       <PageTabPanel tabKey="awards" active={activeTab === "awards"} className="grid gap-6">
+          {savedAward ? (
+            <GrantsSavedNotice
+              id="grants-award-saved"
+              savedId={savedAward.id}
+              title={`${savedAward.title} saved.`}
+              detail={`${formatMoney(savedAward.awarded_amount, { precision: "cents", absent: "No amount" })}${savedAwardProject ? ` for ${savedAwardProject.name}` : ""}.${
+                savedAward.closure_basis === "recorded_on_import"
+                  ? " Recorded as closed on your statement. No invoices were checked."
+                  : ""
+              }`}
+              href={savedAwardProject ? `/grants?tab=awards#award-stack-${savedAwardProject.id}` : "/grants?tab=awards#grants-awards-reimbursement"}
+              linkLabel="See the award"
+            />
+          ) : null}
           <GrantsAwardConversionSection
             workspaceCalendar={workspaceCalendar}
             canRecordClosure={canAccessWorkspaceAction("awards.close", membership.role)}

@@ -26,6 +26,10 @@ export type GrantsPageSearchParams = Promise<{
   focusOpportunityId?: string;
   focusInvoiceId?: string;
   relinkedInvoiceId?: string;
+  /** The award just recorded, named at the top of Awards. */
+  savedAwardId?: string;
+  /** The project whose funding need was just saved, named at the top of Funding gaps. */
+  savedNeedProjectId?: string;
   /** Which part of the page is open: opportunities, funding gaps or awards. */
   tab?: string;
 }>;

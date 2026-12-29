@@ -16,10 +16,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import type { ProjectBcaScreeningSummary } from "@/lib/grants/bca-evidence";
 import type { ProjectEngagementEvidence } from "@/lib/grants/engagement-evidence";
 import {
-  formatFundingOpportunityDecisionLabel,
-  formatFundingOpportunityStatusLabel,
-  fundingOpportunityDecisionTone,
-  fundingOpportunityStatusTone,
+  fundingOpportunityBadges,
 } from "@/lib/programs/catalog";
 import {
   buildGrantDecisionModelingSupport,
@@ -138,14 +135,9 @@ export function GrantsOpportunityRegistryCard({
           <StatusBadge tone={pursuitKind === "proposal" ? "info" : "neutral"}>
             {PURSUIT_KIND_LABELS[pursuitKind]}
           </StatusBadge>
-          {opportunity.awardRecorded ? <StatusBadge tone="success">Award linked</StatusBadge> : <>
-          <StatusBadge tone={fundingOpportunityStatusTone(opportunity.opportunity_status)}>
-            {formatFundingOpportunityStatusLabel(opportunity.opportunity_status)}
-          </StatusBadge>
-          <StatusBadge tone={fundingOpportunityDecisionTone(opportunity.decision_state)}>
-            {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}
-          </StatusBadge>
-          </>}
+          {fundingOpportunityBadges(opportunity).map((badge) => (
+            <StatusBadge key={badge.label} tone={badge.tone}>{badge.label}</StatusBadge>
+          ))}
           {isFocused ? <StatusBadge tone="info">Selected</StatusBadge> : null}
           {closesSoon ? <StatusBadge tone="warning">Closing soon</StatusBadge> : null}
           {decisionTiming === "soon" ? <StatusBadge tone="warning">Decision due soon</StatusBadge> : null}
@@ -162,7 +154,7 @@ export function GrantsOpportunityRegistryCard({
           {/* Beside the title: one program can be tracked for several projects. */}
           <p className="text-sm font-semibold text-foreground">Project {opportunity.project?.name ?? "Not linked"}</p>
           <p className="module-record-summary">
-            {opportunity.summary || "No summary recorded yet for this funding opportunity."}
+            {opportunity.summary || "No summary yet."}
           </p>
         </div>
 

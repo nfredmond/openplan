@@ -150,6 +150,16 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("explains itself once it is opened, not on every card of the list", async () => {
+    fetchMock.mockImplementation(async () => jsonResponse(200, {}));
+    const explanation = /A section is final only when you mark it final\./;
+    render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} />);
+    expect(screen.getByTestId("application-workspace").querySelector("p")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
+    expect(screen.getByText(explanation)).toBeInTheDocument();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  });
+
   it("shows a protected code seed in a never-AI budget section and offers explicit code finalization", async () => {
     const provenance = buildSafetySeedPreview(safetySeedFixture()).sections[5].provenance;
     await openWorkspace(applicationPayload({ latestDraftsBySectionId: { [BUDGET_SECTION_ID]: {

@@ -2154,7 +2154,7 @@ describe("ProjectDetailPage", () => {
     expect(screen.getAllByText(/Refresh recommended/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Suggested Monitor/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/operators should refresh the supporting packet before leaning on it for final pursue language/i)
+      screen.getByText(/staff should refresh the supporting packet before leaning on it for final pursue language/i)
     ).toBeInTheDocument();
     expect(
       screen.getAllByText(/not proof of award likelihood/i).length

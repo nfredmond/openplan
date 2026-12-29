@@ -296,6 +296,23 @@ describe("GrantsOpportunityRegistryCard", () => {
     expect(container.querySelector(".ring-2")).toBeNull();
   });
 
+  it("shows Awarded once when the status and the decision both say it, and keeps two different chips", () => {
+    const chips = (decision_state: string) => {
+      const { container, unmount } = render(
+        <GrantsOpportunityRegistryCard
+          opportunity={{ ...baseOpportunity, opportunity_status: "awarded", decision_state } as Opportunity}
+          activeFocusedOpportunityId={null}
+          projectGrantModelingEvidence={null}
+        />
+      );
+      const labels = [...container.querySelectorAll(".module-record-kicker > *")].map((chip) => chip.textContent);
+      unmount();
+      return labels;
+    };
+    expect(chips("awarded")).toEqual(["Grant application", "Awarded"]);
+    expect(chips("pursue")).toEqual(["Grant application", "Awarded", "Pursue"]);
+  });
+
   it("renders project-link and program-link when present", () => {
     const withProgram = {
       ...baseOpportunity,
