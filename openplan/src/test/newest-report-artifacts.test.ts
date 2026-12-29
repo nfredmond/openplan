@@ -14,7 +14,8 @@ function buildDb(): Db {
     reports: [{ id: "r-many" }, { id: "r-never" }, { id: "r-once" }],
     report_artifacts: [
       file("a-first", "r-many", "2026-01-05T12:00:00Z", { version: "first" }),
-      file("a-newest", "r-many", "2026-03-05T12:00:00Z", { version: "newest" }),
+      file("a-early-tie", "r-many", "2026-03-05T12:00:00Z", { scenarioSetLinks: ["older"] }),
+      file("a-newest", "r-many", "2026-03-05T12:00:00Z", { version: "newest", scenarioSetLinks: ["latest"] }),
       file("a-second", "r-many", "2026-02-05T12:00:00Z", { version: "second" }),
       file("a-once", "r-once", "2026-02-01T12:00:00Z"),
     ],
@@ -22,19 +23,19 @@ function buildDb(): Db {
 }
 
 describe("loadNewestReportArtifacts", () => {
-  it("returns each report's newest file with its source context and never the report document", async () => {
+  it("returns each report's newest file with only the comparison links", async () => {
     const fake = createFakeSupabase(buildDb());
     const result = await loadNewestReportArtifacts(fake.client as never, ["r-many", "r-never", "r-once"]);
 
     expect(result).toEqual({
       data: [
-        { report_id: "r-many", generated_at: "2026-03-05T12:00:00Z", metadata_json: { sourceContext: { version: "newest" } } },
+        { report_id: "r-many", generated_at: "2026-03-05T12:00:00Z", metadata_json: { sourceContext: { scenarioSetLinks: ["latest"] } } },
         { report_id: "r-once", generated_at: "2026-02-01T12:00:00Z", metadata_json: null },
       ],
       error: null,
     });
     // The whole stored column holds the document. Only one key of it is asked for.
-    expect(fake.selects.reports).not.toMatch(/metadata_json(?!->sourceContext::text)/);
+    expect(fake.selects.reports).not.toMatch(/metadata_json(?!->sourceContext->scenarioSetLinks)/);
   });
 
   it("keeps a failed read apart from a report with no files", async () => {

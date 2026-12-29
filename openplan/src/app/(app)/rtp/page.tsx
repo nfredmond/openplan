@@ -11,7 +11,7 @@ import {
   getReportNavigationHref,
 } from "@/lib/reports/catalog";
 import { buildProjectGrantModelingEvidenceByProjectId } from "@/lib/grants/modeling-evidence";
-import { loadNewestReportArtifacts } from "@/lib/reports/newest-artifact";
+import { newestComparisonArtifacts, reportsWithNewestComparison, type ReportWithFile } from "@/lib/reports/newest-artifact";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
 import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
@@ -73,8 +73,7 @@ type ProjectRtpLinkRow = {
   portfolio_role: string;
 };
 
-type ProjectReportRow = {
-  id: string;
+type ProjectReportRow = ReportWithFile & {
   project_id: string;
   title: string;
   updated_at: string;
@@ -235,21 +234,26 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   const projectRtpLinks = projectRtpLinksResult.data ?? [];
   const linkedProjectIds = projectRtpLinks.map((link) => link.project_id);
 
-  const [funding, linkedProjectReportsResult] = await Promise.all([
-    readPlanFunding(supabase, linkedProjectIds),
+  const readLinkedReports = (withFiles: boolean) =>
     readEveryPageByIds<ProjectReportRow>(
       linkedProjectIds,
-      (ids, from, to) =>
-        supabase
-          .from("reports")
-          .select("id, project_id, title, updated_at, generated_at, latest_artifact_kind")
-          .in("project_id", ids)
-          .order("updated_at", { ascending: false })
-          .order("id", { ascending: true })
-          .range(from, to),
+      (ids, from, to) => {
+        const columns = "id, project_id, title, updated_at, generated_at, latest_artifact_kind";
+        const reports = withFiles
+          ? reportsWithNewestComparison(supabase, columns)
+          : supabase.from("reports").select(columns);
+        return reports.in("project_id", ids)
+          .order("updated_at", { ascending: false }).order("id", { ascending: true }).range(from, to);
+      },
       "the linked projects have more reports than could be read"
-    ),
+    );
+
+  const [funding, comparisons] = await Promise.all([
+    readPlanFunding(supabase, linkedProjectIds),
+    readLinkedReports(true),
   ]);
+  // A failed embed must not hide the reports or imply that none had files.
+  const linkedProjectReportsResult = comparisons.error ? await readLinkedReports(false) : comparisons;
 
   const fundingStates = [
     classifyRead(reads, "funding records for the linked projects", funding.profiles),
@@ -261,14 +265,10 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   classifyRead(reads, "reports for the linked projects", linkedProjectReportsResult);
 
   const linkedProjectReports = linkedProjectReportsResult.data ?? [];
-  const linkedProjectReportArtifactsResult = await loadNewestReportArtifacts(
-    supabase,
-    linkedProjectReports.map((report) => report.id)
-  );
-  classifyRead(reads, "the generated report artifacts", linkedProjectReportArtifactsResult);
+  if (!linkedProjectReportsResult.error) reads.check("the generated report artifacts", comparisons);
   const projectGrantModelingEvidenceByProjectId = buildProjectGrantModelingEvidenceByProjectId(
     linkedProjectReports,
-    linkedProjectReportArtifactsResult.data ?? []
+    newestComparisonArtifacts(linkedProjectReports)
   );
 
   const fundingProfileByProjectId = new Map(

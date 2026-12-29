@@ -972,9 +972,9 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
         // One embedded file per report, as the newest-file read asks for.
         report_artifacts: [{
           generated_at: "2026-04-14T18:00:00.000Z",
-          sourceContext: JSON.stringify({ scenarioSetLinks: [{ comparisonSnapshots: [
+          scenarioSetLinks: [{ comparisonSnapshots: [
             { status: "ready", indicatorDeltaCount: 3, updatedAt: "2026-04-14T17:30:00.000Z" },
-          ] }] }),
+          ] }],
         }],
       }],
       error: null,
@@ -991,7 +991,7 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
 
     expect(shown).toEqual({ dated: true, compared: true });
     expect(selectCalls.report_artifacts).toBeUndefined();
-    expect(selectCalls.reports?.join(" ")).not.toMatch(/metadata_json(?!->sourceContext::text)/);
+    expect(selectCalls.reports?.join(" ")).not.toMatch(/metadata_json(?!->sourceContext->scenarioSetLinks)/);
     expect(inCalls.reports).toContainEqual(["id", ["report-1"]]);
   });
 
