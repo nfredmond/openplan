@@ -276,9 +276,11 @@ function draftFromLine(line: RtpFinancialLedgerLine): LineDraft {
 const SOURCE_NAME_MAX_LENGTH = 200;
 const NOTES_MAX_LENGTH = 4000;
 
+type InvalidField = "source" | "amount" | "basis-year";
+
 type DraftValidation =
   | { ok: true; sourceName: string; amount: number; amountBasisYear: number | null; notes: string | null }
-  | { ok: false; message: string };
+  | { ok: false; field: InvalidField; message: string };
 
 /**
  * The blank-is-not-zero rule, in one place so the add form and the edit form
@@ -287,20 +289,21 @@ type DraftValidation =
 function validateDraft(draft: LineDraft): DraftValidation {
   const sourceName = draft.sourceName.trim();
   if (!sourceName) {
-    return { ok: false, message: "Name the source or the cost, so the ledger says where this money comes from or goes." };
+    return { ok: false, field: "source", message: "Name the source or the cost, so the ledger says where this money comes from or goes." };
   }
 
   const rawAmount = draft.amount.trim();
   if (!rawAmount) {
     return {
       ok: false,
+      field: "amount",
       message: "Enter an amount. A blank amount is not zero. A line with no figure would quietly leave money out of the balance.",
     };
   }
 
   const entered = readTypedAmount(rawAmount, "amount");
-  if (!entered.ok) return entered;
-  if (entered.value === null) return { ok: false, message: "Enter an amount." };
+  if (!entered.ok) return { ...entered, field: "amount" };
+  if (entered.value === null) return { ok: false, field: "amount", message: "Enter an amount." };
   const amount = entered.value;
 
   const rawYear = draft.amountBasisYear.trim();
@@ -308,7 +311,7 @@ function validateDraft(draft: LineDraft): DraftValidation {
   if (rawYear) {
     const year = Number(rawYear);
     if (!Number.isInteger(year) || year < 1900 || year > 2200) {
-      return { ok: false, message: "Enter the base year as a four-digit year, or leave it blank to use the plan's base year." };
+      return { ok: false, field: "basis-year", message: "Enter the base year as a four-digit year, or leave it blank to use the plan's base year." };
     }
     amountBasisYear = year;
   }
@@ -342,7 +345,7 @@ export function RtpFinancialLedgerEditor({
   // a form far down the page, waiting for a save that already failed — so it is
   // rendered against the form that caused it, and only a write with no form on
   // screen (a delete) falls back to the top.
-  const [error, setError] = useState<{ scope: string; message: string } | null>(null);
+  const [error, setError] = useState<{ scope: string; field?: InvalidField; message: string } | null>(null);
 
   // One write at a time. `pendingKey` holds a single key, so a second write
   // started while the first is in flight would take the spinner with it and
@@ -390,7 +393,7 @@ export function RtpFinancialLedgerEditor({
 
   /** The refusal for one write, rendered where that write was asked for. */
   function renderScopedError(scope: string) {
-    if (!error || error.scope !== scope) return null;
+    if (!error || error.field || error.scope !== scope) return null;
     return (
       <p
         role="alert"
@@ -445,7 +448,8 @@ export function RtpFinancialLedgerEditor({
     const key = `add:${bandId}`;
     const validated = validateDraft(draft);
     if (!validated.ok) {
-      setError({ scope: key, message: validated.message });
+      setError({ scope: key, field: validated.field, message: validated.message });
+      event.currentTarget.querySelector<HTMLInputElement>(`[name="${validated.field}"]`)?.focus();
       return;
     }
 
@@ -464,7 +468,8 @@ export function RtpFinancialLedgerEditor({
     const key = `save:${line.id}`;
     const validated = validateDraft(draft);
     if (!validated.ok) {
-      setError({ scope: key, message: validated.message });
+      setError({ scope: key, field: validated.field, message: validated.message });
+      event.currentTarget.querySelector<HTMLInputElement>(`[name="${validated.field}"]`)?.focus();
       return;
     }
 
@@ -512,6 +517,15 @@ export function RtpFinancialLedgerEditor({
   }
 
   function renderDraftFields(idPrefix: string, options?: { allowBandChange?: boolean }) {
+    const fieldProps = (field: InvalidField) => ({
+      name: field,
+      "aria-invalid": error?.field === field || undefined,
+      "aria-describedby": error?.field === field ? `${idPrefix}-error` : undefined,
+      onChangeCapture: () => { if (error?.field === field) setError(null); },
+    });
+    const fieldError = (field: InvalidField) => error?.field === field
+      ? <p id={`${idPrefix}-error`} role="alert" className="text-sm text-destructive">{error.message}</p>
+      : null;
     return (
       <>
         {options?.allowBandChange ? (
@@ -564,12 +578,14 @@ export function RtpFinancialLedgerEditor({
               Source or cost name
             </label>
             <Input
+              {...fieldProps("source")}
               id={`${idPrefix}-source`}
               maxLength={SOURCE_NAME_MAX_LENGTH}
               value={draft.sourceName}
               onChange={(event) => setDraft((current) => ({ ...current, sourceName: event.target.value }))}
               placeholder="Local sales tax measure, transit operations, …"
             />
+            {fieldError("source")}
           </div>
         </div>
 
@@ -579,6 +595,7 @@ export function RtpFinancialLedgerEditor({
               Amount (US dollars)
             </label>
             <Input
+              {...fieldProps("amount")}
               id={`${idPrefix}-amount`}
               type="text"
               inputMode="decimal"
@@ -586,6 +603,7 @@ export function RtpFinancialLedgerEditor({
               onChange={(event) => setDraft((current) => ({ ...current, amount: event.target.value }))}
               placeholder="0.00"
             />
+            {fieldError("amount")}
           </div>
 
           <div className="space-y-1">
@@ -593,12 +611,14 @@ export function RtpFinancialLedgerEditor({
               Base year of this amount (optional)
             </label>
             <Input
+              {...fieldProps("basis-year")}
               id={`${idPrefix}-basis-year`}
               type="number"
               value={draft.amountBasisYear}
               onChange={(event) => setDraft((current) => ({ ...current, amountBasisYear: event.target.value }))}
               placeholder="Leave blank to use the plan's base year"
             />
+            {fieldError("basis-year")}
           </div>
         </div>
 

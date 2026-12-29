@@ -205,6 +205,25 @@ it("lets the period totals and Add a line wrap together in a narrow card", () =>
   expect(row).toHaveClass("flex-wrap", "[overflow-wrap:anywhere]");
 });
 
+it("marks a bad amount beside the field and returns focus on add and edit", () => {
+  for (const adding of [true, false]) {
+    const view = render(moneyLine);
+    press(adding ? "Add a line" : "Edit Sales tax");
+    if (adding) type("Source or cost name", "Local tax");
+    type("Amount (US dollars)", "12abc");
+    press(adding ? "Add line" : "Save line");
+    const amount = screen.getByLabelText("Amount (US dollars)");
+    expect(amount).toHaveFocus();
+    expect(amount).toHaveAttribute("aria-invalid", "true");
+    expect(amount).toHaveAccessibleDescription(/Give the amount in dollars and cents/);
+    expect(amount.parentElement).toContainElement(screen.getByRole("alert"));
+    expect(amount).toHaveValue("12abc");
+    type("Amount (US dollars)", "12.00");
+    expect(amount).not.toHaveAttribute("aria-invalid", "true");
+    view.unmount();
+  }
+});
+
 const moneyLineNow = <RtpFinancialLedgerEditor rtpCycleId={ID} bands={BANDS} lines={[{ ...LINE, amount: 6000000 }]} canWrite />;
 const measure = (
   <RtpPerformanceMeasureEditor
