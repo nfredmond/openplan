@@ -61,6 +61,49 @@ describe("the contract page", () => {
     expect(screen.queryByText(/who bills whom/)).toBeNull();
   });
 
+  describe("with no project", () => {
+    const tabs = () => screen.getAllByRole("option", { hidden: true }).map((o) => o.textContent);
+    const hrefs = () => screen.getAllByRole("link").map((a) => a.getAttribute("href"));
+    function unlinked(patch: Partial<ContractState> = {}) {
+      const { state } = contract({ baselines: [], actuals: [], rates: [], snapshots: [], ...patch });
+      return { ...state, engagement: { ...state.engagement, project_id: null } };
+    }
+    it("says so first, links to where it is set, and leaves out what could not be saved", () => {
+      const state = unlinked();
+      render(<ContractManagement userId="planner" initial={state} />);
+      expect(tabs()).toEqual(["Position", "Master terms", "Received invoices", "Accounting", "Access", "Settlement", "Closeout"]);
+      expect(screen.getByRole("link", { name: "Choose one in Edit contract" })).toHaveAttribute("href", `/invoicing?direction=receivables&workspaceId=${state.engagement.workspace_id}#contract-${state.engagement.id}`);
+      expect(hrefs().filter((href) => /null|\/projects\//.test(href!))).toEqual([]);
+      open("Master terms");
+      expect(screen.getByRole("button", { name: "Propose master terms" })).toBeEnabled();
+      expect(screen.queryByRole("button", { name: "Create task order" })).toBeNull();
+      // A payment needs an invoice, not a project.
+      open("Settlement");
+      expect(document.querySelector("form")).toBeInTheDocument();
+    });
+    it("keeps what was saved earlier readable, and saves nothing to it", () => {
+      const { state, staff, task } = contract();
+      state.actuals = [entry(staff, task, { status: "approved" })];
+      state.engagement = { ...state.engagement, project_id: null };
+      render(<ContractManagement userId="planner" initial={state} />);
+      open("Actuals");
+      expect(screen.getByRole("button", { name: /^Correct / })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Save entry" })).toBeDisabled();
+    });
+    it("sends someone who cannot edit the contract to an owner", () => {
+      render(<ContractManagement userId="planner" initial={unlinked({ role: "pm" })} />);
+      expect(screen.getByText(/A workspace owner or administrator must choose one/)).toBeVisible();
+      expect(screen.queryByRole("link", { name: "Choose one in Edit contract" })).toBeNull();
+    });
+    it("shows every tab and no notice once a project is linked", () => {
+      const { state } = contract({ baselines: [] });
+      render(<ContractManagement userId="planner" initial={state} />);
+      expect(tabs()).toHaveLength(14);
+      expect(screen.queryByText(/This contract has no project/)).toBeNull();
+      expect(hrefs()).toContain(`/projects/${state.engagement.project_id}`);
+    });
+  });
+
   it("adds up invoices before a baseline is approved, and says why when it cannot", () => {
     const { state } = contract({ baselines: [] });
     const view = render(<ContractManagement userId="planner" initial={state} />);
@@ -85,7 +128,7 @@ describe("the contract page", () => {
     state.unmappedSpend = [{ id: SPEND_ID, entry_date: "2026-09-10", amount: "1040.00", description: "Traffic counts" }] as ContractState["unmappedSpend"];
     const { container } = render(<ContractManagement userId="planner" initial={state} />);
     expect(screen.getByText("Synthetic staff · 2026-09-08 · Survey plan: check its cost and tasks, then approve it.")).toBeVisible();
-    expect(screen.getByText("Synthetic staff · 2026-09-09 · 2.00 hours · Site visit: not on this contract yet.")).toBeVisible();
+    expect(screen.getByText("Synthetic staff · 2026-09-09 · 2.00 hours · Site visit: not matched to a contract task yet.")).toBeVisible();
     expect(screen.getByText("Traffic counts · 2026-09-10 · $1,040.00: not on this contract yet.")).toBeVisible();
     for (const id of [SOURCE_ID, TIME_ID, SPEND_ID]) expect(container).not.toHaveTextContent(id);
   });

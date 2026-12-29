@@ -292,6 +292,19 @@ export function isInvoiceOverdue(
   return !isDraftInvoice(status) && !SETTLED_INVOICE_STATUSES.includes(status ?? "") && isDeadlinePast(dueDate, now, calendar);
 }
 
+/** How a draft reads once its due date has passed. Nobody is late, so it is never "overdue" or "due". */
+export const DRAFT_DATE_PASSED = "Due date passed, still a draft";
+
+/** {@link DRAFT_DATE_PASSED} for a draft past its due date, else null. */
+export function invoiceDatePassedNote(
+  status: string | null | undefined,
+  dueDate: string | null | undefined,
+  now: Date,
+  calendar: WorkspaceCalendar | null
+): string | null {
+  return isDraftInvoice(status) && isDeadlinePast(dueDate, now, calendar) ? DRAFT_DATE_PASSED : null;
+}
+
 /**
  * Invoice lanes: overdue, then in the review/payment lane, then draft, then
  * settled (paid or rejected).

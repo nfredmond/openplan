@@ -405,8 +405,8 @@ describe("my work — the union read", () => {
     expect(await read()).toMatchObject({ isOverdue: true, detail: "Submitted to Grant administrator · Submitted · due Aug 8, 2026" });
     invoice.status = "draft";
     expect(await read()).toMatchObject({
-      block: "undated", dueOn: null, isOverdue: false,
-      badge: { label: "Draft invoice", tone: "neutral" },
+      block: "workspace_deadlines", dueOn: "2026-08-08", isOverdue: false,
+      badge: { label: "Due date passed, still a draft", tone: "neutral" },
       detail: "For Grant administrator · due date Aug 8, 2026",
     });
     invoice.due_date = "2026-08-20";

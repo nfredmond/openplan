@@ -47,7 +47,12 @@ export type ComingUpItem = {
   projectName: string | null;
   /** Whether the deadline has passed (`isDeadlinePast`). It decides which list the item is in. */
   overdue: boolean;
+  /** Said in place of a countdown when the date has passed and the work is not overdue (`MyWorkItem`). */
+  datePassedNote?: string | null;
 };
+
+/** A date still to come, or due today. */
+export const isDateAhead = (item: ComingUpItem) => !item.overdue && !item.datePassedNote;
 
 export type NeedsYouItem = {
   key: string;
@@ -128,6 +133,7 @@ export function comingUpFromMyWork(items: readonly MyWorkItem[], timeZone: strin
         href: item.href,
         projectName: item.projectName,
         overdue: item.isOverdue,
+        datePassedNote: item.datePassedNote ?? null,
       },
     ];
   });
@@ -188,7 +194,7 @@ export function nextDateByProject(items: readonly MyWorkItem[], timeZone: string
   const next = new Map<string, ComingUpItem>();
   for (const entry of sortComingUp(comingUpFromMyWork(items, timeZone))) {
     const projectId = projectByKey.get(entry.key);
-    if (projectId && !entry.overdue && !next.has(projectId)) next.set(projectId, entry);
+    if (projectId && isDateAhead(entry) && !next.has(projectId)) next.set(projectId, entry);
   }
   return next;
 }
@@ -227,7 +233,7 @@ export function deadlinesByMonth(
   });
   const byMonth = new Map(buckets.map((bucket) => [bucket.month, bucket]));
   for (const item of items) {
-    if (item.overdue) continue;
+    if (!isDateAhead(item)) continue;
     const bucket = byMonth.get(item.dueOn.slice(0, 7));
     if (bucket) bucket.count += 1;
   }

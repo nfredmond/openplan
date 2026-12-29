@@ -22,7 +22,7 @@ export function EngagementNteBar({ summary }: { summary: EngagementBilledSummary
     ? "The not-to-exceed on record is not a valid amount."
     : summary.notToExceed === null
       ? "No not-to-exceed recorded."
-      : `Not-to-exceed ${formatInvoiceFigure(summary.notToExceed, currency || summary.byCurrency ? NO_CURRENCY_STATED : "")}. Check it against the agreement in contract management.`;
+      : `Not-to-exceed ${formatInvoiceFigure(summary.notToExceed, currency || summary.byCurrency ? NO_CURRENCY_STATED : "")}. Check it against the agreement.`;
   if (summary.byCurrency) {
     const billed = formatCurrencySubtotals(summary.byCurrency, "billedToDate");
     const draft = formatCurrencySubtotals(summary.byCurrency, "draftedUnbilled");
