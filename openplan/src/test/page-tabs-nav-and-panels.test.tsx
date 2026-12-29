@@ -71,6 +71,44 @@ describe("the tab strip links every tab by URL", () => {
     }
   });
 
+  it.each(["switch", "remount", "modifier", "back", "new link"])("distinguishes a manual tab switch from a real deep link (%s)", (mode) => {
+    const original = HTMLElement.prototype.scrollIntoView;
+    const scroll = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scroll;
+    const tabs = [{ key: "evidence", label: "Evidence" }, { key: "history", label: "History", anchors: ["drift"] }];
+    const panel = (key: string) => <>
+      <PageTabNav tabs={tabs} activeKey={key} basePath="/reports/r" ariaLabel="Report sections"
+        stripId="report-tabs" searchParams={{ from: "queue" }} />
+      <a href="/reports/r?from=queue&tab=history#drift" onClick={(event) => event.preventDefault()}>Show changes</a>
+      <div id="drift">Changes</div>
+    </>;
+    try {
+      window.history.replaceState({}, "", "/reports/r?from=queue&tab=evidence");
+      const view = render(panel("evidence"));
+      scroll.mockClear();
+      const link = screen.getByRole("link", { name: "History" });
+      link.addEventListener("click", (event) => event.preventDefault());
+      fireEvent.click(link, { ctrlKey: mode === "modifier" });
+      if (mode === "new link") fireEvent.click(screen.getByText("Show changes"));
+      // A previously visited tab can be restored with a cached fragment absent from the link.
+      window.history.pushState({ entry: 2 }, "", "/reports/r?from=queue&tab=history#drift");
+      if (mode === "back") window.dispatchEvent(new PopStateEvent("popstate"));
+      if (mode === "remount") {
+        view.unmount();
+        render(panel("history"));
+      } else view.rerender(panel("history"));
+      const manual = mode === "switch" || mode === "remount";
+      expect(window.location.hash).toBe(manual ? "" : "#drift");
+      expect(window.location.search).toBe("?from=queue&tab=history");
+      expect(window.history.state).toEqual({ entry: 2 });
+      expect(scroll).toHaveBeenCalledTimes(manual ? 0 : 1);
+      if (mode === "new link") expect(document.activeElement).toBe(screen.getByText("Changes"));
+    } finally {
+      window.history.replaceState({}, "", "/");
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
+
   it("leaves the page where it is, so the strip stays under the reader", () => {
     render(
       <PageTabNav tabs={buildProjectTabs(NO_FAILURES)} activeKey="overview" basePath="/projects/p-1" ariaLabel="Project sections" />

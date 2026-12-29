@@ -34,6 +34,8 @@ import { PAGE_TAB_QUERY_KEY, pageTabForAnchor, type PageTabDefinition } from "@/
 
 /** The anchor a clicked link is opening in another tab. Kept here because the tab change may remount the router. */
 let openedByLink: string | null = null;
+// Next can restore the fragment from an earlier visit to this tab, even for a hashless link.
+let selectedTab: string | null = null;
 
 export function PageTabAnchorRouter<Key extends string>({
   tabs,
@@ -57,21 +59,30 @@ export function PageTabAnchorRouter<Key extends string>({
     if (arrived.current || !stripId) return;
     arrived.current = true;
     const url = new URL(window.location.href);
-    if (!url.hash && url.searchParams.get(PAGE_TAB_QUERY_KEY) === activeKey) {
+    if (!url.hash && selectedTab !== url.href && url.searchParams.get(PAGE_TAB_QUERY_KEY) === activeKey) {
       document.getElementById(stripId)?.scrollIntoView?.({ block: "start" });
     }
   }, [activeKey, stripId]);
 
   React.useEffect(() => {
+    function clearSelection() {
+      selectedTab = null;
+    }
     function openTabForLink(event: MouseEvent) {
       if (event.defaultPrevented || event.button !== 0) return;
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      clearSelection();
       const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
       if (!(link instanceof HTMLAnchorElement) || (link.target && link.target !== "_self")) return;
 
       const url = new URL(link.href);
       const here = new URL(window.location.href);
       if (url.origin !== here.origin || url.pathname !== here.pathname) return;
+      if (link.hasAttribute("data-page-tab") && !url.hash && url.href !== here.href) {
+        openedByLink = null;
+        selectedTab = url.href;
+        return;
+      }
       const target = pageTabForAnchor(tabs, url.hash, pageAnchors);
       if (!target) return;
       const id = url.hash.slice(1);
@@ -91,7 +102,13 @@ export function PageTabAnchorRouter<Key extends string>({
 
     // Captured, so it runs before the link's own click handler.
     document.addEventListener("click", openTabForLink, true);
-    return () => document.removeEventListener("click", openTabForLink, true);
+    window.addEventListener("popstate", clearSelection);
+    window.addEventListener("hashchange", clearSelection);
+    return () => {
+      document.removeEventListener("click", openTabForLink, true);
+      window.removeEventListener("popstate", clearSelection);
+      window.removeEventListener("hashchange", clearSelection);
+    };
   }, [tabs, activeKey, pageAnchors, router]);
 
   React.useEffect(() => {
@@ -117,7 +134,12 @@ export function PageTabAnchorRouter<Key extends string>({
       opened?.scrollIntoView?.({ block: "start" });
     }
 
-    settleHash();
+    const url = new URL(window.location.href);
+    url.hash = "";
+    if (selectedTab === url.href && url.searchParams.get(PAGE_TAB_QUERY_KEY) === activeKey) {
+      selectedTab = null;
+      if (window.location.hash) window.history.replaceState(window.history.state, "", url.href);
+    } else settleHash();
     window.addEventListener("hashchange", settleHash);
     return () => window.removeEventListener("hashchange", settleHash);
   }, [tabs, activeKey, pageAnchors]);
