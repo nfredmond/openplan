@@ -71,7 +71,7 @@ export interface RtpFinancialElement {
   results: { bands: QueryResult; lines: QueryResult; measures: QueryResult };
 }
 
-type BandRow = {
+export type RtpHorizonBandRow = {
   id: string;
   label: string;
   start_year: number;
@@ -81,7 +81,7 @@ type BandRow = {
   sort_order: number;
 };
 
-type LineRow = {
+export type RtpFinancialAssumptionRow = {
   id: string;
   horizon_band_id: string;
   entry_kind: string;
@@ -105,12 +105,38 @@ type MeasureRow = {
   sort_order: number;
 };
 
+export function toRtpHorizonBand(band: RtpHorizonBandRow): RtpHorizonBandInput {
+  return {
+    id: band.id,
+    label: band.label,
+    startYear: band.start_year,
+    endYear: band.end_year,
+    escalationTargetYear: band.escalation_target_year,
+    // Anything the database does not recognise falls back to itemized rather
+    // than being rendered raw to a planner.
+    costEstimateBasis: band.cost_estimate_basis === "banded" ? "banded" : "itemized",
+    sortOrder: band.sort_order,
+  };
+}
+
+export function toRtpFinancialLine(line: RtpFinancialAssumptionRow): RtpFinancialElementLine {
+  return {
+    id: line.id,
+    horizonBandId: line.horizon_band_id,
+    entryKind: line.entry_kind as RtpFiscalEntryKind,
+    sourceName: line.source_name,
+    amount: line.amount,
+    amountBasisYear: line.amount_basis_year,
+    notes: line.notes,
+  };
+}
+
 export async function loadRtpFinancialElement(
   supabase: RtpFinancialElementSupabaseLike,
   rtpCycleId: string
 ): Promise<RtpFinancialElement> {
   const [bandsResult, linesResult, measuresResult] = await Promise.all([
-    readEveryPageAsResult<BandRow>(
+    readEveryPageAsResult<RtpHorizonBandRow>(
       (from, to) =>
         supabase
           .from("rtp_horizon_bands")
@@ -122,7 +148,7 @@ export async function loadRtpFinancialElement(
           .range(from, to),
       "this plan has more periods than could be read"
     ),
-    readEveryPageAsResult<LineRow>(
+    readEveryPageAsResult<RtpFinancialAssumptionRow>(
       (from, to) =>
         supabase
           .from("rtp_financial_assumptions")
@@ -146,27 +172,9 @@ export async function loadRtpFinancialElement(
     ),
   ]);
 
-  const bands = (bandsResult.data ?? []).map((band) => ({
-    id: band.id,
-    label: band.label,
-    startYear: band.start_year,
-    endYear: band.end_year,
-    escalationTargetYear: band.escalation_target_year,
-    // Anything the database does not recognise falls back to itemized rather
-    // than being rendered raw to a planner.
-    costEstimateBasis: band.cost_estimate_basis === "banded" ? ("banded" as const) : ("itemized" as const),
-    sortOrder: band.sort_order,
-  }));
+  const bands = (bandsResult.data ?? []).map(toRtpHorizonBand);
 
-  const lines = (linesResult.data ?? []).map((line) => ({
-    id: line.id,
-    horizonBandId: line.horizon_band_id,
-    entryKind: line.entry_kind as RtpFiscalEntryKind,
-    sourceName: line.source_name,
-    amount: line.amount,
-    amountBasisYear: line.amount_basis_year,
-    notes: line.notes,
-  }));
+  const lines = (linesResult.data ?? []).map(toRtpFinancialLine);
 
   const measures = (measuresResult.data ?? []).map((measure) => ({
     id: measure.id,

@@ -53,16 +53,10 @@ export function registerReportDetailReads(
     workspace: ReadResultLike;
     sections: ReadResultLike;
     artifacts: ReadResultLike;
-    rtpChapters: ReadResultLike;
-    rtpProjectLinks: ReadResultLike;
-    rtpCampaigns: ReadResultLike;
   }
 ): {
   artifactsUnreadable: boolean;
   sectionsUnreadable: boolean;
-  rtpChaptersUnreadable: boolean;
-  rtpProjectLinksUnreadable: boolean;
-  rtpCampaignsUnreadable: boolean;
 } {
   checkAll(reads, [
     ["the project this report was created for", results.project],
@@ -71,53 +65,10 @@ export function registerReportDetailReads(
   ]);
   const sectionsUnreadable = reads.check("this report's sections", results.sections);
   const artifactsUnreadable = reads.check("this report's generated packets", results.artifacts);
-  const rtpChaptersUnreadable = reads.check("the chapters of this RTP cycle", results.rtpChapters);
-  const rtpProjectLinksUnreadable = reads.check(
-    "the projects linked to this RTP cycle",
-    results.rtpProjectLinks
-  );
-  const rtpCampaignsUnreadable = reads.check(
-    "the engagement campaigns on this RTP cycle",
-    results.rtpCampaigns
-  );
-
   return {
     artifactsUnreadable,
     sectionsUnreadable,
-    rtpChaptersUnreadable,
-    rtpProjectLinksUnreadable,
-    rtpCampaignsUnreadable,
   };
-}
-
-/**
- * Registers the four reads behind an RTP packet's LIVE funding posture and
- * reports whether any failed.
- *
- * These are the fiscal side of an RTP packet — awards, opportunities, funding
- * profiles and reimbursement invoices across every project in the cycle — and
- * `buildPortfolioFundingSnapshot` cannot tell "this read returned nothing"
- * from "this cycle has no awards". A single failed read therefore produces a
- * fully-formed live snapshot describing a cycle with no committed money, which
- * the packet then publishes as drift against the generated one: "current source
- * is unfunded with 12 gap projects". Fiscal constraint is the part of an RTP a
- * funder relies on most, so the live side is withheld as unknown instead.
- */
-export function checkRtpFundingReads(
-  reads: ReadFailureLog,
-  results: {
-    profiles: ReadResultLike;
-    awards: ReadResultLike;
-    opportunities: ReadResultLike;
-    invoices: ReadResultLike;
-  }
-): boolean {
-  return checkAll(reads, [
-    ["the funding needs of the projects in this RTP cycle", results.profiles],
-    ["the funding awards on the projects in this RTP cycle", results.awards],
-    ["the funding opportunities on the projects in this RTP cycle", results.opportunities],
-    ["the reimbursement invoices on the projects in this RTP cycle", results.invoices],
-  ]);
 }
 
 /**

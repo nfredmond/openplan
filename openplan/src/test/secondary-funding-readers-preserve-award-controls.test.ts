@@ -21,7 +21,7 @@ const planReaders = [
   "lib/rtp/export-input.ts",
   "app/(app)/rtp/page.tsx",
   "app/(app)/rtp/[rtpCycleId]/page.tsx",
-  "app/(app)/reports/[reportId]/page.tsx",
+  "lib/reports/rtp-packet-plan-reads.ts",
   "app/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft/route.ts",
 ];
 

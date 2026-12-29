@@ -62,6 +62,8 @@ export type RtpRegistryCycle = {
   uninvoicedAwardAmount: number;
   packetReport: RtpPacketReportRow | null;
   packetAttention: PacketAttention;
+  /** False when the packet could not be compared with the plan, so nothing says it is up to date. */
+  packetCompared: boolean;
   packetNavigationHref: string;
   grantsFollowThrough: GrantsFollowThrough;
   readiness: RtpReadiness;

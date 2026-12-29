@@ -457,7 +457,12 @@ describe("workspace summary RTP funding review", () => {
     const fake = createFakeSupabase(db);
     const supabase = createWorkspaceOperationsSupabaseStub({}, FRESH_WS);
     const summary = await loadWorkspaceOperationsSummaryForWorkspace({
-      from: (table) => table === "reports" ? fake.client.from(table) : supabase.from(table),
+      from: (table) => ({
+        // The packet reader's own queries, including the plan a board packet is compared with.
+        select: (columns: string, options?: { count?: "exact" }) =>
+          (table === "reports" || columns.includes("rtp_cycle_id") || table === "report_sections" || columns.startsWith("id, workspace_id, title, status, geography_label")
+            ? fake.client : supabase).from(table).select(columns, options as never),
+      }),
     } as WorkspaceOperationsSupabaseLike, FRESH_WS);
 
     expect(fake.selects.reports).toContain("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text");

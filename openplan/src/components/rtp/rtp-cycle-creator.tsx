@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/guided-flow";
 import { RTP_CYCLE_STATUS_OPTIONS } from "@/lib/rtp/catalog";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
+import { reviewWindowProblem } from "@/lib/rtp/review-window";
 import { UTC_TIME_ZONE, workspaceZoneLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type CreateResponse = {
@@ -227,13 +228,19 @@ export function RtpCycleCreator({ calendar }: {
               return { field, message: "Give a year between 1900 and 2200, or leave it blank." };
             }
           }
+          if (Boolean(start) !== Boolean(end)) {
+            return {
+              field: start ? "horizonEndYear" : "horizonStartYear",
+              message: "Enter both horizon years, or leave both blank.",
+            };
+          }
           if (start && end && Number(end) < Number(start)) {
             return {
               field: "horizonEndYear",
               message: "The last year cannot come before the first year.",
             };
           }
-          return null;
+          return reviewWindowProblem(values.publicReviewOpenAt.trim(), values.publicReviewCloseAt.trim());
         },
         render: (flow) => (
           <>
