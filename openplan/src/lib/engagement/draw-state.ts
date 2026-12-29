@@ -35,6 +35,14 @@ export type DrawState = {
   areaClosed: boolean;
 };
 
+/** The drawing a saved place amounts to, ready to change. No place is an empty drawing in `emptyMode`. */
+export function drawStateFrom(geometry: EngagementGeometry | null, emptyMode: EngagementDrawMode): DrawState {
+  if (geometry?.type === "Point") return { mode: "point", vertices: [geometry.coordinates], areaClosed: false };
+  if (geometry?.type === "LineString") return { mode: "line", vertices: geometry.coordinates, areaClosed: false };
+  if (geometry?.type === "Polygon") return { mode: "area", vertices: geometry.coordinates[0].slice(0, -1), areaClosed: true };
+  return { mode: emptyMode, vertices: [], areaClosed: false };
+}
+
 /**
  * The geometry a draw state currently amounts to, or null when it is not yet a
  * shape. A polygon repeats its first coordinate to close the ring, which is what

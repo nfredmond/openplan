@@ -272,7 +272,6 @@ const ENGLISH_OF_2026_10_10: PortalCatalogSources = {
   "survey.draftFilesNotSaved": "2b7698f8",
   "survey.draftDiscard": "70a6fb7d",
   "survey.draftDiscarded": "69175ed5",
-  "survey.draftLocationKept": "0b70756c",
   "survey.conditionalNote": "fa713acd",
   "closeLoop.title": "fe615ced",
   "closeLoop.youSaid": "94fd2601",
@@ -346,6 +345,9 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   "survey.reviewNotice": "488a24d1",
   // 2026-12-29: reworded when only a photo that never uploaded brings it up; new translations are unreviewed
   "recovery.photoRestored": "ee99b197",
+  // 2026-12-29: how to start over when survey answers are not yours, and a discard that failed; unreviewed machine translations
+  "survey.notYours": "a138f303",
+  "survey.draftDiscardFailed": "8ea3accc",
 };
 
 export const PORTAL_CATALOG_TRANSLATED_FROM: Partial<Record<PortalLocale, PortalCatalogSources>> = {
