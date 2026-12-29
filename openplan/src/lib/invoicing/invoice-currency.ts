@@ -1,5 +1,6 @@
 import { MONEY_DISPLAY_LOCALE, formatMoney, isSupportedCurrency } from "@/lib/money/format";
-import { moneyCents } from "@/lib/money/optional-amount";
+import { compareMoney, moneyCents } from "@/lib/money/optional-amount";
+import type { EngagementBilledSummary } from "./receivables";
 
 /** Said once beside an engagement's sums, which are written as plain figures. */
 export const ENGAGEMENT_CURRENCY_DISCLOSURE = "These figures state no currency, and invoices on the engagement may state different ones. They compare the numbers only, not the terms of the agreement.";
@@ -36,27 +37,18 @@ export function formatInvoiceFigure(amount: string | number, label = ""): string
 }
 
 /**
- * The one currency an engagement's invoices state, or null.
- *
- * An engagement's not-to-exceed states no currency of its own. Its billed and
- * draft figures are sums across invoices, so they are money in a currency only
- * when every invoice counted states the same known code. Void invoices are not
- * counted, as in the sums. `complete` is false when the invoice list was cut
- * off, because an invoice not read could state another currency.
+ * One side of an engagement's subtotals by currency, as a short list. Each
+ * subtotal keeps its own currency and is never added to the next. Empty when
+ * that side holds no money.
  */
-export function sharedInvoiceCurrency(
-  invoices: ReadonlyArray<{ engagement_id?: string | null; status?: string | null; currency_code?: string | null }>,
-  engagementId: string,
-  complete: boolean
-): string | null {
-  if (!complete) return null;
-  let shared: string | null = null;
-  for (const invoice of invoices) {
-    if (invoice.engagement_id !== engagementId || invoice.status === "void") continue;
-    const code = invoice.currency_code?.trim().toUpperCase();
-    if (!code || !isSupportedCurrency(code)) return null;
-    if (shared !== null && shared !== code) return null;
-    shared = code;
-  }
-  return shared;
+export function formatCurrencySubtotals(
+  byCurrency: NonNullable<EngagementBilledSummary["byCurrency"]>,
+  side: "billedToDate" | "draftedUnbilled"
+): string {
+  const parts = byCurrency.flatMap((entry) => {
+    const amount = entry[side];
+    if (amount === null) return [`an unavailable amount in ${entry.currency ?? "no stated currency"}`];
+    return compareMoney(amount, 0) > 0 ? [formatInvoiceMoney(amount, entry.currency)] : [];
+  });
+  return parts.length <= 2 ? parts.join(" and ") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
 }

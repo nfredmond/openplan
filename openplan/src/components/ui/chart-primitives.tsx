@@ -85,6 +85,10 @@ function blockedLead(kind: InsightBlockedKind | null): { lead: string; warn: boo
       return { lead: "Not switched on yet", warn: false };
     case "insufficient":
       return { lead: "Not enough to draw yet", warn: false };
+    case "mixed":
+      return { lead: "More than one currency", warn: false };
+    case "terms":
+      return { lead: "Check the award terms", warn: false };
     default:
       return { lead: "Nothing here yet", warn: false };
   }

@@ -262,7 +262,7 @@ beforeEach(() => {
     error: null,
   });
 
-  timeEntryListLimitMock.mockResolvedValue({ data: [], error: null });
+  timeEntryListLimitMock.mockResolvedValue({ data: [], count: 0, error: null });
 
   rateEntriesSnapshotEqMock.mockResolvedValue({ data: [], error: null });
   rateEntriesDeleteEqMock.mockResolvedValue({ error: null });
@@ -586,7 +586,7 @@ describe("GET /api/invoicing/time-entries — truncation disclosure", () => {
         lt(key: "entry_date", day: string) { return Promise.resolve({ count: selected.filter((entry) => entry[key] < day).length, error: null }); },
         gt(key: "entry_date", day: string) { return Promise.resolve({ count: selected.filter((entry) => entry[key] > day).length, error: null }); },
         order(...args: unknown[]) { order(...args); return chain; },
-        limit: (size: number) => Promise.resolve({ data: selected.slice(0, size), error: null }),
+        limit: (size: number) => Promise.resolve({ data: selected.slice(0, size), count: selected.length, error: null }),
       };
       return chain as unknown as TimeEntryQueryChain;
     }
@@ -596,7 +596,7 @@ describe("GET /api/invoicing/time-entries — truncation disclosure", () => {
     expect(await response.json()).toMatchObject({ timeEntries: rows.slice(1001, 1003), olderCount: 1, laterCount: 1001, hasMore: false });
     expect(order.mock.calls.map(([key]) => key)).toEqual(["entry_date", "id"]);
     expect(timeEntrySelectMock).toHaveBeenCalledWith("id", { count: "exact", head: true });
-    expect(timeEntrySelectMock).toHaveBeenCalledWith(expect.stringContaining("entry_date"));
+    expect(timeEntrySelectMock).toHaveBeenCalledWith(expect.stringContaining("entry_date"), { count: "exact" });
   });
 
   it("refuses a missing membership and does not read any time", async () => {
@@ -607,7 +607,7 @@ describe("GET /api/invoicing/time-entries — truncation disclosure", () => {
 
   it.each([["older", olderTimeMock, laterTimeMock], ["later", laterTimeMock, olderTimeMock]])(
     "does not claim a missing %s count is zero", async (_side, failed, read) => {
-    timeEntryListLimitMock.mockResolvedValueOnce({ data: [], error: null });
+    timeEntryListLimitMock.mockResolvedValueOnce({ data: [], count: 0, error: null });
     failed.mockResolvedValueOnce({ count: null, error: { message: "offline" } });
     read.mockResolvedValueOnce({ count: 0, error: null });
     const response = await listTimeEntries(new NextRequest(url + january));
@@ -615,15 +615,22 @@ describe("GET /api/invoicing/time-entries — truncation disclosure", () => {
     expect((await response.json()).error).toMatch(/try again/i);
   });
 
+  it("refuses to price time from a page silently cut short by a lower server limit", async () => {
+    timeEntryListLimitMock.mockResolvedValueOnce({ data: [{ id: TIME_ENTRY }], count: 2, error: null });
+    const response = await listTimeEntries(new NextRequest(url + "&allDates=1"));
+    expect(response.status).toBe(500);
+    expect(timeEntrySelectMock).toHaveBeenCalledWith(expect.stringContaining("entry_date"), { count: "exact" });
+  });
+
   it("allows an explicit all-dates pull without claiming a 501st entry", async () => {
-    timeEntryListLimitMock.mockResolvedValueOnce({ data: Array.from({ length: 500 }, () => ({})), error: null });
+    timeEntryListLimitMock.mockResolvedValueOnce({ data: Array.from({ length: 500 }, () => ({})), count: 500, error: null });
     const response = await listTimeEntries(new NextRequest(url + "&allDates=1"));
     expect((await response.json()).hasMore).toBe(false);
   });
 
   it("reports hasMore: false on a page under the 500-row cap", async () => {
     timeEntryListLimitMock.mockResolvedValueOnce({
-      data: [{ id: TIME_ENTRY, workspace_id: WORKSPACE, hours: 2 }],
+      data: [{ id: TIME_ENTRY, workspace_id: WORKSPACE, hours: 2 }], count: 1,
       error: null,
     });
 
@@ -639,7 +646,7 @@ describe("GET /api/invoicing/time-entries — truncation disclosure", () => {
 
   it("reports hasMore: true only when an entry follows the cap", async () => {
     timeEntryListLimitMock.mockResolvedValueOnce({
-      data: Array.from({ length: 501 }, (_, index) => ({ id: `entry-${index}` })),
+      data: Array.from({ length: 500 }, (_, index) => ({ id: `entry-${index}` })), count: 501,
       error: null,
     });
 

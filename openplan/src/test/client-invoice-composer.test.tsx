@@ -56,13 +56,13 @@ const unbilledEntries = [
   { id: "te-3", engagement_id: ENGAGEMENT_ID, entry_date: "2026-01-14", staff_id: "staff-2", labor_category: "GIS Analyst", hours: 4, billable: true, billed_line_item_id: null },
 ];
 
-function stubFetch({ nteWarning, ntePositionSource }: { nteWarning?: import("@/lib/invoicing/receivables").EngagementNteWarning; ntePositionSource?: { state: "complete" | "pending" | "unavailable" } } = {}) {
+function stubFetch({ nteWarning, ntePositionSource, nteNotCompared }: { nteWarning?: import("@/lib/invoicing/receivables").EngagementNteWarning; ntePositionSource?: { state: "complete" | "pending" | "unavailable" }; nteNotCompared?: import("@/lib/invoicing/receivables").EngagementNteNotCompared } = {}) {
   const fetchMock = vi.fn(async (url: string, init?: { method?: string }) => {
     if (!init?.method || init.method === "GET") {
       expect(url).toContain("/api/invoicing/time-entries?");
       return { ok: true, json: async () => ({ timeEntries: unbilledEntries, hasMore: false, olderCount: 3, laterCount: 1 }) };
     }
-    return { ok: true, json: async () => ({ invoice: { id: "inv-1" }, lineItems: [], nteWarning, ntePositionSource }) };
+    return { ok: true, json: async () => ({ invoice: { id: "inv-1" }, lineItems: [], nteWarning, ntePositionSource, nteNotCompared }) };
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
@@ -458,5 +458,19 @@ describe("ClientInvoiceComposer", () => {
     const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === "POST") as unknown as [string, { body: string }];
     expect(JSON.parse(postCall[1].body)).toMatchObject({ currencyCode, lineItems: [{ unitAmount: 1.01 }] });
     expect(refreshMock).toHaveBeenCalled();
+  });
+
+  it("says a saved invoice was not compared with the not-to-exceed across currencies", async () => {
+    stubFetch({ nteNotCompared: { currencies: ["CAD", "USD"] } });
+    render(<ClientInvoiceComposer {...baseProps} />);
+    fillRequiredHeader();
+    fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: ENGAGEMENT_ID } });
+    fireEvent.change(screen.getByLabelText(/Description \(line 1\)/), { target: { value: "Known invoice amount" } });
+    fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Unit rate"), { target: { value: "1.01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save client invoice" }));
+    await waitFor(() => expect(screen.getByText("Client invoice saved as draft.")).toBeInTheDocument());
+    expect(screen.getByText("Client invoice saved. Invoices on this engagement state more than one currency (CAD, USD), so this one was not compared with the not-to-exceed.")).toBeInTheDocument();
+    expect(screen.queryByText(/This invoice takes the engagement to/)).not.toBeInTheDocument();
   });
 });
