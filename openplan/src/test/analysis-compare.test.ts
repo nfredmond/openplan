@@ -1,3 +1,4 @@
+import { crashes } from "./fixtures/complete-crash-snapshot";
 import { describe, expect, it } from "vitest";
 import { buildMetricDeltas, deltaTone, formatDelta } from "@/lib/analysis/compare";
 import {
@@ -13,9 +14,42 @@ import {
  * see the last test in this file. An ordinary comparison test should describe an
  * ordinary run.
  */
-const transitProvenance = { transit: { source: "osm-overpass", observed: true, method: OSM_STOP_INVENTORY_METHOD } };
+const transitProvenance = { crashes, transit: { source: "osm-overpass", observed: true, method: OSM_STOP_INVENTORY_METHOD } };
 
 describe("analysis comparison utilities", () => {
+  it("compares only matching, complete crash extracts and preserves independent measures", () => {
+    const run = (snapshot: unknown) => ({
+      sourceSnapshots: { ...transitProvenance, crashes: snapshot },
+      overallScore: 64, safetyScore: 70, totalFatalCrashes: 0, equityScore: 54, totalTransitStops: 7,
+    });
+    for (const other of [undefined, {}, { ...crashes, source: "another" }, { ...crashes, yearsQueried: [2022] },
+      { ...crashes, severityCompleteness: "fatal_only" }, { ...crashes, truncated: true },
+      { ...crashes, truncated: undefined }, { ...crashes, severityCompleteness: null },
+      { ...crashes, publishedThrough: "2022-09-30" }, { ...crashes, yearsQueried: [2020, 2022] }]) {
+      const rows = buildMetricDeltas(run(crashes), { ...run(other), totalFatalCrashes: 1 });
+      for (const key of ["overallScore", "safetyScore", "totalFatalCrashes"]) {
+        expect(rows.find(row => row.key === key)).toMatchObject({
+          delta: null, deltaPct: null, incomparable: true, incomparableReason: expect.stringMatching(/crash/i),
+        });
+      }
+      expect(rows.filter(row => !row.incomparable)).toHaveLength(5);
+      expect(rows.find(row => row.key === "equityScore")?.delta).toBe(0);
+    }
+    const same = buildMetricDeltas(run(crashes), run({ ...crashes, yearsQueried: [2022, 2021], label: "Revised label" }));
+    expect(same.find(row => row.key === "totalFatalCrashes")?.delta).toBe(0);
+  });
+
+  it("never reads a legacy run's stored zero as a crash count, and names an estimate", () => {
+    const row = (baseline: Record<string, unknown>) => buildMetricDeltas(
+      { sourceSnapshots: transitProvenance, totalFatalCrashes: 0 }, baseline).find(({ key }) => key === "totalFatalCrashes");
+    expect(row({ totalFatalCrashes: 0 })).toMatchObject({
+      currentLabel: "0", baseline: null, baselineLabel: "Not recorded", delta: null, incomparable: true,
+    });
+    expect(row({ totalFatalCrashes: 3 })).toMatchObject({ baseline: 3, baselineLabel: "3", delta: null, incomparable: true });
+    expect(row({ totalFatalCrashes: 3, sourceSnapshots: { crashes: { source: "fars-estimate" } } })?.incomparableReason)
+      .toBe("Crash figures not compared: the baseline estimated its crash figures from area and the other run does not say it did.");
+  });
+
   it("computes numeric deltas for known metrics", () => {
     const deltas = buildMetricDeltas(
       { overallScore: 72, accessibilityScore: 80, safetyScore: 60, sourceSnapshots: transitProvenance },
@@ -45,8 +79,8 @@ describe("analysis comparison utilities", () => {
    */
   it("refuses the transit-sensitive metrics of a run that recorded no transit method", () => {
     const deltas = buildMetricDeltas(
-      { overallScore: 72, accessibilityScore: 80, safetyScore: 60 },
-      { overallScore: 64, accessibilityScore: 75, safetyScore: 65 }
+      { overallScore: 72, accessibilityScore: 80, safetyScore: 60, sourceSnapshots: { crashes } },
+      { overallScore: 64, accessibilityScore: 75, safetyScore: 65, sourceSnapshots: { crashes } }
     );
 
     const overall = deltas.find((d) => d.key === "overallScore")!;
@@ -91,14 +125,14 @@ describe("analysis comparison utilities", () => {
         accessibilityScore: 80,
         totalTransitStops: 1084,
         safetyScore: 60,
-        sourceSnapshots: gtfs,
+        sourceSnapshots: { crashes, ...gtfs },
       },
       {
         overallScore: 64,
         accessibilityScore: 75,
         totalTransitStops: 1496,
         safetyScore: 65,
-        sourceSnapshots: osm,
+        sourceSnapshots: { crashes, ...osm },
       }
     );
 

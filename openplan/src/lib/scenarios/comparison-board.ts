@@ -1,4 +1,4 @@
-import { buildMetricDeltas, formatDelta, type MetricDelta } from "@/lib/analysis/compare";
+import { compareCrashCoverage, buildMetricDeltas, formatDelta, type MetricDelta } from "@/lib/analysis/compare";
 import { getManagedRunModeDefinition } from "@/lib/models/run-modes";
 import { buildScenarioStudioHref } from "@/lib/scenarios/catalog";
 import {
@@ -229,6 +229,7 @@ export function buildScenarioComparisonBoard({
     )
     .map(({ entry, evidence }) => {
       const deltas = buildMetricDeltas(evidence.metrics, baselineEvidence.metrics);
+      const coverage = compareCrashCoverage(evidence.metrics, baselineEvidence.metrics);
       const changedMetricCount = deltas.filter((metric) => metric.delta !== null && metric.delta !== 0).length;
       const headlineMetrics = deltas.slice(0, 4).map((metric) => ({
         key: metric.key,
@@ -285,7 +286,9 @@ export function buildScenarioComparisonBoard({
           },
           changedMetricCount,
           evidenceLabels: headlineMetrics.map((metric) => metric.label),
-          caveats: [...baselineEvidence.caveats, ...evidence.caveats],
+          caveats: [...baselineEvidence.caveats, ...evidence.caveats,
+            [coverage.reason, `Crash records: alternative ${coverage.current}; baseline ${coverage.baseline}.`].filter(Boolean).join(" "),
+          ],
         }),
       } satisfies ScenarioComparisonBoardCard;
     });

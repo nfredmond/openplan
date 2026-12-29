@@ -1,3 +1,4 @@
+import { SAFETY_COUNTERMEASURES } from "@/lib/safety/countermeasures";
 /**
  * The high-injury network beside the Safety map: the table, the facts stated
  * next to it, the fatal-only label, and attaching countermeasures to a report.
@@ -73,6 +74,22 @@ function network(basis: "ksi" | "fatal_only" = "ksi"): HighInjuryNetwork {
     parameters: HIGH_INJURY_NETWORK_PARAMETERS,
   };
 }
+
+it("puts the recorded types first only on their own segment and keeps every choice", () => {
+  const result = network();
+  if (result.status !== "computed") throw Error("missing network");
+  result.segments[0].patterns = { bicyclist: 1, overturn: 2 };
+  renderPanel({ network: result, reports: [] });
+  const [first, second] = screen.getAllByTestId("safety-hin-treatments");
+  expect(first).toHaveTextContent("Matches crashes recorded here");
+  expect(first).toHaveTextContent("Possible roadway departure");
+  expect(second).not.toHaveTextContent("Matches crashes recorded here");
+  const boxes = within(first).getAllByRole("checkbox", { hidden: true });
+  expect(boxes).toHaveLength(SAFETY_COUNTERMEASURES.length);
+  expect(boxes[0].closest("label")).toHaveTextContent("Bicycle Lanes");
+  for (const box of boxes) expect(box).not.toBeChecked();
+  expect(within(second).getAllByRole("checkbox", { hidden: true })).toHaveLength(boxes.length);
+});
 
 const REPORTS: HighInjuryNetworkReportTarget[] = [
   { id: "report-a", title: "Plan A", safetyActionPlan: null },

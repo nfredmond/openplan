@@ -1,3 +1,4 @@
+import { crashes } from "./fixtures/complete-crash-snapshot";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -338,8 +339,21 @@ describe("buildAssistantChatContextLines", () => {
 
     expect(joined).toContain('Analysis run: "Elm St corridor scan" (created 2026-07-02)');
     expect(joined).toContain("query: Elm Street between 1st and 9th");
-    expect(joined).toContain('Run metrics: {"population":5000,"jobs":1200,"crashes":14}');
+    expect(joined).toContain("Crash coverage is incomplete or unknown.");
+    expect(joined).not.toContain('"crashes":14');
+    expect(joined).toContain('Run metrics: {"population":5000,"jobs":1200}');
     expect(joined).toContain('Baseline run: "Baseline corridor scan", metrics {"population":4800,"jobs":1100}');
+  });
+
+  it("keeps the run summary beside a baseline unless the crash comparison is refused", () => {
+    const context = buildRunContext();
+    context.run.summary = "Transit reaches most homes.";
+    expect(buildAssistantChatContextLines(context).join("\n")).not.toContain("Run summary:");
+    context.run.metrics.sourceSnapshots = { crashes };
+    context.baselineRun!.metrics.sourceSnapshots = { crashes };
+    const joined = buildAssistantChatContextLines(context).join("\n");
+    expect(joined).toContain("Run summary: Transit reaches most homes.");
+    expect(joined).toContain('"crashes":14');
   });
 
   it("truncates oversized run metrics instead of dumping them", () => {

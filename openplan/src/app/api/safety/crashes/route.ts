@@ -24,7 +24,7 @@ import {
   readSafetyKsiConcentrations,
   readSafetyKsiEquityTracts,
 } from "@/lib/safety/ksi-concentrations";
-import { CRASH_KSI_SEVERITIES } from "@/lib/safety/vocabulary";
+import { CRASH_DIMENSION_COLUMNS, CRASH_KSI_SEVERITIES } from "@/lib/safety/vocabulary";
 import { ACS_YEAR } from "@/lib/data-sources/census";
 import {
   matchSafetyRoadIdentity,
@@ -714,6 +714,9 @@ export async function GET(request: NextRequest) {
         severityCompleteness: acquisition.severityCompleteness,
         bbox: { minLon: query.minLon, minLat: query.minLat, maxLon: query.maxLon, maxLat: query.maxLat },
         years: networkYears,
+        includePatterns: acquisition.severityCompleteness !== "fatal_only" &&
+          CRASH_FILTER_FACETS.some(facet => facet.kind === "in" && facet.column === CRASH_DIMENSION_COLUMNS.collision_type &&
+            ["supplied", "partial"].includes(facetAvailability(facet, acquisition.dimensionCoverage).state)),
         yearFrom: query.yearFrom,
         yearTo: query.yearTo,
         roads: networkRoads,
