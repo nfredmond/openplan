@@ -32,6 +32,7 @@ import {
   SAFETY_ACTION_PLAN_MAX_COUNTERMEASURES_PER_SEGMENT,
   writeReportSafetyActionPlan,
 } from "@/lib/reports/safety-action-plan";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 const paramsSchema = z.object({
   reportId: z.string().uuid(),
@@ -674,7 +675,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           message: updateError.message,
           code: updateError.code ?? null,
         });
-        return NextResponse.json({ error: "Failed to update report" }, { status: 500 });
+        return linkedRecordRefusal(updateError) ?? NextResponse.json({ error: "Failed to update report" }, { status: 500 });
       }
       if (writesMetadata && !("data" in updateResult && updateResult.data)) {
         return NextResponse.json({ error: "The report changed while its evidence was being saved. Reopen and review the current selections." }, { status: 409 });
@@ -715,7 +716,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
             message: insertRunsError.message,
             code: insertRunsError.code ?? null,
           });
-          return NextResponse.json({ error: "Failed to replace linked runs" }, { status: 500 });
+          return linkedRecordRefusal(insertRunsError, "The earlier linked runs were removed. ") ?? NextResponse.json({ error: "Failed to replace linked runs" }, { status: 500 });
         }
       }
     }
@@ -782,7 +783,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
             message: insertTypedError.message,
             code: insertTypedError.code ?? null,
           });
-          return NextResponse.json({ error: "Failed to replace linked run evidence" }, { status: 500 });
+          return linkedRecordRefusal(insertTypedError, "The earlier linked runs were removed. ") ?? NextResponse.json({ error: "Failed to replace linked run evidence" }, { status: 500 });
         }
       }
     }

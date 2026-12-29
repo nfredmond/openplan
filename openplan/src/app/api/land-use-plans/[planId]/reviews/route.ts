@@ -4,7 +4,7 @@ import { z } from "zod";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { loadLandUsePlanAccess } from "@/lib/land-use-plans/api";
 import { createApiAuditLogger } from "@/lib/observability/audit";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { isWriteFailure, linkedRecordRefusal, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 
 const paramsSchema = z.object({ planId: z.string().uuid() });
 const payloadSchema = z.discriminatedUnion("operation", [
@@ -79,7 +79,7 @@ export async function POST(request: NextRequest, context: Context) {
           version_id: payload.versionId,
           created_by: access.userId,
         }).select("id").single();
-    if (isWriteFailure(result.error)) return NextResponse.json({ error: "Failed to save private consultation information" }, { status: 500 });
+    if (isWriteFailure(result.error)) return linkedRecordRefusal(result.error) ?? NextResponse.json({ error: "Failed to save private consultation information" }, { status: 500 });
     if (existing && writeMatchedNoRows(result)) return noRowsMatchedResponse({ subject: "private consultation information", targetWasVerified: true });
     if (!result.data) return NextResponse.json({ error: "The consultation information was saved but could not be read back" }, { status: 500 });
     return NextResponse.json({ consultationId: result.data.id });
@@ -96,6 +96,6 @@ export async function POST(request: NextRequest, context: Context) {
     notes: payload.notes ?? null,
     created_by: access.userId,
   }).select("id").single();
-  if (error) return NextResponse.json({ error: "Failed to record review event" }, { status: 500 });
+  if (error) return linkedRecordRefusal(error) ?? NextResponse.json({ error: "Failed to record review event" }, { status: 500 });
   return NextResponse.json({ reviewEventId: data.id }, { status: 201 });
 }

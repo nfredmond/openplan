@@ -15,6 +15,7 @@ import {
   PLAN_STATUS_OPTIONS,
   PLAN_TYPE_OPTIONS,
 } from "@/lib/plans/catalog";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 const PLAN_TYPES = PLAN_TYPE_OPTIONS.map((option) => option.value) as [string, ...string[]];
 const PLAN_STATUSES = PLAN_STATUS_OPTIONS.map((option) => option.value) as [string, ...string[]];
@@ -392,7 +393,7 @@ export async function POST(request: NextRequest) {
         message: insertError?.message ?? "unknown",
         code: insertError?.code ?? null,
       });
-      return NextResponse.json({ error: "Failed to create plan" }, { status: 500 });
+      return linkedRecordRefusal(insertError) ?? NextResponse.json({ error: "Failed to create plan" }, { status: 500 });
     }
 
     const preparedLinks = linkValidation.preparedLinks ?? [];
@@ -412,7 +413,7 @@ export async function POST(request: NextRequest) {
           message: linksError.message,
           code: linksError.code ?? null,
         });
-        return NextResponse.json({ error: "Failed to create plan links" }, { status: 500 });
+        return linkedRecordRefusal(linksError, "The plan was created without its links. ") ?? NextResponse.json({ error: "Failed to create plan links" }, { status: 500 });
       }
     }
 

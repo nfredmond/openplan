@@ -17,6 +17,7 @@ import {
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { LINK_OWNERS } from "@/lib/api/link-changes";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 const PROGRAM_TYPES = PROGRAM_TYPE_OPTIONS.map((option) => option.value) as [string, ...string[]];
 const PROGRAM_STATUSES = PROGRAM_STATUS_OPTIONS.map((option) => option.value) as [string, ...string[]];
@@ -488,7 +489,7 @@ export async function POST(request: NextRequest) {
         message: insertError?.message ?? "unknown",
         code: insertError?.code ?? null,
       });
-      return NextResponse.json({ error: "Failed to create program" }, { status: 500 });
+      return linkedRecordRefusal(insertError) ?? NextResponse.json({ error: "Failed to create program" }, { status: 500 });
     }
 
     const preparedLinks = linkValidation.preparedLinks ?? [];
@@ -507,7 +508,7 @@ export async function POST(request: NextRequest) {
           message: linksError.message,
           code: linksError.code ?? null,
         });
-        return NextResponse.json({ error: "Program created but failed to save links" }, { status: 500 });
+        return linkedRecordRefusal(linksError, "The program was created without its links. ") ?? NextResponse.json({ error: "Program created but failed to save links" }, { status: 500 });
       }
     }
 

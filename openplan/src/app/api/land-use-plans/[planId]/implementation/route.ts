@@ -4,7 +4,7 @@ import { z } from "zod";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { loadLandUsePlanAccess, loadWorkingVersion } from "@/lib/land-use-plans/api";
 import { createApiAuditLogger } from "@/lib/observability/audit";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { isWriteFailure, linkedRecordRefusal, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 
 const paramsSchema = z.object({ planId: z.string().uuid() });
 const statusSchema = z.enum(["not_started", "in_progress", "completed", "deferred"]);
@@ -119,7 +119,7 @@ export async function POST(request: NextRequest, context: Context) {
       evidence_document_id: payload.evidenceDocumentId ?? null,
       created_by: access.userId,
     }).select("id").single();
-    if (error) return NextResponse.json({ error: "Failed to create implementation action" }, { status: 500 });
+    if (error) return linkedRecordRefusal(error) ?? NextResponse.json({ error: "Failed to create implementation action" }, { status: 500 });
     return NextResponse.json({ actionId: data.id }, { status: 201 });
   }
 
@@ -147,7 +147,7 @@ export async function POST(request: NextRequest, context: Context) {
   }
   if (!Object.keys(updates).length) return NextResponse.json({ error: "No implementation fields supplied" }, { status: 400 });
   const { data, error } = await access.supabase.from("land_use_plan_implementation_actions").update(updates).eq("id", payload.actionId).eq("version_id", versionId).select("id").maybeSingle();
-  if (isWriteFailure(error)) return NextResponse.json({ error: "Failed to update implementation action" }, { status: 500 });
+  if (isWriteFailure(error)) return linkedRecordRefusal(error) ?? NextResponse.json({ error: "Failed to update implementation action" }, { status: 500 });
   if (writeMatchedNoRows({ data, error })) return noRowsMatchedResponse({ subject: "implementation action", targetWasVerified: false });
   return NextResponse.json({ updated: true });
 }
