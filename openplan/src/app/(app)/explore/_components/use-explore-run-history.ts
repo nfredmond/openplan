@@ -247,7 +247,8 @@ export function useExploreRunHistory({
     }
 
     const nextQuery = nextParams.toString();
-    router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, { scroll: false });
+    // A link to a saved run ends in the name of its result card, which looks for that name once it is on the page.
+    router.replace(`${pathname}${nextQuery ? `?${nextQuery}` : ""}${window.location.hash}`, { scroll: false });
   }, [analysisResult, comparisonRun?.id, isApplyingRunDeepLink, pathname, router, searchParams]);
 
   return {

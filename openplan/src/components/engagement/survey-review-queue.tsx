@@ -13,7 +13,7 @@ import { EngagementTextInspection } from "./engagement-text-inspection";
 import { LocationDisplayMap } from "./location-display-map";
 import { SurveyHistoricalAttachments, SurveyReviewAttachments } from "./survey-review-attachments";
 
-type Session = { id: string; status: string; created_at: string; updated_at: string; configuration_version_id: string | null };
+type Session = { id: string; status: string; created_at: string; updated_at: string; configuration_version_id: string | null; submitted_by?: string | null };
 type Answer = {
   id: string;
   session_id: string;
@@ -222,6 +222,7 @@ function ResponseCard({
         </h3>
         <StatusBadge tone={engagementStatusTone(session.status)}>{statusWord(session.status)}</StatusBadge>
       </div>
+      {session.submitted_by ? <p className="break-words text-sm">Name given: <bdi>{session.submitted_by}</bdi></p> : null}
 
       <dl className="space-y-3 text-sm">
         {answers.map((answer) => (

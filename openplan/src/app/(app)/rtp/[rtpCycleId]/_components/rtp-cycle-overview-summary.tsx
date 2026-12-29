@@ -110,7 +110,7 @@ export function RtpCycleOverviewSummary({
           <p className="module-summary-detail">
             {projectLinksState === "failed" || fundingReadFailed
               ? "Funding posture is unavailable because part of the funding record could not be read. This is not a finding that nothing is funded."
-              : `${likelyCoveredProjectCount} more likely covered, ${gapCountText({ unfundedProjectCount, gapCountAtMost, needNotSetProjectCount })}.`}
+              : `${likelyCoveredProjectCount} more likely covered, ${gapCountText({ linkedProjectCount: projectLinkCount, fundedProjectCount, likelyCoveredProjectCount, unfundedProjectCount, gapCountAtMost, needNotSetProjectCount })}.`}
           </p>
         </div>
         <div className="module-summary-card">
