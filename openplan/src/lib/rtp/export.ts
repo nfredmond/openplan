@@ -1,4 +1,4 @@
-import { resultTables, resultCells, resultHeadings, type PerformanceResult } from "./performance-results";
+import { emptyYear, resultTables, resultCells, resultHeadings, type PerformanceResult } from "./performance-results";
 import { planAwardAmounts } from "@/lib/grants/award-currency";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
@@ -713,11 +713,11 @@ export function buildRtpExportParts(input: RtpExportHtmlInput, capture?: {
           '<p class="muted">The comparison of recorded costs and revenue was not included when this document was made.</p>'
     }`;
     for (const { label, years } of resultTables(options?.performanceResults ?? [])) {
-      const rows = years.map(({ year, result }) => {
-        const cells = result ? resultCells(result).map((cell) => `<td>${esc(cell)}</td>`).join("") : '<td colspan="4">No result</td>';
+      const rows = years.map(({ year, result, withdrawn }) => {
+        const cells = result ? resultCells(result).map((cell, i) => `<td${i === 3 ? ' style="min-width:12em;overflow-wrap:anywhere"' : ""}>${esc(cell)}</td>`).join("") : `<td colspan="4">${emptyYear({ withdrawn })}</td>`;
         return printed("financial_element", `${label} (${year})`, `<tr><th scope="row">${year}</th>${cells}</tr>`);
       });
-      bodies.financial_element += `<h3>Performance results · ${esc(label)}</h3><table style="width:100%;text-align:left;overflow-wrap:anywhere"><thead><tr>${resultHeadings.map((title) => `<th>${title}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
+      bodies.financial_element += `<h3>Performance results · ${esc(label)}</h3><div class="chapter-markdown chapter-markdown-table-wrap" role="region" aria-label="Performance results · ${esc(label)}" tabindex="0"><table><thead><tr>${resultHeadings.map((title) => `<th>${title}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
     }
   }
 

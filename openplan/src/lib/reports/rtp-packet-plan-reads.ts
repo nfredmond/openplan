@@ -12,7 +12,7 @@ import {
   RTP_EXPORT_CAMPAIGN_COLUMNS, RTP_EXPORT_LINKED_PROJECT_COLUMNS, RTP_EXPORT_PORTFOLIO_COLUMNS, type RtpExportInputCycleRow,
 } from "@/lib/rtp/export-input";
 import {
-  readPerformanceResults, RTP_FINANCIAL_ASSUMPTION_COLUMNS, RTP_HORIZON_BAND_COLUMNS, toRtpFinancialLine, toRtpHorizonBand,
+  readPerformanceResults, resultsNotInstalled, RTP_FINANCIAL_ASSUMPTION_COLUMNS, RTP_HORIZON_BAND_COLUMNS, toRtpFinancialLine, toRtpHorizonBand,
   type RtpFinancialAssumptionRow, type RtpHorizonBandRow,
 } from "@/lib/rtp/financial-element-queries";
 import {
@@ -104,6 +104,7 @@ export async function loadRtpLivePlans(
     readPerformanceResults(client, workspaceId, printed("financial_element"), "document"),
   ]);
 
+  const resultsError = resultsNotInstalled(results.error) ? null : results.error;
   const campaignIds = (ids: string[]) => (campaigns.data ?? []).filter((c) => ids.includes(c.rtp_cycle_id)).map((c) => c.id);
   const funded = needs("portfolio_posture");
   const portfolio = normalizeRtpLinkedProjects((links.data ?? []).filter((link) => funded.includes(link.rtp_cycle_id)));
@@ -169,7 +170,7 @@ export async function loadRtpLivePlans(
     ["the engagement campaigns on this RTP cycle", campaigns.error],
     ["the plan periods of this RTP cycle", bands.error],
     ["the financial lines of this RTP cycle", lines.error],
-    ["the performance results of this RTP cycle", results.error],
+    ["the performance results of this RTP cycle", resultsError],
     ["this report's sections", sections.error],
     ["the public comments on this RTP cycle", comments.error ?? bodies.error],
     ["the published responses", responses.error],
@@ -253,7 +254,7 @@ export async function loadRtpLivePlans(
     if (textMissing) unavailable.push("chapter_digest");
     if (links.error || campaigns.error) unavailable.push("cycle_overview");
     if (links.error || bands.error || citations.error) unavailable.push(...financial);
-    if (lines.error || results.error) unavailable.push("financial_element");
+    if (lines.error || resultsError) unavailable.push("financial_element");
     if (!snapshot) unavailable.push("portfolio_posture");
     if (campaigns.error) unavailable.push("chapter_digest");
     if (!counts) unavailable.push(...engagement);

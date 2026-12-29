@@ -521,17 +521,33 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
       source: "Survey", note: "PRIVATE", reason: "PRIVATE", target_value: "0.0001", target_year: 2030, difference: "-0.0001" };
     rows.rtp_measure_results = [entry, { ...entry, id: "b", yr: 2022, value: "old" },
       { ...entry, id: "c", corrects: "b", yr: 2022, value: "50", unit_differs: true },
-      { ...entry, id: "d", yr: 2023, value: "removed" }, { ...entry, id: "e", corrects: "d", withdrawn: true }];
+      { ...entry, id: "d", yr: 2023, value: "removed" }, { ...entry, id: "e", yr: 2023, value: "removed", corrects: "d", withdrawn: true },
+      { ...entry, id: "f", measure_id: "n", label: "All withdrawn", withdrawn: true }];
     const html = await (await callExport()).text();
     expect(html).toContain("Performance results · Time &lt;test&gt;");
     expect(html).toContain("<td>0</td>");
     expect(html).toContain("<td>-0.0001</td>");
     expect(html).toContain('2021</th><td colspan="4">No result');
+    expect(html).toContain('2023</th><td colspan="4">Withdrawn');
+    expect(html).not.toContain("All withdrawn");
     expect(html).toContain("<td>Unit differs</td>");
-    expect(html).toContain("Survey · Prior");
+    // Only the source may break inside a word. A year or a number never splits.
+    expect(html).toContain('<td style="min-width:12em;overflow-wrap:anywhere">Survey · Prior</td>');
     expect(html).not.toMatch(/<td>(old|removed)<|PRIVATE/);
     expect(selects.rtp_measure_results.join()).not.toMatch(/note|reason|recorded_by/);
-    errors.rtp_measure_results = { message: "relation rtp_measure_results does not exist" };
-    expect((await callExport()).status).toBe(503);
+  });
+
+  it("prints a plan as before without the results view, and stops when results could exist but cannot be read", async () => {
+    const original = await (await callExport()).text();
+    errors.rtp_measure_results = { message: "Could not find the table 'public.rtp_measure_results' in the schema cache", code: "PGRST205" };
+    const pending = await callExport();
+    expect(pending.status).toBe(200);
+    const undated = (html: string) => html.replace(/<dt>Generated<\/dt>.*?<\/dd>/, "");
+    expect(undated(await pending.text())).toBe(undated(original));
+    for (const message of ["permission denied for view rtp_measure_results", "canceling statement due to statement timeout",
+      "Could not query the database for the schema cache. Retrying."]) {
+      errors.rtp_measure_results = { message };
+      expect((await callExport()).status, message).toBeGreaterThanOrEqual(500);
+    }
   });
 });

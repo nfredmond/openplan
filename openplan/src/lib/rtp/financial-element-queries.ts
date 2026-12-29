@@ -18,6 +18,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PerformanceResult, ResultEntry } from "./performance-results";
 import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
+import { isMissingPublicTable } from "@/lib/supabase/pending-schema";
 import type {
   RtpFinancialLineInput,
   RtpFiscalEntryKind,
@@ -258,6 +259,11 @@ export async function loadRtpHorizonBandsByCycle(
   }
 
   return { byCycleId, result };
+}
+
+/** Without the view nobody can have entered a result, so a document made without it leaves nothing out. */
+export function resultsNotInstalled(error: { message: string; code?: string | null } | null) {
+  return isMissingPublicTable(error, "rtp_measure_results");
 }
 
 /** The view applies workspace, place and series matching. A public link covers only its own plan. */

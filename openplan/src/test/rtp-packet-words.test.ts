@@ -3,13 +3,14 @@ import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { hashFrozenRecord } from "@/lib/land-use-plans/versioning";
 import { fundingWords } from "@/lib/projects/funding";
-import { PACKET_WORDS } from "@/lib/reports/rtp-packet-plan";
+import { buildRtpPacketPlanRecord, PACKET_WORDS } from "@/lib/reports/rtp-packet-plan";
 import { buildRtpExportParts, packetCountMarkup, packetHeader } from "@/lib/rtp/export";
-import { samplePackets } from "./helpers/rtp-packet-samples";
+import { samplePackets, sampleResultsPacket } from "./helpers/rtp-packet-samples";
 
 /** The functions whose words reach a packet, by file. A sentence in one of them must appear in a sample plan. */
 const PRINTERS: Record<string, string[]> = {
   "src/lib/rtp/export.ts": ["buildRtpAdoptionRecordChecklist", "packetCountMarkup", "modelingEvidenceMarkup", "projectFundingMarkup", "buildRtpExportParts", "packetHeader"],
+  "src/lib/rtp/performance-results.ts": ["emptyYear", "resultCells"],
   "src/lib/rtp/fiscal-constraint.ts": ["rtpFiscalVerdictLabel", "describeRtpFiscalConstraint", "rtpPeriodCells"],
   "src/lib/rtp/comment-response.ts": ["describeRtpCommentResponse"],
   "src/lib/rtp/priority-scoring.ts": ["buildNarrative", "buildPortfolioNarrative", "priorityAssessmentLabel", "priorityTierLabel"],
@@ -67,8 +68,14 @@ describe("the words that identify a packet", () => {
       .toBe(PACKET_WORDS);
   });
 
+  it("cover yearly results apart, so a plan without any keeps its earlier files comparable", () => {
+    const { groups } = buildRtpPacketPlanRecord(sampleResultsPacket());
+    expect(groups.financial_element.digest, "Yearly results now read differently in a packet. Add this sample to samplePackets(), and set PACKET_WORDS to its new value.")
+      .toBe("d7bc1ca8d22c2df0a1e1ad5e65799417cd137946c83bf7af4dc8c3cc2c7ef907");
+  });
+
   it("are checked on sample plans that print every sentence a packet can print", () => {
-    const html = samplePackets().map((input) => {
+    const html = [...samplePackets(), sampleResultsPacket()].map((input) => {
       const parts = buildRtpExportParts(input);
       return [packetHeader(input.cycle, parts.documentTitle), packetCountMarkup(parts.stats, input.chapters, input.linkedProjects as never, input.campaigns), ...Object.values(parts.bodies)].join(" ");
     }).join(" ");

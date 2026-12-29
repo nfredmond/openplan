@@ -75,7 +75,7 @@ import {
 } from "@/lib/rtp/fiscal-constraint";
 import { buildRtpProjectListCsv, rtpProjectListCsvFilename } from "@/lib/rtp/project-list-csv";
 import {
-  loadRtpFinancialElement, readPerformanceResults,
+  loadRtpFinancialElement, readPerformanceResults, resultsNotInstalled,
   type RtpFinancialElementSupabaseLike,
 } from "@/lib/rtp/financial-element-queries";
 import {
@@ -787,8 +787,12 @@ export async function buildRtpCycleExportInput(input: {
     enabled.includes("comment_response")
       ? loadRtpCommentResponseRecord(supabase as unknown as RtpCommentResponseSupabaseLike, cycle.id) : null,
   ]);
-  const resultsFailure = classifyRouteReadFailure("this plan's performance results", performanceResults);
-  if (resultsFailure) return refusal("rtp_report_financial_element_load_failed", resultsFailure);
+  if (resultsNotInstalled(performanceResults.error)) {
+    audit.warn("performance_results_not_installed", { rtpCycleId: cycle.id });
+  } else {
+    const resultsFailure = classifyRouteReadFailure("this plan's performance results", performanceResults);
+    if (resultsFailure) return refusal("rtp_report_financial_element_load_failed", resultsFailure);
+  }
   const citationError = provenance?.results.candidates.error ?? provenance?.results.runs.error;
   const responseError = commentResponseLoad?.results.campaigns.error ?? commentResponseLoad?.results.comments.error ??
     commentResponseLoad?.results.responses.error;

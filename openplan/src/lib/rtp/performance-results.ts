@@ -26,35 +26,51 @@ export type ResultEntry = PerformanceResult & {
   note: string | null;
 };
 
-export function currentResults<T extends PerformanceResult>(rows: readonly T[]) {
-  const replaced = new Set(rows.map((row) => row.corrects));
-  return rows.filter((row) => !row.withdrawn && !replaced.has(row.id));
-}
+export type ResultYear<T extends PerformanceResult> = { year: number; result: T | null; withdrawn: boolean };
 
-/** The input is ordered by measure, year and record id. Multiple units may share a year. */
+/**
+ * The input is ordered by measure, year and record id. Multiple units may share a year.
+ * A year whose last entry was withdrawn is told apart from a year nobody entered.
+ */
 export function resultYears<T extends PerformanceResult>(rows: readonly T[]) {
-  const years: { year: number; result: T | null }[] = [];
-  for (const result of currentResults(rows)) {
-    for (let year = (years.at(-1)?.year ?? result.yr) + 1; year < result.yr; year++) {
-      years.push({ year, result: null });
-    }
-    years.push({ year: result.yr, result });
+  const replaced = new Set(rows.map((row) => row.corrects));
+  const latest = rows.filter((row) => !replaced.has(row.id));
+  const current = new Set(latest.filter((row) => !row.withdrawn).map((row) => row.yr));
+  const years: ResultYear<T>[] = [];
+  for (const row of latest) {
+    const last = years.at(-1)?.year ?? row.yr;
+    if (row.withdrawn && (current.has(row.yr) || years.at(-1)?.year === row.yr)) continue;
+    for (let year = last + 1; year < row.yr; year++) years.push({ year, result: null, withdrawn: false });
+    years.push({ year: row.yr, result: row.withdrawn ? null : row, withdrawn: row.withdrawn });
   }
   return years;
 }
 
+/** What a year with no current result prints. */
+export function emptyYear({ withdrawn }: { withdrawn: boolean }) {
+  return withdrawn ? "Withdrawn" : "No result";
+}
+
+/** Commas go into the decimal text itself, so no digit passes through a float. */
+export function resultNumber(value: string) {
+  const [whole, fraction] = value.split(".");
+  return whole.replace(/\B(?=(\d{3})+$)/g, ",") + (fraction ? "." + fraction : "");
+}
+
+/** The target is the one in force when the result was entered, which the measure may since have changed. */
 export function resultCells(row: PerformanceResult) {
   const unit = row.unit ? " " + row.unit : "";
   return [
-    row.value + unit,
-    row.target_value === null ? "No target" : row.target_value + unit + (row.target_year ? " (" + row.target_year + ")" : ""),
-    row.unit_differs ? "Unit differs" : row.difference ?? "No target",
+    resultNumber(row.value) + unit,
+    row.target_value === null ? "None" : resultNumber(row.target_value) + unit + (row.target_year ? " (" + row.target_year + ")" : ""),
+    row.unit_differs ? "Unit differs" : row.difference === null ? "Not compared" : resultNumber(row.difference),
     row.own_plan ? row.source : row.source + " · " + row.plan_title,
   ];
 }
 
-export const resultHeadings = ["Year", "Result", "Target", "Difference", "Source"];
+export const resultHeadings = ["Year", "Result", "Target when recorded", "Difference", "Source"];
 
+/** Printed and public copies show a measure only while it has a current result. */
 export function resultTables(rows: PerformanceResult[]) {
   const grouped = new Map<string, PerformanceResult[]>();
   for (const row of rows) {
@@ -64,6 +80,6 @@ export function resultTables(rows: PerformanceResult[]) {
   }
   return [...grouped].flatMap(([id, entries]) => {
     const years = resultYears(entries);
-    return years.length ? [{ id, label: entries[0].label!, years }] : [];
+    return years.some(({ result }) => result) ? [{ id, label: entries[0].label!, years }] : [];
   });
 }
