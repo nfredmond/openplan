@@ -5,6 +5,8 @@ vi.mock("server-only",()=>({}));
 vi.mock("@/lib/supabase/server",()=>({createClient:async()=>({from:(table:string)=>table==="workspaces"?{select:mocks.calendarSelect}:{select:mocks.select}})}));
 vi.mock("@/lib/invoicing/contracts/invoice-position-server",()=>({readAssignmentInvoicePosition:mocks.read,assignmentInvoicePositionRestricted:mocks.restricted}));
 import { ContractCashPosition } from "@/components/invoicing/contracts/cash-position";
+/** The six aging amounts, in bucket order. */
+const agingCells=(html:string)=>[...html.matchAll(/<dd[^>]*>\$([^<]*)<\/dd>/g)].map(m=>m[1]);
 describe("documented invoice summary",()=>{
  afterEach(()=>vi.useRealTimers());
  beforeEach(()=>{vi.useFakeTimers();vi.setSystemTime(new Date("2026-09-08T12:00:00Z"));vi.clearAllMocks();mocks.restricted.mockResolvedValue(false);mocks.select.mockReturnValue({eq:mocks.eq});mocks.eq.mockReturnValue({in:mocks.filter});mocks.filter.mockReturnValue({order:mocks.order});mocks.order.mockReturnValue({range:mocks.range});mocks.calendarRow=null;mocks.calendarEq.mockImplementation(()=>({maybeSingle:async()=>({data:mocks.calendarRow,error:null})}));mocks.calendarSelect.mockImplementation(()=>({eq:mocks.calendarEq}));});
@@ -12,7 +14,7 @@ describe("documented invoice summary",()=>{
  it("ages the amount currently due, separates held cash and refuses a changed invoice version",async()=>{
   const row={id:"1",engagement_id:"synthetic",client_id:"client",due_date:"2026-08-01",updated_at:"2026-09-08T00:00:00.000001+00:00"};mocks.range.mockImplementation(async(start:number)=>({data:start===0?[row]:[],error:null}));
   const position={id:"1",direction:"outgoing",currency:"USD",open:"50.00",currentlyDue:"20.00",payments:"55.01",refunds:"5.00",retention:"10.00",disputed:"20.00",version:row.updated_at,warnings:[]};mocks.read.mockResolvedValue([position]);
-  const html=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",clientId:"client",details:true}));expect(html).toContain("$50.00 open balance");expect(html).toContain("Documented receipts less refunds: $50.01. Retention: $10.00. Disputed: $20.00. Refund obligations: $0.00.");expect(html).toContain("31–60 days");expect(html).toContain('<td class="p-2">$0.00</td><td class="p-2">$0.00</td><td class="p-2">$20.00</td>');
+  const html=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",clientId:"client",details:true}));expect(html).toContain("$50.00 open balance");expect(html).toContain("Documented receipts less refunds: $50.01. Retention: $10.00. Disputed: $20.00. Refund obligations: $0.00.");expect(html).toContain("31–60 days");expect(agingCells(html)).toEqual(["0.00","0.00","20.00","0.00","0.00","0.00"]);
   position.version="2026-09-08T00:00:00.000002+00:00";const changed=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details:true}));expect(changed).toContain("1 invoice is not included: no currency is stated, or the invoice changed while this page loaded. Reload to check again.</p><p>A complete balance is unavailable.");expect(changed).not.toContain("do not have access");
  });
  it("does not claim a complete balance for inaccessible invoices or failed later pages",async()=>{mocks.range.mockImplementation(async(start:number)=>({data:start===0?[{id:"1",engagement_id:"private"}]:[],error:null}));mocks.read.mockResolvedValue(null);
@@ -88,8 +90,6 @@ it("keeps known balances but labels aging incomplete for unassessed hold allocat
  });
 
 
- /** The aging row's six cells, in bucket order. */
- const agingCells=(html:string)=>[...(html.match(/<tbody><tr>(.*?)<\/tr><\/tbody>/)?.[1]??"").matchAll(/<td class="p-2">\$([^<]*)<\/td>/g)].map(m=>m[1]);
  async function ageOneInvoice(dueOn:string|null,zone:string|null,now:string){
   vi.setSystemTime(new Date(now));mocks.calendarRow=zone?{time_zone:zone,home_country_code:null}:null;
   const row={id:"1",engagement_id:"synthetic",client_id:"client",due_date:dueOn,updated_at:"2026-10-01T00:00:00Z"};mocks.range.mockImplementation(async(start:number)=>({data:start===0?[row]:[],error:null}));
@@ -104,6 +104,12 @@ it("keeps known balances but labels aging incomplete for unassessed hold allocat
   expect(agingCells(await ageOneInvoice("2026-10-14",null,"2026-10-15T12:00:00Z"))).toEqual(["0.00","20.00","0.00","0.00","0.00","0.00"]);
   // 20:00 UTC Oct 14 is 5 a.m. Oct 15 in Tokyo: one day past due there, not yet in UTC.
   const tokyo=await ageOneInvoice("2026-10-14","Asia/Tokyo","2026-10-14T20:00:00Z");expect(agingCells(tokyo)).toEqual(["0.00","20.00","0.00","0.00","0.00","0.00"]);expect(tokyo).toContain("as of 2026-10-15");
+ });
+ it("wraps the overdue amounts to the page instead of running six columns off a phone",async()=>{
+  const html=await ageOneInvoice("2026-10-14","America/Los_Angeles","2026-10-15T01:00:00Z");
+  expect(html).not.toContain("<table");
+  expect(html).toMatch(/<p>USD currently due amounts by days after due date, as of 2026-10-14<\/p><dl class="grid grid-cols-\[repeat\(auto-fit,/);
+  expect([...html.matchAll(/<dt[^>]*>([^<]*)<\/dt>/g)].map(m=>m[1])).toEqual(["Not yet due","1–30 days","31–60 days","61–90 days","Over 90 days","Due date missing"]);
  });
  it("puts an undated invoice in its own column and moves an old one at Pacific midnight",async()=>{
   expect(agingCells(await ageOneInvoice(null,"America/Los_Angeles","2026-10-15T01:00:00Z"))).toEqual(["0.00","0.00","0.00","0.00","0.00","20.00"]);
