@@ -632,16 +632,15 @@ describe("options/[optionId]: an option a show-when rule names", () => {
     expect(body.ok).toBeUndefined();
   });
 
-  it("refuses to archive or delete a question's last option while another question waits on its answer", async () => {
-    // With nothing to choose the question is no longer asked, so the question
-    // waiting on it would go to everyone.
-    conditionQuestionsResolve.mockResolvedValue({ data: [SUBJECT_QUESTION, DEPENDENT_QUESTION], error: null });
-
+  it("refuses to archive or delete a live question's last option", async () => {
     const archived = responseOf(await updateOption(optionRequest("PATCH", { isActive: false }), optionCtx));
     const deleted = responseOf(await deleteOption(optionRequest("DELETE"), optionCtx));
 
     expect(archived.status).toBe(409);
-    expect((await archived.json()).dependents).toEqual([{ id: DEPENDENT_ID, prompt: "Tell us more about the bus" }]);
+    expect(await archived.json()).toEqual({
+      error: "Residents could not answer this question without this option. Add an option. You can also unpublish the question first.",
+      code: "UNANSWERABLE",
+    });
     expect(deleted.status).toBe(409);
     expect(optionUpdateMock).not.toHaveBeenCalled();
     expect(optionDeleteMock).not.toHaveBeenCalled();
@@ -731,6 +730,139 @@ describe("options/[optionId]: an option a show-when rule names", () => {
 
     expect(optionUpdateMock).not.toHaveBeenCalled();
     expect(archived.status).toBe(500);
+  });
+});
+
+/**
+ * A LIVE QUESTION MAY NOT BE GIVEN SETTINGS OR CHOICES NOBODY CAN SATISFY.
+ *
+ * "Pick at least two" with one option left, or "rank everything" with more
+ * options than the most it allows, stops every resident at a required question.
+ */
+describe("a question nobody could answer", () => {
+  const optionCtx = { params: Promise.resolve({ campaignId: CAMPAIGN_ID, questionId: QUESTION_ID, optionId: OPTION_ID }) };
+  const PICK_TWO = { ...SUBJECT_QUESTION, question_type: "multiple_choice", required: true, config_json: { min_select: 2 } };
+  const RANK_ALL = { ...SUBJECT_QUESTION, question_type: "ranking", config_json: { require_full: true, max_ranked: 2 } };
+  const saved = (question: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    questionReadMaybeSingle.mockResolvedValue({ data: { ...question, is_active: true, status: "published", ...extra }, error: null });
+  const live = (question: Record<string, unknown>) => conditionQuestionsResolve.mockResolvedValue({ data: [question], error: null });
+  const options = (count: number) => {
+    optionCountResolve.mockResolvedValue({ count, error: null });
+    optionsListResolve.mockResolvedValue({
+      data: [OPTION_ID, CATEGORY_ID, DEPENDENT_ID].slice(0, count).map((id) => ({ id, question_id: QUESTION_ID, label: id })),
+      error: null,
+    });
+  };
+  const patch = async (body: unknown) => responseOf(await updateQuestion(jsonRequest(body, "PATCH"), ctx));
+
+  it("is not published, and the refusal says what to change", async () => {
+    saved(PICK_TWO, { status: "draft" });
+    options(1);
+    const response = await patch({ status: "published" });
+    expect(questionUpdateMock).not.toHaveBeenCalled();
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "Residents could not answer this question. Residents must pick at least 2 but can pick only 1. Add an option or lower the fewest selections.",
+      code: "UNANSWERABLE",
+    });
+    // Counted for this question, and only what residents could pick.
+    expect(optionCountFilters).toEqual([["campaign_id", CAMPAIGN_ID], ["question_id", QUESTION_ID], ["is_active", true]]);
+  });
+
+  it("is published once it has enough options", async () => {
+    saved(PICK_TWO, { status: "draft" });
+    options(2);
+    expect((await patch({ status: "published" })).status).toBe(200);
+  });
+
+  it("is published when the same save fixes it", async () => {
+    saved(PICK_TWO, { status: "draft" });
+    options(1);
+    expect((await patch({ status: "published", config: { min_select: 1 } })).status).toBe(200);
+  });
+
+  it("is not brought back from the archive while published", async () => {
+    saved(PICK_TWO, { is_active: false });
+    options(1);
+    expect((await patch({ isActive: true })).status).toBe(409);
+    expect(questionUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("is not made by changing a live question's settings", async () => {
+    saved({ ...PICK_TWO, config_json: {} });
+    options(1);
+    expect((await patch({ config: { min_select: 2 } })).status).toBe(409);
+    expect(questionUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("may be saved while it is a draft, unpublished or archived", async () => {
+    options(1);
+    saved({ ...PICK_TWO, config_json: {} }, { status: "draft" });
+    expect((await patch({ config: { min_select: 2 } })).status).toBe(200);
+    saved(PICK_TWO);
+    expect((await patch({ status: "draft" })).status).toBe(200);
+    expect((await patch({ isActive: false })).status).toBe(200);
+  });
+
+  it("may still be edited when it was live and already impossible", async () => {
+    saved({ ...PICK_TWO, config_json: { min_select: 3 } });
+    options(1);
+    expect((await patch({ prompt: "Which two?" })).status).toBe(200);
+    expect((await patch({ config: { min_select: 2 } })).status).toBe(200);
+  });
+
+  it("is not published when its options could not be counted", async () => {
+    saved(PICK_TWO, { status: "draft" });
+    optionCountResolve.mockResolvedValue({ count: null, error: { message: "statement timeout" } });
+    const response = await patch({ status: "published" });
+    expect(response.status).toBe(500);
+    expect(questionUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("is not made by archiving or deleting the second of two choices", async () => {
+    live(PICK_TWO);
+    options(2);
+    const archived = responseOf(await updateOption(jsonRequest({ isActive: false }, "PATCH"), optionCtx));
+    const deleted = responseOf(await deleteOption(jsonRequest({}, "DELETE"), optionCtx));
+    for (const response of [archived, deleted]) {
+      expect(response.status).toBe(409);
+      const body = await response.json();
+      expect(body.code).toBe("UNANSWERABLE");
+      expect(body.error).toContain("without this option. Residents must pick at least 2 but can pick only 1.");
+    }
+    expect(optionUpdateMock).not.toHaveBeenCalled();
+    expect(optionDeleteMock).not.toHaveBeenCalled();
+  });
+
+  it("is not made by adding or restoring one option more than a full ranking allows", async () => {
+    saved(RANK_ALL);
+    live(RANK_ALL);
+    options(2);
+    const added = responseOf(await createOption(jsonRequest({ label: "Walk" }, "POST"), ctx));
+    const restored = responseOf(
+      await updateOption(jsonRequest({ isActive: true }, "PATCH"), {
+        params: Promise.resolve({ campaignId: CAMPAIGN_ID, questionId: QUESTION_ID, optionId: DEPENDENT_ID }),
+      })
+    );
+    expect(added.status).toBe(409);
+    expect((await added.json()).error).toContain("Residents must rank all 3 options but can rank only 2.");
+    expect(restored.status).toBe(409);
+    expect(optionInsertMock).not.toHaveBeenCalled();
+    expect(optionUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("does not hold a draft's options to the rule", async () => {
+    // The live survey does not hold a draft, so this read has no such question.
+    saved(RANK_ALL, { status: "draft" });
+    conditionQuestionsResolve.mockResolvedValue({ data: [], error: null });
+    expect(responseOf(await createOption(jsonRequest({ label: "Walk" }, "POST"), ctx)).status).toBe(201);
+    expect(responseOf(await deleteOption(jsonRequest({}, "DELETE"), optionCtx)).status).toBe(200);
+  });
+
+  it("adds no option when the survey could not be read", async () => {
+    conditionQuestionsResolve.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+    expect(responseOf(await createOption(jsonRequest({ label: "Walk" }, "POST"), ctx)).status).toBe(500);
+    expect(optionInsertMock).not.toHaveBeenCalled();
   });
 });
 

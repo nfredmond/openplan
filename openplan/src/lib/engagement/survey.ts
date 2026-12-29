@@ -380,11 +380,6 @@ export const SURVEY_QUESTION_TYPES: Record<SurveyQuestionType, SurveyQuestionTyp
   file_upload: { type: "file_upload", label: "File upload", family: "file", usesOptions: false, configSchema: fileUploadConfigSchema, answerSchema: fileUploadAnswerSchema },
 };
 
-/** A question that offers choices and has none cannot be answered, so residents are never asked it. */
-export function surveyQuestionLacksOptions(type: SurveyQuestionType, activeOptions: number): boolean {
-  return SURVEY_QUESTION_TYPES[type].usesOptions && activeOptions === 0;
-}
-
 export function isSurveyQuestionType(value: unknown): value is SurveyQuestionType {
   return typeof value === "string" && (SURVEY_QUESTION_TYPES_LIST as readonly string[]).includes(value);
 }
@@ -637,6 +632,48 @@ export function validateSurveyConfig(
       ? issue.message
       : SURVEY_CONFIG_PROBLEMS[String(issue?.path[0])] ?? "Check this question's settings, then save again.";
   return { ok: false, message };
+}
+
+/**
+ * What to change before anybody could answer this question, or null when it can
+ * be answered. The limits are the ones `validateSurveyAnswer` holds an answer
+ * to. Residents are never asked a question with a problem, so one may not be
+ * published and a live question may not be given one. A draft may have one.
+ */
+export function surveyQuestionProblem(type: SurveyQuestionType, rawConfig: unknown, activeOptions: number): string | null {
+  if (SURVEY_QUESTION_TYPES[type].usesOptions && activeOptions === 0) return "Add an option.";
+  const parsed = validateSurveyConfig(type, rawConfig);
+  if (!parsed.ok) return parsed.message;
+  switch (type) {
+    case "multiple_choice": {
+      const { min_select: fewest = 0, allow_other: other } = parsed.config as z.infer<typeof multipleChoiceConfigSchema>;
+      const offered = activeOptions + (other ? 1 : 0);
+      return fewest > offered
+        ? `Residents must pick at least ${fewest} but can pick only ${offered}. Add an option or lower the fewest selections.`
+        : null;
+    }
+    case "ranking": {
+      const { require_full: full, max_ranked: most = activeOptions } = parsed.config as z.infer<typeof rankingConfigSchema>;
+      return full && most < activeOptions
+        ? `Residents must rank all ${activeOptions} options but can rank only ${most}. Raise the most items to rank, or stop requiring every option.`
+        : null;
+    }
+    case "budget_allocation": {
+      const { total, must_allocate_all: all, per_option_min: least = 0, per_option_max: cap = total } = parsed.config as z.infer<typeof budgetConfigSchema>;
+      const most = Math.min(cap, total);
+      // The fewest options that can hold the whole total ask the least of the per-option minimum.
+      const needed = all ? Math.ceil((total - SURVEY_BUDGET_TOLERANCE) / most) : 1;
+      return least > most || needed > activeOptions || needed * least > total + SURVEY_BUDGET_TOLERANCE
+        ? "No split of the total fits the limits for each option. Change the total or the number of options."
+        : null;
+    }
+    case "free_text": {
+      const { min_length: shortest = 0, max_length: longest } = parsed.config as z.infer<typeof freeTextConfigSchema>;
+      return shortest > longest ? "The shortest answer allowed is longer than the longest. Lower the shortest or raise the longest." : null;
+    }
+    default:
+      return null;
+  }
 }
 
 // ── Conditional visibility: evaluation ───────────────────────────────────────

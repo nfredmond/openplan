@@ -485,6 +485,13 @@ describe("a survey with more rows than one request returns", () => {
     expect(result.error).toBeNull();
     expect(result.questions.find((row) => row.id === "how")?.options.map((row) => row.id)).toEqual(["bus"]);
   });
+
+  it("does not ask residents a question that wants more choices than it has", async () => {
+    const pickTwo = { ...question("two", "multiple_choice", 0), config_json: { min_select: 2 } };
+    const load = (options: Record<string, unknown>[]) => loadSurveyDefinition(mockReadClient(survey([pickTwo, PUBLISHED[1]], options)), "camp-1");
+    expect((await load([option("bus", "two")])).questions.map((row) => row.id)).toEqual(["why"]);
+    expect((await load([option("bus", "two"), option("bike", "two")])).questions.map((row) => row.id)).toEqual(["two", "why"]);
+  });
 });
 
 describe("aggregateCampaignSurvey — a zero is only a count when the reads succeeded", () => {

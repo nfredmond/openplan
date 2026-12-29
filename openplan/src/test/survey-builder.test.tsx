@@ -145,7 +145,7 @@ describe("a choice question with nothing to choose", () => {
     expect(screen.getByText("Needs an option")).toBeTruthy();
     expect(screen.getByText(/1 question on the public survey/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Pick one/ }));
-    expect(screen.getByText("Residents are not asked this question until it has an option.")).toBeTruthy();
+    expect(screen.getByText("Residents are not asked this question. Add an option.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Anything else\?/ }));
     expect(screen.queryByText("Pick one", { selector: "option" })).toBeNull();
     // Second in the list, so "the first question" would be untrue.

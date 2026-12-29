@@ -19,7 +19,7 @@ import {
 } from "./geometry";
 import {
   SURVEY_QUESTION_TYPES,
-  surveyQuestionLacksOptions,
+  surveyQuestionProblem,
   tallyChoice,
   summarizeLikert,
   summarizeRating,
@@ -302,7 +302,7 @@ export async function loadSurveyDefinition(
     questions: questions.filter(
       (question) =>
         optionsResult.error ||
-        !surveyQuestionLacksOptions(question.question_type, optionsByQuestion.get(question.id)?.length ?? 0)
+        !surveyQuestionProblem(question.question_type, question.config_json, optionsByQuestion.get(question.id)?.length ?? 0)
     ),
     optionsByQuestion,
     error: questionsResult.error ?? optionsResult.error ?? null,

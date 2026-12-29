@@ -16,7 +16,7 @@ import {
   SURVEY_QUESTION_TYPES_LIST,
   conditionValueIsNumber,
   conditionValueIsOptionId,
-  surveyQuestionLacksOptions,
+  surveyQuestionProblem,
   validateSurveyConditionGraph,
   type SurveyConditionOperator,
   type SurveyQuestionType,
@@ -54,13 +54,16 @@ type QuestionRow = {
 function isDraft(question: QuestionRow): boolean {
   return question.status === "draft";
 }
-/** A choice question with nothing to choose. Residents are never asked it. */
-function lacksOptions(question: QuestionRow): boolean {
-  return surveyQuestionLacksOptions(question.question_type, (question.options ?? []).filter((option) => option.is_active).length);
+function activeOptionCount(question: QuestionRow): number {
+  return (question.options ?? []).filter((option) => option.is_active).length;
+}
+/** What to change before anybody could answer the saved question, or null. Residents are never asked one with a problem. */
+function questionProblem(question: QuestionRow): string | null {
+  return surveyQuestionProblem(question.question_type, question.config_json, activeOptionCount(question));
 }
 /** What a resident is asked, by the rule the public survey is read with. */
 function isAsked(question: QuestionRow): boolean {
-  return question.is_active && !isDraft(question) && !lacksOptions(question);
+  return question.is_active && !isDraft(question) && !questionProblem(question);
 }
 type Category = { id: string; label: string };
 
@@ -392,7 +395,6 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
   return (
     <div ref={container} className="space-y-2">
       <p className={LABEL_CLASS}>Options</p>
-      {lacksOptions(question) ? <p className="text-sm text-muted-foreground">Residents are not asked this question until it has an option.</p> : null}
       <ul className="space-y-1">
         {options.map((option, index) =>
           editing?.id === option.id ? (
@@ -705,6 +707,7 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
   const [container, returnFocus] = useFocusReturn<HTMLDivElement>();
   const def = SURVEY_QUESTION_TYPES[question.question_type];
   const base = `/api/engagement/campaigns/${campaignId}/survey/questions/${question.id}`;
+  const problem = questionProblem(question);
 
   async function save() {
     // An unreadable total stays on screen with its reason, and nothing is sent.
@@ -772,7 +775,7 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
               {question.required ? <StatusBadge tone="warning">Required</StatusBadge> : null}
               {!question.is_active ? <StatusBadge tone="neutral">Archived</StatusBadge> : null}
               {isDraft(question) ? <StatusBadge tone="warning">Draft, not public</StatusBadge> : null}
-              {lacksOptions(question) ? <StatusBadge tone="warning">Needs an option</StatusBadge> : null}
+              {problem ? <StatusBadge tone="warning">{def.usesOptions && activeOptionCount(question) === 0 ? "Needs an option" : "Cannot be answered"}</StatusBadge> : null}
             </span>
             <span className="mt-1 block font-medium text-foreground">{question.prompt}</span>
           </span>
@@ -793,6 +796,7 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
       {open ? (
         // A fieldset, so a role that can only view reads every setting and can change none.
         <fieldset ref={settings} disabled={!canWrite} className="mt-4 min-w-0 space-y-4 border-t border-border/60 pt-4">
+          {problem ? <p className="text-sm text-foreground">Residents are not asked this question. {problem}</p> : null}
           {/* Closed to typing while these save. Answer options save on their own, so they stay open. */}
           <fieldset disabled={busy} className="min-w-0 space-y-4">
           <label className="flex flex-col gap-1">
