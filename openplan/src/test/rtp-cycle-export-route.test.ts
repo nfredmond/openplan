@@ -25,8 +25,8 @@ type TableError = { message: string; code?: string | null } | null;
 let rows: Record<string, Row[]>;
 let errors: Record<string, TableError>;
 let selects: Record<string, string[]>;
-/** The exact row count the server reports for a table, when a test sets one. */
-let counts: Record<string, number>;
+/** Tables whose read fails from this row on: a later page that breaks. */
+let failFromRow: Record<string, number>;
 
 function baseRows(): Record<string, Row[]> {
   return {
@@ -164,16 +164,15 @@ function chainable(table: string) {
   };
   for (const method of ["eq", "in", "order", "limit", "not", "is"]) node[method] = self;
   const result = () => ({
-    data: rows[table] ?? [],
+    data: (rows[table] ?? []).slice(0, 1000),
     error: errors[table] ?? null,
-    ...(table in counts ? { count: counts[table] } : {}),
   });
   node.maybeSingle = async () => ({ data: (rows[table] ?? [])[0] ?? null, error: errors[table] ?? null });
   // The engagement comment read pages. A range answers its slice, held to the
   // server's 1,000-row cap, so an empty slice past the end ends the read.
   node.range = async (from: number, toInclusive: number) =>
-    errors[table]
-      ? { data: null, error: errors[table] }
+    errors[table] || from >= (failFromRow[table] ?? Number.POSITIVE_INFINITY)
+      ? { data: null, error: errors[table] ?? { message: "connection lost" } }
       : { data: (rows[table] ?? []).slice(from, Math.min(toInclusive + 1, from + 1000)), error: null };
   node.then = (resolve: (value: unknown) => unknown) => Promise.resolve(result()).then(resolve);
   return node;
@@ -211,7 +210,7 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     rows = baseRows();
     errors = {};
     selects = {};
-    counts = {};
+    failFromRow = {};
     vi.clearAllMocks();
   });
 
@@ -266,20 +265,29 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
       expect(noPeriods.headers.get("content-type")).not.toContain("text/csv");
     });
 
-    it("refuses every format when the server cut the project list short", async () => {
-      // The server caps one read and reports no error, only a larger count.
-      counts.project_rtp_cycle_links = 1204;
+    it("exports all 1,001 projects of a plan past the server's row cap, and refuses when a later page fails", async () => {
+      const [first] = rows.project_rtp_cycle_links;
+      rows.project_rtp_cycle_links = Array.from({ length: 1001 }, (_, index) => ({
+        ...first,
+        id: `link-${index + 1}`,
+        project_id: `p${index + 1}`,
+        estimated_cost: index === 1000 ? "7654321" : "0",
+        projects: { id: `p${index + 1}`, name: `Project ${index + 1}`, status: "active", delivery_phase: null, summary: null },
+      }));
+      const lines = (await (await callExport("csv")).text()).trimEnd().split("\r\n");
+      expect(lines).toHaveLength(1002);
+      expect(lines.filter((line) => line.includes(",Project 1001,") && line.includes(",7654321,"))).toHaveLength(1);
+      const html = await (await callExport()).text();
+      expect(html).toContain("Project 1001");
+      // Every other project costs nothing, so this is the plan's whole programme cost.
+      expect(html).toContain("$7,654,321");
+
+      failFromRow.project_rtp_cycle_links = 1000;
       for (const format of ["csv", "html", "pdf"]) {
         const response = await callExport(format);
         expect(response.status, format).toBe(500);
-        const body = await response.json();
-        expect(body.error).toBe("This plan's project list could not be read in full");
-        expect(body.hint).toBe("The plan lists 1204 projects and 1 were read, so nothing was exported.");
+        expect(response.headers.get("content-type"), format).toContain("application/json");
       }
-      // A count that matches what was read is a complete list.
-      counts.project_rtp_cycle_links = 1;
-      expect((await callExport("csv")).status).toBe(200);
-      expect((selects.project_rtp_cycle_links ?? []).length).toBeGreaterThan(0);
     });
   });
 

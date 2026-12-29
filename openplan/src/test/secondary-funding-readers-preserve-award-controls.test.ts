@@ -7,16 +7,22 @@ import * as funding from "@/lib/projects/funding";
 
 const readers = [
   "lib/projects/rtp-posture-writeback.ts",
-  "lib/rtp/export-input.ts",
+  "lib/rtp/plan-reads.ts",
   "lib/grants/narrative-evidence.ts",
   "lib/assistant/context.ts",
   "lib/operations/workspace-summary.ts",
-  "app/(app)/rtp/page.tsx",
-  "app/(app)/rtp/[rtpCycleId]/page.tsx",
-  "app/(app)/reports/[reportId]/page.tsx",
   "app/(app)/reports/[reportId]/_components/_helpers.ts",
   "app/api/reports/[reportId]/generate/route.ts",
   "app/api/reports/[reportId]/narrative-draft/route.ts",
+];
+
+/** These read a regional plan's funding through `lib/rtp/plan-reads.ts`, checked above. */
+const planReaders = [
+  "lib/rtp/export-input.ts",
+  "app/(app)/rtp/page.tsx",
+  "app/(app)/rtp/[rtpCycleId]/page.tsx",
+  "app/(app)/reports/[reportId]/page.tsx",
+  "app/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft/route.ts",
 ];
 
 const awardFields = [
@@ -56,7 +62,8 @@ describe("secondary funding reader projections", () => {
     )];
     expect(projections.filter((match) => match[1] === "funding_awards")).not.toHaveLength(0);
     expect(projections.filter((match) => match[1] === "billing_invoice_records")).not.toHaveLength(0);
-    for (const [, table, columns, options] of projections) {
+    for (const match of projections) {
+      const [read, table, columns, options] = match;
       const selected = columns.split(",").map((column) => column.trim());
       for (const field of table === "funding_awards" ? awardFields : invoiceFields) {
         expect(selected, `${reader}: ${table} requires ${field}`).toContain(field);
@@ -64,8 +71,19 @@ describe("secondary funding reader projections", () => {
       expect(selected).not.toContain("*");
       expect(selected).not.toContain("notes");
       expect(selected).not.toContain("account_id");
-      expect(options, `${reader}: ${table} must retain exact counts`).toMatch(/count\s*:\s*"exact"/);
+      // Complete either way: an exact count to check against, or every page read to an empty one.
+      const rest = source.slice(match.index + read.length).split(".from(")[0];
+      expect(
+        /count\s*:\s*"exact"/.test(options) || /\.order\("id"[^)]*\)\s*\.range\(from, to\)/.test(rest),
+        `${reader}: ${table} must check an exact count or read every page`
+      ).toBe(true);
     }
+  });
+
+  it.each(planReaders)("%s reads a plan's funding only through the shared plan read", (reader) => {
+    const source = readFileSync(resolve("src", reader), "utf8");
+    expect(source).toMatch(/readPlanFunding\(/);
+    expect(source).not.toMatch(/\.from\("(funding_awards|billing_invoice_records)"\)/);
   });
 
   it("the report source loader returns selected controls and both linked and unlinked invoice identities", async () => {

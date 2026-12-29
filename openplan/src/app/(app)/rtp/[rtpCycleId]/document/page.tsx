@@ -20,6 +20,7 @@ import {
   rtpPortfolioRoleTone,
   titleizeRtpValue,
 } from "@/lib/rtp/catalog";
+import { readPlanCampaigns, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
 import { createClient } from "@/lib/supabase/server";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
@@ -213,29 +214,27 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
       .select("id, chapter_key, title, section_type, status, summary, guidance, content_markdown, sort_order, required")
       .eq("rtp_cycle_id", cycle.id)
       .order("sort_order", { ascending: true }),
-    supabase
-      .from("project_rtp_cycle_links")
-      .select("id, portfolio_role, priority_rationale, projects(id, name, status, delivery_phase, summary)")
-      .eq("rtp_cycle_id", cycle.id)
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("engagement_campaigns")
-      .select("id, title, status, engagement_type, summary, rtp_cycle_chapter_id")
-      .eq("rtp_cycle_id", cycle.id)
-      .order("updated_at", { ascending: false }),
+    readPlanProjectLinks<LinkedProjectRow>(
+      supabase,
+      [cycle.id],
+      "id, portfolio_role, priority_rationale, projects(id, name, status, delivery_phase, summary)"
+    ),
+    readPlanCampaigns<CampaignRow>(
+      supabase,
+      cycle,
+      "id, title, status, engagement_type, summary, rtp_cycle_chapter_id"
+    ),
   ]);
 
   const chaptersState = classifyRead(reads, "the chapters of this plan", chaptersResult);
   const chapters = chaptersResult.error ? [] : ((chaptersResult.data ?? []) as ChapterRow[]);
   const linksState = classifyRead(reads, "the projects linked to this plan", linksResult);
-  const linkedProjects = linksResult.error
-    ? []
-    : ((linksResult.data ?? []) as LinkedProjectRow[]).map((link) => ({
-        ...link,
-        project: Array.isArray(link.projects) ? (link.projects[0] ?? null) : link.projects,
-      }));
+  const linkedProjects = (linksResult.data ?? []).map((link) => ({
+    ...link,
+    project: Array.isArray(link.projects) ? (link.projects[0] ?? null) : link.projects,
+  }));
   const campaignsState = classifyRead(reads, "the engagement targets for this plan", campaignsResult);
-  const campaigns = campaignsResult.error ? [] : ((campaignsResult.data ?? []) as CampaignRow[]);
+  const campaigns = campaignsResult.data ?? [];
 
   const campaignsByChapter = new Map<string, CampaignRow[]>();
   const cycleLevelCampaigns: CampaignRow[] = [];
