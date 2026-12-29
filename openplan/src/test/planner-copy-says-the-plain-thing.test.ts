@@ -232,7 +232,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   payload: 2,
   populate: 1,
   posture: 7,
-  preset: 4,
+  preset: 5,
   provenance: 6,
   readiness: 25,
   // Safety must distinguish crash records from people killed or injured.
