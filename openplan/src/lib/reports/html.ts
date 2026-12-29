@@ -1696,7 +1696,7 @@ function evidenceChainMarkup(summary: EvidenceChainSummary): string {
     Analysis runs: ${summary.linkedRunCount}. Public input records: ${summary.engagementItemCount}.
     ${summary.modelingEvidenceCount ? `Model evidence: ${summary.modelingEvidenceCount} (${esc(summary.modelingEvidenceClaimLabel ?? "status unknown")}).` : ""}
     ${summary.safetyAcquisitionCount ? `Crash data sources: ${summary.safetyAcquisitionCount}.` : ""}
-    ${summary.scenarioSharedSpinePendingCount ? `Scenario records were unavailable for ${summary.scenarioSharedSpinePendingCount} linked sets.` : ""}</p>`;
+    ${summary.scenarioSharedSpinePendingCount ? `Scenario records were unavailable for ${plural(summary.scenarioSharedSpinePendingCount, "linked set", "linked sets")}.` : ""}</p>`;
 }
 
 function modelingEvidenceMarkup(modelingEvidence: ReportModelingEvidence[]): string {
