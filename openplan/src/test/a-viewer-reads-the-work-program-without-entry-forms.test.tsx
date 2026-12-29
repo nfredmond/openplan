@@ -1,7 +1,8 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReportingPanel } from "@/components/programs/work-program/reporting-panel";
 import { WorkProgramEditor } from "@/components/programs/work-program/editor";
+import { upgradeWorkProgramDraft } from "@/lib/programs/work-program/draft-recovery";
 import type { WorkProgramDraft } from "@/lib/programs/work-program/schema";
 import type { WorkProgramPreparation, WorkProgramRevision } from "@/lib/programs/work-program/types";
 import { emptyWorkflow } from "@/lib/programs/work-program/workflow";
@@ -15,9 +16,9 @@ const draft = {
 const revision = { id: id(4), revision: 1, created_by: id(5), created_at: "2026-07-01T00:00:00Z", content_sha256: "a".repeat(64), content_json: draft } as WorkProgramRevision;
 const initial = { latest: revision, revisions: [revision], sources: [] } as WorkProgramPreparation;
 const reporting = { canManage: false, staff: [], revisions: [{ id: id(4), revision: 1, content_json: draft }], ownTime: [] };
-const page = (canWrite: boolean) => render(<>
+const page = (canWrite: boolean, saved = initial) => render(<>
   <ReportingPanel canWrite={canWrite} programId={id(9)} workspaceId={id(8)} userId={id(7)} />
-  <WorkProgramEditor canWrite={canWrite} programId={id(9)} workspaceId={id(8)} userId={id(7)} agency="Valley agency" initial={initial} documents={[]} projects={[]} />
+  <WorkProgramEditor canWrite={canWrite} programId={id(9)} workspaceId={id(8)} userId={id(7)} agency="Valley agency" staff={[{ value: id(6), label: "Ana Ruiz" }]} initial={saved} documents={[]} projects={[]} />
 </>);
 const SAVES = /^(Save|Add|New entry|Remove|Prepare structured|Discard|Retry)/;
 beforeEach(() => {
@@ -36,6 +37,40 @@ describe("the work program", () => {
     expect(screen.getByText("Keep the network working.")).toBeInTheDocument();
     expect(screen.getByText("Field counts")).toBeInTheDocument();
     expect(screen.getByText("Cost, Staff: $570,000")).toBeInTheDocument();
+  });
+
+  function structured() {
+    const upgraded = upgradeWorkProgramDraft(draft), row = upgraded.preparation!.costs[0];
+    upgraded.preparation!.staffing = (["calculate", "capacity_only"] as const).map((costTreatment, n) => ({
+      id: id(30 + n), sourceRefs: [{ sourceId: id(40), elementKey: null, pageFrom: 1, pageTo: 1, tableLabel: "" }], elementId: id(1), taskId: null, staffId: n ? null : id(6), role: n ? "Planner" : "", quantity: 100, unit: "hours", capacityHours: 1800, hoursPerUnit: null, capacityBasis: "Payroll", costTreatment,
+      rate: 50, rateBasis: "labor_cost", rateStart: draft.periodStart, rateEnd: draft.periodEnd, rateNote: "Payroll", includesIndirect: false, periodStart: draft.periodStart, periodEnd: draft.periodEnd,
+    }));
+    const latest = { ...revision, content_json: upgraded };
+    return { row, saved: { ...initial, latest, revisions: [latest] } as WorkProgramPreparation };
+  }
+
+  it("shows a viewer each line once, so the lines add up to the totals", async () => {
+    const { container } = page(false, structured().saved);
+    await screen.findByText(/Review status/);
+    const lines = [...container.querySelectorAll(`#owp-row-${id(1)} li[id]`)].map((line) => line.textContent);
+    expect(lines).toEqual(["Cost, Staff: $570,000", "Staffing, Ana Ruiz: $5,000", "Staffing, Planner: 100 hours, not in the cost"]);
+    expect(screen.getByText(/^Revenue:/)).toHaveTextContent("Cost: $575,000.");
+  });
+
+  it("gives a viewer only links that lead to a row on the page, and does not say they are editing", async () => {
+    const { row, saved } = structured();
+    saved.latest!.content_json.preparation!.funds = [{ id: id(50), sourceRefs: [], name: "State grant", vintage: "2026", periodStart: draft.periodStart, periodEnd: draft.periodEnd, kind: "proposed", amount: null, basis: "proposed", note: "" }];
+    const { container } = page(false, saved);
+    await screen.findByText(/Review status/);
+    const links = [...container.querySelectorAll<HTMLAnchorElement>('a[href^="#owp-row-"]')];
+    expect(links.map((link) => link.hash)).toContain(`#owp-row-${row.id}`);
+    expect(links.filter((link) => !container.querySelector(link.hash))).toEqual([]);
+    const target = container.querySelector(`#owp-row-${row.id}`)!;
+    expect(target.closest("details")).not.toHaveAttribute("open");
+    fireEvent.click(links.find((link) => link.hash === `#owp-row-${row.id}`)!);
+    expect(target.closest("details")).toHaveAttribute("open");
+    expect(screen.getByText(/^You are reading version 1\./)).toBeInTheDocument();
+    expect(screen.queryByText(/You are editing/)).toBeNull();
   });
 
   it("gives someone who can edit the forms", async () => {
