@@ -78,10 +78,10 @@ export function ProjectPostureUnified({
         {hasRtp && rtpPosture ? (
           <div className={rtpRowClass}>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
+              <div className="flex min-w-0 flex-wrap items-center gap-2.5">
                 <p className="text-label font-semibold text-muted-foreground">Funding</p>
-                <StatusBadge tone={toneForFundingStackStatus(rtpPosture.status)}>{rtpPosture.label}</StatusBadge>
-                <StatusBadge tone={toneForReimbursementStatus(rtpPosture.reimbursementStatus)}>
+                <StatusBadge className="max-w-full whitespace-normal" tone={toneForFundingStackStatus(rtpPosture.status)}>{rtpPosture.label}</StatusBadge>
+                <StatusBadge className="max-w-full whitespace-normal" tone={toneForReimbursementStatus(rtpPosture.reimbursementStatus)}>
                   {rtpPosture.reimbursementLabel}
                 </StatusBadge>
               </div>
@@ -117,12 +117,12 @@ export function ProjectPostureUnified({
         {hasAerial && aerialPosture ? (
           <div className="rounded-[0.75rem] border border-border/70 bg-background/80 px-5 py-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
+              <div className="flex min-w-0 flex-wrap items-center gap-2.5">
                 <span className="flex h-7 w-7 items-center justify-center rounded-[0.4rem] bg-sky-500/10 text-sky-700 dark:text-sky-300">
                   <Plane className="h-3.5 w-3.5" />
                 </span>
                 <p className="text-label font-semibold text-muted-foreground">Aerial evidence</p>
-                <StatusBadge tone={aerialVerificationReadinessTone(aerialPosture.verificationReadiness)}>
+                <StatusBadge className="max-w-full whitespace-normal" tone={aerialVerificationReadinessTone(aerialPosture.verificationReadiness)}>
                   {formatAerialVerificationReadinessLabel(aerialPosture.verificationReadiness)}
                 </StatusBadge>
               </div>
