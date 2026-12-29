@@ -62,7 +62,7 @@ vi.mock("@/components/models/study-area-picker", () => ({
     const poly = ring(-121.3, 39.1);
     const pick = (kind: string, geoid: string, shape = poly) => () => {
       onCorridorChange(shape);
-      onPlaceResolved?.({ kind, geoid, label: geoid, geojson: JSON.parse(shape), bbox: {} });
+      onPlaceResolved?.({ kind, geoid, label: geoid, geojson: JSON.parse(shape), bbox: { minLon: -121.3, minLat: 39.1, maxLon: -120.3, maxLat: 39.6 } });
     };
     return (
       <div>
@@ -225,6 +225,72 @@ describe("SafetyWorkspace coverage disclosure", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("restores the stored source and its filters on a fresh place search", async () => {
+    const result = { ...await mockCrashResponse([], 13752).json(), acquisition: ingest({
+      dimensionCoverage: { lighting: { support: "not_supplied" } },
+    }) };
+    const fetchMock = routedFetch({ ok: true, json: async () => result } as Response);
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
+    selectStudyArea();
+    const filters = screen.getByLabelText("Crash filters");
+    await within(filters).findByRole("button", { name: "Fatal (0)" });
+    expect(filters).toHaveTextContent(/does not record lighting/i);
+    expect(screen.getByLabelText("Crash data coverage")).toHaveTextContent(/1,180 reported/);
+    expect(fetchMock.mock.calls[0][0]).toContain("matchArea=true");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(filters).getByRole("button", { name: "Fatal (0)" }));
+    await waitFor(() => expect(fetchMock.mock.calls.at(-1)?.[0]).toContain("ingestId=ingest-1"));
+  });
+
+  it("starts a newly picked area with nothing stored without an alert or a count of zero", async () => {
+    const nothingStored = { ...await mockCrashResponse().json(), severityTotals: null, acquisition: null };
+    const fetchMock = routedFetch({ ok: true, json: async () => nothingStored } as Response);
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
+    selectStudyArea();
+    await waitFor(() => expect(fetchMock.mock.calls[0]?.[0]).toContain("matchArea=true"));
+    const coverage = screen.getByLabelText("Crash data coverage");
+    await waitFor(() => expect(screen.queryByText(/Loading crashes/)).toBeNull());
+    expect(coverage).toHaveTextContent("No crash data has been retrieved for this study area yet");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Showing 0 of 0|No crash acquisition/)).toBeNull();
+    expect(screen.getByLabelText("Crash filters")).toHaveTextContent(/nothing to filter/i);
+    expect(screen.getByText("Retrieve crashes for this area first.")).toBeInTheDocument();
+    // An import that exists but is incomplete still raises its warning.
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ ...nothingStored, acquisition: undefined, custodyWarning: "Missing records are not zero." }) } as Response);
+    selectStudyArea("tx-county");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Missing records are not zero.");
+  });
+
+  it("restores the selected place and years after retrieval in the same tab and workspace only", async () => {
+    const fetchMock = routedFetch();
+    vi.stubGlobal("fetch", fetchMock);
+    const workspace = <SafetyWorkspace canWriteReports workspaceId="ws-1" actorId="planner" latestIngest={null} />;
+    const first = render(workspace);
+    selectStudyArea();
+    fireEvent.change(screen.getByLabelText("Years of crashes to retrieve"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Retrieve crash data" }));
+    await screen.findByTestId("safety-years-requested");
+    first.unmount();
+    fetchMock.mockClear();
+    const other = render(<SafetyWorkspace canWriteReports workspaceId="ws-2" actorId="planner" latestIngest={null} />);
+    expect(screen.getByLabelText("Years of crashes to retrieve")).toHaveValue("4");
+    expect(fetchMock).not.toHaveBeenCalled();
+    other.unmount();
+    const inherited = render(<SafetyWorkspace canWriteReports workspaceId="ws-1" actorId="planner" latestIngest={null}
+      studyArea={{ ...seededStudyArea(), corridorText: seededStudyArea().corridorText.replaceAll("-121.3", "-121.2") }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Reopen 06057/ }));
+    expect(screen.getByLabelText("Years of crashes to retrieve")).toHaveValue("5");
+    inherited.unmount();
+    fetchMock.mockClear();
+    render(workspace);
+    expect(screen.getByLabelText("Years of crashes to retrieve")).toHaveValue("5");
+    expect(fetchMock.mock.calls[0][0]).toContain("roadContextCountry=US");
+    expect(fetchMock.mock.calls[0][0]).toContain("matchArea=true");
+    sessionStorage.removeItem("openplan:safety:planner:ws-1:");
   });
 
   it("shows reported AND mappable counts, never just the smaller one", async () => {
@@ -681,6 +747,10 @@ describe("SafetyWorkspace coverage disclosure", () => {
     fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
     const failure = await screen.findByTestId("safety-retrieval-failed");
     expect(failure).toHaveTextContent("data.ca.gov unreachable");
+    expect(within(failure).getByText("data.ca.gov unreachable")).not.toBeVisible();
+    const alert = screen.getByRole("alert");
+    expect(alert.closest("header")).toContainElement(screen.getByRole("button", { name: /Retrieve crash data/i }));
+    expect(alert).toHaveTextContent(/try again/i);
     const coverage = screen.getByLabelText("Crash data coverage");
     expect(within(coverage).getByText(/1,180 reported ·/)).toBeInTheDocument();
     expect(coverage).not.toHaveTextContent(/\b0 reported/);
@@ -989,6 +1059,26 @@ describe("SafetyWorkspace coverage disclosure", () => {
       await waitFor(() => expect(postedYears(fetchMock)).toEqual(five));
     });
 
+    it.each([
+      [500, /could not save the crash data/i],
+      [0, /check your connection/i],
+      [403, /permission to save crashes/i],
+      [400, /check the study boundary/i],
+      [409, /area does not match this project/i],
+    ] as const)("keeps the last result and gives plain retry advice on error %s", async (status, advice) => {
+      vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init?: RequestInit) => {
+        if (init?.method !== "POST") return mockCrashResponse();
+        if (!status) throw new TypeError("Failed to fetch");
+        return { ok: false, status, json: async () => ({ error: "database raw error" }) };
+      }));
+      render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} studyArea={seededStudyArea()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Retrieve crash data" }));
+      const notice = await screen.findByText(advice);
+      expect(notice).toHaveAttribute("role", "alert");
+      expect(screen.queryByText(/database raw error|Failed to fetch/)).toBeNull();
+      expect(screen.getByText(/1,180 reported ·/)).toBeInTheDocument();
+    });
+
     it("says a retrieval ran out of time and what to change", async () => {
       // The host's timeout page is not JSON.
       const timedOut = { ok: false, status: 504, json: async () => { throw new SyntaxError("Unexpected token"); } } as unknown as Response;
@@ -996,7 +1086,9 @@ describe("SafetyWorkspace coverage disclosure", () => {
       render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
       fireEvent.change(screen.getByLabelText("Years of crashes to retrieve"), { target: { value: "5" } });
       fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
-      expect(await screen.findByText("The retrieval ran out of time. Try fewer years.")).toBeInTheDocument();
+      const notice = await screen.findByText("The retrieval ran out of time. Try fewer years.");
+      expect(notice).toHaveAttribute("role", "alert");
+      expect(notice.closest("header")).toContainElement(screen.getByRole("button", { name: "Retrieve crash data" }));
       // Four is the shortest choice, so there the advice is the area.
       fireEvent.change(screen.getByLabelText("Years of crashes to retrieve"), { target: { value: "4" } });
       fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));

@@ -283,6 +283,19 @@ export function formatRtpCycleStatusLabel(value: string | null | undefined): str
   return RTP_CYCLE_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleizeRtpValue(value);
 }
 
+/** Order both printed and spreadsheet lists by year, with unassigned projects last. */
+export function projectListPeriodOrder<T extends { id: string; startYear: number; endYear: number }>(bands: readonly T[]) {
+  return new Map([...bands]
+    .sort((a, b) => a.startYear - b.startYear || a.endYear - b.endYear)
+    .map((band, index) => [band.id, { band, index }]));
+}
+
+export function projectListRoleRank(role: string) {
+  const order = ["constrained", "illustrative", "candidate"];
+  const index = order.indexOf(role);
+  return index < 0 ? order.length : index;
+}
+
 export function formatRtpPortfolioRoleLabel(value: string | null | undefined): string {
   return RTP_PORTFOLIO_ROLE_OPTIONS.find((option) => option.value === value)?.label ?? titleizeRtpValue(value);
 }

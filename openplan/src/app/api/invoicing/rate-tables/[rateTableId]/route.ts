@@ -207,10 +207,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     // Entry replacement: the payload's entry set is authoritative — snapshot
     // the current set, delete it, insert the new one. This is why rate entries
     // (alone among the rate tables) carry a DELETE policy. Supabase offers no
-    // client-side transaction, so the replacement is COMPENSATING, following
-    // replaceLinkSet (src/lib/api/link-replacement.ts): if the insert fails,
-    // the snapshot is re-inserted so a rejected payload cannot destroy the
-    // table's previous entries.
+    // client-side transaction, so the replacement is COMPENSATING: if the
+    // insert fails, the snapshot is re-inserted so a rejected payload cannot
+    // destroy the table's previous entries.
     let entries: unknown[] | undefined;
     if (parsed.data.entries !== undefined) {
       const { data: previousEntries, error: snapshotError } = await supabase

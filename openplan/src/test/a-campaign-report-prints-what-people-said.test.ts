@@ -13,6 +13,7 @@ import {
   type ReportEngagementItemRecord,
 } from "@/lib/reports/engagement";
 import { buildCampaignReportHtml, type CampaignReportGenerationData } from "@/lib/reports/html";
+import { classifyHotspots, type RawHotspotCluster } from "@/lib/engagement/hotspots";
 
 const CATEGORIES = [
   { id: "cat-crossings", label: "Crossings", slug: null, description: null, sort_order: 0, created_at: null, updated_at: null },
@@ -41,11 +42,13 @@ const projectSections = (reportType: "analysis_summary" | "project_status") =>
     id: `s${index}`, section_key: section.sectionKey, title: section.title, enabled: true, sort_order: section.sortOrder, config_json: {},
   }));
 
-function campaignReport(overrides: Partial<CampaignReportGenerationData> = {}, items: ReportEngagementItemRecord[] = ITEMS): Document {
+function campaignReport(overrides: Partial<CampaignReportGenerationData> = {}, items: ReportEngagementItemRecord[] = ITEMS, categories = CATEGORIES,
+  hotspots: CampaignReportGenerationData["engagement"]["hotspots"] = null): Document {
   const engagement = buildReportEngagementSummary({
     campaign: { id: "campaign-1", title: "Safer crossings", summary: "Where do crossings feel unsafe?", status: "active", engagement_type: "map_feedback", share_token: null, updated_at: "2026-11-01T00:00:00.000Z" },
-    categories: CATEGORIES,
+    categories,
     items,
+    hotspots,
   })!;
   const html = buildCampaignReportHtml({
     report: { id: "r", title: "What we heard so far", summary: null, report_type: "analysis_summary", created_at: "2026-11-01T00:00:00.000Z" },
@@ -58,6 +61,57 @@ const text = (node: Element | null) => (node?.textContent ?? "").replace(/\s+/g,
 const sectionIds = (doc: Document) => [...doc.querySelectorAll("main > section")].map((section) => section.id);
 
 describe("a campaign report holding a project's sections", () => {
+  it("explains approved staff notes, counts every category and never prints the note", () => {
+    const topics = ["Safety", "Noise", "Walking", "Freight", "Trucks"].map(label => ({ ...CATEGORIES[0], label, id: label }));
+    const doc = campaignReport({}, [
+      ...topics.map(({ id }) => item(id, "approved", "More crossings.", { category_id: id })),
+      item("note", "approved", "Staff only text", { category_id: "Safety", source_type: "internal" }),
+    ], topics);
+    const heard = text(doc.querySelector("#engagement_summary"));
+    expect(heard).toContain("5 approved comments.");
+    expect(heard).toContain("1 approved staff note is not printed.");
+    expect(heard).not.toContain("Staff only text");
+    expect(heard).toMatch(/Categories.*Trucks.*1 approved/);
+    expect(heard).not.toContain("Top categories");
+    const staffOnly = text(campaignReport({}, [item("x", "approved", "Hidden", { source_type: "internal" })]).body);
+    expect(staffOnly).not.toContain("No comments have been approved yet.");
+    expect(staffOnly).toContain("1 approved staff note is not printed.");
+  });
+
+  it("locates a group of comments with its limits and uses plain labels", () => {
+    const doc = campaignReport({}, ITEMS, CATEGORIES, {
+      clusterCount: 1, significantCount: 0, testedCount: 0, epsMeters: 200, minPoints: 5,
+      alpha: 0.05, zCritical: null, globalNegativeSharePct: null, sentimentAvailable: false,
+      caveat: "DBSCAN clusters, Bonferroni-adjusted",
+      clusters: [{ clusterId: 1, nItems: 5, nNegative: 0, clusterNegativeSharePct: null, globalNegativeSharePct: null,
+        zScore: null, significant: false, testable: false, centroid: [-104.9876, 39.7532], footprint: null, itemIds: [] }],
+    });
+    const group = text(doc.querySelector(".comment-areas"));
+    expect(group).toContain("5 comments");
+    expect(group).toContain("39.753°N, 104.988°W");
+    expect(group).toContain("do not represent the whole community");
+    expect(text(doc.body)).not.toMatch(/DBSCAN|Bonferroni|Handoff-ready|Actionable review/);
+    expect(doc.querySelector("style")?.textContent).toMatch(/\.comment-areas\s*\{[^}]*break-inside: avoid/);
+  });
+
+  it("lists the one flagged area even when four groups too small to test outrank it", () => {
+    // Against a 30% campaign share, five comments all negative score higher
+    // than 11 of 20, but only the group of 20 is large enough to test.
+    const row = (id: number, n: number, negative: number, z: number, lat: number): RawHotspotCluster => ({
+      cluster_id: id, n_items: n, n_negative: negative, cluster_negative_share: negative / n, global_negative_share: 0.3,
+      z_score: z, centroid_lng: -104.9, centroid_lat: lat, footprint_geojson: null, item_ids: [],
+    });
+    const hotspots = classifyHotspots(
+      [row(1, 5, 5, 3.42, 39.1), row(2, 5, 5, 3.42, 39.2), row(3, 5, 5, 3.42, 39.3), row(4, 5, 5, 3.42, 39.4), row(5, 20, 11, 2.44, 39.5)],
+      { sentimentAvailable: true },
+    );
+    expect(hotspots.clusters.findIndex((cluster) => cluster.significant)).toBe(4);
+    const group = text(campaignReport({}, ITEMS, CATEGORIES, hotspots).querySelector(".comment-areas"));
+    expect(group).toContain("Showing 4 of 5 groups.");
+    expect(group).toContain("39.500°N, 104.900°W · 20 comments · 55% negative (higher than the campaign overall)");
+    expect(group).not.toContain("39.400°N");
+  });
+
   it("prints the approved comments under their categories, after the overview", () => {
     const doc = campaignReport();
     expect(sectionIds(doc)).toEqual(["project_overview", "engagement_summary", "methods_assumptions"]);
@@ -215,6 +269,7 @@ describe("a campaign report holding a project's sections", () => {
 
     const unread = text(campaignReport({}, [item("a", "approved", undefined)]).querySelector("#engagement_summary"));
     expect(unread).not.toContain("Approved comments");
+    expect(unread).not.toContain("The list below");
     expect(unread).not.toContain("No comments have been approved yet.");
   });
 });

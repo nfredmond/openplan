@@ -272,7 +272,7 @@ function LayerStyleControls({
       <legend>Layer appearance</legend>
 
       <label>
-        <span>Colour</span>
+        <span>Color</span>
         <input
           type="color"
           value={style.color}

@@ -6,9 +6,9 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { exactInvoiceAmounts } from "@/lib/grants/award-handoff";
 import { BILLING_BASIS_OPTIONS, SUPPORTING_DOCS_OPTIONS } from "@/lib/invoicing/invoice-records";
 import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
+import { readRequestAmounts } from "@/lib/invoicing/typed-request-amounts";
 import { formatMoney } from "@/lib/money/format";
 import { moneyCents } from "@/lib/money/optional-amount";
 
@@ -91,13 +91,8 @@ export function draftRequestChanges(
   let problem: string | null = null;
   if (!draft.invoiceNumber.trim()) problem = "Enter the request number.";
   else if (changes.amount !== undefined || changes.retentionPercent !== undefined) {
-    try {
-      if (!(Number(exactInvoiceAmounts(amount, draft.retentionPercent.trim()).amount) > 0)) {
-        problem = "Enter a gross amount above zero.";
-      }
-    } catch {
-      problem = "Enter the gross amount as a plain number, such as 1050.00, and retention from 0 to 100.";
-    }
+    const typed = readRequestAmounts(draft.amount, draft.retentionPercent);
+    if (!typed.ok) problem = typed.message;
   }
   // A due date saved before its invoice date does not hold back the other fields.
   const datesEntered = changes.invoiceDate !== undefined || changes.dueDate !== undefined;
@@ -208,13 +203,10 @@ export function InvoiceRequestEditor({
       opened.currency_code
         ? formatMoney(value, { precision: "cents", currency: opened.currency_code, currencyDisplay: "code" })
         : formatMoney(value, { precision: "cents" });
-    let preview = "Retention and net need a valid amount.";
-    try {
-      const gross = readTypedDecimal(draft.amount, "gross amount");
-      if (!gross.ok || gross.value === null) throw new Error("Check the gross amount.");
-      const exact = exactInvoiceAmounts(gross.value, draft.retentionPercent.trim());
-      preview = `Retention ${money(exact.retentionAmount)} · Net ${money(exact.netAmount)}`;
-    } catch { /* The problem line says what to correct. */ }
+    const typed = readRequestAmounts(draft.amount, draft.retentionPercent);
+    const preview = typed.ok
+      ? `Retention ${money(typed.exact.retentionAmount)} · Net ${money(typed.exact.netAmount)}`
+      : "Retention and net need a valid amount.";
 
     return (
       <form

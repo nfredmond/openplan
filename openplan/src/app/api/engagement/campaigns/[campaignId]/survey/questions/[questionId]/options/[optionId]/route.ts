@@ -3,7 +3,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadCampaignAccess } from "@/lib/engagement/api";
-import { validateSurveyConditionGraph } from "@/lib/engagement/survey";
+import { surveyOptionLabelSchema, typedFieldProblem, validateSurveyConditionGraph } from "@/lib/engagement/survey";
 import { readSurveyConditionRefs } from "@/lib/engagement/survey-responses";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
@@ -16,7 +16,7 @@ const paramsSchema = z.object({
 });
 const patchOptionSchema = z
   .object({
-    label: z.string().trim().min(1).max(500).optional(),
+    label: surveyOptionLabelSchema.optional(),
     value: z.string().trim().min(1).max(200).nullable().optional(),
     sortOrder: z.number().int().min(0).max(10000).optional(),
     isActive: z.boolean().optional(),
@@ -101,7 +101,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const payloadBody = await readJsonOrNullWithLimit(request, BODY_LIMITS.normalJson);
     if (!payloadBody.ok) return payloadBody.response;
     const parsed = patchOptionSchema.safeParse(payloadBody.data);
-    if (!parsed.success) return NextResponse.json({ error: "Invalid survey option update", issues: parsed.error.issues }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: typedFieldProblem(parsed.error, ["label"], "Invalid survey option update"), issues: parsed.error.issues }, { status: 400 });
 
     const auth = await authorize(request, routeParams.data.campaignId);
     if ("response" in auth) return auth.response;

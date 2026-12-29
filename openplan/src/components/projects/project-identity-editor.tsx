@@ -154,6 +154,9 @@ export function ProjectIdentityEditor({
     if (!saving && summary === (project.summary ?? "")) resetToRecord();
   });
 
+  // No Escape here: the picker and the file reader hold work it would discard.
+  const placeFocus = useInlineFormFocus<HTMLButtonElement, HTMLDivElement>(editingPlace);
+
   function resetToRecord() {
     setName(project.name);
     setSummary(project.summary ?? "");
@@ -508,7 +511,7 @@ export function ProjectIdentityEditor({
             </p>
           </div>
           {canWrite && !editingPlace ? (
-            <Button variant="outline" onClick={() => setEditingPlace(true)}>
+            <Button ref={placeFocus.triggerRef} variant="outline" onClick={() => setEditingPlace(true)}>
               <MapPin className="h-4 w-4" />
               {project.place.label ? "Change area" : "Set study area"}
             </Button>
@@ -552,7 +555,7 @@ export function ProjectIdentityEditor({
             )}
           </div>
         ) : (
-          <div className="mt-3 space-y-3">
+          <div ref={placeFocus.formRef} className="mt-3 space-y-3">
             <StudyAreaPicker
               corridorText={placeText}
               onCorridorChange={(text) => {

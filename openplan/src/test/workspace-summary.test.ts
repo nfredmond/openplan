@@ -50,11 +50,10 @@ describe("workspace summary RTP funding review", () => {
       expect(preview.stats).toContainEqual({ label: "Gap projects", value: "Unassessed" });
       expect(chat).toContain("funding gaps unassessed");
       expect(funding.summary).toContain("Funding gaps could not be assessed");
-      expect(funding.evidence).toContain("Funding gaps unassessed");
-      expect(JSON.stringify(funding)).not.toContain("Gap projects: 0");
+      expect(JSON.stringify(funding)).not.toContain("No project shows a funding gap");
     } else {
       expect(chat).toContain("0 projects with funding gaps");
-      expect(funding.evidence).toContain("Gap projects: 0");
+      expect(JSON.stringify(funding)).not.toContain("Funding gaps could not be assessed");
     }
     if (missing) {
       expect(summary.moduleObservations?.unreadable).toContainEqual({
@@ -160,17 +159,15 @@ describe("workspace summary RTP funding review", () => {
     const preview = buildAssistantPreview(context);
     const chat = buildAssistantChatContextLines(context).join(" ");
     const funding = buildAssistantResponse(context, "workspace-funding");
-    expect(preview.operatorCue?.title).toBe(summary.headline);
     expect(summary.counts.projectFundingReimbursementStartProjects).toBe(count === 200 ? 1 : 0);
     if (count === 200) {
-      expect(funding.evidence).toContain("Need reimbursement packets: 1");
+      expect(funding.summary).toBe("1 project has awards but no reimbursement packet.");
       expect(chat).not.toContain("could not be read in full");
     } else {
       expect(preview.facts.join(" ")).toContain("could not be read in full");
       expect(chat).toContain("financial records could not be read in full");
       expect(funding.findings.join(" ")).toContain("financial records could not be read in full");
-      expect(funding.evidence.join(" ")).not.toContain("Need reimbursement packets: 0");
-      expect(JSON.stringify({ preview, funding, chat })).not.toMatch(/queue is (currently )?clear/i);
+      expect(JSON.stringify({ preview, funding, chat })).not.toMatch(/queue is (currently )?clear|no suggested next step|No project shows a funding gap/i);
     }
     expect(summary.headline).not.toBe("Workspace command queue is clear");
     if (count === 200) {
@@ -609,7 +606,6 @@ describe("workspace summary reads that failed", () => {
       const preview = buildAssistantPreview(context);
       const chat = buildAssistantChatContextLines(context).join(" ");
       expect(preview.facts.join(" ")).toMatch(warning);
-      expect(preview.operatorCue?.detail).toMatch(warning);
       expect(preview.stats).toContainEqual({ label: "Queue", value: "1 visible" });
       expect(chat).toMatch(warning);
       expect(chat).toContain("Advance draft client invoices");

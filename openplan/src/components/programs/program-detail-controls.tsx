@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Save, Settings2 } from "lucide-react";
 import { ProgramProjectPicker } from "@/components/programs/program-project-picker";
+import { changedLinks } from "@/lib/api/link-changes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -94,16 +95,9 @@ function storedValue(field: keyof Details, value: string, timeZone: string): str
 }
 
 /** The kinds of link this form edits. The picker saves projects on its own. */
-const LINK_KINDS = ["plan", "report", "engagement_campaign"] as const;
-type LinkKind = (typeof LINK_KINDS)[number];
+type LinkKind = "plan" | "report" | "engagement_campaign";
 
 type Links = Record<LinkKind, string[]>;
-
-/** The links in `left` that are not in `right`. */
-const linksOnlyIn = (left: Links, right: Links) =>
-  LINK_KINDS.flatMap((kind) =>
-    left[kind].filter((id) => !right[kind].includes(id)).map((linkedId) => ({ linkType: kind, linkedId }))
-  );
 
 export function ProgramDetailControls({
   program,
@@ -159,10 +153,7 @@ export function ProgramDetailControls({
       for (const field of Object.keys(details) as Array<keyof Details>) {
         if (details[field] !== savedDetails[field]) changes[field] = storedValue(field, details[field], timeZone);
       }
-      const addLinks = linksOnlyIn(links, savedLinks);
-      const removeLinks = linksOnlyIn(savedLinks, links);
-      if (addLinks.length > 0) changes.addLinks = addLinks;
-      if (removeLinks.length > 0) changes.removeLinks = removeLinks;
+      Object.assign(changes, changedLinks(savedLinks, links));
       if (Object.keys(changes).length === 0) {
         setMessage("No changes to save.");
         return;

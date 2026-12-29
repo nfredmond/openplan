@@ -52,7 +52,7 @@ export function GrantsAwardConversionSection({
       {awardConversionOpportunity && !canWriteGrants ? (
         // Links from the dashboard and the assistant still land here.
         <p id="grants-award-conversion-composer" className="mt-5 scroll-mt-24 text-sm text-muted-foreground">
-          Your current access does not allow recording awards.
+          Your role cannot record awards.
         </p>
       ) : awardConversionOpportunity ? (
         <div

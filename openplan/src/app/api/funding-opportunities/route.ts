@@ -14,6 +14,7 @@ import {
   type FundingOpportunityDecision,
   type FundingOpportunityStatus,
 } from "@/lib/programs/catalog";
+import { CLOSES_BEFORE_OPENS_MESSAGE, closesBeforeOpens } from "@/lib/grants/deadline-edit";
 import { PURSUIT_MIGRATION, looksLikePendingPursuitSchema } from "@/lib/grants/pursuit";
 
 const FUNDING_OPPORTUNITY_STATUSES = FUNDING_OPPORTUNITY_STATUS_OPTIONS.map((option) => option.value) as [
@@ -334,6 +335,10 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
       return NextResponse.json({ error: "Invalid funding opportunity payload" }, { status: 400 });
+    }
+
+    if (closesBeforeOpens(parsed.data)) {
+      return NextResponse.json({ error: CLOSES_BEFORE_OPENS_MESSAGE }, { status: 400 });
     }
 
     const supabase = await createClient();

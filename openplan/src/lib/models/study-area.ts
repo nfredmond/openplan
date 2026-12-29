@@ -36,6 +36,31 @@ export function studyAreaBboxesMatch(
   );
 }
 
+type BoundsFilterable = {
+  gte: (column: string, value: number) => BoundsFilterable;
+  lte: (column: string, value: number) => BoundsFilterable;
+};
+
+/**
+ * Narrow a query to rows whose recorded min_lon, min_lat, max_lon and max_lat
+ * are this study area. The one database form of `studyAreaBboxesMatch`, so a
+ * fresh visit and a newly picked place choose the same rows.
+ */
+export function matchRecordedStudyArea<Q>(query: Q, bbox: StudyAreaBbox): Q {
+  let narrowed = query as unknown as BoundsFilterable;
+  for (const [column, bound] of [
+    ["min_lon", bbox.minLon],
+    ["min_lat", bbox.minLat],
+    ["max_lon", bbox.maxLon],
+    ["max_lat", bbox.maxLat],
+  ] as const) {
+    narrowed = narrowed
+      .gte(column, bound - STUDY_AREA_BBOX_TOLERANCE)
+      .lte(column, bound + STUDY_AREA_BBOX_TOLERANCE);
+  }
+  return narrowed as unknown as Q;
+}
+
 export type CorridorSummary = {
   valid: boolean;
   bbox: StudyAreaBbox | null;

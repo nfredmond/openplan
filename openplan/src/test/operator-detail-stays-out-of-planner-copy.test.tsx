@@ -146,13 +146,13 @@ function operatorText(root: HTMLElement = document.body): string {
  * summary has to say who it is for (otherwise a planner has no way to know the
  * contents are not addressed to them).
  */
-function expectClosedAndLabelled(root: HTMLElement = document.body) {
+function expectClosedAndLabelled(root: HTMLElement = document.body, audience = /whoever runs this deployment/i) {
   const disclosures = Array.from(root.querySelectorAll("details"));
   expect(disclosures.length).toBeGreaterThan(0);
   for (const details of disclosures) {
     expect(details.hasAttribute("open")).toBe(false);
     const summary = details.querySelector("summary");
-    expect(summary?.textContent ?? "").toMatch(/whoever runs this deployment/i);
+    expect(summary?.textContent ?? "").toMatch(audience);
   }
 }
 
@@ -550,13 +550,13 @@ describe("the maps that cannot draw", () => {
 
     const notice = screen.getByTestId("engagement-map-unavailable");
     const planner = plannerText(notice);
-    expect(planner).toContain("no map key configured");
+    expect(planner).toContain("has no map key set up");
     expect(planner).toContain("Commenting and surveys work without it");
     expect(planner).toMatch(PLANNER_CAN_ACT);
     expect(planner).not.toContain("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN");
 
     expect(operatorText(notice)).toContain("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN");
-    expectClosedAndLabelled(notice);
+    expectClosedAndLabelled(notice, /Details for the site administrator/);
   });
 
   it("tells a planner the crash map cannot draw without naming the variable", async () => {
@@ -568,14 +568,14 @@ describe("the maps that cannot draw", () => {
 
     const notice = screen.getByTestId("safety-crash-map-unavailable");
     const planner = plannerText(notice);
-    expect(planner).toContain("Crash map unavailable");
+    expect(planner).toContain("Map unavailable");
     // What still works, so an empty map is not read as missing crash data.
     expect(planner).toContain("crash counts and rates on this page are unaffected");
     expect(planner).toMatch(PLANNER_CAN_ACT);
     expect(planner).not.toContain("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN");
 
     expect(operatorText(notice)).toContain("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN");
-    expectClosedAndLabelled(notice);
+    expectClosedAndLabelled(notice, /Details for the site administrator/);
   });
 });
 
@@ -616,7 +616,11 @@ describe("the ortho preview loader", () => {
         select: () => ({
           eq: () => ({
             eq: () => ({
-              order: async () => ({ data: null, error: { message: "permission denied for table aerial_artifact_custody" } }),
+              order: () => ({
+                order: () => ({
+                  range: async () => ({ data: null, error: { message: "permission denied for table aerial_artifact_custody" } }),
+                }),
+              }),
             }),
           }),
         }),

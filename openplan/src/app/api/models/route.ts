@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { LINK_OWNERS } from "@/lib/api/link-changes";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
@@ -49,7 +50,7 @@ const createModelSchema = z
     configJson: z.record(z.string(), z.unknown()).optional(),
     lastValidatedAt: z.string().datetime().optional(),
     lastRunRecordedAt: z.string().datetime().optional(),
-    links: z.array(modelLinkInputSchema).max(60).optional(),
+    links: z.array(modelLinkInputSchema).max(LINK_OWNERS.model.max).optional(),
   })
   .refine((value) => Boolean(value.projectId || value.scenarioSetId), {
     message: "A primary project or scenario set is required",

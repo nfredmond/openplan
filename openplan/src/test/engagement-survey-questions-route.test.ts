@@ -529,6 +529,27 @@ describe("POST .../survey/questions/[questionId]/options", () => {
  * never match, and residents are never asked the follow-up. Neither option
  * write looked, so both went through with no word to the planner.
  */
+describe("typed text that is too long is refused with the limit", () => {
+  const long = "x".repeat(2001);
+  const optionCtx = { params: Promise.resolve({ campaignId: CAMPAIGN_ID, questionId: QUESTION_ID, optionId: OPTION_ID }) };
+
+  it("names the limit for an option name, added or renamed, and for a question", async () => {
+    const answers = [
+      [responseOf(await createOption(jsonRequest({ label: "x".repeat(501) }, "POST"), ctx)), "That option name is too long. Use 500 characters or fewer."],
+      [responseOf(await updateOption(jsonRequest({ label: "x".repeat(501) }, "PATCH"), optionCtx)), "That option name is too long. Use 500 characters or fewer."],
+      [responseOf(await updateQuestion(jsonRequest({ prompt: long }, "PATCH"), ctx)), "That question is too long. Use 2,000 characters or fewer."],
+      [responseOf(await updateQuestion(jsonRequest({ helpText: long }, "PATCH"), ctx)), "That help text is too long. Use 2,000 characters or fewer."],
+    ] as const;
+    for (const [response, error] of answers) {
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toBe(error);
+    }
+    // Any other refusal keeps the route's own words.
+    const other = responseOf(await updateOption(jsonRequest({ sortOrder: -1 }, "PATCH"), optionCtx));
+    expect((await other.json()).error).toBe("Invalid survey option update");
+  });
+});
+
 describe("options/[optionId]: an option a show-when rule names", () => {
   const optionCtx = { params: Promise.resolve({ campaignId: CAMPAIGN_ID, questionId: QUESTION_ID, optionId: OPTION_ID }) };
   const optionRequest = (method: string, body?: unknown) =>

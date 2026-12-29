@@ -21,6 +21,7 @@ export function formatEvidenceTimestamp(value: string | null | undefined, timeZo
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(text);
   const parsed = new Date(dateOnly ? `${text}T00:00:00Z` : text);
   if (Number.isNaN(parsed.getTime()) || !/^\d{4}-\d{2}-\d{2}/.test(text)) return text;
+  if (dateOnly && !parsed.toISOString().startsWith(text)) return text;
   const zone = dateOnly ? null : validTimeZone(timeZone);
   if (zone && zone !== "UTC") {
     const parts = new Intl.DateTimeFormat("en-US", {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { inWords } from "@/lib/text/words";
 import { useRouter } from "next/navigation";
 import { GitCompareArrows, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -120,7 +121,7 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
             >
               {entryTypeOptions.map((option) => (
                 <option key={option} value={option}>
-                  {option.replace(/_/g, " ")}
+                  {inWords(option)}
                 </option>
               ))}
             </select>
@@ -138,7 +139,7 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
             >
               {SCENARIO_ENTRY_STATUSES.map((option) => (
                 <option key={option} value={option}>
-                  {option.replace(/_/g, " ")}
+                  {inWords(option)}
                 </option>
               ))}
             </select>

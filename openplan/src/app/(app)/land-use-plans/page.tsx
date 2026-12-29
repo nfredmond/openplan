@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { inWords } from "@/lib/text/words";
 import { redirect } from "next/navigation";
 
 import { LandUsePlanCreator } from "@/components/land-use-plans/land-use-plan-creator";
@@ -70,7 +71,7 @@ export default async function LandUsePlansPage() {
                 <p className="text-xs font-semibold text-muted-foreground">{descriptor?.planKinds.find((kind) => kind.key === plan.plan_kind_key)?.label ?? plan.plan_kind_key}</p>
                 <h2 className="min-w-0 break-words [overflow-wrap:anywhere] mt-1 text-lg font-semibold">{plan.title}</h2>
                 <p className="mt-2 text-sm text-muted-foreground">{plan.authority_label} · {plan.geography_label}</p>
-                <p className="mt-4 text-sm font-medium">{active ? `Version ${active.version_number} · ${active.state.replaceAll("_", " ")}` : "Version unavailable"}</p>
+                <p className="mt-4 text-sm font-medium">{active ? `Version ${active.version_number} · ${inWords(active.state)}` : "Version unavailable"}</p>
                 {!descriptor?.configured ? <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">Local legal requirements not configured</p> : null}
               </Link>
             );

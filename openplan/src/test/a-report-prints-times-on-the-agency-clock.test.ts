@@ -60,6 +60,12 @@ describe("a project status report for an agency on Central time", () => {
     expect(text(doc.body)).not.toContain("UTC");
   });
 
+  it("lists a meeting with no date without treating it as past activity", () => {
+    const doc = statusReport({ meetings: [{ id: "m1", title: "Undated review", at: null }] });
+    expect(text(doc.querySelector("#decisions_meetings"))).toContain("Undated review");
+    expect(text(doc.querySelector("#activity_timeline"))).not.toContain("Undated review");
+  });
+
   it("prints the same dated record the same way in the appendix", () => {
     const none = { count: 0, latestTitle: null, latestAt: null };
     const doc = statusReport({
@@ -70,10 +76,7 @@ describe("a project status report for an agency on Central time", () => {
         meetings: { count: 1, latestTitle: "Downtown business owners", latestAt: MEETING },
       },
     });
-    // The project-record snapshot is one of the blocks after the appendix heading.
-    const appendix = text(
-      [...doc.querySelectorAll("#records-appendix ~ section")].find((section) => text(section.querySelector("h2")) === "Project records provenance") ?? null
-    );
+    const appendix = text(doc.querySelector("#records-appendix"));
     expect(appendix).toMatch(/Latest: Build the north side first • Jul 14, 2026(?!,)/);
     expect(appendix).toContain("Latest: Downtown business owners • Oct 8, 2026, 18:30 CDT");
   });

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { counted } from "@/lib/text/words";
 import { compareMoney, parseOptionalAmount } from "@/lib/money/optional-amount";
 import { ArrowRight, ClipboardCheck, FileClock, Target } from "lucide-react";
 import { SetupPendingNotice } from "@/components/ui/setup-pending-notice";
@@ -205,7 +206,7 @@ export function ProjectDeliveryBoard({
           <div className="module-summary-card">
             <p className="module-summary-label">Outstanding invoices</p>
             <p className="module-summary-value text-base leading-tight">{invoiceTotalsWithheldReason ? "Withheld" : fmtCurrency(invoiceSummary.outstandingNetAmount)}</p>
-            <p className="module-summary-detail">{invoiceTotalsWithheldReason ?? `${invoiceSummary.submittedCount} ${invoiceSummary.submittedCount === 1 ? "invoice" : "invoices"} in review or awaiting payment.`}</p>
+            <p className="module-summary-detail">{invoiceTotalsWithheldReason ?? `${counted(invoiceSummary.submittedCount, "invoice")} in review or awaiting payment.`}</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Deadlines</p>
@@ -279,7 +280,7 @@ export function ProjectDeliveryBoard({
           </div>
           <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
             <h3 className="text-sm font-semibold text-foreground">Invoices</h3>
-            <p className="mt-2 text-sm text-muted-foreground">{invoiceTotalsWithheldReason ? "Invoice totals withheld" : invoiceSummary.totalCount ? `${invoiceSummary.totalCount} ${invoiceSummary.totalCount === 1 ? "invoice" : "invoices"}` : invoicesReadFailed ? "Invoices unavailable" : "No invoices yet"}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{invoiceTotalsWithheldReason ? "Invoice totals withheld" : invoiceSummary.totalCount ? counted(invoiceSummary.totalCount, "invoice") : invoicesReadFailed ? "Invoices unavailable" : "No invoices yet"}</p>
             <p className="mt-2 text-sm text-muted-foreground">
               {invoiceTotalsWithheldReason
                 ? invoiceTotalsWithheldReason

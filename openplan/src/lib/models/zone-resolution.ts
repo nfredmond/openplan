@@ -76,7 +76,7 @@ const BANDS: ReadonlyArray<{
     supportsLinkLevelValidation: true,
     describe: (share, zones) =>
       `${share}% of trips begin and end in the same zone across ${zones} zones, so almost all travel ` +
-      `reaches the network. Comparing modelled link volumes to traffic counts is a meaningful test of ` +
+      `reaches the network. Comparing modeled link volumes to traffic counts is a meaningful test of ` +
       `this run.`,
   },
   {
@@ -85,7 +85,7 @@ const BANDS: ReadonlyArray<{
     supportsLinkLevelValidation: true,
     describe: (share, zones) =>
       `${share}% of trips begin and end in the same zone across ${zones} zones and never touch the ` +
-      `network. Link-level comparison to counts is still informative, but expect modelled volumes to ` +
+      `network. Link-level comparison to counts is still informative, but expect modeled volumes to ` +
       `sit below observed counts by roughly that share before any other explanation is needed.`,
   },
   {
@@ -94,7 +94,7 @@ const BANDS: ReadonlyArray<{
     supportsLinkLevelValidation: false,
     describe: (share, zones) =>
       `${share}% of trips begin and end in the same zone across ${zones} zones, so that share of all ` +
-      `travel is invisible to every link by construction. Comparing modelled link volumes to traffic ` +
+      `travel is invisible to every link by construction. Comparing modeled link volumes to traffic ` +
       `counts cannot establish whether this model is right. The gap it would show is mostly the zone ` +
       `system, not the demand. Use trip totals, mode share and VMT, which do count intrazonal travel, ` +
       `or split the zone system finer and run again.`,
@@ -222,6 +222,6 @@ export function diagnoseZoneResolution(
  * has to PASS.
  */
 export const LINK_VALIDATION_NOT_SUPPORTED_CAVEAT =
-  "At this zone resolution a large share of trips never reaches a link, so a gap between modelled " +
+  "At this zone resolution a large share of trips never reaches a link, so a gap between modeled " +
   "volumes and observed counts is expected and is not evidence about the model's demand. This " +
   "banding is OpenPlan's own screening heuristic, not an adopted standard.";

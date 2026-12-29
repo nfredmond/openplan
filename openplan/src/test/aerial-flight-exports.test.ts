@@ -295,7 +295,7 @@ describe("Litchi CSV export", () => {
 
 describe("generic KML export", () => {
   it("one placemark per flight line plus one per photo point — exact count", () => {
-    const kml = buildGenericKml({ missionTitle: "Riverfront survey", snapshot: snapshot() });
+    const kml = buildGenericKml({ missionTitle: "Riverfront survey", snapshot: snapshot(), returnHomeM: null });
     expect(count(kml, "<Placemark>")).toBe(2 + 5);
     expect(count(kml, "<LineString>")).toBe(2);
     expect(count(kml, "<Point>")).toBe(5);
@@ -303,14 +303,14 @@ describe("generic KML export", () => {
   });
 
   it("states the planned height in prose instead of encoding an ambiguous KML altitude", () => {
-    const kml = buildGenericKml({ missionTitle: "t", snapshot: snapshot() });
+    const kml = buildGenericKml({ missionTitle: "t", snapshot: snapshot(), returnHomeM: null });
     expect(kml).toContain("100 m above the takeoff/ground plane");
     // No altitude values inside the geometry.
     expect(kml).not.toContain("altitudeMode");
   });
 
   it("escapes the mission title", () => {
-    const kml = buildGenericKml({ missionTitle: "Cliff & Cove", snapshot: snapshot() });
+    const kml = buildGenericKml({ missionTitle: "Cliff & Cove", snapshot: snapshot(), returnHomeM: null });
     expect(kml).toContain("Cliff &amp; Cove: flight plan");
   });
 });
@@ -347,7 +347,7 @@ describe("out-of-index-order stored lines", () => {
 
   it("generic KML is identical to the in-order export", () => {
     const build = (snap: ParsedFlightSnapshot) =>
-      buildGenericKml({ missionTitle: "t", snapshot: snap });
+      buildGenericKml({ missionTitle: "t", snapshot: snap, returnHomeM: null });
     expect(build(shuffledSnapshot())).toBe(build(snapshot()));
   });
 });

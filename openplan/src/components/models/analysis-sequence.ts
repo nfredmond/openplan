@@ -40,6 +40,7 @@
  */
 
 import { SCREENING_GRADE_SUMMARY } from "@/lib/help/screening-grade";
+import { counted } from "@/lib/text/words";
 
 export const ANALYSIS_STEP_IDS = [
   "area",
@@ -235,10 +236,6 @@ function factFor(step: AnalysisStepId, facts: AnalysisSequenceFacts): boolean | 
   }
 }
 
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
-
 /** The standing sentence for a step, given the facts and its state. */
 function standingFor(
   step: AnalysisStepId,
@@ -255,17 +252,17 @@ function standingFor(
       return done
         ? (facts.managedNetworkBasisCount ?? 0) > 0
           ? "Worker-managed OpenStreetMap basis registered. Its exact snapshot and digest remain unavailable until launch succeeds."
-          : `${plural(facts.networkCount, "network here", "networks here")}.`
+          : `${counted(facts.networkCount, "network here", "networks here")}.`
         : "No shared road network is selected yet.";
     case "comparison":
       return done
-        ? `${plural(facts.scenarioSetCount, "scenario set", "scenario sets")}.`
+        ? `${counted(facts.scenarioSetCount, "scenario set", "scenario sets")}.`
         : "None here yet.";
     case "model":
       return done
         ? typeof facts.aequilibraeModelCount === "number" && typeof facts.activitySimModelCount === "number"
           ? "Separate AequilibraE and ActivitySim method records are on file."
-          : `${plural(facts.modelCount, "model", "models")} described.`
+          : `${counted(facts.modelCount, "model", "models")} described.`
         : facts.modelCount > 0
           ? "One method is described, but the separate AequilibraE and ActivitySim records are not both on file."
           : "None described yet.";
@@ -273,7 +270,7 @@ function standingFor(
       return done
         ? facts.guidedProjectComparison
           ? "The AequilibraE baseline and build runs both succeeded."
-          : `${plural(facts.aequilibraeRunCount ?? facts.runCount, "AequilibraE run", "AequilibraE runs")} finished or under way.`
+          : `${counted(facts.aequilibraeRunCount ?? facts.runCount, "AequilibraE run", "AequilibraE runs")} finished or under way.`
         : facts.guidedProjectComparison
           ? `${facts.aequilibraeRunCount ?? 0}/2 successful AequilibraE scenario runs are on file.`
           : "No AequilibraE run is on file yet.";
@@ -281,7 +278,7 @@ function standingFor(
       return done
         ? facts.guidedProjectComparison
           ? "The separate ActivitySim baseline and build jobs both succeeded."
-          : `${plural(facts.activitySimRunCount ?? 0, "ActivitySim run", "ActivitySim runs")} finished or under way.`
+          : `${counted(facts.activitySimRunCount ?? 0, "ActivitySim run", "ActivitySim runs")} finished or under way.`
         : facts.guidedProjectComparison
           ? `${facts.activitySimRunCount ?? 0}/2 successful ActivitySim scenario jobs are on file.`
           : "No ActivitySim run is on file yet.";
@@ -289,13 +286,13 @@ function standingFor(
       return done
         ? facts.guidedProjectComparison
           ? `${facts.checkedRunCount}/4 exact guided outputs have checks on file; ${facts.nonPrototypeCheckedRunCount ?? 0}/4 have non-prototype passes.`
-          : `${plural(facts.checkedRunCount, "run has", "runs have")} a field-count decision on file.`
+          : `${counted(facts.checkedRunCount, "run has", "runs have")} a field-count decision on file.`
         : facts.guidedProjectComparison && facts.checkedRunCount > 0
           ? `${facts.checkedRunCount}/4 exact guided outputs have checks on file; ${facts.nonPrototypeCheckedRunCount ?? 0}/4 have non-prototype passes. All four need a track-matched decision.`
           : "Nothing has been checked against field counts yet.";
     case "packet":
       return done
-        ? `${plural(facts.comparisonPacketCount ?? 0, "saved comparison report", "saved comparison reports")}.`
+        ? `${counted(facts.comparisonPacketCount ?? 0, "saved comparison report", "saved comparison reports")}.`
         : "No unaveraged comparison report is on file yet.";
     case "claim":
       return facts.checkedRunCount > 0

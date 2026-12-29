@@ -113,7 +113,7 @@ describe("existing moderation and saved-source homes", () => {
     render(<SurveyReviewQueue campaignId="campaign-1" />);
     await screen.findByRole("heading", { name: /^Response received/ });
     expect(screen.queryByLabelText("Retained survey answer, readable text")).toBeNull();
-    toggleInspection("Details");
+    toggleInspection("Record details");
     expect(screen.getByLabelText("Retained survey answer, readable text").textContent).toBe("");
     expect(screen.getByLabelText("Retained survey question, readable text").textContent).toBe(answer.question_prompt_snapshot);
     toggleInspection("Inspect hidden characters in Typed answer, JSON representation: 1 occurrence");

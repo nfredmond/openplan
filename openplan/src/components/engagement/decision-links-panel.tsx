@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { inWords } from "@/lib/text/words";
 import { DecisionSynthesisEvidence } from "./decision-synthesis-evidence";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,7 @@ function downloadCopy(name: string, content: string) {
 
 function ContextSummary({ context }: { context: DecisionLinkContext }) {
   return <div className="space-y-2 break-words text-sm">
-    <p><strong>{context.decision.title}</strong> · {context.decision.status} · {context.project.name}</p>
+    <p><strong>{context.decision.title}</strong> · {inWords(context.decision.status)} · {context.project.name}</p>
     <p className="whitespace-pre-wrap">{context.decision.rationale}</p>
     <p><strong>Response revision {context.responseHistory.revision}: {context.response.theme_title}</strong></p>
     <p className="whitespace-pre-wrap">You said: {context.response.you_said}</p>
@@ -176,7 +177,7 @@ function DecisionEditor(props: Props) {
       <Button type="button" variant="outline" className="h-auto min-h-10 max-w-full whitespace-normal" disabled={busy} onClick={() => resolution.begin(copy.key, heldRequests.current.has(copy.key) ? JSON.stringify(heldRequests.current.get(copy.key)) : undefined)}>Review damaged request recovery</Button>
     </div>)}
     {snapshot && !loading && pending.map(request => <div key={request.intent.requestId} className="space-y-2 rounded border border-border p-2 text-sm">
-      <p>Retained request: {request.phase} · {request.intent.operation}</p>
+      <p>Retained request: {inWords(request.phase)} · {inWords(request.intent.operation)}</p>
       <p className="whitespace-pre-wrap break-words">{request.intent.reason}</p>
       <p className="break-all">Request {request.intent.requestId}</p>
       <Button type="button" variant="outline" disabled={busy || resolution.blocked} onClick={() => void retry(request)}>Retry exact request</Button>{" "}
@@ -194,7 +195,7 @@ function DecisionEditor(props: Props) {
       <label className="block text-sm" htmlFor={`${id}-decision`}>Project decision</label>
       <select id={`${id}-decision`} className={field} value={decisionId} onChange={event => { setDecisionId(event.target.value); setPreview(null); }}>
         <option value="">Select a decision</option>
-        {snapshot?.decisions.map(({ record, projectName }) => <option key={record.id} value={record.id}>{projectName}: {record.title} · {record.status}</option>)}
+        {snapshot?.decisions.map(({ record, projectName }) => <option key={record.id} value={record.id}>{projectName}: {record.title} · {inWords(record.status)}</option>)}
         {decisionId && !snapshot?.decisions.some(row => row.record.id === decisionId) && <option value={decisionId}>Retained decision, current decision unavailable</option>}
       </select>
       {snapshot?.decisionCount === 0 && <p className="text-sm">No decisions are available on this campaign&apos;s linked projects. Add a decision in Projects and link its project to this campaign.</p>}

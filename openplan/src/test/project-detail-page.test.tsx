@@ -3611,6 +3611,25 @@ describe("ProjectDetailPage", () => {
     expect(screen.queryByText(/could not be read, so this panel is unavailable/i)).toBeNull();
   });
 
+  it("lists only this project's analysis runs, never the workspace's", async () => {
+    // A project with no runs once listed the workspace's five newest as its own.
+    const workspaceRun = { id: "run-other", title: "Another project's corridor", created_at: "2026-03-01T00:00:00Z", summary_text: null };
+    const answerByColumn = ((column: string) => ({
+      order: () => ({ limit: () => Promise.resolve({ data: column === "project_id" ? [] : [workspaceRun], error: null }) }),
+    })) as unknown as () => { order: typeof runsOrderMock };
+    runsEqMock.mockImplementation(answerByColumn);
+    try {
+      await renderPage("evidence");
+      expect(screen.getByText(/No runs yet\./i)).toBeInTheDocument();
+      expect(screen.queryByText(workspaceRun.title)).toBeNull();
+      await rerenderOnTab("record");
+      expect(screen.queryByText(workspaceRun.title)).toBeNull();
+      expect(new Set(runsEqMock.mock.calls.map((call: unknown[]) => call[0]))).toEqual(new Set(["project_id"]));
+    } finally {
+      runsEqMock.mockImplementation(() => ({ order: runsOrderMock }));
+    }
+  });
+
   it("says linked datasets could not be read rather than that none are linked", async () => {
     datasetLinksOrderMock.mockResolvedValue({
       data: null,

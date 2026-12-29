@@ -76,7 +76,7 @@ describe("ThemeControls", () => {
   it("gives the palette pill the same shell as the mode switch", async () => {
     renderControls();
 
-    const modeShell = (await screen.findByRole("group", { name: "Colour mode" })).className;
+    const modeShell = (await screen.findByRole("group", { name: "Color mode" })).className;
     const paletteShell = screen.getByTestId("theme-palette-trigger").parentElement?.className ?? "";
 
     for (const shellClass of ["rounded-xl", "border", "border-border/70", "bg-background/70", "p-1"]) {
@@ -136,6 +136,29 @@ describe("ThemeControls", () => {
       rule.walkDecls((decl) => { alignment[decl.prop] = decl.value; });
     });
     expect(alignment).toEqual({ left: "0", right: "auto" });
+  });
+
+  it("draws the rail's theme row like the links above it, and switches the mode", async () => {
+    render(
+      <ThemeProvider defaultTheme="dark">
+        <CartographicRail groups={[{
+          title: "Workspace",
+          items: [{ href: "/projects", label: "Projects", icon: "projects" }],
+        }]} />
+      </ThemeProvider>
+    );
+    const link = screen.getByRole("link", { name: "Projects" });
+    const row = screen.getByRole("button", { name: "Theme: switch to light mode" });
+
+    // The same row class, then the icon and the name as its own children, is
+    // what lines the two up. A wrapper around the icon is what broke it.
+    expect(row.className).toBe(link.className);
+    const shape = (element: Element) => Array.from(element.children, (child) => `${child.tagName} ${child.getAttribute("width") ?? child.className}`);
+    expect(shape(row)).toEqual(shape(link));
+
+    fireEvent.click(row);
+    expect(await screen.findByRole("button", { name: "Theme: switch to dark mode" })).toBe(row);
+    expect(root().classList.contains("dark")).toBe(false);
   });
 
   it("applies and persists the mode", async () => {

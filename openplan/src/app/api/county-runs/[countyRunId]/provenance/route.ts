@@ -141,6 +141,6 @@ export async function GET(request: NextRequest, context: RouteContext) {
       durationMs: Date.now() - startedAt,
       error,
     });
-    return NextResponse.json({ error: "Unexpected error while building the modelling record" }, { status: 500 });
+    return NextResponse.json({ error: "Unexpected error while building the modeling record" }, { status: 500 });
   }
 }

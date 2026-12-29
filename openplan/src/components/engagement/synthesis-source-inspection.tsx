@@ -1,4 +1,5 @@
 "use client";
+import { inWords } from "@/lib/text/words";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { SynthesisSourceSnapshot } from "@/lib/engagement/synthesis-sources";
@@ -65,7 +66,7 @@ export function SynthesisSourceInspection({ snapshot, sha256 }: { snapshot: Synt
     <p>{filtered.length} matching contributions. Page {page + 1} of {Math.max(1, Math.ceil(filtered.length / 25))}.</p>
     <div className="flex flex-wrap gap-3"><Button type="button" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous source page</Button><Button type="button" variant="outline" disabled={(page + 1) * 25 >= filtered.length} onClick={() => setPage(page + 1)}>Next source page</Button></div>
     {filtered.slice(page * 25, (page + 1) * 25).map(row => <article key={row.id} className="rounded border p-3 space-y-2">
-      <h4 className="font-semibold break-words">{row.kind}: {row.title ?? row.label}</h4><p className="text-xs break-words">{row.label} · {row.status} · {row.createdAt}</p>
+      <h4 className="font-semibold break-words">{inWords(row.kind)}: {row.title ?? row.label}</h4><p className="text-xs break-words">{row.label} · {row.status ? `${inWords(row.status)} · ` : null}{row.createdAt}</p>
       {row.title !== null ? <EngagementTextInspection text={row.title} label="Retained title or question" /> : null}
       <EngagementTextInspection text={row.text} label="Retained contribution text" />
       <details><summary>Exact retained fields</summary><p className="text-xs">JSON escapes some controls. Inspection counts describe this representation.</p><EngagementTextInspection text={JSON.stringify(row.retained, null, 2)} label="Retained fields, JSON representation" /></details>

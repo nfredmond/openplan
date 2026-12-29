@@ -15,7 +15,7 @@ import {
   type ProgramLinkType,
 } from "@/lib/programs/catalog";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
-import { PROGRAM_LINKS_MAX, readLinkedRecords } from "@/lib/programs/links";
+import { LINK_OWNERS, readLinkedRecords } from "@/lib/api/link-changes";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 
 const PROGRAM_TYPES = PROGRAM_TYPE_OPTIONS.map((option) => option.value) as [string, ...string[]];
@@ -50,7 +50,7 @@ const createProgramSchema = z.object({
   nominationDueAt: z.string().datetime().optional(),
   adoptionTargetAt: z.string().datetime().optional(),
   summary: z.string().trim().max(4000).optional(),
-  links: z.array(programLinkInputSchema).max(PROGRAM_LINKS_MAX).optional(),
+  links: z.array(programLinkInputSchema).max(LINK_OWNERS.program.max).optional(),
 });
 
 type LinkInput = z.infer<typeof programLinkInputSchema>;

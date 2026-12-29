@@ -42,7 +42,7 @@ function report(overrides: Partial<ReportGenerationData> = {}): Document {
 }
 
 const text = (node: Element | null) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
-const appLinks = (doc: Document) => [...doc.querySelectorAll("a")].filter((link) => link.textContent!.startsWith("Open "));
+const appLinks = (doc: Document) => [...doc.querySelectorAll("a")];
 
 beforeEach(() => {
   for (const name of ["NEXT_PUBLIC_SITE_URL", "VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_URL"]) vi.stubEnv(name, "");

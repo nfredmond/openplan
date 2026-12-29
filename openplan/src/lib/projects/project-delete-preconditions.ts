@@ -319,7 +319,7 @@ export function assessProjectDelete(
             `${pluralize(constrainedCosted, "RTP portfolio placements")} of this project's ${pluralize(count, "RTP portfolio placements")} ` +
             `${constrainedCosted === 1 ? "is" : "are"} constrained AND costed: deleting the project removes ` +
             `${constrainedCosted === 1 ? "a priced line item" : "priced line items"} from a plan's fiscally ` +
-            "constrained programme, which a board may already have adopted.",
+            "constrained program, which a board may already have adopted.",
         },
       ];
     }
