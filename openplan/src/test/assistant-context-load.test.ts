@@ -689,9 +689,10 @@ describe("loadAssistantContext", () => {
     expect(context.defaultModelingCountyRunId).toBe("county-run-1");
 
     const preview = buildAssistantPreview(context);
-    expect(preview.facts).toEqual(
-      expect.arrayContaining([expect.stringMatching(/Suggested cycle: 2027 RTP \(Packet current\)/i)])
-    );
+    expect(preview.operatorCue).toMatchObject({
+      title: "Review the board packet for 2027 RTP",
+      detail: "Every board packet is current.",
+    });
   });
 
   it("prefers latest artifact timing in RTP cycle packet posture", async () => {
@@ -715,9 +716,7 @@ describe("loadAssistantContext", () => {
     expect(context.defaultModelingCountyRunId).toBe("county-run-1");
 
     const preview = buildAssistantPreview(context);
-    expect(preview.facts).toEqual(
-      expect.arrayContaining([expect.stringMatching(/Suggested packet: 2027 RTP Packet \(Packet current\)/i)])
-    );
+    expect(preview.facts).toContain("2027 RTP Packet: Packet current.");
   });
 
   it.each([
@@ -753,7 +752,7 @@ describe("loadAssistantContext", () => {
     const response = buildAssistantResponse(context, "program-funding");
     expect(response.evidence).toContain("Funding opportunities: Unknown");
     expect(response.evidence).toContain("Award records needed: Unassessed");
-    expect(response.evidence).toContain("Gap after likely dollars: Unknown");
+    expect(response.evidence).toContain("Funding gap: Unknown");
     expect(response.evidence).toContain(`Uninvoiced awards: ${fixture.assessed ? "$0" : "Unassessed"}`);
     expect(response.findings.join(" ").toLowerCase()).toContain(fixture.finding);
     expect(response.quickLinks?.some((link) => link.id === "program-advance-funding-opportunity")).toBe(false);
@@ -801,7 +800,7 @@ describe("loadAssistantContext", () => {
     const preview = buildAssistantPreview(context);
     expect(preview.facts).toEqual(
       expect.arrayContaining([
-        expect.stringMatching(/Suggested packet: Downtown Delivery Packet \(Packet current\)/i),
+        expect.stringMatching(/Report packet: Downtown Delivery Packet \(Packet current\)/),
       ])
     );
   });
@@ -1109,7 +1108,7 @@ describe("program award coverage across projects", () => {
     });
     const response = buildAssistantResponse(context, "program-funding");
     expect(response.evidence).toEqual(expect.arrayContaining([
-      "Funding opportunities: Unknown", "Gap after likely dollars: Unknown",
+      "Funding opportunities: Unknown", "Funding gap: Unknown",
       "Award records needed: Unassessed", "Uninvoiced awards: $400",
     ]));
     const actions = buildAssistantOperations(context);
@@ -1137,12 +1136,13 @@ describe("program award coverage across projects", () => {
     const response = buildAssistantResponse(context, "program-funding");
     expect(response.evidence).toContain("Uninvoiced awards: $550");
     expect(response.evidence).toContain("Primary project reimbursement packets: Unassessed");
-    expect(response.findings).toContain("The gap against the primary project's funding need is unassessed.");
-    expect(response.findings.join(" ")).toContain("$550 of this program's awards remains uninvoiced.");
+    // With a linked project the target is known and the gap is not. With none there is no target to compare.
+    expect(response.findings.includes("The funding gap could not be worked out.")).toBe(Boolean(fixture.projectId));
+    expect(response.findings.join(" ")).toContain("$550 awarded and not yet invoiced.");
     expect(response.nextSteps.join(" ")).toContain(programRegister);
-    expect(response.nextSteps.join(" ")).toContain("Confirm the project on each award");
+    expect(response.nextSteps.join(" ")).toContain("Review each program award and its invoices in Grants before choosing a project.");
     const preview = buildAssistantPreview(context);
-    expect(preview.facts.join(" ")).toContain("2 committed awards are recorded for this program, with $550 not yet invoiced.");
+    expect(preview.facts.join(" ")).toContain("$550 awarded and not yet invoiced.");
     expect(preview.operatorCue?.detail).toContain("each program award and its invoices in Grants");
     const actions = buildAssistantOperations(context);
     const review = actions.find((link) => link.id === "program-reimbursement-lane");
@@ -1166,7 +1166,7 @@ describe("program award coverage across projects", () => {
       fundingNeedAmount: 2500, gapAmount: 1000, awardsOnPrimaryProject: true, reimbursementPacketCount: 0, uninvoicedAwardAmount: 400,
     });
     const response = buildAssistantResponse(context, "program-funding");
-    expect(response.findings.join(" ")).toContain("leave $1,000 of the recorded project need uncovered");
+    expect(response.findings.join(" ")).toContain("Still uncovered after this program's awards and grants being pursued: $1,000.");
     expect(buildAssistantChatContextLines(context).join(" ")).toContain("Check other project funding separately.");
     expect(response.evidence).toContain("Primary project reimbursement packets: 0");
     expect(response.quickLinks?.find((link) => link.id === "program-create-reimbursement-record")?.executeAction)
@@ -1216,7 +1216,7 @@ describe("program award coverage across projects", () => {
     expect(response.evidence).toContain("Uninvoiced awards: $400");
     expect(response.quickLinks?.find((link) => link.id === "program-create-reimbursement-record")).toBeUndefined();
     expect(response.quickLinks?.find((link) => link.id === "program-reimbursement-lane")?.href).toBe("/projects/project-1#project-invoices");
-    expect(buildAssistantPreview(context).facts.join(" ")).toContain("2 reimbursement packets are already started on the primary project");
+    expect(buildAssistantPreview(context).facts.join(" ")).toContain("2 reimbursement packets started.");
   });
 
   it("keeps a project-only reimbursement answer on a failed opportunity read", async () => {
@@ -1226,7 +1226,7 @@ describe("program award coverage across projects", () => {
     const response = buildAssistantResponse(context, "project-funding");
     expect(response.evidence).toContain("Funding opportunities: Unknown");
     expect(response.evidence).toContain("Uninvoiced awards: $400");
-    expect(response.evidence).toContain("Gap after likely dollars: Unknown");
+    expect(response.evidence).toContain("Funding gap: Unknown");
     expect(response.nextSteps.join(" ")).toContain("/projects/project-1#project-funding-opportunities");
     expect(response.quickLinks?.flatMap((link) => link.executeAction ? [link.executeAction.kind] : []))
       .toEqual(["record_stage_gate_hold"]);
@@ -1333,8 +1333,8 @@ describe("assistant issuance guidance from complete scoped reads", () => {
       const response = buildAssistantResponse(context, `${kind}-funding`);
       expect(response.evidence).toContain("Award records needed: 1");
       expect(buildAssistantChatContextLines(context)).toContain("Award records needed: 1");
-      expect(response.findings.join(" ")).toContain("Award record still needed for Documented grant");
-      expect(response.findings.join(" ")).not.toContain("already marked pursue");
+      expect(response.findings.join(" ")).toContain("has no award record. Start with Documented grant.");
+      expect(response.findings.join(" ")).not.toContain("marked pursue");
     }
     const statusOnly = await loadSuggestionFixture(kind, { awards: [], invoices: [], opportunities: [{ ...issuedOpportunity, opportunity_status: "awarded", has_source_backed_issuance: false }] });
     expect(statusOnly.fundingSummary.awardRecordCount).toBe(1);
@@ -1375,7 +1375,7 @@ describe("assistant issuance guidance from complete scoped reads", () => {
     expect(context.fundingSummary.leadOverdueOpportunity?.id).toBe("opportunity-pending");
     const response = buildAssistantResponse(context, `${kind}-funding`);
     expect(response.evidence).toContain("Pursue decisions: 1");
-    expect(response.findings.join(" ")).toContain("3 open or upcoming");
+    expect(response.summary).toContain("3 open or upcoming");
   });
 
   it.each(["project", "program"] as const)("keeps historical %s decisions without hiding an open grant", async (kind) => {
@@ -1399,11 +1399,10 @@ describe("assistant issuance guidance from complete scoped reads", () => {
       });
       expect(action?.reason).toContain("Review Rural access before deciding whether to pursue it.");
       const facts = buildAssistantPreview(context).facts.join(" ");
-      expect(facts).toContain("Rural access is the lead grant decision to advance next.");
-      expect(facts).not.toContain("marked pursue yet");
+      expect(facts).toContain("Next to decide: Rural access.");
       const response = buildAssistantResponse(context, `${kind}-funding`);
       expect(response.evidence).toContain("Pursue decisions: 1");
-      expect(response.findings).toContain("Lead decision to advance: Rural access.");
+      expect(response.findings).toContain("Next to decide: Rural access.");
     }
   });
 
@@ -1414,8 +1413,8 @@ describe("assistant issuance guidance from complete scoped reads", () => {
     });
     expect(context.fundingSummary).toMatchObject({ pursueCount: 1, activePursueCount: 1, leadOpportunity: { id: "pending" } });
     expect(buildAssistantOperations(context).some((item) => item.id === `${kind}-advance-funding-opportunity`)).toBe(false);
-    expect(buildAssistantPreview(context).facts.join(" ")).not.toContain("lead grant decision to advance");
-    expect(buildAssistantResponse(context, `${kind}-funding`).findings.join(" ")).not.toContain("Lead decision to advance");
+    expect(buildAssistantPreview(context).facts.join(" ")).not.toContain("Next to decide");
+    expect(buildAssistantResponse(context, `${kind}-funding`).findings.join(" ")).not.toContain("Next to decide");
   });
 
   it.each(["project", "program"] as const)("only proposes pending %s grants with a current application window", async (kind) => {
@@ -1475,7 +1474,7 @@ describe("assistant issuance guidance from complete scoped reads", () => {
       const preview = buildAssistantPreview(context);
       expect(preview.stats.find((stat) => stat.label === "Funding")?.value).toBe("Unknown");
       const response = buildAssistantResponse(context, `${kind}-funding`);
-      expect(response.summary).toBe("Funding opportunities are unassessed. Review the full register and issuance records before choosing the next decision.");
+      expect(response.summary).toBe("OpenPlan could not count the funding opportunities here. Check the full list before choosing what to pursue.");
       expect(response.evidence).toContain("Funding opportunities: Unknown");
       expect(response.evidence).toContain("Award records needed: Unassessed");
       expect(JSON.stringify([preview.facts, response])).not.toMatch(/null opportunit|0 linked funding|No funding opportunities are linked|No awarded opportunity is currently waiting/);

@@ -350,7 +350,7 @@ describe("/api/reports/[reportId]/narrative-draft", () => {
       bucketKey: "document_narrative_draft",
       eventKey: "report_section_narrative_draft",
       sourceRoute: "/api/reports/[reportId]/narrative-draft",
-      metadataJson: { model: "claude-opus-5-5", sectionKey: "executive_summary" },
+      metadataJson: { model: "claude-opus-5-6", sectionKey: "executive_summary" },
     });
     expect(meter.insert).toHaveBeenCalledTimes(1);
     expect(meter.insert.mock.invocationCallOrder[0]).toBeLessThan(generateTextMock.mock.invocationCallOrder[0]);

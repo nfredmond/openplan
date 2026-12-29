@@ -371,7 +371,7 @@ describe("/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft POST", () => {
       bucketKey: "document_narrative_draft",
       eventKey: "rtp_chapter_narrative_draft",
       sourceRoute: "/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft",
-      metadataJson: { model: "claude-opus-5-5", chapterId: CHAPTER_ID },
+      metadataJson: { model: "claude-opus-5-6", chapterId: CHAPTER_ID },
     });
     expect(meter.insert).toHaveBeenCalledTimes(1);
     expect(meter.insert.mock.invocationCallOrder[0]).toBeLessThan(generateTextMock.mock.invocationCallOrder[0]);

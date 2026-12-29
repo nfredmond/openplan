@@ -39,6 +39,9 @@ function countedRecord(question: string) {
 
 const ASSISTANT_REQUEST_MAX_BODY_BYTES = BODY_LIMITS.normalJson;
 
+const TYPED_QUESTION_NOTE =
+  "OpenPlan needs an AI key to answer that question. This is the closest built-in summary.";
+
 const requestSchema = z.object({
   kind: z.enum(ASSISTANT_TARGET_KINDS),
   id: z.string().uuid().nullable().optional(),
@@ -141,7 +144,9 @@ export async function POST(request: NextRequest) {
     }
 
     const workflowId = resolveAssistantWorkflowId(context.kind, parsed.data.workflowId, parsed.data.question);
-    const response = buildAssistantResponse(context, workflowId, parsed.data.question, parsed.data.localConsoleState ?? null);
+    const response = buildAssistantResponse(context, workflowId, parsed.data.localConsoleState ?? null);
+    // A typed question names no workflow. It got the closest summary, not an answer, and the reply says so.
+    if (parsed.data.question && !parsed.data.workflowId) response.note = TYPED_QUESTION_NOTE;
 
     audit.info("assistant_response_built", {
       kind: context.kind,

@@ -80,26 +80,23 @@ describe("workspace operations summary", () => {
       const preview = buildAssistantPreview(context);
       const chat = buildAssistantChatContextLines(context).join(" ");
       const answers = ["workspace-overview", "workspace-funding"].map((id) => buildAssistantResponse(context, id));
-      expect(preview.operatorCue?.title).toBe(summary.headline);
       if (verified) {
-        expect(preview.facts.join(" ")).toMatch(/queue is (currently )?clear/i);
+        expect(preview.summary).toBe("OpenPlan has no suggested next step right now.");
         expect(chat).not.toMatch(/verify.*closeout/i);
-        expect(answers[1].evidence).toContain("Need reimbursement packets: 0");
+        expect(answers[1].summary).toBe("No project shows a funding gap.");
         return;
       }
-      expect(preview.operatorCue?.detail).toMatch(/verify.*closeout/i);
       expect(preview.facts.join(" ")).toMatch(/verify.*closeout/i);
       expect(chat).toMatch(/verify.*closeout/i);
       for (const answer of answers) {
         expect(answer.findings.join(" ")).toMatch(/verify.*closeout/i);
-        expect(answer.evidence.join(" ")).not.toMatch(/Need reimbursement packets: 0|Reimbursement follow-through active: 0/);
       }
-      expect(JSON.stringify({ preview, chat, answers })).not.toMatch(/queue is (currently )?clear|no immediate command-queue pressure/i);
+      expect(JSON.stringify({ preview, chat, answers })).not.toMatch(/queue is (currently )?clear|no suggested next step|No project shows a funding gap/i);
       if (otherCommand) {
         expect(preview.operatorCue?.title).toBe(summary.nextCommand?.title);
-        expect(preview.operatorCue?.detail).toContain(summary.nextCommand?.detail);
+        expect(preview.operatorCue?.detail).toBe(summary.nextCommand?.detail);
         expect(chat).toContain(summary.nextCommand?.title);
-        expect(answers[0].findings.join(" ")).toContain(summary.nextCommand?.title);
+        expect(answers[0].summary).toContain(summary.nextCommand?.title);
       }
     }
   );
@@ -1193,7 +1190,7 @@ describe("workspace invoice award suggestions stay conservative", () => {
     ]);
     const window = summary.fullCommandQueue.find((row) => row.key === "funding-windows-closing");
     expect(window?.targetOpportunityId).toBe("current");
-    expect(window?.detail).toContain("1 window closes within 14 days. 1 internal decision is due within 14 days.");
+    expect(window?.detail).toContain("1 window closes within 14 days. 1 decision is due within 14 days.");
     expect(window?.detail).toContain("Winter routes");
     expect(window?.detail).not.toContain("2 open funding opportunities close");
   });
@@ -1239,10 +1236,9 @@ describe("workspace invoice award suggestions stay conservative", () => {
       transit: { readable: true, feeds: [], staleRefetchableFeed: null }, operationsSummary: summary,
     };
     const action = buildAssistantOperations({ ...context, operationsSummary: { ...summary, nextCommand: command ?? null } }).find((item) => item.id === "workspace-next-command");
-    expect(action?.reason).toContain("documented issuance");
+    expect(action?.reason).toContain("has award documents");
     expect(action?.reason).not.toContain("already marked awarded");
     const answer = buildAssistantResponse(context, "workspace-funding");
-    expect(answer.summary).toContain("documented issuance");
-    expect(answer.summary).not.toContain("an opportunity marked awarded but");
+    expect(answer.summary).toContain("marked awarded, or with award documents,");
   });
 });

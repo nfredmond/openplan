@@ -295,7 +295,7 @@ describe("/api/assistant/chat", () => {
       stopWhen: { __stepCountIs: number };
     };
 
-    expect(callArgs.model).toEqual({ __modelId: "claude-opus-5-5" });
+    expect(callArgs.model).toEqual({ __modelId: "claude-opus-5-6" });
     expect(callArgs.system.role).toBe("system");
     expect(callArgs.system.content).toContain("Workspace: Foothill COG");
     expect(callArgs.system.content).toContain("Never invent workspace data.");
@@ -434,7 +434,7 @@ describe("/api/assistant/chat", () => {
     }) => unknown;
     expect(typeof messageMetadata).toBe("function");
 
-    // Heavy call on the Opus 5.5 default ($0.60) exceeds the $0.50 threshold.
+    // Heavy call on the Opus 5.6 default ($0.60) exceeds the $0.50 threshold.
     expect(
       messageMetadata({ part: { type: "finish", totalUsage: { inputTokens: 100_000, outputTokens: 10_000 } } })
     ).toEqual({

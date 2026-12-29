@@ -3,7 +3,6 @@ import {
   type FundingOpportunityStatus,
   type FundingOpportunityDecision,
 } from "@/lib/programs/catalog";
-import { isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import {
   type ProjectGrantModelingEvidence,
   compareProjectGrantModelingEvidenceForQueue,
@@ -11,7 +10,12 @@ import {
 } from "@/lib/grants/modeling-evidence";
 import type { buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
-import { isAwardedFundingOpportunity, isFundingWindowClosingSoon } from "@/lib/operations/funding-decision-status";
+import {
+  isAwardedFundingOpportunity,
+  isFundingDecisionDueSoon,
+  isFundingDecisionOutstanding,
+  isFundingWindowClosingSoon,
+} from "@/lib/operations/funding-decision-status";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 
 export type GrantsPageSearchParams = Promise<{
@@ -404,15 +408,17 @@ export function isDecisionSoon(value: string | null | undefined) {
 export function opportunityDecisionTiming(
   opportunity: Pick<FundingOpportunityRow, "opportunity_status" | "decision_state" | "decision_due_at" | "awardRecorded" | "has_source_backed_issuance">
 ): "soon" | "overdue" | null {
-  const outstanding = isFundingDecisionOutstanding({
+  const facts = {
     awardRecorded: opportunity.awardRecorded,
     has_source_backed_issuance: opportunity.has_source_backed_issuance,
     opportunityStatus: opportunity.opportunity_status,
     decisionState: opportunity.decision_state,
-  });
-  if (!outstanding) return null;
-  if (isDeadlinePast(opportunity.decision_due_at, new Date())) return "overdue";
-  return isDecisionSoon(opportunity.decision_due_at) ? "soon" : null;
+    decisionDueAt: opportunity.decision_due_at,
+  };
+  const now = new Date();
+  if (!isFundingDecisionOutstanding(facts)) return null;
+  if (isDeadlinePast(facts.decisionDueAt, now)) return "overdue";
+  return isFundingDecisionDueSoon(facts, now) ? "soon" : null;
 }
 
 export function getOpportunityPriority(opportunity: {

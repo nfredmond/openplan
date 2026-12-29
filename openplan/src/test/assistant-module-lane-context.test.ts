@@ -60,18 +60,27 @@ type RecordedQuery = {
   count: string | undefined;
   filters: Array<[string, unknown]>;
   limitValue: number | null;
+  range?: [from: number, to: number];
 };
 
 type QueryResult = { data?: unknown; error?: { message: string } | null; count?: number | null };
 
 type Responder = QueryResult | QueryResult[] | ((query: RecordedQuery) => QueryResult);
 
-function createRecordingSupabase(params: { workspaceId: string; responses?: Record<string, Responder> }) {
+function createRecordingSupabase(params: { workspaceId: string; responses?: Record<string, Responder>; maxRows?: number }) {
   const queries: RecordedQuery[] = [];
   const responses = params.responses ?? {};
   const consumed = new Map<string, number>();
 
+  /** Serves one page the way PostgREST does: the asked range, never more than the row cap. */
   const resolve = (query: RecordedQuery): QueryResult => {
+    const result = answer(query);
+    if (!Array.isArray(result.data)) return result;
+    const [from, to] = query.range ?? [0, Number.POSITIVE_INFINITY];
+    return { ...result, data: result.data.slice(from, Math.min(to + 1, from + (params.maxRows ?? 1000))) };
+  };
+
+  const answer = (query: RecordedQuery): QueryResult => {
     if (query.table === "workspace_members") {
       return {
         data: {
@@ -119,6 +128,10 @@ function createRecordingSupabase(params: { workspaceId: string; responses?: Reco
       chain.order = self;
       chain.limit = (count: number) => {
         query.limitValue = count;
+        return chain;
+      };
+      chain.range = (from: number, to: number) => {
+        query.range = [from, to];
         return chain;
       };
       chain.maybeSingle = () => Promise.resolve(resolve(query));
@@ -205,7 +218,6 @@ describe("module lane loaders", () => {
     expect(opportunityQuery.select?.split(", ")).toEqual([
       "id", "title", "opportunity_status", "decision_state", "closes_at", "decision_due_at", "updated_at", "has_source_backed_issuance", "funding_awards(id)",
     ]);
-    expect(opportunityQuery.count).toBe("exact");
     expect(opportunityQuery.filters).toContainEqual(["workspace_id", "ws-grants-1"]);
     const awardQuery = findQuery(supabase, "funding_awards");
     expect(awardQuery.select).toBe(MODULE_LANE_FUNDING_AWARD_COLUMNS);
@@ -321,15 +333,13 @@ describe("module lane loaders", () => {
   });
 
   it.each([
-    { reason: "missing count", count: null, issued: false },
-    { reason: "truncated list", count: 2, issued: false },
-    { reason: "missing issuance", count: 1, issued: undefined },
-    { reason: "malformed issuance", count: 1, issued: "false" },
-  ])("grants: withholds decisions for $reason and retains award counts", async ({ count, issued }) => {
+    { reason: "missing issuance", issued: undefined },
+    { reason: "malformed issuance", issued: "false" },
+  ])("grants: withholds decisions for $reason and retains award counts", async ({ issued }) => {
     const supabase = createRecordingSupabase({
       workspaceId: "ws-grants-partial",
       responses: {
-        funding_opportunities: { count, error: null, data: [{
+        funding_opportunities: { error: null, data: [{
           id: "opp", title: "Call", opportunity_status: "open", decision_state: "monitor",
           has_source_backed_issuance: issued, closes_at: iso(2), decision_due_at: iso(-2), updated_at: iso(-1),
         }] },
@@ -341,6 +351,107 @@ describe("module lane loaders", () => {
     expect(context.moduleLane.opportunities).toBeNull();
     expect(context.moduleLane.awards).toMatchObject({ total: 1, awardedAmount: 500 });
     expect(context.unreadable?.map((entry) => entry.label)).toContain("funding opportunities");
+  });
+
+  const manyOf = (total: number, row: (index: number) => Record<string, unknown>): Array<Record<string, unknown>> =>
+    Array.from({ length: total }, (_, index) => ({ id: `row-${String(index).padStart(5, "0")}`, ...row(index) }));
+  const award = () => ({ title: "Award", awarded_amount: 1000, spending_status: "active", risk_flag: "none" });
+  const opportunity = () => ({
+    title: "Call", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor",
+    closes_at: null, decision_due_at: null, updated_at: iso(-1),
+  });
+
+  it("grants: counts and adds up every record when the database caps each response at 200", async () => {
+    const supabase = createRecordingSupabase({
+      workspaceId: "ws-many",
+      maxRows: 200,
+      responses: {
+        funding_awards: { data: manyOf(250, award), error: null },
+        funding_opportunities: { data: manyOf(250, opportunity), error: null },
+      },
+    });
+    const context = await loadLane("grants", supabase, "ws-many");
+    if (context.moduleLane?.module !== "grants") throw new Error("wrong lane");
+    expect(context.moduleLane.awards).toMatchObject({ total: 250, awardedAmount: 250000, activeSpending: 250 });
+    expect(context.moduleLane.opportunities).toMatchObject({ total: 250, awaitingDecision: 250 });
+    expect(context.unreadable ?? []).toEqual([]);
+  });
+
+  it("grants: one award with no readable amount makes the total unknown, not lower", async () => {
+    const rows = manyOf(3, award);
+    rows[1].awarded_amount = null;
+    const supabase = createRecordingSupabase({
+      workspaceId: "ws-unpriced",
+      responses: { funding_awards: { data: rows, error: null } },
+    });
+    const context = await loadLane("grants", supabase, "ws-unpriced");
+    if (context.moduleLane?.module !== "grants") throw new Error("wrong lane");
+    expect(context.moduleLane.awards).toMatchObject({ total: 3, awardedAmount: null });
+  });
+
+  it.each([
+    { kind: "grants", table: "funding_awards", field: "awards", row: award },
+    { kind: "grants", table: "funding_opportunities", field: "opportunities", row: opportunity },
+    { kind: "invoicing", table: "billing_invoice_records", field: "reimbursements", row: () => ({ funding_award_id: "a", status: "submitted", amount: 1, net_amount: 1 }) },
+    { kind: "invoicing", table: "client_invoices", field: "receivables", row: () => ({ status: "sent", total_amount: 1 }) },
+  ] as const)("$kind: a failed second page of $table is unknown, never a partial total", async ({ kind, table, field, row }) => {
+    const rows = manyOf(1500, row);
+    const supabase = createRecordingSupabase({
+      workspaceId: "ws-page-two",
+      responses: {
+        [table]: (query) =>
+          (query.range?.[0] ?? 0) > 0
+            ? { data: null, error: { message: "statement timeout" } }
+            : { data: rows, error: null },
+      },
+    });
+    const context = await loadLane(kind, supabase, "ws-page-two");
+    expect((context.moduleLane as unknown as Record<string, unknown>)[field]).toBeNull();
+    expect((context.unreadable ?? []).map((entry) => entry.message).join(" ")).toContain("statement timeout");
+  });
+
+  it("invoicing: adds up every invoice when the database caps each response at 200", async () => {
+    const supabase = createRecordingSupabase({
+      workspaceId: "ws-many-invoices",
+      maxRows: 200,
+      responses: {
+        billing_invoice_records: {
+          data: manyOf(250, (index) => ({ funding_award_id: `award-${index}`, status: "submitted", amount: 1000, net_amount: 900 })),
+          error: null,
+        },
+        client_invoices: { data: manyOf(250, () => ({ status: "sent", total_amount: 10 })), error: null },
+      },
+    });
+    const context = await loadLane("invoicing", supabase, "ws-many-invoices");
+    if (context.moduleLane?.module !== "invoicing") throw new Error("wrong lane");
+    expect(context.moduleLane.reimbursements).toMatchObject({ invoiceCount: 250, outstandingNetAmount: 225000 });
+    expect(context.moduleLane.receivables).toMatchObject({ invoiceCount: 250, outstandingAmount: 2500 });
+  });
+
+  it("grants: names each decision due soon, by the rule the Grants page badge uses", async () => {
+    const supabase = createRecordingSupabase({
+      workspaceId: "ws-decision",
+      responses: {
+        funding_opportunities: {
+          error: null,
+          data: [
+            { id: "later", ...opportunity(), title: "Later call", closes_at: iso(40) },
+            { id: "soon", ...opportunity(), title: "Safe streets", closes_at: iso(45), decision_due_at: iso(12) },
+            // Decided already, so its decision date asks for nothing.
+            { id: "decided", ...opportunity(), title: "Pursued", decision_state: "pursue", closes_at: iso(45), decision_due_at: iso(3) },
+            // Closed to applicants, with the funder's answer still to come.
+            { id: "with-funder", ...opportunity(), title: "Under review", decision_state: "under_review", closes_at: iso(-20), decision_due_at: iso(13) },
+          ],
+        },
+      },
+    });
+    const context = await loadLane("grants", supabase, "ws-decision");
+    if (context.moduleLane?.module !== "grants") throw new Error("wrong lane");
+    expect(context.moduleLane.opportunities).toMatchObject({
+      closingSoon: 0,
+      decisionSoon: 2,
+      lead: { id: "soon", deadlineKind: "decision" },
+    });
   });
 
   it("invoicing: separates funder reimbursements from client receivables", async () => {
@@ -908,7 +1019,7 @@ describe("module lane chat serialization", () => {
       awards: { total: 0, awardedAmount: 0, activeSpending: 0, riskFlagged: 0 },
     };
     const lines = buildAssistantChatContextLines(grants, { timeZone: "America/Los_Angeles" }).join("\n");
-    expect(lines).toContain("1 internal decision is due within 14 days");
+    expect(lines).toContain("1 decision is due within 14 days");
     expect(lines).toContain("decision due 2026-09-30");
     expect(lines).not.toContain("Next closing opportunity");
     expect(lines).not.toContain("1 closing within");

@@ -156,7 +156,7 @@ const storedDraft = {
   opportunity_id: OPPORTUNITY_ID,
   section_id: SECTION_ID,
   draft_markdown: "Drafted section prose.",
-  model: "claude-opus-5-5",
+  model: "claude-opus-5-6",
   grounding_json: {},
   grounded_sentence_count: 0,
   total_sentence_count: 1,
@@ -278,7 +278,7 @@ describe("/api/funding-opportunities/[opportunityId]/sections/[sectionId]/draft"
       bucketKey: "grant_narrative_draft",
       eventKey: "grant_section_draft",
       sourceRoute: "/api/funding-opportunities/[opportunityId]/sections/[sectionId]/draft",
-      metadataJson: { model: "claude-opus-5-5", sectionId: SECTION_ID },
+      metadataJson: { model: "claude-opus-5-6", sectionId: SECTION_ID },
     });
     expect(meter.insert).toHaveBeenCalledTimes(1);
     expect(meter.insert.mock.invocationCallOrder[0]).toBeLessThan(generateTextMock.mock.invocationCallOrder[0]);
@@ -424,7 +424,7 @@ describe("/api/funding-opportunities/[opportunityId]/sections/[sectionId]/draft"
       opportunity_id: OPPORTUNITY_ID,
       section_id: SECTION_ID,
       draft_markdown: "Drafted section prose.",
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       revision_of: null,
       revision_instructions: null,
       created_by: USER_ID,

@@ -124,6 +124,19 @@ describe("/api/assistant", () => {
     );
   });
 
+  it("says a typed question got a summary, and says nothing of the kind for a suggestion", async () => {
+    const typed = await postAssistant(jsonRequest({ kind: "workspace", question: "Which stakeholders should we call?" }));
+    expect((await typed.json()).response.note).toBe(
+      "OpenPlan needs an AI key to answer that question. This is the closest built-in summary."
+    );
+
+    buildAssistantResponseMock.mockReturnValue({ title: "Workspace overview", summary: "", findings: [], nextSteps: [], evidence: [] });
+    const suggested = await postAssistant(
+      jsonRequest({ kind: "workspace", workflowId: "workspace-overview", question: "What needs doing next in this workspace?" })
+    );
+    expect((await suggested.json()).response).not.toHaveProperty("note");
+  });
+
   it("rejects oversized assistant requests before auth lookup", async () => {
     const response = await postAssistant(
       jsonRequest({
@@ -194,7 +207,6 @@ describe("/api/assistant", () => {
         workspace: expect.objectContaining({ id: WORKSPACE_ID }),
       }),
       "workspace-overview",
-      "What should move next?",
       null
     );
     expect(await response.json()).toMatchObject({
