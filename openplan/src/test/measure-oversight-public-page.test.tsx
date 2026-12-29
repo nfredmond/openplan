@@ -871,7 +871,7 @@ describe("the public measure oversight page", () => {
       expect(read.range, read.table).toBeDefined();
       expect(read.orders.at(-1), read.table).toBe("id");
       expect(read.filters, read.table).toContainEqual(read.table === "measure_retention_payments"
-        ? { column: "claim_id", value: ["c0", "c1"] }
+        ? { column: "claim_id", value: ["c1"] }
         : { column: "measure_fund_id", value: FUND_ID });
     }
     expect(readLog.filter((read) => read.table === "measure_claims").map((read) => read.range?.[0]))

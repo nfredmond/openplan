@@ -568,6 +568,10 @@ describe("the annual statement route", () => {
     expect(capturedSelects).toContainEqual({ table: "measure_retention_payments", columns: "id, claim_id, day, amount::text, corrects, withdrawn" });
     scenario.errors.measure_retention_payments = { message: "schema cache" };
     expect((await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext())).ok).toBe(false);
+    expect(mockAudit.error).toHaveBeenCalledWith("retention_payments_read_failed", expect.objectContaining({ measureId: MEASURE_ID }));
+    // Without anything held back there is no payment to miss.
+    scenario.claims = [{ ...scenario.claims[0], retention_percent: "0" }];
+    expect((await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext())).ok).toBe(true);
   });
 
   it("reconciles annual paid retention and unpaid decisions without importing another year", async () => {

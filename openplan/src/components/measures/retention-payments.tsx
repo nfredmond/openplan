@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useReimbursementCalendarDay } from "@/components/invoicing/use-reimbursement-calendar-day";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useEntryRefusal } from "@/components/ui/entry-refusal";
 import { Input } from "@/components/ui/input";
-import { RetrySave } from "@/components/ui/retry-save";
+import { RetrySave, useFocusNotice } from "@/components/ui/retry-save";
 import { Textarea } from "@/components/ui/textarea";
 import { dropKeptSave, sendRecoverableSave } from "@/lib/http/recoverable-save";
 import { retentionBalance, type PaymentHistory } from "@/lib/measures/retention";
@@ -30,10 +30,20 @@ type Command = {
   day?: string; amount?: string; reference?: string; note?: string;
 };
 type Edit = { original?: PaymentHistory[number]; withdraw?: boolean };
+type Entry = Pick<Command, "corrects" | "withdrawn">;
+const ACTIONS = {
+  record: { save: "Save payment", saved: "Payment saved." },
+  correct: { save: "Save correction", saved: "Correction saved." },
+  withdraw: { save: "Withdraw payment", saved: "Payment withdrawn." },
+};
+const actionFor = (entry: Entry) => ACTIONS[entry.withdrawn ? "withdraw" : entry.corrects ? "correct" : "record"];
 
-export function RetentionPayments({ record, claim, measureId, currency, canDecide, calendar }: {
+export function RetentionPayments({ record, claim, measureId, currency, canDecide, calendar, beginSave, clearReceipt }: {
   record: RetentionRecord; claim: ClaimDecisionClaim; measureId: string; currency: string;
   canDecide: boolean; calendar?: WorkspaceCalendar | null;
+  /** The claim keeps the confirmation, because a saved payment replaces this component. */
+  beginSave: (message: string) => { onSaved: () => void; finish: () => void };
+  clearReceipt: () => void;
 }) {
   const { payments, userId, references } = record;
   const balance = retentionBalance([{ retentionWithheld: claim.retentionWithheld, payments }]);
@@ -47,8 +57,11 @@ export function RetentionPayments({ record, claim, measureId, currency, canDecid
   const [retry, setRetry] = useState<Command | null>(null);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [refreshing, startRefresh] = useTransition();
   const sending = useRef(false);
+  const form = useRef<HTMLFormElement>(null);
+  const opener = useRef<string | null>(null);
+  const region = useFocusNotice();
   const { today, refreshToday } = useReimbursementCalendarDay(calendar ?? null, !!edit);
   useLeaveWarning(!!edit && !retry);
 
@@ -62,9 +75,17 @@ export function RetentionPayments({ record, claim, measureId, currency, canDecid
     }
   }, [key, writable]);
 
+  // Opening replaces the pressed button with the form, and Cancel puts the button back.
+  useEffect(() => {
+    if (edit) form.current?.querySelector<HTMLElement>("input, textarea")?.focus();
+    else if (opener.current) document.getElementById(opener.current)?.focus();
+  }, [edit]);
+
   if (!payments || !balance) return <p role="alert">Retention payments could not be loaded. Refresh the page.</p>;
   const money = (value: string | number) => formatMoney(value, { currency, precision: "cents" });
-  const open = (next: Edit | null) => {
+  const open = (next: Edit | null, from?: string) => {
+    if (from) opener.current = from;
+    clearReceipt();
     refusal.clear();
     setNotice("");
     setReference(next?.original?.reference ?? "");
@@ -72,7 +93,7 @@ export function RetentionPayments({ record, claim, measureId, currency, canDecid
   };
   const sameReference = references.get(reference.trim());
   const original = edit?.original;
-  const saveLabel = edit?.withdraw ? "Withdraw payment" : original ? "Save correction" : "Save payment";
+  const { save: saveLabel } = actionFor({ corrects: original?.id, withdrawn: edit?.withdraw });
   const describe = (entry: Command) => entry.withdrawn ? "Withdraw retention payment" :
     `${entry.corrects ? "Correct" : "Record"} ${money(entry.amount ?? "")} on ${entry.day}`;
 
@@ -82,29 +103,36 @@ export function RetentionPayments({ record, claim, measureId, currency, canDecid
     setBusy(true);
     setNotice("");
     refusal.clear();
+    const { onSaved, finish } = beginSave(actionFor(command).saved);
     try {
       const result = await sendRecoverableSave(`/api/measures/${measureId}/claims/${claim.id}/retention`, key, command, retry, userId);
       if (result.outcome === "held" || result.outcome === "unknown") {
         setRetry(result.outcome === "held" ? result.command : command);
+        region.focus();
       } else if (result.outcome === "refused") {
         if (!result.kept) setRetry(null);
-        if (retry || !refusal.refuse(result.body)) setNotice(result.body.error ?? "Check the payment and try again.");
+        if (retry || !refusal.refuse(result.body)) {
+          setNotice(result.body.error ?? "Check the payment and try again.");
+          region.focus();
+        }
       } else {
+        opener.current = null;
         setRetry(null);
         setEdit(null);
-        setSaved(true);
-        setNotice("Payment saved. Refresh if the history does not update.");
-        router.refresh();
+        onSaved();
+        // Until the new history arrives, another payment would be refused as out of date.
+        startRefresh(() => router.refresh());
       }
     } finally {
+      finish();
       sending.current = false;
       setBusy(false);
     }
   }
 
-  async function submit(form: HTMLFormElement) {
+  async function submit(element: HTMLFormElement) {
     if (!payments || !claim.updatedAt || busy || retry) return;
-    const fields = new FormData(form);
+    const fields = new FormData(element);
     const text = (name: string) => String(fields.get(name) ?? "").trim();
     const amount = readTypedDecimal(text("amount"), "payment");
     if (!edit?.withdraw && (!amount.ok || !amount.value || !moneyCents(amount.value))) {
@@ -123,14 +151,15 @@ export function RetentionPayments({ record, claim, measureId, currency, canDecid
       prompt: edit?.withdraw && original
         ? `Withdraw ${money(original.amount)} paid on ${original.day} for ${claim.recipientName}?`
         : `${describe(command)} for ${claim.recipientName}?`,
-      consequence: "The payment history will keep this entry. The published page shows current payment dates and amounts.",
-      confirmLabel: "Confirm payment", cancelLabel: "Keep editing", tone: "caution",
+      consequence: "The payment history will keep this entry.",
+      confirmLabel: saveLabel, cancelLabel: "Keep editing", tone: "caution",
     })) await send(command);
   }
 
-  const controls = writable && !edit && !retry && !busy && !saved;
-  return <section aria-label="Retention payments" className="mt-3 space-y-2 border-t pt-3 text-sm [overflow-wrap:anywhere]" {...refusal.pressed}>
-    <p className="tabular-nums">{money(balance.withheld)} withheld · {money(balance.paid)} paid since · {money(balance.held)} still held</p>
+  const controls = writable && !edit && !retry && !busy && !refreshing;
+  return <section ref={region.ref} tabIndex={-1} aria-label="Retention payments" className="mt-3 space-y-2 border-t pt-3 text-sm [overflow-wrap:anywhere]" {...refusal.pressed}>
+    <p className="tabular-nums">{money(balance.withheld)} withheld · {money(balance.paid)} paid since{balance.held !== null && ` · ${money(balance.held)} still held`}</p>
+    {balance.held === null && <p role="alert">Payments are more than the amount withheld. Check each payment.</p>}
     {!balance.paid && <p>No later payment recorded.</p>}
     {payments.map(p => <div key={p.id} className="space-y-1">
       <p>{p.day} · {p.year} · {money(p.amount)}{p.reference && ` · ${p.reference}`}
@@ -138,14 +167,16 @@ export function RetentionPayments({ record, claim, measureId, currency, canDecid
       {p.note && <p>{p.note}</p>}
       {p.reason && <p>Reason · {p.reason}</p>}
       {p.current && controls && <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" onClick={() => open({ original: p })}>Correct payment</Button>
-        <Button size="sm" variant="ghost" onClick={() => open({ original: p, withdraw: true })}>Withdraw payment</Button>
+        <Button size="sm" variant="outline" id={`${key}-correct-${p.id}`}
+          onClick={event => open({ original: p }, event.currentTarget.id)}>Correct payment</Button>
+        <Button size="sm" variant="ghost" id={`${key}-withdraw-${p.id}`}
+          onClick={event => open({ original: p, withdraw: true }, event.currentTarget.id)}>Withdraw payment</Button>
       </div>}
     </div>)}
-    {controls && balance.held > 0 && <Button size="sm" onClick={() => open({})}>Record retention payment</Button>}
+    {controls && !!balance.held && <Button size="sm" id={key + "-record"} onClick={event => open({}, event.currentTarget.id)}>Record retention payment</Button>}
     {writable && retry && <RetrySave what={describe(retry)} busy={busy} onRetry={() => void send(retry)}
-      onDismiss={() => setRetry(dropKeptSave(key, retry))} />}
-    {writable && edit && <form onSubmit={event => { event.preventDefault(); void submit(event.currentTarget); }}>
+      onDismiss={() => { setRetry(dropKeptSave(key, retry)); region.focus(); }} />}
+    {writable && edit && <form ref={form} onSubmit={event => { event.preventDefault(); void submit(event.currentTarget); }}>
       <fieldset className="grid min-w-0 gap-3 md:grid-cols-2" disabled={busy || !!retry}>
         {original && <legend>{edit.withdraw ? "Withdraw" : "Correct"} {money(original.amount)} paid on {original.day}</legend>}
         {!edit.withdraw && <>

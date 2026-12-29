@@ -41,9 +41,11 @@ export function paymentHistories(rows: RetentionPayment[], periods: readonly Mea
 type RetainedClaim = { retentionWithheld: number; payments: PaymentHistory | null };
 
 // The original net belongs to the claim. Only current payments reduce the remaining hold.
+// Null means the payments could not be read. A null hold means a claim's payments exceed what it withheld.
 export function retentionBalance(claims: RetainedClaim[]) {
   let withheld = BigInt(0);
   let paid = BigInt(0);
+  let exceeded = false;
   for (const claim of claims) {
     if (!claim.payments) return null;
     const initial = amountToCents(claim.retentionWithheld);
@@ -55,10 +57,10 @@ export function retentionBalance(claims: RetainedClaim[]) {
       if (!cents || !payment.day) return null;
       released += cents;
     }
-    if (released > initial) return null;
+    exceeded ||= released > initial;
     withheld += initial;
     paid += released;
   }
   if (withheld > BigInt(Number.MAX_SAFE_INTEGER)) return null;
-  return { withheld: centsToAmount(withheld), paid: centsToAmount(paid), held: centsToAmount(withheld - paid) };
+  return { withheld: centsToAmount(withheld), paid: centsToAmount(paid), held: exceeded ? null : centsToAmount(withheld - paid) };
 }

@@ -1,3 +1,4 @@
+import { computeInvoiceRetentionWithheld } from "@/lib/invoicing/invoice-records";
 import type { MeasureClaimRecord } from "./claims";
 import type { RetentionPayment } from "./retention";
 import type { createClient } from "@/lib/supabase/server";
@@ -94,7 +95,9 @@ export function readRetentionPayments(client: MeasureClient, claims: MeasureClai
   const fields = "id, claim_id, day, amount::text, corrects, withdrawn";
   return readMeasureLinks<RetentionPayment>(client, "measure_retention_payments",
     access === "workspace" ? fields + ", reference, note, reason, recorded_at" : fields,
-    claims.flatMap(c => c.id && c.status === "paid" ? [c.id] : []));
+    // A fund that never held anything back has no payments to miss when this read fails.
+    claims.flatMap(c => c.id && c.status === "paid" &&
+      computeInvoiceRetentionWithheld(c.amount, c.retention_amount, c.retention_percent) > 0 ? [c.id] : []));
 }
 
 export function readMeasureLinks<Row>(

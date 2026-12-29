@@ -423,7 +423,8 @@ export function claimCoverageSentence(
  * ------------------------------------------------------------------ */
 
 function retentionNote(paid: number | null, held: number | null, currency: string) {
-  if (paid === null || held === null) return "Retention payments could not be loaded.";
+  if (paid === null) return "Retention payments could not be loaded.";
+  if (held === null) return `${formatOversightMoney(paid, currency)} paid since, more than was held back on a claim.`;
   return (paid ? `${formatOversightMoney(paid, currency)} paid since.` : "No later payment recorded.") +
     ` ${formatOversightMoney(held, currency)} still held according to these records.`;
 }

@@ -139,6 +139,27 @@ describe("filing and allocating under the same period rule", () => {
     expect(screen.queryByRole("button", { name: "Record retention payment" })).toBeNull();
   });
 
+  it("does not ask for payments when no paid claim held anything back", async () => {
+    Object.assign(records.measure_claims[0], { status: "paid", paid_on: "2025-10-17" });
+    failure = "measure_retention_payments";
+    await showFund();
+    expect(document.body).toHaveTextContent("$312.08 claimed");
+    expect(document.body).not.toHaveTextContent(/retention payments/i);
+    expect(reads.some(read => read.table === "measure_retention_payments")).toBe(false);
+  });
+
+  it("keeps the history and its corrections when payments exceed the hold", async () => {
+    retainedClaim();
+    records.measure_retention_payments = [{ id: "p", claim_id: "claim-1", day: "2025-10-18", amount: "100.01", withdrawn: false }];
+    await showFund();
+    expect(document.body).toHaveTextContent("$100.00 withheld · $100.01 paid since");
+    expect(document.body).toHaveTextContent("Payments are more than the amount withheld");
+    expect(document.body).not.toHaveTextContent("could not be loaded");
+    expect(screen.getByRole("button", { name: "Correct payment" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Withdraw payment" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Record retention payment" })).toBeNull();
+  });
+
   it("keeps typed amounts and retries an uncertain save with the same request", async () => {
     retainedClaim();
     vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValueOnce(
@@ -149,7 +170,7 @@ describe("filing and allocating under the same period rule", () => {
     const amount = screen.getByLabelText("Amount (USD)", { selector: "input[name=amount]" });
     fireEvent.change(amount, { target: { value: "$40.01" } });
     fireEvent.click(screen.getByRole("button", { name: "Save payment" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Confirm payment" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save payment" }));
     fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
     expect(await screen.findByText(/Reload the claim/)).toBeInTheDocument();
     expect(amount).toHaveValue("$40.01");

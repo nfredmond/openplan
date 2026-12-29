@@ -15,6 +15,7 @@ import {
   MEASURE_CLAIM_SWEEP_COLUMNS,
   MEASURE_CLAIM_TRANSITIONS,
 } from "@/lib/measures/claims";
+import { claimCoverageSentence } from "@/lib/measures/oversight";
 import { CLAIMED_INVOICE_STATUSES } from "@/lib/invoicing/invoice-records";
 import { parseMeasureAllocationRule } from "@/lib/measures/allocation";
 
@@ -166,6 +167,23 @@ describe("the measure claim ledger", () => {
     });
     expect(result).toMatchObject({ ok: true, ledger: { paidNetTotal: 900, claimedGrossTotal: 1000,
       retentionWithheld: 100, retentionPaid: 40, retentionHeld: 60, allocatedTotal: buildFixtureLedger().allocatedTotal } });
+  });
+
+  it.each([
+    ["128.02", 0, "USD 128.02 paid since. USD 0.00 still held"],
+    ["128.03", null, "USD 128.03 paid since, more than was held back on a claim."],
+  ])("measures a %s payment against the hold the database allows", (amount, held, sentence) => {
+    const claim = { ...CLAIMS[0], amount: "1280.15", retention_amount: "0", retention_percent: "10" };
+    const result = buildMeasureClaimLedger({
+      claimRead: { ok: true, claims: [claim] }, periods: PERIODS,
+      payments: [{ id: "a", day: "2026-07-01", amount, claim_id: claim.id, corrects: null, withdrawn: false }],
+    });
+    expect(result).toMatchObject({ ok: true, ledger: {
+      paidNetTotal: 1152.13, retentionWithheld: 128.02, retentionPaid: Number(amount), retentionHeld: held } });
+    if (!result.ok) return;
+    const text = claimCoverageSentence(result.ledger, "paid", "USD").replaceAll("\u00a0", " ");
+    expect(text).toContain(sentence);
+    expect(text).not.toContain("could not be loaded");
   });
 
   it("totals the claim side to the cent", () => {

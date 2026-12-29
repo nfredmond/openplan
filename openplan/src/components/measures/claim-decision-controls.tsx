@@ -105,6 +105,7 @@ export function ClaimDecisionControls(props: ClaimDecisionControlsProps) {
   const [receipt, setReceipt] = useState<{
     measureId: string; claimId: string; updatedAt: string | null; previousStatus: string; next: MeasureClaimStatus;
   } | null>(null);
+  const [paymentReceipt, setPaymentReceipt] = useState<{ claimId: string; message: string } | null>(null);
   const { claim } = props;
   const feedbackId = `claim-saved-${claim.id}`;
   const receiptMatches = receipt && receipt.measureId === props.measureId && receipt.claimId === claim.id && (
@@ -114,11 +115,18 @@ export function ClaimDecisionControls(props: ClaimDecisionControlsProps) {
 
   // Clear a superseded status before showing a different claim or decision.
   if (receipt && !receiptMatches) setReceipt(null);
+  const savedMessage = receiptMatches ? `Claim set to ${formatMeasureClaimStatusLabel(receipt.next)}.`
+    : paymentReceipt?.claimId === claim.id ? paymentReceipt.message : null;
+
+  function clearReceipts() {
+    setReceipt(null);
+    setPaymentReceipt(null);
+  }
 
   // Only a request in progress needs to watch for a move to another claim.
   useEffect(() => () => stopWatching.current?.(), []);
 
-  function beginTransition(next: MeasureClaimStatus) {
+  function beginSave(showReceipt: () => void) {
     stopWatching.current?.();
     const intent = { restore: Boolean(article.current?.contains(document.activeElement)) };
     function movedOutside(event: Event) {
@@ -132,10 +140,10 @@ export function ClaimDecisionControls(props: ClaimDecisionControlsProps) {
     document.addEventListener("focusin", movedOutside);
     document.addEventListener("pointerdown", movedOutside);
     stopWatching.current = finish;
-    setReceipt(null);
+    clearReceipts();
 
     function onSaved() {
-      setReceipt({ measureId: props.measureId, claimId: claim.id, updatedAt: claim.updatedAt, previousStatus: claim.status, next });
+      showReceipt();
       const active = document.activeElement;
       if (intent.restore && (active === document.body || article.current?.contains(active))) {
         article.current?.focus();
@@ -144,6 +152,10 @@ export function ClaimDecisionControls(props: ClaimDecisionControlsProps) {
 
     return { onSaved, finish };
   }
+
+  const beginTransition = (next: MeasureClaimStatus) => beginSave(() =>
+    setReceipt({ measureId: props.measureId, claimId: claim.id, updatedAt: claim.updatedAt, previousStatus: claim.status, next }));
+  const beginPayment = (message: string) => beginSave(() => setPaymentReceipt({ claimId: claim.id, message }));
 
   return (
     <article
@@ -154,17 +166,16 @@ export function ClaimDecisionControls(props: ClaimDecisionControlsProps) {
           ? `Claim ${claim.claimReference} for ${claim.recipientName}`
           : `Claim for ${claim.recipientName}, ${claim.fiscalYearLabel}, ${claim.periodLabel ?? "period unavailable"}`
       }
-      aria-describedby={receiptMatches ? feedbackId : undefined}
+      aria-describedby={savedMessage ? feedbackId : undefined}
       className="rounded-[0.5rem] border border-border/70 p-4 focus:outline focus:outline-2 focus:outline-primary"
     >
       <ClaimVersionControls key={JSON.stringify([props.measureId, props.claim.id, props.claim.updatedAt, props.canDecide, props.canWrite])}
-        {...props} beginTransition={beginTransition} clearReceipt={() => setReceipt(null)} />
+        {...props} beginTransition={beginTransition} clearReceipt={clearReceipts} />
       {props.retention && <RetentionPayments key={JSON.stringify([props.retention.userId, claim.id, claim.updatedAt, props.retention.payments?.length, props.canDecide])}
         record={props.retention} claim={claim} currency={props.currencyCode} calendar={props.workspaceCalendar}
-        measureId={props.measureId} canDecide={props.canDecide} />}
+        measureId={props.measureId} canDecide={props.canDecide} beginSave={beginPayment} clearReceipt={clearReceipts} />}
       <div id={feedbackId} className="mt-2">
-        <MeasureSubmitFeedback state={{ busy: false, error: null, details: null,
-          message: receiptMatches ? `Claim set to ${formatMeasureClaimStatusLabel(receipt.next)}.` : null }} />
+        <MeasureSubmitFeedback state={{ busy: false, error: null, details: null, message: savedMessage }} />
       </div>
     </article>
   );
