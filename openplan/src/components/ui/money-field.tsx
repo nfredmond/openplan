@@ -18,7 +18,9 @@ export function focusInvalidAmount(container: HTMLElement | null) {
 }
 
 // Keep punctuation while editing, even though the document only stores numbers.
-export function MoneyField({ label, value, onChange, precision = "cents" }: {
+export function MoneyField({ label, value, onChange, precision = "cents", problemId }: {
+  /** The id of a reason the caller shows for refusing this amount. */
+  problemId?: string;
   precision?: "cents" | "unitRate";
   label: string; value: number | null; onChange: (value: number | null) => void;
 }) {
@@ -36,7 +38,7 @@ export function MoneyField({ label, value, onChange, precision = "cents" }: {
   }, [parsed.ok, setErrors]);
   return <label className="block min-w-0 space-y-1 text-sm font-medium">
     <span>{label}</span>
-    <input data-money="" className="w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm font-normal tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={label} inputMode="decimal" value={raw} aria-invalid={!parsed.ok}
+    <input data-money="" className={`w-full min-w-0 rounded-md border ${problemId ? "border-destructive" : "border-input"} bg-background px-3 py-2 text-sm font-normal tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`} aria-label={label} inputMode="decimal" value={raw} aria-invalid={!parsed.ok || !!problemId} aria-describedby={problemId}
       onChange={(event) => {
         const next = event.target.value;
         setText(next);

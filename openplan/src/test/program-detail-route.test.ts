@@ -394,6 +394,44 @@ describe("/api/programs/[programId]", () => {
     );
   });
 
+  const patch = (body: Record<string, unknown>) =>
+    patchProgramDetail(
+      new NextRequest(`http://localhost/api/programs/${PROGRAM_ID}`, {
+        method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+      }),
+      { params: Promise.resolve({ programId: PROGRAM_ID }) }
+    );
+  const seen = { fundingClassification: null, ownerLabel: null, cadenceLabel: null };
+
+  it("PATCH corrects the lead, frequency and funding type, and logs which changed", async () => {
+    const response = await patch({ fundingClassification: "mixed", ownerLabel: " Ana Ortiz ", cadenceLabel: "", replaces: seen });
+
+    expect(response.status).toBe(200);
+    expect(programUpdateMock).toHaveBeenCalledWith({ funding_classification: "mixed", owner_label: "Ana Ortiz", cadence_label: null });
+    expect(mockAudit.info).toHaveBeenCalledWith(
+      "program_updated",
+      expect.objectContaining({ updatedFields: ["funding_classification", "owner_label", "cadence_label"] })
+    );
+  });
+
+  it("PATCH refuses a funding type that is not offered, or a lead longer than the program could be made with", async () => {
+    expect((await patch({ fundingClassification: "grant", replaces: seen })).status).toBe(400);
+    expect((await patch({ ownerLabel: "a".repeat(161), replaces: seen })).status).toBe(400);
+    expect(programUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("PATCH names a lead, frequency and funding type a colleague changed first, and saves nothing", async () => {
+    const { data } = await programMaybeSingleMock();
+    programMaybeSingleMock.mockResolvedValue({
+      data: { ...data, funding_classification: "formula", owner_label: "Ben Diaz", cadence_label: "Annual" }, error: null,
+    });
+    const response = await patch({ fundingClassification: "mixed", ownerLabel: "Ana Ortiz", cadenceLabel: "Biennial", replaces: seen });
+
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toContain("The funding type, program lead, and program frequency were changed after you opened this form.");
+    expect(programUpdateMock).not.toHaveBeenCalled();
+  });
+
   it("PATCH leaves the program links alone when the metadata update fails", async () => {
     programUpdateResultMock.mockResolvedValueOnce({ data: null, error: { message: "write failed", code: "23505" } });
 

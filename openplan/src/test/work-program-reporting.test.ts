@@ -72,7 +72,7 @@ it("shows an equal-total transfer and revised output on screen and in a separate
  expect(rows[15].slice(5)).toEqual(["Not recorded", 80, 80, "Not recorded", 2, 2, ""]);
  expect(rows.find(r => r[2] === "Cumulative incurred cost")!.slice(5)).toEqual([80, 80, 0, "", "", "", 0]);
  fireEvent.click(view.getAllByRole("button", { name: "See issued budget" })[1]);
- expect(view.getByText("Budget position")).toBeTruthy();
+ expect(document.activeElement).toBe(view.getByText("Budget position"));
  expect(JSON.stringify(reports)).toBe(saved);
  view.unmount();
 });

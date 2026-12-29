@@ -27,6 +27,7 @@ import { formatUsd } from "@/lib/bca/render";
 import { canonicalBcaJson } from "@/lib/bca/workbench/canonical";
 import { calculateBcaDocument, WORKBENCH_ENGINE_VERSION } from "@/lib/bca/workbench/engine";
 import { getBcaProfile } from "@/lib/bca/workbench/profiles";
+import { bcaCalculationStatusLabel, bcaLabel } from "@/lib/bca/workbench/labels";
 import { bcaDocumentSchema, type BcaDocument } from "@/lib/bca/workbench/schema";
 import { formatSavedDate, type ProjectBcaScreeningSummary } from "@/lib/grants/bca-evidence";
 import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
@@ -154,20 +155,6 @@ function money(value: number | null): string {
   return value === null ? "Not calculated" : formatUsd(value);
 }
 
-/**
- * The workbench's calculation status as a reader says it. The stored values
- * (`calculated`, `review-required`, `incomplete`) are the engine's own words
- * and stay in the saved analysis.
- */
-const BCA_CALCULATION_STATUS_LABELS: Record<string, string> = {
-  calculated: "Calculated",
-  "review-required": "Calculated, with checks open for review",
-  incomplete: "Incomplete",
-};
-function bcaCalculationStatusLabel(status: string): string {
-  return BCA_CALCULATION_STATUS_LABELS[status] ?? status;
-}
-
 /** The calculation method a stored engine version names. An unknown version prints as stored. */
 const BCA_ENGINE_LABELS: Record<string, string> = {
   [WORKBENCH_ENGINE_VERSION]: "OpenPlan annual ledger, version 1",
@@ -285,13 +272,6 @@ export function bcaEvidenceAppendix<K extends string>(
   };
 }
 
-const BCA_EVIDENCE_STATUS_LABELS: Record<string, string> = {
-  documented: "Documented",
-  assumption: "Assumption",
-  missing: "Missing",
-  "model-screening": "Model screening",
-};
-
 /** Each input source the analysis records, how many streams cite it, and its stated limitation. */
 function bcaInputSourceTable(doc: BcaDocument, segmentRows: ReadonlyMap<string, BcaSegmentRow>): EvidenceAppendix["table"] {
   if (doc.evidence.length === 0) return null;
@@ -305,7 +285,7 @@ function bcaInputSourceTable(doc: BcaDocument, segmentRows: ReadonlyMap<string, 
     headers: ["Input source", "Status", "Streams citing it", "Reference", "Limitation"],
     rows: doc.evidence.map((entry) => [
       entry.title || "Untitled source",
-      BCA_EVIDENCE_STATUS_LABELS[entry.status] ?? entry.status,
+      bcaLabel(entry.status),
       String(citations.get(entry.id) ?? 0),
       [entry.reference, bcaLocatorForPrint(entry.locator, segmentRows)].filter((part) => part.trim()).join(", ") || "Not recorded",
       entry.limitation.trim() || "None stated",

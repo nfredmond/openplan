@@ -21,7 +21,7 @@ it("exports retained and current scopes separately in JSON, memo, HTML and workb
   expect(JSON.parse(await zip.file("manifest.json")!.async("string")).projectPlaceStatus).toBe("changed-since-review");
   for (const name of ["report.html", "method-and-review.md"]) {
     const text = await zip.file(name)!.async("string");
-    expect(text).toContain("changed-since-review");
+    expect(text).toContain("The project changed since its place was reviewed.");
     expect(text).toContain(legacy.geography);
     expect(text).toContain(bcaProjectPlace().projectUpdatedAt);
     expect(text).toContain(current.projectUpdatedAt);
@@ -30,7 +30,7 @@ it("exports retained and current scopes separately in JSON, memo, HTML and workb
   }
   const workbook = XLSX.read(await zip.file("calculation.xlsx")!.async("uint8array"), { type: "array" });
   const rows = XLSX.utils.sheet_to_json(workbook.Sheets["Project place"], { header: 1 });
-  expect(JSON.stringify(rows)).toContain("changed-since-review");
+  expect(JSON.stringify(rows)).toContain("The project changed since its place was reviewed.");
   expect(JSON.stringify(rows)).toContain(legacy.geography);
   expect(calculateBcaDocument(doc)).toEqual(calculateBcaDocument(legacy));
   expect(JSON.stringify(doc)).toBe(before);
@@ -45,7 +45,7 @@ it("keeps legacy exports unbound and does not invent a live read for standalone 
   expect(JSON.parse(await zip.file("project-place.json")!.async("string"))).toMatchObject({ status: "unbound", retained: null });
   expect(await zip.file("method-and-review.md")!.async("string")).toContain("saved without a project place");
   const doc = reviewBcaProjectPlace(legacy, bcaProjectPlace());
-  expect(bcaMemo(doc)).toContain("current-unavailable");
+  expect(bcaMemo(doc)).toContain("The project could not be read to compare its place.");
   expect(bcaMemo(doc)).toContain("No live project read");
   expect(bcaHtml({ ...doc, geography: "<script>synthetic</script>" })).not.toContain("<script>");
 });

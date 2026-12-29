@@ -63,6 +63,10 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 
 **Programs**
 
+- Staff can correct a program's lead, reporting frequency and funding type.
+- The Title VI results identify the policy used for the comparison. The table keeps enough decimal places to show which side of a threshold a result falls on.
+- Counts of people killed or seriously injured imported from a safety plan keep their original units. A saved estimate with an incompatible crash value needs a correction before OpenPlan can calculate the benefit-cost ratio.
+
 - The benefit-cost Evidence tab lists safety plans and counts a plan's crashes only when you ask. Each count shows when it was made and its road edition.
 - The workbench says when a saved safety stream no longer matches its plan or the new count, and changes it only when you replace it.
 - Two people who add the last projects a program can hold no longer both lose their work: one save goes in and the other sees the limit.

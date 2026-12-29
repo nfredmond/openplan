@@ -14,6 +14,7 @@ import {
 import { placeKindSchema } from "@/lib/api/place-geographies";
 import { TIGERWEB_GEOGRAPHY_SOURCE } from "@/lib/workspaces/home-geography";
 import { canonicalBcaJson } from "./canonical";
+import { bcaWords } from "./labels";
 
 const recordedText = z.string().min(1).max(4000).refine(value => value.trim().length > 0);
 const timestamp = z.string().datetime({ offset: true });
@@ -140,9 +141,10 @@ export function bcaPlaceReviewLabel(status: BcaPlaceReview["status"] | "invalid-
   }
 }
 
+/** The place an export prints: the plain sentence and the identifiers a reviewer can look up. */
 export function bcaPlaceDescription(snapshot: BcaProjectPlace): string {
   const place = snapshot.place;
-  return `${snapshot.status}: ${place.label ?? "No place label"}; source ${place.source ?? "none"}; kind ${place.kind ?? "unresolved"}; reference ${place.ref ?? "unresolved"}; country ${place.countryCode ?? "unresolved"}; subdivision ${place.subdivisionCode ?? "unresolved"}.`;
+  return `${bcaPlacePlainDescription(snapshot)} Reference: ${place.ref ?? "not recorded"}. Country: ${place.countryCode ?? "not recorded"}. State or region: ${place.subdivisionCode ?? "not recorded"}.`;
 }
 
 export const BCA_PLACE_LIMIT = "This records project place identity and context, without boundary geometry. It does not establish jurisdiction, adopting authority or legal applicability. A new save rechecks the exact project row in the database and holds that row through its insert transaction. A concurrent project change can occur afterward. History and export comparisons describe a read and do not lock the project.";
@@ -159,14 +161,14 @@ const PLACE_KIND_WORDS: Record<string, string> = {
   aiannh: "tribal area", tract: "census tract",
 };
 
-/** One plain sentence about a place snapshot for the workbench panel. Exports keep `bcaPlaceDescription`. */
+/** One plain sentence about a place snapshot. */
 export function bcaPlacePlainDescription(snapshot: BcaProjectPlace): string {
   const place = snapshot.place;
   if (snapshot.status === "missing") return "No place is set.";
   const source = snapshot.status === "drawn" ? "drawn on the map"
     : snapshot.status === "uploaded" ? "uploaded boundary"
-    : place.source === TIGERWEB_GEOGRAPHY_SOURCE ? "Census TIGERweb" : place.source ?? "source not recorded";
-  const kind = place.kind ? PLACE_KIND_WORDS[place.kind] ?? place.kind : null;
+    : place.source === TIGERWEB_GEOGRAPHY_SOURCE ? "Census TIGERweb" : bcaWords(place.source ?? "source not recorded");
+  const kind = place.kind ? PLACE_KIND_WORDS[place.kind] ?? bcaWords(place.kind) : null;
   return `${place.label ?? "Unnamed place"} (${[kind, source].filter(Boolean).join(", ")}).`;
 }
 

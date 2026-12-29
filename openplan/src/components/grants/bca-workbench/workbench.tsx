@@ -1,5 +1,5 @@
 "use client";
-import { errorText, schemaRefusals } from "@/lib/ui/error-text";
+import { errorText, refusalsByBox, schemaRefusals } from "@/lib/ui/error-text";
 import { MoneyFieldErrors } from "@/components/ui/money-field";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useEffect, useRef, useState } from "react";
@@ -30,11 +30,13 @@ import {
   importBcaModelEvidence,
   type BcaModelEvidence,
 } from "@/lib/bca/workbench/model-evidence";
+import { guidedRunClaimLabel } from "@/lib/models/guided-comparison-results";
+import { bcaLabel } from "@/lib/bca/workbench/labels";
 import { BcaFlowEditor } from "./flow-editor";
 import { canonicalBcaJson } from "@/lib/bca/workbench/canonical";
 import { BcaQuantityBuilder } from "./quantity-builder";
 import { BcaResults } from "./results";
-import { Field, NumberField, selectClass, buttonClass } from "./fields";
+import { BcaProblems, Field, NumberField, selectClass, buttonClass } from "./fields";
 
 type Version = {
   id: string;
@@ -54,7 +56,7 @@ const tabs = [
 ] as const;
 const INPUT_LABELS = {
   title: "Analysis title", priceYear: "Constant-dollar year", discountYear: "Discount epoch year", startYear: "First analysis year",
-  endYear: "Last analysis year", discountRatePct: "Real discount rate", evidence: "Source", flows: "Benefit or cost",
+  openingYear: "Opening year", endYear: "Last analysis year", discountRatePct: "Real discount rate", evidence: "Source", flows: "Benefit or cost", sensitivity: "Sensitivity range",
 };
 function download(content: BlobPart, type: string, name: string) {
   const url = URL.createObjectURL(new Blob([content], { type }));
@@ -176,6 +178,7 @@ export function BcaWorkbench({
     }
   }, [doc, pending, basis, key, loaded, storageProblem]);
   const parsed = bcaDocumentSchema.safeParse(doc);
+  const problems = parsed.success ? {} : refusalsByBox(parsed.error.issues);
   const placeReview = bcaPlaceReview(doc, currentPlace);
   const canReviewPlace = !pending && !busy && !storageProblem && currentPlace.status === "available" && placeReview.status !== "matched-at-read";
   // A blank analysis nobody chose may not replace saved work: the report and
@@ -580,7 +583,7 @@ export function BcaWorkbench({
           {schemaRefusals(parsed.error.issues, INPUT_LABELS).slice(0, 8).map((line) => <p key={line}>{line}</p>)}
         </div>
       )}
-      <fieldset
+      <BcaProblems.Provider value={problems}><fieldset
         disabled={!!pending || busy}
         className="min-w-0 space-y-5 border-0 p-0"
       >
@@ -590,6 +593,7 @@ export function BcaWorkbench({
             <div className="grid gap-4 sm:grid-cols-2">
               <Field
                 label="Analysis title"
+                path="title"
                 value={doc.title}
                 onChange={(v) => set("title", v)}
               />
@@ -618,24 +622,28 @@ export function BcaWorkbench({
               </Field>
               <Field
                 label="No Build case"
+                path="noBuildDescription"
                 multiline
                 value={doc.noBuildDescription}
                 onChange={(v) => set("noBuildDescription", v)}
               />
               <Field
                 label="Build alternative"
+                path="alternative"
                 multiline
                 value={doc.alternative}
                 onChange={(v) => set("alternative", v)}
               />
               <Field
                 label="Affected area and users (analyst narrative)"
+                path="geography"
                 multiline
                 value={doc.geography}
                 onChange={(v) => set("geography", v)}
               />
               <Field
                 label="Why this program and edition apply"
+                path="applicability"
                 multiline
                 value={doc.applicability}
                 onChange={(v) => set("applicability", v)}
@@ -685,6 +693,7 @@ export function BcaWorkbench({
               ).map((k) => (
                 <NumberField
                   key={k}
+                  path={k}
                   label={
                     {
                       priceYear: "Constant-dollar year",
@@ -721,6 +730,7 @@ export function BcaWorkbench({
             </Field>
             <Field
               label="Method, timing and departures from guidance"
+              path="methodology"
               multiline
               value={doc.methodology}
               onChange={(v) => set("methodology", v)}
@@ -762,8 +772,8 @@ export function BcaWorkbench({
                       {m.label}: {m.result.methodLabel}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      No Build: {m.result.baseline.claimStatus ?? "unassessed"}.
-                      Build: {m.result.build.claimStatus ?? "unassessed"}.
+                      No Build: {guidedRunClaimLabel(m.result.baseline)}.
+                      Build: {guidedRunClaimLabel(m.result.build)}.
                     </p>
                     <button
                       className={buttonClass}
@@ -824,6 +834,7 @@ export function BcaWorkbench({
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Field
                       label="Source title"
+                      path={`evidence.${index}.title`}
                       value={s.title}
                       onChange={(v) => patch({ title: v })}
                     />
@@ -843,27 +854,31 @@ export function BcaWorkbench({
                           "missing",
                           "model-screening",
                         ].map((v) => (
-                          <option key={v}>{v}</option>
+                          <option key={v} value={v}>{bcaLabel(v)}</option>
                         ))}
                       </select>
                     </Field>
                     <Field
                       label="URL, document id or retained file reference"
+                      path={`evidence.${index}.reference`}
                       value={s.reference}
                       onChange={(v) => patch({ reference: v })}
                     />
                     <Field
                       label="Page, table, cell or record locator"
+                      path={`evidence.${index}.locator`}
                       value={s.locator}
                       onChange={(v) => patch({ locator: v })}
                     />
                     <NumberField
                       label="Observation or parameter year"
+                      path={`evidence.${index}.observedYear`}
                       value={s.observedYear}
                       onChange={(v) => patch({ observedYear: v })}
                     />
                     <Field
                       label="Responsible person"
+                      path={`evidence.${index}.owner`}
                       value={s.owner}
                       onChange={(v) => patch({ owner: v })}
                     />
@@ -877,12 +892,14 @@ export function BcaWorkbench({
                     </Field>
                     <Field
                       label="Method, units and coverage"
+                      path={`evidence.${index}.method`}
                       multiline
                       value={s.method}
                       onChange={(v) => patch({ method: v })}
                     />
                     <Field
                       label="Limitations and unresolved questions"
+                      path={`evidence.${index}.limitation`}
                       multiline
                       value={s.limitation}
                       onChange={(v) => patch({ limitation: v })}
@@ -974,12 +991,14 @@ export function BcaWorkbench({
             </div>
             <Field
               label="Benefits not monetized"
+              path="qualitativeBenefits"
               multiline
               value={doc.qualitativeBenefits}
               onChange={(v) => set("qualitativeBenefits", v)}
             />
             <Field
               label="Excluded effects and costs, with reasons"
+              path="exclusions"
               multiline
               value={doc.exclusions}
               onChange={(v) => set("exclusions", v)}
@@ -1000,6 +1019,7 @@ export function BcaWorkbench({
               ).map((k) => (
                 <NumberField
                   key={k}
+                  path={`sensitivity.${k}`}
                   label={
                     {
                       benefitLowPct: "Lower benefits change (%)",
@@ -1018,6 +1038,7 @@ export function BcaWorkbench({
             </div>
             <Field
               label="Basis for sensitivity ranges"
+              path="sensitivity.rationale"
               multiline
               value={doc.sensitivity.rationale}
               onChange={(v) =>
@@ -1026,6 +1047,7 @@ export function BcaWorkbench({
             />
             <Field
               label="Analyst review notes and unresolved decisions"
+              path="reviewNotes"
               multiline
               value={doc.reviewNotes}
               onChange={(v) => set("reviewNotes", v)}
@@ -1033,7 +1055,7 @@ export function BcaWorkbench({
             {parsed.success && <BcaResults doc={parsed.data} />}
           </>
         )}
-      </fieldset>
+      </fieldset></BcaProblems.Provider>
       {tab === "Saved versions" && (
         <section className="space-y-4">
           <h2 className="text-xl font-semibold">Retained project versions</h2>

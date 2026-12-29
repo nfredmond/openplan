@@ -126,9 +126,9 @@ export function ProgramCycleMetadataCard({
 
       <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
-          <p className="text-label font-semibold text-muted-foreground">Funding classification</p>
+          <p className="text-label font-semibold text-muted-foreground">Funding type</p>
           <p className="mt-1 text-sm font-semibold text-foreground">
-            {formatProgramFundingClassificationLabel(program.funding_classification)}
+            {program.funding_classification ? formatProgramFundingClassificationLabel(program.funding_classification) : "Not set"}
           </p>
         </div>
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">

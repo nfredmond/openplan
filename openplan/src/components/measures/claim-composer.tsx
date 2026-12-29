@@ -7,6 +7,7 @@ import type { PeriodClaimCategories } from "@/lib/measures/claim-period";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useClaimActivity } from "./claim-activity";
 import { MeasureField, MeasureSubmitFeedback, useMeasureSubmit } from "./measure-form-shell";
 
 /** Staff choose a period before a category. Only the server authorizes filing. */
@@ -29,6 +30,7 @@ export function ClaimComposer({
   canWrite: boolean;
 }) {
   const { state, submit } = useMeasureSubmit();
+  const { latest, report } = useClaimActivity();
   const [recipientId, setRecipientId] = useState("");
   const [periodId, setPeriodId] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -56,6 +58,7 @@ export function ClaimComposer({
 
   async function fileClaim(status: "draft" | "submitted") {
     if (!canFile || !entered.ok) return;
+    report({ by: "form" });
     const created = await submit({
       url: `/api/measures/${measureId}/claims`,
       method: "POST",
@@ -219,7 +222,8 @@ export function ClaimComposer({
         >
           Submit the claim
         </Button>
-        <MeasureSubmitFeedback state={state} />
+        {/* A saved claim changed or discarded since makes "Draft claim saved." out of date. */}
+        <MeasureSubmitFeedback state={latest?.by === "list" ? { ...state, message: null } : state} />
       </div>
     </section>
   );

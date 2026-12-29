@@ -12,7 +12,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useRefreshedForm } from "@/components/ui/use-refreshed-form";
 import { describeRequestFailure } from "@/lib/http/request-failure";
-import { PROGRAM_STATUS_OPTIONS, PROGRAM_TYPE_OPTIONS } from "@/lib/programs/catalog";
+import {
+  PROGRAM_FUNDING_CLASSIFICATION_OPTIONS,
+  PROGRAM_STATUS_OPTIONS,
+  PROGRAM_TYPE_OPTIONS,
+} from "@/lib/programs/catalog";
 import {
   dateTimeInputOf,
   typedInstant,
@@ -40,7 +44,10 @@ type ProgramDetailControlsProps = {
     program_type: string;
     cycle_name: string;
     project_id: string | null;
+    funding_classification: string | null;
     sponsor_agency: string | null;
+    owner_label: string | null;
+    cadence_label: string | null;
     fiscal_year_start: number | null;
     fiscal_year_end: number | null;
     nomination_due_at: string | null;
@@ -72,7 +79,10 @@ function detailsOf(program: ProgramDetailControlsProps["program"], timeZone: str
     programType: program.program_type,
     cycleName: program.cycle_name,
     projectId: program.project_id ?? "",
+    fundingClassification: program.funding_classification ?? "",
     sponsorAgency: program.sponsor_agency ?? "",
+    ownerLabel: program.owner_label ?? "",
+    cadenceLabel: program.cadence_label ?? "",
     fiscalYearStart: program.fiscal_year_start ? String(program.fiscal_year_start) : "",
     fiscalYearEnd: program.fiscal_year_end ? String(program.fiscal_year_end) : "",
     nominationDueAt: dateTimeInputOf(program.nomination_due_at, timeZone),
@@ -235,7 +245,7 @@ export function ProgramDetailControls({
             <label htmlFor="program-control-title" className="text-compact font-semibold">
               Title
             </label>
-            <Input id="program-control-title" value={details.title} onChange={(event) => setDetail("title", event.target.value)} required />
+            <Input id="program-control-title" value={details.title} onChange={(event) => setDetail("title", event.target.value)} maxLength={160} required />
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
@@ -243,7 +253,7 @@ export function ProgramDetailControls({
               <label htmlFor="program-control-cycle" className="text-compact font-semibold">
                 Cycle label
               </label>
-              <Input id="program-control-cycle" value={details.cycleName} onChange={(event) => setDetail("cycleName", event.target.value)} required />
+              <Input id="program-control-cycle" value={details.cycleName} onChange={(event) => setDetail("cycleName", event.target.value)} maxLength={160} required />
             </div>
 
             <div className="space-y-1.5">
@@ -254,7 +264,36 @@ export function ProgramDetailControls({
                 id="program-control-sponsor"
                 value={details.sponsorAgency}
                 onChange={(event) => setDetail("sponsorAgency", event.target.value)}
+                maxLength={160}
                 placeholder="Agency or MPO lead"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="program-control-lead" className="text-compact font-semibold">
+                Program lead
+              </label>
+              <Input
+                id="program-control-lead"
+                value={details.ownerLabel}
+                onChange={(event) => setDetail("ownerLabel", event.target.value)}
+                maxLength={160}
+                placeholder="Regional funding lead"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="program-control-frequency" className="text-compact font-semibold">
+                Program frequency
+              </label>
+              <Input
+                id="program-control-frequency"
+                value={details.cadenceLabel}
+                onChange={(event) => setDetail("cadenceLabel", event.target.value)}
+                maxLength={160}
+                placeholder="Biennial statewide cycle"
               />
             </div>
           </div>
@@ -297,23 +336,44 @@ export function ProgramDetailControls({
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="program-control-project" className="text-compact font-semibold">
-              Primary project
-            </label>
-            <select
-              id="program-control-project"
-              className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-              value={details.projectId}
-              onChange={(event) => setDetail("projectId", event.target.value)}
-            >
-              <option value="">No primary project</option>
-              {projects.map((projectOption) => (
-                <option key={projectOption.id} value={projectOption.id}>
-                  {projectOption.name}
-                </option>
-              ))}
-            </select>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="program-control-funding" className="text-compact font-semibold">
+                Funding type
+              </label>
+              <select
+                id="program-control-funding"
+                className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
+                value={details.fundingClassification}
+                onChange={(event) => setDetail("fundingClassification", event.target.value)}
+              >
+                {savedDetails.fundingClassification ? null : <option value="">Not set</option>}
+                {PROGRAM_FUNDING_CLASSIFICATION_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="program-control-project" className="text-compact font-semibold">
+                Primary project
+              </label>
+              <select
+                id="program-control-project"
+                className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
+                value={details.projectId}
+                onChange={(event) => setDetail("projectId", event.target.value)}
+              >
+                <option value="">No primary project</option>
+                {projects.map((projectOption) => (
+                  <option key={projectOption.id} value={projectOption.id}>
+                    {projectOption.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">

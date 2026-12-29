@@ -18,7 +18,7 @@ type Props = Parameters<typeof ProgramDetailControls>[0];
 const props = (over: Partial<Props> = {}): Props => ({
   program: {
     id: "program-1", title: "2027 TIP", summary: null, status: "draft", program_type: "rtip", cycle_name: "2027",
-    project_id: null, sponsor_agency: null, fiscal_year_start: null, fiscal_year_end: null,
+    project_id: null, sponsor_agency: null, funding_classification: null, owner_label: null, cadence_label: null, fiscal_year_start: null, fiscal_year_end: null,
     nomination_due_at: null, adoption_target_at: null,
   },
   projects: PROJECTS,

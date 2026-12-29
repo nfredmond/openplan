@@ -197,6 +197,7 @@ export interface MeasureComparison {
    */
   relativeDifferencePct: number | null;
   thresholdMeasure: ThresholdMeasure;
+  /** To one decimal, or to as many as it takes to stay on its own side of the adopted threshold. */
   thresholdDifference: number | null;
   /** Tracts that could not take part, and why, per group. */
   focusTractsCompared: number;
@@ -268,6 +269,20 @@ function minorityPopulation(tract: TractServiceRow): number | null {
 function round(value: number, places = 1): number {
   const factor = 10 ** places;
   return Math.round(value * factor) / factor;
+}
+
+/**
+ * One decimal, like the values beside it. A difference of -20.04 against a threshold of 20 would then read
+ * as -20, a tie, beside "Exceeds the adopted threshold", so it keeps the decimals that show why.
+ */
+function roundBesideThreshold(difference: number, thresholdPct: number | null): number {
+  if (thresholdPct === null) return round(difference);
+  const side = (value: number) => Math.sign(-value - thresholdPct);
+  for (let places = 1; places < 9; places += 1) {
+    const shown = round(difference, places);
+    if (side(shown) === side(difference)) return shown;
+  }
+  return difference;
 }
 
 /** Population-weighted mean of a per-tract value. Null when nothing qualified. */
@@ -362,7 +377,7 @@ function compareMeasure(
     comparisonValue: comparison.value === null ? null : round(comparison.value),
     relativeDifferencePct,
     thresholdMeasure,
-    thresholdDifference: difference === null ? null : round(difference, 4),
+    thresholdDifference: difference === null ? null : roundBesideThreshold(difference, thresholdPct),
     focusTractsCompared: focus.tracts,
     comparisonTractsCompared: comparison.tracts,
     // Only a difference AGAINST the focus group can exceed an equity threshold.

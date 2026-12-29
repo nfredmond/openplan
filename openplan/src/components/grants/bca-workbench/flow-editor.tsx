@@ -5,6 +5,8 @@ import {
   USDOT_PARAMETERS,
   USDOT_2026_SOURCE,
 } from "@/lib/bca/workbench/profiles";
+import { BCA_COUNT_WORDS, bcaLabel, bcaWords } from "@/lib/bca/workbench/labels";
+import { bcaExplanation, importedSafetyOutcome } from "@/lib/bca/workbench/safety-evidence";
 import { Field, NumberField, selectClass, buttonClass } from "./fields";
 export function BcaFlowEditor({
   flow,
@@ -19,8 +21,11 @@ export function BcaFlowEditor({
   onDocument: (doc: BcaDocument) => void;
   onRemove: () => void;
 }) {
+  const outcome = importedSafetyOutcome(flow.id);
+  const wrongUnit = outcome && flow.unit !== outcome;
   const set = <K extends keyof BcaFlow>(key: K, value: BcaFlow[K]) =>
     onChange({ ...flow, [key]: value });
+  const at = (key: string) => `flows.${doc.flows.findIndex((row) => row.id === flow.id)}.${key}`;
   return (
     <section
       className="space-y-4 rounded-lg border border-border p-4 sm:p-5"
@@ -35,11 +40,13 @@ export function BcaFlowEditor({
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field
           label="Stream name"
+          path={at("label")}
           value={flow.label}
           onChange={(v) => set("label", v)}
         />
         <Field
           label="Project element"
+          path={at("component")}
           value={flow.component}
           onChange={(component) => set("component", component)}
         />
@@ -62,7 +69,7 @@ export function BcaFlowEditor({
             }
           >
             {BCA_CATEGORIES.map((c) => (
-              <option key={c}>{c}</option>
+              <option key={c} value={c}>{bcaLabel(c)}</option>
             ))}
           </select>
         </Field>
@@ -87,56 +94,80 @@ export function BcaFlowEditor({
           <select
             className={selectClass}
             value={flow.unit}
+            disabled={!!outcome}
             onChange={(e) => {
               if (focusInvalidAmount(e.currentTarget.closest("section"))) return;
               set("unit", e.target.value as BcaFlow["unit"]);
             }}
           >
             {BCA_UNITS.map((c) => (
-              <option key={c}>{c}</option>
+              <option key={c} value={c}>{bcaLabel(c)}</option>
             ))}
           </select>
         </Field>
+        {wrongUnit && (
+          <button
+            type="button"
+            className={buttonClass}
+            onClick={() => onChange({
+              ...flow,
+              unit: outcome,
+              unitValue: null,
+              parameterSourceId: null,
+              annualOverrides: flow.annualOverrides.map((row) => ({ ...row, unitValue: null })),
+            })}
+          >
+            Use {BCA_COUNT_WORDS[outcome]} and clear incompatible rates
+          </button>
+        )}
         <NumberField
           label="First flow year"
+          path={at("startYear")}
           value={flow.startYear}
           onChange={(v) => set("startYear", v ?? 0)}
         />
         <NumberField
           label="Last flow year"
+          path={at("endYear")}
           value={flow.endYear}
           onChange={(v) => set("endYear", v ?? 0)}
         />
         <NumberField
           money={flow.unit === "dollar" && "cents"}
           label="No Build quantity"
+          path={at("noBuild")}
           value={flow.noBuild}
           onChange={(v) => set("noBuild", v)}
         />
         <NumberField
           money={flow.unit === "dollar" && "cents"}
           label="Build quantity"
+          path={at("build")}
           value={flow.build}
           onChange={(v) => set("build", v)}
         />
         <NumberField
           label="Occurrences per year (1 if already annual)"
+          path={at("annualization")}
           value={flow.annualization}
           onChange={(v) => set("annualization", v)}
         />
         <NumberField
           money="unitRate"
           label="Dollars per quantity unit"
+          path={at("unitValue")}
           value={flow.unitValue}
           onChange={(v) => set("unitValue", v)}
         />
         <NumberField
           label="Value dollar year"
+          path={at("priceYear")}
           value={flow.priceYear}
           onChange={(v) => set("priceYear", v ?? 0)}
         />
         <NumberField
           label={`Conversion to ${doc.priceYear} dollars`}
+          path={at("priceFactor")}
           value={flow.priceFactor}
           onChange={(v) => set("priceFactor", v)}
         />
@@ -150,6 +181,7 @@ export function BcaFlowEditor({
         <select
           className={selectClass}
           value=""
+          disabled={!!wrongUnit}
           onChange={(e) => {
             const p = USDOT_PARAMETERS.find((p) => p.id === e.target.value);
             if (!p || p.unit !== flow.unit) return;
@@ -165,7 +197,7 @@ export function BcaFlowEditor({
                   locator: p.locator,
                   observedYear: 2024,
                   status: "documented",
-                  method: `${p.value} dollars per ${p.unit}, in 2024 dollars. Confirm applicability to this stream.`,
+                  method: `${p.value} dollars per ${bcaWords(p.unit)}, in 2024 dollars. Confirm applicability to this stream.`,
                   limitation:
                     "Guidance value; does not establish the project's avoided quantity.",
                   owner: "",
@@ -189,7 +221,7 @@ export function BcaFlowEditor({
           <option value="">Select a value matching the quantity unit</option>
           {USDOT_PARAMETERS.map((p) => (
             <option key={p.id} value={p.id} disabled={p.unit !== flow.unit}>
-              {p.label}: ${p.value.toLocaleString("en-US")} per {p.unit}
+              {p.label}: ${p.value.toLocaleString("en-US")} per {bcaWords(p.unit)}
             </option>
           ))}
         </select>
@@ -210,7 +242,7 @@ export function BcaFlowEditor({
           >
             {doc.evidence.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.title || s.id}
+                {s.title || "New source"}
               </option>
             ))}
           </select>
@@ -224,15 +256,16 @@ export function BcaFlowEditor({
             <option value="">Not linked</option>
             {doc.evidence.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.title || s.id}
+                {s.title || "New source"}
               </option>
             ))}
           </select>
         </Field>
         <Field
           label="Calculation and causal explanation"
+          path={at("rationale")}
           multiline
-          value={flow.rationale}
+          value={bcaExplanation(flow.rationale)}
           onChange={(v) => set("rationale", v)}
         />
         <Field label="Dollar-conversion source">
@@ -244,7 +277,7 @@ export function BcaFlowEditor({
             <option value="">Not needed or not linked</option>
             {doc.evidence.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.title || s.id}
+                {s.title || "New source"}
               </option>
             ))}
           </select>
@@ -257,26 +290,31 @@ export function BcaFlowEditor({
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <NumberField
             label="Annual quantity growth (%)"
+          path={at("quantityGrowthPct")}
             value={flow.quantityGrowthPct}
             onChange={(v) => set("quantityGrowthPct", v ?? 0)}
           />
           <NumberField
             label="Real unit-value growth (%)"
+          path={at("realValueGrowthPct")}
             value={flow.realValueGrowthPct}
             onChange={(v) => set("realValueGrowthPct", v ?? 0)}
           />
           <NumberField
             label="Separate discount rate (%), blank uses default"
+          path={at("discountRatePct")}
             value={flow.discountRatePct}
             onChange={(v) => set("discountRatePct", v)}
           />
           <Field
             label="Overlap group"
+          path={at("overlapGroup")}
             value={flow.overlapGroup}
             onChange={(v) => set("overlapGroup", v)}
           />
           <Field
             label="Why grouped benefits do not overlap"
+          path={at("overlapResolution")}
             multiline
             value={flow.overlapResolution}
             onChange={(v) => set("overlapResolution", v)}
@@ -295,6 +333,7 @@ export function BcaFlowEditor({
             {(["year", "noBuild", "build", "unitValue"] as const).map((key) => (
               <NumberField
                 key={key}
+                path={at(`annualOverrides.${index}.${key}`)}
                 label={
                   {
                     year: "Year",
