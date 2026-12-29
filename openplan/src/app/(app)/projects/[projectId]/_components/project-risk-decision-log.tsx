@@ -12,7 +12,7 @@ import { dateTimeInputOf, todayIn, type WorkspaceCalendar } from "@/lib/time/wor
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import {
   fmtDateTime,
-  titleize,
+  recordCodeLabel,
   toneForDecision,
   toneForRiskSeverity,
 } from "./_helpers";
@@ -84,7 +84,7 @@ function isSettledRisk(risk: RiskRow): boolean {
 
 /** The one sentence every unreadable lane shows, in the lane's own words. */
 function readFailureCopy(label: string): string {
-  return `${label} could not be read, so this panel is unavailable rather than empty. This is not a finding that none are recorded. Reload; if it persists, the page banner above carries the database's message for an operator.`;
+  return `${label} could not be read. This does not mean none are recorded. Reload the page to try again.`;
 }
 
 export function ProjectRiskAndDecisionLog({
@@ -135,8 +135,8 @@ export function ProjectRiskAndDecisionLog({
                 <div key={risk.id} className="module-record-row">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      <StatusBadge tone={toneForRiskSeverity(risk.severity)}>{titleize(risk.severity)}</StatusBadge>
-                      <StatusBadge tone="neutral">{titleize(risk.status)}</StatusBadge>
+                      <StatusBadge tone={toneForRiskSeverity(risk.severity)}>{recordCodeLabel(risk.severity)}</StatusBadge>
+                      <StatusBadge tone="neutral">{recordCodeLabel(risk.status)}</StatusBadge>
                     </div>
                     <div className="space-y-1.5">
                       <h3 className="module-record-title">{risk.title}</h3>
@@ -188,8 +188,8 @@ export function ProjectRiskAndDecisionLog({
                 <div key={issue.id} className="module-record-row">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      <StatusBadge tone={toneForRiskSeverity(issue.severity)}>{titleize(issue.severity)}</StatusBadge>
-                      <StatusBadge tone="neutral">{titleize(issue.status)}</StatusBadge>
+                      <StatusBadge tone={toneForRiskSeverity(issue.severity)}>{recordCodeLabel(issue.severity)}</StatusBadge>
+                      <StatusBadge tone="neutral">{recordCodeLabel(issue.status)}</StatusBadge>
                       {issue.owner_label ? <StatusBadge tone="neutral">{issue.owner_label}</StatusBadge> : null}
                       {/* The teammate lane, beside the free-text owner above —
                           both render, neither stands in for the other. */}
@@ -254,7 +254,7 @@ export function ProjectRiskAndDecisionLog({
                 <div key={decision.id} className="module-record-row">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      <StatusBadge tone={toneForDecision(decision.status)}>{titleize(decision.status)}</StatusBadge>
+                      <StatusBadge tone={toneForDecision(decision.status)}>{recordCodeLabel(decision.status)}</StatusBadge>
                     </div>
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">

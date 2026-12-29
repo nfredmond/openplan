@@ -105,6 +105,26 @@ export function projectPlanTypeLabel(value: string | null | undefined): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** Stored record codes whose label is not their own words. */
+const RECORD_CODE_LABELS: Readonly<Record<string, string>> = {
+  ps_e: "PS&E",
+  row_utilities: "ROW / Utilities",
+  advertise_award: "Advertise / Award",
+};
+
+/**
+ * A stored code on a project record (a status, phase or type) as a planner
+ * reads it, in sentence case: "revise_and_resubmit" as "Revise and resubmit",
+ * "ps_e" as "PS&E". These are the labels the record forms offer.
+ */
+export function recordCodeLabel(value: string | null | undefined): string {
+  const stored = value?.trim() ?? "";
+  if (!stored) return "Unknown";
+  if (Object.hasOwn(RECORD_CODE_LABELS, stored)) return RECORD_CODE_LABELS[stored];
+  const words = stored.replace(/[_-]+/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export const PROJECT_DELIVERY_PHASE_LABELS: Record<ProjectDeliveryPhase, string> = {
   scoping: "Scoping",
   analysis: "Analysis",

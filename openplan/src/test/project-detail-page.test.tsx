@@ -1649,10 +1649,10 @@ describe("ProjectDetailPage", () => {
     // The registered profile's own label for the recorded posture — the fix
     // for every new invoice showing the DB default's vocabulary instead.
     expect(screen.getByText(/Local-agency consulting/)).toBeInTheDocument();
-    // The un-backfilled row's legacy value, humanized via titleize.
-    expect(screen.getByText(/Federal Aid Candidate/)).toBeInTheDocument();
+    // The un-backfilled row's legacy value, as words in sentence case.
+    expect(screen.getByText(/Federal aid candidate/)).toBeInTheDocument();
     // Neither row shows the DB default's label.
-    expect(screen.queryByText(/Deferred Exact Forms/)).toBeNull();
+    expect(screen.queryByText(/Deferred exact forms/i)).toBeNull();
     expect(screen.queryByText(/Exact forms deferred/)).toBeNull();
   });
 
@@ -2763,7 +2763,7 @@ describe("ProjectDetailPage", () => {
       // on every tab, as the single-scroll page did.
       await expectOnEveryTab(() => {
         expect(screen.queryByText(/Partial project data unavailable/i)).toBeNull();
-        expect(screen.queryByText(/could not be read, so this panel is unavailable/i)).toBeNull();
+        expect(screen.queryByText(/could not be read(?:, so this panel is unavailable|\. This does not mean none are recorded)/i)).toBeNull();
       });
       // The header count is on the "overview" tab.
       await rerenderOnTab("overview");

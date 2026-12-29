@@ -1,3 +1,4 @@
+import { recordCodeLabel } from "@/lib/projects/project-record-fields";
 import { reportReviewScope } from "@/lib/projects/report-review-scope";
 import {
   summarizeBillingInvoiceRecords,
@@ -65,6 +66,7 @@ export type ProjectControlDeadlineItem = {
   title: string;
   deadlineAt: string;
   label: string;
+  /** What kind of record it is and for whom, in labels. Empty when neither is recorded. The date is `deadlineAt`. */
   detail: string;
   tone: StatusTone;
   isOverdue: boolean;
@@ -119,6 +121,13 @@ export type ProjectControlsSummary = {
     targetRowId?: string;
   };
 };
+
+/** A submittal's type and reviewing agency: "PS&E for the state office". */
+function submittalDetail(item: ProjectSubmittalRecordLike): string {
+  const type = item.submittal_type ? recordCodeLabel(item.submittal_type) : "";
+  const agency = item.agency_label?.trim() ?? "";
+  return type && agency ? `${type} for ${agency}` : type || (agency ? `For ${agency}` : "");
+}
 
 /** The shared convention's name for this file's former local `isPast`. */
 const isPast = isDeadlinePast;
@@ -184,7 +193,7 @@ export function buildProjectControlsSummary(
         title: item.title,
         deadlineAt: item.target_date,
         label: isPast(item.target_date, now) ? "Milestone overdue" : "Milestone due",
-        detail: `${item.phase_code ? `${item.phase_code} phase` : "Project phase"} checkpoint is scheduled for ${item.target_date}.`,
+        detail: item.phase_code ? `${recordCodeLabel(item.phase_code)} phase` : "",
         tone: isPast(item.target_date, now) ? ("danger" as const) : ("info" as const),
         isOverdue: isPast(item.target_date, now),
         targetId: PROJECT_CONTROL_TARGET_IDS.milestone,
@@ -197,7 +206,7 @@ export function buildProjectControlsSummary(
         title: item.title,
         deadlineAt: item.due_date,
         label: isPast(item.due_date, now) ? "Submittal overdue" : "Submittal due",
-        detail: `${item.submittal_type ? `${item.submittal_type} packet` : "Project packet"} ${item.agency_label ? `for ${item.agency_label}` : ""} is due ${item.due_date}.`.trim(),
+        detail: submittalDetail(item),
         tone: isPast(item.due_date, now) ? ("danger" as const) : ("warning" as const),
         isOverdue: isPast(item.due_date, now),
         targetId: PROJECT_CONTROL_TARGET_IDS.submittal,
@@ -210,7 +219,7 @@ export function buildProjectControlsSummary(
         title: item.invoice_number ? `Invoice ${item.invoice_number}` : "Invoice record",
         deadlineAt: item.due_date,
         label: isPast(item.due_date, now) ? "Invoice overdue" : "Invoice due",
-        detail: `${item.submitted_to ? `Submitted to ${item.submitted_to}` : "Invoice review/payment lane"} is tracking a due date of ${item.due_date}.`,
+        detail: item.submitted_to ? `Submitted to ${item.submitted_to}` : "",
         tone: isPast(item.due_date, now) ? ("danger" as const) : ("warning" as const),
         isOverdue: isPast(item.due_date, now),
         targetId: PROJECT_CONTROL_TARGET_IDS.invoice,
@@ -227,7 +236,7 @@ export function buildProjectControlsSummary(
         title: item.title,
         deadlineAt: item.due_date,
         label: "With reviewer",
-        detail: `${item.submittal_type ? `${item.submittal_type} packet` : "Project packet"} ${item.agency_label ? `for ${item.agency_label}` : ""} is with the reviewer. Due date ${item.due_date}.`.replace(/ {2,}/g, " "),
+        detail: submittalDetail(item),
         tone: "info" as const,
         isOverdue: false,
         targetId: PROJECT_CONTROL_TARGET_IDS.submittal,
@@ -292,7 +301,7 @@ export function buildProjectControlsSummary(
     blockedMilestoneCount > 0
       ? {
           label: "Resolve blocked milestone",
-          detail: `${blockedMilestoneCount} milestone${blockedMilestoneCount === 1 ? " is" : "s are"} blocked. Clear the blocker before pushing invoicing or delivery posture forward.`,
+          detail: `${blockedMilestoneCount} milestone${blockedMilestoneCount === 1 ? " is" : "s are"} blocked. Clear what blocks it before moving delivery or invoicing ahead.`,
           tone: "danger" as const,
           targetId: PROJECT_CONTROL_TARGET_IDS.milestone,
           targetRowId: buildProjectControlRowTargetId("milestone", firstBlockedMilestone?.id),
@@ -308,15 +317,15 @@ export function buildProjectControlsSummary(
         : overdueMilestoneCount > 0
           ? {
               label: "Recover overdue milestone",
-              detail: `${overdueMilestoneCount} milestone${overdueMilestoneCount === 1 ? " is" : "s are"} behind target date. Rebaseline the next checkpoint and owner.`,
+              detail: `${overdueMilestoneCount} milestone${overdueMilestoneCount === 1 ? " is" : "s are"} behind target date. Set a new target date and confirm the owner.`,
               tone: "warning" as const,
               targetId: PROJECT_CONTROL_TARGET_IDS.milestone,
               targetRowId: buildProjectControlRowTargetId("milestone", firstOverdueMilestone?.id),
             }
           : invoiceSummary.overdueCount > 0
             ? {
-                label: "Resolve overdue invoice posture",
-            detail: `${invoiceSummary.overdueCount} invoice${invoiceSummary.overdueCount === 1 ? " is" : "s are"} overdue. Confirm supporting docs and payment status before advancing closeout claims.`,
+                label: "Resolve overdue invoice",
+            detail: `${invoiceSummary.overdueCount} invoice${invoiceSummary.overdueCount === 1 ? " is" : "s are"} overdue. Confirm its supporting documents and payment status.`,
             tone: "warning" as const,
             targetId: PROJECT_CONTROL_TARGET_IDS.invoice,
             targetRowId: buildProjectControlRowTargetId("invoice", firstOverdueInvoice?.id),
@@ -341,7 +350,7 @@ export function buildProjectControlsSummary(
             : reportNoPacketCount > 0
               ? {
                   label: "Generate first report packet",
-                  detail: `${reportScope}${reportNoPacketCount} report record${reportNoPacketCount === 1 ? " is" : "s are"} missing a packet artifact. ${reportSummary?.recommendedReportTitle ? `${reportSummary.recommendedReportTitle} is the first report to generate.` : "Open the reporting lane and generate the first packet."}`,
+                  detail: `${reportScope}${reportNoPacketCount} report record${reportNoPacketCount === 1 ? " is" : "s are"} missing a packet artifact. ${reportSummary?.recommendedReportTitle ? `${reportSummary.recommendedReportTitle} is the first report to generate.` : "Open Reports and generate the first packet."}`,
                   tone: "info" as const,
                   targetId: PROJECT_CONTROL_TARGET_IDS.report,
                   targetRowId: recommendedReportRowId,
@@ -365,7 +374,7 @@ export function buildProjectControlsSummary(
               : comparisonBackedCount > 0
                 ? {
                     label: "Review comparison-backed packet",
-                    detail: `${reportScope}${comparisonBackedCount} report${comparisonBackedCount === 1 ? " carries" : "s carry"} saved comparison context that can support grant planning language or prioritization framing. ${reportSummary?.recommendedReportTitle ? `Start with ${reportSummary.recommendedReportTitle} before creating another revision.` : "Start in the reporting lane and confirm the saved comparison story is still current."} Treat it as planning support, not proof of award likelihood or a replacement for funding-source review.`,
+                    detail: `${reportScope}${comparisonBackedCount} report${comparisonBackedCount === 1 ? " carries" : "s carry"} saved comparison context that can support grant planning language or prioritization framing. ${reportSummary?.recommendedReportTitle ? `Start with ${reportSummary.recommendedReportTitle} before creating another revision.` : "Start in Reports and confirm the saved comparison is still current."} Treat it as planning support, not proof of award likelihood or a replacement for funding-source review.`,
                     tone: "info" as const,
                     targetId: PROJECT_CONTROL_TARGET_IDS.report,
                     targetRowId: recommendedReportRowId,
@@ -373,7 +382,7 @@ export function buildProjectControlsSummary(
               : nextSubmittal
                 ? {
                     label: "Prepare next submittal",
-                  detail: `${nextSubmittal.title} is the next visible packet in the queue. Keep the review cadence explicit before it turns into a hidden hold.`,
+                  detail: `${nextSubmittal.title} is the next packet due. Confirm who sends it and when.`,
                   tone: "info" as const,
                   targetId: PROJECT_CONTROL_TARGET_IDS.submittal,
                   targetRowId: buildProjectControlRowTargetId("submittal", nextSubmittal.id),
@@ -389,13 +398,13 @@ export function buildProjectControlsSummary(
                 : invoiceSummary.draftCount > 0
                   ? {
                       label: "Move draft invoice into review",
-                      detail: `${invoiceSummary.draftCount} invoice draft${invoiceSummary.draftCount === 1 ? " is" : "s are"} parked in setup. Decide whether they should stay draft or move into the formal review/payment lane.`,
+                      detail: `${invoiceSummary.draftCount} invoice draft${invoiceSummary.draftCount === 1 ? " is" : "s are"} not yet in review. Move ${invoiceSummary.draftCount === 1 ? "it" : "them"} to review when ready.`,
                       tone: "neutral" as const,
                       targetId: PROJECT_CONTROL_TARGET_IDS.invoice,
                     }
                   : {
-                      label: "Establish the next control checkpoint",
-                      detail: "Add the next milestone, submittal, or invoice record so this project has an explicit operator-controlled next step instead of implied status.",
+                      label: "Add the next milestone",
+                      detail: "Add a milestone, submittal or invoice with a date, so the next step is on the record.",
                       tone: "neutral" as const,
                       targetId: PROJECT_CONTROL_TARGET_IDS.milestone,
                     };

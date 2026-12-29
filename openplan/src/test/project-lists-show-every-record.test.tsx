@@ -298,4 +298,22 @@ describe("project record lists", () => {
     expect(items.filter((item) => item.type === "risk")).toHaveLength(6);
     expect(items.filter((item) => item.type === "deliverable")).toHaveLength(6);
   });
+
+  it("writes the activity timeline in labels: a gate by its name, a status in sentence case", () => {
+    const none = { milestones: [], submittals: [], projectInvoices: [], deliverables: [], risks: [], issues: [], decisions: [], meetings: [], recentRuns: [], citedModelRuns: [], citedCountyRuns: [] };
+    const gate = { id: "d1", gate_id: "G03_ENVIRONMENTAL_CLEARANCE", decision: "PASS", rationale: "Cleared.", decided_at: "2026-12-01T18:00:00Z" };
+    const submittal = { id: "s1", title: "Plans package", status: "revise_and_resubmit", submittal_type: "ps_e", agency_label: null, notes: null, due_date: "2026-12-11" };
+    const items = buildProjectTimelineItems({
+      ...none,
+      submittals: [submittal] as never,
+      recentGateDecisions: [gate, { ...gate, id: "d2", gate_id: "G99_RETIRED" }],
+      gates: [{ gateId: "G03_ENVIRONMENTAL_CLEARANCE", name: "Environmental clearance" }],
+    });
+
+    expect(items.map((item) => [item.title, item.badge, item.description])).toEqual([
+      ["Plans package", "Submittal · Revise and resubmit", "PS&E"],
+      ["Environmental clearance", "Stage gate · PASS", "Cleared."],
+      ["Gate decision", "Stage gate · PASS", "Cleared."],
+    ]);
+  });
 });

@@ -58,6 +58,8 @@ const RENDERED_LIB_FILES = [
   // The workspace command queue: its titles and details are the dashboard's and
   // the Grants page's "what to do next" lines.
   "src/lib/operations/workspace-summary.ts",
+  // The project Delivery tab's next action and deadline rows.
+  "src/lib/projects/controls.ts",
   "src/lib/rtp/export-input.ts",
   "src/lib/ui/setup-pending.ts",
 ].map((file) => path.join(process.cwd(), file));

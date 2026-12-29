@@ -31,7 +31,8 @@ import {
   reportStatusTone,
 } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
-import { fmtDateTime, titleize, toneForStatus } from "./_helpers";
+import { projectPlanTypeLabel } from "@/lib/projects/project-record-fields";
+import { fmtDateTime, recordCodeLabel, toneForStatus } from "./_helpers";
 import { atLeast } from "./record-rows";
 import type {
   AvailableModelRun,
@@ -190,11 +191,11 @@ export function ProjectPostureHeader({
       <header className="module-header-grid">
         <article className="module-intro-card">
           <div className="module-intro-kicker">
-            <StatusBadge tone={toneForStatus(project.status)}>{titleize(project.status)}</StatusBadge>
-            <span className="module-record-chip"><span>Type</span><strong>{titleize(project.plan_type)}</strong></span>
+            <StatusBadge tone={toneForStatus(project.status)}>{recordCodeLabel(project.status)}</StatusBadge>
+            <span className="module-record-chip"><span>Type</span><strong>{projectPlanTypeLabel(project.plan_type)}</strong></span>
           </div>
           <p className="text-label text-muted-foreground">
-            {titleize(project.delivery_phase)} · Delivery {titleize(projectControlsSummary.controlHealth)}{rtpReadable && linkedRtpCycleCount > 0 ? ` · RTP ${linkedRtpCycleCount} linked` : ""} · {workspaceName ?? "Unknown workspace"} · Updated {fmtDateTime(project.updated_at, timeZone)}
+            {recordCodeLabel(project.delivery_phase)} · Delivery {recordCodeLabel(projectControlsSummary.controlHealth)}{rtpReadable && linkedRtpCycleCount > 0 ? ` · RTP ${linkedRtpCycleCount} linked` : ""} · {workspaceName ?? "Unknown workspace"} · Updated {fmtDateTime(project.updated_at, timeZone)}
           </p>
           {/*
             No heading here. The project's name is the PAGE's `h1`, rendered
@@ -495,7 +496,7 @@ export function ProjectPostureHeader({
                       {projectGrantModelingEvidence.leadComparisonReport.packetFreshness.label}
                     </StatusBadge>
                     <StatusBadge tone="info">
-                      Suggested {titleize(projectGrantModelingSupport.recommendedDecisionState)}
+                      Suggested {recordCodeLabel(projectGrantModelingSupport.recommendedDecisionState)}
                     </StatusBadge>
                   </div>
                   <p className="mt-2 text-xs font-medium leading-relaxed text-foreground/90">
