@@ -31,7 +31,7 @@ export async function ContractCashPosition({workspaceId,clientId,details=false}:
     {missing>0&&<p>{missing===1?"1 invoice has":`${missing} invoices have`} unassessed currency or settlement, or changed during reading.</p>}
    </>:null}
    {incomplete&&<p>{explain?"A complete balance is unavailable.":totals.size?"Balance incomplete.":"Balance unavailable."}</p>}
-   {details&&warnings>0&&<p>{warnings} unresolved financial comparisons need review in invoice settlement.</p>}
+   {warnings>0&&<p>{details?`${warnings} unresolved financial comparisons need review in invoice settlement.`:"Some invoices need review."}</p>}
   </>}
  </section>;
 }

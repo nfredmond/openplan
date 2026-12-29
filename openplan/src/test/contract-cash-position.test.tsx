@@ -38,6 +38,15 @@ describe("documented invoice summary",()=>{
    expect(html).not.toMatch(/access|unassessed|Open balances include|0.00/);
   }
  });
+ it("flags a balance with unresolved comparisons in the summary and counts them in the register",async()=>{
+  const row={id:"1",engagement_id:"synthetic",client_id:"client",due_date:"2026-09-01",updated_at:"2026-09-08T00:00:00Z"};mocks.range.mockImplementation(async(start:number)=>({data:start===0?[row]:[],error:null}));
+  const position={id:"1",direction:"outgoing",currency:"USD",open:"40.00",currentlyDue:"40.00",payments:"60.00",refunds:"0.00",retention:"0.00",disputed:"0.00",version:row.updated_at,warnings:["Synthetic paid invoice with an open balance"]};mocks.read.mockResolvedValue([position]);
+  const summary=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic"}));
+  expect(summary).toContain("$40.00 open balance");expect(summary).toContain("<p>Some invoices need review.</p>");expect(summary).not.toContain("financial comparisons");
+  const register=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details:true}));
+  expect(register).toContain("1 unresolved financial comparisons need review in invoice settlement.");expect(register).not.toContain("Some invoices need review");
+  position.warnings=[];expect(renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic"}))).not.toContain("need review");
+ });
  it("continues through a lower server cap and refuses a later failed page",async()=>{
   const rows=Array.from({length:5},(_,i)=>({id:String(i),engagement_id:"synthetic",client_id:"client",due_date:"2026-09-01",updated_at:"2026-09-08T00:00:00Z"}));
   mocks.range.mockImplementation(async(start:number)=>({data:rows.slice(start,start+2),error:null}));mocks.read.mockResolvedValue(rows.map(r=>({id:r.id,direction:"outgoing",currency:"USD",open:"0.03",currentlyDue:"0.03",payments:"0.00",refunds:"0.00",retention:"0.00",disputed:"0.00",version:r.updated_at,warnings:[]})));
