@@ -6,7 +6,7 @@ type Command = { requestId: string };
 export type SaveOutcome<T extends Command> =
   | { outcome: "saved"; body: Record<string, unknown> }
   /** `kept` when only its owner may send it, so the copy stays. */
-  | { outcome: "refused"; body: Refusal; kept?: true }
+  | { outcome: "refused"; body: Refusal; kept?: true; conflict?: true }
   /** It may have been saved. The browser keeps it so it can be sent again unchanged. */
   | { outcome: "unknown" }
   /** An earlier save is still unknown, so nothing was sent. */
@@ -57,6 +57,6 @@ export async function sendRecoverableSave<T extends Command>(url: string, key: s
   if (response.ok ? body === null : mayHaveSaved(response.status, again)) return { outcome: "unknown" };
   if (body?.code === SIGNED_IN_AS_ANOTHER.code) return { outcome: "refused", body, kept: true };
   dropKeptSave(key, command);
-  return response.ok ? { outcome: "saved", body } : { outcome: "refused", body: again ? { error: `The retry was refused: ${body?.error ?? "no reason was given."} Check below whether the first try was saved.` } : body ?? {} };
+  return response.ok ? { outcome: "saved", body } : { outcome: "refused", ...(response.status === 409 ? { conflict: true as const } : {}), body: again ? { error: `The retry was refused: ${body?.error ?? "no reason was given."} Check below whether the first try was saved.` } : body ?? {} };
 }
 export const HELD_SAVE = "An earlier save may have gone through. Retry it at the top of the page first.";

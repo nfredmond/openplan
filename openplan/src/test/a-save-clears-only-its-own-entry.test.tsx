@@ -220,14 +220,18 @@ describe("a correction", () => {
     expect(screen.getByRole("button", { name: "Save correction" })).toBeDisabled();
   });
 
-  it.each([true,false])("corrects a settlement entry against the version a retry saved (edited again %s)", async (edited) => {
-    const { state, sent, open } = page(lost, () => { state.closeout!.settlements.push({ ...first, id: id(72), version: 2, content: { ...first.content, amount: "30.00", correctionEvidence:"Typing error" } }); return Response.json({}); });
+  it.each(["retry", "edited again", "another tab"])("compares a settlement correction with the saved version after %s", async (scenario) => {
+    const conflict=scenario==="another tab", edited=scenario==="edited again";
+    const { state, sent } = page(...(conflict?[]:[lost]), () => {
+      state.closeout!.settlements.push({ ...first, id: id(72), version: 2, content: { ...first.content, amount: conflict?"25.50":"30.00", correctionEvidence:"Typing error" } });
+      return conflict?Response.json({error:"The entry changed."},{status:409}):Response.json({});
+    });
     const first = { id: id(71), version: 1, content: { eventId: id(70), sourceKey: "P-1", direction: "outgoing" as const, invoiceId: id(2), invoiceVersion: "v", date: "2026-09-08", kind: "payment" as const, amount: "20.00", currency: "USD", state: "recorded" as const, documentId: id(6), sourceReference: "Ledger", correctionEvidence: "", legacyActualId: null }, source_receipt: { id: id(6), checksum: "a", storageRef: "", bytes: null }, created_at: "2026-09-08T00:00:00Z" };
     state.originalDocumentIds = [id(6)];
     state.documents = [{ id: id(6), title: "Receipt", checksum: "a".repeat(64) }];
     state.invoices = [{ id: id(2), invoice_number: "INV-1", status: "sent", subtotal_amount: "100.00", retention_amount: "0.00", currency_code: "USD", invoice_date: "2026-09-01", sent_date: "2026-09-01", updated_at: "v" }];
     state.closeout = { settlements: [first], deliverableEvents: [], versions: [], inputHash: "c".repeat(64) };
-    open();
+    render(<ContractManagement userId="planner" initial={structuredClone(state)}/>);
     fireEvent.click(screen.getByRole("button", { name: "Settlement" }));
     fireEvent.click(screen.getByRole("button", { name: /^Correct payment/ }));
     expect(screen.getByLabelText("Invoice")).toHaveFocus();
@@ -236,6 +240,15 @@ describe("a correction", () => {
     type("Supporting document", id(6));
     const submit = () => fireEvent.submit(box("Amount").form!);
     submit();
+    if(conflict){
+      expect(await screen.findByText(MOVED)).toHaveTextContent("$25.50");
+      expect(box("Amount")).toHaveValue("30.00");
+      fireEvent.click(screen.getByRole("button",{name:"Discard mine"}));
+      expect(box("Amount")).toHaveValue("25.50");
+      expect(screen.getByLabelText("Invoice")).toHaveFocus();
+      expect(sent).toHaveLength(1);
+      return;
+    }
     await screen.findByText(/may have gone through/);
     if(edited)type("Amount", "40.00");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
