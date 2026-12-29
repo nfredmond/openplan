@@ -106,8 +106,7 @@ export type PortalSurveyQuestion = {
    * KNOWN LIMIT: this sentence is composed in ENGLISH by
    * `describePortalFraming` in src/lib/engagement/public-portal-data.ts, so it
    * is English on every locale. It is rendered here marked `lang="en"` and
-   * counted as untranslated rather than passed off as the page's language — see
-   * `PENDING_PORTAL_COPY`.
+   * counted as untranslated rather than passed off as the page's language.
    */
   mapFramingNote: string | null;
   /**
@@ -162,93 +161,6 @@ const GEO_TYPE_TO_MODE: Record<"Point" | "LineString" | "Polygon", EngagementDra
 const PENDING_COPY_LOCALE: PortalLocale = "en";
 
 /**
- * COPY THIS FORM STILL HAS NO CATALOG KEY FOR — declared in ONE place, rendered
- * in English, marked as English, and DISCLOSED to the participant.
- *
- * WHY IT EXISTS AT ALL. `EN_PORTAL_MESSAGES` carries the survey's headline
- * strings (submit, submitting, received, required, the rank/map/budget hints)
- * but not its widget-level copy: "Other", "Please specify", "Not rated", the
- * selection-count hints, the character counter, the file-upload limits, and the
- * two client-side validation messages. Those keys are proposed in this
- * component's handoff; until they land, the honest options are (a) render
- * English and say so, or (b) render English and let a resident read it as
- * something the agency chose to write in English. Under Title VI (b) is the
- * failure this whole seam exists to remove, so this is (a):
- *
- *   1. every string here renders inside `<PendingCopy>`, which sets `lang="en"`
- *      so a screen reader on a Spanish page does not pronounce it as Spanish;
- *   2. the form states, once, near the top, that part of it is not available in
- *      the participant's language — `language.partialNotice`, which is a catalog
- *      key and so is itself translated wherever a catalog exists, and marked as
- *      English by `portalMessageView` on the locales where one does not yet.
- *
- * ENGLISH PLURALS ARE APPLIED HERE ON PURPOSE. These strings are English by
- * definition, so `file${n === 1 ? "" : "s"}` is correct for them. The catalog
- * has no plural mechanism, which is a real gap for the keys these become — it
- * is called out in the handoff rather than papered over with a phrasing nobody
- * would write.
- *
- * WHAT IS NOT IN HERE. Anything a translated key already says well enough is
- * NOT duplicated here: file-type and file-size errors reuse
- * `portal.photoWrongType` / `portal.photoTooLarge` / `portal.photoFailed`, the
- * name field reuses `portal.nameLabel`, and the "nothing
- * answered" message reuses `survey.requiredMissing` whenever the survey has a
- * required question. Reaching for the catalog first is the point; this object
- * should get smaller and then disappear.
- */
-const PENDING_PORTAL_COPY = {
-  /** → survey.other */
-  other: "Other",
-  /** → survey.otherPlaceholder */
-  otherPlaceholder: "Please specify",
-  /** → survey.notRated */
-  notRated: "Not rated",
-  /** → survey.textPlaceholder */
-  textPlaceholder: "Type your response",
-  /** → survey.mapZoomHint */
-  mapZoomHint: "Zoom to your neighborhood before dropping a pin.",
-  /** → survey.fileRemove */
-  remove: "Remove",
-  /** → survey.noAnswers (only reached when NO question is required) */
-  noAnswers: "Please answer at least one question.",
-  /** → survey.reviewAnswer */
-  reviewAnswer: "Please review this answer.",
-  /** → survey.rankEvery */
-  rankEveryOption: "Rank every option.",
-  /** → survey.budgetUnitPoints */
-  budgetUnitPoints: "pts",
-  /** → survey.selectAtLeast */
-  selectAtLeast: (count: string) => `Select at least ${count}.`,
-  /** → survey.selectAtMost */
-  selectAtMost: (count: string) => `Select at most ${count}.`,
-  /** → survey.selectBetween */
-  selectBetween: (min: string, max: string) => `Select at least ${min} and at most ${max}.`,
-  /** → survey.ratingValue */
-  ratingValue: (value: string, max: string) => `${value} of ${max}`,
-  /** → survey.rankUpTo */
-  rankUpTo: (count: string, one: boolean) =>
-    `Rank up to ${count} option${one ? "" : "s"}, and leave the rest unranked.`,
-  /** → survey.budgetAllocate */
-  budgetAllocate: (amount: string) => `Allocate ${amount} across the options.`,
-  /** → survey.budgetAllocateAll */
-  budgetAllocateAll: (amount: string) => `Allocate the full ${amount} across the options.`,
-  /** → survey.budgetAllocated */
-  budgetAllocated: (allocated: string, total: string) => `Allocated ${allocated} of ${total}.`,
-  /** → survey.budgetOver */
-  budgetOver: (allocated: string, over: string, total: string) =>
-    `${allocated} is ${over} more than the total of ${total}.`,
-  /** → survey.budgetUnreadable */
-  budgetUnreadable: "Check the dollar amounts.",
-  /** → survey.textMinLength */
-  textMinLength: (count: string) => `At least ${count} characters.`,
-  /** → survey.fileHint (the max_files === 1 case reuses portal.photoHint) */
-  fileHint: (count: string, one: boolean, limit: string) =>
-    `Up to ${count} JPEG, PNG, or WebP file${one ? "" : "s"}, each resized to fit ${limit}.`,
-  /** → survey.fileTooMany */
-  fileTooMany: (count: string, one: boolean) => `Attach at most ${count} file${one ? "" : "s"}.`,
-} as const;
-
-/**
  * A run of text in a NAMED language, wherever that differs from the page's.
  *
  * The `lang` attribute is the load-bearing part, not the wrapper: it is what a
@@ -287,7 +199,7 @@ function Localized({
   );
 }
 
-/** A run of `PENDING_PORTAL_COPY` — English by construction. */
+/** Map notes and question type labels are still in English. */
 function PendingCopy({ children }: { children: ReactNode }) {
   return (
     <Localized lang={PENDING_COPY_LOCALE} dir={PORTAL_LOCALE_DIRECTION[PENDING_COPY_LOCALE]}>
@@ -296,16 +208,7 @@ function PendingCopy({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * A sentence that is ENGLISH BY CONSTRUCTION, as a view.
- *
- * Two sources produce one: the submit route's validation messages, which are
- * English literals with a machine-readable `code` this catalog has no key for
- * yet, and `PENDING_PORTAL_COPY`. Both are held in state rather than rendered
- * inline, so both need the language travelling with them — an English sentence
- * stored now and rendered later under the page's `lang` is the same lie either
- * way, and there is no reason for the two to be told apart here.
- */
+/** Validation errors sent by the server are in English. */
 function englishSentence(text: string): PortalDisclosureView {
   return {
     sentence: text,
@@ -632,7 +535,7 @@ function SingleChoiceWidget({ question, translator, initialAnswer, onChange }: W
                 emit(OTHER_SENTINEL, otherText);
               }}
             />
-            <PendingCopy>{PENDING_PORTAL_COPY.other}</PendingCopy>
+            <Copy of={portalMessageView(translator, "survey.other")} />
           </label>
           {selection === OTHER_SENTINEL ? (
             <>
@@ -642,7 +545,7 @@ function SingleChoiceWidget({ question, translator, initialAnswer, onChange }: W
               <Input
                 id={otherInputId}
                 value={otherText}
-                placeholder={PENDING_PORTAL_COPY.otherPlaceholder}
+                placeholder={translator.t("survey.otherPlaceholder")}
                 maxLength={500}
                 onChange={(event) => {
                   setOtherText(event.target.value);
@@ -687,11 +590,11 @@ function MultipleChoiceWidget({ question, translator, initialAnswer, onChange }:
   const max = cfg.max_select !== undefined ? formatPortalNumber(cfg.max_select, translator.bcp47) : null;
   const countHint =
     min && max
-      ? PENDING_PORTAL_COPY.selectBetween(min, max)
+      ? portalMessageView(translator, "survey.selectBetween", { min, max })
       : min
-        ? PENDING_PORTAL_COPY.selectAtLeast(min)
+        ? portalMessageView(translator, "survey.selectAtLeast", { count: min })
         : max
-          ? PENDING_PORTAL_COPY.selectAtMost(max)
+          ? portalMessageView(translator, "survey.selectAtMost", { count: max })
           : null;
 
   return (
@@ -701,7 +604,7 @@ function MultipleChoiceWidget({ question, translator, initialAnswer, onChange }:
       </WidgetHint>
       {countHint ? (
         <WidgetHint>
-          <PendingCopy>{countHint}</PendingCopy>
+          <Copy of={countHint} />
         </WidgetHint>
       ) : null}
       {question.options.map((option) => (
@@ -733,7 +636,7 @@ function MultipleChoiceWidget({ question, translator, initialAnswer, onChange }:
                 emit(selected, event.target.checked, otherText);
               }}
             />
-            <PendingCopy>{PENDING_PORTAL_COPY.other}</PendingCopy>
+            <Copy of={portalMessageView(translator, "survey.other")} />
           </label>
           {otherChecked ? (
             <>
@@ -743,7 +646,7 @@ function MultipleChoiceWidget({ question, translator, initialAnswer, onChange }:
               <Input
                 id={otherInputId}
                 value={otherText}
-                placeholder={PENDING_PORTAL_COPY.otherPlaceholder}
+                placeholder={translator.t("survey.otherPlaceholder")}
                 maxLength={500}
                 onChange={(event) => {
                   setOtherText(event.target.value);
@@ -818,7 +721,8 @@ function RatingWidget({ question, translator, initialAnswer, onChange }: WidgetP
 
   const maxLabel = formatPortalNumber(cfg.max, translator.bcp47);
   const scaleLabel = (step: number) =>
-    PENDING_PORTAL_COPY.ratingValue(formatPortalNumber(step, translator.bcp47), maxLabel);
+    portalMessageView(translator, "survey.ratingValue", { value: formatPortalNumber(step, translator.bcp47), max: maxLabel });
+  const notRated = portalMessageView(translator, "survey.notRated");
 
   // Half-steps or a numeric icon render as a plain value picker (a star strip
   // cannot express half selections accessibly). Values start at 1 — the server
@@ -842,16 +746,11 @@ function RatingWidget({ question, translator, initialAnswer, onChange }: WidgetP
           server validates them, so a localized numeral here would break the
           answer. Only what a resident READS is localized.
         */}
-        <option value="" lang={PENDING_COPY_LOCALE}>
-          {PENDING_PORTAL_COPY.notRated}
-        </option>
-        {steps.map((step) => (
-          // `lang` on the option itself: "3 of 5" carries an English word and an
-          // `<option>` cannot hold a span to mark it with.
-          <option key={step} value={step} lang={PENDING_COPY_LOCALE}>
-            {scaleLabel(step)}
-          </option>
-        ))}
+        <option value="" lang={notRated.lang} dir={notRated.dir}>{notRated.sentence}</option>
+        {steps.map((step) => {
+          const label = scaleLabel(step);
+          return <option key={step} value={step} lang={label.lang} dir={label.dir}>{label.sentence}</option>;
+        })}
       </select>
     );
   }
@@ -864,7 +763,8 @@ function RatingWidget({ question, translator, initialAnswer, onChange }: WidgetP
           <button
             key={star}
             type="button"
-            aria-label={scaleLabel(star)}
+            aria-label={scaleLabel(star).sentence}
+            lang={scaleLabel(star).lang}
             aria-pressed={active}
             onClick={() => {
               const next = value === star ? null : star;
@@ -879,7 +779,7 @@ function RatingWidget({ question, translator, initialAnswer, onChange }: WidgetP
       })}
       {value !== null ? (
         <span className="ms-2 text-sm text-muted-foreground">
-          <PendingCopy>{scaleLabel(value)}</PendingCopy>
+          <Copy of={scaleLabel(value)} />
         </span>
       ) : null}
     </div>
@@ -915,11 +815,11 @@ function RankingWidget({ question, translator, initialAnswer, onChange }: Widget
         <Copy of={portalMessageView(translator, "survey.rankHint")} />
       </WidgetHint>
       <WidgetHint>
-        <PendingCopy>
-          {cfg.require_full
-            ? PENDING_PORTAL_COPY.rankEveryOption
-            : PENDING_PORTAL_COPY.rankUpTo(formatPortalNumber(rankCap, translator.bcp47), rankCap === 1)}
-        </PendingCopy>
+        <Copy of={cfg.require_full
+          ? portalMessageView(translator, "survey.rankEvery")
+          : rankCap === 1
+            ? portalMessageView(translator, "survey.rankOne")
+            : portalMessageView(translator, "survey.rankUpTo", { count: formatPortalNumber(rankCap, translator.bcp47) })} />
       </WidgetHint>
       {question.options.map((option) => {
         const current = ranks[option.id];
@@ -1015,10 +915,8 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
       */}
       {canDraw && question.mapFramingNote ? (
         <WidgetHint>
-          <PendingCopy>
-            {question.mapFramingNote}
-            {cfg.center ? null : ` ${PENDING_PORTAL_COPY.mapZoomHint}`}
-          </PendingCopy>
+          <PendingCopy>{question.mapFramingNote}</PendingCopy>
+          {cfg.center ? null : <> <Copy of={portalMessageView(translator, "survey.mapZoomHint")} /></>}
         </WidgetHint>
       ) : null}
       <GeometryPickerMap
@@ -1170,11 +1068,7 @@ function BudgetWidget({
   return (
     <div className="space-y-2">
       <WidgetHint>
-        <PendingCopy>
-          {cfg.must_allocate_all
-            ? PENDING_PORTAL_COPY.budgetAllocateAll(amount(total))
-            : PENDING_PORTAL_COPY.budgetAllocate(amount(total))}
-        </PendingCopy>
+        <Copy of={portalMessageView(translator, cfg.must_allocate_all ? "survey.budgetAllocateAll" : "survey.budgetAllocate", { amount: amount(total) })} />
       </WidgetHint>
       {question.options.map((option) => (
         <div key={option.id} className="flex items-center justify-between gap-3">
@@ -1182,7 +1076,7 @@ function BudgetWidget({
           <div className="flex items-center gap-1.5">
             {cfg.unit === "points" ? (
               <span className="text-xs text-muted-foreground">
-                <PendingCopy>{PENDING_PORTAL_COPY.budgetUnitPoints}</PendingCopy>
+                <Copy of={portalMessageView(translator, "survey.budgetUnitPoints")} />
               </span>
             ) : unitSymbol ? (
               // No `lang`: a currency or percent mark is a symbol rather than a
@@ -1214,13 +1108,12 @@ function BudgetWidget({
       {refused && remaining < 0 ? null : (
         <p className={cn("text-xs", remaining < 0 ? "text-red-600 dark:text-red-400" : "text-muted-foreground")}>
           {!Number.isFinite(sum) ? (
-            <span role="alert"><PendingCopy>{PENDING_PORTAL_COPY.budgetUnreadable}</PendingCopy></span>
+            <span role="alert"><Copy of={portalMessageView(translator, "survey.budgetUnreadable")} /></span>
           ) : remaining < 0 ? (
-            <PendingCopy>{PENDING_PORTAL_COPY.budgetOver(amount(sum), amount(-remaining), amount(total))}</PendingCopy>
+            <Copy of={portalMessageView(translator, "survey.budgetOver", { allocated: amount(sum), over: amount(-remaining), total: amount(total) })} />
           ) : (
             <>
-              <PendingCopy>{PENDING_PORTAL_COPY.budgetAllocated(amount(sum), amount(total))}</PendingCopy>{" "}
-              {/* The one budget sentence the catalog carries, marked English where a language lacks it. */}
+              <Copy of={portalMessageView(translator, "survey.budgetAllocated", { allocated: amount(sum), total: amount(total) })} />{" "}
               <Copy of={portalMessageView(translator, "survey.budgetRemaining", { amount: amount(remaining) })} />
             </>
           )}
@@ -1243,7 +1136,7 @@ function FreeTextWidget({ question, translator, initialAnswer, onChange }: Widge
   const shared = {
     value: text,
     maxLength: cfg.max_length,
-    placeholder: PENDING_PORTAL_COPY.textPlaceholder,
+    placeholder: translator.t("survey.textPlaceholder"),
     "aria-label": question.promptText.text,
   };
 
@@ -1276,9 +1169,7 @@ function FreeTextWidget({ question, translator, initialAnswer, onChange }: Widge
         {cfg.min_length ? (
           <>
             {" · "}
-            <PendingCopy>
-              {PENDING_PORTAL_COPY.textMinLength(formatPortalNumber(cfg.min_length, translator.bcp47))}
-            </PendingCopy>
+            <Copy of={portalMessageView(translator, "survey.textMinLength", { count: formatPortalNumber(cfg.min_length, translator.bcp47) })} />
           </>
         ) : null}
       </p>
@@ -1321,7 +1212,7 @@ function FileUploadWidget({
     setUploadError(null);
     if (!file) return;
     if (files.length >= cfg.max_files) {
-      setUploadError(englishSentence(PENDING_PORTAL_COPY.fileTooMany(fileCount, cfg.max_files === 1)));
+      setUploadError(portalMessageView(translator, "survey.fileTooMany", { count: fileCount }));
       return;
     }
     if (!cfg.accept.includes(file.type)) {
@@ -1382,7 +1273,7 @@ function FileUploadWidget({
             onClick={() => removeFile(file.path)}
             className="shrink-0 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
           >
-            <PendingCopy>{PENDING_PORTAL_COPY.remove}</PendingCopy>
+            <Copy of={portalMessageView(translator, "survey.fileRemove")} />
           </button>
         </div>
       ))}
@@ -1412,9 +1303,7 @@ function FileUploadWidget({
           // The catalog carries the single-file case, which is the common one.
           <Copy of={portalMessageView(translator, "portal.photoHint", { limit: sizeLimit })} />
         ) : (
-          <PendingCopy>
-            {PENDING_PORTAL_COPY.fileHint(fileCount, cfg.max_files === 1, sizeLimit)}
-          </PendingCopy>
+          <Copy of={portalMessageView(translator, "survey.fileHint", { count: fileCount, limit: sizeLimit })} />
         )}
       </WidgetHint>
     </div>
@@ -2365,7 +2254,7 @@ export function PublicSurveyForm({
         setFieldErrors({ [first.id]: portalMessageView(translator, "survey.requiredMissing") });
         document.getElementById(surveyQuestionElementId(first.id))?.focus();
       } else {
-        setError(englishSentence(PENDING_PORTAL_COPY.noAnswers));
+        setError(portalMessageView(translator, "survey.noAnswers"));
       }
       return;
     }
@@ -2429,7 +2318,7 @@ export function PublicSurveyForm({
           setFieldErrors({
             [payload.questionId]: payload.reason === OUTSIDE_CAMPAIGN_AREA_REASON
               ? portalMessageView(translator, "portal.placeOutside")
-              : englishSentence(payload.error || PENDING_PORTAL_COPY.reviewAnswer),
+              : payload.error ? englishSentence(payload.error) : portalMessageView(translator, "survey.reviewAnswer"),
           });
           // A question takes focus only once the form lets go.
           flushSync(() => setIsSubmitting(false));

@@ -61,22 +61,14 @@ import { PORTAL_SECTIONS_ANCHOR, type PortalContextView } from "@/lib/engagement
  * carried better wording for months ("Your age range", not "Age range"), so
  * this object was shadowing translations that existed.
  *
- * THREE SOURCES OF ENGLISH REMAIN, all outside this file, all disclosed rather
+ * SOURCES OF ENGLISH REMAIN, all outside this file, all disclosed rather
  * than papered over:
  *
  *   `demographicLabel` (`src/lib/engagement/demographics.ts`) — the age bands,
  *     languages, tenure and race/ethnicity OPTION text. Shared with the operator
  *     console's aggregate views, which must name a band identically, so it
  *     cannot simply become catalog keys.
- *   `PENDING_PORTAL_COPY` (`public-survey-form.tsx`) — 24 widget-level strings in
- *     the SURVEY: "Other", "Not rated", the selection-count hints, the file
- *     limits, the two client-side validation sentences. 12 of them interpolate a
- *     value, and 3 of those (`rankUpTo`, `fileHint`, `fileTooMany`) choose an
- *     English plural from a boolean — `file` / `files` — which the catalog has no
- *     mechanism to express at all. Closing this needs a plural rule per locale
- *     BEFORE it needs translations, which is why it is still open. The survey
- *     renders only on this component's survey tab, so it is reachable on
- *     `/engage/<token>/about` and `/embed/<token>` and nowhere else.
+ *   Survey map notes and question type labels are English.
  *   `resolvePortalMapFraming` (`src/lib/engagement/public-portal-data.ts`) —
  *     `unreadableNote` and `submissionRule`, still composed as English prose
  *     server-side and still rendered with `lang="en"` beside the map they

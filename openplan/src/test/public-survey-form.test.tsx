@@ -777,7 +777,7 @@ describe("PublicSurveyForm", () => {
       />
     );
 
-    fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "Hi" } });
+    fireEvent.change(screen.getByPlaceholderText("Escriba su respuesta"), { target: { value: "Hi" } });
     fireEvent.click(screen.getByRole("button", { name: /enviar encuesta/i }));
 
     const shown = await waitFor(() => {
@@ -1088,16 +1088,22 @@ describe("PublicSurveyForm", () => {
     expect(screen.queryByText(/only partly available/i)).toBeNull();
   });
 
-  it("marks its remaining English copy as English", async () => {
-    render(
-      <PublicSurveyForm campaignTitle="Main Street"
-        shareToken="token12345678"
-        questions={resolveQuestions(await indexFor("es"), [SOURCE_QUESTIONS[0]])}
-        messages={bundleFor("es")}
-      />
-    );
-    // "Other" has no catalog key yet; it must not read as the agency's Spanish.
-    expect(screen.getByText("Other").closest("[lang]")?.getAttribute("lang")).toBe("en");
+  it("uses Spanish for choices, ranking, text and both parts of a budget update", async () => {
+    const sources = SOURCE_QUESTIONS.filter((q) => ["single_choice", "ranking", "free_text", "budget_allocation"].includes(q.questionType));
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678"
+      questions={resolveQuestions(await indexFor("es"), sources)} messages={bundleFor("es")} />);
+    expect(screen.getByText("Otra opción").closest("[lang]")).toHaveAttribute("lang", "es");
+    expect(screen.getByPlaceholderText("Escriba su respuesta")).toBeVisible();
+    expect(screen.getByText(/Ordene hasta 2 opciones/)).toBeVisible();
+    expect(screen.getByText(/Distribuya .* entre las opciones/)).toBeVisible();
+    expect(screen.getByText(/Ha asignado .* de/).parentElement).toHaveTextContent(/Queda .* por asignar/);
+    expect(screen.queryByText("Other")).toBeNull();
+  });
+
+  it("marks untranslated survey controls as English when the catalog is missing", async () => {
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678"
+      questions={resolveQuestions(await indexFor("fa"), [SOURCE_QUESTIONS[0]])} messages={bundleFor("fa")} />);
+    expect(screen.getByText("Other").closest("[lang]")).toHaveAttribute("lang", "en");
   });
 
   // ── Right-to-left, and numbers ────────────────────────────────────────────

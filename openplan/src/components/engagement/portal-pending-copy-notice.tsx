@@ -19,9 +19,7 @@ import type { PortalTranslator } from "@/lib/engagement/portal-i18n/translator";
  *     OPTION text, which is shared with the operator console's aggregate views
  *     and must name a band identically there, so it cannot simply become catalog
  *     keys;
- *   - `PENDING_PORTAL_COPY` in `public-survey-form.tsx` — the survey's
- *     widget-level strings, several of which need an English plural the catalog
- *     has no mechanism to express.
+ *   - survey map notes and question type labels.
  *
  * SO IT STAYS SILENT WHENEVER THE PAGE-WIDE ONE SPEAKS, which is exactly when
  * `translator.hasFallbacks` is true: `PortalLanguageNotice` renders the SAME
