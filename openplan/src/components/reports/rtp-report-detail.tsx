@@ -147,6 +147,7 @@ export function RtpReportDetail({
     presetStatusLabel: string | null;
     presetDetail: string | null;
     fundingSnapshot: PortfolioFundingSnapshot | null;
+    reviewNow?: RtpPublicReviewSummary | null;
     publicReview: RtpPublicReviewSummary | null;
     campaignCounts: { wholePlan: number; oneChapter: number } | null;
     comments: { pending: number; ready: number } | null;
@@ -161,7 +162,8 @@ export function RtpReportDetail({
     rtpSectionTitle(key, sections.find((section) => section.section_key === key)?.title);
   const driftItems = planChanges?.items ?? [];
   const changedDriftItems = driftItems.filter((item) => item.status !== "unchanged");
-  const { campaignCounts } = currentContext;
+  const { campaignCounts, reviewNow } = currentContext;
+  const currentReview = reviewNow === undefined ? currentContext.publicReview : reviewNow;
   const releaseReviewSummary = buildRtpReleaseReviewSummary({
     packetFreshnessLabel: packetFreshness.label,
     publicReviewSummary: currentContext.publicReview,
@@ -310,7 +312,7 @@ export function RtpReportDetail({
                   </div>
                 </div>
               ) : null}
-              {generationContext.publicReviewLabel || currentContext.publicReview?.label ? (
+              {generationContext.publicReviewLabel || currentReview?.label ? (
                 <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Review at generation</p>
@@ -319,8 +321,8 @@ export function RtpReportDetail({
                   </div>
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Current review</p>
-                    <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.publicReview?.label ?? "Unknown"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{currentContext.publicReview?.detail ?? "No live public-review summary is available for this RTP packet yet."}</p>
+                    <p className="mt-2 text-sm font-semibold text-foreground">{currentReview?.label ?? "Unknown"}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{currentReview?.detail ?? "No live public-review summary is available for this RTP packet yet."}</p>
                   </div>
                 </div>
               ) : null}
@@ -380,9 +382,9 @@ export function RtpReportDetail({
             </div>
             <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
               <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge tone={currentContext.publicReview?.tone ?? "neutral"}>{currentContext.publicReview?.label ?? "Review status unknown"}</StatusBadge>
+                <StatusBadge tone={currentReview?.tone ?? "neutral"}>{currentReview?.label ?? "Review status unknown"}</StatusBadge>
               </div>
-              <p className="mt-3 text-sm text-muted-foreground">{currentContext.publicReview?.detail ?? "No live public-review summary is available for this RTP packet yet."}</p>
+              <p className="mt-3 text-sm text-muted-foreground">{currentReview?.detail ?? "No live public-review summary is available for this RTP packet yet."}</p>
               <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">Planwide campaigns</p>

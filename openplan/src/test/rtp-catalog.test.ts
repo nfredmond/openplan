@@ -1,11 +1,27 @@
 import { describe, expect, it } from "vitest";
 import {
+  planReviewNow,
   buildRtpPublicReviewSummary,
   buildRtpReleaseReviewSummary,
   currentRtpSavedLabel,
   parseStoredRtpPublicReviewSummary,
 } from "@/lib/rtp/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+
+it("checks both the plan clock and an accepting campaign before inviting comments", () => {
+  const input = { status: "public_review", openAt: "2027-03-02T01:00:00Z", closeAt: "2027-04-01T01:00:00Z",
+    calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" as const },
+    now: new Date("2027-03-10T17:00:00Z"), campaigns: ["active"], accepting: true };
+  expect(planReviewNow(input).label).toBe("Public review open");
+  expect(planReviewNow({ ...input, accepting: false }).label).toBe("No campaign taking comments");
+  expect(planReviewNow({ ...input, campaigns: [], accepting: false }).label).toBe("No campaign linked");
+  expect(planReviewNow({ ...input, campaigns: ["draft"], accepting: false }).label).toBe("Campaign in draft");
+  const future = planReviewNow({ ...input, now: new Date("2027-03-01T00:00:00Z") });
+  expect(future.label).toContain("Public review opens March 1, 2027");
+  expect(future.detail).not.toMatch(/taking comments/);
+  expect(planReviewNow({ ...input, now: new Date("2027-04-01T02:00:00Z") }).label).toBe("Public review closed");
+  expect(planReviewNow({ ...input, campaigns: null, accepting: null }).label).toBe("Campaign status unavailable");
+});
 
 describe("labels saved in older packets", () => {
   it("reads a renamed label in today's words, so the release state and the comparison still match", () => {

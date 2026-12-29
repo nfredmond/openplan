@@ -795,6 +795,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     it("stays current while every read succeeds, and says so in the public review row", async () => {
       await renderPage();
       expect(screen.getAllByText(`Still ${verdictNow}.`).length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Public review closed").length).toBeGreaterThan(0);
       expect(screen.queryByText("Refresh recommended")).not.toBeInTheDocument();
     });
 

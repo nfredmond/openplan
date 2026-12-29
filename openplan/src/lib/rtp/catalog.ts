@@ -1,4 +1,5 @@
 import { getReportPacketWorkStatus, type ReportStatusTone } from "@/lib/reports/packet-labels";
+import { isSettledPlanStatus, publicReviewWindowState } from "./public-review-window";
 import {
   calendarDayOf,
   formatRecordedMoment,
@@ -547,10 +548,46 @@ export function buildRtpAdoptionRecordProofSummary({
   };
 }
 
+/** The scheduled period and a working comment page are separate requirements.
+ * Never infer participation from the plan stage or a packet's saved verdict. */
+export function planReviewNow(input: {
+  status: string | null | undefined;
+  openAt: string | null | undefined;
+  closeAt: string | null | undefined;
+  calendar: WorkspaceCalendar | null;
+  now: Date;
+  campaigns: (string | null)[] | null;
+  accepting: boolean | null;
+}): RtpPublicReviewSummary {
+  const window = publicReviewWindowState(input);
+  const { campaigns, accepting } = input;
+  const draft = campaigns?.length && campaigns.every((status) => status === "draft");
+  const unavailable = !campaigns || (accepting === null && window === "open");
+  const campaign = unavailable ? "Campaign status unavailable."
+    : !campaigns.length ? "No campaign is linked to this plan."
+    : draft ? campaigns.length === 1 ? "The campaign is still a draft." : "All campaigns are still drafts."
+    : window !== "open" ? "Check the campaign dates and public access before inviting comments."
+    : accepting ? "At least one campaign is taking comments." : "No campaign is taking comments.";
+  const summary = (label: string, detail: string, tone: RtpPublicReviewSummary["tone"] = "info") =>
+    ({ label, detail, tone, actionItems: [] });
+  if (isSettledPlanStatus(input.status) || window === "closed") {
+    return summary("Public review closed", "Review the comments and record the responses.", "neutral");
+  }
+  if (window === "not_scheduled") return summary("Review dates not set", campaign, "warning");
+  if (window === "not_yet_open") return summary(`Public review opens ${formatWorkspaceTime(input.openAt, input.calendar)}`, campaign);
+  if (unavailable) return summary("Campaign status unavailable", "Check the campaign before inviting comments.", "warning");
+  if (!campaigns.length) return summary("No campaign linked", "Link a campaign to collect comments.", "warning");
+  if (draft) return summary("Campaign in draft", "The campaign is not taking comments.", "warning");
+  if (!accepting) return summary("No campaign taking comments", "Check the campaign dates and public access.", "warning");
+  return summary("Public review open", campaign);
+}
+
 export function buildRtpCycleWorkflowSummary({
   status,
   readiness,
+  reviewNow,
 }: {
+  reviewNow?: RtpPublicReviewSummary;
   status: string | null | undefined;
   readiness: RtpCycleReadinessSummary;
 }): RtpCycleWorkflowSummary {
@@ -564,7 +601,7 @@ export function buildRtpCycleWorkflowSummary({
   }
 
   if (status === "public_review") {
-    return {
+    return reviewNow ?? {
       label: "Public review active",
       detail: "This plan is in public review.",
       tone: "info",

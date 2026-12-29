@@ -39,6 +39,7 @@ import { amountsLeftOut, buildProjectFundingStackSummary, countPossibleGaps, noA
 import {
   buildRtpAdoptionRecordProofSummary,
   buildRtpCycleReadiness,
+  planReviewNow,
   buildRtpCycleWorkflowSummary,
   buildRtpPublicReviewSummary,
   formatRtpChapterStatusLabel,
@@ -470,7 +471,12 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     publicReviewOpenAt: cycle.public_review_open_at,
     publicReviewCloseAt: cycle.public_review_close_at,
   });
-  const workflow = buildRtpCycleWorkflowSummary({ status: cycle.status, readiness });
+  const reviewNow = planReviewNow({
+    status: cycle.status, openAt: cycle.public_review_open_at, closeAt: cycle.public_review_close_at,
+    calendar, now: commentPlaceNow, campaigns: campaignsState === "failed" ? null : engagementCampaigns.map((row) => row.status),
+    accepting: !commentPlaceRead || commentPlaceRead.result.error ? null : commentPlaceRead.links.length > 0,
+  });
+  const workflow = buildRtpCycleWorkflowSummary({ status: cycle.status, readiness, reviewNow });
   const publicReviewSummary = buildRtpPublicReviewSummary({
     status: cycle.status,
     publicReviewOpenAt: cycle.public_review_open_at,
@@ -1125,11 +1131,14 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
 
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
-              <StatusBadge tone={publicReviewSummary.tone}>{publicReviewSummary.label}</StatusBadge>
+              <StatusBadge className="max-w-full whitespace-normal" tone={reviewNow.tone}>{reviewNow.label}</StatusBadge>
               <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{formatRtpCycleStatusLabel(cycle.status)}</StatusBadge>
             </div>
 
-            <p className="text-sm text-muted-foreground">{publicReviewSummary.detail}</p>
+            <p className="text-sm text-muted-foreground">{reviewNow.detail}</p>
+            {!publicReviewInputsUnavailable && publicReviewSummary.detail !== reviewNow.detail ? (
+              <p className="text-sm text-muted-foreground">{publicReviewSummary.detail}</p>
+            ) : null}
 
             {publicReviewInputsUnavailable ? (
               <p className="rounded-[0.5rem] border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">

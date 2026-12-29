@@ -54,7 +54,7 @@ export function RtpRegistryOverview({
             {
               label: "Plans",
               value: cycleCount,
-              note: `${draftCount} draft, ${publicReviewCount} in public review`,
+              note: `${draftCount} draft, ${publicReviewCount} at the public review stage`,
             },
             {
               label: "Adopted",

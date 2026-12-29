@@ -335,6 +335,21 @@ describe("the plan's pages show times the way the plan list does", () => {
     tableResults.reports = { data: [PACKET], error: null };
   });
 
+  it("shows the actual review schedule and draft campaign on the list and Comments tab", async () => {
+    const plan = { ...CYCLE_ROW, status: "public_review", public_review_open_at: "2099-03-01T17:00:00Z", public_review_close_at: "2099-03-15T17:00:00Z" };
+    tableResults.engagement_campaigns = { data: [{ id: "pending", workspace_id: plan.workspace_id, rtp_cycle_id: plan.id, status: "draft", title: "Plan review", engagement_type: "comment_collection", rtp_cycle_chapter_id: null }], error: null };
+    for (const list of [true, false]) {
+      tableResults.rtp_cycles = { data: list ? [plan] : plan, error: null };
+      if (list) await renderRegistry();
+      else await renderDetail("comments");
+      expect(document.body).toHaveTextContent("Public review opens March 1, 2099");
+      expect(document.body).toHaveTextContent("The campaign is still a draft.");
+      expect(document.body).not.toHaveTextContent(/Public review active|This plan is in public review|1 in public review/);
+      cleanup();
+    }
+    expect(selectCalls.engagement_campaigns.join(" ")).toContain("allow_public_submissions");
+  });
+
   it("gives one packet the same time on the list and on the plan, and says once why it is in UTC", async () => {
     tableResults.rtp_cycles = { data: [CYCLE_ROW], error: null };
     await renderRegistry();
