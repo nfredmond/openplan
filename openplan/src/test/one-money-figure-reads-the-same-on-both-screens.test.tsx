@@ -233,6 +233,7 @@ describe("one invoice figure, two surfaces", () => {
         likelyCoveredProjectCount={0}
         unfundedProjectCount={1}
         gapCountAtMost={false}
+        needNotSetProjectCount={0}
         paidReimbursementTotal={summary.paidNetAmount}
         outstandingReimbursementTotal={summary.outstandingNetAmount}
         uninvoicedAwardTotal={0}
