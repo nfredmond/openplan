@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 
+import { planningFields } from "@/lib/scenarios/comparison-source-context";
 import { ScenarioEntryComposer } from "@/components/scenarios/scenario-entry-composer";
 import { ScenarioEntryRegistry } from "@/components/scenarios/scenario-entry-registry";
+import { ScenarioSetControls } from "@/components/scenarios/scenario-set-controls";
 
 const bodies: Array<Record<string, unknown>> = [];
 beforeEach(() => {
@@ -50,6 +52,11 @@ function renderEntry(assumptions: Record<string, unknown>, options: { canWrite?:
 }
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const save = () => fireEvent.click(screen.getByRole("button", { name: "Save entry" }));
+const add = (name: string, value: string) => {
+  fireEvent.click(screen.getByRole("button", { name: "Add assumption" }));
+  fireEvent.change(screen.getAllByLabelText("Name").at(-1)!, { target: { value: name } });
+  fireEvent.change(screen.getAllByLabelText("Value").at(-1)!, { target: { value } });
+};
 
 describe("the scenario entry form edits assumptions line by line", () => {
   it("changes only the line that was edited and keeps every other key and value as stored", async () => {
@@ -84,11 +91,6 @@ describe("the scenario entry form edits assumptions line by line", () => {
 
   it("saves a known name under its own key, any other name as typed, and refuses a repeat", async () => {
     renderEntry({ speedMph: 25 });
-    const add = (name: string, value: string) => {
-      fireEvent.click(screen.getByRole("button", { name: "Add assumption" }));
-      fireEvent.change(screen.getAllByLabelText("Name").at(-1)!, { target: { value: name } });
-      fireEvent.change(screen.getAllByLabelText("Value").at(-1)!, { target: { value } });
-    };
     add("base year", "2030");
     add("toll per mile", "0.25");
     add("speed (mph)", "30");
@@ -101,6 +103,67 @@ describe("the scenario entry form edits assumptions line by line", () => {
     save();
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0].assumptions).toEqual({ speedMph: 25, baseYear: 2030, "Toll per mile": 0.25 });
+  });
+
+  it.each([
+    "2045 population", "15-minute service", "on-street parking removed", "e-bike share", "e-bikes", "% low-income",
+    "bike/ped share", "toll", "eBike", "VMT_2045", "toll_per_mile", "_draft",
+  ])("lists a new name on the card after saving it: %s", async (name) => {
+    renderEntry({});
+    add(name, "3");
+    save();
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    const { listed, other } = planningFields(bodies[0].assumptions as Record<string, unknown>);
+    expect([...listed.values()].map(({ value }) => value)).toEqual(["3"]);
+    expect(other.size).toBe(0);
+  });
+
+  it("refuses a second spelling of a saved name", async () => {
+    renderEntry({ toll_per_mile: 1 });
+    add("toll per mile", "2");
+    save();
+    expect(await screen.findByRole("alert")).toHaveTextContent("toll per mile is already listed.");
+    expect(bodies).toEqual([]);
+  });
+
+  it("keeps text a number would rewrite, such as a version", async () => {
+    renderEntry({ networkVersion: null, sourceVersion: 2.1 });
+    type("Network version", "3.0");
+    type("Source version", "2.10");
+    add("Data version", "2.10");
+    add("Population", "12,500");
+    add("Fare", "2.5");
+    save();
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0].assumptions).toEqual({ networkVersion: "3.0", sourceVersion: "2.10", dataVersion: "2.10", population: 12500, fare: 2.5 });
+  });
+
+  it("removes a group with its last line and leaves a group saved empty alone", async () => {
+    renderEntry({ transitService: { serviceHours: 4 }, housing: { units: {}, lots: 2 } });
+    fireEvent.click(screen.getByRole("button", { name: "Remove Transit service · Service hours" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove Housing · Lots" }));
+    save();
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0].assumptions).toEqual({ housing: { units: {} } });
+  });
+
+  it("locks every field while a save runs, so nothing typed then is lost", async () => {
+    let answer = (_response: Response) => {};
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { answer = resolve; })));
+    const lockedWhileSaving = async (field: string, button: string) => {
+      type(field, "2");
+      fireEvent.click(screen.getByRole("button", { name: button }));
+      expect(screen.getByLabelText(field)).toBeDisabled();
+      answer(Response.json({ success: true }));
+      await waitFor(() => expect(screen.getByLabelText(field)).toBeEnabled());
+      document.body.innerHTML = "";
+    };
+    renderEntry({ lanes: 1 });
+    await lockedWhileSaving("Lanes", "Save entry");
+    render(<ScenarioSetControls scenarioSetId="set" title="Set" summary={null} planningQuestion={null} status="draft" />);
+    await lockedWhileSaving("Title", "Save scenario set");
+    render(<ScenarioEntryComposer scenarioSetId="set" hasBaseline={false} runs={[]} />);
+    await lockedWhileSaving("Label", "Add scenario entry");
   });
 
   it("edits a saved trip generation program without dropping what it does not show", async () => {
@@ -124,7 +187,7 @@ describe("the scenario entry form edits assumptions line by line", () => {
     type("Assigned auto trip change (%)", "about 5");
     save();
     expect(await screen.findByRole("alert")).toHaveTextContent("Enter a trip change from -90 to 200 percent");
-    type("Assigned auto trip change (%)", "-3.5");
+    type("Assigned auto trip change (%)", "-3.50");
     save();
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0].assumptions).toEqual({ guidedProjectChange: { ...guided.guidedProjectChange, autoTripChangePct: -3.5 } });
@@ -135,6 +198,8 @@ describe("the scenario entry form edits assumptions line by line", () => {
     type("Label", "Build");
     fireEvent.click(screen.getByRole("button", { name: "Add trip generation" }));
     type("Add a land use", "single_family_detached");
+    expect(screen.queryByRole("group", { name: "Single-family detached home" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add land use" }));
     fireEvent.change(within(screen.getByRole("group", { name: "Single-family detached home" })).getByLabelText(/^Quantity/), { target: { value: "40" } });
     fireEvent.click(screen.getByRole("button", { name: "Add scenario entry" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/trip length above zero/);

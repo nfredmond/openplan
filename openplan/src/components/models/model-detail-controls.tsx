@@ -226,7 +226,7 @@ export function ModelDetailControls({
         </span>
       </div>
 
-      <form className="mt-5 space-y-5" onSubmit={handleSubmit} onChange={() => setSaved(false)}>
+      <form className="mt-5" onSubmit={handleSubmit} onChange={() => setSaved(false)}><fieldset disabled={isSaving} className="min-w-0 space-y-5">
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-[0.5rem] border border-border/70 bg-background/75 p-3.5">
             <p className="text-label font-semibold text-muted-foreground">Primary project and scenario</p>
@@ -567,7 +567,7 @@ export function ModelDetailControls({
           </Button>
           {saved && !Object.keys(changedLinks(savedLinks, links)).length ? <p role="status" className="text-sm text-muted-foreground">Saved.</p> : null}
         </div>
-      </form>
+      </fieldset></form>
     </article>
   );
 }

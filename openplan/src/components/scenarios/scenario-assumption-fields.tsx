@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,6 +58,7 @@ function TripGenerationFields({ idPrefix, program, onChange }: {
 }) {
   const items: unknown[] = Array.isArray(program.lineItems) ? program.lineItems : [];
   const setItems = (lineItems: unknown[]) => onChange({ ...program, lineItems });
+  const [landUse, setLandUse] = useState("");
 
   return (
     <fieldset className="min-w-0 space-y-4 rounded-[0.5rem] border border-border/70 p-4">
@@ -82,17 +83,26 @@ function TripGenerationFields({ idPrefix, program, onChange }: {
           </div>
         );
       })}
-      <Field id={`${idPrefix}-add-use`} label="Add a land use">
-        <select
-          id={`${idPrefix}-add-use`}
-          className="module-select"
-          value=""
-          onChange={(event) => setItems([...items, { rateKey: event.target.value }])}
+      <div className="flex items-end gap-2">
+        <Field id={`${idPrefix}-add-use`} label="Add a land use">
+          <select id={`${idPrefix}-add-use`} className="module-select" value={landUse} onChange={(event) => setLandUse(event.target.value)}>
+            <option value="">Choose a land use</option>
+            {DEFAULT_TRIP_GEN_RATES.map((rate) => <option key={rate.key} value={rate.key}>{rate.landUse}</option>)}
+          </select>
+        </Field>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!landUse}
+          aria-label="Add land use"
+          onClick={() => {
+            setItems([...items, { rateKey: landUse }]);
+            setLandUse("");
+          }}
         >
-          <option value="">Choose a land use</option>
-          {DEFAULT_TRIP_GEN_RATES.map((rate) => <option key={rate.key} value={rate.key}>{rate.landUse}</option>)}
-        </select>
-      </Field>
+          Add
+        </Button>
+      </div>
       <div className="grid items-end gap-3 sm:grid-cols-2">
         <NumberField id={`${idPrefix}-trip-length`} label="Average trip length (miles)" value={program.avgTripLengthMiles} onChange={(avgTripLengthMiles) => onChange({ ...program, avgTripLengthMiles })} />
         <Field id={`${idPrefix}-trip-basis`} label="Comparison basis">

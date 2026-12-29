@@ -629,7 +629,7 @@ function ScenarioEntryCard({
           Manage entry
         </summary>
 
-        <form className="mt-4 space-y-4" onSubmit={handleSubmit} onChange={() => setSaved(false)}>
+        <form className="mt-4" onSubmit={handleSubmit} onChange={() => setSaved(false)}><fieldset disabled={isSaving} className="min-w-0 space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor={`entry-type-${entry.id}`} className="text-sm font-medium">
@@ -757,7 +757,7 @@ function ScenarioEntryCard({
             </Button>
             {saved ? <p role="status" className="text-sm text-muted-foreground">Saved.</p> : null}
           </div>
-        </form>
+        </fieldset></form>
       </details>
       ) : null}
     </div>

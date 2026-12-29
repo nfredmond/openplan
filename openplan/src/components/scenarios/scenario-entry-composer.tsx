@@ -101,7 +101,7 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
         </span>
       </div>
 
-      <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
+      <form className="mt-5" onSubmit={handleSubmit}><fieldset disabled={isSubmitting} className="min-w-0 space-y-4">
         <div className="grid gap-4 md:grid-cols-[0.9fr_1.1fr]">
           <div className="space-y-1.5">
             <label htmlFor="scenario-entry-type" className="text-sm font-medium">
@@ -195,7 +195,7 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
           {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           Add scenario entry
         </Button>
-      </form>
+      </fieldset></form>
     </article>
   );
 }

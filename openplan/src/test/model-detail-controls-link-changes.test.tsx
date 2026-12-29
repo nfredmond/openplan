@@ -107,7 +107,10 @@ describe("the model edit form sends only the links it changed", () => {
     db.tables.model_links.push(link(COLLEAGUES));
 
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Countywide model, recalibrated" } });
-    await save(1);
+    fireEvent.click(screen.getByRole("button", { name: /save model record/i }));
+    // Nothing typed during a save can be lost or sit beside "Saved.".
+    expect(screen.getByLabelText("Title")).toBeDisabled();
+    await waitFor(() => expect(screen.getByLabelText("Title")).toBeEnabled());
 
     expect(screen.getByRole("status")).toHaveTextContent("Saved.");
     expect(bodies[0]).toMatchObject({ title: "Countywide model, recalibrated" });

@@ -1,6 +1,6 @@
 import { TRIP_GEN_COMPARISON_BASES, computeTripGeneration, type TripGenProgramInput } from "@/lib/models/ite-trip-generation";
 import { parseGuidedBuildAssumption } from "@/lib/models/project-comparison";
-import { PLANNER_ASSUMPTION_ALIASES, PLANNER_ASSUMPTION_LABELS, asRecord, planningValue } from "@/lib/scenarios/comparison-source-context";
+import { PLANNER_ASSUMPTION_ALIASES, PLANNER_ASSUMPTION_LABELS, asRecord, isTypedName, planningValue } from "@/lib/scenarios/comparison-source-context";
 import { inWords } from "@/lib/text/words";
 
 export type Assumptions = Record<string, unknown>;
@@ -29,7 +29,7 @@ export const isGuidedRow = (row: AssumptionRow) => row.path?.[0] === "guidedProj
 
 function fieldLabel(key: string): string {
   if (Object.hasOwn(PLANNER_ASSUMPTION_LABELS, key)) return PLANNER_ASSUMPTION_LABELS[key];
-  return /\s/.test(key) ? key : inWords(key.replace(/([a-z\d])([A-Z])(?![A-Z])/g, (_, end, start) => `${end} ${start.toLowerCase()}`));
+  return isTypedName(key) ? key : inWords(key.replace(/([a-z\d])([A-Z])(?![A-Z])/g, (_, end, start) => `${end} ${start.toLowerCase()}`));
 }
 
 function savedRows(record: Assumptions, parent: string[] = [], prefix = ""): AssumptionRow[] {
@@ -51,22 +51,31 @@ export function assumptionDraft(saved: Assumptions): AssumptionDraft {
   return { rows: savedRows(saved), program: asRecord(saved.tripGenProgram) };
 }
 
-function typedValue(text: string, saved?: unknown): unknown {
+function typedValue(text: string, saved?: unknown, mustBeNumber = false): unknown {
   const typed = text.trim();
   if (!typed) return null;
   if (typeof saved === "boolean" && /^(yes|no)$/i.test(typed)) return /^yes$/i.test(typed);
   if (typeof saved === "string") return typed;
   const number = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(typed) ? typed.replaceAll(",", "") : typed;
-  // A code such as 007, or more digits than a number can hold, stays as typed.
-  return /^-?(0|[1-9]\d{0,14})(\.\d{1,10})?$/.test(number) ? Number(number) : typed;
+  // Text a number would rewrite, such as code 007 or version 2.10, stays as typed.
+  const value = /^-?\d[\d.]*$/.test(number) ? Number(number) : NaN;
+  return (mustBeNumber ? Number.isFinite(value) : String(value) === number) ? value : typed;
 }
 
-/** The saved key for a name the planner typed: a known field by its label, anything else as written. */
+/** The saved key for a name the planner typed: a known field by its label, anything else as a name the card lists. */
 function assumptionKey(name: string): string {
+  if (Object.hasOwn(PLANNER_ASSUMPTION_LABELS, name)) return PLANNER_ASSUMPTION_ALIASES[name] ?? name;
   const known = Object.keys(PLANNER_ASSUMPTION_LABELS).find(
     (key) => !PLANNER_ASSUMPTION_ALIASES[key] && PLANNER_ASSUMPTION_LABELS[key].toLowerCase() === name.toLowerCase()
   );
-  return known ?? (/^[a-z]+(\s|$)/.test(name) ? name.charAt(0).toUpperCase() + name.slice(1) : name);
+  return known ?? (/^[a-z]+\s/.test(name) || !isTypedName(name) ? inWords(name.replaceAll("_", " ").trim()) : name);
+}
+
+/** Deletes a saved value, and any group that is left empty by it. */
+function removeAt(record: Assumptions, [key, ...rest]: string[]) {
+  const group = asRecord(record[key]);
+  if (rest.length && group) removeAt(group, rest);
+  if (!rest.length || (group && !Object.keys(group).length)) delete record[key];
 }
 
 function programIsComplete(program: Assumptions): boolean {
@@ -91,8 +100,8 @@ export function applyAssumptionDraft(saved: Assumptions, draft: AssumptionDraft)
     const path = before.path ?? [];
     const key = path[path.length - 1];
     const parent = path.slice(0, -1).reduce((record, step) => record[step] as Assumptions, next);
-    if (!now) delete parent[key];
-    else parent[key] = typedValue(now.text, parent[key]);
+    if (now) parent[key] = typedValue(now.text, parent[key], path[0] === "guidedProjectChange");
+    else removeAt(next, path);
   }
 
   const names = new Set(draft.rows.filter((row) => row.path).map((row) => row.label.toLowerCase()));
@@ -100,10 +109,11 @@ export function applyAssumptionDraft(saved: Assumptions, draft: AssumptionDraft)
     if (row.path) continue;
     const name = row.label.trim();
     if (!name && !row.text.trim()) continue;
-    if (!name) throw new Error("Give each assumption a name.");
     const key = assumptionKey(name);
-    if (names.has(name.toLowerCase()) || Object.hasOwn(next, key)) throw new Error(`${name} is already listed. Change the value there.`);
-    names.add(name.toLowerCase());
+    if (!key) throw new Error("Give each assumption a name.");
+    const label = fieldLabel(key).toLowerCase();
+    if (names.has(label) || Object.hasOwn(next, key)) throw new Error(`${name} is already listed. Change the value there.`);
+    names.add(label);
     next[key] = typedValue(row.text);
   }
 

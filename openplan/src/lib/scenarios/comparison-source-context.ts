@@ -198,8 +198,8 @@ export type PlanningFields = {
   other: Map<string, string>;
 };
 
-/** A name a planner typed ("Toll per mile"), not a key a program wrote (tollPerMile, toll_per_mile). */
-const TYPED_NAME = /^[A-Z][^_]*$/;
+/** A name a planner typed ("Toll per mile", "2045 population"), not a key a program wrote (tollPerMile, toll_per_mile). */
+export const isTypedName = (key: string) => /\s/.test(key) || !/_|^[a-z][\w.]*$/.test(key);
 
 export function planningFields(input: ScenarioComparisonAssumptionInput): PlanningFields {
   const listed: PlanningFields["listed"] = new Map();
@@ -211,7 +211,7 @@ export function planningFields(input: ScenarioComparisonAssumptionInput): Planni
   const leaveOutRest = (record: Record<string, unknown>, path: string, handled: readonly string[]) => {
     for (const [key, raw] of Object.entries(record)) {
       if (handled.includes(key)) continue;
-      if (!path && TYPED_NAME.test(key)) add(key, displayText(key), raw);
+      if (!path && isTypedName(key)) add(key, displayText(key), raw);
       else leaveOut(path + key, raw);
     }
   };
