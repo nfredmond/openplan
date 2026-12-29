@@ -151,13 +151,15 @@ describe("Safety crash map", () => {
     const notice = await screen.findByTestId("safety-crash-map-unavailable");
     expect(notice.textContent).toContain("could not start");
     expect(notice.textContent).toContain("crash counts and rates on this page are unaffected");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitForMap();
   });
 
   it("still uses Mapbox and the page's background when a key is set", async () => {
     vi.stubEnv("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN", "pk.test-token");
     const { SafetyCrashMap } = await import("@/components/safety/safety-crash-map");
     render(<SafetyCrashMap collection={COLLECTION} bbox={null} styleUrl="mapbox://styles/mapbox/streets-v12" />);
-    expect(lastFakeMap().options.style).toBe("mapbox://styles/mapbox/streets-v12");
+    expect((await waitForMap()).options.style).toBe("mapbox://styles/mapbox/streets-v12");
     expect(protocols.added).toEqual([]);
   });
 
@@ -176,8 +178,11 @@ describe("Corridor Analysis map", () => {
   async function renderHook() {
     const { useExploreMapInstance } = await import("@/app/(app)/explore/_components/use-explore-map-instance");
     function Probe() {
-      const { mapContainerRef, mapUnavailableReason } = useExploreMapInstance();
-      return <div ref={mapContainerRef} data-reason={mapUnavailableReason ?? ""} data-testid="explore-probe" />;
+      const { mapContainerRef, mapUnavailableReason, retryMap } = useExploreMapInstance();
+      return <>
+        <div ref={mapContainerRef} data-reason={mapUnavailableReason ?? ""} data-testid="explore-probe" />
+        {mapUnavailableReason && <button onClick={retryMap}>Try again</button>}
+      </>;
     }
     render(<Probe />);
   }
@@ -198,6 +203,9 @@ describe("Corridor Analysis map", () => {
     failNextFakeMapConstruction("Failed to initialize WebGL");
     await renderHook();
     await waitFor(() => expect(screen.getByTestId("explore-probe").dataset.reason).toBe("cannot_start"));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitForMap();
+    expect(screen.getByTestId("explore-probe").dataset.reason).toBe("");
   });
 });
 

@@ -1,3 +1,4 @@
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
 import { render } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
@@ -65,7 +66,9 @@ async function renderExploreMapInstance() {
     return <div data-testid="explore-map-container" ref={mapContainerRef} />;
   }
 
-  return render(<TestExploreMapInstance />);
+  const view = render(<TestExploreMapInstance />);
+  await mapLibraryLoaded();
+  return view;
 }
 
 describe("useExploreMapInstance", () => {

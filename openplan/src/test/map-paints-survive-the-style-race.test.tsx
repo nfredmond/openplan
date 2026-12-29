@@ -166,6 +166,7 @@ describe("the Safety crash map", () => {
     const first = { type: "FeatureCollection", features: [crash("a")] } as unknown as SafetyCrashCollection;
     const second = { type: "FeatureCollection", features: [crash("a"), crash("b")] } as unknown as SafetyCrashCollection;
     const { rerender } = render(<SafetyCrashMap collection={first} bbox={null} styleUrl="mapbox://styles/mapbox/streets-v12" />);
+    await mapLibraryLoaded();
     const map = lastFakeMap();
     act(() => map.loadStyle());
     map.tilesStillLoading = true;
