@@ -10,10 +10,10 @@ import { getPublicPortalState, type PublicPortalCampaignLike } from "@/lib/engag
 
 /**
  * Compact public-link block for the campaign console HEADER: portal status
- * chip, the public URL with copy/open actions when (and only when) the portal
- * is actually reachable, and a one-line explainer. Detail work — description,
- * submission mode, embed snippet, regeneration — stays in the full
- * EngagementShareControls block under Operator Actions; this links down to it.
+ * chip, and the public URL with copy/open actions when (and only when) the
+ * portal is actually reachable. Detail work — description, submission mode,
+ * embed snippet, regeneration — stays in EngagementShareControls on the Setup
+ * tab; this links down to it.
  */
 export function EngagementPublicLinkCompact({
   campaign,
@@ -61,31 +61,26 @@ export function EngagementPublicLinkCompact({
       </div>
 
       {shareUrl && portal.portalPath ? (
-        <>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-border/60 bg-background/80 px-3 py-2">
-              <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-              <span className="truncate font-mono text-xs">{shareUrl}</span>
-            </div>
-            <Button type="button" variant="ghost" size="sm" onClick={() => void handleCopy()} className="shrink-0">
-              {copied ? <Check className="h-3.5 w-3.5 text-[color:var(--pine)]" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? "Copied" : "Copy"}
-            </Button>
-            <CampaignQrCodeButton portalPath={portal.portalPath} publicSlug={publicSlug} />
-            <a
-              href={portal.portalPath}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-input bg-background px-3 py-2 text-sm font-medium shadow-xs transition hover:bg-accent hover:text-accent-foreground"
-            >
-              <ExternalLink className="h-4 w-4" />
-              Open
-            </a>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-border/60 bg-background/80 px-3 py-2">
+            <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <span className="truncate font-mono text-xs">{shareUrl}</span>
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Share this URL publicly; every submission lands in this console&apos;s moderation queue.
-          </p>
-        </>
+          <Button type="button" variant="ghost" size="sm" onClick={() => void handleCopy()} className="shrink-0">
+            {copied ? <Check className="h-3.5 w-3.5 text-[color:var(--pine)]" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? "Copied" : "Copy"}
+          </Button>
+          <CampaignQrCodeButton portalPath={portal.portalPath} publicSlug={publicSlug} />
+          <a
+            href={portal.portalPath}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-input bg-background px-3 py-2 text-sm font-medium shadow-xs transition hover:bg-accent hover:text-accent-foreground"
+          >
+            <ExternalLink className="h-4 w-4" />
+            Open
+          </a>
+        </div>
       ) : (
         <p className="mt-2 text-xs text-muted-foreground">{portal.detail}</p>
       )}

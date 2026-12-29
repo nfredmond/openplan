@@ -14,7 +14,7 @@ export const NEAR_DUPLICATE_DEFAULT_THRESHOLD = 0.55;
 export const NEAR_DUPLICATE_MAX_PAIRS = 2000;
 
 export const NEAR_DUPLICATE_CAVEAT =
-  "Near-duplicates are lexical (trigram) look-alikes over comment text: a screening aid to help collapse paraphrased or re-posted submissions. It is NOT a semantic/embedding match and never merges anything automatically; a moderator decides.";
+  "Matched by similar wording, not by meaning. Nothing is merged.";
 
 export type NearDuplicatePair = {
   item_a: string;
@@ -33,7 +33,6 @@ export type NearDuplicateAnalysis = {
   groupCount: number;
   /** Total items across all near-duplicate groups. */
   itemCount: number;
-  threshold: number;
   /** True when the RPC hit its pair cap — grouping may be partial. */
   truncated: boolean;
   caveat: string;
@@ -100,13 +99,12 @@ export function groupNearDuplicates(pairs: NearDuplicatePair[]): NearDuplicateGr
   return groups;
 }
 
-function classify(pairs: NearDuplicatePair[], threshold: number): NearDuplicateAnalysis {
+function classify(pairs: NearDuplicatePair[]): NearDuplicateAnalysis {
   const groups = groupNearDuplicates(pairs);
   return {
     groups,
     groupCount: groups.length,
     itemCount: groups.reduce((sum, g) => sum + g.itemIds.length, 0),
-    threshold,
     truncated: pairs.length >= NEAR_DUPLICATE_MAX_PAIRS,
     caveat: NEAR_DUPLICATE_CAVEAT,
   };
@@ -153,8 +151,8 @@ export async function loadNearDuplicates(
     "the near-duplicate pairs could not be read in full"
   );
   if (error) {
-    return { analysis: classify([], threshold), error: error.message };
+    return { analysis: classify([]), error: error.message };
   }
   const pairs = data ?? [];
-  return { analysis: classify(pairs, threshold), error: null };
+  return { analysis: classify(pairs), error: null };
 }

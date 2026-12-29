@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { inWords } from "@/lib/text/words";
 import { ResponseBroadcastNotice } from "./response-broadcast-notice";
 import { Button } from "@/components/ui/button";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { responseHistoryEntrySchema, type ResponseHistoryEntry } from "@/lib/engagement/response-history";
 
 const eventLabels: Record<ResponseHistoryEntry["event"], string> = {
@@ -15,7 +16,7 @@ const eventLabels: Record<ResponseHistoryEntry["event"], string> = {
   removed: "Removed from current responses",
 };
 
-function HistoryRecords({ campaignId, revision }: { campaignId: string; revision: number }) {
+function HistoryRecords({ campaignId, revision, calendar }: { campaignId: string; revision: number; calendar: WorkspaceCalendar | null }) {
   const [history, setHistory] = useState<ResponseHistoryEntry[]>([]);
   const [selected, setSelected] = useState("");
   const [loading, setLoading] = useState(true);
@@ -70,7 +71,7 @@ function HistoryRecords({ campaignId, revision }: { campaignId: string; revision
     <ol className="space-y-4">
       {revisions.map(row => <li key={row.id} className="space-y-2 rounded-lg border border-border p-3 text-sm break-words">
         <h3 className="font-semibold">Revision {row.revision}: {eventLabels[row.event]}</h3>
-        <p><time dateTime={row.recorded_at}>{new Date(row.recorded_at).toLocaleString("en-US")}</time></p>
+        <p><time dateTime={row.recorded_at}>{formatWorkspaceRecordTime(row.recorded_at, calendar)}</time></p>
         <p className="text-xs text-muted-foreground">{row.actor_id ? `Recorded actor: ${row.actor_id}` : "Actor not recorded"}</p>
         <p className="whitespace-pre-wrap"><strong>Reason: </strong>{row.change_reason || "Not recorded"}</p>
         {row.change_origin === "source_withdrawal" && <p>Automatically withdrawn following a linked contribution change.</p>}
@@ -89,7 +90,7 @@ function HistoryRecords({ campaignId, revision }: { campaignId: string; revision
 }
 
 /** Opens private campaign history independently of the current response list. */
-export function ResponseHistory({ campaignId, revision = 0 }: { campaignId: string; revision?: number }) {
+export function ResponseHistory({ campaignId, revision = 0, calendar }: { campaignId: string; revision?: number; calendar: WorkspaceCalendar | null }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   return <div className="mt-4">
@@ -97,7 +98,7 @@ export function ResponseHistory({ campaignId, revision = 0 }: { campaignId: stri
       {open ? "Close response history" : "Response history"}
     </Button>
     <section id={panelId} aria-label="Response history" hidden={!open} className="mt-3 space-y-3 rounded-lg border border-border p-3">
-      {open && <HistoryRecords key={campaignId} campaignId={campaignId} revision={revision} />}
+      {open && <HistoryRecords key={campaignId} campaignId={campaignId} revision={revision} calendar={calendar} />}
     </section>
   </div>;
 }

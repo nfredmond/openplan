@@ -1,6 +1,5 @@
-import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
-import { comparableFundingDisclosure, comparableFundingText } from "@/lib/grants/award-handoff";
-import { artifactGenerationWritebackIsCurrent, resolveTrackedReportSourceUpdatedAt } from "@/lib/reports/report-registry-freshness";
+import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
+import type { RtpPacketChange, RtpPacketComparison } from "@/lib/reports/rtp-packet-plan";
 import Link from "next/link";
 import { ReportArtifactPreview } from "@/app/(app)/reports/[reportId]/_components/report-artifact-preview";
 import { ArrowRight, BookOpenText, FileOutput, Route as RouteIcon } from "lucide-react";
@@ -16,111 +15,27 @@ import {
   buildRtpReleaseReviewSummary,
   formatRtpCycleStatusLabel,
   rtpCycleStatusTone,
+  type RtpPublicReviewSummary,
 } from "@/lib/rtp/catalog";
 import {
   describeReportSectionKey,
   formatReportStatusLabel,
   formatReportTypeLabel,
-  getReportPacketFreshness,
   reportStatusTone,
   rtpSectionTitle,
+  type ReportPacketFreshness,
 } from "@/lib/reports/catalog";
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
 import { formatWorkspaceTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatMoney, ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER } from "@/lib/money/format";
 
-/** A missing historical count or a failed live read cannot establish a change. */
-function compareCountMetric(label: string, generated: number | null, current: number | null) {
-  if (generated === null || current === null) {
-    return null;
-  }
-
-  if (generated === current) {
-    return {
-      label,
-      status: "unchanged" as const,
-      detail: `Still ${current}.`,
-    };
-  }
-
-  return {
-    label,
-    status: "count_changed" as const,
-    detail: `Generated with ${generated}, current source is ${current}.`,
-  };
-}
-
-/** The explanation is editorial copy. Compare the values shown in the row. */
-function compareStatus(label: string, generated: string | null, current: string | null) {
-  if (!generated || !current) return null;
-  return generated === current
-    ? { label, status: "unchanged" as const, detail: `Still ${current}.` }
-    : { label, status: "updated" as const, detail: `Generated as ${generated}. Current source is ${current}.` };
-}
-
-function compareFunding(saved: PortfolioFundingSnapshot | null, live: PortfolioFundingSnapshot | null) {
-  if (!saved || !live) return null;
-  const label = "Funding posture";
-  // Amounts print as money. An amount that is not assessed is the same unknown on both sides.
-  const money = (value: number | null | undefined) =>
-    typeof value === "number" && Number.isFinite(value) ? formatMoney(value, { precision: "auto" }) : null;
-  // Awards with managed terms carry their ceiling here and no assessed dollars above.
-  const gap = (snapshot: PortfolioFundingSnapshot) => {
-    const amount = money(snapshot.unfundedAfterLikelyAmount);
-    return amount && snapshot.gapAtMost ? `at most ${amount}` : amount;
-  };
-  const recorded = (snapshot: PortfolioFundingSnapshot, field: "ceiling" | "match") =>
-    snapshot.comparableFunding ? comparableFundingText(snapshot.comparableFunding, field) : "none";
-  const fields = [
-    ["Linked projects", saved.linkedProjectCount, live.linkedProjectCount],
-    ["Funded projects", saved.fundedProjectCount, live.fundedProjectCount],
-    ["Likely covered", saved.likelyCoveredProjectCount, live.likelyCoveredProjectCount],
-    ["Reimbursement", saved.reimbursementLabel, live.reimbursementLabel],
-    ["Uncovered", gap(saved), gap(live)],
-    ["Outstanding reimbursement", money(saved.outstandingReimbursementAmount), money(live.outstandingReimbursementAmount)],
-    ["Recorded award ceilings", recorded(saved, "ceiling"), recorded(live, "ceiling")],
-    ["Recorded match", recorded(saved, "match"), recorded(live, "match")],
-  ] as const;
-  const differences = fields.filter(([, before, after]) => before !== after)
-    .map(([name, before, after]) => `${name}: ${before ?? "unknown"} to ${after ?? "unknown"}.`).join(" ");
-  const countsChanged = saved.linkedProjectCount !== live.linkedProjectCount ||
-    saved.fundedProjectCount !== live.fundedProjectCount || saved.likelyCoveredProjectCount !== live.likelyCoveredProjectCount ||
-    saved.gapProjectCount !== live.gapProjectCount;
-  if (!differences && !countsChanged && saved.label === live.label) {
-    return { label, status: "unchanged" as const, detail: `Still ${live.label}. ${live.reimbursementLabel}.` };
-  }
-  const describe = (snapshot: PortfolioFundingSnapshot) =>
-    `${snapshot.label} with ${snapshot.gapAtMost ? "at most " : ""}${snapshot.gapProjectCount} gap project${snapshot.gapProjectCount === 1 ? "" : "s"}`;
-  return {
-    label, status: countsChanged ? "count_changed" as const : "updated" as const,
-    detail: describe(saved) === describe(live)
-      ? differences
-      : `Generated as ${describe(saved)}. The current source is ${describe(live)}. ${differences}`.trim(),
-  };
-}
-
-function normalizeKeys(keys: string[]) {
-  return [...new Set(keys.map((key) => key.trim()).filter(Boolean))].sort();
-}
-
-function areKeySetsEqual(left: string[], right: string[]) {
-  const leftKeys = normalizeKeys(left);
-  const rightKeys = normalizeKeys(right);
-
-  if (leftKeys.length !== rightKeys.length) {
-    return false;
-  }
-
-  return leftKeys.every((key, index) => key === rightKeys[index]);
-}
-
-function driftStatusTone(status: "unchanged" | "updated" | "count_changed") {
+function driftStatusTone(status: RtpPacketChange["status"]) {
   if (status === "updated") return "warning" as const;
   if (status === "count_changed") return "info" as const;
   return "success" as const;
 }
 
-function driftStatusLabel(status: "unchanged" | "updated" | "count_changed") {
+function driftStatusLabel(status: RtpPacketChange["status"]) {
   if (status === "updated") return "Updated";
   if (status === "count_changed") return "Count changed";
   return "Unchanged";
@@ -144,6 +59,8 @@ export function RtpReportDetail({
   artifacts,
   comparisonDigest,
   latestHtml,
+  packetFreshness,
+  planChanges,
   generationContext,
   currentContext,
 }: {
@@ -197,6 +114,10 @@ export function RtpReportDetail({
     detail: string;
   } | null;
   latestHtml: string | null;
+  /** The answer the reports list and the plan list give for this packet. */
+  packetFreshness: ReportPacketFreshness;
+  /** What the packet printed beside the plan now. Null before a first packet or when it could not be read. */
+  planChanges: RtpPacketComparison | null;
   generationContext: {
     generatedAt: string | null;
     enabledSectionKeys: string[];
@@ -209,7 +130,6 @@ export function RtpReportDetail({
     chapterReadyForReviewCount: number | null;
     linkedProjectCount: number | null;
     engagementCampaignCount: number | null;
-    presetStage: string | null;
     presetLabel: string | null;
     presetStatusLabel: string | null;
     presetDetail: string | null;
@@ -217,11 +137,6 @@ export function RtpReportDetail({
     publicReviewLabel: string | null;
     publicReviewDetail: string | null;
     publicReviewTone: "success" | "warning" | "neutral" | "info" | null;
-    cycleLevelCampaignCount: number | null;
-    chapterLevelCampaignCount: number | null;
-    pendingCommentCount: number | null;
-    approvedCommentCount: number | null;
-    readyCommentCount: number | null;
   };
   currentContext: {
     /**
@@ -229,135 +144,29 @@ export function RtpReportDetail({
      * from an empty list, and the two must not render the same sentence.
      */
     enabledSectionKeys: string[] | null;
-    readinessLabel: string | null;
-    readinessReason: string | null;
-    workflowLabel: string | null;
-    workflowDetail: string | null;
-    chapterCount: number | null;
-    chapterCompleteCount: number | null;
-    chapterReadyForReviewCount: number | null;
-    linkedProjectCount: number | null;
-    engagementCampaignCount: number | null;
     cycleUpdatedAt: string | null;
-    presetStage: string | null;
     presetLabel: string | null;
     presetStatusLabel: string | null;
     presetDetail: string | null;
     fundingSnapshot: PortfolioFundingSnapshot | null;
-    publicReviewLabel: string | null;
-    publicReviewDetail: string | null;
-    publicReviewTone: "success" | "warning" | "neutral" | "info" | null;
-    cycleLevelCampaignCount: number | null;
-    chapterLevelCampaignCount: number | null;
-    pendingCommentCount: number | null;
-    approvedCommentCount: number | null;
-    readyCommentCount: number | null;
+    publicReview: RtpPublicReviewSummary | null;
+    campaignCounts: { wholePlan: number; oneChapter: number } | null;
+    comments: { pending: number; ready: number } | null;
   };
 }) {
   const enabledSections = sections.filter((section) => section.enabled).length;
   const latestArtifactGeneratedAt = artifacts[0]?.generated_at ?? report.generated_at;
-  const writebackCurrent = artifactGenerationWritebackIsCurrent(artifacts[0]?.metadata_json, report.updated_at);
-  const timestampFreshness = getReportPacketFreshness({
-    latestArtifactKind: report.latest_artifact_kind,
-    generatedAt: latestArtifactGeneratedAt,
-    generationWritebackCurrent: writebackCurrent,
-    updatedAt: writebackCurrent === undefined ? cycle?.updated_at ?? report.updated_at : resolveTrackedReportSourceUpdatedAt({ generatedAt: latestArtifactGeneratedAt,
-      reportUpdatedAt: report.updated_at, cycleUpdatedAt: cycle?.updated_at ?? null,
-      artifactMetadata: artifacts[0]?.metadata_json ?? null }),
-  });
-  const currentPublicReviewSummary = currentContext.publicReviewLabel
-    ? {
-        label: currentContext.publicReviewLabel,
-        detail: currentContext.publicReviewDetail ?? "No live public-review summary is available for this RTP packet yet.",
-        tone: currentContext.publicReviewTone ?? "neutral",
-        actionItems: [],
-      }
-    : null;
   const grantsFollowThrough = resolveRtpFundingFollowThrough(
     currentContext.fundingSnapshot ?? generationContext.fundingSnapshot
   );
   const sectionTitle = (key: string) =>
     rtpSectionTitle(key, sections.find((section) => section.section_key === key)?.title);
-  const driftItems = [
-    compareCountMetric("Chapters in scope", generationContext.chapterCount, currentContext.chapterCount),
-    compareCountMetric(
-      "Review-ready chapters",
-      generationContext.chapterReadyForReviewCount,
-      currentContext.chapterReadyForReviewCount
-    ),
-    compareCountMetric(
-      "Complete chapters",
-      generationContext.chapterCompleteCount,
-      currentContext.chapterCompleteCount
-    ),
-    compareCountMetric("Linked projects", generationContext.linkedProjectCount, currentContext.linkedProjectCount),
-    compareCountMetric(
-      "Engagement targets",
-      generationContext.engagementCampaignCount,
-      currentContext.engagementCampaignCount
-    ),
-    compareCountMetric(
-      "Cycle review targets",
-      generationContext.cycleLevelCampaignCount,
-      currentContext.cycleLevelCampaignCount
-    ),
-    compareCountMetric(
-      "Chapter review targets",
-      generationContext.chapterLevelCampaignCount,
-      currentContext.chapterLevelCampaignCount
-    ),
-    compareCountMetric(
-      "Pending comments",
-      generationContext.pendingCommentCount,
-      currentContext.pendingCommentCount
-    ),
-    compareCountMetric(
-      "Ready comments",
-      generationContext.readyCommentCount,
-      currentContext.readyCommentCount
-    ),
-    compareCountMetric("Approved comments", generationContext.approvedCommentCount, currentContext.approvedCommentCount),
-    compareStatus("Readiness posture", generationContext.readinessLabel, currentContext.readinessLabel),
-    compareStatus("Workflow posture", generationContext.workflowLabel, currentContext.workflowLabel),
-    // `enabledSectionKeys === null` is the live section list being UNKNOWN, not
-    // empty: comparing a generated packet against it would report every section
-    // as removed since generation.
-    currentContext.enabledSectionKeys !== null &&
-    (generationContext.enabledSectionKeys.length > 0 || currentContext.enabledSectionKeys.length > 0)
-      ? {
-          label: "Sections",
-          status: areKeySetsEqual(generationContext.enabledSectionKeys, currentContext.enabledSectionKeys)
-            ? ("unchanged" as const)
-            : ("updated" as const),
-          detail: areKeySetsEqual(generationContext.enabledSectionKeys, currentContext.enabledSectionKeys)
-            ? "Same sections as the saved file."
-            : `Generated with ${normalizeKeys(generationContext.enabledSectionKeys).map(sectionTitle).join(", ") || "no sections"}. Current sections: ${normalizeKeys(currentContext.enabledSectionKeys).map(sectionTitle).join(", ") || "none"}.`,
-        }
-      : null,
-    compareStatus(
-      "Preset alignment",
-      [generationContext.presetLabel, generationContext.presetStatusLabel].filter(Boolean).join(" · "),
-      [currentContext.presetLabel, currentContext.presetStatusLabel].filter(Boolean).join(" · ")
-    ),
-    compareStatus("Public review", generationContext.publicReviewLabel, currentContext.publicReviewLabel),
-    compareFunding(generationContext.fundingSnapshot, currentContext.fundingSnapshot),
-  ].filter(
-    (
-      item
-    ): item is {
-      label: string;
-      status: "unchanged" | "updated" | "count_changed";
-      detail: string;
-    } => Boolean(item)
-  );
+  const driftItems = planChanges?.items ?? [];
   const changedDriftItems = driftItems.filter((item) => item.status !== "unchanged");
-  const packetFreshness = timestampFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT && changedDriftItems.length
-    ? { label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED, tone: "warning" as const,
-        detail: "Source records differ from the generated packet. Review the changes below before using it." }
-    : timestampFreshness;
+  const { campaignCounts } = currentContext;
   const releaseReviewSummary = buildRtpReleaseReviewSummary({
     packetFreshnessLabel: packetFreshness.label,
-    publicReviewSummary: currentPublicReviewSummary,
+    publicReviewSummary: currentContext.publicReview,
   });
 
   return (
@@ -504,7 +313,7 @@ export function RtpReportDetail({
                   </div>
                 </div>
               ) : null}
-              {generationContext.publicReviewLabel || currentContext.publicReviewLabel ? (
+              {generationContext.publicReviewLabel || currentContext.publicReview?.label ? (
                 <div className="mt-4 grid gap-3 md:grid-cols-2">
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Review at generation</p>
@@ -513,8 +322,8 @@ export function RtpReportDetail({
                   </div>
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Current review</p>
-                    <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.publicReviewLabel ?? "Unknown"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{currentContext.publicReviewDetail ?? "No live public-review summary is available for this RTP packet yet."}</p>
+                    <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.publicReview?.label ?? "Unknown"}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{currentContext.publicReview?.detail ?? "No live public-review summary is available for this RTP packet yet."}</p>
                   </div>
                 </div>
               ) : null}
@@ -554,9 +363,6 @@ export function RtpReportDetail({
                     Grant actions
                   </p>
                   <p className="mt-2 text-sm font-semibold text-foreground">{grantsFollowThrough.title}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Funding posture changed outside the packet itself, so release review should reopen Grants before this RTP report is treated as fully settled.
-                  </p>
                   <Link
                     href={grantsFollowThrough.href}
                     className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-[color:var(--pine)] transition hover:text-[color:var(--pine-deep)]"
@@ -577,30 +383,34 @@ export function RtpReportDetail({
             </div>
             <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
               <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge tone={currentContext.publicReviewTone ?? "neutral"}>{currentContext.publicReviewLabel ?? "Review status unknown"}</StatusBadge>
-                <StatusBadge tone="neutral">{currentContext.cycleLevelCampaignCount ?? 0} cycle target{(currentContext.cycleLevelCampaignCount ?? 0) === 1 ? "" : "s"}</StatusBadge>
-                <StatusBadge tone="neutral">{currentContext.chapterLevelCampaignCount ?? 0} chapter target{(currentContext.chapterLevelCampaignCount ?? 0) === 1 ? "" : "s"}</StatusBadge>
+                <StatusBadge tone={currentContext.publicReview?.tone ?? "neutral"}>{currentContext.publicReview?.label ?? "Review status unknown"}</StatusBadge>
+                {campaignCounts ? (
+                  <>
+                    <StatusBadge tone="neutral">{campaignCounts.wholePlan} cycle target{campaignCounts.wholePlan === 1 ? "" : "s"}</StatusBadge>
+                    <StatusBadge tone="neutral">{campaignCounts.oneChapter} chapter target{campaignCounts.oneChapter === 1 ? "" : "s"}</StatusBadge>
+                  </>
+                ) : null}
               </div>
-              <p className="mt-3 text-sm text-muted-foreground">{currentContext.publicReviewDetail ?? "No live public-review summary is available for this RTP packet yet."}</p>
+              <p className="mt-3 text-sm text-muted-foreground">{currentContext.publicReview?.detail ?? "No live public-review summary is available for this RTP packet yet."}</p>
               <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">Whole-cycle campaigns</p>
-                  <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.cycleLevelCampaignCount ?? 0}</p>
+                  <p className="mt-2 text-sm font-semibold text-foreground">{campaignCounts?.wholePlan ?? "Unavailable"}</p>
                   <p className="mt-1 text-xs text-muted-foreground">On the whole plan.</p>
                 </div>
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">Chapter campaigns</p>
-                  <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.chapterLevelCampaignCount ?? 0}</p>
+                  <p className="mt-2 text-sm font-semibold text-foreground">{campaignCounts?.oneChapter ?? "Unavailable"}</p>
                   <p className="mt-1 text-xs text-muted-foreground">On one chapter.</p>
                 </div>
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">Ready comments</p>
-                  <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.readyCommentCount ?? 0}</p>
+                  <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.comments?.ready ?? "Unavailable"}</p>
                   <p className="mt-1 text-xs text-muted-foreground">Approved and sorted by topic.</p>
                 </div>
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">Pending comments</p>
-                  <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.pendingCommentCount ?? 0}</p>
+                  <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.comments?.pending ?? "Unavailable"}</p>
                   <p className="mt-1 text-xs text-muted-foreground">Waiting for staff review.</p>
                 </div>
               </div>
@@ -616,18 +426,18 @@ export function RtpReportDetail({
             </div>
             <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
               <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge tone={changedDriftItems.length === 0 ? "success" : "warning"}>
-                  {changedDriftItems.length === 0
-                    ? "No changes found"
-                    : `${changedDriftItems.length} ${changedDriftItems.length === 1 ? "change" : "changes"}`}
+                <StatusBadge tone={changedDriftItems.length ? "warning" : !planChanges || planChanges.unread ? "neutral" : "success"}>
+                  {changedDriftItems.length
+                    ? `${changedDriftItems.length} ${changedDriftItems.length === 1 ? "change" : "changes"}`
+                    : !planChanges ? "Not compared" : planChanges.unread ? "Partly compared" : "No changes found"}
                 </StatusBadge>
                 {currentContext.cycleUpdatedAt ? (
                   <StatusBadge tone="neutral" className="max-w-full shrink whitespace-normal">Current source updated {formatWorkspaceTime(currentContext.cycleUpdatedAt, calendar)}</StatusBadge>
                 ) : null}
               </div>
               <div className="mt-4 space-y-2">
-                {driftItems.map((item) => (
-                  <div key={item.label} className="module-row-card gap-2">
+                {driftItems.map((item, index) => (
+                  <div key={`${index}-${item.label}`} className="module-row-card gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge tone={driftStatusTone(item.status)}>{driftStatusLabel(item.status)}</StatusBadge>
                     </div>

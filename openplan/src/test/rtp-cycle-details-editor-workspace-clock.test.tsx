@@ -30,11 +30,56 @@ describe("the review times in the plan details form", () => {
     fireEvent.change(screen.getByLabelText("Public review closes (America/Denver)"), { target: { value: "2026-06-15T23:00" } });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    // The two review times are checked against each other, so they go together.
-    // Nothing else was changed, so nothing else is named.
+    // Only the window is sent. The adoption date was not touched here.
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
-      publicReviewOpenAt: "2026-05-01T15:00:00.000Z",
+      publicReviewOpenAt: "2026-05-01T15:00:00+00:00",
       publicReviewCloseAt: "2026-06-16T05:00:00.000Z",
+      replaces: { publicReviewOpenAt: "2026-05-01T15:00:00+00:00", publicReviewCloseAt: null },
     });
+  });
+});
+
+describe("an answer the plan details form cannot save", () => {
+  function openForm() {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => ({ ok: true, json: async () => ({}) }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <RtpCycleDetailsEditor
+        rtpCycleId="rtp-1" initialTitle="Plan" initialGeographyLabel={null} initialHorizonStartYear={2026}
+        initialHorizonEndYear={2050} initialAdoptionTargetDate={null}
+        initialPublicReviewOpenAt="2026-05-01T15:00:00+00:00" initialPublicReviewCloseAt="2026-06-01T15:00:00+00:00"
+        initialSummary={null} initialAnchorLatitude={null} initialAnchorLongitude={null} calendar={{ timeZone: "America/Denver", source: "workspace_setting" }}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit plan details" }));
+    return fetchMock;
+  }
+
+  it.each([
+    ["Public review closes (America/Denver)", "2026-04-01T09:00", "The review must close after it opens."],
+    ["Public review closes (America/Denver)", "", "Enter when public review opens and when it closes, or leave both blank."],
+    ["Horizon end year", "2020", "The last year cannot come before the first year."],
+    ["Map pin latitude", "139", "Enter a number between -90 and 90."],
+  ])("says so at %s (%s) and moves there", (label, value, message) => {
+    const fetchMock = openForm();
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "Typed text" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+
+    const input = screen.getByLabelText(label);
+    expect(input).toHaveFocus();
+    expect(input).toHaveAccessibleDescription(message);
+    expect(input).toBeInvalid();
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+    expect(screen.getByLabelText("Summary")).toHaveValue("Typed text");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("saves a corrected title without sending dates it did not change", async () => {
+    const fetchMock = openForm();
+    fireEvent.change(screen.getByLabelText("Plan title"), { target: { value: "Corrected" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ title: "Corrected", replaces: { title: "Plan" } });
   });
 });

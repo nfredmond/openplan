@@ -40,7 +40,7 @@
  * AND THE SAME RULE APPLIES TO THE SECOND TABLE, WHICH IS WHERE IT WAS BROKEN.
  * The caller threaded `readFailed` from the `gtfs_feeds` read only, and
  * collapsed the `gtfs_feed_versions` rows with `data ?? []`. So a failed
- * VERSION read produced "No ingest of this feed has been adopted yet" beside a
+ * VERSION read produced "No version of this feed is in use yet" beside a
  * green "loaded" badge, and the expired-schedule warning simply vanished — the
  * exact defect this module was written to prevent, one table over, and in the
  * reassuring direction. `versionReadFailed` is its own flag with its own
@@ -312,8 +312,7 @@ export function describeTransitFeedRegistry(input: {
       tone: "warning",
       state: "read-failed",
       detail:
-        "The transit feed registry could not be read, so nothing here states whether this workspace has a feed. " +
-        "A question the database did not answer is not the same as an answer of none.",
+        "The transit feed registry could not be read, so this workspace may still have a feed.",
     };
   }
 
@@ -325,7 +324,7 @@ export function describeTransitFeedRegistry(input: {
       tone: "neutral",
       state: "no-feed",
       detail:
-        `No transit feed has been ingested for this workspace yet. ${HOW_TO_INGEST_A_FEED} ` +
+        `No transit feed has been added to this workspace yet. ${HOW_TO_INGEST_A_FEED} ` +
         WHAT_A_FEED_UNLOCKS,
     };
   }
@@ -387,13 +386,12 @@ export function describeTransitFeedRegistry(input: {
       : toneForFeedStatus(lead.status);
 
   const serviceSentence = versionReadFailed
-    ? " The adopted version of this feed could not be read, so nothing here says whether this schedule is still in " +
-      "effect. That is a question the database did not answer, not an answer that no ingest has been adopted."
+    ? " The version in use could not be read, so its schedule may have ended."
     : leadVersion
       ? window
         ? ` ${window.text}`
         : ""
-      : " No ingest of this feed has been adopted yet, so it derives no service levels.";
+      : " No version of this feed is in use yet.";
 
   return {
     label,

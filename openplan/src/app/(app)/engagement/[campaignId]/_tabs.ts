@@ -98,7 +98,7 @@ export function buildCampaignTabs(flags: CampaignTabReadFlags): PageTabDefinitio
       unreadable: unreadableLanes([
         ["the project this campaign is linked to", flags.projectUnreadable],
         ["reports on the linked project", flags.reportsUnreadable],
-        ["the report sections those reports cite", flags.reportSectionLinksUnreadable],
+        ["which reports name this campaign as a source", flags.reportSectionLinksUnreadable],
       ]),
     },
   ];

@@ -217,27 +217,36 @@ export function isFundingDecisionDueSoon(
   return ahead <= FUNDING_CLOSING_SOON_WINDOW_MS;
 }
 
-/**
- * The call to name first among those near a deadline, by the date that makes
- * each one near: its closing date, or its decision date. Nothing else ranks
- * them. An open call closing in twelve days was once named ahead of an
- * upcoming one closing in two, and ahead of a decision due tomorrow.
- */
-export function nearestFundingDeadline<T>(
+/** Grants and the Planner Agent start with the oldest overdue decision on a
+ * live call. Keep the next future date for the separate upcoming queue too. */
+export function fundingDeadlineQueue<T extends { id: string }>(
   calls: readonly T[],
-  factsOf: (call: T) => Parameters<typeof isFundingWindowClosingSoon>[0] & Pick<FundingOpportunityDeadlineFacts, "decisionDueAt">,
+  factsOf: (call: T) => FundingOpportunityDeadlineFacts,
   now: Date
-): { call: T; kind: "close" | "decision" } | null {
-  let nearest: { call: T; kind: "close" | "decision"; at: number } | null = null;
+) {
+  type Deadline = { call: T; kind: "close" | "decision"; at: number };
+  let upcoming: Deadline | null = null;
+  let overdue: Deadline | null = null;
+  let overdueCount = 0;
+  const earlier = (a: Deadline, b: Deadline | null) =>
+    !b || a.at < b.at || (a.at === b.at && a.call.id < b.call.id) ? a : b;
   for (const call of calls) {
     const facts = factsOf(call);
-    const dates = [
-      isFundingWindowClosingSoon(facts, now) ? { kind: "close" as const, at: Date.parse(facts.closesAt!) } : null,
-      isFundingDecisionDueSoon(facts, now) ? { kind: "decision" as const, at: Date.parse(facts.decisionDueAt!) } : null,
-    ];
-    for (const date of dates) {
-      if (date && (!nearest || date.at < nearest.at)) nearest = { call, ...date };
+    const current = isCurrentFundingCall(facts, now);
+    if (current && facts.closesAt) {
+      // A current call's close has not passed, even in the last hours of a listing's plain day.
+      const at = Date.parse(facts.closesAt);
+      if (!Number.isNaN(at)) upcoming = earlier({ call, kind: "close", at }, upcoming);
+    }
+    if (facts.decisionDueAt && isFundingDecisionOutstanding(facts)) {
+      const decision = { call, kind: "decision" as const, at: Date.parse(facts.decisionDueAt) };
+      if (current && isOverdueFundingDecision(facts, now)) {
+        overdueCount++;
+        overdue = earlier(decision, overdue);
+      } else if (decision.at >= now.getTime()) {
+        upcoming = earlier(decision, upcoming);
+      }
     }
   }
-  return nearest && { call: nearest.call, kind: nearest.kind };
+  return { lead: overdue ?? upcoming, upcoming, overdue, overdueCount };
 }

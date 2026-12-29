@@ -10,6 +10,7 @@ import {
 } from "@/lib/reports/safety-plan-support";
 import { corridorGeojsonSchema } from "@/lib/models/run-launch";
 import { finishReportGeneration } from "@/lib/reports/generation-writeback";
+import { buildRtpPacketPlanRecord } from "@/lib/reports/rtp-packet-plan";
 import {
   loadSafetyCrashEvidence,
   readSafetyCrashEvidenceIngest,
@@ -797,6 +798,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
         chapters,
         linkedProjects,
         campaigns,
+        horizonBands,
+        financialLines,
         chapterCompleteCount,
         chapterReadyForReviewCount,
         cycleLevelCampaignCount,
@@ -891,6 +894,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           enabledSectionCount: sections.filter((section) => section.enabled).length,
           enabledSectionKeys,
           packetPresetAlignment,
+          planRecord: buildRtpPacketPlanRecord({ cycle, chapters, horizonBands, financialLines, linkedProjects, campaigns }),
         },
         generationMode: format === "pdf" ? "rtp_pdf_packet" : "rtp_html_packet",
       };

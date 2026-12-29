@@ -320,13 +320,23 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       updates.finalized_at = null;
     }
 
-    let update = supabase
-      .from("funding_opportunity_application_sections")
-      .update(updates)
-      .eq("id", section.id)
-      .eq("opportunity_id", opportunity.id);
-    if (parsed.data.status !== undefined) update = update.eq("updated_at", section.updated_at);
-    const { data: updated, error: updateError } = await update.select(APPLICATION_SECTION_SELECT).single();
+    const { data: updated, error: updateError } =
+      parsed.data.status !== undefined
+        ? await supabase
+            .from("funding_opportunity_application_sections")
+            .update(updates)
+            .eq("id", section.id)
+            .eq("opportunity_id", opportunity.id)
+            .eq("updated_at", section.updated_at)
+            .select(APPLICATION_SECTION_SELECT)
+            .single()
+        : await supabase
+            .from("funding_opportunity_application_sections")
+            .update(updates)
+            .eq("id", section.id)
+            .eq("opportunity_id", opportunity.id)
+            .select(APPLICATION_SECTION_SELECT)
+            .single();
 
     if (isWriteFailure(updateError)) {
       // A finalize (or reopen) against a database that predates the finalizer

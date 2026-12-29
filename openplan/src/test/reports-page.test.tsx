@@ -4,6 +4,7 @@ import { guidedReportSelectionFixture } from "@/test/fixtures/guided-report-evid
 import { guidedReportDigest } from "@/lib/reports/guided-comparison-binding";
 import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
+import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { PROJECT_JURISDICTION_COLUMNS } from "@/lib/projects/project-jurisdiction";
 import { render, screen } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
@@ -12,6 +13,8 @@ import { REPORT_EVIDENCE_CASES } from "./helpers/report-evidence-cases";
 
 const createClientMock = vi.fn();
 const packetProjectionMock = vi.fn();
+/** Rows only the regional plan comparison reads. */
+let planTables: Db = {};
 vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/reports/packet-freshness-loader")>();
   return { ...actual, loadReportPacketFreshness: async (_client: unknown, options: Parameters<typeof actual.loadReportPacketFreshness>[1]) => {
@@ -25,6 +28,7 @@ vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
       report_artifacts: (artifacts?.data ?? []).map((row: Record<string, unknown>, index: number) => ({ id: `artifact-${index}`, ...row })),
       safety_crash_ingests: (safety?.data ?? []).map((row: Record<string, unknown>, index: number) => ({ id: `ingest-${index}`, workspace_id: options.workspaceId, ...row })),
       rtp_cycles: rows.flatMap((row: Record<string, unknown>) => Array.isArray(row.rtp_cycles) ? row.rtp_cycles : row.rtp_cycles ? [row.rtp_cycles] : []),
+      ...planTables,
     };
     const fake = createFakeSupabase(db, artifacts?.error ? { reports: artifacts.error.message } : safety?.error ? { safety_crash_ingests: safety.error.message } : {});
     const result = await actual.loadReportPacketFreshness(fake.client, options);
@@ -219,6 +223,7 @@ describe("ReportsPage", () => {
   );
 
   beforeEach(() => {
+    planTables = {};
     vi.clearAllMocks();
     reportCreatorMock.mockReset();
 
@@ -994,6 +999,10 @@ describe("ReportsPage", () => {
   });
 
   it("surfaces RTP review-loop posture in the reports registry when a current packet is not yet settled", async () => {
+    planTables = {
+      engagement_campaigns: [{ id: "campaign-1", rtp_cycle_id: "rtp-1", title: "Plan review", status: "active", engagement_type: "comment_collection", summary: null, rtp_cycle_chapter_id: null }],
+      engagement_items: [{ id: "item-1", campaign_id: "campaign-1", category_id: null, status: "pending", source_type: "public", created_at: "2026-03-28T19:00:00.000Z" }],
+    };
     reportsOrderMock.mockResolvedValueOnce({
       data: [
         {
@@ -1014,6 +1023,9 @@ describe("ReportsPage", () => {
             id: "rtp-1",
             workspace_id: "workspace-1",
             title: "2050 Nevada County RTP",
+            status: "public_review",
+            public_review_open_at: "2026-03-01T17:00:00.000Z",
+            public_review_close_at: "2026-04-30T17:00:00.000Z",
             updated_at: "2026-03-28T19:55:00.000Z",
           },
         },
@@ -1053,6 +1065,25 @@ describe("ReportsPage", () => {
 
     const reportLink = screen.getAllByText(/Nevada County RTP Packet/i)[0]?.closest("a");
     expect(reportLink).toHaveAttribute("href", "/reports/report-rtp-1#packet-release-review");
+  });
+
+  it("does not say a regional plan's packet has no funding when the packet lists it", async () => {
+    reportsOrderMock.mockResolvedValueOnce({ data: [{
+      id: "report-rtp-1", workspace_id: "workspace-1", project_id: null, rtp_cycle_id: "rtp-1", title: "Plan packet",
+      report_type: "board_packet", status: "generated", summary: null, generated_at: "2026-03-28T20:00:00.000Z",
+      latest_artifact_kind: "html", created_at: "2026-03-28T18:00:00.000Z", updated_at: "2026-03-28T20:00:00.000Z", projects: null,
+      rtp_cycles: { id: "rtp-1", workspace_id: "workspace-1", title: "Plan", status: "draft", updated_at: "2026-03-28T19:55:00.000Z" },
+    }], error: null });
+    reportArtifactsOrderMock.mockResolvedValueOnce({ data: [{ report_id: "report-rtp-1", generated_at: "2026-03-28T20:00:00.000Z", metadata_json: {
+      generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: "2026-03-28T20:00:00.000Z" },
+      sourceContext: { reportOrigin: "rtp_cycle_packet", rtpCycleId: "rtp-1", rtpCycleUpdatedAt: "2026-03-28T19:55:00.000Z",
+        rtpFundingSnapshot: buildPortfolioFundingSnapshot({ projects: [{ profile: { funding_need_amount: 1000 }, awards: [], opportunities: [], invoices: [] }], capturedAt: null }) },
+    } }], error: null });
+
+    await renderPage();
+
+    expect(screen.queryByText(/No funding snapshot on the latest packet/)).toBeNull();
+    expect(screen.getAllByText(/^Funding gap review/).length).toBeGreaterThan(0);
   });
 
   /**

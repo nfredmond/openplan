@@ -1043,7 +1043,7 @@ export default async function ReportsPage({
                   <p className="text-muted-foreground">
                     {report.packetMetadataUnavailable
                       ? "Funding information could not be checked."
-                      : report.fundingDigest?.headline ?? "No funding snapshot on the latest packet."}
+                      : report.fundingDigest?.headline ?? report.storedRtpFundingReview?.label ?? "No funding snapshot on the latest packet."}
                     {report.grantsFollowThrough ? ` ${report.grantsFollowThrough.actionLabel} in Grants.` : ""}
                   </p>
                 </div>

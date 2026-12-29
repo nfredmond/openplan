@@ -14,7 +14,7 @@ function campaign(overrides: Record<string, unknown> = {}) {
 }
 
 describe("EngagementPublicLinkCompact", () => {
-  it("shows the live portal URL with copy and open actions plus the moderation explainer", () => {
+  it("shows the live portal URL with copy and open actions", () => {
     render(<EngagementPublicLinkCompact canManage campaign={campaign()} />);
 
     expect(screen.getByText("Public link")).toBeInTheDocument();
@@ -24,9 +24,6 @@ describe("EngagementPublicLinkCompact", () => {
     const openLink = screen.getByRole("link", { name: /Open/ });
     expect(openLink).toHaveAttribute("href", "/engage/abcdef0123456789abcdef01");
     expect(openLink).toHaveAttribute("target", "_blank");
-    expect(
-      screen.getByText(/Share this URL publicly; every submission lands in this console's moderation queue\./)
-    ).toBeInTheDocument();
   });
 
   it("names a past participation end date in the workspace calendar on the status chip", () => {
@@ -55,7 +52,7 @@ describe("EngagementPublicLinkCompact", () => {
     expect(screen.queryByText(/\/engage\//)).toBeNull();
     expect(screen.queryByRole("button", { name: /Copy/ })).toBeNull();
     expect(screen.queryByRole("link", { name: /Open/ })).toBeNull();
-    expect(screen.getByText(/public engagement page is offline/)).toBeInTheDocument();
+    expect(screen.getByText("No public link yet.")).toBeInTheDocument();
   });
 
   it("never renders a copyable URL for a staged link and says why it is not live", () => {
@@ -64,7 +61,7 @@ describe("EngagementPublicLinkCompact", () => {
     expect(screen.getByText(/Portal · Staged/)).toBeInTheDocument();
     expect(screen.queryByText(/\/engage\//)).toBeNull();
     expect(screen.queryByRole("button", { name: /Copy/ })).toBeNull();
-    expect(screen.getByText(/only resolves when the campaign status is Active/)).toBeInTheDocument();
+    expect(screen.getByText(/opens when the campaign status is Active/)).toBeInTheDocument();
   });
 
   it("links down to the full share controls for detail work", () => {

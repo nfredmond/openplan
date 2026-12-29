@@ -236,7 +236,7 @@ export function EngagementCampaignCreator({
               <Textarea
                 {...flowState.text("summary")}
                 rows={4}
-                placeholder="What kind of input is this campaign collecting, and how will operators use it?"
+                placeholder="What are you asking, and how will you use the answers?"
               />
               {flowState.values.summary && flowState.values.summary === getCampaignTemplate(flowState.values.templateId)?.suggestedSummary ? (
                 <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">

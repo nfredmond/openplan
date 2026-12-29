@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { closeLoopEntrySchema, type CloseLoopEntryRow, type CloseLoopStatus } from "@/lib/engagement/close-loop";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 const LABEL_CLASS = "text-compact font-semibold text-foreground";
 const SELECT_CLASS =
@@ -211,6 +212,7 @@ export function EngagementCloseLoopBuilder({
   initialReadError = false,
   sourceItems = [],
   canWrite,
+  calendar,
 }: {
   /** engagement.write, as the response routes check. False shows the responses with every control off. */
   canWrite: boolean;
@@ -221,6 +223,7 @@ export function EngagementCloseLoopBuilder({
   initialEntries: CloseLoopEntryRow[];
   initialReadError?: boolean;
   sourceItems?: Array<{id:string;title:string}>;
+  calendar: WorkspaceCalendar | null;
 }) {
   const [entries, setEntries] = useState<CloseLoopEntryRow[]>(initialEntries);
   const [historyRevision, setHistoryRevision] = useState(0);
@@ -343,8 +346,8 @@ export function EngagementCloseLoopBuilder({
         </div>
       </div>
 
-      <ResponseHistory campaignId={campaignId} revision={historyRevision} />
-      {canWrite ? <DecisionLinksPanel actorId={userId} workspaceId={workspaceId} campaignId={campaignId} responses={entries} responsesUnavailable={readError || readLoading} revision={historyRevision} /> : null}
+      <ResponseHistory calendar={calendar} campaignId={campaignId} revision={historyRevision} />
+      {canWrite ? <DecisionLinksPanel calendar={calendar} actorId={userId} workspaceId={workspaceId} campaignId={campaignId} responses={entries} responsesUnavailable={readError || readLoading} revision={historyRevision} /> : null}
 
       {readError && <div className="mt-4 space-y-2">
         <p role="alert" className={ERROR_CLASS}>Saved staff responses could not be loaded. Retry before adding or changing a response.</p>
