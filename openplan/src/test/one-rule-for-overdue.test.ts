@@ -2,7 +2,7 @@
 vi.mock("server-only", () => ({}));
 import { describe, expect, it, vi } from "vitest";
 
-import { comingUpFromMyWork } from "@/lib/dashboard/coming-up";
+import { comingUpFromMyWork, deadlinesByMonth, nextDateByProject } from "@/lib/dashboard/coming-up";
 import { loadWorkspaceDates, type WorkspaceDatesSupabaseLike } from "@/lib/dashboard/workspace-dates";
 import { buildDeadlineSheet, type DeadlineSheetAward } from "@/lib/grants/deadline-sheet";
 import { filterBillingInvoiceRecordsByOverdueStatus, summarizeBillingInvoiceRecords } from "@/lib/invoicing/invoice-records";
@@ -208,6 +208,51 @@ describe("a reimbursement request past its due date", () => {
     }
     const draft = await answers("draft");
     expect(draft).toEqual(allOf(draft, false));
+  });
+
+  it("still a draft reads as a passed date everywhere, and never as due or upcoming", async () => {
+    const invoice = { id: "i-1", workspace_id: WS_A, project_id: P1, invoice_number: "R-1", status: "draft", amount: 10, due_date: DAY, submitted_to: null, created_by: ME };
+    const calendar = { ...PACIFIC_CALENDAR, setting: null, fallback: null, readError: null } as never;
+    const read = async (at: Date) => {
+      const work = await myWork(db({ project_milestones: [], billing_invoice_records: [invoice] }), at, PACIFIC_CALENDAR);
+      const [entry] = comingUpFromMyWork(work.items, PACIFIC_CALENDAR.timeZone);
+      const sheet = buildWeekAhead(work, { today: todayIn(PACIFIC_CALENDAR.timeZone, at), calendar, roster: ROSTER });
+      const { deadlineSummary } = buildProjectControlsSummary([], [], [invoice] as never, null, at, PACIFIC_CALENDAR);
+      return {
+        badge: one(work.items, "i-1").badge.label,
+        dashboard: entry.datePassedNote,
+        chart: deadlinesByMonth([entry], "2026-12-01", 1)[0].count,
+        nextDate: nextDateByProject(work.items, PACIFIC_CALENDAR.timeZone).size,
+        sheet: [sheet.overdue.length, sheet.draftsPastDate.length, sheet.dueSoon.length],
+        project: [deadlineSummary.nextDeadline?.label, deadlineSummary.passedDraftCount, deadlineSummary.upcomingCount],
+      };
+    };
+    // The last moment of the due day in Los Angeles, and the first after it.
+    expect(await read(new Date("2026-12-29T07:59:59.999Z"))).toEqual({
+      badge: "Invoice due", dashboard: null, chart: 1, nextDate: 1, sheet: [0, 0, 1], project: ["Invoice due", 0, 1],
+    });
+    const words = "Due date passed, still a draft";
+    expect(await read(new Date("2026-12-29T08:00:00.000Z"))).toEqual({
+      badge: words, dashboard: words, chart: 0, nextDate: 0, sheet: [0, 1, 0], project: [words, 1, 0],
+    });
+  });
+
+  it("is a draft in the reminder and its email, not overdue or due soon", async () => {
+    const fake = new FakeWorkDb({
+      tables: {
+        billing_invoice_records: [{ id: "i-1", workspace_id: WS_A, project_id: P1, invoice_number: "R-1", status: "draft", due_date: DAY, submitted_to: null, created_by: ME }],
+        workspaces: [{ id: WS_A, name: "Agency", time_zone: PACIFIC_CALENDAR.timeZone, home_country_code: null }],
+      },
+    });
+    await sweepWorkDeadlines(fake as unknown as WorkSweepClient, {
+      now,
+      loadRoster: async () => ({ ok: true, members: [{ userId: ME, email: "me@example.gov", role: "member" }] }),
+    });
+    expect(String(fake.notifications[0].body)).toContain("Reimbursement invoice is still a draft. Its due date, Dec 28, 2026, has passed.");
+    expect(fake.outbox[0].subject).toBe("OpenPlan: 1 draft past the due date");
+    const mail = String(fake.outbox[0].body);
+    expect(mail).toContain("Due date passed, still a draft (1):");
+    expect(mail).not.toMatch(/Overdue [(]|Due in the next/);
   });
 });
 

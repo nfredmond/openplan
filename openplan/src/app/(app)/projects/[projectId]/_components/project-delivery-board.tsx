@@ -228,6 +228,9 @@ export function ProjectDeliveryBoard({
             <p className="module-summary-value">{atLeast(projectControlsSummary.deadlineSummary.totalCount, false, scheduleUnread)}</p>
             <p className="module-summary-detail">
               {scheduleUnread ? "Known so far: " : ""}{projectControlsSummary.deadlineSummary.overdueCount} overdue · {projectControlsSummary.deadlineSummary.upcomingCount} upcoming
+              {projectControlsSummary.deadlineSummary.passedDraftCount > 0
+                ? ` · ${projectControlsSummary.deadlineSummary.passedDraftCount} still a draft after the due date`
+                : ""}
               {projectControlsSummary.deadlineSummary.withReviewerCount > 0
                 ? ` · ${projectControlsSummary.deadlineSummary.withReviewerCount} with reviewer`
                 : ""}.{invoiceTotalsWithheldReason ? " Invoices not counted." : ""}

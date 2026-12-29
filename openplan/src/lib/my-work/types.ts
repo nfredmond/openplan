@@ -166,6 +166,8 @@ export type MyWorkItem = {
   /** The date this is due, as the owning table records it. Null in the undated and blocked blocks. */
   dueOn: string | null;
   isOverdue: boolean;
+  /** Said of a date that has passed on work nobody is late with: neither overdue nor still ahead. */
+  datePassedNote?: string | null;
   /**
    * The assignee id as read, for the three person-scoped dated sources and
    * issues. ABSENT (undefined) on every workspace-scoped source — those tables

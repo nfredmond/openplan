@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 
 import { PrintButton } from "@/components/ui/print-button";
 import { MY_WORK_BLOCK_HEADINGS } from "@/lib/my-work/types";
+import { DRAFT_DATE_PASSED } from "@/lib/work/deadlines";
 // Types only: the module reads through server code.
 import type { WeekAheadRow, WeekAheadSheet } from "@/lib/my-work/week-ahead";
 
@@ -78,6 +79,7 @@ export function MyWorkPrintSheet({
               <h1>Week ahead</h1>
               <p>{[workspaceName, sheet.today, scopeLabel].filter(Boolean).join(" · ")}</p>
               <SheetTable heading="Overdue" rows={sheet.overdue} dated />
+              {sheet.draftsPastDate.length > 0 ? <SheetTable heading={DRAFT_DATE_PASSED} rows={sheet.draftsPastDate} dated /> : null}
               <SheetTable heading={`Due in the next ${sheet.days} days`} rows={sheet.dueSoon} dated />
               <SheetTable heading={MY_WORK_BLOCK_HEADINGS.blocked_projects} rows={sheet.blocked} dated={false} />
               <SheetTable heading={MY_WORK_BLOCK_HEADINGS.needs_review} rows={sheet.reviews} dated={false} />

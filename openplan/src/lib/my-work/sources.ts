@@ -58,6 +58,7 @@ import {
   CLOSED_MILESTONE_STATUS,
   formatWorkDeadlineDate,
   isDeadlinePast,
+  invoiceDatePassedNote,
   isInvoiceOverdue,
   RETURNED_SUBMITTAL_STATUS,
   SETTLED_INVOICE_STATUSES,
@@ -1500,6 +1501,7 @@ const invoiceWindowsSource: MyWorkSource = {
       const dueOn = asString(row.due_date);
       const submittedTo = asString(row.submitted_to);
       const overdue = isInvoiceOverdue(asString(row.status), dueOn, now, calendar);
+      const datePassedNote = invoiceDatePassedNote(asString(row.status), dueOn, now, calendar);
       return {
         sourceId: "invoice_windows",
         block: "workspace_deadlines",
@@ -1509,8 +1511,9 @@ const invoiceWindowsSource: MyWorkSource = {
         projectName: asString(project?.name),
         dueOn,
         isOverdue: overdue,
+        datePassedNote,
         ownerLabel: null,
-        badge: deadlineBadge("Invoice", overdue),
+        badge: datePassedNote ? { label: datePassedNote, tone: "neutral" } : deadlineBadge("Invoice", overdue),
         detail: [
           submittedTo ? `Submitted to ${submittedTo}` : "Review and payment lane",
           humanizeStatus(asString(row.status)),

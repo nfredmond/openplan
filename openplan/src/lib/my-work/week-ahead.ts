@@ -38,6 +38,8 @@ export type WeekAheadSheet = {
   /** How many days after today "due soon" reaches. */
   days: number;
   overdue: WeekAheadRow[];
+  /** Drafts whose due date has passed. */
+  draftsPastDate: WeekAheadRow[];
   dueSoon: WeekAheadRow[];
   blocked: WeekAheadRow[];
   reviews: WeekAheadRow[];
@@ -79,7 +81,8 @@ export function buildWeekAhead(
     today: `${formatWorkDeadlineDate(today, timeZone) ?? today}${calendarDayNote(calendar)}`,
     days: WEEK_AHEAD_DAYS,
     overdue: dated.filter(({ item }) => item.isOverdue).map(({ item }) => row(item)),
-    dueSoon: dated.filter(({ item, day }) => !item.isOverdue && day <= until).map(({ item }) => row(item)),
+    draftsPastDate: dated.filter(({ item }) => item.datePassedNote).map(({ item }) => row(item)),
+    dueSoon: dated.filter(({ item, day }) => !item.isOverdue && !item.datePassedNote && day <= until).map(({ item }) => row(item)),
     blocked: work.items.filter((item) => item.block === "blocked_projects").map(row),
     reviews: work.items.filter((item) => item.block === "needs_review").map(row),
     mayBeMissing:
