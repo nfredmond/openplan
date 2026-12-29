@@ -38,9 +38,12 @@ function formatCreatedAt(value: string): string {
 export function FundingOpportunityNarrativeDraftPanel({
   opportunityId,
   initialDraft,
+  canDraft,
 }: {
   opportunityId: string;
   initialDraft: FundingOpportunityNarrativeDraftRow | null;
+  /** Drafting saves a record and needs programs.write. A reader keeps the saved draft and its copy button. */
+  canDraft: boolean;
 }) {
   const [draft, setDraft] = useState<FundingOpportunityNarrativeDraftRow | null>(initialDraft);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -102,6 +105,8 @@ export function FundingOpportunityNarrativeDraftPanel({
     }
   }
 
+  if (!canDraft && !draft) return null;
+
   return (
     <div className="module-note mt-4 text-sm" data-testid="narrative-draft-panel">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -117,16 +122,18 @@ export function FundingOpportunityNarrativeDraftPanel({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={isGenerating} onClick={handleGenerate}>
-          {isGenerating ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : draft ? (
-            <RefreshCw className="h-4 w-4" />
-          ) : (
-            <PenLine className="h-4 w-4" />
-          )}
-          {draft ? "Regenerate draft" : "Draft narrative"}
-        </Button>
+        {canDraft ? (
+          <Button type="button" variant="outline" size="sm" disabled={isGenerating} onClick={handleGenerate}>
+            {isGenerating ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : draft ? (
+              <RefreshCw className="h-4 w-4" />
+            ) : (
+              <PenLine className="h-4 w-4" />
+            )}
+            {draft ? "Regenerate draft" : "Draft narrative"}
+          </Button>
+        ) : null}
         {draft ? (
           <Button type="button" variant="outline" size="sm" onClick={handleCopy}>
             {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}

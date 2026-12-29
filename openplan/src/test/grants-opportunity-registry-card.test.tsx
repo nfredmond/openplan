@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -85,6 +85,7 @@ describe("GrantsOpportunityRegistryCard", () => {
         opportunity={baseOpportunity}
         activeFocusedOpportunityId={null}
         projectGrantModelingEvidence={null}
+        projectLinkOptions={[]}
       />
     );
 
@@ -160,6 +161,7 @@ describe("GrantsOpportunityRegistryCard", () => {
         opportunity={{ ...dated, decision_state: "monitor" }}
         activeFocusedOpportunityId={null}
         projectGrantModelingEvidence={null}
+        projectLinkOptions={[]}
       />
     );
     fireEvent.click(screen.getByText("Edit recorded dates"));
@@ -171,6 +173,7 @@ describe("GrantsOpportunityRegistryCard", () => {
         opportunity={{ ...dated, decision_state: "under_review" }}
         activeFocusedOpportunityId={null}
         projectGrantModelingEvidence={null}
+        projectLinkOptions={[]}
       />
     );
     fireEvent.click(screen.getByText("Edit recorded dates"));
@@ -247,14 +250,48 @@ describe("GrantsOpportunityRegistryCard", () => {
     expect(screen.getByText("Edit details")).toBeInTheDocument();
   });
 
+  // Walk defect 240: every save behind this card needs programs.write, and a
+  // viewer was offered the decision form, the dates form and the draft button.
+  it("reads the saved decision and notes to a viewer, with no form on the card", () => {
+    const card = (projectLinkOptions: [] | null) => (
+      <GrantsOpportunityRegistryCard
+        opportunity={{ ...baseOpportunity, readiness_notes: null }}
+        activeFocusedOpportunityId="op-1"
+        projectGrantModelingEvidence={null}
+        projectLinkOptions={projectLinkOptions}
+      />
+    );
+    const { rerender } = render(card(null));
+    expect(screen.queryByTestId("decision-controls")).toBeNull();
+    expect(screen.queryByText("Record a decision and notes")).toBeNull();
+    expect(screen.queryByText("Edit recorded dates")).toBeNull();
+    expect(screen.queryByTestId("narrative-draft-panel")).toBeNull();
+    expect(screen.queryByText("Save award conditions")).toBeNull();
+    expect(screen.getByRole("link", { name: "Award conditions" })).toHaveAttribute("href", "/grants/award-conditions?opportunityId=op-1");
+    const saved = screen.getByText("Decision and notes").closest("details") as HTMLElement;
+    expect(saved).toHaveTextContent("Fit notesStrong fit");
+    expect(saved).toHaveTextContent("Readiness notesNot recorded");
+    expect(saved).toHaveTextContent("Decision rationaleBoard approved pursue");
+    for (const role of ["textbox", "combobox", "checkbox"]) expect(within(saved).queryAllByRole(role), role).toHaveLength(0);
+    // The dates stay on the card.
+    expect(screen.getByText(/^Closes June 30, 2027/)).toBeInTheDocument();
+
+    rerender(card([]));
+    expect(screen.getByTestId("decision-controls")).toBeInTheDocument();
+    expect(screen.getByText("Edit recorded dates")).toBeInTheDocument();
+    expect(screen.getByTestId("narrative-draft-panel")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Save award conditions" })).toBeInTheDocument();
+    expect(screen.queryByText("Decision and notes")).toBeNull();
+  });
+
   it("points the decision at the award form, the project link step, or nowhere", () => {
-    const awardHref = (overrides: Partial<Opportunity>, awardRecorded = false, projectLinkOptions: [] | null = []) => {
+    const awardHref = (overrides: Partial<Opportunity>, awardRecorded = false) => {
       const { unmount } = render(
         <GrantsOpportunityRegistryCard
           opportunity={{ ...baseOpportunity, ...overrides, awardRecorded } as Opportunity}
           activeFocusedOpportunityId={null}
           projectGrantModelingEvidence={null}
-          projectLinkOptions={projectLinkOptions}
+          projectLinkOptions={[]}
         />
       );
       const href = screen.getByTestId("decision-controls").getAttribute("data-award-href");
@@ -264,9 +301,6 @@ describe("GrantsOpportunityRegistryCard", () => {
     expect(awardHref({})).toBe("/grants?focusOpportunityId=op-1#grants-award-conversion-composer");
     expect(awardHref({ project: null })).toBe("/grants?tab=awards&focusOpportunityId=op-1#award-opportunity-op-1");
     expect(awardHref({}, true)).toBe("");
-    // A read-only member cannot record an award, so gets no link to do it.
-    expect(awardHref({}, false, null)).toBe("");
-    expect(awardHref({ project: null }, false, null)).toBe("");
   });
 
   it("shows focus ring + badge when the opportunity is the focused one and not awarded", () => {

@@ -85,12 +85,17 @@ export function GrantsOpportunityRegistryCard({
   engagementEvidence?: ProjectEngagementEvidence | null;
   latestNarrativeDraft?: FundingOpportunityNarrativeDraftRow | null;
   draftUnavailable?: boolean;
-  /** Workspace projects for the link control; null hides it, the details form and the award link (read-only callers). */
+  /**
+   * Workspace projects for the link control. Null is a reader who cannot save
+   * (the routes behind this card need programs.write): every form is left out
+   * and the saved decision, notes and dates read as text.
+   */
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
   /** The workspace's calendar. Dates and times are shown and edited on its clock. */
   calendar?: WorkspaceCalendar | null;
 }) {
   const timeZone = calendar?.timeZone;
+  const canEdit = projectLinkOptions !== null;
   const projectHref = opportunity.project
     ? `/projects/${opportunity.project.id}#project-funding-opportunities`
     : null;
@@ -318,11 +323,12 @@ export function GrantsOpportunityRegistryCard({
             <FundingOpportunityNarrativeDraftPanel
               opportunityId={opportunity.id}
               initialDraft={latestNarrativeDraft}
+              canDraft={canEdit}
             />
           )
         ) : null}
 
-        {pursuitKind === "grant" && opportunity.project ? <Link className="text-sm font-semibold underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Save award conditions</Link> : null}
+        {pursuitKind === "grant" && opportunity.project ? <Link className="text-sm font-semibold underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>{canEdit ? "Save award conditions" : "Award conditions"}</Link> : null}
         {opportunity.has_source_backed_issuance ? <p className="text-sm">Source-backed award issuance is documented. Pursuit and administrative status remain separate.</p> : null}
         <FundingOpportunityApplicationWorkspace
           opportunityId={opportunity.id}
@@ -408,34 +414,51 @@ export function GrantsOpportunityRegistryCard({
           />
         ) : null}
 
-        <FundingOpportunityDeadlineEditor
-          opportunityId={opportunity.id}
-          workspaceId={opportunity.workspace_id}
-          closesAt={opportunity.closes_at}
-          decisionDueAt={opportunity.decision_due_at}
-          decisionState={opportunity.decision_state}
-          calendar={calendar ?? null}
-        />
-
-        <details className="mt-4" open={isFocused || undefined}>
-          <summary className="cursor-pointer text-sm font-semibold text-foreground">Record a decision and notes</summary>
-          <div className="mt-3">
-          <FundingOpportunityDecisionControls
+        {canEdit ? (
+          <>
+          <FundingOpportunityDeadlineEditor
             opportunityId={opportunity.id}
-            initialDecisionState={opportunity.decision_state}
-            initialExpectedAwardAmount={opportunity.expected_award_amount}
-            initialFitNotes={opportunity.fit_notes}
-            initialReadinessNotes={opportunity.readiness_notes}
-            initialDecisionRationale={opportunity.decision_rationale}
-            modelingSupport={decisionModelingSupport}
-            awardHref={
-              opportunity.awardRecorded || !projectLinkOptions
-                ? null
-                : buildRecordAwardHref(opportunity.id, opportunity.project?.id ?? null)
-            }
+            workspaceId={opportunity.workspace_id}
+            closesAt={opportunity.closes_at}
+            decisionDueAt={opportunity.decision_due_at}
+            decisionState={opportunity.decision_state}
+            calendar={calendar ?? null}
           />
-          </div>
-        </details>
+
+          <details className="mt-4" open={isFocused || undefined}>
+            <summary className="cursor-pointer text-sm font-semibold text-foreground">Record a decision and notes</summary>
+            <div className="mt-3">
+            <FundingOpportunityDecisionControls
+              opportunityId={opportunity.id}
+              initialDecisionState={opportunity.decision_state}
+              initialExpectedAwardAmount={opportunity.expected_award_amount}
+              initialFitNotes={opportunity.fit_notes}
+              initialReadinessNotes={opportunity.readiness_notes}
+              initialDecisionRationale={opportunity.decision_rationale}
+              modelingSupport={decisionModelingSupport}
+              awardHref={opportunity.awardRecorded ? null : buildRecordAwardHref(opportunity.id, opportunity.project?.id ?? null)}
+            />
+            </div>
+          </details>
+          </>
+        ) : (
+          <details className="mt-4" open={isFocused || undefined}>
+            <summary className="cursor-pointer text-sm font-semibold text-foreground">Decision and notes</summary>
+            <dl className="mt-3 space-y-2 text-sm">
+              {([
+                ["Decision", formatFundingOpportunityDecisionLabel(opportunity.decision_state)],
+                ["Fit notes", opportunity.fit_notes],
+                ["Readiness notes", opportunity.readiness_notes],
+                ["Decision rationale", opportunity.decision_rationale],
+              ] as const).map(([label, value]) => (
+                <div key={label}>
+                  <dt className="font-semibold text-foreground">{label}</dt>
+                  <dd className="whitespace-pre-wrap break-words text-muted-foreground">{value || "Not recorded"}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        )}
       </div>
     </div>
   );
