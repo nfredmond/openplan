@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { MEASURE_CAP_BASES, type MeasureCapBasis } from "@/lib/measures/allocation";
+import { useFocusReturn } from "@/lib/ui/use-focus-return";
 import { MeasureField } from "./measure-form-shell";
 import {
   draftPercentTotal,
@@ -84,12 +85,33 @@ function RowControls({
   removeLabel: string;
   canRemove: boolean;
 }) {
+  const [container, returnFocus] = useFocusReturn<HTMLDivElement>();
   return (
-    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1">
-      <Button type="button" size="sm" variant="ghost" disabled={!onMoveUp} onClick={() => onMoveUp?.()}>
+    <div ref={container} className="flex min-w-0 max-w-full flex-wrap items-center gap-1">
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        data-focus-key="up"
+        disabled={!onMoveUp}
+        onClick={() => {
+          onMoveUp?.();
+          returnFocus("up", "down");
+        }}
+      >
         Move up
       </Button>
-      <Button type="button" size="sm" variant="ghost" disabled={!onMoveDown} onClick={() => onMoveDown?.()}>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        data-focus-key="down"
+        disabled={!onMoveDown}
+        onClick={() => {
+          onMoveDown?.();
+          returnFocus("down", "up");
+        }}
+      >
         Move down
       </Button>
       <Button type="button" size="sm" variant="ghost" disabled={!canRemove} onClick={onRemove}>
