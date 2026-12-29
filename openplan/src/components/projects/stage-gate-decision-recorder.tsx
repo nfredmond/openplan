@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 /**
  * Record a PASS or HOLD against one gate.
@@ -214,7 +215,7 @@ export function StageGateDecisionRecorder({
       );
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "The decision was not recorded");
+      setError(describeRequestFailure(submitError, "record the decision"));
     } finally {
       setSaving(false);
     }

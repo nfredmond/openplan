@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { UTC_TIME_ZONE, instantFromWallClock, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 /**
  * Edit the wording and dates of a saved project record.
@@ -231,7 +232,7 @@ export function RecordEditControl({
       setOpen(false);
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "The changes were not saved. Try again.");
+      setError(describeRequestFailure(submitError, "save the changes"));
     } finally {
       setIsSaving(false);
     }

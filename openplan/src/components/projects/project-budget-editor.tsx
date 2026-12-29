@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/money/format";
 import { compareMoney, moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 /** Dollars and whole cents, with or without a dollar sign and thousands commas. Null when it cannot be read exactly. */
 function readBudgetAmount(text: string): number | null {
@@ -87,7 +88,7 @@ export function ProjectBudgetEditor({
             : "Project budget changed and recorded in project decisions."
       );
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "The project budget was not saved. Try again.");
+      setError(describeRequestFailure(saveError, "save the budget"));
     } finally {
       setSaving(null);
     }

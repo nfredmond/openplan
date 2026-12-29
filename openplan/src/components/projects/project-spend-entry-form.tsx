@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { decimalUnitsAtScale, parseExactDecimal } from "@/lib/money/optional-amount";
 import type { ProjectSpendEntryRow } from "@/lib/projects/budget-queries";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 /**
  * Inline form that records a direct-cost entry in the project spend ledger
@@ -116,7 +117,7 @@ export function ProjectSpendEntryForm({
       setMessage("Spend entry recorded.");
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "The entry was not saved. Try again.");
+      setError(describeRequestFailure(submitError, "save the entry"));
     } finally {
       setIsSubmitting(false);
     }

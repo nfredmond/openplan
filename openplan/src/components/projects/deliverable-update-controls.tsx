@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RecordStatusAdvanceButton } from "@/components/projects/record-status-advance-button";
 import { ActionFeedback } from "@/components/ui/action-feedback";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 /**
  * The planner-facing control for an existing deliverable.
@@ -137,7 +138,7 @@ export function DeliverableUpdateControls({
       setPercentEdited(false);
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to update deliverable");
+      setError(describeRequestFailure(submitError, "update the deliverable"));
     } finally {
       setIsSaving(false);
     }

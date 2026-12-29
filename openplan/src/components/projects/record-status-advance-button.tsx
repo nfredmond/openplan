@@ -13,6 +13,7 @@ import {
   projectRecordStatuses,
   type ProjectRecordStatusType,
 } from "@/lib/projects/record-status-transitions";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 /**
  * The one status control every project-record lane uses.
@@ -156,7 +157,7 @@ export function RecordStatusAdvanceButton({
       setAskingFor(null);
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : `Failed to update ${recordType} status`);
+      setError(describeRequestFailure(submitError, "update the status"));
     } finally {
       setIsSaving(false);
     }

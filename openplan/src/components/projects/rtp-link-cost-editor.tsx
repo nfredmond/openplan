@@ -21,6 +21,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatMoney } from "@/lib/money/format";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 export type RtpLinkCostBandOption = {
   id: string;
@@ -96,7 +97,7 @@ export function RtpLinkCostEditor({
       setIsOpen(false);
       router.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Failed to save this project's programmed cost");
+      setError(describeRequestFailure(caught, "save the cost"));
     } finally {
       setIsSaving(false);
     }

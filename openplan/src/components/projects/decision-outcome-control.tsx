@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { browserToday } from "@/lib/time/workspace-calendar";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 /**
  * Record what became of a proposed project decision, and the day it was made.
@@ -101,7 +102,7 @@ export function DecisionOutcomeControl({
       setOpen(false);
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "The outcome was not saved. Try again.");
+      setError(describeRequestFailure(submitError, "save the outcome"));
     } finally {
       setIsSaving(false);
     }

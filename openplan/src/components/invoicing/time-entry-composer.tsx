@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 type TimeEntryComposerProps = {
   workspaceId: string;
@@ -86,7 +87,7 @@ export function TimeEntryComposer({
       setMessage("Time entry logged.");
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to log time entry");
+      setError(describeRequestFailure(submitError, "save the time entry"));
     } finally {
       setIsSaving(false);
     }

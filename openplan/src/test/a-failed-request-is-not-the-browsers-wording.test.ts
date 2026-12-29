@@ -68,6 +68,20 @@ describe("a failed request is not the browser's wording", () => {
     expect(describeRequestFailure(new Error(serverSaid), "run the analysis")).toBe(serverSaid);
   });
 
+  it("does not show a JSON parse error when a gateway answered with a web page", async () => {
+    const error = await new Response("<html>502</html>").json().catch((caught: unknown) => caught);
+    const message = describeRequestFailure(error, "save the client");
+    expect(message).toMatch(/save the client/);
+    expect(message).toMatch(/check the saved records before trying again/i);
+    expect(message).not.toMatch(/token|JSON/);
+  });
+
+  it("tells a signed-out planner to sign in, and only for the bare word", () => {
+    expect(describeRequestFailure(new Error("Unauthorized"), "save the client")).toMatch(/signed out\. Sign in again/);
+    const serverSaid = "Unauthorized reviewers cannot approve this packet.";
+    expect(describeRequestFailure(new Error(serverSaid), "save the client")).toBe(serverSaid);
+  });
+
   it("still says something when there is no message at all", () => {
     const message = describeRequestFailure(undefined, "generate the report");
     expect(message).toMatch(/generate the report/);

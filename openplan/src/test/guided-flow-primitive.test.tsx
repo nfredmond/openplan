@@ -245,6 +245,22 @@ describe("guided flow — one write per press", () => {
   });
 });
 
+describe("guided flow: a failure the server did not write", () => {
+  it.each([
+    ["a lost connection", new TypeError("Failed to fetch"), /did not receive a response/],
+    ["an error page", new SyntaxError("Unexpected token '<'"), /did not receive a response/],
+    ["a signed-out reply", new Error("Unauthorized"), /You are signed out/],
+  ])("says %s in plain words and keeps the answers", async (_name, failure, expected) => {
+    harness({ onSubmit: vi.fn(async () => { throw failure; }) });
+    openFlow();
+    fireEvent.change(screen.getByLabelText("Your comment"), { target: { value: "Once" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send it" }));
+    await waitFor(() => expect(screen.getByTestId("guided-flow-test-flow-error")).toHaveTextContent(expected));
+    expect(screen.getByTestId("guided-flow-test-flow-error")).not.toHaveTextContent(failure.message);
+    expect(screen.getByLabelText("Your comment")).toHaveValue("Once");
+  });
+});
+
 describe("guided flow — a sequence does not let a step be skipped past", () => {
   it("blocks Next on the step that owns the missing answer and focuses the control", async () => {
     harness({ mode: "sequence" });

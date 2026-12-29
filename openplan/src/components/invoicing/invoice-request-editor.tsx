@@ -9,6 +9,7 @@ import { exactInvoiceAmounts } from "@/lib/grants/award-handoff";
 import { BILLING_BASIS_OPTIONS, SUPPORTING_DOCS_OPTIONS } from "@/lib/invoicing/invoice-records";
 import { formatMoney } from "@/lib/money/format";
 import { moneyCents } from "@/lib/money/optional-amount";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 /** The saved request, as the register read it. */
 export type EditableInvoiceRequest = {
@@ -168,7 +169,7 @@ export function InvoiceRequestEditor({
       setMessage([done, ...(payload.warnings ?? []).map((warning) => warning.message)].filter(Boolean).join(" "));
       startRefresh(() => router.refresh());
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "The request was not saved. Try again.");
+      setError(describeRequestFailure(saveError, "save the request"));
     } finally {
       setIsSaving(false);
     }

@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import type { DocumentLibraryEntry, LinkedDocumentLibraryEntry } from "@/lib/document-library/types";
 import { formatProjectEstimate, projectEstimateDecimal } from "@/lib/projects/estimated-cost";
 import { uploadKnowledgeBaseFile } from "@/lib/knowledge-base/upload-client";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 type ProjectCostRecord = {
   id: string;
@@ -103,7 +104,7 @@ export function ProjectEstimatedCostEditor({
       setMessage(estimatedCost ? "Project candidate and estimated cost saved." : "Estimated project cost cleared.");
       router.refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not save the estimate.");
+      setMessage(describeRequestFailure(error, "save the estimate"));
     } finally {
       setSaving(false);
     }
@@ -184,7 +185,7 @@ export function ProjectEstimatedCostEditor({
       }
       void save({ amount: exactAmount, currency: currency.trim().toUpperCase(), basisYear: year ? Number(year) : null, sourceDocumentId: sourceDocumentId || null });
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not read the estimate.");
+      setMessage(describeRequestFailure(error, "load the estimate"));
     }
   }
 

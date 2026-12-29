@@ -21,8 +21,10 @@
  *     survive untouched. Replacing "This workspace has no home geography" with a
  *     connection sentence would be the more soothing message and the wrong one.
  *
- * So this translates ONLY the browser's own network failure and passes
- * everything else through unchanged.
+ * So this translates ONLY wording no person wrote for a planner: the browser's
+ * network failure, its complaint about a reply that is not JSON (a gateway's
+ * error page), and the bare word a signed-out request gets. Everything else
+ * passes through unchanged.
  */
 
 /**
@@ -53,8 +55,11 @@ export function isNetworkFailure(error: unknown): boolean {
  * whose outcome is unknown. It is never interpolated into a server answer.
  */
 export function describeRequestFailure(error: unknown, action: string): string {
-  if (isNetworkFailure(error)) {
+  if (isNetworkFailure(error) || (error instanceof Error && error.name === "SyntaxError")) {
     return `OpenPlan did not receive a response while trying to ${action}. The action may have completed and saved changes. Check the saved records before trying again. If the problem continues, check your connection and whether this OpenPlan installation is running.`;
+  }
+  if (error instanceof Error && error.message === "Unauthorized") {
+    return "You are signed out. Sign in again in another tab, then try again here.";
   }
   if (error instanceof Error && error.message.trim().length > 0) {
     // The server's own answer, unchanged. It knows things this function does not.

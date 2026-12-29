@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 import { useReimbursementCalendarDay } from "./use-reimbursement-calendar-day";
 
 type ClientInvoiceStatusControlProps = {
@@ -72,7 +73,7 @@ export function ClientInvoiceStatusControl({
       setDating(null);
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to update invoice status");
+      setError(describeRequestFailure(submitError, "update the invoice status"));
     } finally {
       setSavingStatus(null);
     }
