@@ -32,6 +32,22 @@ it("never prints the browser's words when a background check of calculations fai
   }
  }finally{vi.useRealTimers();}
 });
+it("says so until a finished calculation's result has loaded, even while later status checks fail",async()=>{
+ vi.useFakeTimers();
+ try{
+  const done={ok:true,json:async()=>[{id:"done",kind:"forecast",status:"succeeded",attempts:1,failure_detail:null}]};
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce(done).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue(done));
+  const reload=vi.fn().mockRejectedValueOnce(new Error("Synthetic reload failure")).mockResolvedValue(undefined);
+  render(<CalculationJobs engagementId="synthetic" onCompleted={reload}/>);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(100);});
+  expect(screen.getByText("Completed calculations (1)")).toBeInTheDocument();
+  const said="A calculation is done, but the figures on this page could not be updated. OpenPlan will keep trying.";
+  expect(screen.getByRole("alert")).toHaveTextContent(said);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(3000);});expect(fetch).toHaveBeenCalledTimes(2);expect(screen.getByRole("alert")).toHaveTextContent(said);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(3000);});expect(reload).toHaveBeenCalledTimes(2);expect(screen.queryByRole("alert")).toBeNull();
+  await act(async()=>{await vi.advanceTimersByTimeAsync(3000);});expect(reload).toHaveBeenCalledTimes(2);
+ }finally{vi.useRealTimers();}
+});
 it("mobile section selectors retain PM permission boundaries and reach the remaining-work form",async()=>{
  const f=deliveryFixture();f.state.delivery=f.delivery;vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>[]}));render(<ContractManagement initial={f.state}/>);
  const section=screen.getByLabelText("Contract section");for(const name of ["Rates","Billing","Master terms","Access"])expect(section.querySelector(`option[value="${name}"]`)).toBeNull();fireEvent.change(section,{target:{value:"Remaining work"}});fireEvent.change(screen.getByLabelText("Remaining work section"),{target:{value:"Forecasts"}});expect(screen.getByRole("button",{name:"Calculate forecast"})).toBeInTheDocument();
