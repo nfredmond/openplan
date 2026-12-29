@@ -1,3 +1,4 @@
+import { analysisRunHref } from "@/lib/analysis/run-link";
 import { submittalAwardTitle } from "@/lib/projects/submittal-award";
 import {
   WITHDRAWN_LABEL,
@@ -172,7 +173,8 @@ export function buildProjectTimelineItems({
       type: "run",
       title: item.title,
       description: item.summary_text || "Analysis run created.",
-      runHref: `/explore?runId=${item.id}`,
+      runHref: analysisRunHref(item.id),
+      notMeasured: item.not_measured,
       at: item.created_at,
       badge: "Analysis run",
       tone: "success" as const,

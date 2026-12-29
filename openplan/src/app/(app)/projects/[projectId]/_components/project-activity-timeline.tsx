@@ -52,6 +52,7 @@ export function ProjectActivityTimeline({ timelineItems, timeZone, deliverableRe
                     <p className="module-record-stamp">{item.dayOnly ? formatWorkDeadlineDate(item.at, timeZone) : fmtDateTime(item.at, timeZone)}</p>
                   </div>
                   <p className={item.runHref ? "module-record-summary line-clamp-3 whitespace-pre-line" : "module-record-summary"}>{item.description}</p>
+                  {item.notMeasured ? <p className="module-record-summary">{item.notMeasured}</p> : null}
                   {item.runHref ? <Link href={item.runHref} className="text-sm font-semibold underline">Open full run</Link> : null}
                 </div>
               </div>

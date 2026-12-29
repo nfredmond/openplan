@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import {
   CORRIDOR_ANALYSIS_DOES_NOT_ANSWER,
@@ -11,6 +12,8 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import type { ComparisonMovement } from "@/lib/analysis/compare";
 import type { DecisionUseDisclosure } from "@/lib/analysis/decision-use";
 import { scoreWithheldReason } from "@/lib/analysis/score-presentation";
+import { ANALYSIS_RUN_RESULT_ANCHOR } from "@/lib/analysis/run-link";
+import { focusAnchor } from "@/lib/ui/focus-anchor";
 import type { StatusTone } from "@/lib/ui/status";
 import type { AnalysisResult } from "./_types";
 import { withPlanningContext } from "@/lib/projects/planning-context";
@@ -61,10 +64,21 @@ export function ExploreCurrentResultCard({
   onExportGeojson,
   projectId = null,
 }: ExploreCurrentResultCardProps) {
+  // A link to a saved run names this card, which is not on the page until the run has been read.
+  useEffect(() => {
+    if (window.location.hash !== `#${ANALYSIS_RUN_RESULT_ANCHOR}`) return;
+    const card = document.getElementById(ANALYSIS_RUN_RESULT_ANCHOR);
+    if (!card) return;
+    focusAnchor(card);
+    // jsdom has no scrollIntoView; a browser always does.
+    card.scrollIntoView?.({ block: "start" });
+  }, []);
+
   return (
     <Card
+      id={ANALYSIS_RUN_RESULT_ANCHOR}
       className={[
-        "analysis-explore-surface analysis-explore-surface-current",
+        "analysis-explore-surface analysis-explore-surface-current scroll-mt-24",
         comparisonActive ? "is-paired" : "",
       ].join(" ")}
     >

@@ -1400,7 +1400,7 @@ describe("ProjectDetailPage", () => {
     expect(document.body.textContent).not.toMatch(/\*\*|Do not state or imply/);
   });
 
-  it("shows a run's scores and what was not measured in at most three lines, with a link to the full run", async () => {
+  it("shows a run's scores in at most three lines and all that was not measured, with a link to its result", async () => {
     const key = "Census figures need a Census API key and none is set.";
     runsLimitMock.mockResolvedValue({
       data: [{
@@ -1419,15 +1419,15 @@ describe("ProjectDetailPage", () => {
       }],
       error: null,
     });
-    const short =
-      "Screening scores: Accessibility: withheld, Safety: 65/100, Equity: withheld.\n" +
-      "Not measured: Demographics, Commute Mode Share, Equity.";
     for (const tab of ["evidence", "record"] as const) {
       await renderPage(tab);
       const link = screen.getByRole("link", { name: "Open full run" });
-      expect(link).toHaveAttribute("href", "/explore?runId=run-long");
-      const summary = link.previousElementSibling as HTMLElement;
-      expect(summary.textContent).toBe(short);
+      expect(link).toHaveAttribute("href", "/explore?runId=run-long#analysis-run-result");
+      const missing = link.previousElementSibling as HTMLElement;
+      expect(missing.textContent).toBe("Not measured: Demographics, Commute Mode Share, Equity.");
+      expect(missing.className).not.toMatch(/clamp|truncate/);
+      const summary = missing.previousElementSibling as HTMLElement;
+      expect(summary.textContent).toBe("Screening scores: Accessibility: withheld, Safety: 65/100, Equity: withheld.");
       expect(summary).toHaveClass("line-clamp-3");
       expect(document.body.textContent).not.toContain(key);
       cleanup();
