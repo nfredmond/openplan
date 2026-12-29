@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { COUNTED_INVOICE_COLUMNS, countedInvoicesQuery, type CountedInvoiceFixture } from "./helpers/counted-invoices-fake";
 import { NextRequest } from "next/server";
 import { buildClientInvoiceHtml } from "@/lib/invoicing/invoice-pdf";
 
@@ -27,7 +28,10 @@ const invoiceQueryChain: InvoiceQueryChain = {
   single: invoiceDetailSingleMock,
   then: (resolve) => resolve(invoiceListResultMock()),
 };
-const invoiceSelectMock = vi.fn(() => invoiceQueryChain);
+/** The invoices the engagement summary counted, read for their currencies. */
+let countedInvoices: CountedInvoiceFixture[] = [];
+const invoiceSelectMock = vi.fn((columns?: string) =>
+  columns === COUNTED_INVOICE_COLUMNS ? countedInvoicesQuery(countedInvoices) : invoiceQueryChain);
 
 // workspaces
 const workspaceSingleMock = vi.fn();
@@ -262,6 +266,7 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
     vi.clearAllMocks();
     createApiAuditLoggerMock.mockReturnValue(mockAudit);
     summaryRpcMock.mockReset().mockResolvedValue(summarySnapshot());
+    countedInvoices = [];
 
     authGetUserMock.mockResolvedValue({ data: { user: { id: USER } } });
     membersMaybeSingleMock.mockResolvedValue({
@@ -366,6 +371,21 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
     expect(summaryRpcMock).toHaveBeenCalledWith("engagement_billed_summaries_v1", { p_workspace_id: WORKSPACE, p_engagement_id: ENGAGEMENT, p_exclude_invoice_id: null });
     expect(invoiceSelectMock).not.toHaveBeenCalledWith("id, status, engagement_id, subtotal_amount, retention_percent, retention_amount, total_amount");
     expect(engagementSelectMock).toHaveBeenCalledWith("id, title, reference_code, not_to_exceed_amount");
+  });
+
+  it("prints a subtotal for each currency and no total or remaining amount", async () => {
+    engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, title: "Two currencies", not_to_exceed_amount: "500" }, error: null });
+    summaryRpcMock.mockResolvedValueOnce(summarySnapshot("500", "200", "30"));
+    countedInvoices = [
+      { id: "a", engagement_id: ENGAGEMENT, status: "sent", currency_code: "USD", subtotal_amount: "100.00" },
+      { id: "b", engagement_id: ENGAGEMENT, status: "paid", currency_code: "CAD", subtotal_amount: "100.00" },
+      { id: "c", engagement_id: ENGAGEMENT, status: "draft", currency_code: "USD", subtotal_amount: "30.00" },
+    ];
+    const response = await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`), context);
+    expect(response.status).toBe(200);
+    const html = renderReportPdfMock.mock.calls[0][0] as string;
+    expect(html).toContain("<p>Not-to-exceed 500.00.</p><p>Billed to date CA$100.00 and $100.00 gross before retention; gross draft $30.00. Different currencies are not added, so there is no total or remaining amount.</p>");
+    expect(html).not.toMatch(/200\.00|remaining 3|230/);
   });
 
   it("keeps an invoice artifact usable with an unavailable billed bucket", async () => {

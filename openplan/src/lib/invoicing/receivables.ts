@@ -24,6 +24,7 @@ import {
   sumMoney,
   type ExactMoneyAmount,
 } from "@/lib/money/optional-amount";
+import type { CurrencyMix } from "@/lib/money/currency-mix";
 import { calendarDayOf, todayIn, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 
 export const CLIENT_INVOICE_STATUSES = ["draft", "sent", "paid", "void"] as const;
@@ -88,7 +89,17 @@ export type EngagementBilledSummary = {
   unavailable?: Partial<Record<"billedToDate" | "draftedUnbilled" | "notToExceed", "missing" | "invalid">>;
   /** Completeness refers to the caller-visible engagement snapshot, not agreement authority. */
   source?: { state: "complete" | "pending" | "unavailable"; error?: { code?: string; message: string } };
+  /** The currencies the counted invoices state, from a complete read of them. Absent when they were not read. */
+  currencies?: CurrencyMix;
+  /**
+   * Set only when those invoices state more than one currency. The sums and
+   * the comparison above are then null, and these subtotals stand in for them.
+   */
+  byCurrency?: Array<{ currency: string | null; billedToDate: ExactMoneyAmount | null; draftedUnbilled: ExactMoneyAmount | null }>;
 };
+
+/** Why a new invoice was not compared with the not-to-exceed: adding it would mix these currencies. */
+export type EngagementNteNotCompared = { currencies: string[] };
 
 export type EngagementNteWarning = {
   basis: "legacy_terms_unassessed";

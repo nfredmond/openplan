@@ -22,7 +22,7 @@
 import { esc } from "@/lib/export/html-escape";
 import { parseCurrencyAmount } from "./invoice-records";
 import type { EngagementBilledSummary } from "./receivables";
-import { ENGAGEMENT_CURRENCY_DISCLOSURE, formatInvoiceFigure, formatInvoiceMoney } from "./invoice-currency";
+import { ENGAGEMENT_CURRENCY_DISCLOSURE, formatCurrencySubtotals, formatInvoiceFigure, formatInvoiceMoney } from "./invoice-currency";
 
 export type ClientInvoicePdfWorkspace = {
   name?: string | null;
@@ -184,6 +184,14 @@ export function buildClientInvoiceHtml(data: ClientInvoicePdfData): string {
     }
     if (billed?.source && billed.source.state !== "complete") {
       ntePart += `<p>Engagement invoice summary ${billed.source.state === "pending" ? "pending schema upgrade" : "source unavailable"}. Gross billed, remaining and draft positions are unknown.</p>`;
+    } else if (billed?.byCurrency) {
+      // More than one currency: a subtotal for each, and no total or remaining amount.
+      const billedPart = formatCurrencySubtotals(billed.byCurrency, "billedToDate");
+      const draftPart = formatCurrencySubtotals(billed.byCurrency, "draftedUnbilled");
+      ntePart += `<p>${esc([
+        billedPart ? `Billed to date ${billedPart} gross before retention` : "Nothing billed to date",
+        ...(draftPart ? [`gross draft ${draftPart}`] : []),
+      ].join("; "))}. Different currencies are not added, so there is no total or remaining amount.</p>`;
     } else if (billed) {
       const billedPart = billed.billedToDate === null
         ? `Gross billed calculation unavailable (${esc(billed.unavailable?.billedToDate ?? "unavailable")} amount)`
