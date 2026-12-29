@@ -81,6 +81,7 @@ describe("WorkspaceTeamPanel members management", () => {
     membersBody = { members: [{ userId: OWNER_ID, email: null, role: "owner", joinedAt: null }] };
     fireEvent.click(screen.getByText("Review access"));
     const sheet = await screen.findByRole("region", { name: "Workspace access review" });
+    expect(screen.getByRole("heading", { name: "Team access review" })).toHaveFocus();
     await screen.findByText("Print review");
     expect(sheet).toHaveTextContent("Foothill COG");
     expect(sheet).toHaveTextContent("Unknown email");
@@ -102,7 +103,28 @@ describe("WorkspaceTeamPanel members management", () => {
     expect(sheet).not.toHaveTextContent("Unknown email");
     fireEvent.click(screen.getByText("Manage team"));
     expect(await screen.findByLabelText("Work email")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Team" })).toHaveFocus();
     expect(fetchCalls.every(({ init }) => !init?.method || init.method === "GET")).toBe(true);
+  });
+
+  it("keeps the list after a refused change, and shows none after a reload that fails", async () => {
+    const noInvitations = /No pending invitations/;
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" canManage />);
+    await screen.findByText(noInvitations);
+
+    mutationResponse = jsonResponse({ error: "Only an owner can do that." }, 403);
+    fireEvent.change(screen.getByLabelText("Role for planner@agency.gov"), { target: { value: "viewer" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Only an owner can do that.");
+    expect(screen.getByText("planner@agency.gov")).toBeInTheDocument();
+    expect(screen.getByText(noInvitations)).toBeInTheDocument();
+
+    // The change is saved, then the list that follows it comes back cut off.
+    mutationResponse = null;
+    invitationsBody = {};
+    fireEvent.change(screen.getByLabelText("Role for planner@agency.gov"), { target: { value: "viewer" } });
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Could not read the whole team"));
+    expect(screen.queryByText("planner@agency.gov")).toBeNull();
+    expect(screen.queryByText(noInvitations)).toBeNull();
   });
 
   it("lists members with email, role, and a role select", async () => {

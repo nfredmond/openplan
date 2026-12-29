@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { calendarDayOf, formatRecordedMoment } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { useRouter } from "next/navigation";
@@ -132,7 +132,8 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage, time
   const { confirm, confirmDialog } = useConfirmDialog();
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   // When the list was last read, so a lapsed invitation is judged against the
-  // same moment on every render.
+  // same moment on every render. 0 until a read succeeds and again after one
+  // fails, so a failed read never shows a list or says there are no invitations.
   const [loadedAt, setLoadedAt] = useState(0);
   const [members, setMembers] = useState<Member[]>([]);
   const [callerUserId, setCallerUserId] = useState<string | null>(null);
@@ -188,6 +189,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage, time
     } catch (loadError) {
       setMembers([]);
       setInvitations([]);
+      setLoadedAt(0);
       setCallerUserId(null);
       setError(loadError instanceof Error ? loadError.message : "Failed to load team");
     } finally {
@@ -198,6 +200,15 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage, time
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Entering or leaving the review replaces the whole section, button included.
+  // Its heading takes focus so a keyboard or screen reader user stays in place.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const wasReview = useRef(review);
+  useEffect(() => {
+    if (wasReview.current !== review) heading.current?.focus();
+    wasReview.current = review;
+  }, [review]);
 
   /**
    * The caller just changed their OWN membership and the server confirmed it.
@@ -370,7 +381,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage, time
     return (
       <section id="workspace-team" aria-label="Workspace access review"
         className="safety-print-sheet space-y-3 rounded-xl border border-border/70 p-5 text-sm [overflow-wrap:anywhere]">
-        <h2 className="font-semibold">Team access review</h2>
+        <h2 ref={heading} tabIndex={-1} className="font-semibold">Team access review</h2>
         <div className="flex flex-wrap gap-2 print:hidden">
           <Button variant="outline" disabled={loading} onClick={() => void load()}>Manage team</Button>
           <Button variant="outline" disabled={loading} onClick={() => void load(true)}>Refresh review</Button>
@@ -449,7 +460,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage, time
   return (
     <section id="workspace-team" className="rounded-xl border border-border/70 p-5 print:hidden" aria-label="Workspace team">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-foreground">Team</h2>
+        <h2 ref={heading} tabIndex={-1} className="text-sm font-semibold text-foreground">Team</h2>
         <Button variant="outline" disabled={busy || loading} onClick={() => void load(true)}>Review access</Button>
         <p className="text-xs text-muted-foreground">
           {members.length === 0 ? "" : `${members.length} member${members.length === 1 ? "" : "s"}`}
@@ -538,7 +549,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage, time
       <div className="mt-4">
         {loading ? (
           <p className="text-sm text-muted-foreground">Loading team…</p>
-        ) : (
+        ) : !loadedAt ? null : (
           <>
             {members.length > 0 ? (
               <ul className="divide-y divide-border/60 text-sm" aria-label="Workspace members">
