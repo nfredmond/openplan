@@ -352,6 +352,49 @@ describe("ClientInvoiceComposer", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("works the amount out when quantity and rate are filled, and lets it be typed when either is cleared", async () => {
+    const fetchMock = stubFetch();
+    render(<ClientInvoiceComposer {...baseProps} />);
+    fillRequiredHeader();
+    const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    type(/Description \(line 1\)/, "Field visit");
+    type("Amount", "500");
+    type("Quantity", "2");
+    // One of the two leaves the typed amount standing.
+    expect(screen.getByLabelText("Amount")).toHaveValue("500");
+    expect(screen.getByLabelText("Amount")).not.toHaveAttribute("readonly");
+
+    type("Unit rate", "150");
+    expect(screen.getByLabelText("Amount")).toHaveValue("300.00");
+    expect(screen.getByLabelText("Amount")).toHaveAttribute("readonly");
+    type("Unit rate", "15,00");
+    expect(screen.getByLabelText("Amount")).toHaveValue("");
+
+    type("Unit rate", "");
+    type("Amount", "425");
+    expect(screen.getByLabelText("Amount")).toHaveValue("425");
+    type("Unit rate", "150");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save client invoice" }));
+    await screen.findByText("Client invoice saved as draft.");
+    const [, init] = fetchMock.mock.calls.find(([, options]) => (options as { method?: string } | undefined)?.method === "POST") as unknown as [string, { body: string }];
+    const [line] = (JSON.parse(init.body) as { lineItems: Array<Record<string, unknown>> }).lineItems;
+    // The amount typed earlier is not sent beside the quantity and rate that replaced it.
+    expect(line).toMatchObject({ quantity: 2, unitAmount: 150 });
+    expect(line).not.toHaveProperty("amount");
+  });
+
+  it("takes a rate typed for pulled time that had none", async () => {
+    const fetchMock = stubFetch();
+    render(<ClientInvoiceComposer {...baseProps} />);
+    fillRequiredHeader();
+    await pullUnbilledTime();
+    fireEvent.change(screen.getAllByLabelText("Unit rate").find((input) => !(input as HTMLInputElement).value)!, { target: { value: "95" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save client invoice" }));
+    await screen.findByText("Client invoice saved as draft.");
+    expect(fetchMock.mock.calls.some(([, init]) => (init as { method?: string } | undefined)?.method === "POST")).toBe(true);
+  });
+
   it("refuses to submit while a rateless pulled line has no manual amount", async () => {
     const fetchMock = stubFetch();
     render(<ClientInvoiceComposer {...baseProps} />);

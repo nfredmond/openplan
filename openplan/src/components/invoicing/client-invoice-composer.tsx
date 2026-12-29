@@ -84,9 +84,17 @@ function emptyLine(): LineDraft {
   };
 }
 
+/** Quantity and rate together set the amount, so there is none to type. */
+function hasWorkedOutAmount(line: LineDraft) {
+  return line.quantity !== "" && line.unitAmount.trim() !== "";
+}
+
 function readLine(line: LineDraft) {
   const rate = readTypedAmount(line.unitAmount, "unit rate");
   if (!rate.ok) return rate;
+  if (hasWorkedOutAmount(line)) {
+    return { ok: true as const, quantity: line.quantity, unit_amount: rate.value, amount: null };
+  }
   const amount = readTypedAmount(line.amount, "line amount");
   if (!amount.ok) return amount;
   return { ok: true as const, quantity: line.quantity || null, unit_amount: rate.value, amount: amount.value };
@@ -105,6 +113,11 @@ function rateNoteFor(entry: TimeEntryLike, rateTables: RateTableLike[]): string 
   if (rate === null) return `${category}: ${names} (${starts}) give no single rate; enter the amount manually`;
   const scope = tables[0].engagementId ? "engagement" : "workspace default";
   return `${category}: ${formatMoney(rate, { precision: "cents" })}/hour from ${names} (${scope}, ${starts})`;
+}
+
+function workedOutAmount(line: LineDraft): string {
+  const parsed = readLine(line);
+  return parsed.ok ? computeLineItemAmount(parsed).toFixed(2) : "";
 }
 
 function lineAmountPreview(line: LineDraft, currencyCode: string) {
@@ -340,7 +353,7 @@ export function ClientInvoiceComposer({
       setError(invalid?.message ?? "Check the invoice amounts.");
       return;
     }
-    if (activeLines.some((line, index) => line.needsRate && lines[index].amount === null)) {
+    if (activeLines.some((line, index) => line.needsRate && !hasWorkedOutAmount(line) && lines[index].amount === null)) {
       setError(
         "Enter a manual amount for every pulled line without a rate. Rates are never invented, so those hours have no price until you set one."
       );
@@ -695,7 +708,9 @@ export function ClientInvoiceComposer({
                           id={`line-amount-${line.key}`}
                           type="text"
                           inputMode="decimal"
-                          value={line.amount}
+                          readOnly={hasWorkedOutAmount(line)}
+                          className="read-only:bg-muted/60"
+                          value={hasWorkedOutAmount(line) ? workedOutAmount(line) : line.amount}
                           onChange={(event) => updateLine(line.key, { amount: event.target.value })}
                           placeholder={line.needsRate ? "Required: no rate found" : "Or quantity × rate"}
                         />
