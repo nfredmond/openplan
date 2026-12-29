@@ -40,7 +40,7 @@ describe("award conditions, by role", () => {
   it("says so when the role cannot be read, and offers no form", async () => {
     state.role = { data: null, error: { message: "timeout" } };
     await open();
-    expect(screen.getByText(/Your role in this workspace could not be read/)).toBeInTheDocument();
+    expect(screen.getByText(/could not read your role in this workspace/)).toBeInTheDocument();
     expect(screen.queryByTestId("award-creator")).toBeNull();
     expect(screen.queryByText("Your role has read-only access.")).toBeNull();
   });

@@ -460,6 +460,7 @@ export default async function EngagementCampaignDetailPage({
     }),
     loadWorkspaceCalendar(supabase, campaign.workspace_id),
   ]);
+  reads.check("your role in this workspace", layerAccess);
   const canManageContextLayers = "allowed" in layerAccess && Boolean(layerAccess.allowed);
 
   // Participation insights (E3): the heatmap, the intake trend, and the

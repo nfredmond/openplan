@@ -2,13 +2,15 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { SetupPendingNotice } from "@/components/ui/setup-pending-notice";
-import { OperatorDetail, READ_FAILURE_PLANNER_ACTION } from "@/components/ui/read-failure-notice";
+import { OperatorDetail, READ_FAILURE_PLANNER_ACTION, ReadFailureNotice } from "@/components/ui/read-failure-notice";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { createClient } from "@/lib/supabase/server";
 import { ProjectFundingAwardCreator } from "@/components/projects/project-funding-award-creator";
 import { AwardConditionHandoff } from "@/components/grants/award-condition-handoff";
 import { HANDOFF_AWARD_SELECT } from "@/lib/grants/award-handoff";
 import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
+import { ReadFailureLog } from "@/lib/ui/read-failures";
+import { readRecordWorkspaceRole } from "@/lib/workspaces/membership";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 
 export const metadata = moduleMetadata("Award conditions");
@@ -43,8 +45,8 @@ export default async function AwardConditionsPage({ searchParams }: { searchPara
   }
   // Recording an award as already closed is owner or admin only (awards.close).
   // An unreadable role hides the controls. The routes check again.
-  const member = await client.from("workspace_members").select("role").eq("workspace_id", o.workspace_id).eq("user_id", user.id).maybeSingle();
-  const role = member.data?.role;
+  const reads = new ReadFailureLog();
+  const role = await readRecordWorkspaceRole(client, user.id, o.workspace_id, reads);
   const canRecordClosure = canAccessWorkspaceAction("awards.close", role);
   const canWrite = canAccessWorkspaceAction("programs.write", role);
   const available = awards.data.filter((a) => !a.funding_opportunity_id || a.funding_opportunity_id === o.id);
@@ -52,7 +54,7 @@ export default async function AwardConditionsPage({ searchParams }: { searchPara
     <Link href="/grants?tab=awards">Back to Grants</Link>
     <header><h1 className="text-2xl font-semibold">Award conditions</h1><p>{o.title}</p><p className="text-sm text-muted-foreground">Select the specific award. Review the application beside actual notice terms. Issuance, recipient acceptance and spending authorization remain separate.</p></header>
     {isReadOnlyWorkspaceRole(role) ? <ReadOnlyAccessNote /> : null}
-    {member.error ? <p role="status">Your role in this workspace could not be read. {READ_FAILURE_PLANNER_ACTION}</p> : null}
+    <ReadFailureNotice reads={reads} />
     {available.map((a) => <AwardConditionHandoff key={a.id} awardId={a.id} opportunityId={o.id} title={a.title} initiallyOpen={a.id === params.awardId} canWrite={canWrite} />)}
     {!available.length ? <p>No matching award exists yet.{canWrite ? " Add it below, then select the returned award here." : null}</p> : null}
     {canWrite ? <ProjectFundingAwardCreator projectId={o.project_id} opportunityOptions={[{ id: o.id, title: o.title }]} defaultOpportunityId={o.id} defaultProgramId={o.program_id} titleLabel="Record another award" canRecordClosure={canRecordClosure} description="Multiple awards may fund the same opportunity and project. Award entry remains separate from source-confirmed conditions." /> : null}

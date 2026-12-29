@@ -2316,6 +2316,15 @@ describe("EngagementCampaignDetailPage", () => {
       expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(offered ? 0 : 1);
     });
 
+    it("says the role could not be read, and offers no controls", async () => {
+      membershipMaybeSingleMock.mockResolvedValue({ data: null, error: { message: "timeout" } });
+      await renderPage({ tab: "setup" });
+
+      expect(screen.getByText(/could not read your role in this workspace/)).toBeInTheDocument();
+      expect(screen.queryByTestId("campaign-publish-flow")).not.toBeInTheDocument();
+      expect(screen.queryByText("Your role has read-only access.")).not.toBeInTheDocument();
+    });
+
     it.each([
       ["viewer", false],
       ["member", true],
