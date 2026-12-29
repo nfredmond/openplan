@@ -181,4 +181,46 @@ live("permission integrity (20261017000006)", () => {
     DO $$ BEGIN IF EXISTS(SELECT FROM public.workspace_invitations WHERE workspace_id='@workspace')
       THEN RAISE EXCEPTION 'Invitation survived workspace deletion'; END IF; END $$;
   `));
+
+  it("keeps comment connection codes private through review, history and repeat checks", () => workspace(`
+    SET LOCAL ROLE service_role;
+    INSERT INTO public.engagement_campaigns(id,workspace_id,project_id,title,created_by,status,allow_public_submissions)
+      VALUES('@request','@workspace','@project','Synthetic comment test','@owner','active',true);
+    INSERT INTO public.engagement_items(id,campaign_id,body,source_type,status,metadata_json)
+      VALUES('@upload','@request','Synthetic comment','public','approved',
+        '{"source_fingerprint":"synthetic","body_fingerprint":"words","ai_moderation":{"source":"test"}}');
+    DO $$ DECLARE actor uuid; h uuid; BEGIN
+      SELECT id INTO STRICT h FROM public.engagement_item_history WHERE item_id='@upload';
+      SET LOCAL ROLE authenticated;
+      FOREACH actor IN ARRAY ARRAY['@owner','@admin','@member','@viewer','@outsider']::uuid[] LOOP
+        PERFORM set_config('request.jwt.claim.sub',actor::text,true);
+        BEGIN PERFORM metadata_json FROM public.engagement_items; RAISE EXCEPTION 'Raw code readable';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN PERFORM record_json FROM public.engagement_item_history; RAISE EXCEPTION 'History code readable';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN PERFORM payload_json FROM public.engagement_response_write_receipts; RAISE EXCEPTION 'Withdrawal code readable';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        IF EXISTS(SELECT FROM public.engagement_items_for_review WHERE id='@upload'
+            AND metadata_json->>'body_fingerprint'='words' AND NOT metadata_json?'source_fingerprint') <> (actor<>'@outsider')
+          OR (public.comment_review_metadata('@upload') IS NOT NULL) <> (actor<>'@outsider')
+          THEN RAISE EXCEPTION 'Wrong moderation scope'; END IF;
+        IF EXISTS(SELECT FROM public.engagement_item_history_for_review WHERE id=h
+            AND record_json->>'body'='Synthetic comment' AND NOT (record_json->'metadata_json')?'source_fingerprint')
+            <> (actor NOT IN ('@viewer','@outsider'))
+          OR (public.comment_review_history(h) IS NOT NULL) <> (actor NOT IN ('@viewer','@outsider'))
+          THEN RAISE EXCEPTION 'Wrong history scope'; END IF;
+        PERFORM public.read_engagement_response_snapshot('@request',true);
+      END LOOP;
+      PERFORM set_config('request.jwt.claim.sub','@member',true);
+      UPDATE public.engagement_items SET metadata_json='{"source_fingerprint":"spoof","ai_moderation":{"source":"staff"}}'
+        WHERE id='@upload';
+      PERFORM public.engagement_cache_item_translation('@upload','es','Translated');
+      SET LOCAL ROLE service_role;
+      IF NOT EXISTS(SELECT FROM public.engagement_items WHERE id='@upload'
+        AND metadata_json->>'source_fingerprint'='synthetic' AND metadata_json#>>'{ai_moderation,source}'='staff'
+        AND metadata_json#>>'{ai_translations,es}'='Translated')
+        THEN RAISE EXCEPTION 'Review erased the repeat check or translation'; END IF;
+      RESET ROLE;
+    END $$;
+  `));
 });
