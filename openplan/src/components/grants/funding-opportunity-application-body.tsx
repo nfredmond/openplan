@@ -731,9 +731,11 @@ export function FundingOpportunityApplicationBody({
                 keptOnDevice={keptText.onDevice}
                 onKeepText={(draft) => keptText.keep(section.id, draft)}
                 onDiscardText={(ifText) => keptText.discard(section.id, ifText)}
-                onDraftStored={(draft) =>
-                  setLatestDrafts((current) => ({ ...current, [section.id]: draft }))
-                }
+                onDraftStored={(draft, movedSection) => {
+                  setLatestDrafts((current) => ({ ...current, [section.id]: draft }));
+                  // A first draft moves the section on; the next save has to name that version.
+                  if (movedSection) replaceSection(movedSection);
+                }}
                 opportunityId={opportunityId}
                 canWrite={canWrite}
                 calendar={calendar}
@@ -986,7 +988,7 @@ function SectionRowView({
   onKeepText: (draft: KeptSectionText) => void;
   /** With `ifText`, discards only when the kept text still equals it. */
   onDiscardText: (ifText?: string) => void;
-  onDraftStored: (draft: ApplicationSectionDraftView) => void;
+  onDraftStored: (draft: ApplicationSectionDraftView, movedSection: ApplicationSectionRow | null) => void;
   opportunityId: string;
   canWrite: boolean;
   calendar: WorkspaceCalendar | null;
@@ -1095,7 +1097,7 @@ function SectionDetailView({
   onKeepText: (draft: KeptSectionText) => void;
   /** With `ifText`, discards only when the kept text still equals it. */
   onDiscardText: (ifText?: string) => void;
-  onDraftStored: (draft: ApplicationSectionDraftView) => void;
+  onDraftStored: (draft: ApplicationSectionDraftView, movedSection: ApplicationSectionRow | null) => void;
   opportunityId: string;
   canWrite: boolean;
   calendar: WorkspaceCalendar | null;
@@ -1181,13 +1183,14 @@ function SectionDetailView({
         error?: string;
         message?: string;
         draft?: unknown;
+        section?: unknown;
       };
       if (!response.ok) {
         throw new Error(payload.message || payload.error || "Failed to draft this section");
       }
       const parsed = parseDraftView(payload.draft);
       if (!parsed) throw new Error("The stored draft came back malformed");
-      onDraftStored(parsed);
+      onDraftStored(parsed, parseApplicationSectionRow(payload.section));
       setInstructions("");
     } catch (error) {
       setDraftError(error instanceof Error ? error.message : "Failed to draft this section");

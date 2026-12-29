@@ -816,6 +816,25 @@ describe("the edited final text of a section", () => {
     await waitFor(() => expect(window.sessionStorage.length).toBe(1));
   });
 
+  it("finalizes a first draft on the version drafting left, with no false conflict", async () => {
+    await openWorkspace(applicationPayload({ sections: [sectionRow({ status: "not_started" })] }));
+    await openSection();
+    const drafted = sectionRow({ status: "drafting", updated_at: "2026-07-27T01:00:00.000Z" });
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/draft")) return jsonResponse(201, { draft, section: drafted });
+      return JSON.parse(String(init?.body)).expectedUpdatedAt === drafted.updated_at
+        ? jsonResponse(200, { section: { ...drafted, status: "final", final_markdown: "AI" } })
+        : jsonResponse(409, { error: "Someone else changed this section while you were working.", section: drafted });
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Draft/ }));
+    await screen.findByText("AI");
+    toggleBox();
+    fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
+    await waitFor(() => expect(screen.getByText("Final")).toBeInTheDocument());
+    expect(patchCalls()).toHaveLength(1);
+    expect(screen.queryByTestId("finalize-refusal")).toBeNull();
+  });
+
   it("saves again on the new version when only the section's place or title moved", async () => {
     await openWorkspace(applicationPayload(), { viewerId: VIEWER_ID });
     await openSection();
