@@ -210,6 +210,8 @@ export default async function EngagementCampaignDetailPage({
   const crashRadiusMeters = clampCrashProximityMeters(query.crashRadius);
 
   const reads = new ReadFailureLog();
+  // Made before any read starts: an install without its service key stops here, with nothing left running.
+  const surveyReader = createServiceRoleClient();
 
   // ONE WAVE. Every read on this page needs only the campaign row, which the
   // caller's own client has already returned, so they all start together. Two
@@ -282,7 +284,6 @@ export default async function EngagementCampaignDetailPage({
   // Participation insights (E3): sentiment for the hotspot test is AI-derived
   // from the campaign's E1 synthesis (a proxy), never a column.
   const negativeItemIds = negativeItemIdsFromSyntheses([campaign.ai_synthesis_json]);
-  const surveyReader = createServiceRoleClient();
   const [
     reportProjects,
     [projectResult, categoriesResult, itemsResult, projectsResult, { reportsResult, reportSectionLinksResult, reportArtifactsResult }, rtpCycleResult, rtpChapterResult, publicSlugResult, crashCorroborationResult],
