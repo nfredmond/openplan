@@ -13,6 +13,7 @@ import {
   FUNDING_AWARD_OPEN_SPENDING_STATUS_OPTIONS,
   FUNDING_AWARD_RISK_FLAG_OPTIONS,
 } from "@/lib/programs/catalog";
+import { buildGrantsAwardSavedHref } from "@/lib/operations/grants-links";
 import {
   GuidedFlow,
   GuidedFlowRow,
@@ -65,6 +66,7 @@ export function ProjectFundingAwardCreator({
   description,
   canRecordClosure = false,
   calendar,
+  confirmInGrants = false,
 }: {
   /** The workspace's calendar. Both obligation dates are entered on its clock, or on UTC without one. */
   calendar: WorkspaceCalendar | null;
@@ -81,6 +83,11 @@ export function ProjectFundingAwardCreator({
    * route refuses (review 95).
    */
   canRecordClosure?: boolean;
+  /**
+   * Grants lists only opportunities with no award, so this form can leave the
+   * page once the award is saved. There, the page names the award as well.
+   */
+  confirmInGrants?: boolean;
 }) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
@@ -365,7 +372,7 @@ export function ProjectFundingAwardCreator({
         }),
       });
 
-      const payload = (await response.json()) as { error?: string; details?: string };
+      const payload = (await response.json()) as { error?: string; details?: string; awardId?: string };
       if (!response.ok) {
         // The API's `details` carries the specific reason and, on the refusals
         // that have one, the way through. Dropping it would leave a planner with
@@ -376,12 +383,14 @@ export function ProjectFundingAwardCreator({
         );
       }
 
+      // Said at once: the flow has closed, and Grants takes a while to load.
       setMessage(
         values.isAlreadyClosed
-          ? "Funding award saved and recorded as closed on your statement. No invoice coverage was checked, and it will read as an imported closure wherever it is shown."
-          : "Funding award saved."
+          ? `${values.title.trim()} saved and recorded as closed on your statement. No invoice coverage was checked, and it will read as an imported closure wherever it is shown.`
+          : `${values.title.trim()} saved.`
       );
-      router.refresh();
+      if (confirmInGrants && payload.awardId) router.replace(buildGrantsAwardSavedHref(payload.awardId));
+      else router.refresh();
     },
   });
 
@@ -419,7 +428,8 @@ export function ProjectFundingAwardCreator({
         </Button>
         {message ? (
           <p
-            className="text-sm text-emerald-700 dark:text-emerald-300"
+            role="status"
+            className="text-sm text-emerald-700 [overflow-wrap:anywhere] dark:text-emerald-300"
             data-testid="funding-award-saved"
           >
             {message}

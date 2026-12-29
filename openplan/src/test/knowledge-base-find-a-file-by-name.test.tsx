@@ -77,7 +77,7 @@ describe("finding a Knowledge Base file by its name", () => {
 
     // The one document the browser holds is NOT the one being looked for: a
     // client-side filter over these rows could only ever return nothing.
-    render(<KnowledgeBaseWorkspace workspaceId="ws-1" initialDocuments={[doc()]} />);
+    render(<KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[doc()]} />);
 
     fireEvent.change(screen.getByLabelText("Find documents by name or filename"), {
       target: { value: "scour" },
@@ -105,7 +105,7 @@ describe("finding a Knowledge Base file by its name", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<KnowledgeBaseWorkspace workspaceId="ws-1" initialDocuments={[doc()]} />);
+    render(<KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[doc()]} />);
     fireEvent.change(screen.getByLabelText("Find documents by name or filename"), {
       target: { value: filename },
     });
@@ -128,7 +128,7 @@ describe("finding a Knowledge Base file by its name", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<KnowledgeBaseWorkspace workspaceId="ws-1" initialDocuments={[doc()]} />);
+    render(<KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[doc()]} />);
     fireEvent.change(screen.getByLabelText("Order the document list"), {
       target: { value: "title" },
     });
@@ -153,7 +153,7 @@ describe("finding a Knowledge Base file by its name", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<KnowledgeBaseWorkspace workspaceId="ws-1" initialDocuments={[doc()]} />);
+    render(<KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[doc()]} />);
     fireEvent.change(screen.getByLabelText("Added on or after"), {
       target: { value: "2026-01-01" },
     });
@@ -179,7 +179,7 @@ describe("finding a Knowledge Base file by its name", () => {
     const page = Array.from({ length: KB_DOCUMENT_LIST_LIMIT }, (_, index) =>
       doc({ id: `doc-${index}`, title: `Document ${index}` })
     );
-    render(<KnowledgeBaseWorkspace workspaceId="ws-1" initialDocuments={page} />);
+    render(<KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={page} />);
 
     const caption = screen.getByTestId("kb-list-caption").textContent ?? "";
     expect(caption).toMatch(new RegExp(`Showing the first ${KB_DOCUMENT_LIST_LIMIT} documents`));
@@ -200,7 +200,7 @@ describe("finding a Knowledge Base file by its name", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<KnowledgeBaseWorkspace workspaceId="ws-1" initialDocuments={[doc()]} />);
+    render(<KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[doc()]} />);
     expect(screen.getByTestId("kb-list-caption").textContent).toBe("1 document in this workspace.");
 
     fireEvent.change(screen.getByLabelText("Find documents by name or filename"), {
@@ -229,7 +229,7 @@ describe("finding a Knowledge Base file by its name", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<KnowledgeBaseWorkspace workspaceId="ws-1" initialDocuments={[doc()]} />);
+    render(<KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[doc()]} />);
     fireEvent.change(screen.getByLabelText("Added on or after"), {
       target: { value: "2026-02-28" },
     });

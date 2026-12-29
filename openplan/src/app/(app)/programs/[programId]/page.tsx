@@ -19,7 +19,9 @@ import { PageTabPanel } from "@/components/ui/page-tab-panel";
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
-import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
+import { readRecordWorkspaceRole } from "@/lib/workspaces/membership";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { createClient } from "@/lib/supabase/server";
 import { formatDeadline } from "@/lib/grants/deadline-edit";
 import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
@@ -29,13 +31,10 @@ import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
   buildProgramReadiness,
   buildProgramWorkflowSummary,
-  formatFundingOpportunityDecisionLabel,
-  formatFundingOpportunityStatusLabel,
+  fundingOpportunityBadges,
   formatFiscalWindow,
   formatProgramStatusLabel,
   formatProgramTypeLabel,
-  fundingOpportunityDecisionTone,
-  fundingOpportunityStatusTone,
   programStatusTone,
   summarizePursuedDollars,
 } from "@/lib/programs/catalog";
@@ -240,15 +239,8 @@ export default async function ProgramDetailPage({
 
   // The controls are hidden from a role the server would refuse. A failed read
   // hides them too, and is named at the top of the page.
-  const membershipResult = await supabase
-    .from("workspace_members")
-    .select("role")
-    .eq("workspace_id", program.workspace_id)
-    .eq("user_id", user.id)
-    .maybeSingle();
-  const canEdit =
-    !reads.check("your role in this workspace", membershipResult) &&
-    canAccessWorkspaceAction("programs.write", membershipResult.data?.role);
+  const workspaceRole = await readRecordWorkspaceRole(supabase, user.id, program.workspace_id, reads);
+  const canEdit = canAccessWorkspaceAction("programs.write", workspaceRole);
 
   // The work program is offered on an Overall Work Program, and on any other
   // program that already holds work program records (an uploaded source, a
@@ -869,6 +861,7 @@ export default async function ProgramDetailPage({
           "Track scope, timing, delivery relationships, and linked work in a single record for the program."
         }
       />
+      {isReadOnlyWorkspaceRole(workspaceRole) ? <ReadOnlyAccessNote /> : null}
 
       {reads.any ? (
         <StateBlock
@@ -1023,12 +1016,9 @@ export default async function ProgramDetailPage({
                       <div className="module-record-head">
                         <div className="module-record-main">
                           <div className="module-record-kicker">
-                            <StatusBadge tone={fundingOpportunityStatusTone(opportunity.opportunity_status)}>
-                              {formatFundingOpportunityStatusLabel(opportunity.opportunity_status)}
-                            </StatusBadge>
-                            <StatusBadge tone={fundingOpportunityDecisionTone(opportunity.decision_state)}>
-                              {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}
-                            </StatusBadge>
+                            {fundingOpportunityBadges(opportunity).map((badge) => (
+                              <StatusBadge key={badge.label} tone={badge.tone}>{badge.label}</StatusBadge>
+                            ))}
                           </div>
 
                           <div className="space-y-1.5">

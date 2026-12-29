@@ -433,7 +433,7 @@ describe("workspace operations summary", () => {
     expect(decisionCommand?.targetProjectId).toBe("project-modeled");
     expect(decisionCommand?.targetOpportunityId).toBe("opp-modeled-1");
     expect(decisionCommand?.targetOpportunityTitle).toBe("ATP Cycle 8");
-    expect(decisionCommand?.detail).toContain("Modeling posture for Modeled Project: Appears decision-ready.");
+    expect(decisionCommand?.detail).toContain("Modeling support for Modeled Project: Appears decision-ready.");
     expect(decisionCommand?.detail).toContain("Recommended next move: Advance to pursue now.");
     expect(decisionCommand?.detail).toContain(
       "Treat it as planning support only, not proof of award likelihood or a replacement for funding-source review."
@@ -772,7 +772,7 @@ describe("workspace operations summary", () => {
       now: new Date("2026-04-16T12:00:00Z"),
     });
     expect(summary.fullCommandQueue.find((item) => item.key === "resolve-overdue-funding-decisions")?.detail)
-      .toBe("1 decision is overdue. Decide whether to pursue or skip Safe streets first.");
+      .toBe("1 decision is overdue. Start with Safe streets: decide whether to pursue or skip it.");
   });
 
   it("surfaces overdue monitored funding decisions as a focused grants queue command", () => {
@@ -832,7 +832,8 @@ describe("workspace operations summary", () => {
     expect(overdueCommand?.href).toBe(
       "/grants?focusOpportunityId=opp-overdue-older#funding-opportunity-opp-overdue-older"
     );
-    expect(overdueCommand?.detail).toContain("2 decisions are overdue. Decide whether to pursue or skip ATP Cycle 8 first.");
+    // One plain sentence and the grant to open. It read "is past their" for one, and "Reopen" a project that was never closed.
+    expect(overdueCommand?.detail).toBe("2 decisions are overdue. Start with ATP Cycle 8: decide whether to pursue or skip it.");
   });
 
   it("carries the lead closing opportunity title on the funding-windows-closing queue item", () => {
@@ -884,6 +885,8 @@ describe("workspace operations summary", () => {
     expect(closingCommand).toBeDefined();
     expect(closingCommand?.targetOpportunityId).toBe("opp-closing-first");
     expect(closingCommand?.targetOpportunityTitle).toBe("ATP Cycle 8");
+    // One place to start, and nothing to "reopen": these were never closed.
+    expect(closingCommand?.detail).toBe("2 windows close within 14 days. Start with ATP Cycle 8.");
   });
 
   it("surfaces measurable funding gaps after sourcing exists", () => {

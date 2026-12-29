@@ -114,7 +114,7 @@ function applicationPayload(overrides: Record<string, unknown> = {}) {
   };
 }
 
-async function openWorkspace(getPayload: Record<string, unknown>, props: { trackedCatalogKey?: string | null; viewerId?: string | null } = {}) {
+async function openWorkspace(getPayload: Record<string, unknown>, props: { trackedCatalogKey?: string | null; viewerId?: string | null; canWrite?: boolean } = {}) {
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
     if ((init?.method ?? "GET") === "GET") {
       return jsonResponse(200, getPayload);
@@ -122,7 +122,7 @@ async function openWorkspace(getPayload: Record<string, unknown>, props: { track
     throw new Error(`Unexpected fetch: ${init?.method} ${url}`);
   });
 
-  render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} {...props} />);
+  render(<FundingOpportunityApplicationWorkspace canWrite opportunityId={OPPORTUNITY_ID} {...props} />);
   fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());
 }
@@ -139,7 +139,7 @@ afterEach(() => {
 describe("FundingOpportunityApplicationWorkspace", () => {
   it("reads nothing until it is opened, and keeps typed text when it is closed and opened again", async () => {
     fetchMock.mockImplementation(async () => jsonResponse(200, applicationPayload()));
-    render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} />);
+    render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} canWrite />);
     expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
     fireEvent.change(await screen.findByLabelText("New section title"), { target: { value: "Letters" } });
@@ -148,6 +148,16 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
     expect(screen.getByRole("textbox", { name: "New section title" })).toHaveValue("Letters");
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("explains itself once it is opened, not on every card of the list", async () => {
+    fetchMock.mockImplementation(async () => jsonResponse(200, {}));
+    const explanation = /A section is final only when you mark it final\./;
+    render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} canWrite />);
+    expect(screen.getByTestId("application-workspace").querySelector("p")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
+    expect(screen.getByText(explanation)).toBeInTheDocument();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
   });
 
   it("shows a protected code seed in a never-AI budget section and offers explicit code finalization", async () => {
@@ -161,6 +171,33 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     expect(screen.getByTestId("safety-seed-working-draft")).toHaveTextContent(provenance.caveat);
     expect(screen.getByRole("button", { name: "Finalize Safety seed unedited" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: /Draft with AI/i })).toBeNull();
+  });
+
+  it("reads the application to a read-only member with no control to change it", async () => {
+    await openWorkspace(
+      applicationPayload({
+        sections: [sectionRow({ status: "final", final_markdown: "The approved narrative." }), budgetSectionRow()],
+        attachments: [attachmentRow({ kb_document_id: KB_DOCUMENT_ID, note: "Ask the clerk for the signed copy." })],
+      }),
+      { canWrite: false }
+    );
+    const sections = await screen.findByTestId("application-sections");
+    // One section is open at a time.
+    fireEvent.click(within(sections).getAllByRole("button")[0]);
+    expect(screen.getByText("The approved narrative.")).toBeInTheDocument();
+    expect(screen.getByText("Ask the clerk for the signed copy.")).toBeInTheDocument();
+    expect(screen.getByText(/Adopted active transportation plan/)).toBeInTheDocument();
+
+    // Only the section toggles are left to press, and nothing to fill in.
+    expect(within(sections).getAllByRole("button")).toHaveLength(2);
+    expect(within(screen.getByTestId("application-attachments")).queryAllByRole("button")).toHaveLength(0);
+    for (const role of ["textbox", "combobox", "checkbox"]) expect(screen.queryAllByRole(role), role).toHaveLength(0);
+  });
+
+  it("tells a read-only member an application is not set up, without offering to set it up", async () => {
+    await openWorkspace(applicationPayload({ sections: [], attachments: [] }), { canWrite: false });
+    expect(await screen.findByText("No application is set up for this opportunity yet.")).toBeInTheDocument();
+    expect(screen.queryByTestId("application-init")).toBeNull();
   });
 
   it("offers the init affordance for an empty application and posts the explicit catalog key", async () => {
@@ -265,7 +302,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     });
 
     render(
-      <FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} pursuitKind="proposal" />
+      <FundingOpportunityApplicationWorkspace canWrite opportunityId={OPPORTUNITY_ID} pursuitKind="proposal" />
     );
     fireEvent.click(screen.getByRole("button", { name: /open proposal workspace/i }));
 
@@ -464,7 +501,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
       }
       throw new Error(`Unexpected fetch: ${init?.method} ${url}`);
     });
-    render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} />);
+    render(<FundingOpportunityApplicationWorkspace canWrite opportunityId={OPPORTUNITY_ID} />);
     fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
     await screen.findByRole("button", { name: /export application packet \(pdf\)/i });
   }
@@ -504,7 +541,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
       }
       throw new Error(`Unexpected fetch: ${init?.method} ${url}`);
     });
-    render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} />);
+    render(<FundingOpportunityApplicationWorkspace canWrite opportunityId={OPPORTUNITY_ID} />);
     fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
     fireEvent.click(await screen.findByRole("button", { name: /export application packet \(pdf\)/i }));
     expect(await screen.findByText("Stamped DRAFT: 45 unverified items remain in 6 sections")).toBeInTheDocument();
@@ -777,7 +814,7 @@ describe("the edited final text of a section", () => {
 
     // The section is gone when the page comes back.
     fetchMock.mockImplementation(async () => jsonResponse(200, applicationPayload({ sections: [sectionRow({ id: "44444444-4444-4444-8444-444444444445", section_key: "other", title: "Another section" })] })));
-    render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} viewerId={VIEWER_ID} />);
+    render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} viewerId={VIEWER_ID} canWrite />);
     // Closed, the panel still says why the browser will ask before leaving.
     expect(await screen.findByText("Unsaved text")).toBeInTheDocument();
     expect(screen.queryByTestId("removed-section-text")).toBeNull();
@@ -791,6 +828,23 @@ describe("the edited final text of a section", () => {
 
     fireEvent.click(within(removed).getByRole("button", { name: "Discard unsaved text" }));
     expect(screen.queryByTestId("removed-section-text")).toBeNull();
+    await waitFor(() => expect(window.sessionStorage.length).toBe(0));
+  });
+
+  it("still shows unsaved text to a person whose access became read-only", async () => {
+    await openWorkspace(applicationPayload(), { viewerId: VIEWER_ID });
+    await openSection();
+    toggleBox();
+    fireEvent.change(box(), { target: { value: "Typed before the role changed." } });
+    await waitFor(() => expect(window.sessionStorage.length).toBe(1));
+    cleanup();
+
+    await openWorkspace(applicationPayload(), { viewerId: VIEWER_ID, canWrite: false });
+    await openSection();
+    expect(screen.getByRole("textbox")).toHaveValue("Typed before the role changed.");
+    expect(screen.queryByRole("button", { name: "Save as final" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Discard unsaved text" }));
+    expect(screen.queryByRole("textbox")).toBeNull();
     await waitFor(() => expect(window.sessionStorage.length).toBe(0));
   });
 

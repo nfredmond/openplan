@@ -23,15 +23,12 @@ import {
   formatFundingAwardMatchPostureLabel,
   formatFundingAwardRiskFlagLabel,
   formatFundingAwardSpendingStatusLabel,
-  formatFundingOpportunityDecisionLabel,
-  formatFundingOpportunityStatusLabel,
+  fundingOpportunityBadges,
   fundingAwardClosureBasisTone,
   fundingAwardMatchPostureTone,
   fundingAwardMatchZeroOrBlankText,
   fundingAwardRiskFlagTone,
   fundingAwardSpendingStatusTone,
-  fundingOpportunityDecisionTone,
-  fundingOpportunityStatusTone,
   isFundingAwardMatchZeroOrBlank,
 } from "@/lib/programs/catalog";
 import { buildAwardDrawdownLedger, type AwardDrawdownLedger } from "@/lib/invoicing/drawdown-ledger";
@@ -462,21 +459,23 @@ export function ProjectFundingPanel({
             </div>
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-[0.9fr_1.1fr] mt-5">
-            <ProjectFundingProfileEditor
-              projectId={projectId}
-              initialFundingNeedAmount={projectFundingProfile?.funding_need_amount ?? null}
-              initialLocalMatchNeedAmount={projectFundingProfile?.local_match_need_amount ?? null}
-              initialNotes={projectFundingProfile?.notes ?? null}
-            />
+          {canWriteAwards ? (
+            <div className="grid gap-4 xl:grid-cols-[0.9fr_1.1fr] mt-5">
+              <ProjectFundingProfileEditor
+                projectId={projectId}
+                initialFundingNeedAmount={projectFundingProfile?.funding_need_amount ?? null}
+                initialLocalMatchNeedAmount={projectFundingProfile?.local_match_need_amount ?? null}
+                initialNotes={projectFundingProfile?.notes ?? null}
+              />
 
-            <ProjectFundingAwardCreator
-              projectId={projectId}
-              opportunityOptions={fundingOpportunities.map((opportunity) => ({ id: opportunity.id, title: opportunity.title }))}
-              canRecordClosure={canCloseAwards}
-              calendar={calendar}
-            />
-          </div>
+              <ProjectFundingAwardCreator
+                projectId={projectId}
+                opportunityOptions={fundingOpportunities.map((opportunity) => ({ id: opportunity.id, title: opportunity.title }))}
+                canRecordClosure={canCloseAwards}
+                calendar={calendar}
+              />
+            </div>
+          ) : null}
 
           {projectFundingProfile?.notes ? (
             <div className="module-note mt-5 text-sm">Funding notes: {projectFundingProfile.notes}</div>
@@ -695,14 +694,9 @@ export function ProjectFundingPanel({
                 <div key={opportunity.id} className="module-record-row">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      {opportunity.awardRecorded ? <StatusBadge tone="success">Award linked</StatusBadge> : <>
-                      <StatusBadge tone={fundingOpportunityStatusTone(opportunity.opportunity_status)}>
-                        {formatFundingOpportunityStatusLabel(opportunity.opportunity_status)}
-                      </StatusBadge>
-                      <StatusBadge tone={fundingOpportunityDecisionTone(opportunity.decision_state)}>
-                        {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}
-                      </StatusBadge>
-                      </>}
+                      {fundingOpportunityBadges(opportunity).map((badge) => (
+                        <StatusBadge key={badge.label} tone={badge.tone}>{badge.label}</StatusBadge>
+                      ))}
                       {opportunity.program ? <StatusBadge tone="info">{opportunity.program.title}</StatusBadge> : null}
                     </div>
 
@@ -712,7 +706,7 @@ export function ProjectFundingPanel({
                         <p className="module-record-stamp">Updated {fmtDateTime(opportunity.updated_at, timeZone)}</p>
                       </div>
                       <p className="module-record-summary">
-                        {opportunity.summary || "No summary recorded yet for this funding opportunity."}
+                        {opportunity.summary || "No summary yet."}
                       </p>
                     </div>
 
@@ -735,21 +729,23 @@ export function ProjectFundingPanel({
                       </div>
                     </div>
 
-                    <div className="mt-4">
-                      <FundingOpportunityDecisionControls
-                        opportunityId={opportunity.id}
-                        initialDecisionState={opportunity.decision_state as "monitor" | "pursue" | "skip"}
-                        initialExpectedAwardAmount={opportunity.expected_award_amount}
-                        initialFitNotes={opportunity.fit_notes}
-                        initialReadinessNotes={opportunity.readiness_notes}
-                        initialDecisionRationale={opportunity.decision_rationale}
-                        awardHref={
-                          !canWriteAwards || fundingAwards.some((award) => award.funding_opportunity_id === opportunity.id)
-                            ? null
-                            : buildFocusedGrantsAwardConversionHref(opportunity.id)
-                        }
-                      />
-                    </div>
+                    {canWriteAwards ? (
+                      <div className="mt-4">
+                        <FundingOpportunityDecisionControls
+                          opportunityId={opportunity.id}
+                          initialDecisionState={opportunity.decision_state as "monitor" | "pursue" | "skip"}
+                          initialExpectedAwardAmount={opportunity.expected_award_amount}
+                          initialFitNotes={opportunity.fit_notes}
+                          initialReadinessNotes={opportunity.readiness_notes}
+                          initialDecisionRationale={opportunity.decision_rationale}
+                          awardHref={
+                            fundingAwards.some((award) => award.funding_opportunity_id === opportunity.id)
+                              ? null
+                              : buildFocusedGrantsAwardConversionHref(opportunity.id)
+                          }
+                        />
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               ))}

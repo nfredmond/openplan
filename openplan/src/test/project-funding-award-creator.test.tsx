@@ -388,6 +388,6 @@ describe("ProjectFundingAwardCreator", () => {
 
     expect(body.spendingStatus).toBe("not_started");
     expect(body.recordClosedOnImport).toBeUndefined();
-    expect(await screen.findByText("Funding award saved.")).toBeTruthy();
+    expect(await screen.findByText("Historic ATP award saved.")).toBeTruthy();
   });
 });

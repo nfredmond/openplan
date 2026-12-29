@@ -45,11 +45,14 @@ export function AnalysisSequenceStrip({
   facts,
   currentStepId,
   projectId = null,
+  canWrite,
 }: {
   facts: AnalysisSequenceFacts;
   /** The step this page IS. Marked so the reader can place themselves. */
   currentStepId?: string;
   projectId?: string | null;
+  /** The link to the next step is left out for a reader who may not do it. */
+  canWrite: boolean;
 }) {
   const steps = resolveAnalysisSequence(facts);
 
@@ -94,7 +97,7 @@ export function AnalysisSequenceStrip({
                     What that lets you say, and what it does not
                   </Link>
                 </p>
-              ) : step.href && step.state === "next" ? (
+              ) : canWrite && step.href && step.state === "next" ? (
                 <p className="mt-0.5 text-sm leading-6">
                   <Link
                     href={projectId ? withPlanningContext(step.href, projectId) : step.href}
