@@ -34,6 +34,7 @@ import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-m
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
+import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import { amountsLeftOut, buildProjectFundingStackSummary, countPossibleGaps, noAmountNote } from "@/lib/projects/funding";
 import {
   buildRtpAdoptionRecordProofSummary,
@@ -84,7 +85,7 @@ import {
   rtpCommentResponseUnreadableFrom,
   type RtpCommentResponseSupabaseLike,
 } from "@/lib/rtp/comment-response";
-import { formatMoney, ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER } from "@/lib/money/format";
+import { formatMoney } from "@/lib/money/format";
 import { createClient } from "@/lib/supabase/server";
 import { formatWorkspaceTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
@@ -553,15 +554,15 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     (link) => !link.fundingStack.comparableFunding && !link.fundingStack.hasTargetNeed
   ).length;
   const paidReimbursementTotal = projectLinksWithFunding.reduce(
-    (sum, link) => sum + link.fundingStack.paidReimbursementAmount,
+    (sum, link) => roundCurrencyAmount(sum + link.fundingStack.paidReimbursementAmount),
     0
   );
   const outstandingReimbursementTotal = projectLinksWithFunding.reduce(
-    (sum, link) => sum + link.fundingStack.outstandingReimbursementAmount,
+    (sum, link) => roundCurrencyAmount(sum + link.fundingStack.outstandingReimbursementAmount),
     0
   );
   const uninvoicedAwardTotal = projectLinksWithFunding.reduce(
-    (sum, link) => sum + link.fundingStack.uninvoicedAwardAmount,
+    (sum, link) => roundCurrencyAmount(sum + link.fundingStack.uninvoicedAwardAmount),
     0
   );
 
@@ -884,66 +885,43 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                   description="Funding counts and reimbursement totals are unavailable because part of the linked-project funding record could not be read."
                 />
               ) : (
-                <>
-                  <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-3">
-                    <div className="module-metric-card">
-                      <p className="module-metric-label">Funded</p>
-                      <p className="module-metric-value text-sm">{fundedProjectCount}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">Committed awards meet target need.</p>
-                    </div>
-                    <div className="module-metric-card">
-                      <p className="module-metric-label">Likely covered</p>
-                      <p className="module-metric-value text-sm">{likelyCoveredProjectCount}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">Pursued opportunities appear able to close the remaining gap.</p>
-                    </div>
-                    <div className="module-metric-card">
-                      <p className="module-metric-label">Still unfunded</p>
-                      <p className="module-metric-value text-sm">{gapCountAtMost ? "At most " : ""}{unfundedProjectCount}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">{gapCountAtMost ? `${noAmountNote(possibleGaps.gapWithoutAmountCount)}.` : "A real gap remains even after committed and likely funding."}</p>
-                    </div>
-                    <div className="module-metric-card">
-                      <p className="module-metric-label">Paid reimbursements</p>
-                      <p className="module-metric-value text-sm">{formatMoney(paidReimbursementTotal, { precision: "whole" })}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">Linked award invoices already marked paid.</p>
-                    </div>
-                    <div className="module-metric-card">
-                      <p className="module-metric-label">Outstanding requests</p>
-                      <p className="module-metric-value text-sm">{formatMoney(outstandingReimbursementTotal, { precision: "whole" })}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">Submitted or approved requests still awaiting payment.</p>
-                    </div>
-                    <div className="module-metric-card">
-                      <p className="module-metric-label">Uninvoiced awards</p>
-                      <p className="module-metric-value text-sm">{formatMoney(uninvoicedAwardTotal, { precision: "whole" })}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">Committed award dollars not yet tied to linked invoice requests.</p>
-                    </div>
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
+                  <div className="module-metric-card">
+                    <p className="module-metric-label">Funded</p>
+                    <p className="module-metric-value text-sm">{fundedProjectCount}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Committed awards meet target need.</p>
                   </div>
-
-                  {/*
-                    THE RECONCILIATION DISCLOSURE. The three reimbursement cards
-                    above restate the SAME `billing_invoice_records` the invoicing
-                    register renders to the cent. Rounding them to the dollar is
-                    the right call for a plan summary, but a planner reconciling a
-                    draw against the plan and finding two different numbers for one
-                    fact has no way to tell which is the rounding. So the surface
-                    says that it rounds, once, beside the figures, and names where
-                    the exact figure lives. Do not delete this line while those
-                    cards round.
-                  */}
-                  <p className="text-xs text-muted-foreground">{ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER}</p>
-                </>
+                  <div className="module-metric-card">
+                    <p className="module-metric-label">Likely covered</p>
+                    <p className="module-metric-value text-sm">{likelyCoveredProjectCount}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Pursued opportunities appear able to close the remaining gap.</p>
+                  </div>
+                  <div className="module-metric-card">
+                    <p className="module-metric-label">Still unfunded</p>
+                    <p className="module-metric-value text-sm">{gapCountAtMost ? "At most " : ""}{unfundedProjectCount}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{gapCountAtMost ? `${noAmountNote(possibleGaps.gapWithoutAmountCount)}.` : "A real gap remains even after committed and likely funding."}</p>
+                  </div>
+                  <div className="module-metric-card">
+                    <p className="module-metric-label">Paid reimbursements</p>
+                    <p className="module-metric-value text-sm">{formatMoney(paidReimbursementTotal, { precision: "auto" })}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Linked award invoices already marked paid.</p>
+                  </div>
+                  <div className="module-metric-card">
+                    <p className="module-metric-label">Outstanding requests</p>
+                    <p className="module-metric-value text-sm">{formatMoney(outstandingReimbursementTotal, { precision: "auto" })}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Submitted or approved requests still awaiting payment.</p>
+                  </div>
+                  <div className="module-metric-card">
+                    <p className="module-metric-label">Uninvoiced awards</p>
+                    <p className="module-metric-value text-sm">{formatMoney(uninvoicedAwardTotal, { precision: "auto" })}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Committed award dollars not yet tied to linked invoice requests.</p>
+                  </div>
+                </div>
               )}
 
               <p className="text-xs text-muted-foreground">
-                {/*
-                  The per-project cards that used to live here moved to the
-                  "Project lists" section in the wide column, where they are
-                  grouped by period and carry their programmed cost. Two lists
-                  of the same projects, one of them without costs, is how a
-                  planner ends up reading the wrong one.
-                */}
                 {projectLinksWithFunding.length} project{projectLinksWithFunding.length === 1 ? "" : "s"} in
-                this plan. The full lists, grouped by period with their costs, are in “What this plan
-                commits to, and when”.
+                this plan. See Projects by planning period for costs.
               </p>
             </div>
           )}
@@ -1021,7 +999,6 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           <div className="module-section-header">
             <div className="module-section-heading">
               <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Chapters</h2>
-              <p className="module-section-description">Each chapter has a status, a working summary and guidance.</p>
             </div>
             <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-sky-500/12 text-sky-700 dark:text-sky-300">
               <FileStack className="h-5 w-5" />
@@ -1156,9 +1133,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
 
             {publicReviewInputsUnavailable ? (
               <p className="rounded-[0.5rem] border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                This public-review posture, and the recommendations below it, are computed from records that could
-                not be read. Do not act on a recommendation to create a campaign or a packet from this page. It may
-                already exist and this page cannot currently see it.
+                Some records could not be read. Do not act on a recommendation to create a campaign or a packet
+                from this page. It may already exist.
               </p>
             ) : null}
 
@@ -1181,21 +1157,19 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                 <p className="module-metric-value text-sm">
                   {packetRecordsUnavailable ? "—" : `${generatedPacketCount}/${packetReportsWithComparison.length}`}
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {packetRecordsUnavailable
-                    ? "The packet records could not be read, so this is not a count of zero. A packet may already be generated."
-                    : "Current rendered packet artifacts available for review and export."}
-                </p>
+                {packetRecordsUnavailable ? (
+                  <p className="mt-1 text-xs text-muted-foreground">The packet records could not be read, so this is not a count of zero. A packet may already be generated.</p>
+                ) : null}
               </div>
               <div className="module-metric-card">
-                <p className="module-metric-label">Review targets</p>
+                <p className="module-metric-label">Planwide campaigns</p>
                 <p className="module-metric-value text-sm">
                   {campaignsState === "failed" ? "—" : cycleLevelCampaigns.length}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {campaignsState === "failed"
                     ? "The engagement campaigns could not be read, so this is not a count of zero."
-                    : `Whole-cycle campaigns, plus ${engagementCampaigns.length - cycleLevelCampaigns.length} chapter-targeted campaigns.`}
+                    : `Chapter campaigns: ${engagementCampaigns.length - cycleLevelCampaigns.length}`}
                 </p>
               </div>
               <div className="module-metric-card">
@@ -1206,7 +1180,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                 <p className="mt-1 text-xs text-muted-foreground">
                   {commentCountsUnavailable
                     ? "Public comments could not be read, so this is not a count of zero."
-                    : "Categorized items ready for packet handoff and response summary work."}
+                    : "Sorted by topic and ready for the packet."}
                 </p>
               </div>
               <div className="module-metric-card">
@@ -1214,11 +1188,9 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                 <p className="module-metric-value text-sm">
                   {commentCountsUnavailable ? "—" : engagementSummary.moderationQueue.pendingCount}
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {commentCountsUnavailable
-                    ? "Public comments could not be read, so an empty moderation queue here is not a finding that nothing is waiting."
-                    : "Items still waiting for operator review before packet closeout."}
-                </p>
+                {commentCountsUnavailable ? (
+                  <p className="mt-1 text-xs text-muted-foreground">Pending comments could not be counted. Some may need review.</p>
+                ) : null}
               </div>
             </div>
 
@@ -1226,43 +1198,34 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-label font-semibold text-muted-foreground">
-                    Adoption record proof
+                    Adoption record
                   </p>
-                  <p className="mt-2 text-sm font-medium">{adoptionRecordProof.label}</p>
                   <p className="mt-1 text-sm text-muted-foreground">{adoptionRecordProof.detail}</p>
                 </div>
                 <div className="flex flex-col items-end gap-2 text-right">
                   <StatusBadge tone={adoptionRecordProof.tone}>{adoptionRecordProof.label}</StatusBadge>
                   <p className="text-xs text-muted-foreground">
-                    {adoptionRecordProof.readyCheckCount}/{adoptionRecordProof.totalCheckCount} proof checks ready
+                    {adoptionRecordProof.readyCheckCount}/{adoptionRecordProof.totalCheckCount} checks complete
                   </p>
                 </div>
               </div>
 
-              {/*
-                These checks are computed from the chapter, packet and comment
-                reads above. When one of those failed, a check reading "Needs
-                operator" may only mean OpenPlan could not look — and this
-                block is what a planner shows a board, so the difference has to
-                be on the same screen as the verdict.
-              */}
               {chaptersState === "failed" ||
               packetReportsState === "failed" ||
               packetArtifactsState === "failed" ||
               engagementItemsState === "failed" ? (
                 <p className="mt-3 rounded-[0.5rem] border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                  Some records these checks depend on could not be read, so a check shown as “Needs operator” may
-                  only mean OpenPlan could not look. Do not treat this block as an adoption record until the notice
-                  at the top of this page clears.
+                  Some adoption checks may be incomplete because records could not be read.
+                  Reload the page before relying on these results.
                 </p>
               ) : null}
 
               <div className="mt-3 grid gap-2 md:grid-cols-2">
                 {adoptionRecordProof.checks.map((check) => (
                   <div key={check.key} className="rounded-[0.5rem] border border-border/60 bg-muted/20 px-3 py-2">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs font-semibold text-muted-foreground">{check.label}</p>
-                      <StatusBadge tone={check.ready ? "success" : "warning"}>{check.ready ? "Ready" : "Needs operator"}</StatusBadge>
+                      <StatusBadge tone={check.ready ? "success" : "warning"}>{check.ready ? "Ready" : "Incomplete"}</StatusBadge>
                     </div>
                     <p className="mt-2 text-xs text-muted-foreground">{check.detail}</p>
                   </div>
@@ -1271,7 +1234,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             </div>
 
             <div className="module-operator-list">
-              {publicReviewSummary.actionItems.map((item) => (
+              {publicReviewSummary.actionItems.filter((item) => item !== publicReviewSummary.detail).map((item) => (
                 <div key={item} className="module-operator-item">{item}</div>
               ))}
             </div>
@@ -1282,9 +1245,6 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           <div className="module-section-header">
             <div className="module-section-heading">
               <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Planwide public engagement</h2>
-              <p className="module-section-description">
-                Use this section for public review of the entire plan. You can also link a separate review to a specific chapter.
-              </p>
             </div>
             <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-violet-500/12 text-violet-700 dark:text-violet-300">
               <MessageSquare className="h-5 w-5" />

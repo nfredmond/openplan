@@ -116,8 +116,20 @@ describe("buildRtpPublicReviewSummary", () => {
     });
 
     expect(summary.label).toBe("Public review not set up");
-    expect(summary.actionItems).toContain("Set a public review open and close window before calling the cycle review-ready.");
+    expect(summary.actionItems).toContain("Set the opening and closing dates for public review.");
     expect(summary.actionItems).toContain("Create and generate a current RTP packet before board or public review begins.");
+  });
+
+  it.each([
+    [0, ["No comments are approved yet."]],
+    [2, ["Resolve 2 pending public comments before finalizing the packet."]],
+  ])("gives one comment task when none are approved and %i are pending", (pendingCommentCount, expected) => {
+    expect(buildRtpPublicReviewSummary({
+      status: "public_review", publicReviewOpenAt: "2026-04-01", publicReviewCloseAt: "2026-04-30",
+      cycleLevelCampaignCount: 1, chapterCampaignCount: 0,
+      packets: { examined: true, recordCount: 1, generatedCount: 1 },
+      pendingCommentCount, approvedCommentCount: 0, readyCommentCount: 0,
+    }).actionItems).toEqual(expected);
   });
 
   /**
@@ -178,7 +190,7 @@ describe("buildRtpPublicReviewSummary", () => {
 
     expect(summary.label).toBe("Public review active");
     expect(summary.tone).toBe("warning");
-    expect(summary.detail).toMatch(/3 comments? .*waiting for operator review/i);
+    expect(summary.detail).toMatch(/3 comments await staff review/i);
   });
 
   it("recognizes comment-response readiness when packet and approved input are in place", () => {

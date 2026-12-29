@@ -441,7 +441,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href",
         "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
       expect(screen.getByRole("link", { name: "Open plan document" })).toHaveAttribute("href", "/rtp/cycle-1/document");
-      expect(screen.getByText("Fiscal constraint", { selector: "span" }).parentElement).toHaveTextContent("Included | Order 2");
+      expect(screen.getByText("Fiscal constraint", { selector: "span" }).parentElement).toHaveTextContent(/Included$/);
       expect(screen.getAllByText(/Still 42\./).length).toBeGreaterThan(0);
       expect(screen.queryByText(/PRIVATE RTP membership diagnostic/)).not.toBeInTheDocument();
       if (!["viewer", "reader", "absent"].includes(fault)) {
@@ -642,7 +642,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     } else {
       expect(screen.getByText("A workspace editor can generate the first packet file.")).toBeInTheDocument();
       expect(screen.getByText("A workspace editor can generate an HTML packet preview.")).toBeInTheDocument();
-      expect(screen.getByText("Review the saved section order and inclusion below.")).toBeInTheDocument();
+      expect(screen.queryByText(/Review the saved section order/)).toBeNull();
       expect(screen.queryByText(/Use the generation control/)).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /generate.*packet/i })).not.toBeInTheDocument();
     }
@@ -659,7 +659,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(screen.getByText("Sections: Unavailable")).toBeInTheDocument();
     expect(screen.queryByText("Sections: 0")).not.toBeInTheDocument();
     const structure = screen.getByRole("heading", { name: "Packet structure" }).closest("article")!;
-    expect(structure).toHaveTextContent("Section order and inclusion could not be read.");
+    expect(within(structure).getAllByText(/could not be read/i)).toHaveLength(1);
     expect(structure).toHaveTextContent("Saved report sections could not be read. Reload this page to try again.");
     expect(within(structure).queryByText("No sections configured")).not.toBeInTheDocument();
     expect(structure).not.toHaveTextContent("This packet record has no sections yet.");

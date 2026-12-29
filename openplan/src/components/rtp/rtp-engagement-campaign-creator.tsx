@@ -300,10 +300,6 @@ export function RtpEngagementCampaignCreator({ rtpCycleId, chapterOptions }: Pro
       <div className="module-section-header">
         <div className="module-section-heading">
           <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Plan engagement</h2>
-          <p className="module-section-description">
-            A campaign started here files its comments against this plan (the whole thing, or one
-            chapter of it) so you can answer them chapter by chapter later.
-          </p>
         </div>
         <Button type="button" onClick={flow.open}>
           <MessageSquarePlus className="mr-1.5 h-4 w-4" />

@@ -90,6 +90,8 @@ describe("RtpAddProjects", () => {
     // Nothing selected: it says so and sends nothing.
     fireEvent.click(screen.getByRole("button", { name: "Add selected projects" }));
     expect((await screen.findByRole("alert", {}, WAIT)).textContent).toBe("Select at least one project.");
+    fireEvent.click(screen.getAllByRole("checkbox")[0]);
+    expect(screen.queryByText("Select at least one project.")).toBeNull();
     expect(sent).toEqual([]);
   });
 

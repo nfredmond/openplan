@@ -69,6 +69,16 @@ describe("an unpriced project says so, rather than showing a zero", () => {
     expect(screen.queryByText("$0")).not.toBeInTheDocument();
   });
 
+  it("keeps cents on the saved plan cost", () => {
+    renderEditor({ initialEstimatedCost: 250_000.50 });
+    expect(screen.getByText("$250,000.50")).toBeInTheDocument();
+  });
+
+  it("keeps a decimal string exact at the column limit", () => {
+    renderEditor({ initialEstimatedCost: "99999999999999.99" });
+    expect(screen.getByText("$99,999,999,999,999.99")).toBeInTheDocument();
+  });
+
   it("shows the recorded cost, its basis year and its period once entered", () => {
     renderEditor({
       initialEstimatedCost: 25_000_000,

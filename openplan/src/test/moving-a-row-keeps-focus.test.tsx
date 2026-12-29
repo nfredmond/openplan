@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AllocationRuleBuilder } from "@/components/measures/allocation-rule-builder";
 import { emptyReserveDraft, emptyRuleDraft, type MeasureRuleDraft } from "@/components/measures/allocation-rule-draft";
+import { ReportNarrativeDraftPanel } from "@/components/reports/report-narrative-draft-panel";
 import { RtpReportSectionControls } from "@/components/reports/rtp-report-section-controls";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -14,12 +15,20 @@ function press(row: HTMLElement, name: "Move up" | "Move down") {
   fireEvent.click(button);
 }
 
+it("labels project report drafts by section title alone", () => {
+  render(<ReportNarrativeDraftPanel reportId="r" sections={[{ sectionKey: "status_snapshot", title: "Project status" }]} initialDrafts={{}} />);
+  expect(screen.getByText("Project status")).toBeInTheDocument();
+  expect(screen.queryByText(/status_snapshot|section key/i)).toBeNull();
+});
+
 describe("moving a row by keyboard keeps focus on that row", () => {
   it("in a board packet's section list", () => {
     const section = (id: string, title: string, sortOrder: number) => ({ id, sectionKey: id, title, enabled: true, sortOrder });
     render(<RtpReportSectionControls reportId="r1" cycleStatus="draft" sections={[section("a", "Funding", 0), section("b", "Projects", 1), section("c", "Maps", 2)]} />);
     const row = (title: string) => screen.getByText(title).closest<HTMLElement>(".module-row-card")!;
 
+    expect(within(row("Funding")).getByRole("checkbox", { name: "Funding" })).toBeChecked();
+    expect(within(row("Funding")).queryByText(/^a$|sort 0/i)).toBeNull();
     press(row("Funding"), "Move down");
     expect(document.activeElement).toBe(within(row("Funding")).getByRole("button", { name: "Move down" }));
     // At the end of the list Move down is off, so the row's other button.

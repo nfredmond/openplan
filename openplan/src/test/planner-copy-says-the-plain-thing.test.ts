@@ -230,12 +230,13 @@ const BASELINE: Readonly<Record<string, number>> = {
   mode: 7,
   "moderation queue": 0,
   // 15 on 2026-12-28: the application screen says a Safety seed "requires staff review".
-  operator: 14,
+  // Regional plan and board packet cleanup removes 1 operator, 3 packet and 2 posture references.
+  operator: 13,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
-  packet: 44,
+  packet: 41,
   payload: 2,
   populate: 0,
-  posture: 5,
+  posture: 3,
   preset: 5,
   provenance: 4,
   readiness: 21,

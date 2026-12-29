@@ -210,10 +210,9 @@ function laneHrefForProject(path: string, projectId: string, paramName = "projec
   return `${path}?${new URLSearchParams({ [paramName]: projectId }).toString()}`;
 }
 
-/** Crosslink board copy rounds to the dollar; a non-positive figure reads "$0". */
 function formatBoardMoney(value: number) {
   if (!Number.isFinite(value) || value <= 0) return "$0";
-  return formatMoney(value, { precision: "whole" });
+  return formatMoney(value, { precision: "auto" });
 }
 
 function byPriority(row: ProjectSpineCrosslinkRow): number {

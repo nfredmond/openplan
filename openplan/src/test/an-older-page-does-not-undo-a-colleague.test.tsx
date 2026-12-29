@@ -199,6 +199,12 @@ const period = <RtpHorizonBandEditor rtpCycleId={ID} bands={BANDS} canWrite />;
 const moneyLine = <RtpFinancialLedgerEditor rtpCycleId={ID} bands={BANDS} lines={[LINE]} canWrite />;
 // The same two after a colleague's change.
 const periodNow = <RtpHorizonBandEditor rtpCycleId={ID} bands={[{ ...BANDS[0], endYear: 2040 }]} canWrite />;
+it("lets the period totals and Add a line wrap together in a narrow card", () => {
+  render(moneyLine);
+  const row = screen.getByRole("button", { name: "Add a line" }).parentElement;
+  expect(row).toHaveClass("flex-wrap", "[overflow-wrap:anywhere]");
+});
+
 const moneyLineNow = <RtpFinancialLedgerEditor rtpCycleId={ID} bands={BANDS} lines={[{ ...LINE, amount: 6000000 }]} canWrite />;
 const measure = (
   <RtpPerformanceMeasureEditor
