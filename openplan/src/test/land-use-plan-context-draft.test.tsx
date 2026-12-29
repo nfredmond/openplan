@@ -29,6 +29,14 @@ describe("plan context authoring fields", () => {
     expect(draft.place.geometryText).toBe(""); expect(draft.applicability.status).toBe("unresolved");
     expect(() => contextCommandFromDraft(draft, conditions)).toThrow();
   });
+  it("names every empty box as the form labels it", () => {
+    const draft = planContextDraft(null, { authority: "", geography: "" });
+    draft.authorities.push({ ...draft.authorities[0], id: id(9), label: "SYNTHETIC second body", role: "adopting", kind: "city", jurisdictionUnknown: false });
+    expect(() => contextCommandFromDraft(draft, conditions)).toThrow("Fill in Plan area label, Body name for responsible body 1, Role in this plan for responsible body 1, Type of body for responsible body 1, Country code for responsible body 2 and Assessment reasons and unresolved questions.");
+    const assessed = planContextDraft(syntheticPlanContext(), labels);
+    assessed.applicability = { ...assessed.applicability, status: "staff_assessed", authorityIds: [], sourceText: "" };
+    expect(() => contextCommandFromDraft(assessed, conditions)).toThrow("Fill in Bodies covered by this checklist assessment and Applicability sources.");
+  });
   it("retains exact saved geography without resending resolver or geometry claims", () => {
     const context = syntheticPlanContext(); const draft = planContextDraft(context, labels);
     expect(planContextDraftSchema.parse(draft)).toEqual(draft);

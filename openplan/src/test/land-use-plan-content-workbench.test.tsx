@@ -86,8 +86,8 @@ describe("LandUsePlanWorkbench content editing", () => {
     const other = screen.getByRole("combobox", { name: /^Compare with/ });
     // Issued the evening of March 4 in the workspace, which is already March 5 in UTC.
     expect(within(report).getAllByRole("option").map(option => option.textContent)).toEqual([
-      "2026-01-01 to 2026-12-31 · issued 2027-03-04 · version 2", "2025-01-01 to 2025-12-31 · issued 2026-03-04 · version 1",
-      "2023-01-01 to 2023-12-31 · issued 2024-03-04 · version 1"]);
+      "Jan 1, 2026 to Dec 31, 2026 · issued Mar 4, 2027 · version 2", "Jan 1, 2025 to Dec 31, 2025 · issued Mar 4, 2026 · version 1",
+      "Jan 1, 2023 to Dec 31, 2023 · issued Mar 4, 2024 · version 1"]);
     expect(report).toHaveValue("2025");
     expect(other).toHaveValue("2023");
     expect(report.closest("div")).toHaveTextContent("Issued Mar 4, 2026, 7:30 PM MST · version 1");
@@ -187,8 +187,8 @@ describe("LandUsePlanWorkbench content editing", () => {
         planKindKey: ready.plan.plan_kind_key, versionId: ready.activeVersion.id, canWrite: true })
       : Response.json(ready)));
     render(<LandUsePlanWorkbench planId={ready.plan.id} />);
-    expect(await screen.findByText("Complete applicable sections: new_required")).toBeVisible();
-    expect(screen.queryByText(/Complete applicable sections:.*locally_defined/)).not.toBeInTheDocument();
+    expect(await screen.findByText("Complete applicable sections: New required part")).toBeVisible();
+    expect(screen.queryByText(/Complete applicable sections:.*Locally defined content/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Freeze public draft" })).toBeDisabled();
   });
 
@@ -282,10 +282,14 @@ describe("LandUsePlanWorkbench content editing", () => {
       return Response.json({ ...WORKBENCH, canWrite: false, isHistoricalVersion: historical });
     }));
     render(<LandUsePlanWorkbench planId={WORKBENCH.plan.id}/>);
-    const add = await screen.findByRole("button", { name: "Add content node" });
-    for (const name of ["Add content node", "Add implementation action", "Add relationship"]) expect(screen.getByRole("button", { name })).toBeDisabled();
+    const save = await screen.findByRole("button", { name: "Save private information" });
+    for (const name of ["Add content node", "Attach exact finalized layer version", "Add implementation action", "Add relationship", "Save process step", "Save review event"])
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(screen.getByLabelText("Draft text")).toBeDisabled();
+    expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(historical ? 0 : 1);
     // A synthetic submit bypasses the disabled button and reaches the shared write refusal.
-    expect(fireEvent.submit(add.closest("form")!)).toBe(false);
+    expect(save).toBeDisabled();
+    expect(fireEvent.submit(save.closest("form")!)).toBe(false);
     expect(await screen.findByText("This plan view is read-only.")).toBeVisible();
     expect(writes).toEqual([]);
   });
@@ -302,7 +306,7 @@ describe("implementation report recovery in the workbench", () => {
     await screen.findByText("Report request recovery");
     if (current) {
       expect(screen.getByRole("button", { name: "Generate frozen implementation report" })).toBeEnabled();
-      expect(within(screen.getByRole("button", { name: "Generate frozen implementation report" }).closest("form")!).getByText(`Adopted content hash: ${"a".repeat(64)}`)).toBeVisible();
+      expect(document.body).not.toHaveTextContent("a".repeat(64));
       expect(screen.getByLabelText("Reporting period start")).toBeVisible();
       expect(screen.getByLabelText("Reporting period end")).toBeVisible();
     } else {

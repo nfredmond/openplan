@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { canonicalizeActionPayload } from "@/lib/runtime/action-metadata";
 import { studyAreaCaptureSchema } from "@/lib/geographies/study-area-capture";
-import { assessmentFromDraft, planContextDraftSchema } from "./plan-context-draft";
+import { assessmentFromDraft, planContextDraftSchema, requirePlanBoxes } from "./plan-context-draft";
 import { matchesPlanCreation, planCreationCommandSchema, planCreationResultSchema, serializePlanCreation, type PlanCreationScope } from "./create-command";
 import { creationStopResultSchema, verifyCreationStop, type CreationStopResult } from "./create-stop";
 
@@ -39,6 +39,7 @@ function unchanged<T>(schema: z.ZodType<T>, raw: unknown): T {
 /** Normalize only before capture. Incomplete drafts never become executable requests. */
 export function creationCommandFromDraft(draft: CreationDraft, commandId: string) {
   const { fields } = unchanged(draftSchema, draft), area = fields.context.place;
+  requirePlanBoxes(fields.context, [["Plan title", fields.title], ["Display authority label", fields.authorityLabel]]);
   const place = studyAreaCaptureSchema.parse(area.mode === "place"
     ? { mode: area.mode, label: area.label, kind: area.kind, geoid: area.geoid }
     : { mode: area.mode, label: area.label, geometry: JSON.parse(area.geometryText) });
