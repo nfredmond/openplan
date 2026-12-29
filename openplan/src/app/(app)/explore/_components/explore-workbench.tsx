@@ -880,7 +880,10 @@ export function ExploreWorkbench({
                     <div className="analysis-studio-input-stack">
                       <Input
                         value={bootstrapWorkspaceName}
-                        onChange={(event) => setBootstrapWorkspaceName(event.target.value)}
+                        onChange={(event) => {
+                          setBootstrapWorkspaceName(event.target.value);
+                          setError("");
+                        }}
                         placeholder="Your agency or firm's name"
                       />
                       <div className="analysis-studio-action-row">
@@ -1034,7 +1037,9 @@ export function ExploreWorkbench({
                 <p className="mt-3 text-xs text-muted-foreground">Could not load project context from the workspace right now.</p>
               ) : null}
             </div>
-            {readOnly ? <ReadOnlyAccessNote /> : <ExploreStudyAreaPanel
+            {readOnly ? <ReadOnlyAccessNote /> : null}
+            <ExploreStudyAreaPanel
+              readOnly={readOnly}
               corridorGeojson={corridorGeojson}
               onCorridorChange={setCorridorGeojson}
               onPlaceResolved={setPickedPlace}
@@ -1043,7 +1048,7 @@ export function ExploreWorkbench({
               openedForProject={openedForProject}
               projectAreaNotice={projectAreaNotice}
               projectAreaOperatorDetail={projectAreaOperatorDetail}
-            />}
+            />
 
             <ExploreLayerVisibilityControls
               mapReady={mapReady}
