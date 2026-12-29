@@ -37,6 +37,7 @@ type FieldKey =
   | "ownerLabel"
   | "agencyLabel"
   | "referenceNumber"
+  | "fundingAwardId"
   | "targetDate"
   | "dueDate"
   | "actualDate"
@@ -48,7 +49,7 @@ type FieldKey =
 type Field = {
   key: FieldKey;
   label: string;
-  kind: "text" | "area" | "date" | "datetime" | "severity";
+  kind: "text" | "area" | "date" | "datetime" | "severity" | "award";
   maxLength?: number;
   /**
    * The day it was completed or sent. Offered only when the row passes a value
@@ -76,6 +77,7 @@ const FIELDS: Record<EditableRecordType, Field[]> = {
     { key: "submittedOn", label: "Date sent", kind: "date", outcome: true },
     { key: "agencyLabel", label: "Agency", kind: "text", maxLength: 160 },
     { key: "referenceNumber", label: "Reference number", kind: "text", maxLength: 160 },
+    { key: "fundingAwardId", label: "Award", kind: "award" },
   ],
   deliverable: [
     TITLE,
@@ -99,6 +101,9 @@ const FIELDS: Record<EditableRecordType, Field[]> = {
 };
 
 const SEVERITIES = ["low", "medium", "high", "critical"] as const;
+
+/** An award on the project, as a submittal names it. */
+export type AwardChoice = { id: string; title: string };
 
 export type RecordEditValues = Partial<Record<FieldKey, string | null>>;
 
@@ -127,6 +132,7 @@ export function RecordEditControl({
   values,
   canWrite,
   awardManaged = false,
+  awards = [],
   today,
   calendar,
 }: {
@@ -139,13 +145,17 @@ export function RecordEditControl({
   canWrite: boolean;
   /** A milestone or submittal made from an award's terms: the award owns its title and dates. */
   awardManaged?: boolean;
+  /** The awards a submittal can name. With none there is no choice to make, so the field is left out. */
+  awards?: AwardChoice[];
   /** Today on the workspace's own calendar. Left out when it has none, and the browser's day stands in. */
   today?: string;
   /** The workspace's calendar, which a meeting's time is read and typed on. Null when it could not be verified; UTC stands in. */
   calendar?: WorkspaceCalendar | null;
 }) {
   const router = useRouter();
-  const fields = FIELDS[recordType].filter((field) => (field.outcome ? values[field.key] !== undefined : !awardManaged));
+  const fields = FIELDS[recordType].filter((field) =>
+    field.outcome ? values[field.key] !== undefined : !awardManaged && (field.kind !== "award" || awards.length > 0)
+  );
   const start = () => draftFrom(fields, values);
   const [open, setOpen] = useState(false);
   /** What the form showed when it opened. Never the live props: see the header. */
@@ -226,7 +236,8 @@ export function RecordEditControl({
           ...(changed("ownerLabel") ? { ownerLabel: text("ownerLabel") } : {}),
           ...(changed("agencyLabel") ? { agencyLabel: text("agencyLabel") } : {}),
           ...(changed("referenceNumber") ? { referenceNumber: text("referenceNumber") } : {}),
-          // A cleared date is an instruction, so it is sent as null.
+          // A cleared award or date is an instruction, so it is sent as null.
+          ...(changed("fundingAwardId") ? { fundingAwardId: text("fundingAwardId") || null } : {}),
           ...(changed("targetDate") ? { targetDate: text("targetDate") || null } : {}),
           ...(changed("dueDate") ? { dueDate: text("dueDate") || null } : {}),
           ...(changed("actualDate") ? { actualDate: text("actualDate") || null } : {}),
@@ -272,6 +283,15 @@ export function RecordEditControl({
                   {SEVERITIES.map((severity) => (
                     <option key={severity} value={severity}>
                       {severity[0].toUpperCase() + severity.slice(1)}
+                    </option>
+                  ))}
+                </select>
+              ) : field.kind === "award" ? (
+                <select id={id} className="module-select" value={draft[field.key] ?? ""} disabled={isSaving} onChange={(event) => set(event.target.value)}>
+                  <option value="">No award</option>
+                  {awards.map((award) => (
+                    <option key={award.id} value={award.id}>
+                      {award.title}
                     </option>
                   ))}
                 </select>

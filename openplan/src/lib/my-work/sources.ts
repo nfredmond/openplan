@@ -63,6 +63,7 @@ import {
 
 import type { MyWorkBlockId, MyWorkItem, MyWorkSourceId } from "./types";
 import { recordCodeLabel } from "@/lib/projects/project-record-fields";
+import { submittalAwardTitle } from "@/lib/projects/submittal-award";
 
 /** A project issue that has been dealt with (20260313000013 status CHECK). */
 const CLOSED_ISSUE_STATUS = "resolved";
@@ -367,7 +368,7 @@ const submittalsSource: MyWorkSource = {
   block: "deadlines",
   table: "active_project_submittals",
   select:
-    "id, project_id, title, status, due_date, agency_label, submittal_type, assignee_user_id, projects!inner(id, name, workspace_id)",
+    "id, project_id, title, status, due_date, agency_label, submittal_type, assignee_user_id, funding_award_id, funding_awards(title), projects!inner(id, name, workspace_id)",
   workspaceFilterColumn: "projects.workspace_id",
   assigneeColumn: "assignee_user_id",
   orderColumn: "due_date",
@@ -385,6 +386,7 @@ const submittalsSource: MyWorkSource = {
       const overdue = isDeadlinePast(dueOn, now);
       const agency = asString(row.agency_label);
       const type = asString(row.submittal_type);
+      const award = submittalAwardTitle(row);
       return {
         sourceId: "submittals",
         block: "deadlines",
@@ -400,7 +402,7 @@ const submittalsSource: MyWorkSource = {
         // is rendered as one.
         ownerLabel: null,
         badge: deadlineBadge("Submittal", overdue),
-        detail: [type ? recordCodeLabel(type) : "Packet", agency ? `for ${agency}` : null, `due ${formatWorkDeadlineDate(dueOn, timeZone)}`]
+        detail: [type ? recordCodeLabel(type) : "Packet", agency ? `for ${agency}` : null, award ? `award ${award}` : null, `due ${formatWorkDeadlineDate(dueOn, timeZone)}`]
           .filter(Boolean)
           .join(" · "),
         href: projectHref(asString(row.project_id), `project-submittal-${row.id}`),

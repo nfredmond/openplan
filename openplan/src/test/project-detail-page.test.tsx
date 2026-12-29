@@ -641,8 +641,8 @@ vi.mock("@/components/workspaces/workspace-membership-required", () => ({
 
 vi.mock("@/components/projects/project-record-composer", () => ({
   // Observe the actual page's offered types without duplicating composer buttons.
-  ProjectRecordComposer: ({ recordTypes }: { recordTypes?: readonly string[] }) => (
-    <div data-testid="project-record-composer" data-record-types={recordTypes?.join(",")} />
+  ProjectRecordComposer: ({ recordTypes, awards }: { recordTypes?: readonly string[]; awards?: Array<{ id: string; title: string }> }) => (
+    <div data-testid="project-record-composer" data-record-types={recordTypes?.join(",")} data-awards={JSON.stringify(awards)} />
   ),
 }));
 
@@ -2844,6 +2844,24 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/Milestones could not be read/i)).toBeInTheDocument();
     expect(screen.getByText(/failed lookup, not a schedule with nothing in it/i)).toBeInTheDocument();
     expect(screen.getByText(/could not read this project's milestones/i)).toBeInTheDocument();
+  });
+
+  it("hands the project's awards to the submittal forms and names the one a submittal went out under", async () => {
+    const award = { id: "a0000000-0000-4000-8000-000000000001", title: "Safety award", awarded_amount: 1000, match_amount: 0 };
+    fundingAwardsLimitMock.mockResolvedValue({ data: [award], error: null });
+    submittalsLimitMock.mockResolvedValue({
+      data: [{ id: "s-1", title: "Quarterly report", submittal_type: "progress_report", status: "draft", review_cycle: 1, created_at: "2026-01-01", funding_award_id: award.id, funding_awards: { title: award.title } }],
+      error: null,
+    });
+
+    await renderPage("delivery");
+
+    expect(JSON.parse(screen.getAllByTestId("project-record-composer")[0].dataset.awards ?? "null")).toEqual([{ id: award.id, title: award.title }]);
+    const row = document.getElementById("project-submittal-s-1") as HTMLElement;
+    expect(within(row).getByText("Award Safety award")).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole("button", { name: "Edit Quarterly report" }));
+    expect(within(row).getByLabelText("Award")).toHaveValue(award.id);
+    expect(submittalsSelectMock.mock.calls[0]).toEqual([expect.stringContaining("funding_award_id, funding_awards(title)")]);
   });
 
   it("says submittals could not be read rather than that none are recorded", async () => {

@@ -11,7 +11,7 @@ import {
   type ProjectAssigneeRoster,
 } from "@/components/projects/record-assignee";
 import { RecordAssigneeControl } from "@/components/projects/record-assignee-control";
-import { RecordEditControl } from "@/components/projects/record-edit-control";
+import { RecordEditControl, type AwardChoice } from "@/components/projects/record-edit-control";
 import type { BillingInvoiceSummary } from "@/lib/invoicing/invoice-records";
 import {
   DELIVERABLE_PACE_LABELS,
@@ -19,6 +19,7 @@ import {
   type DeliverableBudgetSummary,
 } from "@/lib/projects/budget";
 import type { ProjectControlsSummary } from "@/lib/projects/controls";
+import { submittalAwardTitle } from "@/lib/projects/submittal-award";
 import { UTC_TIME_ZONE, calendarDayOf, todayIn, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import {
@@ -110,6 +111,8 @@ type ProjectDeliveryBoardProps = {
    * whether a planner is offered something that would work.
    */
   canWrite: boolean;
+  /** The project's awards, for a submittal to name one. */
+  awards?: AwardChoice[];
 };
 
 export function ProjectDeliveryBoard({
@@ -139,6 +142,7 @@ export function ProjectDeliveryBoard({
   deliverableAssigneeColumnPending = false,
   deliverableReadState = "readable",
   canWrite,
+  awards = [],
 }: ProjectDeliveryBoardProps) {
   // Open work first, in the order it was read; finished rows wait behind "Show all".
   const orderedDeliverables = [...(deliverables ?? [])].sort(
@@ -152,6 +156,12 @@ export function ProjectDeliveryBoard({
   /** A submittal past draft and review has gone out, whether or not its date was kept. */
   const wasSent = (submittal: SubmittalRow) =>
     Boolean(submittal.submitted_at) || ["submitted", "accepted", "revise_and_resubmit"].includes(submittal.status);
+  /** The project's awards, plus the one this submittal already names when the list does not hold it. */
+  const awardChoices = (submittal: SubmittalRow): AwardChoice[] => {
+    const id = submittal.funding_award_id;
+    const title = submittalAwardTitle(submittal);
+    return !id || !title || awards.some((award) => award.id === id) ? awards : [...awards, { id, title }];
+  };
   const sentLabel = (submittal: SubmittalRow) =>
     submittal.submitted_at
       ? ` · Sent ${formatWorkDeadlineDate(submittal.submitted_at, timeZone)}`
@@ -642,6 +652,9 @@ export function ProjectDeliveryBoard({
                     <p className="mt-1.5 text-label text-muted-foreground">
                       Cycle {submittal.review_cycle}{submittal.agency_label ? ` · ${submittal.agency_label}` : ""}{submittal.reference_number ? ` · Ref ${submittal.reference_number}` : ""}{sentLabel(submittal)}
                     </p>
+                    {submittal.funding_award_id ? (
+                      <p className="text-label text-muted-foreground [overflow-wrap:anywhere]">Award {submittalAwardTitle(submittal)}</p>
+                    ) : null}
                     {canWrite ? (
                       <div className="mt-3">
                         <RecordStatusAdvanceButton
@@ -673,10 +686,12 @@ export function ProjectDeliveryBoard({
                         dueDate: submittal.due_date,
                         agencyLabel: submittal.agency_label,
                         referenceNumber: submittal.reference_number,
+                        fundingAwardId: submittal.funding_award_id,
                         ...(wasSent(submittal) ? { submittedOn: calendarDayOf(submittal.submitted_at, timeZone) } : {}),
                       }}
                       canWrite={canWrite}
                       awardManaged={Boolean(submittal.handoff_origin_revision_id)}
+                      awards={awardChoices(submittal)}
                       today={today}
                     />
                   </div>

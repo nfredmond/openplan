@@ -249,6 +249,44 @@ describe("ProjectRecordComposer — dates of things that have happened", () => {
   });
 });
 
+describe("the award a new submittal goes out under", () => {
+  const SAFETY = { id: "award-a", title: "Safety award" };
+  const TRAIL = { id: "award-b", title: "Trail award" };
+
+  async function submitWith(awards: Array<{ id: string; title: string }>, choose?: string) {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => ({ ok: true, json: async () => ({ members: [] }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ProjectRecordComposer projectId={PROJECT_ID} workspaceId={WORKSPACE_ID} calendar={CALENDAR} awards={awards} />);
+    fireEvent.click(screen.getByTestId("project-record-open-submittal"));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Quarterly report" } });
+    const picker = screen.queryByLabelText("Award") as HTMLSelectElement | null;
+    const shown = picker && { value: picker.value, options: [...picker.options].map((option) => option.text) };
+    if (choose !== undefined) fireEvent.change(picker!, { target: { value: choose } });
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add the submittal" }));
+    await waitFor(() => expect(recordCalls(fetchMock)).toHaveLength(1));
+    return { shown, body: JSON.parse(String(recordCalls(fetchMock)[0][1].body)) as Record<string, unknown> };
+  }
+
+  it("chooses none for the planner when there are several, and sends the one they pick", async () => {
+    const { shown, body } = await submitWith([SAFETY, TRAIL], "award-b");
+    expect(shown).toEqual({ value: "", options: ["No award", "Safety award", "Trail award"] });
+    expect(body.fundingAwardId).toBe("award-b");
+  });
+
+  it("starts on the only award, and still takes No award", async () => {
+    const { shown, body } = await submitWith([SAFETY], "");
+    expect(shown).toEqual({ value: "award-a", options: ["No award", "Safety award"] });
+    expect(body).not.toHaveProperty("fundingAwardId");
+  });
+
+  it("asks nothing about awards on a project with none", async () => {
+    const { shown, body } = await submitWith([]);
+    expect(shown).toBeNull();
+    expect(body).not.toHaveProperty("fundingAwardId");
+  });
+});
+
 it("stops a time at the end of the UTC day when that is the clock it is typed on", () => {
   // December 24 at 6 p.m. in Los Angeles. The field says UTC, where it is already December 25.
   vi.useFakeTimers({ now: new Date("2026-12-25T02:00:00Z"), toFake: ["Date"] });

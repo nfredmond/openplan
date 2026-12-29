@@ -1,4 +1,5 @@
 import { checkObligationDate } from "@/lib/projects/award-obligation";
+import { submittalAwardRefusal } from "@/lib/projects/submittal-award";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -53,7 +54,7 @@ const paramsSchema = z.object({
 const EDIT_FIELDS = [
   "title", "summary", "description", "mitigation", "severity",
   "ownerLabel", "agencyLabel", "referenceNumber", "targetDate", "dueDate",
-  "notes", "meetingAt", "attendeesSummary",
+  "notes", "meetingAt", "attendeesSummary", "fundingAwardId",
 ] as const;
 
 /**
@@ -62,7 +63,7 @@ const EDIT_FIELDS = [
  * planner should have to read, so the route answers first. Owner, notes,
  * status and the outcome dates stay editable there.
  */
-const AWARD_OWNED_FIELDS = ["title", "summary", "targetDate", "dueDate", "agencyLabel", "referenceNumber"] as const;
+const AWARD_OWNED_FIELDS = ["title", "summary", "targetDate", "dueDate", "agencyLabel", "referenceNumber", "fundingAwardId"] as const;
 
 /**
  * What only a person sends: wording and dates, plus the day a submittal was
@@ -94,6 +95,7 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
     dueDate: recordDaySchema.nullable().optional(),
     agencyLabel: z.string().trim().max(160).optional(),
     referenceNumber: z.string().trim().max(160).optional(),
+    fundingAwardId: z.string().uuid().nullable().optional(),
     submittedAt:z.string().datetime({offset:true}).nullable().optional(),
     // The day it was sent, as the planner names it. Stored as noon that day on
     // the workspace's calendar, so it reads as the same day there.
@@ -250,9 +252,17 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (!origin.data) return NextResponse.json({error:"Record not found"},{status:404});
       if (!manual && origin.data.handoff_origin_revision_id) return NextResponse.json({error:"Managed award outcomes require manual entry. No approved action covers this mutation."},{status:403});
       if (origin.data.handoff_origin_revision_id && namesAny(parsed.data, AWARD_OWNED_FIELDS)) {
-        return NextResponse.json({ error: "This record comes from the award terms, so its title and dates cannot be edited here." }, { status: 409 });
+        return NextResponse.json({ error: "This record comes from the award terms, so its title, dates and award cannot be edited here." }, { status: 409 });
       }
       recordFundingAwardId = origin.data.funding_award_id ?? null;
+    }
+
+    if (parsed.data.recordType === "submittal" && parsed.data.fundingAwardId) {
+      const refusal = await submittalAwardRefusal(supabase, project, parsed.data.fundingAwardId);
+      if (refusal) {
+        audit.warn("submittal_award_refused", { projectId: project.id, recordId: parsedParams.data.recordId, fundingAwardId: parsed.data.fundingAwardId, status: refusal.status });
+        return NextResponse.json({ error: refusal.error }, { status: refusal.status });
+      }
     }
 
     // KI-2026-11-16-140: completing an award's obligation milestone records the
@@ -685,6 +695,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         ...(parsed.data.dueDate !== undefined ? { due_date: parsed.data.dueDate } : {}),
         ...(parsed.data.agencyLabel !== undefined ? { agency_label: parsed.data.agencyLabel || null } : {}),
         ...(parsed.data.referenceNumber !== undefined ? { reference_number: parsed.data.referenceNumber || null } : {}),
+        ...(parsed.data.fundingAwardId !== undefined ? { funding_award_id: parsed.data.fundingAwardId } : {}),
         ...(sentAt !== undefined ? { submitted_at: sentAt } : {}),
         ...(parsed.data.reviewCycle !== undefined ? { review_cycle: parsed.data.reviewCycle } : {}),
         ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
@@ -694,7 +705,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       })
       .eq("id", parsedParams.data.recordId)
       .eq("project_id", project.id)
-      .select("id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, due_date, submitted_at, review_cycle, notes, created_at, updated_at");
+      .select("id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, funding_award_id, due_date, submitted_at, review_cycle, notes, created_at, updated_at");
     if (!manual) mutation.is("handoff_origin_revision_id",null);
     const { data, error } = await mutation.maybeSingle();
 

@@ -718,6 +718,7 @@ export default async function ProjectDetailPage({
       (invoice) => !["paid", "rejected"].includes(invoice.status) && isDeadlinePast(invoice.due_date, now)
     ) ?? null;
   const fundingAwardIds = fundingAwards.map((award) => award.id);
+  const submittalAwards = fundingAwards.map(({ id, title }) => ({ id, title }));
   let awardInvoicesResult = fundingAwardIds.length
     ? await selectAwardInvoices(projectInvoiceSelect, fundingAwardIds)
     : { data: [], error: null, count:0 };
@@ -1261,7 +1262,7 @@ export default async function ProjectDetailPage({
       </PageTabPanel>
 
       <PageTabPanel tabKey="delivery" active={activeTab === "delivery"}>
-          {canAccessWorkspaceAction("plans.write", projectRole) ? <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} calendar={workspaceCalendar} recordTypes={deliverableReadState === "readable" ? ["milestone", "submittal", "deliverable"] : ["milestone", "submittal"]} /> : null}
+          {canAccessWorkspaceAction("plans.write", projectRole) ? <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} calendar={workspaceCalendar} recordTypes={deliverableReadState === "readable" ? ["milestone", "submittal", "deliverable"] : ["milestone", "submittal"]} awards={submittalAwards} /> : null}
 
           <ProjectDeliveryBoard
             project={project}
@@ -1287,6 +1288,7 @@ export default async function ProjectDetailPage({
             deliverables={deliverables}
             deliverableReadState={deliverableReadState}
             budgetSummaryByDeliverableId={budgetSummaryByDeliverableId}
+            awards={submittalAwards}
             assigneeRoster={assigneeRoster}
             deliverableAssigneeColumnPending={budgetInputs.pending.deliverableAssigneeColumn}
             canWrite={canAccessWorkspaceAction("plans.write", projectRole)}

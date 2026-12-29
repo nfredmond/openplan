@@ -153,6 +153,9 @@ export type SubmittalRow = {
   submitted_at: string | null;
   review_cycle: number;
   notes: string | null;
+  /** The award it went out under, and that award's name. */
+  funding_award_id?: string | null;
+  funding_awards?: { title: string } | Array<{ title: string }> | null;
   /** See MilestoneRow. */
   handoff_origin_revision_id?: string | null;
   created_at: string;
