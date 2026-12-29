@@ -46,6 +46,7 @@ import { RTP_PORTFOLIO_ROLE_OPTIONS } from "@/lib/rtp/catalog";
 import {
   COST_BASIS_OPTIONS,
   ENTRY_KIND_OPTIONS,
+  EXTRACTION_FIELD_LABELS,
   RECONCILIATION_COPY,
   UNCHECKED_FIELD_NOTE,
   describeCandidateFields,
@@ -130,19 +131,19 @@ function fieldsForKind(
   switch (targetKind) {
     case "financial_line":
       return [
-        { key: "entryKind", label: "Kind", kind: "select", required: true, options: ENTRY_KIND_OPTIONS },
-        { key: "sourceName", label: "Name", kind: "text", required: true },
-        { key: "amount", label: "Amount (whole dollars)", kind: "number", required: true, money: "amount" },
+        { key: "entryKind", label: EXTRACTION_FIELD_LABELS.entryKind, kind: "select", required: true, options: ENTRY_KIND_OPTIONS },
+        { key: "sourceName", label: EXTRACTION_FIELD_LABELS.sourceName, kind: "text", required: true },
+        { key: "amount", label: `${EXTRACTION_FIELD_LABELS.amount} (whole dollars)`, kind: "number", required: true, money: "amount" },
         {
           key: "amountBasisYear",
-          label: "Dollar year",
+          label: EXTRACTION_FIELD_LABELS.amountBasisYear,
           kind: "number",
           numeric: true,
           hint: "Leave blank unless the page states it.",
         },
         {
           key: "horizonBandId",
-          label: "Period",
+          label: EXTRACTION_FIELD_LABELS.horizonBandId,
           kind: "select",
           required: true,
           options: bandOptions(bands),
@@ -158,26 +159,26 @@ function fieldsForKind(
           required: true,
           hint: "How this measure is matched across plans. Not part of the document.",
         },
-        { key: "unit", label: "Unit", kind: "text" },
-        { key: "baselineValue", label: "Baseline", kind: "number", numeric: true },
-        { key: "baselineYear", label: "Baseline year", kind: "number", numeric: true },
-        { key: "targetValue", label: "Target", kind: "number", numeric: true },
-        { key: "targetYear", label: "Target year", kind: "number", numeric: true },
-        { key: "dataSource", label: "Source", kind: "text" },
+        { key: "unit", label: EXTRACTION_FIELD_LABELS.unit, kind: "text" },
+        { key: "baselineValue", label: EXTRACTION_FIELD_LABELS.baselineValue, kind: "number", numeric: true },
+        { key: "baselineYear", label: EXTRACTION_FIELD_LABELS.baselineYear, kind: "number", numeric: true },
+        { key: "targetValue", label: EXTRACTION_FIELD_LABELS.targetValue, kind: "number", numeric: true },
+        { key: "targetYear", label: EXTRACTION_FIELD_LABELS.targetYear, kind: "number", numeric: true },
+        { key: "dataSource", label: EXTRACTION_FIELD_LABELS.dataSource, kind: "text" },
       ];
     case "horizon_band":
       return [
         { key: "label", label: "Name", kind: "text", required: true },
-        { key: "startYear", label: "First year", kind: "number", required: true, numeric: true },
-        { key: "endYear", label: "Last year", kind: "number", required: true, numeric: true },
+        { key: "startYear", label: EXTRACTION_FIELD_LABELS.startYear, kind: "number", required: true, numeric: true },
+        { key: "endYear", label: EXTRACTION_FIELD_LABELS.endYear, kind: "number", required: true, numeric: true },
         {
           key: "escalationTargetYear",
-          label: "Escalation year",
+          label: EXTRACTION_FIELD_LABELS.escalationTargetYear,
           kind: "number",
           numeric: true,
           hint: "Leave blank unless the plan names this exact year. OpenPlan discloses that it assumed the period's midpoint, and filling this in deletes that disclosure.",
         },
-        { key: "costEstimateBasis", label: "Cost basis", kind: "select", options: COST_BASIS_OPTIONS },
+        { key: "costEstimateBasis", label: EXTRACTION_FIELD_LABELS.costEstimateBasis, kind: "select", options: COST_BASIS_OPTIONS },
       ];
     case "programmed_project":
       return [
@@ -189,16 +190,16 @@ function fieldsForKind(
           options: projects.map((project) => ({ value: project.id, label: project.name })),
           hint: "The document names a project; you choose which project in OpenPlan it is. Nothing here matches names for you.",
         },
-        { key: "estimatedCost", label: "Programmed cost", kind: "number", money: "programmed cost" },
-        { key: "costBasisYear", label: "Dollar year", kind: "number", numeric: true },
-        { key: "portfolioRole", label: "Role in the plan", kind: "select", options: PORTFOLIO_ROLE_OPTIONS },
-        { key: "horizonBandId", label: "Period", kind: "select", options: bandOptions(bands) },
+        { key: "estimatedCost", label: EXTRACTION_FIELD_LABELS.estimatedCost, kind: "number", money: "project cost" },
+        { key: "costBasisYear", label: EXTRACTION_FIELD_LABELS.costBasisYear, kind: "number", numeric: true },
+        { key: "portfolioRole", label: EXTRACTION_FIELD_LABELS.portfolioRole, kind: "select", options: PORTFOLIO_ROLE_OPTIONS },
+        { key: "horizonBandId", label: EXTRACTION_FIELD_LABELS.horizonBandId, kind: "select", options: bandOptions(bands) },
       ];
     case "cycle_financial_basis":
       return [
         {
           key: "financialBasisYear",
-          label: "Dollar year for the whole plan",
+          label: EXTRACTION_FIELD_LABELS.financialBasisYear,
           kind: "number",
           required: true,
           numeric: true,
