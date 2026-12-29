@@ -20,6 +20,46 @@ stable enough to promise smooth upgrades indefinitely.
 
 ## Unreleased
 
+### Named roads, faster crash maps and clearer comparisons (December 29, 2026)
+
+Install the database changes before you deploy, in this order. They add tables and functions and change no saved record: `20261229010000_safety_road_cells.sql`, `20261229020000_safety_road_cells_near_points.sql`, `20261229030000_nearby_crashes_by_place.sql` and `20261229030100_tract_crash_counts_by_place.sql`. Run the last two when no crash retrieval is running.
+
+**Safety**
+
+- The high-injury list ranks named roads and gives the same roads and counts for the same crashes and years, whatever was looked up before. A button looks up more roads when some are still missing, and keeps your list and picks while it runs.
+- Safety, reports and the SS4A tables say how many crashes still wait for a road lookup. An incomplete answer leaves a crash waiting instead of placing it on a farther road.
+- One slow, crowded or failing place no longer keeps the page from naming the roads elsewhere.
+- Crashes and roads on both sides of 180 degrees, as in the Aleutians, are ranked, counted and drawn together.
+- Crash counts by census tract load in seconds in workspaces with very many crashes.
+- Read-only members are told to choose an area to see saved crashes.
+
+**Programs**
+
+- The benefit-cost Evidence tab lists safety plans and counts a plan's crashes only when you ask. Each count shows when it was made and its road edition.
+- The workbench says when a saved safety stream no longer matches its plan or the new count, and changes it only when you replace it.
+
+**Public engagement**
+
+- A campaign page no longer waits for the comparison of comments with nearby crashes, and that comparison no longer times out in a workspace with hundreds of thousands of crashes. If it cannot be read, the Analysis tab says so once.
+- Read-only members can see the photo on a comment.
+
+**Corridor analysis, scenarios and models**
+
+- Only runs with matching saved boundaries show changes. Comparisons say when the study area, crash coverage or records differ.
+- Scenario readiness and report actions reflect the figures that can really be compared, and each unavailable comparison shows one status.
+- Trip Generation shows daily trip ends and vehicle miles from the worksheet and hides inputs it does not use.
+- Scenario forms confirm when an entry is saved, clear corrected errors and show the range for shares.
+- A small crash or transit stop density prints as less than 0.1, never as 0. Run summaries give each missing-data reason once.
+- Printed reports keep a heading with the text or figures that follow.
+
+**Getting around**
+
+- The header shows as much of the workspace name as fits, and the workspace menu works fully from the keyboard. The side menu shows when there is more to scroll to.
+- A link to a contract, or to a grant's opportunity or invoice, in another of your workspaces offers to switch to it.
+- Times are written one way on screens, in notices and in plan documents, such as Dec 28, 2026, 8:39 PM HST.
+- The activity download names the person and the record for each action.
+- The Planner Agent says plainly when nothing needs attention.
+
 ### Working faster and with fewer dead ends (December 24 to 29, 2026)
 
 No database change. If you run the aerial processing worker, rebuild it with this release. Each saved flight plan needs its lines generated, checked and saved once more before it can be downloaded. Saved report packets may say their registry inputs changed. Regenerate them before handoff.
