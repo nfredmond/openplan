@@ -123,9 +123,10 @@ export function RtpPublicShareControls({
           ) : (
             <p className="min-w-0 flex-1 text-xs text-muted-foreground">Publishing again uses the same link.</p>
           )}
-          {canWrite ? (
+          {canWrite && token ? (
             <ReplacePublicLinkButton
               endpoint={`/api/rtp-cycles/${rtpCycleId}/share-token`}
+              currentToken={token}
               onReplaced={(next) => {
                 setToken(next.token);
                 setEnabled(next.enabled);
