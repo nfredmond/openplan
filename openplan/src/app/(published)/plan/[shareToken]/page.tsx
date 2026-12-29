@@ -312,7 +312,8 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
       : null;
 
   // An adopted or archived plan is no longer a draft anyone comments on.
-  const reviewWindow = isSettledPlanStatus(cycle.status) ? null : describePublicReviewWindow({
+  const settled = isSettledPlanStatus(cycle.status);
+  const reviewWindow = describePublicReviewWindow({
     status: cycle.status,
     openAt: cycle.public_review_open_at,
     closeAt: cycle.public_review_close_at,
@@ -337,7 +338,7 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
         {cycle.summary ? <p className={`mt-4 ${PROSE} text-foreground/90`}>{cycle.summary}</p> : null}
       </header>
 
-      {reviewWindow ? (
+      {!settled ? (
         <section className="mt-6 rounded-lg border border-border bg-muted/30 p-4">
           <h2 className={`${NOTICE_HEADING} text-foreground`}>{reviewWindow.headline}</h2>
           <p className={`mt-2 ${PROSE} text-muted-foreground`}>{reviewWindow.detail}</p>
@@ -348,6 +349,13 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
               </a>
             </p>
           ) : null}
+        </section>
+      ) : null}
+
+      {reviewWindow.conflict ? (
+        <section className="mt-4 rounded-lg border border-amber-500/50 p-4">
+          <h2 className={NOTICE_HEADING}>Conflicting public review information</h2>
+          <p className={`mt-2 ${PROSE}`}>{reviewWindow.conflict}</p>
         </section>
       ) : null}
 

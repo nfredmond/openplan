@@ -149,6 +149,15 @@ describe("partial ratings on the public portfolio", () => {
     expect(document.body).not.toHaveTextContent(/adopted/i);
   });
 
+  it.each(["public_review", "adopted", "archived"])("warns when the %s stage conflicts with review dates", async (status) => {
+    rows.rtp_cycles = { ...cycle, status, public_review_open_at: "2020-01-01T00:00:00Z",
+      public_review_close_at: status === "public_review" ? "2021-01-01T00:00:00Z" : "2099-01-01T00:00:00Z" };
+    await renderPublic();
+    expect(document.body).toHaveTextContent("These two facts disagree.");
+    expect(screen.queryByRole("link", { name: "How to comment" })).toBeNull();
+    expect(screen.queryByText("Public review is open")).toBeNull();
+  });
+
   it("links the plan document without calling an adopted plan a draft", async () => {
     rows.rtp_cycles = { ...cycle, status: "adopted" };
     await renderPublic();
