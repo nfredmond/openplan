@@ -7,6 +7,8 @@ import { GitCompareArrows, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { ScenarioAssumptionFields } from "@/components/scenarios/scenario-assumption-fields";
+import { applyAssumptionDraft, assumptionDraft } from "@/lib/scenarios/assumption-draft";
 import { SCENARIO_ENTRY_STATUSES, SCENARIO_ENTRY_TYPES, type ScenarioEntryStatus, type ScenarioEntryType } from "@/lib/scenarios/catalog";
 
 type RunOption = {
@@ -25,7 +27,7 @@ function FormError({ error }: { error: string | null }) {
   if (!error) return null;
 
   return (
-    <p className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
+    <p role="alert" className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
       {error}
     </p>
   );
@@ -38,7 +40,7 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
   const [summary, setSummary] = useState("");
   const [status, setStatus] = useState<ScenarioEntryStatus>("draft");
   const [attachedRunId, setAttachedRunId] = useState("");
-  const [assumptionsText, setAssumptionsText] = useState("{}");
+  const [assumptions, setAssumptions] = useState(() => assumptionDraft({}));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,7 +56,6 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
     setIsSubmitting(true);
 
     try {
-      const assumptions = assumptionsText.trim() ? JSON.parse(assumptionsText) : {};
       const response = await fetch(`/api/scenarios/${scenarioSetId}/entries`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -64,7 +65,7 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
           summary,
           status,
           attachedRunId: attachedRunId || undefined,
-          assumptions,
+          assumptions: applyAssumptionDraft({}, assumptions),
         }),
       });
 
@@ -81,13 +82,9 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
       setSummary("");
       setStatus("draft");
       setAttachedRunId("");
-      setAssumptionsText("{}");
+      setAssumptions(assumptionDraft({}));
     } catch (submitError) {
-      if (submitError instanceof SyntaxError) {
-        setError("Assumptions must be valid JSON");
-      } else {
-        setError(submitError instanceof Error ? submitError.message : "Failed to create scenario entry");
-      }
+      setError(submitError instanceof Error ? submitError.message : "Failed to create scenario entry");
     } finally {
       setIsSubmitting(false);
     }
@@ -97,17 +94,14 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
     <article className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Baseline and alternative registration</h2>
-          <p className="module-section-description">
-            Add the entry, attach the best available run, and keep assumptions structured so readiness is clear from the start.
-          </p>
+          <h2 className="module-section-title">Add a baseline or alternative</h2>
         </div>
         <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-[color:var(--pine)]/10 text-[color:var(--pine)]">
           <GitCompareArrows className="h-5 w-5" />
         </span>
       </div>
 
-      <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
+      <form className="mt-5" onSubmit={handleSubmit}><fieldset disabled={isSubmitting} className="min-w-0 space-y-4">
         <div className="grid gap-4 md:grid-cols-[0.9fr_1.1fr]">
           <div className="space-y-1.5">
             <label htmlFor="scenario-entry-type" className="text-sm font-medium">
@@ -168,7 +162,6 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
             rows={3}
             value={summary}
             onChange={(event) => setSummary(event.target.value)}
-            placeholder="Capture the main framing, scope, or rationale for this entry."
           />
         </div>
 
@@ -190,22 +183,11 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
             ))}
           </select>
           <p className="text-xs text-muted-foreground">
-            A comparison becomes ready only after both the baseline and alternative entries have distinct runs attached.
+            A comparison needs a different run on the baseline and the alternative.
           </p>
         </div>
 
-        <div className="space-y-1.5">
-          <label htmlFor="scenario-entry-assumptions" className="text-sm font-medium">
-            Assumptions JSON
-          </label>
-          <Textarea
-            id="scenario-entry-assumptions"
-            rows={5}
-            value={assumptionsText}
-            onChange={(event) => setAssumptionsText(event.target.value)}
-            placeholder='{"vmt_horizon":"2045","network_scope":"downtown"}'
-          />
-        </div>
+        <ScenarioAssumptionFields idPrefix="scenario-entry-assumptions" draft={assumptions} onChange={setAssumptions} />
 
         <FormError error={error} />
 
@@ -213,7 +195,7 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
           {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           Add scenario entry
         </Button>
-      </form>
+      </fieldset></form>
     </article>
   );
 }

@@ -13,7 +13,7 @@ import {
   mergeScenarioLaunchPayload,
 } from "@/lib/models/run-launch";
 import { MANAGED_RUN_MODE_KEYS, getManagedRunModeDefinition } from "@/lib/models/run-modes";
-import { censusIncompleteNote, fetchCensusForCorridor } from "@/lib/data-sources/census";
+import { censusIncompleteNote, censusReportedFigures, fetchCensusForCorridor } from "@/lib/data-sources/census";
 import { fetchLODESForCorridor } from "@/lib/data-sources/lodes";
 import { runABM, DEFAULT_ABM_SEED } from "@/lib/models/sketch-abm/abm-runner";
 import {
@@ -1151,16 +1151,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
           // (e.g. no Census key, or no reported commuters), no reference can be
           // built and no fit score is emitted — an honest "not scored" beats a
           // score against a substituted geography.
-          const studyAreaReference = deriveReferenceBenchmarksFromCensus(
-            {
-              pctTransit: census.pctTransit,
-              pctWalk: census.pctWalk,
-              pctBike: census.pctBike,
-              pctWfh: census.pctWfh,
-            },
-            DEFAULT_REFERENCE_VMT_PER_CAPITA,
-            { acsYearLabel: "ACS 5-year" }
-          );
+          const shares = census.measured?.commuteMode ? censusReportedFigures(census) : null;
+          const studyAreaReference = shares && shares.pctTransit !== null && shares.pctWalk !== null &&
+            shares.pctBike !== null && shares.pctWfh !== null
+            ? deriveReferenceBenchmarksFromCensus(
+                { pctTransit: shares.pctTransit, pctWalk: shares.pctWalk, pctBike: shares.pctBike, pctWfh: shares.pctWfh },
+                DEFAULT_REFERENCE_VMT_PER_CAPITA,
+                { acsYearLabel: "ACS 5-year" }
+              )
+            : null;
           const benchmarkFit =
             studyAreaReference !== null &&
             modeledVmtPerCapita !== null &&
@@ -1298,7 +1297,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
             const parsedProgram = tripGenProgramSchema.safeParse(storedCandidate);
             if (!parsedProgram.success) {
               const message =
-                "Stored land-use program (assumptions_json.tripGenProgram) is malformed for the trip-generation engine.";
+                "The saved trip generation land uses are incomplete. Check the scenario's assumptions, then launch again.";
               await failRun(message);
               audit.warn("ite_trip_gen_program_invalid", {
                 modelId: access.model.id,
@@ -1314,7 +1313,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
         if (!program) {
           const message =
-            "No land-use program found. Provide tripGenProgram inline, reference an assumptionSetId, or store one at the scenario entry's assumptions_json.tripGenProgram.";
+            "No land-use program found. Add trip generation to the scenario entry's assumptions, then launch again.";
           await failRun(message);
           return NextResponse.json({ error: message }, { status: 422 });
         }

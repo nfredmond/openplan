@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { MoneyField, focusInvalidAmount } from "@/components/ui/money-field";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { changedFields } from "@/lib/api/changed-fields";
 import {
   SURVEY_CONDITION_OPERATORS_BY_TYPE,
   SURVEY_QUESTION_TYPES,
@@ -673,6 +674,10 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
   const [helpText, setHelpText] = useState(question.help_text ?? "");
   const [required, setRequired] = useState(question.required);
   const [config, setConfig] = useState<Record<string, unknown>>(question.config_json ?? {});
+  const fields = { prompt, helpText: helpText.trim() || null, required, config };
+  // What this card opened with or last saved. A save names only what differs.
+  const [saved, setSaved] = useState(fields);
+  const [nothingToSave, setNothingToSave] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const settings = useRef<HTMLFieldSetElement>(null);
@@ -684,9 +689,13 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
     // An unreadable total stays on screen with its reason, and nothing is sent.
     if (focusInvalidAmount(settings.current)) return;
     setError(null);
+    const changes = changedFields(saved, fields);
+    setNothingToSave(Object.keys(changes).length === 0);
+    if (Object.keys(changes).length === 0) return;
     setBusy(true);
     try {
-      const payload = await api(base, "PATCH", { prompt, helpText: helpText.trim() || null, required, config });
+      const payload = await api(base, "PATCH", changes);
+      setSaved(fields);
       onUpdate((current) => ({ ...(payload.question as QuestionRow), options: current.options }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save question");
@@ -784,6 +793,9 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
             />
           ) : null}
           {error ? <p role="alert" className={ERROR_CLASS}>{error}</p> : null}
+          {nothingToSave && Object.keys(changedFields(saved, fields)).length === 0 ? (
+            <p role="status" className="text-sm text-foreground">No changes to save.</p>
+          ) : null}
           {/* These wait for a move to finish: it is rewriting positions, and a question deleted or archived under it would come back or break the order check. */}
           {canWrite ? (
             <div className="flex flex-wrap items-center gap-2">

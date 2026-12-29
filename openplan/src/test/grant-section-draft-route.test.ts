@@ -396,7 +396,10 @@ describe("/api/funding-opportunities/[opportunityId]/sections/[sectionId]/draft"
 
   it("drafts a section with scoped facts, guidance, and emphasis, then meters and stores", async () => {
     const sectionLoadChain = makeQuery({ data: baseSectionRow, error: null });
-    const statusBumpChain = makeQuery({ data: null, error: null });
+    const statusBumpChain = makeQuery({
+      data: { ...baseSectionRow, status: "drafting", updated_at: "2026-07-27T00:05:00.000Z" },
+      error: null,
+    });
     const draftInsertChain = makeQuery({ data: storedDraft, error: null });
 
     installTables({
@@ -432,6 +435,10 @@ describe("/api/funding-opportunities/[opportunityId]/sections/[sectionId]/draft"
 
     // A first draft moves the section into 'drafting'.
     expect(statusBumpChain.update.mock.calls[0][0]).toMatchObject({ status: "drafting" });
+    // The next save names a version of the section, so the caller gets the moved one.
+    expect((await response.json()).section).toMatchObject({ status: "drafting", updated_at: "2026-07-27T00:05:00.000Z" });
+    // Unless somebody finalized the section while the draft was being written.
+    expect(statusBumpChain.eq).toHaveBeenCalledWith("status", "not_started");
 
     expect(meter.insert).toHaveBeenCalledTimes(1);
     expect(reserveAiUsageMock).toHaveBeenCalledWith(

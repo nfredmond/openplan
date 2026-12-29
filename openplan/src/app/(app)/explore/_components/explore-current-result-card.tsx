@@ -33,6 +33,8 @@ type ExploreCurrentResultCardProps = {
   sourceTransparency: SourceTransparency[];
   sourceReviewCount: number;
   comparisonMetricChangeCount: number;
+  /** What to say when no figure moved: none differ, or none could be compared. */
+  comparisonNoChangeLabel: string;
   comparisonViewDifferenceCount: number;
   onExportMetrics: () => void;
   onExportGeojson: () => void;
@@ -53,6 +55,7 @@ export function ExploreCurrentResultCard({
   sourceTransparency,
   sourceReviewCount,
   comparisonMetricChangeCount,
+  comparisonNoChangeLabel,
   comparisonViewDifferenceCount,
   onExportMetrics,
   onExportGeojson,
@@ -111,7 +114,7 @@ export function ExploreCurrentResultCard({
             </div>
             <div className="analysis-run-pair-bridge-badges">
               <StatusBadge tone={comparisonMetricChangeCount > 0 ? "info" : "neutral"}>
-                {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} metric shifts pending review` : "No measured differences"}
+                {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} metric shifts pending review` : comparisonNoChangeLabel}
               </StatusBadge>
               <StatusBadge tone={comparisonViewDifferenceCount > 0 ? "warning" : "success"}>
                 {comparisonViewDifferenceCount > 0 ? `${comparisonViewDifferenceCount} view posture differences` : "View posture aligned"}

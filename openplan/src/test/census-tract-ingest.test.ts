@@ -258,6 +258,25 @@ describe("ingestCensusTractsForCounty", () => {
     expect((args.p_geometry_geojson as { type: string }).type).toBe("MultiPolygon");
   });
 
+  it("stores no zero-vehicle count when the ACS withheld the owner or renter part", async () => {
+    const store = async (owner: string, renter: string) => {
+      __clearFetchJsonResponseCacheForTests();
+      const acs = acsRows([{ state: "39", county: "049", tract: "001100" }]);
+      acs[1]![acs[0]!.indexOf("B25044_003E")] = owner;
+      acs[1]![acs[0]!.indexOf("B25044_010E")] = renter;
+      stubFetch({ features: [tigerFeature("39049001100")], exceededTransferLimit: false }, acs);
+      const service = fakeService();
+      await ingestCensusTractsForCounty(service, { stateFips: "39", countyFips: "049" });
+      return (service.rpc.mock.calls[0]![1] as Record<string, unknown>).p_households_zero_vehicle;
+    };
+    // The 30 renter households alone would be stored as 7.5 percent of 400.
+    expect(await store("-666666666", "30")).toBeNull();
+    expect(await store("-666666666", "-666666666")).toBeNull();
+    // A count the ACS did give stays a count, and a reported zero stays zero.
+    expect(await store("20", "10")).toBe(30);
+    expect(await store("0", "0")).toBe(0);
+  });
+
   it.each([
     ["a Connecticut planning region", "09110502100"],
     ["a Puerto Rico municipio", "72127000600"],

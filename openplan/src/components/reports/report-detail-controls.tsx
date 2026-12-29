@@ -7,6 +7,7 @@ import type { GuidedComparisonSelectionV1 } from "@/lib/reports/guided-compariso
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, FileCog, Loader2, Save, WandSparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { changedFields } from "@/lib/api/changed-fields";
 import { getManagedRunModeDefinition } from "@/lib/models/run-modes";
 import type { ReportArtifactFormat } from "@/lib/reports/client";
 import { titleize } from "@/lib/reports/catalog";
@@ -198,6 +199,7 @@ export function ReportDetailControls({
   const textErrors = reportTextErrors(title, summary);
   const hasTextError = Boolean(textErrors.title || textErrors.summary);
   const [isSaving, setIsSaving] = useState(false);
+  const [nothingToSave, setNothingToSave] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   // The generate route has accepted "pdf" since the module shipped; the UI
   // hardcoded "html", so the PDF path was unreachable from the app.
@@ -224,6 +226,8 @@ export function ReportDetailControls({
       return;
     }
     setError(null);
+    setNothingToSave(!hasUnsavedChanges);
+    if (!hasUnsavedChanges) return;
     setIsSaving(true);
 
     try {
@@ -247,9 +251,11 @@ export function ReportDetailControls({
           "content-type": "application/json",
         },
         body: JSON.stringify({
-          title: draft.title,
-          summary: draft.summary || null,
-          status,
+          // So an older page does not undo a colleague's edit.
+          ...changedFields(
+            { title: savedDraft.title, summary: savedDraft.summary || null, status: savedDraft.status },
+            { title: draft.title, summary: draft.summary || null, status: draft.status }
+          ),
           ...(resealGuided || draft.guidedSnapshotId !== savedDraft.guidedSnapshotId
             ? { guidedComparisonSelectionV1: draft.guidedSnapshotId ? { snapshotId: draft.guidedSnapshotId } : null } : {}),
           ...(modelRunSelectionChanged ? { modelRunIds: selectedModelRunIds } : {}),
@@ -743,6 +749,7 @@ export function ReportDetailControls({
             {metadataOnly ? <span>Unsaved report details. Save metadata to keep these edits. Saved file contents stay unchanged.</span> : <span>Unsaved report edits or evidence choices. Save metadata before generating. Existing downloads still contain the previously saved version.</span>}
           </p>
         ) : null}
+        {nothingToSave && !hasUnsavedChanges ? <p role="status" className="text-sm text-foreground">No changes to save.</p> : null}
         <div className="flex flex-wrap gap-3 border-t border-border/50 pt-4">
           <Button type="submit" disabled={isSaving || isGenerating}>
             {isSaving ? (

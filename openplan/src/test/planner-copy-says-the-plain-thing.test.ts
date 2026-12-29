@@ -201,7 +201,7 @@ function collectCopy(): string[] {
  * 0 is the assertion that it stays gone.
  */
 const BASELINE: Readonly<Record<string, number>> = {
-  artifact: 10,
+  artifact: 9,
   attribute: 3,
   basemap: 2,
   // 22 on 2026-12-25: a draft request can now be edited, and its form has the same
@@ -213,42 +213,42 @@ const BASELINE: Readonly<Record<string, number>> = {
   "claim tier": 1,
   compose: 1,
   deterministic: 0,
-  downstream: 5,
+  downstream: 3,
   durable: 0,
   entity: 0,
   geometry: 9,
   "governance hold": 0,
   ingest: 5,
   // “Changed inputs” and “Saved run inputs” refer to model inputs, not public comments.
-  input: 26,
+  input: 25,
   intake: 1,
   lane: 0,
-  legible: 1,
+  legible: 0,
   migration: 0,
   mode: 9,
   "moderation queue": 1,
   // 15 on 2026-12-28: the application screen says a Safety seed "requires staff review".
-  operator: 15,
+  operator: 14,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
-  packet: 48,
+  packet: 47,
   payload: 2,
   populate: 0,
   posture: 7,
   preset: 5,
-  provenance: 6,
-  readiness: 24,
+  provenance: 4,
+  readiness: 21,
   // Safety must distinguish crash records from people killed or injured.
   // 232 on 2026-11-02, not new copy: an `&mdash;` in rtp-horizon-band-editor.tsx
   // put a `;` in that paragraph, so LOOKS_LIKE_CODE skipped it. Without the dash
   // the scan reads it, and its two uses ("nowhere to record revenue") are the verb.
-  record: 185,
-  registry: 5,
+  record: 173,
+  registry: 4,
   resolve: 2,
   scaffold: 2,
   schema: 1,
   signal: 2,
   spine: 2,
-  "study area": 19,
+  "study area": 18,
   submission: 3,
   surface: 3,
   trace: 0,

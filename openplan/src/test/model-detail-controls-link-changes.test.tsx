@@ -88,7 +88,7 @@ describe("the model edit form sends only the links it changed", () => {
           output_summary: null,
           summary: null,
           config_json: null,
-          last_validated_at: null,
+          last_validated_at: "2026-03-01T10:00:37.123Z",
           last_run_recorded_at: null,
         }}
         projects={[{ id: PROJECT, name: "Main Street" }]}
@@ -107,10 +107,14 @@ describe("the model edit form sends only the links it changed", () => {
     db.tables.model_links.push(link(COLLEAGUES));
 
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Countywide model, recalibrated" } });
-    await save(1);
+    fireEvent.click(screen.getByRole("button", { name: /save model record/i }));
+    // Nothing typed during a save can be lost or sit beside "Saved.".
+    expect(screen.getByLabelText("Title")).toBeDisabled();
+    await waitFor(() => expect(screen.getByLabelText("Title")).toBeEnabled());
 
-    expect(bodies[0]).toMatchObject({ title: "Countywide model, recalibrated" });
-    expect(Object.keys(bodies[0]).filter((key) => /links/i.test(key))).toEqual([]);
+    expect(screen.getByRole("status")).toHaveTextContent("Saved.");
+    // Nor any other detail: a validation time keeps its seconds.
+    expect(bodies[0]).toEqual({ title: "Countywide model, recalibrated" });
     expect(linked()).toEqual([MINE, COLLEAGUES, UNLISTED].sort());
   });
 
@@ -125,8 +129,14 @@ describe("the model edit form sends only the links it changed", () => {
     expect(bodies[0].addLinks).toEqual([{ linkType: "report", linkedId: NEW }]);
     expect(linked()).toEqual([COLLEAGUES, NEW, UNLISTED].sort());
 
-    await save(2);
-    expect(Object.keys(bodies[1]).filter((key) => /links/i.test(key))).toEqual([]);
+    // "Saved." goes away once there is something new to save.
+    fireEvent.click(screen.getByRole("button", { name: "Remove New" }));
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "New" }));
+
+    fireEvent.click(screen.getByRole("button", { name: /save model record/i }));
+    expect(await screen.findByText("No changes to save.")).toHaveAttribute("role", "status");
+    expect(bodies).toHaveLength(1);
     expect(linked()).toEqual([COLLEAGUES, NEW, UNLISTED].sort());
   });
 });

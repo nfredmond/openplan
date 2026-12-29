@@ -225,6 +225,7 @@ export const PT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.subscribeFailed": "Não foi possível fazer sua inscrição agora. Tente novamente.",
   "portal.cancelReply": "Cancelar resposta",
   "portal.removePhoto": "Remover foto",
+  "portal.photoKept": "Sua foto anterior continua anexada.",
   "portal.shareAnother": "Enviar outra resposta",
   "portal.sortBy": "Ordenar por",
   "survey.title": "Questionário",

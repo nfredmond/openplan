@@ -177,6 +177,7 @@ describe("the shared renderer is used outside the lane it came from", () => {
     );
 
     render(<ProjectFundingProfileEditor projectId="11111111-1111-4111-8111-111111111111" />);
+    fireEvent.change(screen.getByLabelText("Funding need"), { target: { value: "2500000" } });
     fireEvent.click(screen.getByRole("button", { name: /Save funding profile/i }));
 
     const alert = await waitFor(() => screen.getByRole("alert"));

@@ -15,6 +15,7 @@ import {
   escalateToYearOfExpenditure,
   RTP_FINANCIAL_ELEMENT_UNPUBLISHED,
   rtpFinancialElementIsUnpublished,
+  rtpPeriodCells,
   type RtpFinancialLineInput,
   type RtpHorizonBandInput,
   type RtpProgrammedProjectInput,
@@ -455,6 +456,39 @@ describe("per-period results", () => {
       lines: [revenue(0), revenue(0.02, { entryKind: "other_cost" })], projects: [project(0.02)],
     });
     expect(summary.bands[0]).toMatchObject({ revenue: 0, totalCost: 0.04, balance: -0.04, verdict: "over_committed" });
+  });
+
+  it("prints no sum or balance for a period that mixes base years with no inflation rate", () => {
+    const mixed = {
+      ...BASE,
+      lines: [revenue(100, { amountBasisYear: 2020 })],
+      projects: [project(90, { costBasisYear: 2025 })],
+    };
+    const [band] = buildRtpFiscalConstraint(mixed).bands;
+    expect(band.verdict).toBe("not_determined");
+    expect(band.blockers.map((blocker) => blocker.publicDetail).join(" ")).toContain("2020, 2025");
+    expect(rtpPeriodCells(band)).toEqual(
+      ["Not comparable", "Not comparable", "$0", "$0", "Not comparable", "Unknown", "Not determined"]);
+
+    // An inflation rate reconciles them, and one year in each period needs none.
+    expect(buildRtpFiscalConstraint({ ...mixed, annualInflationRate: 0.03 }).bands[0].verdict).not.toBe("not_determined");
+    const split = buildRtpFiscalConstraint({
+      ...BASE,
+      bands: [BAND, { ...BAND, id: "late", label: "Later", startYear: 2036, endYear: 2045 }],
+      lines: [revenue(100), revenue(100, { horizonBandId: "late", amountBasisYear: 2025 })],
+      projects: [project(90), project(80, { horizonBandId: "late", costBasisYear: 2025 })],
+    });
+    expect(split.verdict).toBe("not_determined");
+    expect(split.bands.map((period) => rtpPeriodCells(period).slice(-2))).toEqual([["$10", "Costs covered"], ["$20", "Costs covered"]]);
+  });
+
+  it("uses the plan's base year for an amount that names none", () => {
+    const [band] = buildRtpFiscalConstraint({
+      ...BASE,
+      lines: [revenue(100, { amountBasisYear: null })],
+      projects: [project(90, { costBasisYear: 2025 })],
+    }).bands;
+    expect(band.verdict).toBe("not_determined");
   });
 
   it("reports each band separately so a planner sees which period is short", () => {

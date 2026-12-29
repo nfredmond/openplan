@@ -225,6 +225,7 @@ export const ZH_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.subscribeFailed": "目前无法为您登记。请重试。",
   "portal.cancelReply": "取消回复",
   "portal.removePhoto": "删除照片",
+  "portal.photoKept": "您之前的照片仍已附上。",
   "portal.shareAnother": "再提交一份回复",
   "portal.sortBy": "排序方式",
   "survey.title": "问卷",
