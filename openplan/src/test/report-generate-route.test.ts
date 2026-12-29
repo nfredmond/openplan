@@ -5388,7 +5388,8 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(contextText, "Actual HTML discloses schema-pending jurisdiction").toContain("project jurisdiction could not be read");
     expect(contextText, "Actual HTML retains truthful pending disclosure").toContain("adopting authority, legal requirements and local support remain unknown");
     expect(contextText, "Actual HTML prints pending payload hash").toContain(String(payloadSha256));
-    expect(contextText, "The schema identity stays in metadata").not.toContain(String(readiness.schema));
+    expect(contextText, "The file says what the pending hash covers").toContain(`Payload schema: ${readiness.schema}. Scope: external handoff.`);
+    expect(contextText, "A readable study area is not printed as a stored code").toContain("Study area: read.");
     expect(contextText, "Pending HTML never substitutes an unset or unresolved declaration").not.toMatch(/No separate declaration|explicitly unresolved|Legacy study-place context|Human-declared project context/);
     expect(source.projectGeographyReadState, "Custody retains readable study geography").toBe("ok");
     expect(html, "Actual report retains readable study boundary").toContain("Uploaded study boundary");

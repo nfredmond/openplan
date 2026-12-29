@@ -455,7 +455,7 @@ describe("a difference between the two RTP documents is rendered, never silent",
 
   it("states the absence of a public-review posture, and stops saying so once one is supplied", () => {
     const absent = render({ composition: "whole_plan", publicReviewSummary: null });
-    expect(absent).toContain("No public-review posture was supplied");
+    expect(absent).toContain("Comment counts were not included");
 
     const present = render({
       composition: "whole_plan",
@@ -471,7 +471,9 @@ describe("a difference between the two RTP documents is rendered, never silent",
         readyCommentCount: 1,
       }),
     });
-    expect(present).not.toContain("No public-review posture was supplied");
-    expect(present).toContain("0 for the whole plan · 0 for one chapter · 0 ready comments · 0 pending comments");
+    expect(present).not.toContain("Comment counts were not included");
+    expect(present).toContain("Comments: 0 approved and sorted by topic, 0 waiting for review");
+    // The summary's own sentences are instructions to staff. A board reads counts.
+    expect(present).not.toMatch(/did not examine packet records|Approve at least one|Set a public review open/);
   });
 });

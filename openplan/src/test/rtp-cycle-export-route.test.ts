@@ -333,7 +333,7 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     expect(html).toContain("Funding source context");
     expect(html).toContain("recorded award ceilings captured");
     // And the public-review posture card, which was also packet-only.
-    expect(html).toMatch(/\d+ for the whole plan · \d+ for one chapter · \d+ ready comments/);
+    expect(html).toMatch(/Comments: \d+ approved and sorted by topic, \d+ waiting for review/);
   });
 
   /**
@@ -369,11 +369,11 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
    * Passing zero instead would only reverse the falsehood, so both directions
    * are asserted: no packet is claimed, and none is declared missing either.
    */
-  it("says packet records were not examined rather than asserting a board packet", async () => {
+  it("says nothing about packet records, which it never read", async () => {
     const html = await (await callExport()).text();
 
-    expect(html).toContain("did not examine packet records");
-    expect(html).not.toContain("packet record (1 generated)");
+    expect(html).toContain("Comments: ");
+    expect(html).not.toMatch(/packet record/i);
     expect(html).not.toContain("Public review foundation ready");
     expect(html).not.toContain("Create and generate a current RTP packet");
     expect(selects.reports ?? []).toEqual([]);

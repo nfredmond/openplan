@@ -887,7 +887,11 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
   <section class="section">
     <h2>Engagement posture</h2>
     <p class="muted">${esc(`${stats.cycleTargetedCampaignCount} for the whole plan · ${stats.chapterTargetedCampaignCount} for one chapter`)}</p>
-    ${publicReviewSummary ? `<div class="card" style="margin-bottom:12px;"><h3>${esc(publicReviewSummary.label)}</h3><p>${esc(publicReviewSummary.detail)}</p><p class="muted">${esc(`${publicReviewSummary.cycleLevelCampaignCount ?? stats.cycleTargetedCampaignCount} for the whole plan · ${publicReviewSummary.chapterLevelCampaignCount ?? stats.chapterTargetedCampaignCount} for one chapter · ${publicReviewSummary.readyCommentCount ?? 0} ready comments · ${publicReviewSummary.pendingCommentCount ?? 0} pending comments`)}</p></div>` : '<p class="muted">No public-review posture was supplied when this document was generated, so the comment counts below are the only account of the review period given here.</p>'}
+    ${
+      publicReviewSummary
+        ? `<p>${esc(`Comments: ${publicReviewSummary.readyCommentCount ?? 0} approved and sorted by topic, ${publicReviewSummary.pendingCommentCount ?? 0} waiting for review`)}</p>`
+        : '<p class="muted">Comment counts were not included when this document was made.</p>'
+    }
     ${campaigns.length === 0 ? '<p class="muted">No RTP-linked engagement campaigns yet.</p>' : ""}
     <ul>
       ${campaigns
