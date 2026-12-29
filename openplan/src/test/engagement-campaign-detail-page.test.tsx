@@ -1248,6 +1248,12 @@ describe("EngagementCampaignDetailPage", () => {
     });
   });
 
+  it("marks unfinished handoff checks when no comments have arrived", async () => {
+    itemsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+    await renderPage({ tab: "record" });
+    expect(screen.getAllByText("To do").length).toBeGreaterThan(0);
+  });
+
   it("surfaces campaign-linked packet freshness guidance and handoff readiness", async () => {
     surveyWaitingStandIn.value = { data: null, count: 2, error: null };
     await renderPage({ tab: "record" });
@@ -1256,7 +1262,6 @@ describe("EngagementCampaignDetailPage", () => {
     expect(screen.getByText(/Handoff checks/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Categories defined/)).toHaveLength(1);
     expect(screen.getAllByText("Done").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("To do").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Nearly ready/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/close the campaign when you stop taking comments/i)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Linked reports" })).toBeInTheDocument();
