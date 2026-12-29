@@ -5,6 +5,8 @@ import { ArrowLeft, PlaneTakeoff } from "lucide-react";
 import { MissionAoiEditor, type AoiPolygon } from "@/components/aerial/mission-aoi-editor";
 import { StateBlock } from "@/components/ui/state-block";
 import { Worksurface, WorksurfaceSection } from "@/components/ui/worksurface";
+import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { buildMissionAoiSeedSources, type AoiSeedSource } from "@/lib/aerial/aoi-seed";
 import { isAoiPolygonGeoJson } from "@/lib/aerial/aoi-polygon";
@@ -45,6 +47,8 @@ export default async function EditMissionAoiPage({ params, searchParams }: EditM
   }
 
   const workspaceId = membership.workspace_id;
+  // The mission update route refuses the same role.
+  const readOnly = isReadOnlyWorkspaceRole(membership.role);
 
   const { data: mission, error } = await supabase
     .from("aerial_missions")
@@ -124,10 +128,14 @@ export default async function EditMissionAoiPage({ params, searchParams }: EditM
           Mission AOI
         </div>
         <h1 className="text-2xl font-semibold text-foreground">Mission area: {mission.title}</h1>
-        <p className="text-sm text-muted-foreground">
-          Click to add polygon vertices. Double-click to close. Right-click removes the last vertex.
-          Save writes the polygon back to the mission so it can be exported as a DJI waypoint file.
-        </p>
+        {readOnly ? (
+          <ReadOnlyAccessNote />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Click to add polygon vertices. Double-click to close. Right-click removes the last vertex.
+            Save writes the polygon back to the mission so it can be exported as a DJI waypoint file.
+          </p>
+        )}
       </div>
     </div>
   );
@@ -139,6 +147,7 @@ export default async function EditMissionAoiPage({ params, searchParams }: EditM
       ariaLabel={`Edit AOI for aerial mission ${mission.title}`}
       header={header}
       worksurface={
+        readOnly ? null : (
         <WorksurfaceSection
           id="aerial-mission-aoi-editor"
           label="Authoring"
@@ -167,6 +176,7 @@ export default async function EditMissionAoiPage({ params, searchParams }: EditM
             compact
           />
         </WorksurfaceSection>
+        )
       }
     />
     </>

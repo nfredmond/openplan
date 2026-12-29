@@ -92,7 +92,7 @@ function ingest(over: Partial<SafetyIngestSummary> = {}): SafetyIngestSummary {
   };
 }
 
-function crashResponse(matchedCount: number, custodyWarning?: string) {
+function crashResponse(matchedCount: number, custodyWarning?: string, answer: { acquisition?: null } = {}) {
   return {
     ok: true,
     json: async () => ({
@@ -104,11 +104,15 @@ function crashResponse(matchedCount: number, custodyWarning?: string) {
       truncated: false,
       limit: 2000,
       ...(custodyWarning ? { custodyWarning } : {}),
+      ...answer,
     }),
   } as Response;
 }
 
-// The crash route's answer when the workspace holds no retrieval. The same
+/** The crash route's answer for a newly picked area: no finished retrieval of exactly that area, and no warning. */
+const newAreaResponse = () => crashResponse(0, undefined, { acquisition: null });
+
+// The crash route's answer when the retrieval asked for by id is gone. The same
 // sentence is pinned on the route in safety-acquisition-custody-route.test.ts.
 const NO_RETRIEVAL_WARNING = "No retrieved crashes are available here. No crash count has been established.";
 
@@ -153,7 +157,7 @@ describe("a planner can actually download the crashes they are looking at", () =
   });
 
   it("offers CSV and GeoJSON on the Safety workbench once a study area is set", async () => {
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} />);
     fireEvent.click(screen.getByText("pick-ca-county"));
 
     await waitFor(() => {
@@ -163,7 +167,7 @@ describe("a planner can actually download the crashes they are looking at", () =
   });
 
   it("sends the browser to the EXPORT route, carrying the workbench's own filters", async () => {
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} />);
     fireEvent.click(screen.getByText("pick-ca-county"));
     await waitFor(() => screen.getByRole("button", { name: /Download CSV/ }));
 
@@ -188,7 +192,7 @@ describe("a planner can actually download the crashes they are looking at", () =
   });
 
   it("asks for GeoJSON when GeoJSON is what was clicked", async () => {
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} />);
     fireEvent.click(screen.getByText("pick-ca-county"));
     await waitFor(() => screen.getByRole("button", { name: /Download GeoJSON/ }));
     expect(screen.getByText(/matching your filters in this area/)).toBeInTheDocument();
@@ -205,7 +209,7 @@ describe("a planner can actually download the crashes they are looking at", () =
         : crashResponse(1089)
     );
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} />);
     fireEvent.click(screen.getByText("pick-ca-county"));
     fireEvent.click(await screen.findByRole("button", { name: "Crash history table (CSV)" }));
 
@@ -219,7 +223,7 @@ describe("a planner can actually download the crashes they are looking at", () =
 
   it("does not send a drawn area's raw geometry as its name", async () => {
     // The route accepts 200 characters, so a geometry there fails every format.
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} />);
     fireEvent.click(screen.getByText("draw-area"));
     await waitFor(() => expect(screen.getByRole("button", { name: /Download CSV/ })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: /Download CSV/ }));
@@ -229,7 +233,7 @@ describe("a planner can actually download the crashes they are looking at", () =
   // Each reason names the next thing to do, and none describes a control the
   // planner cannot see yet (walk defect 102).
   it("asks for a study area first, before filters or counts exist", () => {
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
 
     const sidebar = screen.getByTestId("safety-sidebar");
     expect(sidebar).toHaveTextContent("Choose a study area and retrieve crashes first.");
@@ -241,24 +245,41 @@ describe("a planner can actually download the crashes they are looking at", () =
   it("names the retrieval as the next step in a workspace with none, and stays disabled while loading", async () => {
     let answer: (response: Response) => void = () => {};
     vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { answer = resolve; })) as unknown as typeof fetch);
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     fireEvent.click(screen.getByText("pick-ca-county"));
 
     expect(await screen.findByText("Nothing to export until crashes load.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Download CSV/ })).toBeDisabled();
-    answer(crashResponse(0, NO_RETRIEVAL_WARNING));
+    answer(newAreaResponse());
     expect(await screen.findByText("Retrieve crashes for this area first.")).toBeInTheDocument();
-    // The warning is said once, as the alert, and not again under the buttons.
-    expect(screen.getAllByText(NO_RETRIEVAL_WARNING)).toHaveLength(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: /Download CSV/ })).toBeDisabled();
+  });
+
+  it("says a newly picked area's incomplete retrieval once, as the alert, and names the next step", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => crashResponse(0, SAFETY_ACQUISITION_CUSTODY_UNAVAILABLE)) as unknown as typeof fetch);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
+    fireEvent.click(screen.getByText("pick-ca-county"));
+
+    expect(await screen.findByText("Retrieve crashes for this area first.")).toBeInTheDocument();
+    expect(screen.getAllByText(SAFETY_ACQUISITION_CUSTODY_UNAVAILABLE)).toHaveLength(1);
+  });
+
+  it("keeps the route's warning when the retrieval on screen can no longer be found", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => crashResponse(0, NO_RETRIEVAL_WARNING)) as unknown as typeof fetch);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} studyArea={SAVED_AREA} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(NO_RETRIEVAL_WARNING);
+    expect(screen.getByTestId("safety-sidebar")).not.toHaveTextContent(/Nothing matches/);
     expect(screen.getByRole("button", { name: /Download CSV/ })).toBeDisabled();
   });
 
   // Picking another area clears the retrieval on screen, and the crash route
-  // then counts the workspace's newest retrieval inside the new box. A zero
-  // from that one says nothing about what is stored for this area.
-  it("claims nothing about what is stored when the zero comes from another area's retrieval", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => crashResponse(0)) as unknown as typeof fetch);
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+  // then looks only for a finished retrieval of exactly the new area. A larger
+  // or unfinished one can still hold crashes there.
+  it("claims nothing about what is stored for a newly picked area", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => newAreaResponse()) as unknown as typeof fetch);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} />);
     fireEvent.click(screen.getByText("pick-ca-county"));
 
     const sidebar = screen.getByTestId("safety-sidebar");
@@ -269,7 +290,7 @@ describe("a planner can actually download the crashes they are looking at", () =
 
   it("blames the filters only when a source has answered for this area", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => crashResponse(0)) as unknown as typeof fetch);
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} studyArea={SAVED_AREA} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} studyArea={SAVED_AREA} />);
 
     expect(await screen.findByText(/Nothing matches these filters in this area/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Download CSV/ })).toBeDisabled();
@@ -278,7 +299,7 @@ describe("a planner can actually download the crashes they are looking at", () =
   it("says no source covers the area, and does not ask for a retrieval that already ran", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => crashResponse(0, SAFETY_ACQUISITION_CUSTODY_UNAVAILABLE)) as unknown as typeof fetch);
     render(
-      <SafetyWorkspace
+      <SafetyWorkspace canWriteReports
         workspaceId="ws-1"
         latestIngest={ingest({ status: "no_coverage", coverageState: "out_of_coverage", crashCount: 0, geocodedCount: 0 })}
         studyArea={SAVED_AREA}

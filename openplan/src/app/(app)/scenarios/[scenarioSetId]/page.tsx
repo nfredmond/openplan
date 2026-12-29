@@ -17,6 +17,7 @@ import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { resolvePageTab, unreadableLanes, type PageTabDefinition } from "@/lib/ui/page-tabs";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
   getReportPacketFreshness,
@@ -30,6 +31,11 @@ import { loadGuidedComparisonEvidence } from "@/lib/models/guided-comparison-evi
 import { buildScenarioComparisonBoard } from "@/lib/scenarios/comparison-board";
 import { scenarioComparisonSourceContextFromMetadata } from "@/lib/scenarios/comparison-source-context";
 import { looksLikePendingScenarioSpineSchema } from "@/lib/scenarios/api";
+import { loadSavedRunEvidence, type SavedRunEvidence } from "@/lib/scenarios/saved-run-evidence-server";
+import { ScenarioInputComparison, type SavedInputRun } from "@/components/scenarios/scenario-input-comparison";
+import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
+import { readRecordWorkspaceRole } from "@/lib/workspaces/membership";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { createClient } from "@/lib/supabase/server";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
@@ -37,12 +43,12 @@ import {
   buildScenarioLinkedReports,
   buildScenarioStudioHref,
   scenarioStatusTone,
-  titleizeScenarioValue,
 } from "@/lib/scenarios/catalog";
 import { ReadFailureNotice } from "@/components/ui/read-failure-notice";
 import { PlanningContextStripForProject } from "@/components/projects/planning-context-strip";
 import { ScenarioLinkedReportsSection } from "./_components/scenario-linked-reports-section";
 import { isUuid } from "@/lib/uuid";
+import { titleize } from "@/lib/ui/value-label";
 
 type ScenarioSetRow = {
   id: string;
@@ -73,14 +79,6 @@ type ScenarioEntryRow = {
   updated_at: string;
 };
 
-type ScenarioAttachedModelRunRow = {
-  id: string;
-  run_title: string;
-  engine_key: string;
-  status: string;
-  result_summary_json: Record<string, unknown> | null;
-};
-
 type ScenarioComparisonSnapshotRow = {
   id: string;
   baseline_entry_id: string;
@@ -106,12 +104,6 @@ type ScenarioTripGenModelRunRow = {
 };
 
 type ScenarioTabKey = "overview" | "alternatives" | "comparisons" | "edit";
-
-function formatStamp(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
 
 /**
  * Classify one `model_runs` read before collecting it.
@@ -187,6 +179,11 @@ export default async function ScenarioSetDetailPage({
 
   const scenarioSet = scenarioSetData as ScenarioSetRow;
 
+  const calendarRead = loadWorkspaceCalendar(supabase, scenarioSet.workspace_id);
+  // scenarios.write, as the scenario set, entry, run launch and comparison routes check.
+  const workspaceRole = await readRecordWorkspaceRole(supabase, user.id, scenarioSet.workspace_id, reads);
+  const canWrite = canAccessWorkspaceAction("scenarios.write", workspaceRole);
+
   const [projectResult, entriesResult, runsResult, modelsResult] = await Promise.all([
     supabase
       .from("projects")
@@ -214,6 +211,7 @@ export default async function ScenarioSetDetailPage({
       .eq("scenario_set_id", scenarioSet.id)
       .order("updated_at", { ascending: false }),
   ]);
+  const workspaceCalendar = verifiedCalendar(await calendarRead);
 
   const project = projectResult.data;
   const projectUnreadable = reads.check("the parent project", projectResult);
@@ -254,9 +252,36 @@ export default async function ScenarioSetDetailPage({
   const attachedModelRunIds = entryRows
     .map((entry) => entry.attached_model_run_id)
     .filter((value): value is string => Boolean(value));
-  const attachedRunsResult = runIds.length
-    ? await supabase.from("runs").select("id, title, summary_text, metrics, created_at").in("id", runIds)
-    : { data: [], error: null };
+  // supabase-js answers with an `error` rather than throwing, so a rejection
+  // means the transport itself failed. It is still a read that did not happen,
+  // and it may not leave the page silent.
+  const failedRead = (error: unknown) => ({
+    data: null,
+    error: { message: error instanceof Error ? error.message : String(error) },
+  });
+  // An attached analysis run keeps its launch assumptions on the model run that
+  // produced it, so both model run reads return the same row shape.
+  const readSavedRuns = async (column: "id" | "source_analysis_run_id", ids: string[]) =>
+    ids.length
+      ? supabase
+          .from("model_runs")
+          .select(
+            "id, scenario_entry_id, source_analysis_run_id, run_title, engine_key, status, result_summary_json, assumption_snapshot_json, completed_at, config_version:input_snapshot_json->>configVersion, adjustment:input_snapshot_json->scenarioAdjustment"
+          )
+          .eq("workspace_id", scenarioSet.workspace_id)
+          .in(column, ids)
+      : { data: [], error: null };
+  const [attachedRunsResult, attachedModelRunsResult, launchModelRunsResult] = await Promise.all([
+    runIds.length
+      ? supabase
+          .from("runs")
+          .select("id, title, summary_text, metrics, created_at")
+          .eq("workspace_id", scenarioSet.workspace_id)
+          .in("id", runIds)
+      : { data: [], error: null },
+    readSavedRuns("id", attachedModelRunIds).catch(failedRead),
+    readSavedRuns("source_analysis_run_id", runIds).catch(failedRead),
+  ]);
   // The attached runs ARE the evidence a comparison card cites. Losing them
   // silently turns "this alternative moved these metrics" into a blank card that
   // reads as "nothing moved".
@@ -264,37 +289,34 @@ export default async function ScenarioSetDetailPage({
 
   // See `classifyModelRunsRead` above: a missing model-runs migration is
   // classified, everything else is collected.
-  let modelRunsSchemaPending = false;
-
-  let attachedModelRuns: ScenarioAttachedModelRunRow[] = [];
-  let attachedModelRunsUnreadable = false;
-  if (attachedModelRunIds.length) {
-    try {
-      const attachedModelRunsResult = await supabase
-        .from("model_runs")
-        .select("id, run_title, engine_key, status, result_summary_json")
-        .in("id", attachedModelRunIds);
-      const attachedClassification = classifyModelRunsRead(
-        reads,
-        "the model runs attached to these entries",
-        attachedModelRunsResult
-      );
-      modelRunsSchemaPending = modelRunsSchemaPending || attachedClassification.schemaPending;
-      attachedModelRunsUnreadable = attachedClassification.unreadable;
-      attachedModelRuns = (attachedModelRunsResult.data ?? []) as ScenarioAttachedModelRunRow[];
-    } catch (error) {
-      // supabase-js answers with an `error` rather than throwing, so reaching
-      // here means the transport itself failed. It is still a read that did not
-      // happen, and it may not leave the page silent.
-      attachedModelRunsUnreadable = reads.check("the model runs attached to these entries", {
-        error: { message: error instanceof Error ? error.message : String(error) },
-      });
-      attachedModelRuns = [];
-    }
-  }
+  const attachedClassification = classifyModelRunsRead(
+    reads,
+    "the model runs attached to these entries",
+    attachedModelRunsResult
+  );
+  const launchClassification = classifyModelRunsRead(
+    reads,
+    "the assumptions saved with attached analysis runs",
+    launchModelRunsResult
+  );
+  let modelRunsSchemaPending = attachedClassification.schemaPending || launchClassification.schemaPending;
+  const attachedModelRunsUnreadable = attachedClassification.unreadable;
+  const launchModelRunsUnreadable = launchClassification.unreadable;
+  const attachedModelRuns = (attachedModelRunsResult.data ?? []) as SavedInputRun[];
+  const launchModelRuns = (launchModelRunsResult.data ?? []) as SavedInputRun[];
+  const savedRuns = new Map<string, SavedInputRun>([
+    ...attachedModelRuns.map((run) => [run.id, run] as const),
+    ...launchModelRuns.map((run) => [run.source_analysis_run_id ?? "", run] as const),
+  ]);
 
   const runMap = new Map((attachedRunsResult.data ?? []).map((run) => [run.id, run]));
-  const attachedModelRunMap = new Map(attachedModelRuns.map((run) => [run.id, run]));
+  // The entry editor runs in the browser. Launch snapshots stay on the server.
+  const attachedModelRunMap = new Map(
+    attachedModelRuns.map(({ id, run_title, engine_key, status, result_summary_json }) => [
+      id,
+      { id, run_title, engine_key, status, result_summary_json },
+    ])
+  );
   const entries = entryRows.map((entry) => ({
     ...entry,
     attachedRun: entry.attached_run_id ? runMap.get(entry.attached_run_id) ?? null : null,
@@ -315,8 +337,9 @@ export default async function ScenarioSetDetailPage({
     scenario_entry_id: string | null;
   }> = [];
   let modelRunOptionsUnreadable = false;
+  let savedRunEvidence: SavedRunEvidence = { lineItems: null, outcomes: null };
   try {
-    const [entryPointedRunsResult, workspaceModelRunsResult] = await Promise.all([
+    const [entryPointedRunsResult, workspaceModelRunsResult, runEvidence] = await Promise.all([
       entries.length
         ? supabase
             .from("model_runs")
@@ -325,6 +348,7 @@ export default async function ScenarioSetDetailPage({
               "scenario_entry_id",
               entries.map((entry) => entry.id)
             )
+            .eq("workspace_id", scenarioSet.workspace_id)
             .eq("status", "succeeded")
             .order("created_at", { ascending: false })
         : Promise.resolve({ data: [], error: null }),
@@ -335,7 +359,9 @@ export default async function ScenarioSetDetailPage({
         .eq("status", "succeeded")
         .order("created_at", { ascending: false })
         .limit(30),
+      loadSavedRunEvidence(supabase, reads, attachedModelRuns),
     ]);
+    savedRunEvidence = runEvidence;
     // An unreadable option list is not an empty option list: the attach picker
     // would offer nothing and read as "this workspace has no completed model
     // runs to attach".
@@ -398,6 +424,7 @@ export default async function ScenarioSetDetailPage({
           "scenario_entry_id",
           entries.map((entry) => entry.id)
         )
+        .eq("workspace_id", scenarioSet.workspace_id)
         .eq("engine_key", "ite_trip_generation")
         .eq("status", "succeeded")
         .order("created_at", { ascending: false });
@@ -634,13 +661,16 @@ export default async function ScenarioSetDetailPage({
         ["saved comparisons", comparisonSnapshotsUnreadable],
         ["indicator deltas", comparisonIndicatorDeltasUnreadable],
         ["trip-generation runs", tripGenRunsUnreadable],
+        ["assumptions saved with runs", launchModelRunsUnreadable],
+        ["trip generation worksheets", !savedRunEvidence.lineItems],
+        ["validation results", !savedRunEvidence.outcomes],
         ["guided comparison evidence", guidedEvidence.unreadable],
         ["reports", reportsUnreadable],
         ["report-to-run links", reportRunsUnreadable],
         ["report packet artifacts", reportArtifactsUnreadable],
       ]),
     },
-    { key: "edit", label: "Edit scenario set" },
+    ...(canWrite ? [{ key: "edit" as const, label: "Edit scenario set" }] : []),
   ];
   const activeTab = resolvePageTab(scenarioTabs, query.tab, "overview");
 
@@ -654,7 +684,7 @@ export default async function ScenarioSetDetailPage({
         title={scenarioSet.title}
         status={
           <>
-            <StatusBadge tone={scenarioStatusTone(scenarioSet.status)}>{titleizeScenarioValue(scenarioSet.status)}</StatusBadge>
+            <StatusBadge tone={scenarioStatusTone(scenarioSet.status)}>{titleize(scenarioSet.status)}</StatusBadge>
             <span className="module-record-chip">
               <span>Baseline</span>
               {/* "Missing" is a finding. It may only be shown when the entries
@@ -668,6 +698,7 @@ export default async function ScenarioSetDetailPage({
           "This scenario set is ready to attach a baseline, alternatives, and run-linked evidence without drifting into a separate comparison engine."
         }
       />
+      {isReadOnlyWorkspaceRole(workspaceRole) ? <ReadOnlyAccessNote /> : null}
 
       {/* Internal page, so the database's own message stays on it — inside the
           notice's operator disclosure. A public surface would disclose only THAT
@@ -691,6 +722,12 @@ export default async function ScenarioSetDetailPage({
 
       <PageTabPanel tabKey="overview" active={activeTab === "overview"}>
         <div className="space-y-6">
+          {scenarioSet.planning_question ? (
+            <div>
+              <h2 className="text-label font-semibold text-muted-foreground">Planning question</h2>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-foreground">{scenarioSet.planning_question}</p>
+            </div>
+          ) : null}
           <p className="text-label text-muted-foreground">
             {entriesUnreadable
               ? "Alternative readiness is unavailable: this set's entries could not be read."
@@ -888,7 +925,7 @@ export default async function ScenarioSetDetailPage({
           {/* The attach picker below offers whatever loaded. An empty picker
               after a failed read would read as "this workspace has no completed
               model runs to attach", which is a claim this render cannot make. */}
-          {modelRunOptionsUnreadable ? (
+          {canWrite && modelRunOptionsUnreadable ? (
             <StateBlock
               tone="warning"
               compact
@@ -896,8 +933,12 @@ export default async function ScenarioSetDetailPage({
               description="The model runs offered by the attach picker below could not be read. An empty picker is not a statement that this workspace has no completed model runs."
             />
           ) : null}
-          <ScenarioEntryComposer scenarioSetId={scenarioSet.id} hasBaseline={Boolean(baselineEntry)} runs={runsData ?? []} />
+          {canWrite ? (
+            <ScenarioEntryComposer scenarioSetId={scenarioSet.id} hasBaseline={Boolean(baselineEntry)} runs={runsData ?? []} />
+          ) : null}
           <ScenarioEntryRegistry
+            calendar={workspaceCalendar}
+            canWrite={canWrite}
             scenarioSetId={scenarioSet.id}
             scenarioSetTitle={scenarioSet.title}
             planningQuestion={scenarioSet.planning_question}
@@ -939,9 +980,20 @@ export default async function ScenarioSetDetailPage({
             <div className="module-section-heading">
               <h2 className="module-section-title">Baseline and alternative comparisons</h2>
               <p className="module-section-description">
-                Attached runs now roll up into a decision-useful comparison surface so planners can see where each alternative actually moves the scorecard before opening Studio.
+                See what changed from the baseline, then compare scorecards.
               </p>
             </div>
+
+            {!entriesUnreadable ? (
+              <ScenarioInputComparison
+                baseline={baselineEntry}
+                alternatives={alternativeEntries}
+                runs={savedRuns}
+                evidence={savedRunEvidence}
+                unreadable={attachedModelRunsUnreadable || launchModelRunsUnreadable || attachedRunsUnreadable}
+                canWrite={canWrite}
+              />
+            ) : null}
 
             {comparisonEvidenceUnreadable ? (
               <div className="module-empty-state mt-5 text-sm">
@@ -950,7 +1002,7 @@ export default async function ScenarioSetDetailPage({
               </div>
             ) : comparisonBoard.length === 0 ? (
               <div className="module-empty-state mt-5 text-sm">
-                No comparison cards yet. Attach distinct runs to the baseline and at least one alternative to light up the board.
+                No comparison cards yet. Scorecards need distinct runs with comparable results.
               </div>
             ) : (
               <div className="mt-5 module-record-list">
@@ -975,11 +1027,11 @@ export default async function ScenarioSetDetailPage({
                           <p className="module-record-summary line-clamp-2">
                             Alternative run: {card.candidateRunTitle}
                             {card.candidateModelRun
-                              ? ` (${getManagedRunModeDefinition(card.candidateModelRun.engineKey).engineLabel} · ${titleizeScenarioValue(card.candidateModelRun.status)})`
+                              ? ` (${getManagedRunModeDefinition(card.candidateModelRun.engineKey).engineLabel} · ${titleize(card.candidateModelRun.status)})`
                               : ""}{" "}
                             · Baseline run: {card.baselineRunTitle}
                             {card.baselineModelRun
-                              ? ` (${getManagedRunModeDefinition(card.baselineModelRun.engineKey).engineLabel} · ${titleizeScenarioValue(card.baselineModelRun.status)})`
+                              ? ` (${getManagedRunModeDefinition(card.baselineModelRun.engineKey).engineLabel} · ${titleize(card.baselineModelRun.status)})`
                               : ""}
                           </p>
                         </div>
@@ -993,8 +1045,6 @@ export default async function ScenarioSetDetailPage({
                       <h4 className="mt-2 text-sm font-semibold text-foreground">{card.sourceContext.pairingLabel}</h4>
                       <div className="mt-2 space-y-1.5 text-sm text-muted-foreground">
                         <p>{card.sourceContext.sourceSummary}</p>
-                        <p>{card.sourceContext.baselineAssumptions}</p>
-                        <p>{card.sourceContext.alternativeAssumptions}</p>
                         <p>{card.sourceContext.caveatSummary}</p>
                         <p>{card.sourceContext.exportReadiness}</p>
                       </div>
@@ -1035,19 +1085,19 @@ export default async function ScenarioSetDetailPage({
             )}
           </article>
 
-          <article className="module-section-surface">
+          <article id="scenario-sources" className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Assumptions, data, and measured indicators</h2>
                 <p className="module-section-description">
                   What this scenario set assumes, where those numbers came from, and what was measured
-                  against them. A comparison that cannot name these is a number without a defence, and
+                  against them. A comparison that cannot name these is a number without a defense, and
                   until now OpenPlan had the records but offered no way to write or read them.
                 </p>
               </div>
             </div>
             <div className="mt-5">
-              <ScenarioSpinePanel scenarioSetId={scenarioSet.id} />
+              <ScenarioSpinePanel scenarioSetId={scenarioSet.id} canWrite={canWrite} />
             </div>
           </article>
 
@@ -1078,19 +1128,20 @@ export default async function ScenarioSetDetailPage({
             {/* The save affordance appears only when both sides carry a
                 succeeded trip-generation run. If that lookup failed, its absence
                 says nothing about whether those runs exist. */}
-            {tripGenRunsUnreadable ? (
+            {canWrite && tripGenRunsUnreadable ? (
               <div className="module-empty-state mt-5 text-sm">
                 Trip-generation runs for these entries could not be read, so the save-comparison affordance is not
                 offered. That is a failed lookup, not a finding that the runs are missing.
               </div>
             ) : null}
 
-            {!comparisonSnapshotsSchemaPending &&
+            {canWrite && !comparisonSnapshotsSchemaPending &&
             !comparisonSnapshotsUnreadable && guidedProjectComparison && baselineEntry && guidedCandidateEntry ? (
               <GuidedComparisonSavePanel scenarioSetId={scenarioSet.id} baseline={baselineEntry} candidate={guidedCandidateEntry} alreadySaved={guidedComparisonAlreadySaved} />
             ) : null}
 
-            {!comparisonSnapshotsSchemaPending &&
+            {canWrite &&
+            !comparisonSnapshotsSchemaPending &&
             baselineEntry &&
             tripGenBaselineRun &&
             tripGenCandidateEntry &&
@@ -1129,7 +1180,7 @@ export default async function ScenarioSetDetailPage({
               </div>
             ) : recentComparisonSnapshots.length === 0 ? (
               <div className="module-empty-state mt-5 text-sm">
-                No saved comparison snapshots yet. The next useful step is to persist one ready alternative so reports and operator surfaces can reuse the same comparison artifact.
+                No saved comparison snapshots yet.{canWrite ? " Save one from a ready alternative, and reports can reuse it." : ""}
               </div>
             ) : (
               <div className="mt-5 module-record-list grid-cols-[minmax(0,1fr)]">
@@ -1139,7 +1190,7 @@ export default async function ScenarioSetDetailPage({
                       <div className="module-record-main">
                         <div className="module-record-kicker">
                           <StatusBadge tone={snapshot.status === "ready" ? "success" : snapshot.status === "archived" ? "warning" : "neutral"}>
-                            {titleizeScenarioValue(snapshot.status)}
+                            {titleize(snapshot.status)}
                           </StatusBadge>
                           <StatusBadge
                             tone={
@@ -1176,7 +1227,7 @@ export default async function ScenarioSetDetailPage({
                             {snapshot.summary || "No summary yet. Add a durable narrative so downstream reports can reuse this comparison cleanly."}
                           </p>
                           <p className="text-sm text-muted-foreground">
-                            {snapshot.candidateEntry?.label ?? "Unknown alternative"} vs {snapshot.baselineEntry?.label ?? "Unknown baseline"} · Updated {formatStamp(snapshot.updated_at)}
+                            {snapshot.candidateEntry?.label ?? "Unknown alternative"} vs {snapshot.baselineEntry?.label ?? "Unknown baseline"} · Updated {formatWorkspaceRecordTime(snapshot.updated_at, workspaceCalendar)}
                           </p>
                         </div>
                       </div>
@@ -1256,15 +1307,17 @@ export default async function ScenarioSetDetailPage({
         </div>
       </PageTabPanel>
 
-      <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
-        <ScenarioSetControls
-          scenarioSetId={scenarioSet.id}
-          title={scenarioSet.title}
-          summary={scenarioSet.summary}
-          planningQuestion={scenarioSet.planning_question}
-          status={scenarioSet.status}
-        />
-      </PageTabPanel>
+      {canWrite ? (
+        <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
+          <ScenarioSetControls
+            scenarioSetId={scenarioSet.id}
+            title={scenarioSet.title}
+            summary={scenarioSet.summary}
+            planningQuestion={scenarioSet.planning_question}
+            status={scenarioSet.status}
+          />
+        </PageTabPanel>
+      ) : null}
     </section>
   );
 }

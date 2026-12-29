@@ -16,7 +16,7 @@ import {
 } from "@/lib/engagement/portal-i18n/translator";
 import { portalMapFramingSentence } from "@/lib/engagement/portal-i18n/map-framing-words";
 import { portalHrefForView, type PortalContextView } from "@/lib/engagement/portal-search-params";
-import { OperatorDetail } from "@/components/ui/read-failure-notice";
+import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { PortalOperatorText } from "./portal-operator-text";
 import { PortalPendingCopyNotice } from "./portal-pending-copy-notice";
 import { PARTICIPANT_MAP_CAN_DRAW, PublicMapStage, type ParticipantMapItem } from "./public-map-stage";
@@ -469,20 +469,15 @@ export function PublicMapShell({
 
         {!canShowMap ? (
           // The participant can still name a street or landmark without a map.
-          <div
+          <MapUnavailableNotice
             id="engagement-map-unavailable"
-            data-testid="engagement-map-unavailable"
-            className="mx-5 mt-4 rounded-lg border border-dashed border-border bg-secondary px-4 py-3 text-sm text-foreground"
-          >
-            <p className="font-medium text-foreground">{t("portal.mapMissingTitle")}</p>
-            <p className="mt-1.5">{t("portal.mapMissingBody")}</p>
-            <OperatorDetail>
-              <p>
-                Set NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN to a public Mapbox token (it begins with pk.) and
-                rebuild.
-              </p>
-            </OperatorDetail>
-          </div>
+            testId="engagement-map-unavailable"
+            className="mx-5 mt-4"
+            title={t("portal.mapMissingTitle")}
+            // A resident cannot set a key. Every language says what they can
+            // still do, and the reason stays in the administrator's disclosure.
+            message={t("portal.mapMissingBody")}
+          />
         ) : null}
 
         {/*

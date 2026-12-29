@@ -8,7 +8,8 @@ import { writeWorkProgramWorkbook } from "@/lib/programs/work-program/export";
 import { renderReportPdf } from "@/lib/reports/pdf";
 import { reconcileSnapshot, contractMetrics, type Rollup } from "./reconciliation";
 import type { ContractSnapshot } from "./schema";
-const escape = (v: unknown) => String(v ?? "Unassessed").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+import { escOr } from "@/lib/export/html-escape";
+const escape = (v: unknown) => escOr(v, "Unassessed");
 type Cell = string | number | null;
 export function contractSnapshotTables(report: ContractSnapshot): { name: string; rows: Cell[][] }[] {
  const state = report.snapshot, r = reconcileSnapshot(report);

@@ -350,7 +350,7 @@ const UNVERIFIED_CALLER_WRITES: Record<string, number> = {
   "src/app/api/rtp-cycles/packet-presets/route.ts": 1,
   "src/app/api/scenarios/[scenarioSetId]/entries/[entryId]/route.ts": 2,
   "src/app/api/scenarios/[scenarioSetId]/route.ts": 1,
-  "src/lib/api/link-replacement.ts": 2,
+  // 2 -> 0: plan and model saves add and remove named links and read each result (src/lib/api/link-changes.ts).
   "src/lib/engagement/survey-responses.ts": 1,
   "src/lib/models/behavioral-onramp-kpis.ts": 1,
   "src/lib/models/evidence-backbone.ts": 1,
@@ -485,13 +485,13 @@ describe("write policy coverage", () => {
     expect(new Set(writeSites.map((site) => site.command))).toEqual(new Set(["INSERT", "UPDATE", "DELETE"]));
 
     // Dynamic table names, where the projection/policy question cannot be
-    // answered statically. Two replace-a-link-set helpers, and the helper that
+    // answered statically. Two helpers that write sets of links, and the one that
     // replaces a public link, whose `table` is typed as rtp_cycles or
     // measure_funds. Both tables take the same update, by literal name, from the
     // public-share route beside each share-token route, so their policies are
     // checked there.
     expect([...new Set(writeSites.filter((site) => site.table === null).map((site) => site.file))].sort()).toEqual([
-      "src/lib/api/link-replacement.ts",
+      "src/lib/api/link-changes.ts",
       "src/lib/api/public-share-token.ts",
       "src/lib/models/evidence-backbone.ts",
     ]);

@@ -5,7 +5,8 @@
  * already documents (`OPENPLAN_ASSISTANT_MODEL`, `OPENPLAN_ENGAGEMENT_*_MODEL`,
  * and the rest) still win.
  *
- * - `orchestrator`: the main thinker. Assistant chat, narrative drafting,
+ * - `orchestrator`: the main thinker. Opus 5.6 replaced Opus 5.5 on
+ *   2026-12-24, at the same price. Assistant chat, narrative drafting,
  *   document extraction.
  * - `quick`: quick decisions, summaries and straightforward tasks.
  *   Moderation, synthesis, translation, short interpretations. Haiku 5.5 is
@@ -30,7 +31,7 @@ export type AgentModelChoice = { modelId: string; effort: AgentEffort };
 
 export const AGENT_MODEL_POLICY: Record<AgentModelRole, Record<AgentModelFamily, AgentModelChoice>> = {
   orchestrator: {
-    anthropic: { modelId: "claude-opus-5-5", effort: "high" },
+    anthropic: { modelId: "claude-opus-5-6", effort: "high" },
     openai: { modelId: "gpt-6.1-sol", effort: "high" },
   },
   quick: {
@@ -38,10 +39,15 @@ export const AGENT_MODEL_POLICY: Record<AgentModelRole, Record<AgentModelFamily,
     openai: { modelId: "gpt-6-luna", effort: "high" },
   },
   mapping: {
+    // The project_map_packages table accepts only this ID for a Claude run
+    // (migration 20261017000001), so it cannot move without a migration.
     anthropic: { modelId: "claude-fable-5-1", effort: "high" },
     openai: { modelId: "gpt-6-astra", effort: "high" },
   },
 };
+
+/** Earlier defaults an env override may still name. They think too, so they keep the same effort. */
+const EARLIER_DEFAULT_EFFORT: Record<string, AgentEffort> = { "claude-opus-5-5": "high" };
 
 /** The Claude model a role uses when no env override is set. */
 export function defaultClaudeModelId(role: AgentModelRole): string {
@@ -62,14 +68,14 @@ export function plannerAgentDefaultModelId(provider: string): string {
 
 /**
  * The effort to send with a Claude model, or null to send none. Only models
- * named in the policy get one: an env override may point at an older model
+ * the policy names, or named before, get one: an env override may point at an older model
  * (Haiku 4.5 rejects the effort parameter), so an unknown ID is left alone.
  */
 export function claudeEffortFor(modelId: string): AgentEffort | null {
   for (const role of Object.values(AGENT_MODEL_POLICY)) {
     if (role.anthropic.modelId === modelId) return role.anthropic.effort;
   }
-  return null;
+  return EARLIER_DEFAULT_EFFORT[modelId] ?? null;
 }
 
 type ClaudePrice = {
@@ -81,11 +87,12 @@ type ClaudePrice = {
 
 /**
  * Anthropic first-party list prices, USD per million tokens, from the Claude
- * API model table cached 2026-10-06. Older IDs stay so env overrides still
- * estimate.
+ * API model table cached 2026-10-06, with Opus 5.6 from the pricing page read
+ * 2026-12-24. Older IDs stay so env overrides still estimate.
  */
 const CLAUDE_LIST_PRICES: Record<string, ClaudePrice> = {
   "claude-fable-5-1": { input: 10.0, output: 50.0 },
+  "claude-opus-5-6": { input: 4.0, output: 20.0 },
   "claude-opus-5-5": { input: 4.0, output: 20.0 },
   "claude-haiku-5-5": { input: 0.1, output: 0.5, longPrompt: { aboveInputTokens: 100_000, input: 0.5, output: 2.5 } },
   "claude-opus-4-8": { input: 5.0, output: 25.0 },

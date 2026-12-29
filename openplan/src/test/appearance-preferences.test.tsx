@@ -116,7 +116,7 @@ describe("independent appearance preferences", () => {
     fireEvent.keyDown(trigger, { key: "ArrowDown" });
     expect(screen.getByRole("dialog", { name: "Appearance" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: /Cartographic/ })).toHaveFocus();
-    const list = screen.getByRole("listbox", { name: "Colour palette" });
+    const list = screen.getByRole("listbox", { name: "Color palette" });
     fireEvent.keyDown(list, { key: "End" });
     expect(screen.getByRole("option", { name: /Signal/ })).toHaveFocus();
     fireEvent.keyDown(list, { key: "ArrowDown" });

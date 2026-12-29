@@ -115,7 +115,7 @@ describe("a project status report", () => {
     expect(text(withRun.querySelector("#status_snapshot"))).toContain("Linked runs1");
   });
 
-  it("prints one readiness card for jobs with the same answer, and names every job", () => {
+  it("prints one assessment for jobs with the same answer, and names every job", () => {
     // A place with no country: OpenPlan has the same answer for every job.
     const readiness = buildJurisdictionReadinessPayload({ label: null, countryCode: null, subdivisionCode: null } as never, "a".repeat(64));
     const jobs = readiness.reports.map((report) => report.job.label);
@@ -123,9 +123,9 @@ describe("a project status report", () => {
     expect(new Set(readiness.reports.map((report) => report.applicability)).size).toBe(1);
 
     const doc = statusReport({ jurisdictionReadiness: readiness });
-    const cards = [...doc.querySelectorAll("#jurisdiction-readiness article.run-card")];
-    expect(cards).toHaveLength(1);
-    expect(text(cards[0].querySelector("h3"))).toBe(jobs.join(", "));
-    expect(count(text(doc.querySelector("#jurisdiction-readiness")), readiness.reports[0].applicability)).toBe(1);
+    const note = text(doc.querySelector("#records-appendix"));
+    expect(count(note, jobs.join(", "))).toBe(1);
+    expect(count(note, readiness.reports[0].statusLabel)).toBe(1);
+    expect(note).not.toContain(readiness.reports[0].applicability);
   });
 });

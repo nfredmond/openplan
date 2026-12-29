@@ -26,7 +26,7 @@ describe("RTP packet copy does not borrow the deadline vocabulary", () => {
     // Negative control: the copy this scans is really there, and really is
     // about packets, so an empty catalog cannot pass the assertion above.
     expect(rtpCopy).toMatch(/board packet/i);
-    expect(rtpCopy).toMatch(/need regenerating or have never been made/i);
+    expect(rtpCopy).toMatch(/need making again or have never been made/i);
   });
 });
 
@@ -72,6 +72,19 @@ describe("assistant catalog helpers", () => {
   });
 
   it("maps report sharing language to the release workflow", () => {
+    // "stakeholders" holds "holds", "households" holds "hold", "already" holds "ready".
+    expect(resolveAssistantWorkflowId("project", null, "Which stakeholders should we call?")).toBe("project-brief");
+    expect(resolveAssistantWorkflowId("project", null, "How many households are nearby?")).toBe("project-brief");
+    expect(resolveAssistantWorkflowId("report", null, "Is this already drafted?")).not.toBe("report-release");
+    expect(resolveAssistantWorkflowId("project", null, "Is a stage gate on hold?")).toBe("project-blockers");
+    expect(resolveAssistantWorkflowId("project", null, "What funding do we have?")).toBe("project-funding");
+    expect(resolveAssistantWorkflowId("workspace", null, "Where are the funding gaps?")).toBe("workspace-funding");
+    // "Match" and "grant" are also everyday verbs.
+    expect(resolveAssistantWorkflowId("project", null, "Does this project match the general plan?")).toBe("project-brief");
+    expect(resolveAssistantWorkflowId("workspace", null, "Can you grant a teammate access?")).toBe("workspace-overview");
+    for (const question of ["When is the grant due?", "Which grants close soon?", "How much local match do we need?", "What is the match requirement?"]) {
+      expect(resolveAssistantWorkflowId("project", null, question), question).toBe("project-funding");
+    }
     expect(resolveAssistantWorkflowId("report", null, "Is this ready to share with the client?")).toBe(
       "report-release"
     );

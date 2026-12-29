@@ -40,10 +40,3 @@ export async function loadLatestBcaVersion(client: BcaLatestVersionClient, proje
     return { status: "unreadable", createdAt };
   return { status: "found", id: row.id, createdAt, document: document.data };
 }
-
-/** "Nov 13, 2026, 7:12 PM" in the reader's time zone. Render on the client only. */
-export function formatBcaSavedAt(timestamp: string): string {
-  const parsed = new Date(timestamp);
-  if (Number.isNaN(parsed.getTime())) return "an unrecorded time";
-  return parsed.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
-}

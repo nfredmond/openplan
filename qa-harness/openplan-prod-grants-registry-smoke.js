@@ -275,7 +275,7 @@ async function main() {
     await focusedFundingNeedEditor.locator('#project-local-match-need-amount').fill('200000');
     await focusedFundingNeedEditor.locator('#project-funding-profile-notes').fill('Smoke proof anchored this funding need directly from the shared grants queue.');
     await focusedFundingNeedEditor.getByRole('button', { name: /save funding profile/i }).click();
-    await page.getByText(/Funding profile saved\./i).waitFor({ timeout: 30000 });
+    await page.locator('#grants-need-saved').getByRole('link', { name: /Open project funding/i }).waitFor({ timeout: 30000 });
     notes.push('The grants workspace command queue now retargets missing funding-need anchors to an exact inline editor on `/grants`.');
 
     const anchorDecisionResult = await appFetch(`/api/funding-opportunities/${ids.anchorOpportunityId}`, {
@@ -435,7 +435,8 @@ async function main() {
       .getByPlaceholder('Award terms, obligation risks, reimbursement posture, or scope notes.')
       .fill('Production smoke converted the awarded opportunity into a committed funding award from the shared grants lane.');
     await leadAwardCard.getByRole('button', { name: /save the award/i }).click();
-    await leadAwardCard.getByText(/Funding award saved\./i).waitFor({ timeout: 30000 });
+    // The form leaves once its award is saved. The page names the award at the top of Awards.
+    await page.locator('#grants-award-saved').getByRole('link', { name: /See the award/i }).waitFor({ timeout: 30000 });
     await page.getByText(/Award records current/i).waitFor({ timeout: 30000 });
     notes.push('Created the lead funding award directly from `/grants` and cleared the award-conversion pressure for the smoke workspace.');
 
@@ -578,14 +579,13 @@ async function main() {
     await page.getByText(/Focused from triage/i).waitFor({ timeout: 30000 });
     notes.push('The grants reimbursement queue now lands on the exact billing triage row instead of a generic project billing anchor.');
 
-    const runtimeCueLink = page.getByRole('link', { name: /Open reimbursement triage|Open reimbursement start/i }).first();
-    const runtimeCueHref = await runtimeCueLink.getAttribute('href');
-    const runtimeCueReturnsToGrants =
-      Boolean(runtimeCueHref) && runtimeCueHref.startsWith('/grants') && runtimeCueHref.includes('grants-reimbursement');
-    if (!runtimeCueReturnsToGrants) {
-      throw new Error(`Workspace runtime cue did not expose a grants reimbursement handoff. Received ${runtimeCueHref || 'empty'}.`);
+    const returnToGrants = page.getByRole('link', { name: 'Open reimbursement triage', exact: true });
+    await returnToGrants.waitFor({ timeout: 30000 });
+    const returnHref = await returnToGrants.getAttribute('href');
+    if (returnHref !== `/grants?focusInvoiceId=${ids.unlinkedInvoiceId}#grants-reimbursement-triage`) {
+      throw new Error(`The return link to Grants lost the focused invoice. Received ${returnHref || 'empty'}.`);
     }
-    notes.push('The shared runtime cue now exposes a direct reimbursement CTA into the grants handoff lane.');
+    notes.push('The focused invoice links back to the same reimbursement in Grants.');
 
     await screenshot('prod-grants-registry-04-project-billing-register');
 

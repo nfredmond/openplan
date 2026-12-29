@@ -24,7 +24,7 @@ import type { PortalTranslator } from "@/lib/engagement/portal-i18n/translator";
 import type { PortalText } from "@/lib/engagement/portal-i18n/operator-text";
 import { translatePublicBasemapChoices } from "@/lib/engagement/portal-i18n/basemap-words";
 import type { PublicBasemapChoice, PublicBasemapId } from "@/lib/cartographic/basemaps";
-import { OperatorDetail } from "@/components/ui/read-failure-notice";
+import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { PublicMapPickers } from "./public-map-pickers";
 import { PublicMapPlaceSearch } from "./public-map-place-search";
 import type { PlaceSearchResult } from "@/lib/engagement/place-search";
@@ -1237,6 +1237,13 @@ export function PublicMapStage({
     items.some(hasEngagementLocation) ||
     (contextLayers?.layers ?? []).some((layer) => Boolean(layer.bbox));
 
+  const mapOperatorDetail =
+    mapUnavailable === "no-background"
+      ? "This site offers no map background, so no map can be drawn. Check OPENPLAN_PUBLIC_BASEMAPS (every id it names is one OpenPlan does not know) or unset it to use the default set."
+      : MAP_ENGINE === "maplibre"
+        ? "The map style in NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL did not load, or the map library itself did not. Check that the style address opens in a browser, and that its tile, font and sprite hosts are listed in OPENPLAN_MAP_EXTRA_ORIGINS when they differ from the style's own host. A browser without WebGL2 cannot start MapLibre at all. The browser console holds the exact error."
+        : "Mapbox reported an error loading the map background, or it never arrived. The usual causes are an access token that has been revoked, restricted to another site's URL, or scoped without styles:read, and a network that blocks api.mapbox.com. The browser console holds Mapbox's own message.";
+
   const showUnframedNotice = !mapUnavailable && !hasSomethingToShow && !unframedNoticeDismissed;
 
   return (
@@ -1401,34 +1408,12 @@ export function PublicMapStage({
           data-testid="portal-map-stage-unavailable"
           className="absolute inset-0 z-30 flex items-center justify-center bg-background/95 p-6"
         >
-          <div className="max-w-md text-sm text-muted-foreground">
-            <p className="text-base font-semibold text-foreground">{t("portal.mapMissingTitle")}</p>
-            <p className="mt-1.5">{t("portal.mapMissingBody")}</p>
-            <OperatorDetail>
-              {mapUnavailable === "no-background" ? (
-                <p>
-                  This deployment offers no map background, so no map can be drawn. Check
-                  OPENPLAN_PUBLIC_BASEMAPS (every id it names is one OpenPlan does not know) or unset it
-                  to use the default set.
-                </p>
-              ) : MAP_ENGINE === "maplibre" ? (
-                <p>
-                  The map style in NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL did not load, or the map library
-                  itself did not. Check that the style address opens in a browser, and that its tile, font
-                  and sprite hosts are listed in OPENPLAN_MAP_EXTRA_ORIGINS when they differ from the
-                  style&apos;s own host. A browser without WebGL2 cannot start MapLibre at all. The browser
-                  console holds the exact error.
-                </p>
-              ) : (
-                <p>
-                  Mapbox reported an error loading the map background, or it never arrived. The usual causes
-                  are an access token that has been revoked, restricted to another site&apos;s URL, or scoped
-                  without styles:read, and a network that blocks api.mapbox.com. The browser console holds
-                  Mapbox&apos;s own message.
-                </p>
-              )}
-            </OperatorDetail>
-          </div>
+          <MapUnavailableNotice
+            className="max-w-md"
+            title={t("portal.mapMissingTitle")}
+            message={t("portal.mapMissingBody")}
+            operatorDetail={mapOperatorDetail}
+          />
         </div>
       ) : null}
 

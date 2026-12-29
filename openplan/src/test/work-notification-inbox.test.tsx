@@ -147,7 +147,7 @@ describe("the reminder panel", () => {
      * `WORK_NOTIFICATION_KINDS` — the vocabulary the migration's CHECK is
      * pinned to — so adding a kind and forgetting the label fails here.
      *
-     * MUTATION-VERIFIED: deleting `award_expenditure_due` from `KIND_LABELS`
+     * MUTATION-VERIFIED: deleting `award_expenditure_due` from `REMINDER_KIND_LABELS`
      * fails this test with the badge reading "Reminder".
      */
     const everyKind = WORK_NOTIFICATION_KINDS.map((kind, index) => ({

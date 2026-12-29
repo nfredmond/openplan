@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { counted, inWords } from "@/lib/text/words";
 import { SetupPendingNotice } from "@/components/ui/setup-pending-notice";
 import { scoreValueForPresentation } from "@/lib/analysis/score-presentation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -180,6 +181,8 @@ export type ModelRunComparisonCandidate = {
 };
 
 type ModelRunManagerProps = {
+  /** models.write. Without it the run history stays readable and nothing can be launched. */
+  canWrite: boolean;
   recoveryUserId?: string | null;
   recoveryPermission?: "allowed" | "denied" | "unavailable";
   modelId: string;
@@ -368,7 +371,7 @@ function ManagedRunPromotionControl({
           <option value="">Select scenario entry</option>
           {scenarioEntries.map((entry) => (
             <option key={entry.id} value={entry.id}>
-              {entry.label} · {entry.entryType} · {entry.status}
+              {entry.label} · {inWords(entry.entryType)} · {inWords(entry.status)}
             </option>
           ))}
         </select>
@@ -450,6 +453,7 @@ function TrafficRunMap({ modelId, runs }: { modelId: string; runs: ManagedModelR
 }
 
 export function ModelRunManager({
+  canWrite,
   recoveryUserId = null,
   recoveryPermission = "unavailable",
   modelId,
@@ -848,7 +852,8 @@ export function ModelRunManager({
         </section>
       ) : null}
 
-      <div className="mt-5 grid gap-4 lg:grid-cols-[0.92fr_1.08fr]">
+      <div className={canWrite ? "mt-5 grid gap-4 lg:grid-cols-[0.92fr_1.08fr]" : "mt-5"}>
+        {canWrite ? (
         <div className="rounded-[0.5rem] border border-border/70 bg-background/75 p-5 space-y-4">
           <div>
             <h3 className="text-sm font-semibold text-foreground">Run setup</h3>
@@ -999,7 +1004,7 @@ export function ModelRunManager({
                       than individual departures. The modeling worker leaves those out of the transit
                       skim and says how many it left out
                       {selectedTransitFeed.scheduledTripCount
-                        ? `, so this run's transit comes from the other ${selectedTransitFeed.scheduledTripCount.toLocaleString("en-US")} scheduled trip(s)`
+                        ? `, so this run's transit comes from the other ${counted(selectedTransitFeed.scheduledTripCount, "scheduled trip")}`
                         : ""}
                       . The feed is still handed over. Re-ingesting will not change the split; it is
                       how the agency publishes.
@@ -1022,7 +1027,7 @@ export function ModelRunManager({
                       data-testid="managed-run-transit-feed-coverage-no"
                     >
                       None of this feed&apos;s stops fall inside this study area&apos;s bounding box. The
-                      run can still be launched (the modeling worker makes the final judgement
+                      run can still be launched (the modeling worker makes the final judgment
                       against the resolved zone system), but this usually means a different agency
                       serves the area.
                     </p>
@@ -1341,6 +1346,7 @@ export function ModelRunManager({
                   : `${selectedRunMode.label} launch not yet available`}
           </Button>
         </div>
+        ) : null}
 
         <div className="rounded-[0.5rem] border border-border/70 bg-background/75 p-5">
           <div className="flex items-center justify-between gap-3">
@@ -1452,11 +1458,11 @@ export function ModelRunManager({
                             {recoveryUserId && workspaceId && historicalRunNeedsDecision(run.recovery) ? (
                               <HistoricalRunDecision key={`${recoveryUserId}:${workspaceId}:${modelId}:${run.id}`} userId={recoveryUserId} workspaceId={workspaceId} modelId={modelId} runId={run.id} permission={recoveryPermission} onDecided={() => router.refresh()} />
                             ) : null}
-                            {run.recovery?.state === "historical_unassessed" && run.recovery.historicalDecision?.outcome === "closed_for_fresh_run" ? (
+                            {canWrite && run.recovery?.state === "historical_unassessed" && run.recovery.historicalDecision?.outcome === "closed_for_fresh_run" ? (
                               <Button type="button" size="sm" variant="outline" onClick={() => startFreshRunFrom(run)}>Start a new run</Button>
                             ) : null}
                             <OperatorDetail testId="run-recovery-operator-detail">
-                              <p>Saved run status: {run.status}.</p>
+                              <p>Saved run status: {inWords(run.status)}.</p>
                               {run.recovery?.state === "historical_unassessed" ? <p>Enrolled as historical at {run.recovery.enrolledAt}. The database refuses writes to this run, and a decision does not lift that.</p> : null}
                               {run.recovery?.state === "historical_unassessed" && run.recovery.historicalDecision ? (
                                 <p>Decision {run.recovery.historicalDecision.outcome} recorded {run.recovery.historicalDecision.recordedAt} by {run.recovery.historicalDecision.actorId}, request {run.recovery.historicalDecision.requestId}. Reason: {run.recovery.historicalDecision.reason}</p>
@@ -1547,13 +1553,14 @@ export function ModelRunManager({
                         </div>
                       ) : null}
                       <ModelRunStagingAndArtifacts
+                        canWrite={canWrite}
                         modelId={modelId}
                         run={run}
                         stages={run.stages}
                         artifacts={run.artifacts}
                         comparisonCandidates={comparisonCandidates}
                       />
-                      <ManagedRunPromotionControl modelId={modelId} run={run} scenarioEntries={scenarioEntries} />
+                      {canWrite ? <ManagedRunPromotionControl modelId={modelId} run={run} scenarioEntries={scenarioEntries} /> : null}
                     </div>
                   </div>
                 );
@@ -1614,7 +1621,7 @@ function RunAccuracyByClass({
       stations.length
         ? accuracyScatterSvg(stations, {
             mode,
-            title: "Modelled volume against observed count",
+            title: "Modeled volume against observed count",
             subtitle: `${stations.length} matched station${stations.length === 1 ? "" : "s"} · each dot is one count location`,
           })
         : null,
@@ -1664,7 +1671,7 @@ function RunAccuracyByClass({
                 {worst.map((row) => (
                   <li key={row.label} className="text-muted-foreground">
                     <span className="text-foreground">{row.label}</span>: observed{" "}
-                    {Math.round(row.observed).toLocaleString("en-US")}, modelled{" "}
+                    {Math.round(row.observed).toLocaleString("en-US")}, modeled{" "}
                     {Math.round(row.modelled).toLocaleString("en-US")} ({row.ratio.toFixed(2)}×)
                   </li>
                 ))}
@@ -1820,12 +1827,14 @@ function StageLogView({ log, isRunning }: { log: string; isRunning: boolean }) {
 }
 
 function ModelRunStagingAndArtifacts({
+  canWrite,
   modelId,
   run,
   stages,
   artifacts,
   comparisonCandidates,
 }: {
+  canWrite: boolean;
   modelId: string;
   run: ManagedModelRun;
   stages: ModelRunStage[];
@@ -1899,7 +1908,7 @@ function ModelRunStagingAndArtifacts({
             </StatusBadge>
           </div>
           <p className="mt-3 text-xs text-muted-foreground">
-            Binding: {display.status}. {display.reason}
+            Binding: {inWords(display.status)}. {display.reason}
           </p>
           <p className="mt-3 text-sm text-muted-foreground">
             Recorded outcome: {scientificOutcome}. This is recorded assessment data. This panel checks metadata association only.
@@ -2126,6 +2135,7 @@ function ModelRunStagingAndArtifacts({
 
       {(run.status === "succeeded" || isWorkerExecutedRunMode(run.engine_key)) ? (
         <ModelRunEvidencePanel
+          canWrite={canWrite}
           recovery={run.recovery}
           modelId={modelId}
           modelRunId={run.id}
@@ -2144,6 +2154,7 @@ function ModelRunStagingAndArtifacts({
           an ineligible run. */}
       {resolveVmtDeterminationRunEligibility({ status: run.status, engineKey: run.engine_key }).ok ? (
         <ModelRunCeqaVmtScreen
+          canWrite={canWrite}
           modelId={modelId}
           modelRunId={run.id}
           runTitle={run.run_title}

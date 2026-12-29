@@ -26,11 +26,8 @@ export function GrantsBcaScreeningSection({ projects, canSave }: BcaScreeningBod
           <div className="module-section-heading">
             <h2 className="module-section-title">Benefit-cost analysis and screening</h2>
             <p className="module-section-description">
-              Screens whether to pursue a grant before preparing a full
-              application benefit-cost analysis: operator-supplied costs and benefits, USDOT-style
-              monetization defaults, a seeded uncertainty screen, and a downloadable memo.
-              Arithmetic on operator-supplied magnitudes: no missing input is invented, and
-              nothing is stored unless an operator saves a screening to the project record.
+              Screen a project with your own costs and benefits before preparing a full application
+              analysis. Missing costs and benefits are never filled in, and nothing is stored until you save.
             </p>
           </div>
         </div>
@@ -39,9 +36,9 @@ export function GrantsBcaScreeningSection({ projects, canSave }: BcaScreeningBod
 
       <section className="space-y-3 border-b border-border p-4 sm:p-6" aria-label="Benefit-cost analysis workbench">
         <h3 className="font-semibold">Program-specific benefit-cost analysis</h3>
-        <p className="max-w-3xl text-sm text-muted-foreground">Open an annual Build/No Build ledger with program methods, evidence gaps, sensitivity, retained versions and a calculation package. The existing screening remains below.</p>
+        <p className="max-w-3xl text-sm text-muted-foreground">Compare Build and No Build year by year for an application. The quick screening is below.</p>
         <div className="flex flex-wrap gap-2">{projects.map(project => <Link key={project.id} href={`/grants/bca/${project.id}`} className="rounded-md border border-input px-3 py-2 text-sm font-medium hover:bg-accent">Analyze {project.name}</Link>)}</div>
-        {!projects.length && <p className="text-sm">Create a project first to retain its analysis and evidence.</p>}
+        {!projects.length && <p className="text-sm">Create a project first to keep its analysis.</p>}
       </section>
       <BcaScreeningBody projects={projects} canSave={canSave} />
     </article>

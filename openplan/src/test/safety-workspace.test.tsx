@@ -62,7 +62,7 @@ vi.mock("@/components/models/study-area-picker", () => ({
     const poly = ring(-121.3, 39.1);
     const pick = (kind: string, geoid: string, shape = poly) => () => {
       onCorridorChange(shape);
-      onPlaceResolved?.({ kind, geoid, label: geoid, geojson: JSON.parse(shape), bbox: {} });
+      onPlaceResolved?.({ kind, geoid, label: geoid, geojson: JSON.parse(shape), bbox: { minLon: -121.3, minLat: 39.1, maxLon: -120.3, maxLat: 39.6 } });
     };
     return (
       <div>
@@ -208,7 +208,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
       }
       return Promise.resolve(mockCrashResponse([], 9, 0, { ...countDrawnSeverities([]), fatal: 9 }));
     }));
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest({ severityCompleteness: "kabco_full" })} studyArea={seededStudyArea()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest({ severityCompleteness: "kabco_full" })} studyArea={seededStudyArea()} />);
     await waitFor(() => expect(oldSignal).toBeDefined());
     fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
     expect(await screen.findByText("9 fatal or serious-injury crashes")).toBeInTheDocument();
@@ -227,8 +227,74 @@ describe("SafetyWorkspace coverage disclosure", () => {
     vi.restoreAllMocks();
   });
 
+  it("restores the stored source and its filters on a fresh place search", async () => {
+    const result = { ...await mockCrashResponse([], 13752).json(), acquisition: ingest({
+      dimensionCoverage: { lighting: { support: "not_supplied" } },
+    }) };
+    const fetchMock = routedFetch({ ok: true, json: async () => result } as Response);
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
+    selectStudyArea();
+    const filters = screen.getByLabelText("Crash filters");
+    await within(filters).findByRole("button", { name: "Fatal (0)" });
+    expect(filters).toHaveTextContent(/does not record lighting/i);
+    expect(screen.getByLabelText("Crash data coverage")).toHaveTextContent(/1,180 reported/);
+    expect(fetchMock.mock.calls[0][0]).toContain("matchArea=true");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(filters).getByRole("button", { name: "Fatal (0)" }));
+    await waitFor(() => expect(fetchMock.mock.calls.at(-1)?.[0]).toContain("ingestId=ingest-1"));
+  });
+
+  it("starts a newly picked area with nothing stored without an alert or a count of zero", async () => {
+    const nothingStored = { ...await mockCrashResponse().json(), severityTotals: null, acquisition: null };
+    const fetchMock = routedFetch({ ok: true, json: async () => nothingStored } as Response);
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
+    selectStudyArea();
+    await waitFor(() => expect(fetchMock.mock.calls[0]?.[0]).toContain("matchArea=true"));
+    const coverage = screen.getByLabelText("Crash data coverage");
+    await waitFor(() => expect(screen.queryByText(/Loading crashes/)).toBeNull());
+    expect(coverage).toHaveTextContent("No crash data has been retrieved for this study area yet");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Showing 0 of 0|No crash acquisition/)).toBeNull();
+    expect(screen.getByLabelText("Crash filters")).toHaveTextContent(/nothing to filter/i);
+    expect(screen.getByText("Retrieve crashes for this area first.")).toBeInTheDocument();
+    // An import that exists but is incomplete still raises its warning.
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ ...nothingStored, acquisition: undefined, custodyWarning: "Missing records are not zero." }) } as Response);
+    selectStudyArea("tx-county");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Missing records are not zero.");
+  });
+
+  it("restores the selected place and years after retrieval in the same tab and workspace only", async () => {
+    const fetchMock = routedFetch();
+    vi.stubGlobal("fetch", fetchMock);
+    const workspace = <SafetyWorkspace canWriteReports workspaceId="ws-1" actorId="planner" latestIngest={null} />;
+    const first = render(workspace);
+    selectStudyArea();
+    fireEvent.change(screen.getByLabelText("Years of crashes to retrieve"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Retrieve crash data" }));
+    await screen.findByTestId("safety-years-requested");
+    first.unmount();
+    fetchMock.mockClear();
+    const other = render(<SafetyWorkspace canWriteReports workspaceId="ws-2" actorId="planner" latestIngest={null} />);
+    expect(screen.getByLabelText("Years of crashes to retrieve")).toHaveValue("4");
+    expect(fetchMock).not.toHaveBeenCalled();
+    other.unmount();
+    const inherited = render(<SafetyWorkspace canWriteReports workspaceId="ws-1" actorId="planner" latestIngest={null}
+      studyArea={{ ...seededStudyArea(), corridorText: seededStudyArea().corridorText.replaceAll("-121.3", "-121.2") }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Reopen 06057/ }));
+    expect(screen.getByLabelText("Years of crashes to retrieve")).toHaveValue("5");
+    inherited.unmount();
+    fetchMock.mockClear();
+    render(workspace);
+    expect(screen.getByLabelText("Years of crashes to retrieve")).toHaveValue("5");
+    expect(fetchMock.mock.calls[0][0]).toContain("roadContextCountry=US");
+    expect(fetchMock.mock.calls[0][0]).toContain("matchArea=true");
+    sessionStorage.removeItem("openplan:safety:planner:ws-1:");
+  });
+
   it("shows reported AND mappable counts, never just the smaller one", async () => {
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} studyArea={seededStudyArea()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} studyArea={seededStudyArea()} />);
 
     await waitFor(() => {
       // Scoped to the header pairing. The geocoding disclosure below also names
@@ -239,14 +305,14 @@ describe("SafetyWorkspace coverage disclosure", () => {
   });
 
   it.each(["Serious injury", "Injury", "Property damage only"])("does not show %s as zero when the source is fatal-only", async (label) => {
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest({ severityCompleteness: "fatal_only" })} studyArea={seededStudyArea()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest({ severityCompleteness: "fatal_only" })} studyArea={seededStudyArea()} />);
     const choice = await screen.findByRole("button", { name: `${label} (not covered)` });
     expect(choice).toBeDisabled();
     expect(screen.queryByRole("button", { name: `${label} (0)` })).not.toBeInTheDocument();
   });
 
   it("does not offer a serious-injury zero when the source cannot separate injury severity", async () => {
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} studyArea={seededStudyArea()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} studyArea={seededStudyArea()} />);
     expect(await screen.findByRole("button", { name: "Serious injury (not covered)" })).toBeDisabled();
     expect(screen.getByRole("button", { name: /^Injury \(/ })).toBeEnabled();
   });
@@ -258,7 +324,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
         ? neverFinishes
         : Promise.resolve(mockCrashResponse())
     ) as unknown as typeof fetch);
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     selectStudyArea();
     fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
 
@@ -270,7 +336,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     const fetchMock = routedFetch();
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
     render(
-      <SafetyWorkspace
+      <SafetyWorkspace canWriteReports
         workspaceId="ws-1"
         latestIngest={null}
         openedForProject={{ id: "project-2", name: "Elm Street" }}
@@ -292,7 +358,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
   });
 
   it("shows the exact source cutoff and its provenance when the source supplied both", async () => {
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest({
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest({
       publishedThrough: "2023-12-31",
       publishedThroughProvenance: {
         sourceUrl: "https://www.nhtsa.gov/press-releases/final-fars",
@@ -308,13 +374,13 @@ describe("SafetyWorkspace coverage disclosure", () => {
   });
 
   it("does not infer a cutoff from the requested crash year", () => {
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest({ yearsRequested: [2025] })} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest({ yearsRequested: [2025] })} />);
     expect(screen.getByText(/source supplied no exact publication cutoff/i)).toBeInTheDocument();
     expect(screen.queryByText(/published data runs through 2025/)).not.toBeInTheDocument();
   });
 
   it("labels a historical resource update without claiming crash coverage", () => {
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest({
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest({
       publishedThrough: "2026-09-05",
       publishedThroughProvenance: {
         basis: "source_metadata",
@@ -328,7 +394,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
   });
 
   it("keeps update metadata distinct from coverage in import history", () => {
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} ingestHistory={[{
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} ingestHistory={[{
       ...ingest(), projectId: null, scope: null,
       publishedThrough: "2026-09-05",
       publishedThroughProvenance: { label: "Resource last-modified metadata" },
@@ -346,7 +412,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
   // result would read as a finding that no crashes were reported there.
   it("shows no counts for an import no source covered", () => {
     const uncovered = ingest({ id: "ingest-uncovered", status: "no_coverage", coverageState: "out_of_coverage", crashCount: 0, geocodedCount: 0 });
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={uncovered} ingestHistory={[
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={uncovered} ingestHistory={[
       { ...uncovered, projectId: null, scope: null },
       { ...ingest(), projectId: null, scope: null },
     ]} />);
@@ -363,7 +429,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     // rural county of the same state, probed the same day — so a constant in
     // the caveat would describe almost no real acquisition correctly. Both
     // counts are already on the acquisition row; the sentence is computed.
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} />);
 
     await waitFor(() => {
       // 1180 - 1089 = 91 crashes that exist but cannot be mapped, 92.3% mapped.
@@ -378,7 +444,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
   it("says nothing about geocoding when nothing was dropped", async () => {
     // A disclosure that fires on every acquisition trains a reader to skip it.
     render(
-      <SafetyWorkspace
+      <SafetyWorkspace canWriteReports
         workspaceId="ws-1"
         latestIngest={ingest({ crashCount: 1180, geocodedCount: 1180 })}
       />
@@ -388,7 +454,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
   });
 
   it("discloses that a KSI total cannot be derived from this source", async () => {
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} />);
 
     await waitFor(() => {
       expect(screen.getByText(/cannot be derived from it/i)).toBeInTheDocument();
@@ -434,7 +500,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
       })) as unknown as typeof fetch,
     );
 
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest({ severityCompleteness: "kabco_full" })} studyArea={seededStudyArea()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest({ severityCompleteness: "kabco_full" })} studyArea={seededStudyArea()} />);
 
     expect(await screen.findByRole("heading", { name: /Highest observed KSI concentrations/i })).toBeInTheDocument();
     expect(screen.getAllByText(/7 KSI crashes/i)).toHaveLength(2);
@@ -446,7 +512,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
   });
 
   it("states that an empty map is not evidence that no crashes occurred", async () => {
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     selectStudyArea();
 
     await waitFor(() => {
@@ -471,7 +537,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
         ksiEquityDemographicSource: { label: "Fixture demographics", vintage: "2023" },
       }),
     })));
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest({ severityCompleteness })} studyArea={seededStudyArea()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest({ severityCompleteness })} studyArea={seededStudyArea()} />);
     expect(await screen.findByText(/KSI rankings and community burden are withheld/i)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /Highest observed KSI/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/7 KSI crashes/i)).not.toBeInTheDocument();
@@ -485,7 +551,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     const fetchMock = vi.fn(async () => mockCrashResponse());
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
 
     expect(await screen.findByText(/Choose a study area above/i)).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -496,7 +562,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     // which was a hardcoded jurisdiction in UI copy AND — once the national
     // read-only adapter became reachable from this page — false. Which sources
     // cover a place is the registry's answer, given per study area.
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     const intro = await screen.findByText(/Choose a study area above/i);
     expect(intro).toHaveTextContent(/names the source that covers your study area/i);
     expect(intro).toHaveTextContent(/tells you plainly when nothing covers it/i);
@@ -507,7 +573,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     const fetchMock = routedFetch();
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     selectStudyArea("ca-county"); // GEOID 06057 -> Nevada County -> CCRS 29
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
 
@@ -529,7 +595,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     const fetchMock = routedFetch();
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     selectStudyArea("ca-city");
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
 
@@ -545,7 +611,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     const fetchMock = routedFetch();
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     selectStudyArea("tx-county"); // Harris County, TX
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
 
@@ -559,7 +625,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
 
   it("explains an out-of-coverage study area rather than showing a bare empty map", async () => {
     render(
-      <SafetyWorkspace
+      <SafetyWorkspace canWriteReports
         workspaceId="ws-1"
         latestIngest={ingest({
           coverageState: "out_of_coverage",
@@ -588,7 +654,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     const fetchMock = routedFetch();
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
     render(
-      <SafetyWorkspace
+      <SafetyWorkspace canWriteReports
         workspaceId="ws-1"
         studyArea={seededStudyArea()}
         latestIngest={ingest({
@@ -631,7 +697,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     const fetchMock = routedFetch();
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
     render(
-      <SafetyWorkspace
+      <SafetyWorkspace canWriteReports
         workspaceId="ws-1"
         studyArea={seededStudyArea()}
         latestIngest={ingest({
@@ -676,11 +742,15 @@ describe("SafetyWorkspace coverage disclosure", () => {
       })
     );
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
-    render(<SafetyWorkspace workspaceId="ws-1" studyArea={seededStudyArea()} latestIngest={ingest()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" studyArea={seededStudyArea()} latestIngest={ingest()} />);
 
     fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
     const failure = await screen.findByTestId("safety-retrieval-failed");
     expect(failure).toHaveTextContent("data.ca.gov unreachable");
+    expect(within(failure).getByText("data.ca.gov unreachable")).not.toBeVisible();
+    const alert = screen.getByRole("alert");
+    expect(alert.closest("header")).toContainElement(screen.getByRole("button", { name: /Retrieve crash data/i }));
+    expect(alert).toHaveTextContent(/try again/i);
     const coverage = screen.getByLabelText("Crash data coverage");
     expect(within(coverage).getByText(/1,180 reported ·/)).toBeInTheDocument();
     expect(coverage).not.toHaveTextContent(/\b0 reported/);
@@ -689,7 +759,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
 
   it("does not blame the source when the crashes could not be saved", async () => {
     render(
-      <SafetyWorkspace
+      <SafetyWorkspace canWriteReports
         workspaceId="ws-1"
         latestIngest={ingest({
           status: "failed",
@@ -710,7 +780,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
 
   it("lists a failed or unfinished attempt in the history without zero counts", () => {
     render(
-      <SafetyWorkspace
+      <SafetyWorkspace canWriteReports
         workspaceId="ws-1"
         latestIngest={null}
         ingestHistory={[{
@@ -763,7 +833,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
       const fetchMock = routedFetch();
       vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
       render(
-        <SafetyWorkspace
+        <SafetyWorkspace canWriteReports
           workspaceId="ws-1"
           studyArea={seededStudyArea()}
           latestIngest={unfinished()}
@@ -797,7 +867,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     it("shows one message and no zeros, filters or export when it is the only attempt", async () => {
       const fetchMock = routedFetch();
       vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
-      render(<SafetyWorkspace workspaceId="ws-1" studyArea={seededStudyArea()} latestIngest={unfinished()} />);
+      render(<SafetyWorkspace canWriteReports workspaceId="ws-1" studyArea={seededStudyArea()} latestIngest={unfinished()} />);
 
       const note = screen.getByTestId("safety-retrieval-unfinished");
       expect(note).toHaveTextContent(/A retrieval started .* and has not finished\./);
@@ -815,7 +885,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
       vi.stubGlobal("fetch", routedFetch() as unknown as typeof fetch);
       const startedMsAgo = (CRASH_RETRIEVAL_TIME_LIMIT_SECONDS - 30) * 1000;
       render(
-        <SafetyWorkspace
+        <SafetyWorkspace canWriteReports
           workspaceId="ws-1"
           studyArea={seededStudyArea()}
           latestIngest={unfinished({ createdAt: new Date(Date.now() - startedMsAgo).toISOString() })}
@@ -842,7 +912,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     expect(refusal).toMatchObject({ status: "failed", ingestId: null, error: CRASH_STORE_NEEDS_WRITE_ACCESS });
     const fetchMock = routedFetch(mockCrashResponse(), { ok: true, json: async () => refusal } as Response);
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
 
     fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
     const failure = await screen.findByTestId("safety-retrieval-failed");
@@ -860,7 +930,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     it("asks for the shared four years unless the planner chooses more", async () => {
       const fetchMock = routedFetch();
       vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
-      render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
+      render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
       expect(screen.getByLabelText("Years of crashes to retrieve")).toHaveValue("4");
       fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
       await waitFor(() => expect(postedYears(fetchMock)).toEqual(recentCrashYears()));
@@ -871,7 +941,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
       const answered = [five[1], five[2]];
       const fetchMock = routedFetch(mockCrashResponse(), mockIngestResponse({ yearsCovered: answered }));
       vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
-      render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
+      render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
       fireEvent.change(screen.getByLabelText("Years of crashes to retrieve"), { target: { value: "5" } });
       fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
       await waitFor(() => expect(postedYears(fetchMock)).toEqual(five));
@@ -905,7 +975,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
         mockIngestResponse({ yearsCovered: answered, publishedThroughProvenance: receipts(five, oldest) })
       );
       vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
-      render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
+      render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
       fireEvent.change(screen.getByLabelText("Years of crashes to retrieve"), { target: { value: "5" } });
       fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
 
@@ -927,7 +997,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
       const fetchMock = routedFetch();
       vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
       render(
-        <SafetyWorkspace
+        <SafetyWorkspace canWriteReports
           workspaceId="ws-1"
           studyArea={seededStudyArea()}
           latestIngest={ingest({ yearsRequested: five, publishedThroughProvenance: receipts(five, oldest) })}
@@ -947,7 +1017,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     it("offers one Try again when a newer attempt failed over crashes with an unread year", () => {
       const five = recentCrashYears(new Date(), 5);
       render(
-        <SafetyWorkspace
+        <SafetyWorkspace canWriteReports
           workspaceId="ws-1"
           studyArea={seededStudyArea()}
           latestIngest={ingest({ id: "ingest-failed", status: "failed", fetchError: "source timed out", crashCount: 0, geocodedCount: 0 })}
@@ -962,7 +1032,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     it("says nothing about unread files when every file was read", () => {
       const five = recentCrashYears(new Date(), 5);
       render(
-        <SafetyWorkspace
+        <SafetyWorkspace canWriteReports
           workspaceId="ws-1"
           studyArea={seededStudyArea()}
           latestIngest={ingest({ yearsRequested: five, publishedThroughProvenance: receipts(five, 0) })}
@@ -978,7 +1048,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
       const fetchMock = routedFetch();
       vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
       render(
-        <SafetyWorkspace
+        <SafetyWorkspace canWriteReports
           workspaceId="ws-1"
           studyArea={seededStudyArea()}
           latestIngest={ingest({ id: "ingest-failed", status: "failed", fetchError: "source timed out", crashCount: 0, geocodedCount: 0, yearsRequested: five })}
@@ -989,14 +1059,36 @@ describe("SafetyWorkspace coverage disclosure", () => {
       await waitFor(() => expect(postedYears(fetchMock)).toEqual(five));
     });
 
+    it.each([
+      [500, /could not save the crash data/i],
+      [0, /check your connection/i],
+      [403, /permission to save crashes/i],
+      [400, /check the study boundary/i],
+      [409, /area does not match this project/i],
+    ] as const)("keeps the last result and gives plain retry advice on error %s", async (status, advice) => {
+      vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init?: RequestInit) => {
+        if (init?.method !== "POST") return mockCrashResponse();
+        if (!status) throw new TypeError("Failed to fetch");
+        return { ok: false, status, json: async () => ({ error: "database raw error" }) };
+      }));
+      render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} studyArea={seededStudyArea()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Retrieve crash data" }));
+      const notice = await screen.findByText(advice);
+      expect(notice).toHaveAttribute("role", "alert");
+      expect(screen.queryByText(/database raw error|Failed to fetch/)).toBeNull();
+      expect(screen.getByText(/1,180 reported ·/)).toBeInTheDocument();
+    });
+
     it("says a retrieval ran out of time and what to change", async () => {
       // The host's timeout page is not JSON.
       const timedOut = { ok: false, status: 504, json: async () => { throw new SyntaxError("Unexpected token"); } } as unknown as Response;
       vi.stubGlobal("fetch", routedFetch(mockCrashResponse(), timedOut) as unknown as typeof fetch);
-      render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
+      render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
       fireEvent.change(screen.getByLabelText("Years of crashes to retrieve"), { target: { value: "5" } });
       fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
-      expect(await screen.findByText("The retrieval ran out of time. Try fewer years.")).toBeInTheDocument();
+      const notice = await screen.findByText("The retrieval ran out of time. Try fewer years.");
+      expect(notice).toHaveAttribute("role", "alert");
+      expect(notice.closest("header")).toContainElement(screen.getByRole("button", { name: "Retrieve crash data" }));
       // Four is the shortest choice, so there the advice is the area.
       fireEvent.change(screen.getByLabelText("Years of crashes to retrieve"), { target: { value: "4" } });
       fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
@@ -1015,7 +1107,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
       vi.fn(async () => mockCrashResponse(features)) as unknown as typeof fetch
     );
     render(
-      <SafetyWorkspace
+      <SafetyWorkspace canWriteReports
         workspaceId="ws-1"
         latestIngest={ingest({ severityCompleteness: "kabco_full" })}
         studyArea={seededStudyArea()}
@@ -1038,7 +1130,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     );
 
     render(
-      <SafetyWorkspace
+      <SafetyWorkspace canWriteReports
         workspaceId="ws-1"
         latestIngest={ingest({ severityCompleteness: "kabco_full" })}
         studyArea={seededStudyArea()}
@@ -1058,7 +1150,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     // A "0 KSI" here would read as "no serious injuries occurred", which the
     // source cannot support.
     render(
-      <SafetyWorkspace
+      <SafetyWorkspace canWriteReports
         workspaceId="ws-1"
         latestIngest={ingest({ severityCompleteness: "fatal_injury_only" })}
       />
@@ -1078,7 +1170,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
       routedFetch(mockCrashResponse(), { ok: true, json: async () => ({}) } as Response) as unknown as typeof fetch
     );
 
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     selectStudyArea();
     await waitFor(() => expect(screen.getByRole("button", { name: /Retrieve crash data/i })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
@@ -1099,7 +1191,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     ];
     vi.stubGlobal("fetch", routedFetch(mockCrashResponse(features)) as unknown as typeof fetch);
 
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     selectStudyArea();
     await waitFor(() => expect(screen.getByRole("button", { name: /Retrieve crash data/i })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
@@ -1178,7 +1270,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     const fetchMock = routedFetch(mockCrashResponse(), response);
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
 
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     selectStudyArea("tx-county");
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
@@ -1202,7 +1294,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
       resources: [{ resourceId: "annual", year: 2024, lastModified: null }],
     });
     vi.stubGlobal("fetch", routedFetch(mockCrashResponse(), response));
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     selectStudyArea("tx-county");
     fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
     await waitFor(() => expect(screen.getByText(/2024: update date unavailable/)).toHaveTextContent("not a crash-coverage cutoff"));
@@ -1215,7 +1307,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     const response = await realReadOnlyResponse([liveRecord()]);
     vi.stubGlobal("fetch", routedFetch(mockCrashResponse(), response) as unknown as typeof fetch);
 
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     selectStudyArea("tx-county");
     await waitFor(() => expect(screen.getByRole("button", { name: /Retrieve crash data/i })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
@@ -1241,7 +1333,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     render(
       // A stale CCRS acquisition is deliberately present, so a regression that
       // let it describe the live points would have something to describe.
-      <SafetyWorkspace workspaceId="ws-1" latestIngest={ingest({ severityCompleteness: "kabco_full" })} />
+      <SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest({ severityCompleteness: "kabco_full" })} />
     );
     selectStudyArea("tx-county");
     await waitFor(() => expect(screen.getByRole("button", { name: /Retrieve crash data/i })).toBeInTheDocument());
@@ -1258,7 +1350,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     ]);
     vi.stubGlobal("fetch", routedFetch(mockCrashResponse(), response) as unknown as typeof fetch);
 
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     selectStudyArea("tx-county");
     await waitFor(() => expect(screen.getByRole("button", { name: /Retrieve crash data/i })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
@@ -1287,7 +1379,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     ]);
     vi.stubGlobal("fetch", routedFetch(mockCrashResponse(), response) as unknown as typeof fetch);
 
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     selectStudyArea("tx-county");
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /Retrieve crash data/i })).toBeInTheDocument()
@@ -1312,7 +1404,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     const response = await realReadOnlyResponse([liveRecord()]);
     vi.stubGlobal("fetch", routedFetch(mockCrashResponse(), response) as unknown as typeof fetch);
 
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     selectStudyArea("tx-county");
     await waitFor(() => expect(screen.getByRole("button", { name: /Retrieve crash data/i })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
@@ -1325,7 +1417,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
   });
 
   it("drops a saved acquisition banner when the study area changes", async () => {
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} />);
     expect(screen.getByLabelText("Crash data coverage")).toHaveTextContent(/California Crash Reporting System/i);
 
     selectStudyArea("far-county");
@@ -1366,7 +1458,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
       routedFetch(mockCrashResponse(), { ok: true, json: async () => result } as Response) as unknown as typeof fetch
     );
 
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     selectStudyArea("tx-county");
     await waitFor(() => expect(screen.getByRole("button", { name: /Retrieve crash data/i })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
@@ -1386,7 +1478,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
       vi.fn(async () => mockCrashResponse([], 4213)) as unknown as typeof fetch
     );
 
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} />);
     selectStudyArea();
 
     await waitFor(() => {
@@ -1410,7 +1502,7 @@ describe("crashes the response could not draw", () => {
       vi.fn(async () => mockCrashResponse([], 10, 3)) as unknown as typeof fetch
     );
 
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} />);
     selectStudyArea();
 
     await waitFor(() =>
@@ -1425,7 +1517,7 @@ describe("crashes the response could not draw", () => {
       vi.fn(async () => mockCrashResponse([], 10, 0)) as unknown as typeof fetch
     );
 
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} />);
     selectStudyArea();
 
     await waitFor(() => expect(screen.getByText(/Showing 0 of 10 crashes/)).toBeInTheDocument());
@@ -1443,7 +1535,7 @@ describe("which area the Safety counts describe (KI-2026-11-02-021)", () => {
   });
 
   it("says an acquisition with no boundary was counted by its bounding rectangle", async () => {
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} studyArea={seededStudyArea()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} studyArea={seededStudyArea()} />);
     expect(await screen.findByTestId("safety-crash-area-basis")).toHaveTextContent(
       "Crashes are counted inside the study area's bounding rectangle, not the place boundary, so these counts can include crashes outside the place."
     );
@@ -1451,7 +1543,7 @@ describe("which area the Safety counts describe (KI-2026-11-02-021)", () => {
 
   it("names the place boundary and the crashes it left out", async () => {
     render(
-      <SafetyWorkspace
+      <SafetyWorkspace canWriteReports
         workspaceId="ws-1"
         latestIngest={ingest({
           studyArea: { basis: "place_boundary", boundarySource: "picked_place", outsideBoundaryCount: 9, boundaryUnreadable: false, rectangleReportedCount: 11, rectangleMappableCount: 11, countsAreLowerBound: false },
@@ -1476,7 +1568,7 @@ describe("which area the Safety counts describe (KI-2026-11-02-021)", () => {
       })
     );
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
     fireEvent.click(await screen.findByRole("button", { name: /Retrieve crash data/i }));
     await waitFor(() =>
       expect(screen.getByTestId("safety-crash-area-basis")).toHaveTextContent(
@@ -1488,7 +1580,7 @@ describe("which area the Safety counts describe (KI-2026-11-02-021)", () => {
   it("sends a drawn area's polygon with the retrieval, and no polygon for a picked place", async () => {
     const fetchMock = routedFetch();
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
-    const view = render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
+    const view = render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
     fireEvent.click(await screen.findByRole("button", { name: /Retrieve crash data/i }));
     await waitFor(() => expect(fetchMock.mock.calls.some((call) => String(call[0]).includes("/ingest"))).toBe(true));
     const drawnPost = fetchMock.mock.calls.find((call) => String(call[0]).includes("/ingest"))!;
@@ -1496,7 +1588,7 @@ describe("which area the Safety counts describe (KI-2026-11-02-021)", () => {
     view.unmount();
 
     fetchMock.mockClear();
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     selectStudyArea("ca-county");
     fireEvent.click(await screen.findByRole("button", { name: /Retrieve crash data/i }));
     await waitFor(() => expect(fetchMock.mock.calls.some((call) => String(call[0]).includes("/ingest"))).toBe(true));

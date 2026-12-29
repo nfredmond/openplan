@@ -650,7 +650,7 @@ describe("the allocation column says little, and says it once", () => {
 
   it("counts one stretch of missing calendar as one", () => {
     show([ROWS[0], { ...ROWS[0], id: UNREPORTED, period_label: "FY26 Q3", period_start: "2026-01-01", period_end: "2026-03-31" }], {});
-    expect(screen.getByText(/This is a floor/)).toHaveTextContent("; 1 stretch of calendar is covered by no period at all.");
+    expect(screen.getByText(/This is a floor/)).toHaveTextContent("; 1 stretch of the calendar is covered by no period at all.");
   });
 
   it("writes no count as a word with (s) on the measure screens", () => {

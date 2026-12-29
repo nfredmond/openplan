@@ -44,7 +44,7 @@ import { decimalUnitsAtScale, moneyCents, moneyFromCents, parseExactDecimal, typ
  */
 
 import { formatFundingAwardMatchPostureLabel } from "@/lib/programs/catalog";
-import { esc } from "@/lib/invoicing/html-escape";
+import { esc } from "@/lib/export/html-escape";
 import { renderManagedWorksheetLedger } from "@/lib/invoicing/managed-worksheet-ledger";
 import type { AwardDrawdownLedger, LedgerInvoiceLine } from "@/lib/invoicing/drawdown-ledger";
 import type { ReimbursementProfileBinding } from "@/lib/invoicing/reimbursement-profile-binding";

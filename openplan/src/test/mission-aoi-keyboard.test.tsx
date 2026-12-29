@@ -88,6 +88,30 @@ afterEach(() => {
 });
 
 describe("MissionAoiEditor keyboard accessibility (WCAG 2.1.1)", () => {
+  it("applies a redrawn boundary to a repeat draft without writing the source mission", async () => {
+    vi.resetModules();
+    const { MissionAoiEditor } = await import("@/components/aerial/mission-aoi-editor");
+    const apply = vi.fn();
+    const original = structuredClone(CLOSED_TRIANGLE);
+    vi.stubGlobal("fetch", vi.fn());
+    try {
+      const { getByRole } = render(<MissionAoiEditor initialPolygon={original} onApply={apply} />);
+      const map = getByRole("application");
+      fireEvent.keyDown(map, { key: "Escape" });
+      const points = [[-118, 36], [-118.01, 36], [-118, 36.01]];
+      for (const [lng, lat] of points) {
+        act(() => mapHandler("click")({ lngLat: { lng, lat } }));
+      }
+      fireEvent.keyDown(map, { key: "c" });
+      fireEvent.click(getByRole("button", { name: "Use this boundary" }));
+      expect(apply).toHaveBeenCalledWith({ type: "Polygon", coordinates: [[...points, points[0]]] });
+      expect(original).toEqual(CLOSED_TRIANGLE);
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("exposes the map as a single focusable application widget with instructions", async () => {
     const { getByRole } = await renderEditor();
     const app = getByRole("application");

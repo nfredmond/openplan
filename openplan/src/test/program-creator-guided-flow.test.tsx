@@ -69,6 +69,18 @@ describe("the program creator", () => {
     expect(screen.queryByLabelText("Name")).toBeNull();
   });
 
+  it("offers one Overall Work Program choice", () => {
+    render(<ProgramCreator projects={PROJECTS} calendar={CHICAGO} />);
+    fireEvent.click(screen.getByTestId("program-creator-open"));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "FY 2027-28 OWP" } });
+    fireEvent.change(screen.getByLabelText("Funding cycle"), { target: { value: "FY 2027-28" } });
+    next();
+    const choices = Array.from((screen.getByLabelText("Program type") as HTMLSelectElement).options);
+    expect(choices.filter((option) => /OWP|UPWP/.test(option.text)).map((option) => option.value)).toEqual(["owp_upwp"]);
+    expect(choices.at(-1)?.text).toBe("Other program");
+    expect(screen.queryByText(/work-program preparation/)).toBeNull();
+  });
+
   it("says the calendar is unavailable, not unset, when it could not be read", () => {
     openToDates(null);
     expect(screen.getByLabelText("Nominations due (UTC, workspace calendar unavailable)")).toBeInTheDocument();

@@ -19,7 +19,7 @@
  * null decision_state.
  */
 
-import { isDeadlinePast } from "@/lib/work/deadlines";
+import { formatWorkDeadlineDate, isDeadlinePast } from "@/lib/work/deadlines";
 
 export const FUNDING_CLOSING_SOON_WINDOW_DAYS = 14;
 const FUNDING_CLOSING_SOON_WINDOW_MS = FUNDING_CLOSING_SOON_WINDOW_DAYS * 86400000;
@@ -87,7 +87,7 @@ export function describeFundingDeadlines(counts: {
   const internal = counts.decisionSoon ?? 0;
   return [
     windows ? `${windows} ${windows === 1 ? "window closes" : "windows close"} within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days.` : null,
-    internal ? `${internal} internal ${internal === 1 ? "decision is" : "decisions are"} due within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days.` : null,
+    internal ? `${internal} ${internal === 1 ? "decision is" : "decisions are"} due within ${FUNDING_CLOSING_SOON_WINDOW_DAYS} days.` : null,
     counts.overdueDecision ? `${counts.overdueDecision} ${counts.overdueDecision === 1 ? "decision is" : "decisions are"} overdue.` : null,
   ].filter(Boolean).join(" ");
 }
@@ -133,6 +133,21 @@ export function isFundingDecisionOutstanding(
  */
 export const GRANT_DECISION_LABEL = "Grant decision";
 
+/**
+ * The call's closing date, said beside a pursue-or-skip decision date wherever
+ * one is listed. The decision is ours and the closing is the funder's, so a row
+ * dated by one must name the other. Null once the application is in, and when
+ * no closing date is recorded.
+ */
+export function fundingClosingText(
+  facts: FundingOpportunityDeadlineFacts,
+  now: Date,
+  timeZone: string
+): string | null {
+  if (!facts.closesAt || !isPendingFundingDecision(facts)) return null;
+  return `Call ${isDeadlinePast(facts.closesAt, now) ? "closed" : "closes"} ${formatWorkDeadlineDate(facts.closesAt, timeZone)}`;
+}
+
 /** A pending decision whose recorded decision_due_at has already passed. */
 export function isOverdueFundingDecision(
   facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState" | "decisionDueAt">,
@@ -165,15 +180,17 @@ export function isFundingWindowClosingSoon(
 }
 
 /**
- * A pursue-or-skip decision still to make whose recorded date is ahead and
- * inside the shared window. It is our own deadline, never the funder's closing
- * date: a call with only a decision date was once counted as closing.
+ * A decision still to come whose recorded date is ahead and inside the shared
+ * window: the rule behind the "Decision due soon" badge on the Grants page and
+ * every count of decisions due. It is never the closing date: a call with only
+ * a decision date was once counted as closing, and a decision due in twelve
+ * days on a call that closes in March was reported as no deadline at all.
  */
 export function isFundingDecisionDueSoon(
-  facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState" | "decisionDueAt">,
+  facts: FundingOpportunityDeadlineFacts,
   now: Date
 ): boolean {
-  if (!isPendingFundingDecision(facts) || isDeadlinePast(facts.decisionDueAt, now)) return false;
+  if (!isFundingDecisionOutstanding(facts) || isDeadlinePast(facts.decisionDueAt, now)) return false;
   const ahead = facts.decisionDueAt ? new Date(facts.decisionDueAt).getTime() - now.getTime() : Number.NaN;
   return ahead <= FUNDING_CLOSING_SOON_WINDOW_MS;
 }

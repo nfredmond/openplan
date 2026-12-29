@@ -108,7 +108,11 @@ const reportSectionsSelectMock = vi.fn(() => ({ in: reportSectionsInMock }));
 const reportArtifactsInMock = vi.fn();
 const reportArtifactsSelectMock = vi.fn(() => ({ in: reportArtifactsInMock }));
 
+const memberRoleMock = vi.fn();
+const memberSelectMock = vi.fn(() => ({ eq: () => ({ eq: () => ({ maybeSingle: memberRoleMock }) }) }));
+
 const selectByTable: Record<string, ReturnType<typeof vi.fn>> = {
+  workspace_members: memberSelectMock,
   plans: plansSelectMock,
   projects: projectsSelectMock,
   plan_links: planLinksSelectMock,
@@ -167,10 +171,6 @@ vi.mock("@/components/plans/plan-detail-controls", () => ({
   PlanDetailControls: () => <div data-testid="plan-detail-controls" />,
 }));
 
-vi.mock("@/components/operations/workspace-runtime-cue", () => ({
-  WorkspaceRuntimeCue: () => <div data-testid="workspace-runtime-cue" />,
-}));
-
 import PlanDetailPage from "@/app/(app)/plans/[planId]/page";
 
 /**
@@ -198,6 +198,7 @@ describe("PlanDetailPage — a failed read may not be rendered as an answer", ()
     vi.clearAllMocks();
 
     authGetUserMock.mockResolvedValue({ data: { user: { id: "user-1" } } });
+    memberRoleMock.mockResolvedValue({ data: { role: "member" }, error: null });
 
     planMaybeSingleMock.mockResolvedValue({
       data: {
@@ -264,6 +265,33 @@ describe("PlanDetailPage — a failed read may not be rendered as an answer", ()
     createClientMock.mockResolvedValue({ auth: { getUser: authGetUserMock }, from: fromMock });
   });
 
+  it("offers the edit tab to a member", async () => {
+    await renderPage("edit");
+
+    expect(screen.getByTestId("plan-detail-controls")).toBeInTheDocument();
+    expect(screen.queryByText("Your role has read-only access.")).not.toBeInTheDocument();
+  });
+
+  it("leaves the edit tab out for a read-only member, even when the address asks for it", async () => {
+    memberRoleMock.mockResolvedValue({ data: { role: "viewer" }, error: null });
+
+    await renderPage("edit");
+
+    expect(screen.queryByTestId("plan-detail-controls")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /edit/i })).not.toBeInTheDocument();
+    expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
+  });
+
+  it("offers no edit tab and says why when the role could not be read", async () => {
+    memberRoleMock.mockResolvedValue({ data: null, error: { message: "connection reset" } });
+
+    await renderPage("edit");
+
+    expect(screen.queryByTestId("plan-detail-controls")).not.toBeInTheDocument();
+    expect(screen.getByText(/your role in this workspace/)).toBeInTheDocument();
+    expect(screen.queryByText("Your role has read-only access.")).not.toBeInTheDocument();
+  });
+
   /**
    * THE CONTROL. Without this the two tests below prove nothing — a page that
    * printed the disclosure unconditionally would pass them both.
@@ -311,7 +339,7 @@ describe("PlanDetailPage — a failed read may not be rendered as an answer", ()
 
     await renderPage("linked");
 
-    expect(screen.getByText(/1241 items · 1234 approved · 0 pending · 7 flagged/)).toBeInTheDocument();
+    expect(screen.getByText(/1,241 items · 1234 approved · 0 pending · 7 flagged/)).toBeInTheDocument();
     expect(engagementItemsPaging.calls[0]).toEqual(["select", "campaign_id, status"]);
     expect(
       engagementItemsPaging.calls.filter(([method]) => method === "order").slice(0, 2).map(([, column]) => column)

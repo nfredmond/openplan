@@ -7,8 +7,11 @@ import {
   AERIAL_IMAGE_MAX_BYTES_ENV,
   AERIAL_IMAGERY_BUCKET,
   AERIAL_IMAGERY_COLUMNS,
+  AERIAL_PHOTO_FILES,
+  type AerialImageryRow,
   buildAerialImageryStoragePath,
   extractAerialImageExif,
+  isProcessablePhotoName,
   sniffImageFormat,
 } from "@/lib/aerial/imagery";
 import { checkWorkspaceStorageRoom, workspaceStorageRefusal } from "@/lib/workspaces/storage-quota";
@@ -112,6 +115,19 @@ export function aerialImageEmptyResponse(): NextResponse {
   return NextResponse.json({ error: "The uploaded photo is empty" }, { status: 400 });
 }
 
+/** Processing skips this file because of its name, so it is not stored either. */
+export function aerialImageNameRefusal(filename: string): NextResponse | null {
+  if (isProcessablePhotoName(filename)) return null;
+  return NextResponse.json(
+    {
+      error:
+        `Photos must be ${AERIAL_PHOTO_FILES} files. DNG and other raw photos cannot be processed. ` +
+        "Convert this one to JPEG or TIFF, then upload it. Nothing was stored.",
+    },
+    { status: 415 }
+  );
+}
+
 /**
  * Validate, dedupe, store and record one photo whose bytes are already in
  * memory and already within the per-file ceiling.
@@ -128,6 +144,8 @@ export async function storeAerialImage(input: {
   const { service, mission, userId, filename, bytes, audit, startedAt } = input;
 
   if (bytes.byteLength === 0) return aerialImageEmptyResponse();
+  const nameRefusal = aerialImageNameRefusal(filename);
+  if (nameRefusal) return nameRefusal;
 
   // The BYTES decide the format, never the Content-Type header — cameras and
   // transfer tools mislabel routinely, and a mislabel must not lose data.
@@ -157,14 +175,40 @@ export async function storeAerialImage(input: {
   if (dedupeError) {
     audit.warn("aerial_imagery_dedupe_probe_failed", { message: dedupeError.message });
   }
-  if (existing) {
+  const stored = existing as unknown as AerialImageryRow | null;
+  // The planner renamed a JPEG or PNG that processing skipped for its name. The
+  // bytes are here already, so the record takes the new name. TIFF bytes may be
+  // a raw photo, which a new name does not convert.
+  if (stored && !isProcessablePhotoName(stored.original_filename) && sniffed.format !== "tiff") {
+    const { data: renamed, error: renameError } = await service
+      .from("aerial_imagery")
+      .update({ original_filename: filename })
+      .eq("id", stored.id)
+      .select("original_filename, updated_at")
+      .single();
+    if (renameError || !renamed) {
+      audit.error("aerial_imagery_rename_failed", { missionId: mission.id, message: renameError?.message ?? "unknown" });
+      return NextResponse.json({ error: "Failed to record the photo" }, { status: 500 });
+    }
+    audit.info("aerial_imagery_renamed", {
+      missionId: mission.id,
+      workspaceId: mission.workspace_id,
+      userId,
+      imageryId: stored.id,
+      from: stored.original_filename,
+      to: filename,
+      durationMs: Date.now() - startedAt,
+    });
+    return NextResponse.json({ imagery: { ...stored, ...renamed }, deduped: false }, { status: 200 });
+  }
+  if (stored) {
     audit.info("aerial_imagery_upload_deduped", {
       missionId: mission.id,
       userId,
       checksum,
       durationMs: Date.now() - startedAt,
     });
-    return NextResponse.json({ imagery: existing, deduped: true }, { status: 200 });
+    return NextResponse.json({ imagery: stored, deduped: true }, { status: 200 });
   }
 
   // The workspace's total, after dedupe and before any byte reaches Storage.

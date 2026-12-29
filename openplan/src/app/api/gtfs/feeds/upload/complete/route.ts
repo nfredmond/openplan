@@ -10,6 +10,7 @@ import { runGtfsIngest } from "@/lib/gtfs/ingest";
 import { managedGtfsEnabled } from "@/lib/gtfs/managed-route";
 import {
   isOwnStagedGtfsUploadPath,
+  gtfsArchiveRefusal,
   provisionalUploadedFeedName,
   readStagedGtfsUpload,
   removeStagedGtfsUpload,
@@ -148,6 +149,12 @@ export async function POST(request: NextRequest) {
     // instead of ingesting the same file twice.
     if (!(await removeStagedGtfsUpload(service, objectPath))) {
       audit.warn("gtfs_staged_upload_not_removed", { workspaceId });
+    }
+
+    const refusal = feedId ? null : gtfsArchiveRefusal(stored.bytes);
+    if (refusal) {
+      audit.warn("gtfs_upload_not_a_zip", { workspaceId });
+      return NextResponse.json(refusal, { status: 422 });
     }
 
     const result = await runGtfsIngest({

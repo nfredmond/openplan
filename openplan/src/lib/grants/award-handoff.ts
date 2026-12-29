@@ -161,6 +161,8 @@ export function comparableFundingText(facts: ComparableFunding, field: "ceiling"
   const amount=facts[field];
   return facts.state==='exact' && amount!==null && facts.currency ? `${amount} ${facts.currency}` : `Unassessed: ${facts.reasons.join('; ') || 'Comparable currency and terms are not established'}`;
 }
+/** What a printed document says where a comparable snapshot's `reason` tells staff which screen to use. */
+export const COMPARISON_BASIS_NOT_ESTABLISHED = "The target currency and cost basis are not established.";
 export function comparableFundingDisclosure(facts: ComparableFunding): string {
   return `Recorded award ceilings ${comparableFundingText(facts)}; match ${comparableFundingText(facts,'match')}. Terms ${facts.versions.map((v)=>`${v.awardId}/${v.revisionId}`).join(', ')}. Target coverage and spending authorization remain unassessed.`;
 }

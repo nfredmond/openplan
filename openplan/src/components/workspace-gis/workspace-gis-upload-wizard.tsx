@@ -267,7 +267,7 @@ export function WorkspaceGisUploadWizard({
             message:
               "This shapefile has no .prj file, so nothing in it says which coordinate system its numbers are " +
               "in, and no system was chosen. OpenPlan will not guess: a wrong guess puts the layer tens of " +
-              "kilometres from where it belongs and looks exactly like a right one.",
+              "kilometers from where it belongs and looks exactly like a right one.",
           };
         }
         chosenEntryRef.current = chosen.entry;

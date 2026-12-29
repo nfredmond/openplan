@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CartographicProvider } from "@/components/cartographic/cartographic-context";
@@ -27,13 +27,13 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
-function renderExplore(projects: Response = json({ projects: [PROJECT] })) {
+function renderExplore(projects: Response = json({ projects: [PROJECT] }), role = "member") {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.startsWith("/api/workspaces/current")) {
-        return json({ workspaceId: WORKSPACE_ID, name: "Test agency", role: "member" });
+        return json({ workspaceId: WORKSPACE_ID, name: "Test agency", role });
       }
       if (url === "/api/projects") return projects;
       if (url.startsWith("/api/analysis/context")) {
@@ -60,6 +60,19 @@ afterEach(() => {
 });
 
 describe("Explore side panel", () => {
+  it("leaves the run controls out for a read-only member and keeps the history", async () => {
+    renderExplore();
+    expect(await screen.findByRole("button", { name: "Run Analysis" })).toBeInTheDocument();
+    expect(screen.queryByText("Your role has read-only access.")).not.toBeInTheDocument();
+    cleanup();
+
+    renderExplore(undefined, "viewer");
+    expect(await screen.findByText("Your role has read-only access.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Run Analysis" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Set up the analysis" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Analysis run history" })).toBeInTheDocument();
+  });
+
   it("never squeezes the result board or run history to fit the panel", async () => {
     renderExplore();
     const rail = screen.getByTestId("explore-rail");

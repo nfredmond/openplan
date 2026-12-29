@@ -1,6 +1,7 @@
 import { buildSafetySeedPreview } from "@/lib/grants/ss4a-safety-seed";
 import { guidedReportSelectionFixture } from "@/test/fixtures/guided-report-evidence";
 import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
+import { formatWorkspaceRecordTime } from "@/lib/time/workspace-calendar";
 import { sortedSelectColumns } from "./helpers/sorted-select-columns";
 const verifyGuidedReportMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/reports/guided-comparison-server", async (importOriginal) => ({
@@ -1442,6 +1443,9 @@ describe("POST /api/reports/[reportId]/generate", () => {
 
     expect(response.status).toBe(200);
     expect(renderReportPdfMock).toHaveBeenCalledTimes(1);
+    const [document, options] = renderReportPdfMock.mock.calls[0];
+    expect(document).toContain(formatEvidenceTimestamp(artifactsInsertMock.mock.calls[0][0].generated_at as string));
+    expect(options.generatedAt).toBeNull();
     expect(serviceStorageFromMock).toHaveBeenCalledWith("report-artifacts");
     expect(serviceStorageUploadMock).toHaveBeenCalledTimes(1);
     const uploadArgs = serviceStorageUploadMock.mock.calls[0];
@@ -1874,6 +1878,13 @@ describe("POST /api/reports/[reportId]/generate", () => {
         const response = await generate("pdf");
 
         expect(response.status).toBe(200);
+        const [document, options] = renderReportPdfMock.mock.calls[0];
+        // The file prints the saved generation time, not a second reading of the clock.
+        const generatedAt = artifactsInsertMock.mock.calls[0][0].generated_at as string;
+        expect(document).toContain(target === "rtp"
+          ? formatWorkspaceRecordTime(generatedAt, { timeZone: "UTC", source: "utc_fallback" })
+          : formatEvidenceTimestamp(generatedAt));
+        expect(options.generatedAt).toBeNull();
         expect(serviceStorageUploadMock).toHaveBeenCalledTimes(1);
         const [path, bytes] = serviceStorageUploadMock.mock.calls[0];
         expect(String(path).endsWith(".pdf")).toBe(true);
@@ -2653,7 +2664,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const sourceContext = generatedArtifact?.metadata_json?.sourceContext as Record<string, unknown>;
 
     for (const [select, expected] of [
-      [fundingAwardsSelectMock, "id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at"],
+      [fundingAwardsSelectMock, "id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id"],
       [fundingOpportunitiesSelectMock, "id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance"],
       [billingInvoicesSelectMock, "id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id"],
     ] as const) {
@@ -2805,7 +2816,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     );
     expect(metadata?.htmlContent).toContain("Worst matched facility APE 237.62% exceeds the 50% claim-grade threshold.");
     expect(metadata?.htmlContent).toContain("Observed count validation");
-    expect(metadata?.htmlContent).toContain("Modeling claim posture");
+    expect(metadata?.htmlContent).toContain("Model evidence:");
     expect(metadata?.htmlContent).toContain("not describe it as a validated behavioral forecast or certified calibration");
     expectProvenanceLanguageOnly(metadata?.htmlContent);
   });
@@ -2890,6 +2901,56 @@ describe("POST /api/reports/[reportId]/generate", () => {
         ],
       })
     );
+  });
+
+  it("does not present the creation date of an undated meeting as its meeting date", async () => {
+    meetingsLimitMock.mockResolvedValueOnce({
+      data: [{ id: "meeting-1", title: "Future meeting", meeting_at: null, created_at: "2026-10-19T12:30:00Z" }],
+      error: null,
+    });
+    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
+    }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    expect(response.status).toBe(200);
+    const metadata = artifactsInsertMock.mock.calls[0][0].metadata_json;
+    expect(metadata).toMatchObject({ sourceContext: { projectRecordsSnapshot: {
+      meetings: { count: 1, latestAt: null, latestTitle: null },
+    } } });
+    expect(metadata?.htmlContent).not.toContain("Oct 19, 2026, 12:30");
+  });
+
+  it("counts every meeting and says the list is cut when the project has more than it lists", async () => {
+    // Nine dated meetings and one undated. The read returns the eight latest
+    // dated rows and the exact total, as the database does for a limited read.
+    meetingsLimitMock.mockResolvedValueOnce({
+      data: Array.from({ length: 8 }, (_unused, index) => ({
+        id: `meeting-${index}`, title: `Meeting ${9 - index}`, notes: null,
+        meeting_at: `2026-03-${String(20 - index).padStart(2, "0")}T17:00:00.000Z`, created_at: "2026-03-01T00:00:00.000Z",
+      })),
+      count: 10,
+      error: null,
+    });
+    sectionsOrderMock.mockResolvedValueOnce({
+      data: [{ id: "section-records", section_key: "decisions_meetings", title: "Decisions and meetings", enabled: true, sort_order: 0, config_json: {} }],
+      error: null,
+    });
+    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
+    }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    expect(response.status).toBe(200);
+    expect(meetingsSelectMock).toHaveBeenCalledWith("id, title, notes, meeting_at, created_at", { count: "exact" });
+    expect(deliverablesSelectMock).toHaveBeenCalledWith(expect.any(String), { count: "exact" });
+    const metadata = artifactsInsertMock.mock.calls[0][0].metadata_json;
+    expect(metadata).toMatchObject({ sourceContext: {
+      meetingCount: 10,
+      projectRecordsSnapshot: { meetings: { count: 10, latestTitle: "Meeting 9", latestAt: "2026-03-20T17:00:00.000Z" } },
+    } });
+    const doc = new DOMParser().parseFromString(String(metadata?.htmlContent), "text/html");
+    const appendix = doc.querySelector("#records-appendix")?.textContent?.replace(/\s+/g, " ");
+    expect(appendix).toContain("Meetings: 10.");
+    expect(appendix).toContain("Project records: 10.");
+    expect(doc.body.textContent).toContain("Showing 8 of 10, latest meeting date first.");
+    expect(doc.body.textContent).not.toContain("Meetings: 8.");
   });
 
   it("persists compact project-record provenance in artifact metadata and html", async () => {
@@ -3000,7 +3061,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
               },
             },
           }),
-          htmlContent: expect.stringContaining("Project records provenance"),
+          htmlContent: expect.stringContaining("Project records"),
         }),
       })
     );
@@ -3012,6 +3073,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(generatedHtml).toContain("Grant match exposure");
     expect(generatedHtml).toContain("Signal timing conflict");
     expect(generatedHtml).toContain("Advance quick-build crosswalk package");
+    expect(meetingsOrderMock).toHaveBeenCalledWith("meeting_at", { ascending: false, nullsFirst: false });
     expect(generatedHtml).toContain("Operations review");
     expect(generatedHtml).toContain('href="https://plans.example.gov/projects/44444444-4444-4444-8444-444444444444#project-deliverables');
     expect(generatedHtml).toContain('href="https://plans.example.gov/projects/44444444-4444-4444-8444-444444444444#project-risks');
@@ -3381,6 +3443,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(htmlContent).toContain("does not promise or predict an award");
     expect(htmlContent).toContain("Nevada County Safety Action Program");
     expect(htmlContent).not.toMatch(/operator/i);
+    expect(htmlContent).toContain("establish legal compliance or authorize spending");
     expect(htmlContent).not.toMatch(/grant-award/i);
     expect(htmlContent).not.toMatch(/legal (?:sign-off|approval|determination) (?:is|was) (?:ready|complete|granted)/i);
     expect(htmlContent).not.toMatch(/autonomous (?:approval|planning|decision) (?:is|was) (?:ready|complete|granted)/i);
@@ -3867,7 +3930,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
               }),
             }),
           }),
-          htmlContent: expect.stringContaining("Governance and stage-gate provenance"),
+          htmlContent: expect.stringContaining("Project review"),
         }),
       })
     );
@@ -3875,14 +3938,14 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const generatedArtifact = artifactsInsertMock.mock.calls.at(-1)?.[0];
     const generatedHtml = generatedArtifact?.metadata_json?.htmlContent;
 
-    expect(generatedHtml).toContain("Evidence chain summary");
+    expect(generatedHtml).toContain("How this file was made");
     // Names, not stored ids (KI-2026-11-14-304): the template, the gate and the missing artifact.
     expect(generatedHtml).toContain("California Stage-Gate Scaffold");
     expect(generatedHtml).not.toContain("ca_stage_gates_v0_1");
     expect(generatedHtml).toContain("1 pass");
-    expect(generatedHtml).toContain("1 hold");
+    expect(generatedHtml).toContain("1 on hold");
     expect(generatedHtml).toContain("Civil rights plan is still missing.");
-    expect(generatedHtml).toContain("Missing artifacts: Civil rights/DBE/ADA/Title VI compliance plan.");
+    expect(generatedHtml).toContain("Missing records: Civil rights/DBE/ADA/Title VI compliance plan.");
     expect(generatedHtml).toContain("Agreements, Procurement, and Civil Rights Setup");
     expect(generatedHtml).not.toContain("G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS");
     expect(generatedHtml).toContain('href="https://plans.example.gov/projects/44444444-4444-4444-8444-444444444444#project-governance');
@@ -4220,12 +4283,10 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const generatedArtifact = artifactsInsertMock.mock.calls.at(-1)?.[0];
     const generatedHtml = generatedArtifact?.metadata_json?.htmlContent;
 
-    expect(generatedHtml).toContain("Report origin: Engagement Campaign Handoff");
-    expect(generatedHtml).toContain(
-      "Created from an engagement campaign to preserve handoff-ready public input context for project reporting."
-    );
-    expect(generatedHtml).toContain("Handoff snapshot: 9 ready for handoff • 14 total items");
-    expect(generatedHtml).toContain("Current live campaign counts: 1 ready for handoff • 1 total items.");
+    expect(generatedHtml).toContain("Campaign records");
+    expect(generatedHtml).not.toContain("handoff-ready public input context");
+    expect(generatedHtml).toContain("When added to the report: 9 approved and categorized • 14 total items");
+    expect(generatedHtml).toContain("When the file was made: 1 approved and categorized • 1 total items.");
     expect(generatedHtml).toContain('href="https://plans.example.gov/engagement/99999999-9999-4999-8999-999999999999');
     expect(generatedHtml).toContain('href="https://plans.example.gov/engage/share-token-12345');
     expect(generatedHtml).not.toMatch(/public consensus|public approval|community endorsement/i);
@@ -4593,7 +4654,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       expect(engagementItemsSelectMock).toHaveBeenCalledWith(
         "id, campaign_id, parent_item_id, category_id, title, body, status, source_type, metadata_json, latitude, longitude, moderation_notes, created_at, updated_at"
       );
-      expect(text).toContain("2 contributions: 1 approved, 1 withheld, 0 pending, 0 flagged. 1 published staff response. 1 decision-link action");
+      expect(text).toContain("2 contributions: 1 approved, 1 withheld, 0 pending, 0 flagged. 1 published staff response. 1 change to decision links");
       expect(text).toContain(`Walking safety on Fifth Avenue Response ${traceAddress.responseId}`);
       expect(text).toContain(`Answers 1 contribution Near misses crossing Fifth at Cedar (${CROSSING})`);
       expect(text).toContain(`SYNTHETIC decision · Proposed · SYNTHETIC linked project`);
@@ -5361,10 +5422,11 @@ describe("POST /api/reports/[reportId]/generate", () => {
     });
     const { payloadSha256, ...material } = readiness;
     expect(payloadSha256, "Pending custody hashes its actual disclosed read state").toBe(createHash("sha256").update(canonicalizeActionPayload(material)).digest("hex"));
-    expect(contextText, "Actual HTML discloses schema-pending jurisdiction").toContain("SCHEMA-PENDING");
-    expect(contextText, "Actual HTML retains truthful pending disclosure").toContain(String(readiness.disclosure));
+    expect(contextText, "Actual HTML discloses schema-pending jurisdiction").toContain("project jurisdiction could not be read");
+    expect(contextText, "Actual HTML retains truthful pending disclosure").toContain("adopting authority, legal requirements and local support remain unknown");
     expect(contextText, "Actual HTML prints pending payload hash").toContain(String(payloadSha256));
-    expect(contextText, "Actual HTML prints pending schema identity").toContain(String(readiness.schema));
+    expect(contextText, "The file says what the pending hash covers").toContain(`Payload schema: ${readiness.schema}. Scope: external handoff.`);
+    expect(contextText, "A readable study area is not printed as a stored code").toContain("Study area: read.");
     expect(contextText, "Pending HTML never substitutes an unset or unresolved declaration").not.toMatch(/No separate declaration|explicitly unresolved|Legacy study-place context|Human-declared project context/);
     expect(source.projectGeographyReadState, "Custody retains readable study geography").toBe("ok");
     expect(html, "Actual report retains readable study boundary").toContain("Uploaded study boundary");

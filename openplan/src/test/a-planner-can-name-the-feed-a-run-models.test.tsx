@@ -102,7 +102,7 @@ function stubFetch(coverage: { coverage: string; reason: string | null } = { cov
 
 function renderManager(props: Partial<React.ComponentProps<typeof ModelRunManager>> = {}) {
   render(
-    <ModelRunManager
+    <ModelRunManager canWrite
       modelId={MODEL_ID}
       modelTitle="Regional screening model"
       defaultQueryText="Screening run"

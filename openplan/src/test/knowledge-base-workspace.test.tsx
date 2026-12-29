@@ -77,20 +77,20 @@ describe("KnowledgeBaseWorkspace", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("renders existing documents with status and counts", () => {
-    render(<KnowledgeBaseWorkspace workspaceId="ws-1" initialDocuments={[doc()]} />);
+    render(<KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[doc()]} />);
     expect(screen.getByText("2045 RTP")).toBeInTheDocument();
-    expect(screen.getByText("ready")).toBeInTheDocument();
+    expect(screen.getByText("Ready")).toBeInTheDocument();
     expect(screen.getByText(/8 chunks/)).toBeInTheDocument();
   });
 
   it("shows the empty state when there are no documents", () => {
-    render(<KnowledgeBaseWorkspace workspaceId="ws-1" initialDocuments={[]} />);
+    render(<KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[]} />);
     expect(screen.getByText(/No documents yet/)).toBeInTheDocument();
   });
 
   it("surfaces a failed document's extraction error honestly", () => {
     render(
-      <KnowledgeBaseWorkspace
+      <KnowledgeBaseWorkspace canWrite
         workspaceId="ws-1"
         initialDocuments={[
           doc({
@@ -101,7 +101,7 @@ describe("KnowledgeBaseWorkspace", () => {
         ]}
       />
     );
-    expect(screen.getByText("failed")).toBeInTheDocument();
+    expect(screen.getByText("Failed")).toBeInTheDocument();
     // A parser failure that is NOT the no-text-layer one passes through
     // verbatim: paraphrasing it would lose the only detail identifying the
     // problem. (The no-text-layer message is handled separately below, because
@@ -128,7 +128,7 @@ describe("KnowledgeBaseWorkspace", () => {
 
   it("offers OCR on a scanned PDF when this deployment has a worker", () => {
     render(
-      <KnowledgeBaseWorkspace
+      <KnowledgeBaseWorkspace canWrite
         workspaceId="ws-1"
         initialDocuments={[doc(SCANNED)]}
         ocrConfigured
@@ -139,8 +139,34 @@ describe("KnowledgeBaseWorkspace", () => {
     expect(screen.queryByText(/OCR is not enabled/)).not.toBeInTheDocument();
   });
 
+  it("shows a read-only member the documents, search and project filter without upload, OCR or delete", () => {
+    const projects = [{ id: "proj-1", name: "Corridor Rehab", status: "active" }];
+    const writeControls = () => [
+      ...Array.from(document.querySelectorAll('input[type="file"]')),
+      ...screen.queryAllByRole("tab", { name: "Paste text" }),
+      ...screen.queryAllByRole("button", { name: /Read 2045 RTP with OCR/ }),
+      ...screen.queryAllByRole("button", { name: "Delete 2045 RTP" }),
+    ];
+
+    const { unmount } = render(
+      <KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[doc(SCANNED)]} projects={projects} ocrConfigured />
+    );
+    expect(writeControls()).toHaveLength(4);
+    expect(screen.queryByText("Your role has read-only access.")).toBeNull();
+    unmount();
+
+    render(
+      <KnowledgeBaseWorkspace canWrite={false} workspaceId="ws-1" initialDocuments={[doc(SCANNED)]} projects={projects} ocrConfigured />
+    );
+    expect(writeControls()).toHaveLength(0);
+    expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
+    expect(screen.getByText("2045 RTP")).toBeInTheDocument();
+    expect(screen.getByLabelText("Project for Knowledge Base documents")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Document search" })).toBeInTheDocument();
+  });
+
   it("offers no button and says why when this deployment has none", () => {
-    render(<KnowledgeBaseWorkspace workspaceId="ws-1" initialDocuments={[doc(SCANNED)]} />);
+    render(<KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[doc(SCANNED)]} />);
     // A button that answers 501 would be worse than no button.
     expect(screen.queryByRole("button", { name: /with OCR/ })).not.toBeInTheDocument();
     expect(screen.getByText(/needs an OCR service, which this deployment does not have/)).toBeInTheDocument();
@@ -154,7 +180,7 @@ describe("KnowledgeBaseWorkspace", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(
-      <KnowledgeBaseWorkspace
+      <KnowledgeBaseWorkspace canWrite
         workspaceId="ws-1"
         initialDocuments={[doc(SCANNED)]}
         ocrConfigured
@@ -172,12 +198,12 @@ describe("KnowledgeBaseWorkspace", () => {
     await waitFor(() =>
       expect(screen.getByText(/The OCR service is reading this document/)).toBeInTheDocument()
     );
-    expect(screen.getByText("failed")).toBeInTheDocument();
+    expect(screen.getByText("Failed")).toBeInTheDocument();
   });
 
   it("discloses OCR provenance on a document that was read that way", () => {
     render(
-      <KnowledgeBaseWorkspace
+      <KnowledgeBaseWorkspace canWrite
         workspaceId="ws-1"
         initialDocuments={[
           doc({ status: "ready", chunk_count: 12, extraction_source: "ocr", page_count: 212 }),
@@ -195,7 +221,7 @@ describe("KnowledgeBaseWorkspace", () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true }) });
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<KnowledgeBaseWorkspace workspaceId="ws-1" initialDocuments={[doc()]} />);
+    render(<KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[doc()]} />);
     fireEvent.click(screen.getByRole("button", { name: /Delete 2045 RTP/ }));
 
     await waitFor(() => expect(screen.queryByText("2045 RTP")).not.toBeInTheDocument());
@@ -218,7 +244,7 @@ describe("KnowledgeBaseWorkspace", () => {
     vi.stubGlobal("fetch", staged.fetch);
 
     render(
-      <KnowledgeBaseWorkspace workspaceId="ws-1" initialDocuments={[doc()]} projects={PROJECTS} />
+      <KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[doc()]} projects={PROJECTS} />
     );
 
     // Filter round-trip: choosing a project refetches with projectId and
@@ -253,7 +279,7 @@ describe("KnowledgeBaseWorkspace", () => {
 
   it("shows a project chip linking to the project on attached document rows", () => {
     render(
-      <KnowledgeBaseWorkspace
+      <KnowledgeBaseWorkspace canWrite
         workspaceId="ws-1"
         initialDocuments={[doc({ project_id: "proj-2" })]}
         projects={PROJECTS}
@@ -268,7 +294,7 @@ describe("KnowledgeBaseWorkspace", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(
-      <KnowledgeBaseWorkspace workspaceId="ws-1" initialDocuments={[doc()]} projects={PROJECTS} />
+      <KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[doc()]} projects={PROJECTS} />
     );
     fireEvent.change(screen.getByLabelText("Project for Knowledge Base documents"), {
       target: { value: "proj-2" },
@@ -282,7 +308,7 @@ describe("KnowledgeBaseWorkspace", () => {
 
   it("starts filtered when an initial project id is provided", () => {
     render(
-      <KnowledgeBaseWorkspace
+      <KnowledgeBaseWorkspace canWrite
         workspaceId="ws-1"
         initialDocuments={[doc({ project_id: "proj-1" })]}
         projects={PROJECTS}
@@ -303,7 +329,7 @@ describe("KnowledgeBaseWorkspace", () => {
   describe("a failed document read never becomes a count", () => {
     it("states that the list could not be read instead of counting zero", () => {
       render(
-        <KnowledgeBaseWorkspace
+        <KnowledgeBaseWorkspace canWrite
           workspaceId="ws-1"
           initialDocuments={[]}
           readFailures={{ documents: true, projects: false }}
@@ -327,7 +353,7 @@ describe("KnowledgeBaseWorkspace", () => {
       vi.stubGlobal("fetch", fetchMock);
 
       render(
-        <KnowledgeBaseWorkspace workspaceId="ws-1" initialDocuments={[doc()]} projects={PROJECTS} />
+        <KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[doc()]} projects={PROJECTS} />
       );
       expect(screen.getByText(/1 document in this workspace/)).toBeInTheDocument();
 
@@ -367,7 +393,7 @@ describe("KnowledgeBaseWorkspace", () => {
       vi.stubGlobal("fetch", fetchMock);
 
       render(
-        <KnowledgeBaseWorkspace workspaceId="ws-1" initialDocuments={[doc()]} projects={PROJECTS} />
+        <KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[doc()]} projects={PROJECTS} />
       );
       fireEvent.change(screen.getByLabelText("Project for Knowledge Base documents"), {
         target: { value: "proj-2" },
@@ -393,7 +419,7 @@ describe("KnowledgeBaseWorkspace", () => {
   describe("stored documents and downloads", () => {
     it("shows a stored row with the honest not-citable sentence, never 'processing'", () => {
       render(
-        <KnowledgeBaseWorkspace
+        <KnowledgeBaseWorkspace canWrite
           workspaceId="ws-1"
           initialDocuments={[
             doc({
@@ -406,7 +432,7 @@ describe("KnowledgeBaseWorkspace", () => {
           ]}
         />
       );
-      expect(screen.getByText("stored")).toBeInTheDocument();
+      expect(screen.getByText("Stored")).toBeInTheDocument();
       expect(
         screen.getByText(/OpenPlan did not index text from this file, so it cannot be cited yet/)
       ).toBeInTheDocument();
@@ -415,7 +441,7 @@ describe("KnowledgeBaseWorkspace", () => {
 
     it("links the download route for rows with a stored file, and not for pasted text", () => {
       render(
-        <KnowledgeBaseWorkspace
+        <KnowledgeBaseWorkspace canWrite
           workspaceId="ws-1"
           initialDocuments={[
             doc({ id: "doc-file", title: "Uploaded plan" }),
@@ -440,7 +466,7 @@ describe("KnowledgeBaseWorkspace", () => {
       const fetchMock = vi.fn();
       vi.stubGlobal("fetch", fetchMock);
       render(
-        <KnowledgeBaseWorkspace
+        <KnowledgeBaseWorkspace canWrite
           workspaceId="ws-1"
           initialDocuments={[]}
           maxUploadBytes={1024 * 1024}
@@ -464,7 +490,7 @@ describe("KnowledgeBaseWorkspace", () => {
   describe("the Document Library section", () => {
     it("labels the merged ordering with the per-source cap it was read with", () => {
       render(
-        <KnowledgeBaseWorkspace
+        <KnowledgeBaseWorkspace canWrite
           workspaceId="ws-1"
           initialDocuments={[]}
           library={libraryView({ limitPerSource: 7 })}
@@ -480,7 +506,7 @@ describe("KnowledgeBaseWorkspace", () => {
 
     it("renders entries with their source label and the owning module's download route", () => {
       render(
-        <KnowledgeBaseWorkspace workspaceId="ws-1" initialDocuments={[]} library={libraryView()} />
+        <KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[]} library={libraryView()} />
       );
       expect(screen.getByText("Corridor Board Packet")).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Download Corridor Board Packet" })).toHaveAttribute(
@@ -491,7 +517,7 @@ describe("KnowledgeBaseWorkspace", () => {
 
     it("renders an unopenable entry (failed custody) with its reason and NO link", () => {
       render(
-        <KnowledgeBaseWorkspace
+        <KnowledgeBaseWorkspace canWrite
           workspaceId="ws-1"
           initialDocuments={[]}
           library={libraryView({
@@ -530,7 +556,7 @@ describe("KnowledgeBaseWorkspace", () => {
         groundable: true,
       });
       render(
-        <KnowledgeBaseWorkspace
+        <KnowledgeBaseWorkspace canWrite
           workspaceId="ws-1"
           initialDocuments={[]}
           library={libraryView({
@@ -562,7 +588,7 @@ describe("KnowledgeBaseWorkspace", () => {
 
     it("discloses failed source reads and refuses to call an unreadable shelf empty", () => {
       render(
-        <KnowledgeBaseWorkspace
+        <KnowledgeBaseWorkspace canWrite
           workspaceId="ws-1"
           initialDocuments={[]}
           library={libraryView({
@@ -584,7 +610,7 @@ describe("KnowledgeBaseWorkspace", () => {
 
     it("names sources that are behind a migration instead of listing them as empty", () => {
       render(
-        <KnowledgeBaseWorkspace
+        <KnowledgeBaseWorkspace canWrite
           workspaceId="ws-1"
           initialDocuments={[]}
           library={libraryView({
@@ -608,7 +634,7 @@ describe("KnowledgeBaseWorkspace", () => {
         .mockResolvedValue({ ok: true, json: async () => ({ documents: [] }) });
       vi.stubGlobal("fetch", fetchMock);
       render(
-        <KnowledgeBaseWorkspace
+        <KnowledgeBaseWorkspace canWrite
           workspaceId="ws-1"
           initialDocuments={[]}
           projects={PROJECTS}

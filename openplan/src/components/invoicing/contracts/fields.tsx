@@ -1,5 +1,8 @@
 "use client";
 import { useEffect, useState, useId, cloneElement, isValidElement, type ReactNode, type ReactElement } from "react";
+import { UTC_TIME_ZONE, formatRecordedMoment } from "@/lib/time/workspace-calendar";
+/** A retained timestamp on the workspace clock, with the zone named. Absent means UTC. */
+export function RecordedAt({value,timeZone=UTC_TIME_ZONE}:{value:string;timeZone?:string}) { return <time dateTime={value}>{formatRecordedMoment(value,timeZone)??value}</time>; }
 export function Field({label,children}:{label:string;children:ReactNode}) { const id=useId(); return <div className="grid min-w-0 gap-1 text-sm"><label htmlFor={id} className="font-medium">{label}</label>{isValidElement(children)?cloneElement(children as ReactElement<{id:string}>,{id}):children}</div>; }
 export const inputClass="min-w-0 w-full rounded border border-input bg-background px-3 py-2 text-sm";
 export function TextField({label,value,onChange,type="text",required=false}:{label:string;value:string|null;onChange:(value:string)=>void;type?:string;required?:boolean}) { return <Field label={label}><input className={inputClass} type={type} value={value??""} required={required} onChange={e=>onChange(e.target.value)}/></Field>; }

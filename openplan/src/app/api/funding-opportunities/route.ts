@@ -14,6 +14,7 @@ import {
   type FundingOpportunityDecision,
   type FundingOpportunityStatus,
 } from "@/lib/programs/catalog";
+import { CLOSES_BEFORE_OPENS_MESSAGE, closesBeforeOpens } from "@/lib/grants/deadline-edit";
 import { PURSUIT_MIGRATION, looksLikePendingPursuitSchema } from "@/lib/grants/pursuit";
 
 const FUNDING_OPPORTUNITY_STATUSES = FUNDING_OPPORTUNITY_STATUS_OPTIONS.map((option) => option.value) as [
@@ -295,12 +296,6 @@ export async function GET(request: NextRequest) {
       openCount: opportunities.filter((item) => item.opportunity_status === "open").length,
       upcomingCount: opportunities.filter((item) => item.opportunity_status === "upcoming").length,
       pursueCount: opportunities.filter((item) => item.decision_state === "pursue").length,
-      likelyAmount: opportunities.reduce((sum, item) => {
-        if (item.decision_state !== "pursue" || item.opportunity_status === "awarded" || item.opportunity_status === "archived") {
-          return sum;
-        }
-        return sum + Number(item.expected_award_amount ?? 0);
-      }, 0),
     };
 
     audit.info("funding_opportunities_listed", {
@@ -340,6 +335,10 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
       return NextResponse.json({ error: "Invalid funding opportunity payload" }, { status: 400 });
+    }
+
+    if (closesBeforeOpens(parsed.data)) {
+      return NextResponse.json({ error: CLOSES_BEFORE_OPENS_MESSAGE }, { status: 400 });
     }
 
     const supabase = await createClient();

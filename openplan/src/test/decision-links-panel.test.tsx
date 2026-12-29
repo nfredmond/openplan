@@ -66,7 +66,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
 describe("decision link editor", () => {
   it("opens from the actual response builder and retains a reviewed link before sending", async () => {
     const backend = server();
-    render(<EngagementCloseLoopBuilder workspaceId={props.workspaceId} userId={props.actorId} campaignId={props.campaignId} categories={[]} initialEntries={props.responses} />);
+    render(<EngagementCloseLoopBuilder canWrite workspaceId={props.workspaceId} userId={props.actorId} campaignId={props.campaignId} categories={[]} initialEntries={props.responses} />);
     expect(backend.fetcher).not.toHaveBeenCalled();
     await open(); await review();
     fireEvent.change(screen.getByLabelText("Reason for this link or change"), { target: { value: "SYNTHETIC crossing decision follows this response" } });
@@ -122,7 +122,7 @@ describe("decision link editor", () => {
     fireEvent.change(screen.getByLabelText("Reason for this link or change"), { target: { value: "SYNTHETIC conflicted explanation" } });
     fireEvent.click(screen.getByRole("button", { name: "Save decision link" }));
     await screen.findByText(/This request was refused/);
-    await screen.findByText("Retained request: conflict · link");
+    await screen.findByText("Retained request: Conflict · Link");
     expect(screen.getByRole("button", { name: "Save decision link" })).toBeDisabled();
     backend.setMode("save"); await review();
     fireEvent.change(screen.getByLabelText("Reason for this link or change"), { target: { value: "SYNTHETIC newly reviewed explanation" } });

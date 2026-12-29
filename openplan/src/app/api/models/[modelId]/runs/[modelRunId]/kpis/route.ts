@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { counted } from "@/lib/text/words";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
@@ -419,7 +420,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
 
   return NextResponse.json(
     {
-      message: `${(data ?? []).length} KPI(s) registered.`,
+      message: `${counted((data ?? []).length, "KPI")} registered.`,
       kpis: data ?? [],
     },
     { status: 201 }

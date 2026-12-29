@@ -6,6 +6,7 @@ const createServiceRoleClientMock = vi.fn();
 const createApiAuditLoggerMock = vi.fn();
 const authGetUserMock = vi.fn();
 const loadFundingOpportunityAccessMock = vi.fn();
+const workspaceRowMock = vi.fn();
 
 const OPPORTUNITY_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const WORKSPACE_ID = "33333333-3333-4333-8333-333333333333";
@@ -79,6 +80,7 @@ describe("/api/funding-opportunities/[opportunityId]", () => {
       error: null,
     });
 
+    workspaceRowMock.mockResolvedValue({ data: { time_zone: "UTC", home_country_code: "US" }, error: null });
     createClientMock.mockResolvedValue({
       auth: { getUser: authGetUserMock },
       from: vi.fn((table: string) => {
@@ -86,6 +88,9 @@ describe("/api/funding-opportunities/[opportunityId]", () => {
           return {
             update: fundingOpportunitiesUpdateMock,
           };
+        }
+        if (table === "workspaces") {
+          return { select: () => ({ eq: () => ({ maybeSingle: workspaceRowMock }) }) };
         }
         if (table === "assistant_action_executions") {
           return {
@@ -181,5 +186,55 @@ describe("/api/funding-opportunities/[opportunityId]", () => {
       "funding_opportunity_update_failed",
       expect.objectContaining({ opportunityId: OPPORTUNITY_ID })
     );
+  });
+
+  it("PATCH refuses either date that puts the closing before the opening, against the saved one", async () => {
+    loadFundingOpportunityAccessMock.mockResolvedValue({
+      opportunity: { id: OPPORTUNITY_ID, workspace_id: WORKSPACE_ID, opens_at: "2027-05-01T15:00:00+00:00", closes_at: "2027-06-01T15:00:00+00:00" },
+      membership: { workspace_id: WORKSPACE_ID, role: "member" },
+      error: null,
+      allowed: true,
+    });
+    const patch = (body: unknown) =>
+      patchFundingOpportunity(jsonRequest(body), { params: Promise.resolve({ opportunityId: OPPORTUNITY_ID }) });
+
+    for (const body of [{ closesAt: "2027-04-01T15:00:00.000Z" }, { opensAt: "2027-07-01T15:00:00.000Z" }]) {
+      const response = await patch(body);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "Applications close before they open. Check both dates." });
+    }
+    expect(fundingOpportunitiesUpdateMock).not.toHaveBeenCalled();
+
+    expect((await patch({ closesAt: "2027-05-15T15:00:00.000Z" })).status).toBe(200);
+    expect((await patch({ closesAt: "2027-04-01T15:00:00.000Z", opensAt: null })).status).toBe(200);
+  });
+
+  it("PATCH compares a closing with a published opening day on the workspace's clock", async () => {
+    loadFundingOpportunityAccessMock.mockResolvedValue({
+      opportunity: { id: OPPORTUNITY_ID, workspace_id: WORKSPACE_ID, opens_at: "2027-05-01T00:00:00+00:00", closes_at: null },
+      membership: { workspace_id: WORKSPACE_ID, role: "member" },
+      error: null,
+      allowed: true,
+    });
+    const statusIn = async (zone: string, closesAt: string) => {
+      workspaceRowMock.mockResolvedValue({ data: { time_zone: zone, home_country_code: "US" }, error: null });
+      return (await patchFundingOpportunity(jsonRequest({ closesAt }), { params: Promise.resolve({ opportunityId: OPPORTUNITY_ID }) })).status;
+    };
+    // May 1 at 09:00 in Guam, then April 30 at 18:00 in Los Angeles.
+    expect(await statusIn("Pacific/Guam", "2027-04-30T23:00:00.000Z")).toBe(200);
+    expect(await statusIn("America/Los_Angeles", "2027-05-01T01:00:00.000Z")).toBe(400);
+  });
+
+  it("PATCH still saves other fields on a record whose dates are already out of order", async () => {
+    loadFundingOpportunityAccessMock.mockResolvedValue({
+      opportunity: { id: OPPORTUNITY_ID, workspace_id: WORKSPACE_ID, opens_at: "2027-05-01T15:00:00+00:00", closes_at: "2027-04-01T15:00:00+00:00" },
+      membership: { workspace_id: WORKSPACE_ID, role: "member" },
+      error: null,
+      allowed: true,
+    });
+    const response = await patchFundingOpportunity(jsonRequest({ title: "Renamed call" }), {
+      params: Promise.resolve({ opportunityId: OPPORTUNITY_ID }),
+    });
+    expect(response.status).toBe(200);
   });
 });

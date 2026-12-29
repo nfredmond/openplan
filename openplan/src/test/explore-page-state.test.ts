@@ -53,9 +53,7 @@ function buildAnalysisContext(datasets: LinkedDataset[] = []): AnalysisContextRe
       meetings: 0,
       linkedDatasets: datasets.length,
       overlayReadyDatasets: datasets.filter((dataset) => dataset.overlayReady).length,
-      recentRuns: 0,
     },
-    recentRuns: [],
     operationsSummary: {} as AnalysisContextResponse["operationsSummary"],
   };
 }

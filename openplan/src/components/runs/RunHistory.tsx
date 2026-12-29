@@ -24,6 +24,8 @@ export type Run = {
 
 type RunHistoryProps = {
   workspaceId: string;
+  /** runs.delete, as the delete route checks. */
+  canDelete: boolean;
   onLoadRun?: (run: Run) => void;
   onCompareRun?: (run: Run) => void;
   onClearComparison?: () => void;
@@ -69,6 +71,7 @@ function prioritizeMapContext(items: Array<{ label: string; value: string }>): A
 
 export function RunHistory({
   workspaceId,
+  canDelete,
   onLoadRun,
   onCompareRun,
   onClearComparison,
@@ -407,15 +410,17 @@ export function RunHistory({
                         Clear baseline
                       </Button>
                     ) : null}
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      size="sm"
-                      onClick={() => void deleteRun(run.id)}
-                      disabled={Boolean(deletingRunId)}
-                    >
-                      {deletingRunId === run.id ? "Deleting…" : "Delete run"}
-                    </Button>
+                    {canDelete ? (
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => void deleteRun(run.id)}
+                        disabled={Boolean(deletingRunId)}
+                      >
+                        {deletingRunId === run.id ? "Deleting…" : "Delete run"}
+                      </Button>
+                    ) : null}
                   </div>
                 </aside>
               </div>

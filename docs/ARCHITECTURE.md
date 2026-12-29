@@ -284,7 +284,7 @@ them here. The code-side facts are these:
 |---|---|
 | A model stage has no durable lease or resume point in its own columns | KI-2026-10-12-018 |
 | County run routes read worker files from the app's own disk | KL-2026-09-04-041 |
-| ODM queue is in memory by default; mesh is not delivered; DNG is accepted by the UI but not by intake | KL-2026-09-04-051, KL-2026-09-04-052 |
+| ODM queue is in memory by default; mesh is not delivered | KL-2026-09-04-051, KL-2026-09-04-052 |
 | No outbound-service inventory or tested no-egress operation | KL-2026-09-04-012 |
 | Place search needs Mapbox; several maps lack browser checks | KI-2026-10-12-026 |
 | Land-use plan geography can change after context is saved; creation assumes TIGERweb | KI-2026-10-12-025 |

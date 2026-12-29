@@ -369,8 +369,12 @@ describe("PublicSurveyForm", () => {
       />
     );
     fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
-    expect(screen.getByText("Please answer at least one question.")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("Please answer at least one question.");
     expect(fetchSpy).not.toHaveBeenCalled();
+
+    // The message goes as soon as something is answered.
+    fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "Hi" } });
+    expect(screen.queryByText("Please answer at least one question.")).toBeNull();
   });
 
   /**
@@ -463,7 +467,13 @@ describe("PublicSurveyForm", () => {
     fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
 
     // The error text appears both as the field error and the top banner.
-    await waitFor(() => expect(screen.getAllByText("This question is required.").length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText("This question is required.").length).toBe(2));
+
+    // Another answer clears the banner and leaves the reason beside its question.
+    fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "Hello" } });
+    expect(screen.getAllByText("This question is required.").length).toBe(1);
+    fireEvent.click(screen.getByLabelText("Bike lane"));
+    expect(screen.queryByText("This question is required.")).toBeNull();
   });
 
   /**

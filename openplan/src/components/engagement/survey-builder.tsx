@@ -19,6 +19,7 @@ import {
   type SurveyConditionOperator,
   type SurveyQuestionType,
 } from "@/lib/engagement/survey";
+import { useFocusReturn } from "@/lib/ui/use-focus-return";
 
 const SELECT_CLASS =
   "flex h-11 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
@@ -224,13 +225,32 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
   const locked = busy || pending !== null;
   const [editing, setEditing] = useState<{ id: string; label: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Why a typed name was refused. Its own state, because typing answers this
+  // one and does not answer an order that may be partly saved.
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [container, returnFocus] = useFocusReturn<HTMLDivElement>();
   const options = question.options ?? [];
   const base = `/api/engagement/campaigns/${campaignId}/survey/questions/${question.id}/options`;
+
+  function clearErrors() {
+    setError(null);
+    setNameError(null);
+  }
+
+  /** Why this name cannot join the list, or null. Two identical choices split one answer in two. */
+  function alreadyListed(name: string, exceptId?: string): string | null {
+    const plain = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
+    const twin = options.find((option) => option.id !== exceptId && plain(option.label) === plain(name));
+    if (!twin) return null;
+    return twin.is_active ? `“${twin.label}” is already in the list.` : `“${twin.label}” is already in the list, archived. Restore it to use it again.`;
+  }
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
     if (!label.trim() || locked) return;
-    setError(null);
+    const listed = alreadyListed(label);
+    if (listed) return setNameError(listed);
+    clearErrors();
     setBusy(true);
     try {
       // A new option goes LAST, and says so. Left to the route's default every
@@ -241,26 +261,35 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
       onChange((current) => [...current, payload.option as OptionRow]);
       setLabel("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add option");
+      setNameError(err instanceof Error ? err.message : "Failed to add option");
     } finally {
       setBusy(false);
+      returnFocus("new-option");
     }
   }
 
   async function patch(option: OptionRow, action: string, body: Record<string, unknown>, failure: string): Promise<boolean> {
     if (locked) return false;
-    setError(null);
+    clearErrors();
     setPending(`${option.id}:${action}`);
     try {
       const payload = await api(`${base}/${option.id}`, "PATCH", body);
       onChange((current) => current.map((o) => (o.id === option.id ? (payload.option as OptionRow) : o)));
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : failure);
+      (action === "rename" ? setNameError : setError)(err instanceof Error ? err.message : failure);
       return false;
     } finally {
       setPending(null);
+      // A refused rename leaves its field open, so the name can be corrected.
+      returnFocus(`${option.id}:${action}`, `${option.id}:name`);
     }
+  }
+
+  function closeRename(optionId: string) {
+    setEditing(null);
+    setNameError(null);
+    returnFocus(`${optionId}:rename`);
   }
 
   async function rename(e: React.FormEvent) {
@@ -269,9 +298,11 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
     const option = options.find((o) => o.id === editing.id);
     const next = editing.label.trim();
     if (!option || !next) return;
-    if (next === option.label) return setEditing(null);
+    if (next === option.label) return closeRename(option.id);
+    const listed = alreadyListed(next, option.id);
+    if (listed) return setNameError(listed);
     // The typed text stays in the field when the save is refused.
-    if (await patch(option, "rename", { label: next }, "Failed to rename option")) setEditing(null);
+    if (await patch(option, "rename", { label: next }, "Failed to rename option")) closeRename(option.id);
   }
 
   /**
@@ -289,8 +320,9 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
   async function move(index: number, delta: -1 | 1) {
     const next = moved(options, index, delta);
     if (!next || locked) return;
-    setError(null);
-    setPending(`${options[index].id}:${delta < 0 ? "up" : "down"}`);
+    const { id } = options[index];
+    clearErrors();
+    setPending(`${id}:${delta < 0 ? "up" : "down"}`);
     try {
       for (const [position, option] of next.entries()) {
         if (option.sort_order !== position) await api(`${base}/${option.id}`, "PATCH", { sortOrder: position });
@@ -307,6 +339,8 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
       }
     } finally {
       setPending(null);
+      // At the end of the list the button just used is off, so the other one.
+      returnFocus(`${id}:${delta < 0 ? "up" : "down"}`, `${id}:${delta < 0 ? "down" : "up"}`);
     }
   }
 
@@ -322,7 +356,9 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
       alternative: option.is_active ? { label: "Archive instead", onSelect: archive } : undefined,
     });
     if (!confirmed) return;
-    setError(null);
+    const index = options.indexOf(option);
+    const neighbor = options[index + 1] ?? options[index - 1];
+    clearErrors();
     setPending(`${option.id}:delete`);
     try {
       await api(`${base}/${option.id}`, "DELETE");
@@ -331,13 +367,14 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
       setError(err instanceof Error ? err.message : "Failed to delete option");
     } finally {
       setPending(null);
+      returnFocus(`${option.id}:delete`, `${neighbor?.id}:delete`, "new-option");
     }
   }
 
   const spinner = <Loader2 className="h-3.5 w-3.5 animate-spin" />;
 
   return (
-    <div className="space-y-2">
+    <div ref={container} className="space-y-2">
       <p className={LABEL_CLASS}>Options</p>
       {options.length === 0 ? <p className="text-sm text-muted-foreground">No options yet.</p> : null}
       <ul className="space-y-1">
@@ -347,15 +384,19 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
               <form onSubmit={rename} className="flex flex-wrap items-center gap-2">
                 <Input
                   aria-label="Option label"
+                  data-focus-key={`${option.id}:name`}
                   className="min-w-0 flex-1 basis-full sm:basis-0"
                   value={editing.label}
-                  onChange={(e) => setEditing({ id: option.id, label: e.target.value })}
+                  onChange={(e) => {
+                    setEditing({ id: option.id, label: e.target.value });
+                    setNameError(null);
+                  }}
                   autoFocus
                 />
                 <Button type="submit" variant="outline" size="sm" disabled={locked || !editing.label.trim()}>
                   {pending === `${option.id}:rename` ? spinner : null} Rename
                 </Button>
-                <Button type="button" variant="ghost" size="sm" disabled={locked} onClick={() => setEditing(null)}>
+                <Button type="button" variant="ghost" size="sm" disabled={locked} onClick={() => closeRename(option.id)}>
                   Cancel
                 </Button>
               </form>
@@ -369,26 +410,27 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
               </span>
               {canWrite ? (
                 <span className="flex flex-wrap items-center gap-1">
-                  <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move ${option.label} up`} title="Move up" disabled={locked || index === 0} onClick={() => void move(index, -1)}>
+                  <Button type="button" variant="ghost" size="icon-xs" data-focus-key={`${option.id}:up`} aria-label={`Move ${option.label} up`} title="Move up" disabled={locked || index === 0} onClick={() => void move(index, -1)}>
                     {pending === `${option.id}:up` ? spinner : <ArrowUp className="h-3.5 w-3.5" />}
                   </Button>
-                  <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move ${option.label} down`} title="Move down" disabled={locked || index === options.length - 1} onClick={() => void move(index, 1)}>
+                  <Button type="button" variant="ghost" size="icon-xs" data-focus-key={`${option.id}:down`} aria-label={`Move ${option.label} down`} title="Move down" disabled={locked || index === options.length - 1} onClick={() => void move(index, 1)}>
                     {pending === `${option.id}:down` ? spinner : <ArrowDown className="h-3.5 w-3.5" />}
                   </Button>
-                  <Button type="button" variant="ghost" size="icon-xs" aria-label={`Rename ${option.label}`} title="Rename" disabled={locked} onClick={() => setEditing({ id: option.id, label: option.label })}>
+                  <Button type="button" variant="ghost" size="icon-xs" data-focus-key={`${option.id}:rename`} aria-label={`Rename ${option.label}`} title="Rename" disabled={locked} onClick={() => setEditing({ id: option.id, label: option.label })}>
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
                   <Button
                     type="button"
                     variant="ghost"
                     size="xs"
+                    data-focus-key={`${option.id}:archive`}
                     aria-label={`${option.is_active ? "Archive" : "Restore"} ${option.label}`}
                     disabled={locked}
                     onClick={() => void patch(option, "archive", { isActive: !option.is_active }, "Failed to update option")}
                   >
                     {pending === `${option.id}:archive` ? spinner : null} {option.is_active ? "Archive" : "Restore"}
                   </Button>
-                  <Button type="button" variant="ghost" size="icon-xs" aria-label={`Delete ${option.label}`} title="Delete" disabled={locked} onClick={() => void remove(option)}>
+                  <Button type="button" variant="ghost" size="icon-xs" data-focus-key={`${option.id}:delete`} aria-label={`Delete ${option.label}`} title="Delete" disabled={locked} onClick={() => void remove(option)}>
                     {pending === `${option.id}:delete` ? spinner : <Trash2 className="h-3.5 w-3.5" />}
                   </Button>
                 </span>
@@ -399,13 +441,14 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
       </ul>
       {canWrite ? (
         <form onSubmit={add} className="flex items-center gap-2">
-          <Input aria-label="New option label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Add an option label" />
+          <Input data-focus-key="new-option" aria-label="New option label" value={label} onChange={(e) => { setLabel(e.target.value); setNameError(null); }} placeholder="Add an option label" />
           <Button type="submit" variant="outline" size="sm" disabled={locked || !label.trim()}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add
           </Button>
         </form>
       ) : null}
       {error ? <p role="alert" className={ERROR_CLASS}>{error}</p> : null}
+      {nameError ? <p role="alert" className={ERROR_CLASS}>{nameError}</p> : null}
       {confirmDialog}
     </div>
   );
@@ -633,6 +676,7 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const settings = useRef<HTMLFieldSetElement>(null);
+  const [container, returnFocus] = useFocusReturn<HTMLDivElement>();
   const def = SURVEY_QUESTION_TYPES[question.question_type];
   const base = `/api/engagement/campaigns/${campaignId}/survey/questions/${question.id}`;
 
@@ -648,6 +692,7 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
       setError(err instanceof Error ? err.message : "Failed to save question");
     } finally {
       setBusy(false);
+      returnFocus(`${question.id}:save`);
     }
   }
   async function toggleArchive() {
@@ -687,9 +732,9 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
   }
 
   return (
-    <div className="module-record-row">
+    <div ref={container} className="module-record-row">
       <div className="flex items-start justify-between gap-3">
-        <button type="button" className="flex flex-1 items-start gap-2 text-left" onClick={() => { if (!focusInvalidAmount(settings.current)) setOpen((v) => !v); }} aria-expanded={open}>
+        <button type="button" data-focus-key={`${question.id}:open`} className="flex flex-1 items-start gap-2 text-left" onClick={() => { if (!focusInvalidAmount(settings.current)) setOpen((v) => !v); }} aria-expanded={open}>
           {open ? <ChevronDown className="mt-1 h-4 w-4 shrink-0" /> : <ChevronRight className="mt-1 h-4 w-4 shrink-0" />}
           <span className="flex-1">
             <span className="module-record-kicker">
@@ -703,10 +748,10 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
         </button>
         {canWrite ? (
           <span className="flex shrink-0 items-center gap-1">
-            <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move question ${move.number} up`} title="Move up" disabled={move.locked || !move.onUp} onClick={move.onUp}>
+            <Button type="button" variant="ghost" size="icon-xs" data-focus-key={`${question.id}:up`} aria-label={`Move question ${move.number} up`} title="Move up" disabled={move.locked || !move.onUp} onClick={move.onUp}>
               {move.pending === "up" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowUp className="h-3.5 w-3.5" />}
             </Button>
-            <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move question ${move.number} down`} title="Move down" disabled={move.locked || !move.onDown} onClick={move.onDown}>
+            <Button type="button" variant="ghost" size="icon-xs" data-focus-key={`${question.id}:down`} aria-label={`Move question ${move.number} down`} title="Move down" disabled={move.locked || !move.onDown} onClick={move.onDown}>
               {move.pending === "down" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowDown className="h-3.5 w-3.5" />}
             </Button>
           </span>
@@ -742,7 +787,7 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
           {/* These wait for a move to finish: it is rewriting positions, and a question deleted or archived under it would come back or break the order check. */}
           {canWrite ? (
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" onClick={() => void save()} disabled={busy || move.saving}>
+              <Button type="button" data-focus-key={`${question.id}:save`} onClick={() => void save()} disabled={busy || move.saving}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Save
               </Button>
               <Button
@@ -789,6 +834,7 @@ export function EngagementSurveyBuilder({
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState<{ id: string; direction: "up" | "down" } | null>(null);
   const [moveError, setMoveError] = useState<{ id: string; message: string } | null>(null);
+  const [container, returnFocus] = useFocusReturn<HTMLElement>();
 
   /**
    * MOVE ONE QUESTION ONE PLACE.
@@ -874,6 +920,7 @@ export function EngagementSurveyBuilder({
       }
     } finally {
       setMoving(null);
+      returnFocus(`${question.id}:${delta < 0 ? "up" : "down"}`, `${question.id}:${delta < 0 ? "down" : "up"}`);
     }
   }
 
@@ -899,6 +946,7 @@ export function EngagementSurveyBuilder({
       setError(err instanceof Error ? err.message : "Failed to add question");
     } finally {
       setBusy(false);
+      returnFocus("new-question");
     }
   }
 
@@ -909,7 +957,7 @@ export function EngagementSurveyBuilder({
   const draftCount = questions.filter((q) => isDraft(q)).length;
 
   return (
-    <article className="module-section-surface">
+    <article ref={container} className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
           <p className="module-section-label">Survey builder</p>
@@ -951,7 +999,10 @@ export function EngagementSurveyBuilder({
               }}
               canWrite={canWrite}
               onUpdate={(update) => setQuestions((prev) => prev.map((q) => (q.id === question.id ? update(q) : q)))}
-              onRemove={(id) => setQuestions((prev) => prev.filter((q) => q.id !== id))}
+              onRemove={(id) => {
+                setQuestions((prev) => prev.filter((q) => q.id !== id));
+                returnFocus(`${(questions[index + 1] ?? questions[index - 1])?.id}:open`, "new-question");
+              }}
             />
           ))
         )}
@@ -983,7 +1034,7 @@ export function EngagementSurveyBuilder({
           </div>
           <label className="flex flex-col gap-1">
             <span className={LABEL_CLASS}>Prompt</span>
-            <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} placeholder="What would you like to ask?" />
+            <Textarea data-focus-key="new-question" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} placeholder="What would you like to ask?" />
           </label>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={required} onChange={(e) => setRequired(e.target.checked)} /> Required
@@ -996,9 +1047,7 @@ export function EngagementSurveyBuilder({
             <p className="text-xs text-muted-foreground">After adding, open the question to configure its options.</p>
           ) : null}
         </form>
-      ) : (
-        <p className="mt-4 text-sm text-muted-foreground">You can view this survey but not change it.</p>
-      )}
+      ) : null}
     </article>
   );
 }

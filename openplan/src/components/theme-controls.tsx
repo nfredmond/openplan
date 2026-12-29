@@ -89,7 +89,7 @@ export function ThemeControls({ className = "" }: { className?: string }) {
     <div className={`flex flex-col gap-2 ${className}`} data-testid="theme-controls">
       <div
         role="group"
-        aria-label="Colour mode"
+        aria-label="Color mode"
         className="flex items-center gap-1 rounded-xl border border-border/70 bg-background/70 p-1"
       >
         {(["system", "light", "dark"] as const).map((mode) => {
@@ -207,7 +207,7 @@ export function ThemeControls({ className = "" }: { className?: string }) {
                 ))}
               </div>
             </div>
-            <div role="listbox" aria-label="Colour palette" onKeyDown={(event) => {
+            <div role="listbox" aria-label="Color palette" onKeyDown={(event) => {
               if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
               event.preventDefault();
               const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]'));

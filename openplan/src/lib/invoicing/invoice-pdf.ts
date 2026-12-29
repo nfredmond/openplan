@@ -8,7 +8,7 @@
  * PDF pipeline — this module deliberately owns no rendering.
  *
  * Every user-entered string passes through `esc` (now shared from
- * ./html-escape, because the reimbursement worksheet builder needs the same
+ * @/lib/export/html-escape, because the reimbursement worksheet builder needs the same
  * escaping and a second copy would be the one that drifts): an invoice
  * description is client-facing paper, and markup smuggled into it must arrive
  * as text, not as markup.
@@ -19,7 +19,7 @@
  * is disclosed as unassessed.
  */
 
-import { esc } from "./html-escape";
+import { esc } from "@/lib/export/html-escape";
 import { parseCurrencyAmount } from "./invoice-records";
 import type { EngagementBilledSummary } from "./receivables";
 import { ENGAGEMENT_CURRENCY_DISCLOSURE, formatInvoiceFigure, formatInvoiceMoney } from "./invoice-currency";

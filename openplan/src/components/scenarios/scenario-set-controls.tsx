@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { inWords } from "@/lib/text/words";
 import { useRouter } from "next/navigation";
 import { Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -106,7 +107,7 @@ export function ScenarioSetControls({
             >
               {SCENARIO_SET_STATUSES.map((option) => (
                 <option key={option} value={option}>
-                  {option.replace(/_/g, " ")}
+                  {inWords(option)}
                 </option>
               ))}
             </select>

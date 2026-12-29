@@ -98,10 +98,10 @@ describe("the modelled-versus-observed scatter", () => {
 
   it("carries a title and caption when given them, for a report reader", () => {
     const svg = accuracyScatterSvg(REALISTIC, {
-      title: "Modelled volume against observed count",
+      title: "Modeled volume against observed count",
       subtitle: "57 stations, Nevada County, uncalibrated",
     });
-    expect(svg).toContain("Modelled volume against observed count");
+    expect(svg).toContain("Modeled volume against observed count");
     expect(svg).toContain("57 stations");
   });
 });

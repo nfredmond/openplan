@@ -10,7 +10,7 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("@/lib/engagement/api", () => ({ loadCampaignAccess: m.access }));
 
 import { GET } from "@/app/api/engagement/campaigns/[campaignId]/survey/review/route";
-import { loadSurveyReviewPage } from "@/lib/engagement/survey-responses";
+import { countWaitingSurveyResponses, loadSurveyReviewPage } from "@/lib/engagement/survey-responses";
 
 type Row = Record<string, unknown>;
 
@@ -69,6 +69,23 @@ describe("loadSurveyReviewPage", () => {
     const result = await loadSurveyReviewPage(client(tables(mixed), table), "camp", 0);
     expect(result.error).toBe(`${table} failed`);
     expect(result.sessions).toBeUndefined();
+  });
+});
+
+describe("countWaitingSurveyResponses", () => {
+  const mixed = [session("s1", "pending"), session("s2", "approved"), session("s3", "flagged"), session("s4", "rejected"), session("other", "pending", "another")];
+
+  it("counts this campaign's pending and flagged responses only", async () => {
+    expect(await countWaitingSurveyResponses(client(tables(mixed)), "camp")).toEqual({ count: 2, error: null });
+    expect(await countWaitingSurveyResponses(client(tables(mixed)), "another")).toEqual({ count: 1, error: null });
+    expect(await countWaitingSurveyResponses(client(tables([session("s2", "approved")])), "camp")).toEqual({ count: 0, error: null });
+  });
+
+  it("answers a failed read with no count", async () => {
+    expect(await countWaitingSurveyResponses(client(tables(mixed), "engagement_survey_response_sessions"), "camp")).toEqual({
+      count: null,
+      error: { message: "engagement_survey_response_sessions failed" },
+    });
   });
 });
 

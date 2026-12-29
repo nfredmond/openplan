@@ -34,7 +34,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 async function open() {
   const review = vi.fn(); render(<ProjectProviderPanel workspaceId={workspaceId} projectId={projectId} busy={false} onReview={review} />);
-  fireEvent.click(screen.getByRole("button", { name: "Project task · choose provider" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask about this project with your own AI" }));
   fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "api_connection" } });
   await waitFor(() => expect(screen.getByRole("button", { name: "Refresh API choices" })).toBeEnabled());
   return review;

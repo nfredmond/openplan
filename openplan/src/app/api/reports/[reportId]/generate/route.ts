@@ -78,6 +78,7 @@ import {
 import {
   CAMPAIGN_HEARD_SECTION_KEY,
   CAMPAIGN_NOT_APPLICABLE_SECTION_KEYS,
+  buildProjectRecordEntry,
   campaignReportAddsHeardSection,
   getRtpPacketPresetAlignment,
 } from "@/lib/reports/catalog";
@@ -320,12 +321,6 @@ type RouteContext = {
   params: Promise<{ reportId: string }>;
 };
 
-type ProjectRecordSnapshotEntry = {
-  count: number;
-  latestTitle: string | null;
-  latestAt: string | null;
-};
-
 type FundingSourceContextReadinessStatus = "ready" | "attention" | "blocked";
 
 const FUNDING_SOURCE_CONTEXT_OPERATOR_CAVEAT =
@@ -465,28 +460,24 @@ function maxTimestamp(values: Array<string | null | undefined>) {
   return new Date(Math.max(...timestamps)).toISOString();
 }
 
-function buildProjectRecordSnapshot(entries: {
-  deliverables: Array<{ title: string; due_date: string | null; created_at: string }>;
-  risks: Array<{ title: string; created_at: string }>;
-  issues: Array<{ title: string; created_at: string }>;
-  decisions: Array<{ title: string; decided_at: string | null; created_at: string }>;
-  meetings: Array<{ title: string; meeting_at: string | null; created_at: string }>;
-}) {
-  const buildEntry = <T extends { title: string; created_at: string }>(
-    items: T[],
-    getAt: (item: T) => string | null
-  ): ProjectRecordSnapshotEntry => ({
-    count: items.length,
-    latestTitle: items[0]?.title ?? null,
-    latestAt: items[0] ? getAt(items[0]) : null,
-  });
+/** The report lists this many of each project record. Each read also asks for the exact total. */
+const PROJECT_RECORD_LIST_LIMIT = 8;
+type ProjectRecordRead<T> = { data: T[] | null; count?: number | null };
 
+/** Counts are the totals on the project, not the number of rows listed. */
+function buildProjectRecordSnapshot(reads: {
+  deliverables: ProjectRecordRead<{ title: string; due_date: string | null; created_at: string }>;
+  risks: ProjectRecordRead<{ title: string; created_at: string }>;
+  issues: ProjectRecordRead<{ title: string; created_at: string }>;
+  decisions: ProjectRecordRead<{ title: string; decided_at: string | null; created_at: string }>;
+  meetings: ProjectRecordRead<{ title: string; meeting_at: string | null; created_at: string }>;
+}) {
   return {
-    deliverables: buildEntry(entries.deliverables, (item) => item.due_date ?? item.created_at),
-    risks: buildEntry(entries.risks, (item) => item.created_at),
-    issues: buildEntry(entries.issues, (item) => item.created_at),
-    decisions: buildEntry(entries.decisions, (item) => item.decided_at ?? item.created_at),
-    meetings: buildEntry(entries.meetings, (item) => item.meeting_at ?? item.created_at),
+    deliverables: buildProjectRecordEntry(reads.deliverables.data ?? [], (item) => item.due_date ?? item.created_at, reads.deliverables.count),
+    risks: buildProjectRecordEntry(reads.risks.data ?? [], (item) => item.created_at, reads.risks.count),
+    issues: buildProjectRecordEntry(reads.issues.data ?? [], (item) => item.created_at, reads.issues.count),
+    decisions: buildProjectRecordEntry(reads.decisions.data ?? [], (item) => item.decided_at ?? item.created_at, reads.decisions.count),
+    meetings: buildProjectRecordEntry(reads.meetings.data ?? [], (item) => item.meeting_at, reads.meetings.count),
   };
 }
 
@@ -822,8 +813,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
       const modelingEvidenceMetadata = summarizeReportModelingEvidenceForMetadata(modelingEvidence);
       const modelingEvidenceClaimStatuses = extractReportModelingEvidenceClaimStatuses(modelingEvidence);
 
-      const html = renderRtpExportDocumentHtml(built.document);
       const generatedAt = new Date().toISOString();
+      const html = renderRtpExportDocumentHtml(built.document, generatedAt);
       const artifactId = crypto.randomUUID();
       let rtpPdfStoragePath: string | null = null;
       let pdfEngine: ReportPdfEngine | null = null;
@@ -837,7 +828,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         // missing Chrome is a typesetting tier, not a failed deliverable.
         const rendered = await renderReportPdf(html, {
           title: reportTitleForPdf,
-          generatedAt,
+          generatedAt: null, // The cover already prints the workspace time. Avoid a second, raw UTC stamp.
           footerLabel: "OpenPlan",
         });
         pdfEngine = rendered.engine;
@@ -1286,7 +1277,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         // tier, not a failed deliverable.
         const rendered = await renderReportPdf(html, {
           title: reportTitleForPdf,
-          generatedAt,
+          generatedAt: null, // The cover already prints the workspace time. Avoid a second, raw UTC stamp.
           footerLabel: "OpenPlan",
         });
         pdfEngine = rendered.engine;
@@ -1557,34 +1548,34 @@ export async function POST(request: NextRequest, context: RouteContext) {
       }),
       supabase
         .from("project_deliverables")
-        .select("id, title, summary, status, due_date, created_at")
+        .select("id, title, summary, status, due_date, created_at", { count: "exact" })
         .eq("project_id", report.project_id)
         .order("updated_at", { ascending: false })
-        .limit(8),
+        .limit(PROJECT_RECORD_LIST_LIMIT),
       supabase
         .from("project_risks")
-        .select("id, title, description, status, created_at")
+        .select("id, title, description, status, created_at", { count: "exact" })
         .eq("project_id", report.project_id)
         .order("updated_at", { ascending: false })
-        .limit(8),
+        .limit(PROJECT_RECORD_LIST_LIMIT),
       supabase
         .from("project_issues")
-        .select("id, title, description, status, created_at")
+        .select("id, title, description, status, created_at", { count: "exact" })
         .eq("project_id", report.project_id)
         .order("updated_at", { ascending: false })
-        .limit(8),
+        .limit(PROJECT_RECORD_LIST_LIMIT),
       supabase
         .from("project_decisions")
-        .select("id, title, rationale, status, decided_at, created_at")
+        .select("id, title, rationale, status, decided_at, created_at", { count: "exact" })
         .eq("project_id", report.project_id)
         .order("updated_at", { ascending: false })
-        .limit(8),
+        .limit(PROJECT_RECORD_LIST_LIMIT),
       supabase
         .from("project_meetings")
-        .select("id, title, notes, meeting_at, created_at")
+        .select("id, title, notes, meeting_at, created_at", { count: "exact" })
         .eq("project_id", report.project_id)
-        .order("updated_at", { ascending: false })
-        .limit(8),
+        .order("meeting_at", { ascending: false, nullsFirst: false })
+        .limit(PROJECT_RECORD_LIST_LIMIT),
       // THESE FOUR ARE NO LONGER OPTIONAL, and the reason is the sibling branch:
       // the RTP packet reads the same four tables and refuses on any failure,
       // because the rows are TOTALLED. This branch wrapped them in
@@ -1601,7 +1592,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         .maybeSingle(),
       supabase
         .from("funding_awards")
-        .select("id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",{count:"exact"})
+        .select("id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id",{count:"exact"})
         .eq("project_id", report.project_id)
         .order("updated_at", { ascending: false }),
       supabase
@@ -2169,11 +2160,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const modelingEvidenceClaimStatuses = extractReportModelingEvidenceClaimStatuses(modelingEvidence);
 
     const projectRecordsSnapshot = buildProjectRecordSnapshot({
-      deliverables: deliverablesResult.data ?? [],
-      risks: risksResult.data ?? [],
-      issues: issuesResult.data ?? [],
-      decisions: decisionsResult.data ?? [],
-      meetings: meetingsResult.data ?? [],
+      deliverables: deliverablesResult,
+      risks: risksResult,
+      issues: issuesResult,
+      decisions: decisionsResult,
+      meetings: meetingsResult,
     });
     const projectFundingSnapshot = buildProjectFundingSnapshot({
       profile: fundingProfileResult.data,
@@ -2641,7 +2632,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         id: item.id,
         title: item.title,
         detail: item.notes,
-        at: item.meeting_at ?? item.created_at,
+        at: item.meeting_at,
       })),
       engagement,
       scenarioSetLinks,
@@ -2737,7 +2728,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       // tier, not a failed deliverable.
       const rendered = await renderReportPdf(exportHtml, {
         title: reportTitleForPdf,
-        generatedAt,
+        generatedAt: null, // The cover already prints the workspace time. Avoid a second, raw UTC stamp.
         footerLabel: "OpenPlan",
       });
       pdfEngine = rendered.engine;
@@ -2820,11 +2811,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
         scenarioSetLinkCount: scenarioSetLinks.length,
         scenarioSetLinks,
         scenarioSpineSummary,
-        deliverableCount: deliverablesResult.data?.length ?? 0,
-        riskCount: risksResult.data?.length ?? 0,
-        issueCount: issuesResult.data?.length ?? 0,
-        decisionCount: decisionsResult.data?.length ?? 0,
-        meetingCount: meetingsResult.data?.length ?? 0,
+        deliverableCount: projectRecordsSnapshot.deliverables.count,
+        riskCount: projectRecordsSnapshot.risks.count,
+        issueCount: projectRecordsSnapshot.issues.count,
+        decisionCount: projectRecordsSnapshot.decisions.count,
+        meetingCount: projectRecordsSnapshot.meetings.count,
         stageGateSnapshot,
         projectRecordsSnapshot,
         projectFundingSnapshot,

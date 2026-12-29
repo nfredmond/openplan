@@ -21,7 +21,7 @@ function renderPanel(
   claimStatus?: "calibrated_to_counts" | "screening_grade" | "prototype_only" | "claim_grade_passed" | null
 ) {
   return render(
-    <ModelRunEvidencePanel
+    <ModelRunEvidencePanel canWrite
       modelId={MODEL_ID}
       modelRunId={MODEL_RUN_ID}
       runTitle="Davis screening run"
@@ -522,7 +522,7 @@ describe("ModelRunEvidencePanel cross-engine comparison refusal", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(
-      <ModelRunEvidencePanel
+      <ModelRunEvidencePanel canWrite
         modelId={MODEL_ID}
         modelRunId={MODEL_RUN_ID}
         runTitle="Davis screening run"

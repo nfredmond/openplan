@@ -77,7 +77,7 @@ describe("county run handoff where no county onramp worker is configured", () =>
   });
 
   it("does not enqueue again into a handoff nothing will pick up", () => {
-    render(<CountyRunDetailClient countyRunId={COUNTY_RUN_ID} />);
+    render(<CountyRunDetailClient canWrite countyRunId={COUNTY_RUN_ID} />);
 
     const button = screen.getByRole("button", { name: /No worker to hand this to/i });
     expect(button).toHaveProperty("disabled", true);
@@ -87,7 +87,7 @@ describe("county run handoff where no county onramp worker is configured", () =>
   });
 
   it("replaces the generic prepared help text with what actually happened", () => {
-    render(<CountyRunDetailClient countyRunId={COUNTY_RUN_ID} />);
+    render(<CountyRunDetailClient canWrite countyRunId={COUNTY_RUN_ID} />);
 
     const refusal = screen.getByTestId("county-enqueue-refusal");
     expect(refusal).toHaveTextContent(
@@ -100,7 +100,7 @@ describe("county run handoff where no county onramp worker is configured", () =>
   });
 
   it("keeps the manual lane usable instead of calling the run impossible", () => {
-    render(<CountyRunDetailClient countyRunId={COUNTY_RUN_ID} />);
+    render(<CountyRunDetailClient canWrite countyRunId={COUNTY_RUN_ID} />);
 
     const refusal = screen.getByTestId("county-enqueue-refusal");
     expect(refusal).toHaveTextContent(/bootstrap_county_validation_onramp\.py/);
@@ -109,7 +109,7 @@ describe("county run handoff where no county onramp worker is configured", () =>
   });
 
   it("lets an operator who has configured a worker try again", () => {
-    render(<CountyRunDetailClient countyRunId={COUNTY_RUN_ID} />);
+    render(<CountyRunDetailClient canWrite countyRunId={COUNTY_RUN_ID} />);
 
     fireEvent.click(screen.getByRole("checkbox", { name: /worker has been configured on this OpenPlan installation/i }));
     fireEvent.click(screen.getByRole("button", { name: /Prepare run handoff/i }));
@@ -125,7 +125,7 @@ describe("county run handoff where no county onramp worker is configured", () =>
       refresh: vi.fn(),
     });
 
-    render(<CountyRunDetailClient countyRunId={COUNTY_RUN_ID} />);
+    render(<CountyRunDetailClient canWrite countyRunId={COUNTY_RUN_ID} />);
     expect(screen.queryByTestId("county-enqueue-refusal")).toBeNull();
   });
 
@@ -138,7 +138,7 @@ describe("county run handoff where no county onramp worker is configured", () =>
       error: null,
       refresh,
     });
-    render(<CountyRunDetailClient countyRunId={COUNTY_RUN_ID} />);
+    render(<CountyRunDetailClient canWrite countyRunId={COUNTY_RUN_ID} />);
     fireEvent.click(screen.getByRole("button", { name: "Cancel run" }));
     expect(screen.getByRole("alertdialog")).toHaveTextContent(
       /partial files will remain in the attempt directory/i
@@ -172,7 +172,7 @@ describe("county run launch control on a deployment with no worker", () => {
       refresh: vi.fn(),
     });
 
-    render(<CountyRunsPageClient workspaceId="123e4567-e89b-12d3-a456-426614174000" />);
+    render(<CountyRunsPageClient canWrite workspaceId="123e4567-e89b-12d3-a456-426614174000" />);
 
     const disclosure = screen.getByTestId("county-worker-absent-disclosure");
     expect(disclosure).toHaveTextContent(/prepared rather than sent/i);
@@ -195,7 +195,7 @@ describe("county run launch control on a deployment with no worker", () => {
     useCountyRunsMock.mockReturnValue({ items: [], loading: false, error: null, refresh: vi.fn() });
 
     render(
-      <CountyRunsPageClient
+      <CountyRunsPageClient canWrite
         workspaceId="123e4567-e89b-12d3-a456-426614174000"
         countyOnrampWorkerConfigured={false}
       />
@@ -230,7 +230,7 @@ describe("county run launch control on a deployment with no worker", () => {
     });
 
     render(
-      <CountyRunsPageClient
+      <CountyRunsPageClient canWrite
         workspaceId="123e4567-e89b-12d3-a456-426614174000"
         countyOnrampWorkerConfigured
       />
@@ -256,7 +256,7 @@ describe("county run launch control on a deployment with no worker", () => {
       refresh: vi.fn(),
     });
 
-    render(<CountyRunsPageClient workspaceId="123e4567-e89b-12d3-a456-426614174000" />);
+    render(<CountyRunsPageClient canWrite workspaceId="123e4567-e89b-12d3-a456-426614174000" />);
     expect(screen.queryByTestId("county-worker-absent-disclosure")).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
@@ -152,6 +153,9 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
       />
     );
   }
+
+  // plans.write, as the plan create route checks.
+  const canCreateCycle = canAccessWorkspaceAction("plans.write", membership.role);
 
   const [rtpCyclesResult, defaultModelingClaimResult, calendar] = await Promise.all([
     // Scoped to the active workspace — RLS grants ALL memberships, so the
@@ -449,7 +453,6 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   );
   const uninvoicedAwardTotal = typedCycles.reduce((sum, cycle) => sum + cycle.uninvoicedAwardAmount, 0);
   const noPlansYet = !rtpCyclesReadFailed && allCycles.length === 0;
-  const canCreatePlans = canAccessWorkspaceAction("plans.write", membership.role);
 
   return (
     <section className="module-page">
@@ -506,11 +509,13 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
 
       <RtpRegistryOverview
         actions={
-          canCreatePlans ? (
+          canCreateCycle ? (
             <div id="create-rtp-cycle" className="scroll-mt-24">
               <RtpCycleCreator calendar={verifiedCalendar(calendar)} />
             </div>
-          ) : null
+          ) : (
+            <ReadOnlyAccessNote />
+          )
         }
         showFigures={!noPlansYet}
         cycleCount={typedCycles.length}
@@ -530,7 +535,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
       {noPlansYet ? (
         <EmptyState
           title="No regional plans yet"
-          description={canCreatePlans ? "Start one with a name." : "An owner, admin or member can start one."}
+          description={canCreateCycle ? "Start one with a name." : "An owner, admin or member can start one."}
         />
       ) : rtpCyclesReadFailed ? null : (
         <RtpCycleRegistryTable

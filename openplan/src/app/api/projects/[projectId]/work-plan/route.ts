@@ -102,7 +102,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json(
         {
           error:
-            "Applying a work-plan template is not a Planner Agent action. Choosing the template and the anchor date is a professional judgement, and the anchor date is a fact about an agreement that is not in this database.",
+            "Applying a work-plan template is not a Planner Agent action. Choosing the template and the anchor date is a professional judgment, and the anchor date is a fact about an agreement that is not in this database.",
         },
         { status: 403 }
       );

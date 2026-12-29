@@ -193,36 +193,11 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const { data: recentRuns, error: runsError } = await supabase
-      .from("runs")
-      .select("id, title, created_at")
-      .eq("workspace_id", parsed.data)
-      .order("created_at", { ascending: false })
-      .limit(5);
-
-
-    if (runsError) {
-      audit.error("recent_runs_lookup_failed", {
-        workspaceId: parsed.data,
-        userId: user.id,
-        message: runsError.message,
-        code: runsError.code ?? null,
-      });
-
-      return NextResponse.json(
-        {
-          error: "Failed to load analysis context",
-        },
-        { status: 500 }
-      );
-    }
-
     if (!projectData) {
       audit.info("analysis_context_loaded", {
         workspaceId: parsed.data,
         userId: user.id,
         hasProject: false,
-        recentRunCount: recentRuns?.length ?? 0,
         durationMs: Date.now() - startedAt,
       });
 
@@ -240,9 +215,7 @@ export async function GET(request: NextRequest) {
             meetings: 0,
             linkedDatasets: 0,
             overlayReadyDatasets: 0,
-            recentRuns: recentRuns?.length ?? 0,
           },
-          recentRuns: recentRuns ?? [],
           operationsSummary,
         },
         { status: 200 }
@@ -422,7 +395,6 @@ export async function GET(request: NextRequest) {
       projectId: project.id,
       linkedDatasetCount: linkedDatasets.length,
       migrationPending: finalMigrationPending,
-      recentRunCount: recentRuns?.length ?? 0,
       durationMs: Date.now() - startedAt,
     });
 
@@ -448,9 +420,7 @@ export async function GET(request: NextRequest) {
           meetings: meetingsResult.data?.length ?? 0,
           linkedDatasets: linkedDatasets.length,
           overlayReadyDatasets,
-          recentRuns: recentRuns?.length ?? 0,
         },
-        recentRuns: recentRuns ?? [],
         operationsSummary,
       },
       { status: 200 }

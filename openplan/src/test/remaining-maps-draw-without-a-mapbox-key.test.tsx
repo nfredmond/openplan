@@ -466,6 +466,15 @@ describe("model agreement map", () => {
     await renderMap();
     expect(await screen.findByRole("alert")).toHaveTextContent("Failed to initialize WebGL");
   });
+
+  it("with neither, says the map is not set up in the words every other map uses", async () => {
+    useNeitherEngine();
+    await renderMap();
+    expect(await screen.findByText(/has no map key set up/)).toBeInTheDocument();
+    expect(screen.getByText("Agreement map unavailable")).toBeInTheDocument();
+    expect(screen.queryByText(/public map key configured/)).toBeNull();
+    expect(fakeMaps()).toHaveLength(0);
+  });
 });
 
 // ── participation heat map ───────────────────────────────────────────────────

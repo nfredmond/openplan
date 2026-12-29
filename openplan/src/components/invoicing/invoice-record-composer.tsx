@@ -1,6 +1,5 @@
 "use client";
-import { readTypedDecimal } from "@/lib/money/typed-amount";
-import { exactInvoiceAmounts } from "@/lib/grants/award-handoff";
+import { readRequestAmounts } from "@/lib/invoicing/typed-request-amounts";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -92,6 +91,9 @@ type InvoiceValues = {
 };
 
 const selectClassName = "module-select";
+
+/** A blank retention means none is held back. */
+const typedAmounts = (values: InvoiceValues) => readRequestAmounts(values.amount, values.retentionPercent || "0");
 
 type TermsRead = {key:string;status:"ready";data:InvoiceAwardTerms}|{key:string;status:"error";message:string};
 
@@ -342,19 +344,14 @@ function InvoiceRecordComposerSession({
             : []),
         ],
         check: (values) => {
-          const amount = readTypedDecimal(values.amount, "gross amount");
-          if (!amount.ok) return { field: "amount", message: amount.message };
-          if (Number(values.retentionPercent) < 0) {
-            return { field: "retentionPercent", message: "The retention percentage cannot be less than zero." };
-          }
-          return null;
+          // Everything Save would refuse about these two boxes is refused here, at the box.
+          const typed = typedAmounts(values);
+          return typed.ok ? null : { field: typed.field, message: typed.message };
         },
         render: (flow) => {
-          const entered = readTypedDecimal(flow.values.amount, "gross amount");
-          const amountValue = entered.ok ? entered.value ?? "" : "";
-          const retentionPercentValue = flow.values.retentionPercent || "0";
-          let retentionAmountPreview: number|string|null=null, netAmountPreview:number|string|null=null;
-          try { const amounts=exactInvoiceAmounts(amountValue,retentionPercentValue);retentionAmountPreview=amounts.retentionAmount;netAmountPreview=amounts.netAmount; } catch { /* Invalid input remains unassessed until corrected. */ }
+          // An entry that cannot be saved previews as not recorded, never as a rounded figure.
+          const typed = typedAmounts(flow.values);
+          const preview = typed.ok ? typed.exact : null;
 
           return (
             <>
@@ -364,7 +361,7 @@ function InvoiceRecordComposerSession({
               </GuidedFlowRow>
 
               <GuidedFlowRow flow={flow} name="retentionPercent" label="Retention %">
-                <Input {...flow.text("retentionPercent")} type="number" min="0" step="0.01" />
+                <Input {...flow.text("retentionPercent")} type="text" inputMode="decimal" />
               </GuidedFlowRow>
 
               {/* THE LIVE MONEY PANEL, KEPT WHOLE — including the gross row and
@@ -387,13 +384,13 @@ function InvoiceRecordComposerSession({
                   <div className="flex items-center justify-between gap-3 border-b border-border/50 pb-3">
                     <dt>Gross amount</dt>
                     <dd className="font-semibold text-foreground">
-                      {moneyFor(amountValue,flow.values)}
+                      {moneyFor(preview?.amount ?? null,flow.values)}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-3 border-b border-border/50 pb-3">
-                    <dt>Retention ({retentionPercentValue}%)</dt>
+                    <dt>Retention ({flow.values.retentionPercent || "0"}%)</dt>
                     <dd className="font-semibold text-foreground">
-                      {moneyFor(retentionAmountPreview,flow.values)}
+                      {moneyFor(preview?.retentionAmount ?? null,flow.values)}
                     </dd>
                   </div>
                   <div className="space-y-1 pt-1">
@@ -404,7 +401,7 @@ function InvoiceRecordComposerSession({
                       className="text-2xl font-semibold tracking-tight text-foreground"
                       data-testid="invoice-net-request"
                     >
-                      {moneyFor(netAmountPreview,flow.values)}
+                      {moneyFor(preview?.netAmount ?? null,flow.values)}
                     </dd>
                   </div>
                 </dl>
@@ -557,11 +554,8 @@ function InvoiceRecordComposerSession({
     },
     steps,
     onSubmit: async (values) => {
-      const entered = readTypedDecimal(values.amount, "gross amount");
-      if (!entered.ok) throw new Error(entered.message);
-      const amountValue = entered.value ?? "";
-      const retentionPercentValue = values.retentionPercent || "0";
-      exactInvoiceAmounts(amountValue,retentionPercentValue);
+      const typed = typedAmounts(values);
+      if (!typed.ok) throw new Error(typed.message);
       if(!canWrite || !active.current)throw new Error("Invoice entry is unavailable.");
       const requestEpoch=selectionEpoch;
       let bound=values.fundingAwardId ? termsFor(values) : null;
@@ -610,8 +604,8 @@ function InvoiceRecordComposerSession({
           dueDate: values.dueDate || undefined,
           awardHandoffRevisionId:bound?.award.current_handoff_revision_id ?? undefined,
           currencyCode:bound?.award.currency_code ?? undefined,
-          amount: amountValue,
-          retentionPercent: retentionPercentValue,
+          amount: typed.amount,
+          retentionPercent: typed.retentionPercent,
           supportingDocsStatus: values.supportingDocsStatus,
           submittedTo: values.submittedTo,
           // Deliberately no reimbursementProfileId: see the prop doc — the

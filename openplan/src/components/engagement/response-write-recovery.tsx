@@ -1,5 +1,6 @@
 "use client";
 
+import { inWords } from "@/lib/text/words";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -20,7 +21,7 @@ function ResponseCopy({ title, entry }: { title: string; entry: Partial<CloseLoo
     <h4 className="font-semibold">{title}</h4>
     {entry ? <><p>{entry.theme_title}</p><p className="whitespace-pre-wrap"><strong>You said: </strong>{entry.you_said || "Not recorded"}</p>
       <p className="whitespace-pre-wrap"><strong>We did: </strong>{entry.we_did || "Not recorded"}</p>
-      <p>Status: {entry.status || "draft"}</p></> : <p>No current response found.</p>}
+      <p>Status: {inWords(entry.status || "draft")}</p></> : <p>No current response found.</p>}
   </div>;
 }
 

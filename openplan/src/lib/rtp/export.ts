@@ -1,4 +1,4 @@
-import { comparableFundingText } from "@/lib/grants/award-handoff";
+import { comparableFundingText, COMPARISON_BASIS_NOT_ESTABLISHED } from "@/lib/grants/award-handoff";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
 import { rtpSectionTitle } from "@/lib/reports/catalog";
@@ -12,6 +12,8 @@ import {
   formatRtpCycleStatusLabel,
   formatRtpDate,
   formatRtpPortfolioRoleLabel,
+  projectListPeriodOrder,
+  projectListRoleRank,
   formatRtpReviewWindow,
   titleizeRtpValue,
   type RtpPublicReviewSummary,
@@ -26,6 +28,7 @@ import {
   describeRtpCommentResponse,
   type RtpCommentResponseSummary,
 } from "@/lib/rtp/comment-response";
+import { esc } from "@/lib/export/html-escape";
 import { parseOptionalAmount } from "@/lib/money/optional-amount";
 import {
   exportProvenanceLine,
@@ -68,7 +71,7 @@ export type RtpExportChapter = {
   section_type: string;
   status: string;
   summary: string | null;
-  guidance: string | null;
+  guidance?: string | null;
   content_markdown: string | null;
   sort_order: number;
 };
@@ -207,15 +210,6 @@ export function normalizeRtpLinkedProjects(
     ...link,
     project: Array.isArray(link.projects) ? (link.projects[0] ?? null) : link.projects,
   }));
-}
-
-function esc(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 }
 
 /**
@@ -440,17 +434,17 @@ function modelingEvidenceMarkup(modelingEvidence: RtpExportModelingEvidence[], c
  * report's saved record and out of the document.
  */
 function projectFundingMarkup(fundingSnapshot: PortfolioFundingSnapshot | null): string {
-  const needNotSetCount = fundingSnapshot ? portfolioNeedNotSetCount(fundingSnapshot) : 0;
   // No early return. An absent funding basis used to erase the whole block, so
   // the section ended without saying whether the plan's money had been looked
   // at at all.
+  const needNotSetCount = fundingSnapshot ? portfolioNeedNotSetCount(fundingSnapshot) : 0;
   return `
     <div class="card">
       <h3>Project funding</h3>
       ${
         fundingSnapshot
           ? `<div class="grid">
-              <div class="card"><strong>${esc(fundingSnapshot.comparableFunding ? `Recorded award ceilings: ${fundingSnapshot.comparableFunding.ceiling ?? "Unassessed"} ${fundingSnapshot.comparableFunding.currency ?? "currency unassessed"}; match ${fundingSnapshot.comparableFunding.match ?? "Unassessed"}.${fundingSnapshot.comparableFunding.reasons.length > 0 ? ` ${fundingSnapshot.comparableFunding.reasons.join("; ")}.` : ""} How much of the project costs they cover is not assessed.` : fundingSnapshot.label)}</strong><br/><span class="muted">${esc(fundingSnapshot.reason)}</span></div>
+              <div class="card"><strong>${esc(fundingSnapshot.comparableFunding ? `Recorded match: ${comparableFundingText(fundingSnapshot.comparableFunding, "match")}. Coverage and spending authority are unassessed.` : fundingSnapshot.label)}</strong><br/><span class="muted">${esc(fundingSnapshot.comparableFunding ? COMPARISON_BASIS_NOT_ESTABLISHED : fundingSnapshot.reason)}</span></div>
               <div class="card"><strong>${esc(fundingSnapshot.comparableFunding ? comparableFundingText(fundingSnapshot.comparableFunding) : formatRtpExportCurrency(fundingSnapshot.committedFundingAmount))}</strong><br/><span class="muted">recorded award ceilings captured</span></div>
               <div class="card"><strong>${esc(formatRtpExportCurrency(fundingSnapshot.unfundedAfterLikelyAmount))}</strong><br/><span class="muted">uncovered after likely dollars${
                 needNotSetCount > 0
@@ -461,7 +455,7 @@ function projectFundingMarkup(fundingSnapshot: PortfolioFundingSnapshot | null):
             </div>`
           : '<p class="muted">The funding records were not included when this document was made, so it says nothing about how much of the projects is funded.</p>'
       }
-      <p class="muted">From the funding recorded in OpenPlan when this document was made. It does not promise or predict an award.</p>
+      <p class="muted">From the funding recorded in OpenPlan when this document was made. It does not promise or predict an award, establish legal compliance or authorize spending.</p>
     </div>`;
 }
 
@@ -560,7 +554,7 @@ export type RtpExportDocumentInput = RtpExportSubject & { options: RtpExportOpti
  */
 export type RtpExportHtmlInput = RtpExportSubject & { options?: Partial<RtpExportOptions> };
 
-export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
+export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new Date().toISOString()): string {
   const { cycle, chapters, linkedProjects, campaigns, priorityCriteria, options } = input;
   const campaignsByChapter = new Map<string, RtpExportCampaign[]>();
   for (const campaign of campaigns) {
@@ -668,27 +662,20 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   if (enabledSectionKeys.includes("project_lists")) {
     const bands = options?.horizonBands ?? [];
     const transcriptions = options?.transcriptions ?? null;
-    const bandById = new Map(bands.map((band) => [band.id, band]));
+    const bandById = projectListPeriodOrder(bands);
     // Grouped and ordered exactly as the on-screen lists are, so the document a
     // board reads and the page a planner edits cannot present the plan
     // differently: periods in order, no period last, candidates after the lists
     // that are in the plan.
-    const bandOrder = new Map(bands.map((band, index) => [band.id, index]));
-    const roleOrder = (role: string) => {
-      const index = ["constrained", "illustrative", "candidate"].indexOf(role);
-      return index === -1 ? Number.MAX_SAFE_INTEGER : index;
-    };
-    const groups = new Map<
-      string,
-      { label: string; role: string; bandIndex: number; rows: RtpExportNormalizedLinkedProject[] }
-    >();
+    const groups = new Map<string, { periodRank: number; label: string; role: string; rows: RtpExportNormalizedLinkedProject[] }>();
     for (const link of linkedProjects) {
-      const band = link.horizon_band_id ? bandById.get(link.horizon_band_id) : undefined;
+      const period = link.horizon_band_id ? bandById.get(link.horizon_band_id) : undefined;
+      const band = period?.band;
       const key = `${band?.id ?? "__unassigned__"}::${link.portfolio_role}`;
       const group = groups.get(key) ?? {
+        periodRank: period?.index ?? Number.MAX_SAFE_INTEGER,
         label: band ? `${band.label} (${band.startYear}–${band.endYear})` : "No period assigned",
         role: link.portfolio_role,
-        bandIndex: band ? (bandOrder.get(band.id) ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER,
         rows: [],
       };
       group.rows.push(link);
@@ -714,7 +701,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
       groups.size === 0
         ? '<p class="muted">No projects are linked to this plan yet.</p>'
         : [...groups.values()]
-            .sort((a, b) => a.bandIndex - b.bandIndex || roleOrder(a.role) - roleOrder(b.role))
+            .sort((a, b) => a.periodRank - b.periodRank || projectListRoleRank(a.role) - projectListRoleRank(b.role))
             .map((group) => {
               const priced = group.rows
                 .map((row) => parseOptionalAmount(row.estimated_cost))
@@ -958,7 +945,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
           ? `${cycle.horizon_start_year}–${cycle.horizon_end_year}`
           : "Not set"
       )}</dd></div>
-      <div><dt>Generated</dt><dd>${esc(formatRtpExportMoment(new Date().toISOString(), calendar))}</dd></div>
+      <div><dt>Generated</dt><dd>${esc(formatRtpExportMoment(generatedAt, calendar))}</dd></div>
     </dl>
   </header>
   ${buildRtpPacketScanSummary({ enabledSectionKeys, composition, stats, chapters, linkedProjects, campaigns })}

@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 /** The planner's line. The second sentence is the move they can make. */
 export const MAP_UNAVAILABLE_SENTENCE =
-  "This installation has no map key set up, so the map cannot be drawn. Whoever runs this OpenPlan can add one.";
+  "This site has no map key set up. Ask whoever runs OpenPlan to set up the map.";
 
 /** The planner's line when the map is set up but this browser could not start it. */
 export const MAP_CANNOT_START_SENTENCE = "This browser could not start the map.";
@@ -31,7 +31,10 @@ export type MapUnavailableCause = "not_set_up" | "cannot_start";
  * needs (for example, how many records would be drawn).
  */
 export function MapUnavailableNotice({
-  title = "The map can't be drawn here",
+  title = "Map unavailable",
+  id,
+  message,
+  operatorDetail,
   stillWorks,
   unusableToken = false,
   cause = "not_set_up",
@@ -40,6 +43,10 @@ export function MapUnavailableNotice({
   children,
 }: {
   title?: string;
+  id?: string;
+  /** The public portal supplies translated text and specific startup diagnostics. */
+  message?: string;
+  operatorDetail?: string;
   stillWorks?: string;
   unusableToken?: boolean;
   cause?: MapUnavailableCause;
@@ -53,19 +60,22 @@ export function MapUnavailableNotice({
         "rounded-[0.5rem] border border-dashed border-border/70 bg-muted/20 px-4 py-4 text-sm text-muted-foreground",
         className
       )}
+      id={id}
       role="status"
       data-testid={testId}
     >
       <p className="font-medium text-foreground">{title}</p>
       <p className="mt-1.5">
-        {cause === "cannot_start" ? MAP_CANNOT_START_SENTENCE : MAP_UNAVAILABLE_SENTENCE}
+        {message ?? (cause === "cannot_start" ? MAP_CANNOT_START_SENTENCE : MAP_UNAVAILABLE_SENTENCE)}
         {stillWorks ? ` ${stillWorks}` : ""}
       </p>
       {children}
-      <OperatorDetail>
+      <OperatorDetail summary="Details for the site administrator">
         {/* Written inline, inside the disclosure, so the build-notes guard can
             see that this is where the variable name lives. */}
-        {cause === "cannot_start" ? (
+        {operatorDetail ? (
+          <p>{operatorDetail}</p>
+        ) : cause === "cannot_start" ? (
           <p>
             The map library did not start in this browser. MapLibre needs WebGL2 and Mapbox needs
             WebGL; either may be turned off or unsupported. The browser console holds the exact error.

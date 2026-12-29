@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { counted } from "@/lib/text/words";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
@@ -53,7 +54,7 @@ function validateGeoJsonFeatures(geojson: unknown, label: string): QaCheck[] {
     checks.push({
       name: `${label}_geometry_valid`,
       status: missingGeom === features.length ? "fail" : "warn",
-      message: `${missingGeom} feature(s) in ${label} missing geometry/coordinates.`,
+      message: `${counted(missingGeom, "feature")} in ${label} missing geometry/coordinates.`,
       count: missingGeom,
     });
   } else {
@@ -206,7 +207,7 @@ export async function POST(
       checks.push({
         name: "duplicate_node_ids",
         status: "warn",
-        message: `${ids.length - uniqueIds.size} duplicate node ID(s) detected.`,
+        message: `${counted(ids.length - uniqueIds.size, "duplicate node ID")} detected.`,
         count: ids.length - uniqueIds.size,
       });
     } else {
@@ -229,7 +230,7 @@ export async function POST(
       checks.push({
         name: "link_attributes",
         status: "warn",
-        message: `${missingAttrs} link(s) missing speed or capacity attributes.`,
+        message: `${counted(missingAttrs, "link")} missing speed or capacity attributes.`,
         count: missingAttrs,
       });
     } else {
