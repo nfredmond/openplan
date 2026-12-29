@@ -16,7 +16,7 @@ import {
 import {
   groupUnbilledTime,
   resolveHourlyRate,
-  type RateEntryLike,
+  type RateTableLike,
   type TimeEntryLike,
 } from "@/lib/invoicing/time-billing";
 import { formatMoney } from "@/lib/money/format";
@@ -33,11 +33,6 @@ export type InvoiceEngagementOption = {
 };
 export type InvoiceProjectOption = { id: string; name: string };
 export type InvoiceDeliverableOption = { id: string; projectId: string; title: string };
-export type InvoiceRateTableOption = {
-  id: string;
-  engagementId: string | null;
-  entries: Array<{ laborCategory: string; hourlyRate: number }>;
-};
 export type InvoiceStaffOption = { id: string; name: string };
 
 type ClientInvoiceComposerProps = {
@@ -47,7 +42,8 @@ type ClientInvoiceComposerProps = {
   engagements: InvoiceEngagementOption[];
   projects: InvoiceProjectOption[];
   deliverables: InvoiceDeliverableOption[];
-  rateTables: InvoiceRateTableOption[];
+  /** Null when they could not be read. */
+  rateTables: RateTableLike[] | null;
   staff: InvoiceStaffOption[];
 };
 
@@ -60,9 +56,9 @@ type LineDraft = {
   amount: string;
   deliverableId: string;
   sourceTimeEntryIds: string[];
-  source?: { engagementId: string; dates: string[]; rateNote: string };
+  source?: { engagementId: string; dates: string[]; rateNotes: string[] };
   staleTime?: boolean;
-  /** True for pulled time whose labor category resolved no rate: a manual amount is REQUIRED. */
+  /** True for pulled time that resolved no single rate: a manual amount is REQUIRED. */
   needsRate: boolean;
 };
 
@@ -94,6 +90,21 @@ function readLine(line: LineDraft) {
   return { ok: true as const, quantity: line.quantity || null, unit_amount: rate.value, amount: amount.value };
 }
 
+/** Where a pulled hour's rate came from, or why it has none. A rate is never invented. */
+function rateNoteFor(entry: TimeEntryLike, rateTables: RateTableLike[]): string {
+  const category = entry.labor_category?.trim();
+  if (!category) return "Uncategorized time: no labor category, so no rate; enter the amount manually";
+  const { rate, tables } = resolveHourlyRate(entry, rateTables);
+  if (tables.length === 0) {
+    return `${category}: no rate found in any table in force on the day worked; enter the amount manually`;
+  }
+  const starts = tables[0].effectiveDate ? `effective ${tables[0].effectiveDate}` : "no start date";
+  const names = tables.map((table) => table.name).join(" and ");
+  if (rate === null) return `${category}: ${names} (${starts}) give no single rate; enter the amount manually`;
+  const scope = tables[0].engagementId ? "engagement" : "workspace default";
+  return `${category}: ${formatMoney(rate, { precision: "cents" })}/hour from ${names} (${scope}, ${starts})`;
+}
+
 function lineAmountPreview(line: LineDraft, currencyCode: string) {
   const parsed = readLine(line);
   return parsed.ok ? formatInvoiceMoney(computeLineItemAmount(parsed), currencyCode) : "Check amount";
@@ -104,10 +115,10 @@ function lineAmountPreview(line: LineDraft, currencyCode: string) {
  * and project), write line items with live totals, or pull the engagement's
  * unbilled time into draft lines.
  *
- * Rates are only ever looked up — the engagement's rate table first, then the
- * workspace default. Pulled time whose labor category resolves no rate comes
- * in flagged, and this composer refuses to submit until each such line gets a
- * manual amount. The server recomputes every amount and total; the previews
+ * Rates are only ever looked up from the table in force on the day worked: the
+ * engagement's own first, then the workspace default. Pulled time with no
+ * single rate comes in flagged, and this composer refuses to submit until each
+ * such line gets a manual amount. The server recomputes every amount and total; the previews
  * here use the same pure helpers so the numbers cannot drift.
  */
 export function ClientInvoiceComposer({
@@ -154,6 +165,10 @@ export function ClientInvoiceComposer({
     () => deliverables.filter((deliverable) => projectId && deliverable.projectId === projectId),
     [deliverables, projectId]
   );
+  /** What the picker shows is what is saved: a deliverable outside this project is neither. */
+  function shownDeliverableId(line: LineDraft): string {
+    return visibleDeliverables.some((deliverable) => deliverable.id === line.deliverableId) ? line.deliverableId : "";
+  }
 
   const totals = useMemo(() => {
     const lines = lineItems.map(readLine);
@@ -185,7 +200,7 @@ export function ClientInvoiceComposer({
   const hasTimeProblem = timeProblems.some(Boolean);
   // Both notices follow the pulled lines still on the invoice, not the last pull.
   const pulledSources = lineItems.flatMap(({ source }) => (source?.engagementId === engagementId ? [source] : []));
-  const rateSourceNotes = [...new Set(pulledSources.map((source) => source.rateNote))];
+  const rateSourceNotes = [...new Set(pulledSources.flatMap((source) => source.rateNotes))];
   const moreTimeRemains = pulledSources.length > 0 && cappedEngagementId === engagementId;
 
   function resetPull() {
@@ -216,6 +231,10 @@ export function ClientInvoiceComposer({
     if (!engagementId || !readyToPull) return;
     setPullNotice(null);
     setOutsideCounts({ older: 0, later: 0 });
+    if (!rateTables) {
+      setError("Rate tables could not be loaded. Reload the page, then pull time.");
+      return;
+    }
     setError(null);
     setIsPulling(true);
 
@@ -254,53 +273,28 @@ export function ClientInvoiceComposer({
         return;
       }
 
-      const engagementRateEntries: RateEntryLike[] = rateTables
-        .filter((table) => table.engagementId === engagementId)
-        .flatMap((table) =>
-          table.entries.map((entry) => ({ labor_category: entry.laborCategory, hourly_rate: entry.hourlyRate }))
-        );
-      const defaultRateEntries: RateEntryLike[] = rateTables
-        .filter((table) => table.engagementId === null)
-        .flatMap((table) =>
-          table.entries.map((entry) => ({ labor_category: entry.laborCategory, hourly_rate: entry.hourlyRate }))
-        );
-      const staffNamesById = Object.fromEntries(staff.map((member) => [member.id, member.name]));
-
-      const drafts = groupUnbilledTime(entries, {
-        by: "staff_category",
-        engagementRateEntries,
-        defaultRateEntries,
-        staffNamesById,
-      });
-
-      // Disclose where each line's rate came from, or that none was found. A
-      // line holds one labor category. A rate is never invented.
-      function rateNoteFor(laborCategory: string | null | undefined): string {
-        const category = laborCategory?.trim();
-        if (!category) return "Uncategorized time: no labor category, so no rate; enter the amount manually";
-        const { rate, source } = resolveHourlyRate({ laborCategory: category, engagementRateEntries, defaultRateEntries });
-        if (source === "none") return `${category}: no rate found in any table; enter the amount manually`;
-        const table = source === "engagement_table" ? "engagement rate table" : "workspace default rate table";
-        return `${category}: ${formatMoney(rate ?? 0, { precision: "cents" })}/hour from the ${table}`;
-      }
+      const drafts = groupUnbilledTime(entries, rateTables, Object.fromEntries(staff.map((member) => [member.id, member.name])));
       const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
 
-      const pulledLines: LineDraft[] = drafts.map((draft) => ({
-        key: nextLineKey(),
-        description: draft.description,
-        quantity: String(draft.quantity),
-        unitLabel: draft.unit_label,
-        unitAmount: draft.unit_amount != null ? String(draft.unit_amount) : "",
-        amount: draft.unit_amount == null && draft.amount != null ? String(draft.amount) : "",
-        deliverableId: "",
-        sourceTimeEntryIds: draft.sourceTimeEntryIds,
-        source: {
-          engagementId,
-          dates: draft.sourceTimeEntryIds.map((id) => entriesById.get(id)!.entry_date),
-          rateNote: rateNoteFor(entriesById.get(draft.sourceTimeEntryIds[0])!.labor_category),
-        },
-        needsRate: draft.needsRate,
-      }));
+      const pulledLines: LineDraft[] = drafts.map((draft) => {
+        const sources = draft.sourceTimeEntryIds.map((id) => entriesById.get(id)!);
+        return {
+          key: nextLineKey(),
+          description: draft.description,
+          quantity: String(draft.quantity),
+          unitLabel: draft.unit_label,
+          unitAmount: draft.unit_amount === null ? "" : String(draft.unit_amount),
+          amount: "",
+          deliverableId: draft.deliverableId ?? "",
+          sourceTimeEntryIds: draft.sourceTimeEntryIds,
+          source: {
+            engagementId,
+            dates: sources.map((entry) => entry.entry_date),
+            rateNotes: [...new Set(sources.map((entry) => rateNoteFor(entry, rateTables)))],
+          },
+          needsRate: draft.unit_amount === null,
+        };
+      });
 
       const kept = lineItems.filter(
         (line) => line.source || line.description.trim() || line.amount || line.unitAmount || line.quantity || line.deliverableId
@@ -386,7 +380,7 @@ export function ClientInvoiceComposer({
             unitLabel: line.unitLabel || undefined,
             unitAmount: lines[index].unit_amount ?? undefined,
             amount: lines[index].amount ?? undefined,
-            deliverableId: line.deliverableId || undefined,
+            deliverableId: shownDeliverableId(line) || undefined,
             sourceTimeEntryIds: line.sourceTimeEntryIds.length > 0 ? line.sourceTimeEntryIds : undefined,
           })),
         }),
@@ -711,7 +705,7 @@ export function ClientInvoiceComposer({
                         <select
                           aria-label={`Deliverable for line ${index + 1}`}
                           className="module-select max-w-56"
-                          value={line.deliverableId}
+                          value={shownDeliverableId(line)}
                           onChange={(event) => updateLine(line.key, { deliverableId: event.target.value })}
                           disabled={visibleDeliverables.length === 0}
                         >
@@ -727,6 +721,11 @@ export function ClientInvoiceComposer({
                         {line.sourceTimeEntryIds.length > 0 ? (
                           <span className="text-xs text-muted-foreground">
                             From {line.sourceTimeEntryIds.length} time entr{line.sourceTimeEntryIds.length === 1 ? "y" : "ies"}. Saving stamps them billed.
+                          </span>
+                        ) : null}
+                        {line.source && line.deliverableId && !shownDeliverableId(line) ? (
+                          <span className="text-xs text-amber-800 dark:text-amber-200">
+                            This time&apos;s deliverable is not listed for the invoice&apos;s project and will not be saved.
                           </span>
                         ) : null}
                         {line.needsRate ? (

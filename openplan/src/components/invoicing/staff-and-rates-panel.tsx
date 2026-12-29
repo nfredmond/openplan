@@ -24,6 +24,7 @@ type RateTableRow = {
   name: string;
   engagementId: string | null;
   engagementTitle: string | null;
+  effectiveDate: string | null;
   entries: Array<{ laborCategory: string; hourlyRate: number }>;
 };
 
@@ -79,6 +80,7 @@ export function StaffAndRatesPanel({
   const [tableOpen, setTableOpen] = useState(false);
   const [tableName, setTableName] = useState("");
   const [tableEngagementId, setTableEngagementId] = useState("");
+  const [tableEffectiveDate, setTableEffectiveDate] = useState("");
   const [entryDrafts, setEntryDrafts] = useState<RateEntryDraft[]>([{ key: 0, laborCategory: "", hourlyRate: "" }]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState<"staff" | "table" | null>(null);
@@ -130,6 +132,7 @@ export function StaffAndRatesPanel({
           workspaceId,
           name: tableName,
           engagementId: tableEngagementId || undefined,
+          effectiveDate: tableEffectiveDate || undefined,
           entries: entries.length > 0 ? entries : undefined,
         }),
       });
@@ -139,6 +142,7 @@ export function StaffAndRatesPanel({
       }
       setTableName("");
       setTableEngagementId("");
+      setTableEffectiveDate("");
       setEntryDrafts([{ key: 0, laborCategory: "", hourlyRate: "" }]);
       setTableOpen(false);
       router.refresh();
@@ -270,6 +274,7 @@ export function StaffAndRatesPanel({
                   </option>
                 ))}
               </select>
+              <EffectiveFromField label="Effective from" value={tableEffectiveDate} onChange={setTableEffectiveDate} />
             </div>
             {entryDrafts.map((draft, index) => (
               <div key={draft.key} className="grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">
@@ -349,6 +354,16 @@ export function StaffAndRatesPanel({
         </p>
       ) : null}
     </div>
+  );
+}
+
+function EffectiveFromField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="space-y-1 text-xs font-medium">
+      <span>Effective from</span>
+      <Input type="date" aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} />
+      <span className="block font-normal text-muted-foreground">Leave blank for your oldest rates.</span>
+    </label>
   );
 }
 
@@ -523,6 +538,7 @@ function RateTableRowEditor({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(table.name);
   const [engagementId, setEngagementId] = useState(table.engagementId ?? "");
+  const [effectiveDate, setEffectiveDate] = useState(table.effectiveDate ?? "");
   const [drafts, setDrafts] = useState<RateEntryDraft[]>(
     table.entries.map((entry, index) => ({
       key: index,
@@ -538,6 +554,7 @@ function RateTableRowEditor({
     setError(null);
     setName(table.name);
     setEngagementId(table.engagementId ?? "");
+    setEffectiveDate(table.effectiveDate ?? "");
     setDrafts(
       table.entries.map((entry, index) => ({
         key: index,
@@ -557,6 +574,7 @@ function RateTableRowEditor({
           workspaceId,
           name: name.trim(),
           engagementId: engagementId === "" ? null : engagementId,
+          effectiveDate: effectiveDate || null,
           entries: rateEntries(drafts),
         },
         "Could not save this rate table."
@@ -573,7 +591,12 @@ function RateTableRowEditor({
   return (
     <li className="border border-border/50 bg-background/80 px-3 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-foreground">{table.name}</p>
+        <div>
+          <p className="text-sm font-semibold text-foreground">{table.name}</p>
+          <p className="text-xs text-muted-foreground">
+            {table.effectiveDate ? `Effective from ${table.effectiveDate}` : "No start date"}
+          </p>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge tone={table.engagementId ? "info" : "neutral"}>
             {table.engagementId ? `Engagement: ${table.engagementTitle ?? "Unknown"}` : "Workspace default"}
@@ -617,6 +640,11 @@ function RateTableRowEditor({
                 </option>
               ))}
             </select>
+            <EffectiveFromField
+              label={`Effective from for ${table.name}`}
+              value={effectiveDate}
+              onChange={setEffectiveDate}
+            />
           </div>
           {drafts.map((draft, index) => (
             <div key={draft.key} className="grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">

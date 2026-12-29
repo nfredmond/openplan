@@ -30,6 +30,24 @@ it("creates linked staff through the existing staff API and retains the selected
  await waitFor(() => expect(fetcher.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(true));
  expect(JSON.parse(fetcher.mock.calls.find(([, init]) => init?.method === "PATCH")![1]!.body as string)).toMatchObject({ workspaceId, userId });
 });
+it("saves a rate table's effective date on create and on edit", async () => {
+ const fetcher = network();
+ const table = { id: "table", name: "2026 rates", engagementId: null, engagementTitle: null, effectiveDate: "2026-01-01", entries: [] };
+ render(<StaffAndRatesPanel workspaceId={workspaceId} canWrite staff={[]} rateTables={[table]} engagements={[]}/>);
+ expect(screen.getByText("Effective from 2026-01-01")).toBeInTheDocument();
+ fireEvent.click(screen.getByRole("button", { name: "Add rate table" }));
+ fireEvent.change(screen.getByLabelText("Rate table name"), { target: { value: "2027 rates" } });
+ fireEvent.change(screen.getByLabelText("Effective from"), { target: { value: "2027-01-01" } });
+ fireEvent.click(screen.getByRole("button", { name: "Create rate table" }));
+ await waitFor(() => expect(screen.queryByRole("button", { name: "Create rate table" })).toBeNull());
+ fireEvent.click(screen.getByRole("button", { name: "Reprice" }));
+ fireEvent.change(screen.getByLabelText("Effective from for 2026 rates"), { target: { value: "" } });
+ fireEvent.click(screen.getByRole("button", { name: "Save rate table" }));
+ await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+ const bodies = fetcher.mock.calls.map(([, init]) => JSON.parse(init!.body as string));
+ expect(bodies[0]).toMatchObject({ name: "2027 rates", effectiveDate: "2027-01-01" });
+ expect(bodies[1]).toMatchObject({ name: "2026 rates", effectiveDate: null });
+});
 it("loads staff account identity in the real projection", () => {
  const page = readFileSync("src/app/(app)/invoicing/_components/receivables-lane.tsx", "utf8");
  const projection = page.match(/\.from\("invoicing_staff"\)\s*\.select\("([^"]+)"\)/)?.[1];
