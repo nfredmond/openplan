@@ -340,7 +340,8 @@ export function PortalSubmissionForm({
     scope. Both are honoured rather than one, so no render site can produce a
     "where" step that offers a map that is not there.
   */
-  const canDraw = place.source === "stage" ? place.mapAvailable : GEOMETRY_PICKER_CAN_DRAW;
+  const [inlineMapFailed, setInlineMapFailed] = useState(false);
+  const canDraw = place.source === "stage" ? place.mapAvailable : GEOMETRY_PICKER_CAN_DRAW && !inlineMapFailed;
   const geometry = place.source === "stage" ? place.geometry ?? inlineGeometry : inlineGeometry;
 
   const clearGeometry = () => {
@@ -823,6 +824,7 @@ export function PortalSubmissionForm({
 
         <GeometryPickerMap
           onGeometryChange={setInlineGeometry}
+          onUnavailable={() => setInlineMapFailed(true)}
           contextLayers={place.contextLayers}
           /*
             THE MAP SPEAKS THE RESIDENT'S LANGUAGE. Every sentence this picker
