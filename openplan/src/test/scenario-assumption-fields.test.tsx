@@ -169,8 +169,9 @@ describe("the scenario entry form edits assumptions line by line", () => {
 
   it("states both share limits", () => {
     renderEntry(SAVED);
-    expect(screen.getByLabelText(/Internal capture share.*0 to 1/)).toHaveAttribute("max", "1");
-    expect(screen.getByLabelText(/Pass-by share.*0 to 1/)).toHaveAttribute("max", "1");
+    const hotel = within(screen.getByRole("group", { name: "Hotel" }));
+    expect(hotel.getByLabelText(/Internal capture share.*0 to 1/)).toHaveAttribute("max", "1");
+    expect(hotel.getByLabelText(/Pass-by share.*0 to 1/)).toHaveAttribute("max", "1");
   });
 
   it("groups thousands in a recorded value", () => {
