@@ -24,7 +24,7 @@ import type { KeptSectionText, useKeptSectionText } from "@/components/grants/us
 import { NarrativeGroundingSummaryLine } from "@/components/grants/narrative-grounding-line";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { useFocusReturn } from "@/lib/ui/use-focus-return";
-import { changedFields } from "@/lib/api/changed-fields";
+import { changedFields, sameAnswer } from "@/lib/api/changed-fields";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
 import {
   APPLICATION_SECTION_STATUS_LABELS,
@@ -1618,7 +1618,7 @@ function AttachmentRowView({
   const [selectedKbId, setSelectedKbId] = useState("");
   const [selectedArtifactId, setSelectedArtifactId] = useState("");
   const [noteText, setNoteText] = useState(attachment.note ?? "");
-  useLeaveWarning(noteText !== (attachment.note ?? ""));
+  useLeaveWarning(!sameAnswer(noteText, attachment.note));
 
   return (
     <div

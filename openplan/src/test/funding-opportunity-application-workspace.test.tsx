@@ -4,6 +4,7 @@ import { buildSafetySeedPreview, SS4A_SECTION_KEYS } from "@/lib/grants/ss4a-saf
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { hasUnsavedForms } from "@/lib/ui/use-leave-warning";
 import { FundingOpportunityApplicationWorkspace } from "@/components/grants/funding-opportunity-application-workspace";
 
 const OPPORTUNITY_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -148,6 +149,20 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
     expect(screen.getByRole("textbox", { name: "New section title" })).toHaveValue("Letters");
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds no unsaved note after saving one typed with a trailing space", async () => {
+    await openWorkspace(applicationPayload());
+    const card = within(await screen.findByTestId("application-attachment-letters-of-support"));
+    const note = card.getByRole("textbox", { name: /^Note for/ });
+    expect(hasUnsavedForms()).toBe(false);
+    fireEvent.change(note, { target: { value: "Ask the clerk " } });
+    expect(hasUnsavedForms()).toBe(true);
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) =>
+      jsonResponse(200, { attachment: attachmentRow({ note: JSON.parse(String(init?.body)).note }) }));
+    fireEvent.click(card.getByRole("button", { name: "Save note" }));
+    await waitFor(() => expect(hasUnsavedForms()).toBe(false));
+    expect(recordedCalls().at(-1)?.body).toEqual({ note: "Ask the clerk" });
   });
 
   // Review of walk defect 240: every save in the workspace needs programs.write, so a viewer's edits all ended in a refusal.
