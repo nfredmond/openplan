@@ -85,6 +85,8 @@ describe("portfolio XLSX round-trip", () => {
     });
     const workbook = XLSX.read(bytes, { type: "array", cellFormula: true });
     expect(workbook.SheetNames).toEqual(["Projects", "Read me"]);
+    expect(workbook.Sheets["Read me"].A8.v).toBe("Cost scale");
+    expect(workbook.Sheets["Read me"].B8.v, "no cost stayed as text, so there is nothing to warn about").toBe("Units");
     const sheet = workbook.Sheets.Projects;
     expect(XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true })[0]).toEqual([...PORTFOLIO_ROUND_TRIP_HEADERS]);
     expect(sheet.A2).toMatchObject({ t: "s", v: "=Literal project name" });
@@ -145,7 +147,15 @@ describe("portfolio XLSX round-trip", () => {
         ...projects[0], id: String(i), name: "Project " + i, estimated_cost_amount,
       })), projects[1]],
     });
-    const sheet = XLSX.read(bytes, { type: "array" }).Sheets.Projects;
+    const book = XLSX.read(bytes, { type: "array" }), sheet = book.Sheets.Projects;
+    // The planner is told which amounts a column total will leave out.
+    expect(book.Sheets["Read me"].B8.v).toBe("Units. Costs beyond Excel precision stay as text, and a column total leaves them out: Projects row 5.");
+    const two = XLSX.read(await buildPortfolioRoundTripWorkbook({
+      workspaceId: "workspace", workspaceName: "Agency", generatedAt,
+      projects: [amounts[3], "5", "0.1234567890123456"].map((estimated_cost_amount, i) => ({ ...projects[0], id: String(i), estimated_cost_amount })),
+    }), { type: "array" });
+    expect(two.Sheets["Read me"].B8.v).toMatch(/leaves them out: Projects rows 2, 4\.$/);
+    expect(sheet.D6).toMatchObject({ t: "n", v: 1e15 });
     expect(sheet.D2).toMatchObject({ t: "n", v: 0.01 });
     expect(sheet.D3).toMatchObject({ t: "n", v: 12500000.2 });
     expect(sheet.D4).toMatchObject({ t: "n", v: 9999999999999.99 });

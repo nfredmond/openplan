@@ -103,6 +103,8 @@ export async function buildPortfolioRoundTripWorkbook(input: {
     text(project.created_at),
     text(project.updated_at),
   ]);
+  // A spreadsheet total skips text without saying so, so the Read me sheet names these rows.
+  const textCostRows = projectRows.flatMap((row, index) => typeof row[PORTFOLIO_ROUND_TRIP_MAPPING.estimatedCost] === "string" ? [index + 2] : []);
   const projectsSheet = XLSX.utils.aoa_to_sheet([
     [...PORTFOLIO_ROUND_TRIP_HEADERS],
     ...projectRows,
@@ -121,7 +123,9 @@ export async function buildPortfolioRoundTripWorkbook(input: {
     ["Project rows", String(input.projects.length)],
     ["Import worksheet", PORTFOLIO_ROUND_TRIP_SHEET],
     ["Header row", "1"],
-    ["Cost scale", "Units. Costs beyond Excel precision stay as text. Check for these before totaling the column."],
+    ["Cost scale", textCostRows.length
+      ? `Units. Costs beyond Excel precision stay as text, and a column total leaves them out: ${PORTFOLIO_ROUND_TRIP_SHEET} row${textCostRows.length === 1 ? "" : "s"} ${textCostRows.join(", ")}.`
+      : "Units"],
     ["Import behavior", "Create only. Every row starts as Skip and must be explicitly reviewed."],
     ["Geography limit", "Source-location text is retained for review but does not create a project boundary or map point."],
     ["Reference columns", "Place identity, cost provenance, and timestamps are exported for inspection but are not imported as project fields."],
