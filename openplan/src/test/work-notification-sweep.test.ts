@@ -504,6 +504,17 @@ describe("the daily deadline sweep", () => {
     expect(db.outbox).toHaveLength(1);
   });
 
+  it("uses a full sentence for an overdue obligation even when an old reminder used a clause", async () => {
+    const row = { id: "a", workspace_id: WORKSPACE_ONE, project_id: PROJECT_ONE, obligation_due_at: "2026-08-01T12:00:00Z",
+      created_by: ALICE, title: "Bridge", spending_status: "active" };
+    const db = new FakeWorkDb({ tables: { funding_awards: [row], workspaces: [{ id: WORKSPACE_ONE, time_zone: "UTC" }] } });
+    await run(db, { loadRoster: async () => ({ ok: true, members: [{ userId: ALICE, email: null }] }) });
+    expect(db.notifications[0].body).toContain("Obligation deadline was due Aug 1, 2026 and is now overdue.");
+    Object.assign(db.notifications[0], { is_read: false, body: "Award funds must be obligated was due Aug 1, 2026." });
+    const inbox = await loadWorkNotifications(db, ALICE);
+    expect(inbox.ok && inbox.rows[0].body).toContain("Obligation deadline was due Aug 1, 2026 and is now overdue.");
+  });
+
   it("takes 200,000 eligible records through bounded writes and a single local digest", async () => {
     const db = new FakeWorkDb({ tables: { workspaces: [{ id: WORKSPACE_ONE, time_zone: "UTC" }] } });
     const source = WORK_SWEEP_SOURCES.find(item => item.kind === "deliverable_due")!;
