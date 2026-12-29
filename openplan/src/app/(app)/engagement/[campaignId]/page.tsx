@@ -1049,10 +1049,24 @@ export default async function EngagementCampaignDetailPage({
           </article>
         ) : null}
 
+        {/*
+          ONLY THE FIELDS EACH LIST DECLARES CROSS TO THE BROWSER. The saved rows
+          also carry metadata_json, which holds each resident's connection code
+          and browser string for the flood checks. Staff have no use for either.
+        */}
         {canManageContextLayers && (items?.length ?? 0) > 0 && (
           <EngagementBulkModeration
             campaignId={campaign.id}
-            items={(items ?? []) as BulkItem[]}
+            items={((items ?? []) as BulkItem[]).map((item) => ({
+              id: item.id,
+              campaign_id: item.campaign_id,
+              category_id: item.category_id,
+              title: item.title,
+              body: item.body,
+              status: item.status,
+              source_type: item.source_type,
+              updated_at: item.updated_at,
+            }))}
             categories={((categories ?? []) as Array<{ id: string; label: string }>).map((c) => ({
               id: c.id,
               label: c.label,
@@ -1064,8 +1078,22 @@ export default async function EngagementCampaignDetailPage({
           <EngagementItemRegistry
             canWrite={canManageContextLayers}
             items={((items ?? []) as ItemRecord[]).map((item) => ({
-              ...item,
+              id: item.id,
+              campaign_id: item.campaign_id,
+              category_id: item.category_id,
+              title: item.title,
+              body: item.body,
+              submitted_by: item.submitted_by,
+              status: item.status,
+              source_type: item.source_type,
+              moderation_notes: item.moderation_notes,
+              latitude: item.latitude,
+              longitude: item.longitude,
+              geometry: item.geometry,
+              votes_count: item.votes_count,
+              parent_item_id: item.parent_item_id,
               photo_url: photoUrlByItemId.get(item.id) ?? null,
+              updated_at: item.updated_at,
             }))}
             categories={((categories ?? []) as Array<{ id: string; label: string }>).map((category) => ({
               id: category.id,

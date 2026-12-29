@@ -556,7 +556,8 @@ vi.mock("@/components/engagement/engagement-item-composer", () => ({
 }));
 
 vi.mock("@/components/engagement/engagement-item-registry", () => ({
-  EngagementItemRegistry: ({ items }: { items: Array<{ id: string }> }) => <div data-testid="engagement-item-registry">{items.map(item => item.id).join(",")}</div>,
+  // What the browser receives is exposed, so a test can read exactly which fields crossed.
+  EngagementItemRegistry: ({ items }: { items: Array<{ id: string }> }) => <div data-testid="engagement-item-registry" data-items={JSON.stringify(items)}>{items.map(item => item.id).join(",")}</div>,
 }));
 
 vi.mock("@/components/engagement/engagement-share-controls", () => ({
@@ -573,7 +574,7 @@ vi.mock("@/components/engagement/engagement-public-link-compact", () => ({
 }));
 
 vi.mock("@/components/engagement/engagement-bulk-moderation", () => ({
-  EngagementBulkModeration: () => <div data-testid="engagement-bulk-moderation" />,
+  EngagementBulkModeration: ({ items }: { items: unknown[] }) => <div data-testid="engagement-bulk-moderation" data-items={JSON.stringify(items)} />,
 }));
 
 // This suite checks the server page's scope handoff; the actual client is tested in engagement-synthesis-source-panel.test.tsx.
@@ -907,6 +908,84 @@ describe("EngagementCampaignDetailPage", () => {
           pageableRpc(snapshotRpcMock(name, args)),
       })
     );
+  });
+
+  it("keeps each resident's connection code and browser string out of the browser", async () => {
+    itemsOrderMock.mockResolvedValue({
+      data: [
+        {
+          id: "item-1",
+          campaign_id: "50000000-0000-4000-8000-000000000001",
+          category_id: "50000000-0000-4000-8000-000000000004",
+          title: "Safer crossings",
+          body: "Add a protected crossing.",
+          submitted_by: "Resident",
+          status: "pending",
+          source_type: "public",
+          moderation_notes: "Check the corner named.",
+          latitude: 34.1,
+          longitude: -118.2,
+          geometry: null,
+          photo_path: "campaign/item-1.jpg",
+          votes_count: 3,
+          parent_item_id: null,
+          metadata_json: {
+            submitted_via: "public_portal",
+            source_fingerprint: "c0ffee0123456789abcdef01",
+            device_fingerprint: "deadbeef0123456789abcdef",
+            user_agent: "SYNTHETIC-BROWSER/1.0",
+            referer_host: "synthetic.example",
+          },
+          created_at: "2026-03-28T20:00:00.000Z",
+          updated_at: "2026-03-28T21:30:00.000Z",
+        },
+      ],
+      error: null,
+    });
+
+    await renderPage({ tab: "responses" });
+
+    const sent = [screen.getByTestId("engagement-bulk-moderation"), screen.getByTestId("engagement-item-registry")].map(
+      (list) => list.getAttribute("data-items") ?? ""
+    );
+    for (const payload of sent) {
+      expect(payload).not.toMatch(/metadata_json|fingerprint|c0ffee|deadbeef|SYNTHETIC-BROWSER|synthetic\.example/);
+      // The control: what a reviewer reads still arrives.
+      expect(payload).toContain("Add a protected crossing.");
+    }
+    // Everything each list uses, and nothing else.
+    expect(JSON.parse(sent[0])).toEqual([
+      {
+        id: "item-1",
+        campaign_id: "50000000-0000-4000-8000-000000000001",
+        category_id: "50000000-0000-4000-8000-000000000004",
+        title: "Safer crossings",
+        body: "Add a protected crossing.",
+        status: "pending",
+        source_type: "public",
+        updated_at: "2026-03-28T21:30:00.000Z",
+      },
+    ]);
+    expect(JSON.parse(sent[1])).toEqual([
+      {
+        id: "item-1",
+        campaign_id: "50000000-0000-4000-8000-000000000001",
+        category_id: "50000000-0000-4000-8000-000000000004",
+        title: "Safer crossings",
+        body: "Add a protected crossing.",
+        submitted_by: "Resident",
+        status: "pending",
+        source_type: "public",
+        moderation_notes: "Check the corner named.",
+        latitude: 34.1,
+        longitude: -118.2,
+        geometry: null,
+        votes_count: 3,
+        parent_item_id: null,
+        photo_url: "/api/engagement/campaigns/50000000-0000-4000-8000-000000000001/attachments?itemId=item-1",
+        updated_at: "2026-03-28T21:30:00.000Z",
+      },
+    ]);
   });
 
   describe("the reads run together", () => {
