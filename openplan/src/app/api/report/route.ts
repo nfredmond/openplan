@@ -351,7 +351,7 @@ function buildHtml(
   <div class="logo">OpenPlan</div>
   <h1>${esc(title)}</h1>
   <div class="subtitle">
-    Generated: ${esc(generatedAt)} · Analysis run: ${esc(timestamp)} · Program lens: ${esc(templateMeta.label)} · Confidence: ${esc(confidence)} · Narrative mode: ${esc(aiNarrativeStatus)}
+    Generated: ${esc(generatedAt)} · Analysis run: ${esc(timestamp)} · Program lens: ${esc(templateMeta.label)} · Confidence: ${esc(confidence)} · Narrative: ${esc(aiNarrativeStatus)}
   </div>
 </div>
 

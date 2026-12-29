@@ -612,7 +612,7 @@ export function ExploreResultsBoard({
   const prioritizedMapViewComparisonRows = prioritizeMapComparisonRows(mapViewComparisonRows);
   const currentRunTitle = analysisResult.title ?? buildRunTitle(queryText);
   const currentRunTimestampLabel = analysisResult.createdAt ? formatRunTimestamp(analysisResult.createdAt) : "Active in current session";
-  const currentRunNarrativeLabel = analysisResult.aiInterpretationSource === "ai" ? "AI-assisted" : "Deterministic";
+  const currentRunNarrativeLabel = analysisResult.aiInterpretationSource === "ai" ? "AI-assisted" : "Without AI";
   const currentRunMapContextLabel = savedSettingsLabel(currentMapViewSummary);
   const currentRunOverallScore = typeof analysisResult.metrics.overallScore === "number" ? `${analysisResult.metrics.overallScore}` : "Withheld";
   const baselineRunMetrics = comparisonRun?.metrics as AnalysisResult["metrics"] | null | undefined;
@@ -621,7 +621,7 @@ export function ExploreResultsBoard({
     (typeof baselineRunMetrics?.dataQuality?.aiInterpretationSource === "string" && baselineRunMetrics.dataQuality.aiInterpretationSource === "ai") ||
     Boolean(comparisonRun?.ai_interpretation)
       ? "AI-assisted"
-      : "Deterministic";
+      : "Without AI";
   const baselineRunMapContextLabel = savedSettingsLabel(baselineMapViewSummary);
   const baselineRunOverallScore = `${scoreValueForPresentation(baselineRunMetrics, "overallScore") ?? "Withheld"}`;
   const currentHistoryHref = analysisResult.runId ? "#analysis-run-history-current" : "#analysis-run-history";

@@ -106,10 +106,11 @@ describe("ExploreCurrentResultCard", () => {
 
     expect(screen.getByRole("heading", { level: 2, name: "Current result" })).toBeInTheDocument();
     expect(screen.getByText("Standalone review")).toBeInTheDocument();
-    expect(screen.getByText("Deterministic narrative")).toBeInTheDocument();
-    expect(screen.getByText("Map context pending")).toBeInTheDocument();
-    expect(screen.getByText("No saved context")).toBeInTheDocument();
-    expect(screen.getByText("1 items to review")).toBeInTheDocument();
+    expect(screen.getByText("Narrative written without AI")).toBeInTheDocument();
+    expect(screen.getByText("Map settings not saved")).toBeInTheDocument();
+    expect(screen.getByText("None saved")).toBeInTheDocument();
+    expect(screen.getByText("Narrative: Fallback")).toBeInTheDocument();
+    expect(screen.getByText("1 item to review")).toBeInTheDocument();
     expect(screen.getByText("Fallback summary is still reviewable.")).toBeInTheDocument();
     expect(screen.queryByText("AI interpretation")).not.toBeInTheDocument();
     expect(screen.queryByText(/Operator-facing/)).not.toBeInTheDocument();
@@ -167,7 +168,7 @@ describe("ExploreCurrentResultCard", () => {
     expect(screen.getByText("Paired with baseline")).toBeInTheDocument();
     expect(screen.getByText("1 of 2 compared figures changed")).toBeInTheDocument();
     expect(screen.getByText("2 map settings differ")).toBeInTheDocument();
-    expect(screen.getByText("2 context checks saved")).toBeInTheDocument();
+    expect(screen.getByText("2 settings")).toBeInTheDocument();
     expect(screen.getByText("Source checks look good")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Export Metrics CSV" }));

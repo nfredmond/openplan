@@ -25,13 +25,13 @@ export type MapViewState = {
 
 export function formatCrashUserFilterLabel(value: CrashUserFilter | undefined): string {
   if (value === "vru") {
-    return "Ped or bike";
+    return "Walking or biking";
   }
   if (value === "pedestrian") {
-    return "Ped only";
+    return "Walking only";
   }
   if (value === "bicycle") {
-    return "Bike only";
+    return "Biking only";
   }
   return "All users";
 }

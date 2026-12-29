@@ -87,7 +87,7 @@ export function ExploreRunComparisonCard({
             <p className="analysis-run-identity-meta">{formatRunTimestamp(comparisonRun.created_at)}</p>
             <p className="analysis-run-identity-record">{comparisonRun.id}</p>
             <div className="analysis-run-identity-chip-row">
-              <span className="analysis-run-identity-chip">{baselineRunNarrativeLabel} narrative</span>
+              <span className="analysis-run-identity-chip">Narrative: {baselineRunNarrativeLabel}</span>
               <span className="analysis-run-identity-chip">Map settings: {baselineRunMapContextLabel}</span>
             </div>
           </div>
@@ -132,7 +132,7 @@ export function ExploreRunComparisonCard({
                       <p className="analysis-run-pair-field-value">{currentRunTimestampLabel}</p>
                     </div>
                     <div className="analysis-run-pair-field">
-                      <p className="analysis-run-pair-field-label">Narrative mode</p>
+                      <p className="analysis-run-pair-field-label">Narrative</p>
                       <p className="analysis-run-pair-field-value">{currentRunNarrativeLabel}</p>
                     </div>
                     <div className="analysis-run-pair-field">
@@ -175,7 +175,7 @@ export function ExploreRunComparisonCard({
                       <p className="analysis-run-pair-field-value">{formatRunTimestamp(comparisonRun.created_at)}</p>
                     </div>
                     <div className="analysis-run-pair-field">
-                      <p className="analysis-run-pair-field-label">Narrative mode</p>
+                      <p className="analysis-run-pair-field-label">Narrative</p>
                       <p className="analysis-run-pair-field-value">{baselineRunNarrativeLabel}</p>
                     </div>
                     <div className="analysis-run-pair-field">
@@ -379,7 +379,7 @@ export function ExploreRunComparisonCard({
             <div className="analysis-comparison-narrative-section is-context-evidence">
               <div className="analysis-comparison-section-header">
                 <div>
-                  <h3 className="analysis-comparison-section-label">Map layers and coverage</h3>
+                  <h3 className="analysis-comparison-section-label">Map settings</h3>
                   <p className="analysis-comparison-section-copy">
                     Check that both runs were read with the same map layers and filters.
                   </p>

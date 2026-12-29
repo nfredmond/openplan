@@ -74,10 +74,10 @@ export function ExploreCurrentResultCard({
             {comparisonActive ? "Paired with baseline" : "Standalone review"}
           </StatusBadge>
           <StatusBadge tone={analysisResult.aiInterpretationSource === "ai" ? "info" : "warning"}>
-            {analysisResult.aiInterpretationSource === "ai" ? "AI-assisted narrative" : "Deterministic narrative"}
+            {analysisResult.aiInterpretationSource === "ai" ? "AI-assisted narrative" : "Narrative written without AI"}
           </StatusBadge>
           <StatusBadge tone={currentMapViewSummary.length > 0 ? "success" : "neutral"}>
-            {currentMapViewSummary.length > 0 ? "Map context captured" : "Map context pending"}
+            {currentMapViewSummary.length > 0 ? "Map settings saved" : "Map settings not saved"}
           </StatusBadge>
         </div>
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -97,7 +97,7 @@ export function ExploreCurrentResultCard({
             <p className="analysis-run-identity-meta">{currentRunTimestampLabel}</p>
             <p className="analysis-run-identity-record">{analysisResult.runId}</p>
             <div className="analysis-run-identity-chip-row">
-              <span className="analysis-run-identity-chip">{currentRunNarrativeLabel} narrative</span>
+              <span className="analysis-run-identity-chip">Narrative: {currentRunNarrativeLabel}</span>
               <span className="analysis-run-identity-chip">Map settings: {currentRunMapContextLabel}</span>
             </div>
           </div>
@@ -258,11 +258,11 @@ export function ExploreCurrentResultCard({
             <div>
               <h3 className="text-label font-semibold text-muted-foreground">Map review context</h3>
               <p className="mt-2 text-sm text-muted-foreground">
-                Captures the current tract, crash, and overlay posture that shaped this visible result surface.
+                The map layers and filters used with this result.
               </p>
             </div>
             <StatusBadge tone={currentMapViewSummary.length > 0 ? "success" : "neutral"}>
-              {currentMapViewSummary.length > 0 ? `${currentMapViewSummary.length} context checks saved` : "No saved context"}
+              {currentMapViewSummary.length > 0 ? `${currentMapViewSummary.length} settings` : "None saved"}
             </StatusBadge>
           </div>
           {currentMapViewSummary.length > 0 ? (
@@ -305,7 +305,7 @@ export function ExploreCurrentResultCard({
               <p className="mt-2 text-sm text-muted-foreground">Review source quality, fallback behavior, and narrative inputs before sharing results.</p>
             </div>
             <StatusBadge tone={sourceReviewCount > 0 ? "warning" : "success"}>
-              {sourceReviewCount > 0 ? `${sourceReviewCount} items to review` : "Source checks look good"}
+              {sourceReviewCount > 0 ? `${sourceReviewCount} ${sourceReviewCount === 1 ? "item" : "items"} to review` : "Source checks look good"}
             </StatusBadge>
           </div>
           <div className="mt-4 space-y-3">

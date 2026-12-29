@@ -45,6 +45,8 @@ export function MeasurePublicShareControl({
   const router = useRouter();
   const [enabled, setEnabled] = useState(initialEnabled);
   const [token, setToken] = useState(initialToken);
+  // A new key clears "Link replaced", which was about the page before the switch.
+  const [switches, setSwitches] = useState(0);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +74,7 @@ export function MeasurePublicShareControl({
       if (!response.ok) throw new Error(payload.details || payload.error || "Failed to update public sharing");
       setEnabled(Boolean(payload.enabled));
       if (payload.token) setToken(payload.token);
+      setSwitches((count) => count + 1);
       router.refresh();
     } catch (toggleError) {
       setError(toggleError instanceof Error ? toggleError.message : "Failed to update public sharing");
@@ -104,7 +107,7 @@ export function MeasurePublicShareControl({
             <h2 className="text-base font-semibold text-foreground">Public oversight record</h2>
             <p className="mt-1 text-xs text-muted-foreground">
               A read-only page for residents and the oversight committee: what the fund has received, what the
-              ordinance says it must pay for, and who has claimed against it. Off until you turn it on.
+              ordinance says it must pay for, and who has claimed against it.
             </p>
           </div>
         </div>
@@ -156,6 +159,7 @@ export function MeasurePublicShareControl({
           )}
           {canWrite ? (
             <ReplacePublicLinkButton
+              key={switches}
               endpoint={`/api/measures/${measureId}/share-token`}
               onReplaced={(next) => {
                 setToken(next.token);
