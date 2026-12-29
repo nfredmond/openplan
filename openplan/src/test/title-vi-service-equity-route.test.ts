@@ -48,9 +48,10 @@ vi.mock("@/lib/supabase/server", () => ({
   createServiceRoleClient: () => serviceRecorder.client,
 }));
 
+const auditError = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/observability/audit", () => ({
   createApiAuditLogger: () => ({
-    error: vi.fn(),
+    error: auditError,
     failure: vi.fn(),
     success: vi.fn(),
     info: vi.fn(),
@@ -188,6 +189,19 @@ beforeEach(() => {
 });
 
 describe("the source of the comparison", () => {
+  /** One answer for every unfinished feed list, in the shape the tract reads use. */
+  const expectFeedListRefused = async (message: string) => {
+    auditError.mockClear();
+    const { status, body } = await get();
+    expect(status).toBe(503);
+    expect(body).toEqual({
+      error: "Could not read every current transit feed",
+      hint: "This is a read failure, not a finding that a feed is missing. Try again.",
+    });
+    expect(auditError).toHaveBeenCalledExactlyOnceWith("version_read_failed", { message });
+    expect(serviceRecorder.queries).toHaveLength(0);
+  };
+
   it("names the feed used and all others for a viewer, including later pages", async () => {
     const tables = defaultTables();
     const versions = tables.gtfs_feed_versions as Record<string, unknown>[];
@@ -213,18 +227,16 @@ describe("the source of the comparison", () => {
     install({ ...tables, gtfs_feed_versions: [first, { ...first, id: "v2", feed_id: "feed-2" }] });
     expect((await get()).body).toMatchObject({ feedName: "River Bus (feed-1)", excludedFeeds: ["River Bus (feed-2)"] });
     install({ ...tables, gtfs_feed_versions: [{ ...first, feed: null }] });
-    expect((await get()).status).toBe(503);
-    expect(serviceRecorder.queries).toHaveLength(0);
+    await expectFeedListRefused("a current feed was unnamed or repeated");
+    install({ ...tables, gtfs_feed_versions: [first, { ...first, id: "v2" }] });
+    await expectFeedListRefused("a current feed was unnamed or repeated");
   });
 
   it("withholds the comparison when a later feed page fails", async () => {
     const original = respond;
     respond = query => query.table === "gtfs_feed_versions" && query.ops.some(op => op.verb === "range" && Number(op.args[0]) > 0)
       ? { data: null, error: { message: "connection reset" } } : original(query);
-    const { status, body } = await get();
-    expect(status).toBeGreaterThanOrEqual(500);
-    expect(body.result).toBeUndefined();
-    expect(serviceRecorder.queries).toHaveLength(0);
+    await expectFeedListRefused("connection reset");
   });
 });
 

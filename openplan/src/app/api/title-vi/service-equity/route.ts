@@ -6,7 +6,6 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { inBatches, readEveryPage, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { checkWorkspaceMembership } from "@/lib/workspaces/membership";
-import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { filterToCurrentReadyVersion } from "@/lib/gtfs/persist";
 import {
   TITLE_VI_POLICY_COLUMNS,
@@ -189,27 +188,39 @@ export async function GET(request: NextRequest) {
 
     // Use the most recently imported current schedule. Keep its name and
     // every exclusion with the result, even if adoption changes before export.
-    const versionResult = await readEveryPageAsResult<EquityVersion>((from, to) => {
+    const versionResult = await readEveryPage<EquityVersion>((from, to) => {
       const versions = supabase.from("gtfs_feed_versions").select(FEED_VERSION_COLUMNS)
         .eq("workspace_id", workspaceId);
       return filterToCurrentReadyVersion(versions)
         .order("created_at", { ascending: false })
         .order("id", { ascending: true })
         .range(from, to) as unknown as PromiseLike<{ data: EquityVersion[] | null; error: { message: string } | null }>;
-    }, "Could not read all current transit feeds. Try again.");
+    });
 
     const versionFailure = classifyRouteReadFailure("transit feed version", versionResult, {
       pendingError: "Transit feed schema is not available yet",
       pendingHint: "Apply the latest Supabase migrations, then try again.",
     });
-    if (versionFailure) {
+    if (versionFailure?.pending) {
       audit.error("version_read_failed", { message: versionFailure.message });
       return NextResponse.json(versionFailure.body, { status: versionFailure.status });
     }
 
-    const versionRows = versionResult.data ?? [];
-    if (versionRows.some(row => !row.feed) || new Set(versionRows.map(row => row.feed_id)).size !== versionRows.length) {
-      return NextResponse.json({ error: "Could not identify all current transit feeds. Try again." }, { status: 503 });
+    // An unnamed or repeated feed means the list changed while it was read.
+    const versionRows = versionResult.rows;
+    const identified = versionRows.every(row => row.feed) &&
+      new Set(versionRows.map(row => row.feed_id)).size === versionRows.length;
+    if (!versionResult.complete || !identified) {
+      audit.error("version_read_failed", {
+        message: versionFailure?.message ?? (versionResult.complete ? "a current feed was unnamed or repeated" : READ_STOPPED_EARLY),
+      });
+      return NextResponse.json(
+        {
+          error: "Could not read every current transit feed",
+          hint: "This is a read failure, not a finding that a feed is missing. Try again.",
+        },
+        { status: 503 }
+      );
     }
     const version = versionRows[0];
 

@@ -252,6 +252,7 @@ export function TitleViServiceEquityPanel({
   const [equity, setEquity] = useState<EquityBody | null>(null);
   const [serviceDay, setServiceDay] = useState<string>("monday");
   const [error, setError] = useState<string | null>(null);
+  const [equityError, setEquityError] = useState<string | null>(null);
   const equityGeneration = useRef(0);
   const invalidateEquity = useCallback(() => { equityGeneration.current++; }, []);
   const [editing, setEditing] = useState(false);
@@ -289,6 +290,7 @@ export function TitleViServiceEquityPanel({
     async (day: string) => {
       const generation = ++equityGeneration.current;
       setEquity(null);
+      setEquityError(null);
       try {
         const response = await fetch(
           `/api/title-vi/service-equity?workspaceId=${workspaceId}&serviceDay=${day}`,
@@ -297,16 +299,15 @@ export function TitleViServiceEquityPanel({
         if (!response.ok) {
           const body = (await response.json().catch(() => ({}))) as { error?: string; hint?: string };
           if (generation !== equityGeneration.current) return;
-          setError(body.hint ? `${body.error ?? "Read failed"} ${body.hint}` : body.error ?? "Read failed");
+          setEquityError(body.hint ? `${body.error ?? "Read failed"} ${body.hint}` : body.error ?? "Read failed");
           return;
         }
         const body = (await response.json()) as EquityBody;
         if (generation !== equityGeneration.current) return;
-        setError(null);
         setEquity(body);
       } catch {
         if (generation !== equityGeneration.current) return;
-        setError("Could not compare service equity.");
+        setEquityError("Could not compare service equity.");
       }
     },
     [workspaceId]
@@ -653,10 +654,15 @@ export function TitleViServiceEquityPanel({
         <p className="rounded-[0.5rem] border border-border/60 bg-muted/30 p-3 text-sm">
           {result.refusal.message}
         </p>
-      ) : error ? (
-        <Button type="button" variant="outline" size="sm" onClick={() => { setError(null); void loadEquity(serviceDay); }}>
-          Retry comparison
-        </Button>
+      ) : equityError ? (
+        <div className="space-y-2">
+          <p role="alert" className="rounded-[0.5rem] border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+            {equityError}
+          </p>
+          <Button type="button" variant="outline" size="sm" onClick={() => void loadEquity(serviceDay)}>
+            Retry comparison
+          </Button>
+        </div>
       ) : (
         <p className="text-sm text-muted-foreground">Loading service equity…</p>
       )}
