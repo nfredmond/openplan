@@ -283,6 +283,8 @@ export function PortalSubmissionForm({
   const [refreshes, setRefreshes] = useState(0);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<PortalDisclosureView | null>(null);
+  // The mark the campaign refused as outside its area. The refusal stands until it moves or goes.
+  const [refusedPlace, setRefusedPlace] = useState<EngagementGeometry | null>(null);
   /*
     THE SERVER'S OWN ENGLISH SENTENCE, kept for whoever runs the deployment and
     never shown to the resident as prose. The stacked form used to render it
@@ -407,6 +409,8 @@ export function PortalSubmissionForm({
   const [inlineMapFailed, setInlineMapFailed] = useState(false);
   const canDraw = place.source === "stage" ? place.mapAvailable : GEOMETRY_PICKER_CAN_DRAW && !inlineMapFailed;
   const geometry = place.source === "stage" ? place.geometry ?? inlineGeometry : inlineGeometry;
+  const placeOutside = refusedPlace !== null && refusedPlace === geometry;
+  const problem = placeOutside ? portalMessageView(translator, "portal.placeOutside") : error;
 
   const clearGeometry = () => {
     if (place.source === "stage") place.onClearGeometry();
@@ -608,7 +612,12 @@ export function PortalSubmissionForm({
       return;
     }
 
+    await send(geometry);
+  }
+
+  async function send(marked: EngagementGeometry | null) {
     setError(null);
+    setRefusedPlace(null);
     setOperatorErrorDetail(null);
     setIsSubmitting(true);
 
@@ -621,7 +630,7 @@ export function PortalSubmissionForm({
       categoryId: topicId,
       parentItemId,
       submittedBy,
-      geometry,
+      geometry: marked,
       photoFile,
       keepUploadedPhoto: uploadedPhotoName !== null,
       website,
@@ -648,6 +657,12 @@ export function PortalSubmissionForm({
       setError(portalMessageView(translator, "recovery.changed"));
       setDraftWarning((current) => (current === "recovery.changed" ? "recovery.restored" : current));
       setRefreshes((count) => count + 1);
+      return;
+    }
+
+    if (result.outsideArea) {
+      // Sending the same mark again can never work, so the way on is beside the reason.
+      setRefusedPlace(marked);
       return;
     }
 
@@ -1375,15 +1390,37 @@ export function PortalSubmissionForm({
         ) : null}
       </div>
 
-      {error ? (
+      {problem ? (
         <div
           className="rounded-xl border border-red-300/80 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
           role="alert"
           data-testid="portal-submit-error"
         >
-          <p lang={error.lang} dir={error.dir}>
-            {error.sentence}
+          <p lang={problem.lang} dir={problem.dir}>
+            {problem.sentence}
           </p>
+          {placeOutside && step === "send" ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {canDraw ? (
+                <Button type="button" variant="outline" className="h-auto min-h-11 whitespace-normal" onClick={() => goToStep("where")}>
+                  {t("portal.movePlace")}
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                className="h-auto min-h-11 whitespace-normal"
+                onClick={() => {
+                  clearGeometry();
+                  // The button that was pressed goes with the mark.
+                  setFocusStepHeading(true);
+                  void send(null);
+                }}
+              >
+                {t("portal.sendWithoutPlace")}
+              </Button>
+            </div>
+          ) : null}
           {operatorErrorDetail ? (
             <OperatorDetail testId="portal-submit-error-operator-detail">
               {/* The API's own words, unchanged, and marked as the English they are. */}

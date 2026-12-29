@@ -21,6 +21,7 @@
  */
 
 import { uploadPortalPhoto } from "./portal-photo";
+import { OUTSIDE_CAMPAIGN_AREA_REASON } from "./geofence";
 import type { EngagementGeometry } from "./geometry";
 import { participantDeviceHeaders } from "@/lib/engagement/participant-device";
 
@@ -58,7 +59,7 @@ export type PortalSubmissionInput = {
 
 export type PortalSubmissionResult =
   | { ok: true; submissionId: string; receivedAt: string | null }
-  | { ok: false; stage: "photo" | "submit" | "network"; photoError?: "unreadable" | "tooLarge" | "failed"; serverMessage: string | null; campaignChanged?: boolean; previousReceipt?: { submissionId: string; receivedAt: string | null } };
+  | { ok: false; stage: "photo" | "submit" | "network"; photoError?: "unreadable" | "tooLarge" | "failed"; serverMessage: string | null; campaignChanged?: boolean; outsideArea?: boolean; previousReceipt?: { submissionId: string; receivedAt: string | null } };
 
 /** Drop the empty strings a controlled input produces, so the API sees absent, not blank. */
 function present(value: string | undefined | null): string | undefined {
@@ -128,9 +129,9 @@ export async function submitPortalInput(input: PortalSubmissionInput): Promise<P
       }),
     });
 
-    const payload = (await response.json()) as { error?: string; code?: string; success?: boolean; submissionId?: string; receivedAt?: string; previousReceipt?: { submissionId: string; receivedAt: string | null } };
+    const payload = (await response.json()) as { error?: string; code?: string; reason?: string; success?: boolean; submissionId?: string; receivedAt?: string; previousReceipt?: { submissionId: string; receivedAt: string | null } };
     if (!response.ok || payload.success !== true || !payload.submissionId) {
-      return { ok: false, stage: "submit", serverMessage: payload.error ?? null, campaignChanged: payload.code === "CAMPAIGN_CHANGED", ...(response.status === 409 && payload.previousReceipt ? { previousReceipt: payload.previousReceipt } : {}) };
+      return { ok: false, stage: "submit", serverMessage: payload.error ?? null, campaignChanged: payload.code === "CAMPAIGN_CHANGED", outsideArea: payload.reason === OUTSIDE_CAMPAIGN_AREA_REASON, ...(response.status === 409 && payload.previousReceipt ? { previousReceipt: payload.previousReceipt } : {}) };
     }
 
     return { ok: true, submissionId: payload.submissionId, receivedAt: payload.receivedAt ?? null };

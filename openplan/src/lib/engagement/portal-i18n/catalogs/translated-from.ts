@@ -367,6 +367,10 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   "survey.draftNotKept": "35b89919",
   // 2026-12-29: the way back to a saved survey draft after its answers were cleared here; unreviewed machine translations
   "survey.draftOpen": "39fc0495",
+  // 2026-12-29: a marked place outside the campaign's area; unreviewed machine translations
+  "portal.placeOutside": "66b57b6b",
+  "portal.movePlace": "f13125f8",
+  "portal.sendWithoutPlace": "f2068f81",
 };
 
 export const PORTAL_CATALOG_TRANSLATED_FROM: Partial<Record<PortalLocale, PortalCatalogSources>> = {

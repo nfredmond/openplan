@@ -708,6 +708,22 @@ describe("PublicSurveyForm", () => {
     expect(screen.getByText("Allocated $80 of $100.")).toBeInTheDocument();
   });
 
+  it("says a marked place is outside the area beside its question, in the resident's language", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: false,
+      json: async () => ({ error: "The location you marked is outside.", reason: "outside_campaign_area", questionId: "q-text" }),
+    } as unknown as Response);
+    const text = SOURCE_QUESTIONS.filter((question) => question.questionType === "free_text");
+    const es = buildPortalMessageBundle(resolvePortalLocale({ requested: "es" }));
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions(text)} messages={es} />);
+    fireEvent.change(screen.getByRole("textbox", { name: /anything else/i }), { target: { value: "At the school" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar encuesta" }));
+
+    const refusal = await screen.findByRole("alert");
+    expect(refusal).toHaveTextContent("El lugar que marcó está fuera del área de este proyecto.");
+    expect(refusal.closest("fieldset")).toHaveAttribute("id", "survey-question-q-text");
+  });
+
   it("restores dollar allocations with cents and keeps whole dollars whole", async () => {
     const budget = SOURCE_QUESTIONS.filter((question) => question.questionType === "budget_allocation");
     const form = <PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions(budget)} messages={EN_BUNDLE} />;

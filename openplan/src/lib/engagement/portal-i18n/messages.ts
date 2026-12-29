@@ -174,6 +174,10 @@ export const EN_PORTAL_MESSAGES = {
   "portal.submit": "Send what I wrote",
   "portal.submitting": "Sending…",
   "portal.submitFailed": "We could not send what you wrote. Nothing has been lost. Please try again.",
+  // The campaign takes comments only from inside its area, and the mark is outside it.
+  "portal.placeOutside": "The place you marked is outside the area for this project.",
+  "portal.movePlace": "Move the mark",
+  "portal.sendWithoutPlace": "Send without the mark",
   "portal.received": "Thank you. We have your comment.",
   "portal.receivedDetail": "What you wrote has gone to the project team.",
   "portal.whatHappensNext": "What happens next",
@@ -686,6 +690,9 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.submitting": "Enviando…",
   "portal.submitFailed":
     "No pudimos enviar lo que escribió. No se ha perdido nada: inténtelo otra vez, por favor.",
+  "portal.placeOutside": "El lugar que marcó está fuera del área de este proyecto.",
+  "portal.movePlace": "Mover la marca",
+  "portal.sendWithoutPlace": "Enviar sin la marca",
   "portal.received": "Gracias. Recibimos su comentario.",
   "portal.receivedDetail": "Lo que escribió ha llegado al equipo del proyecto.",
   "portal.whatHappensNext": "Qué ocurre después",

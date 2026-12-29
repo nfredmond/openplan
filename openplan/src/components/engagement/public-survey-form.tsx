@@ -42,6 +42,7 @@ import {
 import type { PortalText } from "@/lib/engagement/portal-i18n/operator-text";
 import { portalSourceFingerprint } from "@/lib/engagement/portal-i18n/catalog-sources";
 import { replaceHeld, type HeldText } from "@/lib/engagement/held-text";
+import { OUTSIDE_CAMPAIGN_AREA_REASON } from "@/lib/engagement/geofence";
 /**
  * NOTE FOR ANYONE ADDING AN IMPORT HERE: `messages.ts` must never be one, not
  * even a type-only one that a later edit could turn into a value import. It
@@ -2432,7 +2433,7 @@ export function PublicSurveyForm({
           website,
         }),
       });
-      const payload = (await response.json()) as { error?: string; questionId?: string; sessionId?: string; receivedAt?: string; success?: boolean; previousReceipt?: PriorReceipt };
+      const payload = (await response.json()) as { error?: string; reason?: string; questionId?: string; sessionId?: string; receivedAt?: string; success?: boolean; previousReceipt?: PriorReceipt };
       if(response.status === 409 && payload.previousReceipt) { setFocusReceipt(true); setPriorReceipt(payload.previousReceipt); return; }
       if (response.status === 409) {
         refreshSurvey();
@@ -2449,7 +2450,11 @@ export function PublicSurveyForm({
           ? document.getElementById(surveyQuestionElementId(payload.questionId))
           : null;
         if (payload.questionId && refusedQuestion) {
-          setFieldErrors({ [payload.questionId]: englishSentence(payload.error || PENDING_PORTAL_COPY.reviewAnswer) });
+          setFieldErrors({
+            [payload.questionId]: payload.reason === OUTSIDE_CAMPAIGN_AREA_REASON
+              ? portalMessageView(translator, "portal.placeOutside")
+              : englishSentence(payload.error || PENDING_PORTAL_COPY.reviewAnswer),
+          });
           // A question takes focus only once the form lets go.
           flushSync(() => setIsSubmitting(false));
           refusedQuestion.focus();
