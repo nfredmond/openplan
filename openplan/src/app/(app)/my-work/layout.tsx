@@ -7,8 +7,8 @@ import {
   classifyCronFreshness,
   readCronHeartbeatAt,
 } from "@/lib/notifications/cron-heartbeat";
-import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
-import { loadWorkspaceContext } from "@/lib/workspaces/current";
+import { getRenderUser, getRenderWorkspace } from "@/lib/workspaces/render";
+import { createServiceRoleClient } from "@/lib/supabase/server";
 import { loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { loadWorkspaceReminderPreference } from "@/lib/notifications/reminder-preferences";
@@ -17,21 +17,6 @@ import { ReminderPreferencesPanel } from "@/components/my-work/reminder-preferen
 /**
  * The reminder panels, below the work queue.
  *
- * WHY A LAYOUT AND NOT A LINE IN page.tsx — recorded, because it is a trade and
- * not an obvious call. `page.tsx` returns a SINGLE element (`MyWorkBoard`, or
- * the membership prompt) and its wiring test pins that shape while proving the
- * queue is read with the caller's client and the roster with the service role —
- * assertions worth more than the small cost here. Mounting the panel beside the
- * board would have meant returning a fragment and rewriting four assertions in
- * a mutation-verified test belonging to another lane. A layout composes the two
- * without either file knowing about the other.
- *
- * WHAT IT COSTS, STATED: one extra `getUser()` per render of this route, since
- * a layout cannot receive what the page already resolved. If a later change
- * touches both files in one commit, folding this into `page.tsx` and passing
- * the panel in beside the board is the better shape — this is a seam, not a
- * conviction.
- *
  * The read uses the CALLER'S client on purpose. `work_notifications`' SELECT
  * policy is `recipient_user_id = auth.uid() AND <member of the workspace>`, so
  * the database is the access control; a service-role read here would replace a
@@ -39,10 +24,7 @@ import { ReminderPreferencesPanel } from "@/components/my-work/reminder-preferen
  * planner's reminders and another's.
  */
 export default async function MyWorkLayout({ children }: { children: ReactNode }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRenderUser();
 
   // Signed out: the page below redirects to sign-in, and a reminder panel on
   // the way there would be noise. No read is attempted for nobody.
@@ -52,7 +34,7 @@ export default async function MyWorkLayout({ children }: { children: ReactNode }
   const inbox = await loadWorkNotifications(supabase, user.id, {
     loadRoster: (workspaceId) => loadWorkspaceRoster(createServiceRoleClient() as unknown as RosterServiceClient, user.id, workspaceId),
   });
-  const { membership } = await loadWorkspaceContext(supabase, user.id);
+  const { membership } = await getRenderWorkspace(supabase, user.id);
   const reminderPreference = membership
     ? await loadWorkspaceReminderPreference(supabase, membership.workspace_id)
     : null;

@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { StateBlock } from "@/components/ui/state-block";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole, workspaceRoleLabel } from "@/lib/auth/role-matrix";
-import { createClient } from "@/lib/supabase/server";
+import { getRenderUser } from "@/lib/workspaces/render";
 import {
   CURRENT_WORKSPACE_MEMBERSHIP_SELECT,
   loadCurrentWorkspaceMembership,
@@ -55,10 +55,7 @@ export default async function InvoicingPage({
   const requestedWorkspaceId = typeof resolvedParams.workspaceId === "string" ? resolvedParams.workspaceId : null;
   const direction = normalizeInvoicingDirection(resolvedParams.direction);
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRenderUser();
 
   if (!user) {
     redirect("/sign-in");

@@ -69,10 +69,8 @@ import {
   buildProjectGrantModelingEvidenceByProjectId,
   describeProjectGrantModelingReadiness,
 } from "@/lib/grants/modeling-evidence";
-import { createClient } from "@/lib/supabase/server";
-import {
-  loadCurrentWorkspaceMembership,
-} from "@/lib/workspaces/current";
+import { getRenderUser, getRenderWorkspace } from "@/lib/workspaces/render";
+import type { createClient } from "@/lib/supabase/server";
 
 import {
   type BillingInvoiceRow,
@@ -202,16 +200,13 @@ export default async function GrantsPage({
   const activeFocusedOpportunityId = normalizeFocusedOpportunityId(filters.focusOpportunityId);
   const activeFocusedInvoiceId = normalizeFocusedInvoiceId(filters.focusInvoiceId);
   const activeRelinkedInvoiceId = normalizeRelinkedInvoiceId(filters.relinkedInvoiceId);
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRenderUser();
 
   if (!user) {
     redirect("/sign-in");
   }
 
-  const { membership, workspace } = await loadCurrentWorkspaceMembership(supabase, user.id);
+  const { membership, workspace } = await getRenderWorkspace(supabase, user.id);
   const canWriteInvoices = canAccessWorkspaceAction("invoices.write", membership?.role);
 
   if (!membership || !workspace) {

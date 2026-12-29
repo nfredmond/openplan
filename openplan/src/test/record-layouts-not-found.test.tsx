@@ -105,6 +105,7 @@ vi.mock("@/lib/supabase/server", () => ({
 
 vi.mock("@/lib/workspaces/current", () => ({
   loadWorkspaceContext: async () => ({
+    membership: { workspace_id: READER_WORKSPACE, role: "owner" },
     options: [{ id: SECOND_WORKSPACE, name: "Regional council" }],
   }),
   loadCurrentWorkspaceMembership: async () => ({

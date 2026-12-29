@@ -55,10 +55,9 @@ import {
 } from "@/lib/projects/project-list-filter";
 import { loadProjectPortfolioInputs } from "@/lib/projects/portfolio-queries";
 import { workPlanTemplateRegistry } from "@/lib/work-plans/built-in";
-import { createClient } from "@/lib/supabase/server";
+import { getRenderUser, getRenderWorkspace } from "@/lib/workspaces/render";
 import { loadWorkspaceCalendar, workspaceCalendarNotice } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
-import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { moduleMetadata } from "@/lib/ui/page-title";
 
 export const metadata = moduleMetadata("Projects");
@@ -202,16 +201,13 @@ export default async function ProjectsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRenderUser();
 
   if (!user) {
     redirect("/sign-in");
   }
 
-  const { membership, workspace } = await loadCurrentWorkspaceMembership(supabase, user.id);
+  const { membership, workspace } = await getRenderWorkspace(supabase, user.id);
 
   if (!membership || !workspace) {
     return (

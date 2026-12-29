@@ -178,7 +178,7 @@ vi.mock("@/components/workspaces/workspace-membership-required", () => ({
 }));
 
 vi.mock("@/lib/workspaces/current", () => ({
-  loadCurrentWorkspaceMembership: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
+  loadWorkspaceContext: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
 }));
 
 import ProjectsPage from "@/app/(app)/projects/page";

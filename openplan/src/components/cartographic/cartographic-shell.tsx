@@ -9,10 +9,8 @@ import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
 import { ReaderWorkspacesProvider } from "@/components/workspaces/record-workspace-gate";
 import { workspaceRoleLabel } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
-import {
-  loadWorkspaceContext,
-  resolveWorkspaceShellState,
-} from "@/lib/workspaces/current";
+import { getRenderWorkspace } from "@/lib/workspaces/render";
+import { resolveWorkspaceShellState } from "@/lib/workspaces/current";
 import {
   deriveHomeMapView,
   parseWorkspaceHomeGeography,
@@ -86,7 +84,7 @@ export async function CartographicShell({
   user: User | null;
 }) {
   const { membership, workspace, options: workspaceOptions } = user
-    ? await loadWorkspaceContext(supabase, user.id)
+    ? await getRenderWorkspace(supabase, user.id)
     : { membership: undefined, workspace: null, options: [] };
 
   const shellState = resolveWorkspaceShellState({

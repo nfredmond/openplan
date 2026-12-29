@@ -2,8 +2,7 @@ import Link from "next/link";
 import { readReportSafetyActionPlan } from "@/lib/reports/safety-action-plan";
 import { redirect } from "next/navigation";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
-import { createClient } from "@/lib/supabase/server";
-import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
+import { getRenderUser, getRenderWorkspace } from "@/lib/workspaces/render";
 import {
   HOME_GEOGRAPHY_COLUMNS,
   parseWorkspaceHomeGeography,
@@ -82,15 +81,12 @@ export default async function SafetyPage({
 }: {
   searchParams?: SafetyPageSearchParams;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRenderUser();
   if (!user) {
     redirect("/sign-in");
   }
 
-  const { membership } = await loadCurrentWorkspaceMembership(supabase, user.id);
+  const { membership } = await getRenderWorkspace(supabase, user.id);
   if (!membership) {
     return (
       <section className="module-page">
