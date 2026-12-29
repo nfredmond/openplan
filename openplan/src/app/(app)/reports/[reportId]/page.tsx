@@ -269,11 +269,12 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   // once, even if a run's details are unavailable.
   const savedRunCount = reportRunLinks.length;
   const runIds = reportRunLinks.map((item) => item.run_id).filter((value): value is string => Boolean(value));
-  const runs = await loadReportAnalysisRuns(supabase, report.workspace_id, runIds);
-  const resolution = await resolveCitedRuns(supabase, reportRunLinks);
   // Typed evidence must belong to the report's project as well as its workspace.
-  const citeableModelRuns = !report.rtp_cycle_id && report.project_id
-    ? await loadCiteableModelRuns(supabase, { projectId: report.project_id }) : [];
+  const [runs, resolution, citeableModelRuns] = await Promise.all([
+    loadReportAnalysisRuns(supabase, report.workspace_id, runIds),
+    resolveCitedRuns(supabase, reportRunLinks),
+    !report.rtp_cycle_id && report.project_id ? loadCiteableModelRuns(supabase, { projectId: report.project_id }) : [],
+  ]);
 
   // Display labels may include older cited runs without adding them to the
   // writer's 50-item picker. Require both scopes before using loaded details.
@@ -321,10 +322,12 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     liveEvidenceStatus: guidedSelection ? "unassessed" as const : undefined,
     includedRunIds: guidedSelection?.payload.sources.map((source) => source.runId) ?? [],
   } : undefined;
-  const aerialOrthoCatalog = project ? await loadReportAerialOrthoCatalog({ supabase, workspaceId: report.workspace_id, projectId: project.id }) : { state: "absent" as const, layers: [], notes: [] };
-  const safetyIngestOptionsResult = project
-    ? await loadReportSafetyIngestOptions(supabase, report.workspace_id, project.id)
-    : { data: [], error: null };
+  const [aerialOrthoCatalog, safetyIngestOptionsResult] = await Promise.all([
+    project
+      ? loadReportAerialOrthoCatalog({ supabase, workspaceId: report.workspace_id, projectId: project.id })
+      : { state: "absent" as const, layers: [], notes: [] },
+    project ? loadReportSafetyIngestOptions(supabase, report.workspace_id, project.id) : { data: [], error: null },
+  ]);
   reads.check("this project's selectable crash evidence", safetyIngestOptionsResult);
   const safetyIngestOptions = safetyIngestOptionsResult.data ?? [];
   const requestedSafetyIngestId = Array.isArray(query.safetyIngestId)

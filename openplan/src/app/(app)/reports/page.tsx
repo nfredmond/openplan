@@ -267,14 +267,15 @@ export default async function ReportsPage({
 
   // Each project's ready crash acquisitions, so a new report can start with
   // its Safety evidence chosen (KI-2026-08-31-015).
-  const safetyEvidenceRead = projectFilterId
-    ? await loadReportSafetyIngestOptions(supabase, membership.workspace_id, projectFilterId)
-      .then(({ data, error }) => ({ data: error ? null : { [projectFilterId]: data ?? [] }, error }))
-    : await loadReportSafetyIngestOptionsByProject(supabase, membership.workspace_id);
-  reads.check("project crash evidence offered to new reports", safetyEvidenceRead);
-
   const reportIds = ((reportsData ?? []) as ReportRow[]).map((report) => report.id);
-  const packetLoad = await loadReportPacketFreshness(supabase, { workspaceId: membership.workspace_id, reportIds });
+  const [safetyEvidenceRead, packetLoad] = await Promise.all([
+    projectFilterId
+      ? loadReportSafetyIngestOptions(supabase, membership.workspace_id, projectFilterId)
+        .then(({ data, error }) => ({ data: error ? null : { [projectFilterId]: data ?? [] }, error }))
+      : loadReportSafetyIngestOptionsByProject(supabase, membership.workspace_id),
+    loadReportPacketFreshness(supabase, { workspaceId: membership.workspace_id, reportIds }),
+  ]);
+  reads.check("project crash evidence offered to new reports", safetyEvidenceRead);
   for (const failure of packetLoad.failures) reads.check(failure.label, { error: failure });
   const packetsById = new Map(packetLoad.entries.map((entry) => [entry.reportId, entry]));
   const modelingClaimByCountyRunId = new Map<string, ModelingClaimDecisionOptionRow>();

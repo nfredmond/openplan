@@ -245,6 +245,16 @@ beforeEach(() => {
   });
 });
 
+it("reads page citations alongside the plan figures", async () => {
+  let citationsStarted = false;
+  tableResults.rtp_horizon_bands = { data: [], get error() {
+    queueMicrotask(() => { citationsStarted = Boolean(selectCalls.rtp_extraction_candidates); });
+    return null;
+  } };
+  await renderDetail("financial");
+  expect(citationsStarted).toBe(true);
+});
+
 describe("the publish control is reachable for every state of the project list", () => {
   /**
    * A capability nobody can reach is the defect class this repo has shipped
@@ -382,7 +392,7 @@ describe("the plan's pages show times the way the plan list does", () => {
       tableResults.rtp_cycles = { data: list ? [plan] : plan, error: null };
       if (list) await renderRegistry();
       else await renderDetail("comments");
-      expect(document.body).toHaveTextContent("Public review opens March 1, 2099");
+      expect(document.body).toHaveTextContent("Public review opens Mar 1, 2099, 5:00 PM UTC");
       expect(document.body).toHaveTextContent("The campaign is still a draft.");
       expect(document.body).not.toHaveTextContent(/Public review active|This plan is in public review|1 in public review/);
       cleanup();
@@ -1012,9 +1022,9 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
         // One embedded file per report, as the newest-file read asks for.
         report_artifacts: [{
           generated_at: "2026-04-14T18:00:00.000Z",
-          sourceContext: JSON.stringify({ scenarioSetLinks: [{ comparisonSnapshots: [
+          scenarioSetLinks: [{ comparisonSnapshots: [
             { status: "ready", indicatorDeltaCount: 3, updatedAt: "2026-04-14T17:30:00.000Z" },
-          ] }] }),
+          ] }],
         }],
       }],
       error: null,
@@ -1031,7 +1041,7 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
 
     expect(shown).toEqual({ dated: true, compared: true });
     expect(selectCalls.report_artifacts).toBeUndefined();
-    expect(selectCalls.reports?.join(" ")).not.toMatch(/metadata_json(?!->sourceContext::text)/);
+    expect(selectCalls.reports?.join(" ")).not.toMatch(/metadata_json(?!->sourceContext->scenarioSetLinks)/);
     expect(inCalls.reports).toContainEqual(["id", ["report-1"]]);
   });
 

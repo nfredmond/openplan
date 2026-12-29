@@ -105,6 +105,7 @@ Install the database changes before you deploy, in this order. They add tables a
 - Contract and campaign forms explain an invalid date range beside the end date or closing time. Older records with reversed dates can still have their other fields saved.
 - Self-hosted sites can show their own operator and contact details on public pages.
 - Sign-up checks the same organization name limit as workspace settings.
+- Reports and Regional plans open faster: they read records side by side and load only what each page shows.
 
 ### Working faster and with fewer dead ends (December 24 to 29, 2026)
 
