@@ -64,11 +64,25 @@ export async function replacePublicShareToken({
       continue;
     }
     if (error) {
-      audit.error("update_failed", { id, error: error.message, code: error.code ?? null });
+      audit.error("update_failed", { id, code: error.code ?? null });
       return { ok: false, response: NextResponse.json({ error: "Failed to replace the public link" }, { status: 500 }) };
     }
     if (!data || data.length === 0) {
       audit.warn("update_matched_no_rows", { id });
+      // Refresh the card under the same caller and workspace. A conflict never
+      // retries the write, even if the current link is available.
+      const current = await supabase.from(table)
+        .select("public_share_token, public_share_enabled")
+        .eq("id", id)
+        .eq("workspace_id", workspaceId)
+        .maybeSingle();
+      if (!current.error && current.data?.public_share_token && current.data.public_share_token !== confirmed.data.currentToken) {
+        return { ok: false, response: NextResponse.json({
+          error: "Someone else replaced this link. Check the current link before replacing it.",
+          token: current.data.public_share_token,
+          enabled: Boolean(current.data.public_share_enabled),
+        }, { status: 409 }) };
+      }
       return { ok: false, response: NextResponse.json({ error: NOT_REPLACED }, { status: 409 }) };
     }
 

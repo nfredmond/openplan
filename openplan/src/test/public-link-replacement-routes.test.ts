@@ -180,7 +180,11 @@ describe.each(ROUTES)("replacing the public link of $name", ({ table, publicPath
     const response = await send({ currentToken: OLD_TOKEN });
 
     expect(response.status).toBe(409);
-    expect((await response.json()).error).toContain("Reload the page");
+    expect(await response.json()).toEqual({
+      error: "Someone else replaced this link. Check the current link before replacing it.",
+      token: record!.public_share_token, enabled: true,
+    });
+    expect(JSON.stringify(mockAudit.warn.mock.calls)).not.toContain(record!.public_share_token);
     expect(writes[0].filters.public_share_token).toBe(OLD_TOKEN);
     expect(mockAudit.info).not.toHaveBeenCalled();
   });
@@ -191,11 +195,12 @@ describe.each(ROUTES)("replacing the public link of $name", ({ table, publicPath
   });
 
   it("reports a failed write once, without retrying", async () => {
-    writeResults = [{ data: null, error: { message: "connection reset" } }];
+    writeResults = [{ data: null, error: { message: "failed to write " + OLD_TOKEN } }];
     const response = await send();
 
     expect(response.status).toBe(500);
     expect(writes).toHaveLength(1);
+    expect(JSON.stringify(mockAudit.error.mock.calls)).not.toContain(OLD_TOKEN);
     expect(await response.json()).toEqual({ error: "Failed to replace the public link" });
   });
 

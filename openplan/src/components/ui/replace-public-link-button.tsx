@@ -52,6 +52,11 @@ export function ReplacePublicLinkButton({
         token?: string;
         enabled?: boolean;
       };
+      if (response.status === 409 && payload.token) {
+        onReplaced({ token: payload.token, enabled: Boolean(payload.enabled) });
+        onError(payload.error ?? "Someone else replaced this link.");
+        return;
+      }
       if (!response.ok || !payload.token) {
         throw new Error(payload.details || payload.error || "The link was not replaced. Try again.");
       }
