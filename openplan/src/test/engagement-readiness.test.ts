@@ -152,7 +152,22 @@ describe("getEngagementHandoffReadiness", () => {
     expect(readiness.checks.find((check) => check.id === "report_appendix")?.detail).toMatch(
       /approved public comments are appendix-ready/i
     );
-    expect(readiness.nextAction).toMatch(/duplicate-review item/i);
+    expect(readiness.nextAction).toMatch(/1 comment with the same text as another/i);
+  });
+
+  it("does not say similar comments were checked when only identical text was", () => {
+    // The Responses tab groups these two as similar. This check cannot see that.
+    const items = ["Please add a crosswalk at Elm Street", "Please add a crosswalk on Elm Street"].map((body, index) => ({
+      id: `similar-${index}`, campaign_id: "c", category_id: "cat", status: "pending", source_type: "public", body,
+    }));
+    const counts = summarizeEngagementItems([{ id: "cat", label: "Crossings" }], items);
+    const check = getEngagementHandoffReadiness({ campaignStatus: "active", projectLinked: true, categoryCount: 1, counts })
+      .checks.find((entry) => entry.id === "duplicate_review");
+    expect(check).toMatchObject({
+      passed: true,
+      label: "Identical comments reviewed",
+      detail: "No comments with the same text are waiting for review. Look under Responses for similar wording.",
+    });
   });
 
   it("does not treat internal notes as public-comment appendix candidates", () => {

@@ -174,12 +174,13 @@ export function getEngagementHandoffReadiness(
     },
     {
       id: "duplicate_review",
-      label: "Duplicate review resolved",
+      label: "Identical comments reviewed",
       passed: appendixReadiness.duplicateReviewCount === 0,
       detail:
         appendixReadiness.duplicateReviewCount === 0
-          ? "No duplicate-looking active comments are open for appendix review."
-          : `${appendixReadiness.duplicateReviewCount} active item${appendixReadiness.duplicateReviewCount === 1 ? " needs" : "s need"} duplicate review before appendix handoff.`,
+          // This check matches exact text only. The Responses tab also groups similar wording.
+          ? "No comments with the same text are waiting for review. Look under Responses for similar wording."
+          : `${appendixReadiness.duplicateReviewCount} comment${appendixReadiness.duplicateReviewCount === 1 ? " has" : "s have"} the same text as another. Review them under Responses.`,
     },
     {
       id: "approved_items",
@@ -254,7 +255,7 @@ export function getEngagementHandoffReadiness(
   } else if (counts.moderationQueue.actionableCount > 0) {
     nextAction = `Resolve the ${counts.moderationQueue.actionableCount} pending or flagged moderation item${counts.moderationQueue.actionableCount === 1 ? "" : "s"} before calling this packet ready.`;
   } else if (appendixReadiness.duplicateReviewCount > 0) {
-    nextAction = `Resolve ${appendixReadiness.duplicateReviewCount} duplicate-review item${appendixReadiness.duplicateReviewCount === 1 ? "" : "s"} before using comments in the report appendix.`;
+    nextAction = `Review the ${appendixReadiness.duplicateReviewCount} comment${appendixReadiness.duplicateReviewCount === 1 ? "" : "s"} with the same text as another before using comments in a report.`;
   } else if (counts.moderationQueue.readyForHandoffCount === 0) {
     nextAction = "Approve and categorize at least one item so the handoff packet includes review-ready signal, not just setup state.";
   } else if (appendixReadiness.appendixReadyCount === 0) {
