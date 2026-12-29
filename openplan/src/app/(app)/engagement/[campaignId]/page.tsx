@@ -665,9 +665,9 @@ export default async function EngagementCampaignDetailPage({
         <div data-testid="moderation-honesty-banner">
           <StateBlock
             tone="warning"
-            title="Submissions awaiting review"
+            title="Comments awaiting review"
             description={`${awaitingReviewCount} ${
-              awaitingReviewCount === 1 ? "submission is" : "submissions are"
+              awaitingReviewCount === 1 ? "comment is" : "comments are"
             } waiting for review. Residents currently see none of them. The public page shows approved comments only.`}
             action={
               activeTab === "responses" ? null : (

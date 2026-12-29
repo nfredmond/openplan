@@ -2100,7 +2100,8 @@ describe("EngagementCampaignDetailPage", () => {
       await renderPage();
 
       const banner = screen.getByTestId("moderation-honesty-banner");
-      expect(banner).toHaveTextContent(/2 submissions are waiting for review/);
+      expect(banner).toHaveTextContent("Comments awaiting review");
+      expect(banner).toHaveTextContent(/2 comments are waiting for review/);
       expect(banner).toHaveTextContent(/Residents currently see none of them/);
       // A live campaign opens on Responses, where the queue already is.
       expect(within(banner).queryByRole("link", { name: "Review comments" })).toBeNull();
@@ -2112,21 +2113,42 @@ describe("EngagementCampaignDetailPage", () => {
       await renderPage({ tab: "record" });
 
       const banner = screen.getByTestId("moderation-honesty-banner");
-      expect(banner).toHaveTextContent(/1 submission is waiting for review/);
+      expect(banner).toHaveTextContent(/1 comment is waiting for review/);
       expect(within(banner).getByRole("link", { name: "Review comments" })).toHaveAttribute(
         "href",
         "/engagement/50000000-0000-4000-8000-000000000001?tab=responses"
       );
     });
 
-    it("uses the singular for a single waiting submission", async () => {
+    it("uses the singular for a single waiting comment", async () => {
       itemsOrderMock.mockResolvedValueOnce({ data: [pendingItem("item-1")], error: null });
 
       await renderPage();
 
       expect(screen.getByTestId("moderation-honesty-banner")).toHaveTextContent(
-        /1 submission is waiting for review/
+        /1 comment is waiting for review/
       );
+    });
+
+    /*
+      The banner counts comments. It called them "submissions", so with 2
+      comments and 45 survey responses waiting it said "2 submissions" above a
+      Review queue of 47.
+    */
+    it("counts comments and calls them comments when survey responses wait too", async () => {
+      itemsOrderMock.mockResolvedValueOnce({
+        data: [pendingItem("item-1"), pendingItem("item-2")],
+        error: null,
+      });
+      surveyWaitingStandIn.value = { pending: 45, flagged: 0, error: null };
+
+      await renderPage();
+
+      const banner = screen.getByTestId("moderation-honesty-banner");
+      expect(banner).toHaveTextContent(/2 comments are waiting for review/);
+      expect(banner).not.toHaveTextContent(/submission/i);
+      const card = screen.getByText("Review queue").closest(".module-summary-card") as HTMLElement;
+      expect(card.querySelector(".module-summary-value")).toHaveTextContent("47");
     });
 
     it("does not appear when the portal is not publicly reachable", async () => {
