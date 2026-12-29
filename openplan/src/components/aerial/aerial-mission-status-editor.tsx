@@ -22,7 +22,9 @@ export function AerialMissionStatusEditor({
   const [error, setError] = useState<string | null>(null);
 
   async function handleChange(next: AerialMissionStatus) {
-    if (next === status) return;
+    // Native disabled selects lose keyboard focus while the request runs.
+    // Keep this control in the tab order and ignore changes until it settles.
+    if (saving || isPending || next === status) return;
     setError(null);
 
     const previous = status;
@@ -59,7 +61,8 @@ export function AerialMissionStatusEditor({
         <select
           className="h-6 rounded-[0.25rem] border border-border/60 bg-background px-1.5 text-label text-muted-foreground outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20"
           value={status}
-          disabled={saving || isPending}
+          aria-disabled={saving || isPending}
+          aria-busy={saving || isPending}
           onChange={(e) => handleChange(e.target.value as AerialMissionStatus)}
           aria-label="Update mission status"
         >

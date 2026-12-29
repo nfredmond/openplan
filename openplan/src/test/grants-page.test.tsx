@@ -1071,7 +1071,7 @@ describe("GrantsPage", () => {
       expect(within(landing).queryAllByTestId("funding-opportunity-creator")).toHaveLength(shown);
       // The other form is the opportunities list's own.
       expect(screen.queryAllByTestId("funding-opportunity-creator")).toHaveLength(shown * 2);
-      const refusal = "Your current access does not allow adding funding opportunities.";
+      const refusal = "Your role cannot add funding opportunities.";
       if (shown) expect(landing).not.toHaveTextContent(refusal);
       else expect(landing).toHaveTextContent(refusal);
     }
@@ -1092,7 +1092,7 @@ describe("GrantsPage", () => {
       expect(within(lane).queryAllByTestId("project-funding-award-creator")).toHaveLength(shown);
       const landing = lane.querySelector("#grants-award-conversion-composer")!;
       expect(landing).not.toBeNull();
-      const refusal = "Your current access does not allow recording awards.";
+      const refusal = "Your role cannot record awards.";
       if (shown) expect(landing).not.toHaveTextContent(refusal);
       else expect(landing).toHaveTextContent(refusal);
     }

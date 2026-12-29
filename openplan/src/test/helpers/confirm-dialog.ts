@@ -41,3 +41,23 @@ export async function declineConfirmation(): Promise<void> {
   fireEvent.click(within(dialog).getAllByRole("button")[0]);
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 }
+
+/**
+ * Press a button as a browser does, outside `act`, and wait for `until`.
+ *
+ * Inside `act` React finishes its work before any promise continues, so a
+ * caller of `confirm` always sees the dialog closed first. A browser gives no
+ * such promise. The pause lets work React queued earlier run, as it has in a
+ * browser long before anyone presses. Left queued, it hides the order too.
+ */
+export async function pressOutsideAct(button: HTMLElement, until: () => void): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve));
+  const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  environment.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    button.click();
+    await waitFor(until);
+  } finally {
+    environment.IS_REACT_ACT_ENVIRONMENT = true;
+  }
+}

@@ -959,6 +959,10 @@ async function loadSuggestionFixture(kind: "project" | "program", fixture: Sugge
   expect(scopes.filter(([table]) => table === "funding_opportunities")).toEqual([
     ["funding_opportunities", kind === "project" ? "project_id" : "program_id", kind === "project" ? projectId : "program-1"],
   ]);
+  // A project's context holds its own analysis runs, never the workspace's newest.
+  if (kind === "project") {
+    expect(scopes.filter(([table]) => table === "runs")).toEqual([["runs", "workspace_id", "workspace-1"], ["runs", "project_id", projectId]]);
+  }
   return context;
 }
 

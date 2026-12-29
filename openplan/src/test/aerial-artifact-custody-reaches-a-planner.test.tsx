@@ -115,7 +115,11 @@ function pagePackagesChain(): Record<string, unknown> {
       return chain;
     },
     eq: () => chain,
-    order: pagePackagesOrderMock,
+    order: () => chain,
+    range: async (from: number, to: number) => {
+      const result = await pagePackagesOrderMock();
+      return { ...result, data: result.data?.slice(from, to + 1) ?? null };
+    },
   };
   return chain;
 }
@@ -474,11 +478,13 @@ describe("what the planner actually sees on the mission page", () => {
 
     await renderMissionPage();
 
-    expect(pagePackageSelects).toHaveLength(1);
-    expect(pagePackageSelects[0]).toContain("verification_readiness");
-    // The badge's other two inputs, projected from the same string.
-    expect(pagePackageSelects[0]).toContain("status");
-    expect(pagePackageSelects[0]).toContain("notes");
+    // One row, then the empty page that proves the read is complete.
+    expect(pagePackageSelects).toHaveLength(2);
+    for (const projection of pagePackageSelects) {
+      expect(projection).toContain("verification_readiness");
+      expect(projection).toContain("status");
+      expect(projection).toContain("notes");
+    }
   });
 
   /**

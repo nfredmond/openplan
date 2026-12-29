@@ -328,7 +328,7 @@ async function main() {
     notes.push('Seeded linked plan and program records so detail-surface runtime cues can be proven on production.');
 
     await page.goto(`${productionBaseUrl}/dashboard`, { waitUntil: 'networkidle' });
-    await page.getByRole('heading', { name: /Move into the right module lane/i }).waitFor({ timeout: 30000 });
+    await page.getByRole('region', { name: 'Pending actions' }).waitFor({ timeout: 30000 });
     const dashboardReviewLink = page.getByRole('link', { name: /Open RTP funding release review/i }).first();
     await dashboardReviewLink.waitFor({ timeout: 30000 });
     const dashboardReviewHref = await dashboardReviewLink.getAttribute('href');
@@ -342,7 +342,6 @@ async function main() {
 
     await page.goto(`${productionBaseUrl}/explore`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: /Corridor Analysis/i }).waitFor({ timeout: 30000 });
-    await page.getByText(/What needs attention next/i).first().waitFor({ timeout: 30000 });
     await page.getByText(new RegExp(projectName, 'i')).first().waitFor({ timeout: 30000 });
     const analysisRuntimeCueLink = page.getByRole('link', { name: /Open RTP funding review/i }).first();
     await analysisRuntimeCueLink.waitFor({ timeout: 30000 });
@@ -412,37 +411,16 @@ async function main() {
     await screenshot('prod-rtp-release-review-data-hub');
 
     await page.goto(`${productionBaseUrl}/reports`, { waitUntil: 'networkidle' });
-    await page.getByRole('heading', { name: /Report packets and exports/i }).waitFor({ timeout: 30000 });
-    await page.getByText(/1 RTP funding review/i).first().waitFor({ timeout: 30000 });
-    const reportQueue = page.locator('div').filter({ has: page.getByText(/Report packet queue/i) }).first();
-    await reportQueue.waitFor({ timeout: 30000 });
-    const reportQueueText = await reportQueue.textContent();
-    if (!reportQueueText || !reportQueueText.includes('run funding-backed release review')) {
-      throw new Error(`Reports queue did not surface RTP funding-backed release review copy. Queue text: ${reportQueueText}`);
-    }
-    if (!reportQueueText.includes(`${cycleTitle} Board / Binder`)) {
-      throw new Error(`Reports queue did not surface the RTP smoke report title. Queue text: ${reportQueueText}`);
-    }
-    const runtimeCueLink = page.getByRole('link', { name: /Open RTP funding review/i }).first();
-    const runtimeCueCount = await runtimeCueLink.count();
-    if (runtimeCueCount < 1) {
-      const operatorCard = page.locator('article').filter({ has: page.getByRole('heading', { name: /Report packets and exports/i }) }).first();
-      const commandBoard = page.locator('article').filter({ has: page.getByRole('heading', { name: /What needs attention next/i }) }).first();
-      const [operatorCardText, commandBoardText] = await Promise.all([
-        operatorCard.textContent().catch(() => null),
-        commandBoard.textContent().catch(() => null),
-      ]);
-      throw new Error(
-        `Reports runtime cue was not visible. Operator card: ${operatorCardText ?? 'n/a'} | Command board: ${commandBoardText ?? 'n/a'}`
-      );
-    }
-    const runtimeCueHref = await runtimeCueLink.getAttribute('href');
-    if (runtimeCueHref !== `/reports/${ids.reportId}#packet-release-review`) {
-      throw new Error(`Reports runtime cue did not target the expected RTP funding release review. Received ${runtimeCueHref}`);
-    }
-    await page.getByText(/Next across this workspace:/i).first().waitFor({ timeout: 30000 });
-    notes.push('Reports surface showed RTP funding-review queue pressure and the shared runtime cue pointed back to the RTP funding release-review packet before opening detail.');
-    await screenshot('prod-rtp-release-review-02-reports-runtime-cue');
+    await page.getByRole('heading', { name: 'Reports', exact: true }).first().waitFor({ timeout: 30000 });
+    await page.getByRole('heading', { name: 'Report packet queue' }).waitFor({ timeout: 30000 });
+    const queuedReview = page.getByRole('link').filter({ hasText: cycleTitle })
+      .filter({ hasText: /First action: .*funding|Grants follow-through/i });
+    await queuedReview.first().waitFor({ timeout: 30000 });
+    const reportReview = page.locator(`a[href="/reports/${ids.reportId}#packet-release-review"]`)
+      .filter({ has: page.getByRole('heading', { name: `${cycleTitle} Board / Binder`, exact: true }) });
+    await reportReview.waitFor({ timeout: 30000 });
+    notes.push('Reports queued the funding follow-up and linked the named board packet to its release review.');
+    await screenshot('prod-rtp-release-review-02-reports-queue');
 
     await page.goto(`${productionBaseUrl}/rtp`, { waitUntil: 'networkidle' });
     await page.getByText(cycleTitle, { exact: false }).first().waitFor({ timeout: 30000 });

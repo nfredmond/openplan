@@ -6,6 +6,9 @@ import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { ModalDialog } from "@/components/ui/modal-dialog";
+import { MissionAoiEditor } from "@/components/aerial/mission-aoi-editor";
+import { isAoiPolygonGeoJson, type AoiPolygonGeoJson as AoiPolygon } from "@/lib/aerial/aoi-polygon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StateBlock } from "@/components/ui/state-block";
@@ -51,19 +54,6 @@ const MAP_ENGINE = deploymentMapEngine();
  * their fields and editable; speed, battery minutes and the vertical profile
  * have NO default — they belong to the planner's aircraft and intent.
  */
-
-type AoiPolygon = { type: "Polygon"; coordinates: [number, number][][] };
-
-function isAoiPolygon(value: unknown): value is AoiPolygon {
-  if (!value || typeof value !== "object") return false;
-  const candidate = value as { type?: unknown; coordinates?: unknown };
-  return (
-    candidate.type === "Polygon" &&
-    Array.isArray(candidate.coordinates) &&
-    Array.isArray(candidate.coordinates[0]) &&
-    candidate.coordinates[0].length >= 4
-  );
-}
 
 type FlightPlanRow = {
   camera_key: string;
@@ -111,9 +101,15 @@ function formatMinutes(seconds: number): string {
 
 export function FlightPlanEditor({
   missionId,
-  aoiGeojson,
+  aoiGeojson: originalArea,
   canEdit,
+  missionTitle,
+  projectId,
+  repeat,
 }: {
+  missionTitle?: string;
+  projectId?: string;
+  repeat?: { row: FlightPlanRow; close: () => void };
   missionId: string;
   /** The mission row's aoi_geojson, exactly as stored — it is part of the
    *  staleness fingerprint, so it must be byte-for-byte what the route hashes. */
@@ -123,7 +119,21 @@ export function FlightPlanEditor({
   canEdit: boolean;
 }) {
   const idPrefix = useId();
-  const hasAoi = isAoiPolygon(aoiGeojson);
+  const [draftArea, setDraftArea] = useState<AoiPolygon | null>(null);
+  const [editingArea, setEditingArea] = useState(false);
+  const aoiGeojson = draftArea ?? originalArea;
+  const hasAoi = isAoiPolygonGeoJson(aoiGeojson);
+  const [savedRow, setSavedRow] = useState<FlightPlanRow | null>(null);
+  const [planningRepeat, setPlanningRepeat] = useState(false);
+  const [title, setTitle] = useState(() =>
+    `${missionTitle?.startsWith("Repeat visit: ") ? "" : "Repeat visit: "}${missionTitle ?? ""}`.slice(0, 200));
+  const [created, setCreated] = useState<{ missionId: string; settingsSaved: boolean } | null>(null);
+  const sourceRow = repeat?.row;
+  const visitLink = useRef<HTMLAnchorElement>(null);
+  const boundaryButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (created) visitLink.current?.focus();
+  }, [created]);
 
   // ---- form state ---------------------------------------------------------
   const [cameraKey, setCameraKey] = useState<string>(DEFAULT_CAMERA_KEY);
@@ -227,8 +237,9 @@ export function FlightPlanEditor({
 
   const savedPlanStale =
     savedGeneratedWith !== null && (currentHash === null || currentHash !== savedGeneratedWith);
-  const previewStale = grid !== null && (currentHash === null || currentHash !== gridParamsHash);
-  const exportsReady = savedSnapshot !== null && savedGeneratedWith !== null && !savedPlanStale;
+  const previewStale = grid !== null && (currentHash === null || currentHash !== gridParamsHash || gridBattery !== batteryValue);
+  const exportsReady = savedSnapshot !== null && savedGeneratedWith !== null && !savedPlanStale &&
+    batteryValue === savedSnapshot.input.flightMinutesPerBattery;
 
   // ---- load the saved plan on mount --------------------------------------
   useEffect(() => {
@@ -236,14 +247,18 @@ export function FlightPlanEditor({
     let cancelled = false;
     (async () => {
       try {
-        const response = await fetch(`/api/aerial/missions/${missionId}/flight-plan`);
-        if (!response.ok) {
-          const body = await response.json().catch(() => ({}));
-          throw new Error(body?.error ?? `Load failed (${response.status})`);
+        let row = sourceRow;
+        if (!row) {
+          const response = await fetch(`/api/aerial/missions/${missionId}/flight-plan`);
+          if (!response.ok) {
+            const body = await response.json().catch(() => ({}));
+            throw new Error(body?.error ?? `Load failed (${response.status})`);
+          }
+          const body = (await response.json()) as { flightPlan: FlightPlanRow | null };
+          if (cancelled) return;
+          row = body.flightPlan ?? undefined;
+          setSavedRow(body.flightPlan);
         }
-        const body = (await response.json()) as { flightPlan: FlightPlanRow | null };
-        if (cancelled) return;
-        const row = body.flightPlan;
         if (row) {
           setCameraKey(row.camera_key);
           const storedGsd = asNumber(row.target_gsd_cm_per_px);
@@ -266,7 +281,12 @@ export function FlightPlanEditor({
           setGimbalText(gimbal !== null ? String(gimbal) : "");
           setCrossGrid(row.cross_grid);
           const margin = asNumber(row.boundary_margin_m);
-          setMarginText(margin !== null ? String(margin) : "0");
+          // A margin nobody recorded stays blank. "0" is only the new-plan start.
+          setMarginText(margin !== null ? String(margin) : "");
+          if (sourceRow) {
+            setLoadState("ready");
+            return;
+          }
           setPilotText(row.crew_pilot_name ?? "");
           const rth = asNumber(row.rth_altitude_m);
           setRthText(rth !== null ? String(rth) : "");
@@ -290,7 +310,7 @@ export function FlightPlanEditor({
     return () => {
       cancelled = true;
     };
-  }, [missionId, hasAoi]);
+  }, [missionId, hasAoi, sourceRow]);
 
   // ---- map ---------------------------------------------------------------
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -386,9 +406,7 @@ export function FlightPlanEditor({
         mapRef.current = null;
       };
     }, () => setMapCannotStart(true));
-    // The AOI is immutable on this page (edited elsewhere); mount once.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasAoi]);
+  }, [hasAoi, aoiGeojson, editingArea, created]);
 
   // The load handler above may run before the first grid exists; keep the
   // latest lines in a ref so either side (map ready / lines changed) can draw.
@@ -475,6 +493,7 @@ export function FlightPlanEditor({
   };
 
   const save = async () => {
+    if (saving) return;
     setSaveError(null);
     setSavedMessage(null);
     if (!camera) {
@@ -497,7 +516,7 @@ export function FlightPlanEditor({
     // settings being saved; otherwise the stored snapshot (if any) stays and
     // the stale flag says so honestly.
     const includeSnapshot =
-      grid !== null && gridParamsHash !== null && currentHash !== null && gridParamsHash === currentHash;
+      grid !== null && gridParamsHash !== null && !previewStale;
 
     const body: Record<string, unknown> = {
       cameraKey: camera.key,
@@ -514,17 +533,38 @@ export function FlightPlanEditor({
       ...(notesText.trim() !== "" ? { notes: notesText.trim() } : {}),
       ...(includeSnapshot
         ? {
-            generatedPlan: buildFlightPlanSnapshot(grid!, {
-              speedMps: gridSpeed!,
-              flightMinutesPerBattery: gridBattery!,
-              turnAllowanceSeconds: DEFAULT_TURN_ALLOWANCE_SECONDS,
-            }),
+            generatedPlan: {
+              ...buildFlightPlanSnapshot(grid!, {
+                speedMps: gridSpeed!,
+                flightMinutesPerBattery: gridBattery!,
+                turnAllowanceSeconds: DEFAULT_TURN_ALLOWANCE_SECONDS,
+              }),
+              paramsHash: gridParamsHash,
+            },
           }
         : {}),
     };
 
     setSaving(true);
     try {
+      if (repeat) {
+        if (!title.trim()) throw new Error("Enter a name for this visit.");
+        if (!gimbalUsable || (marginText && marginValue === null) || (speedText && speedValue === null) ||
+            frontValue < 40 || frontValue > 95 || sideValue < 40 || sideValue > 95) {
+          throw new Error("Check speed, margin and camera angle. Both overlaps must be between 40% and 95%.");
+        }
+        const response = await fetch("/api/aerial/missions", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ projectId, title, repeat: { missionId, aoiGeojson, settings: body } }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.missionId) {
+          throw new Error(result.error ?? "Check the project for this visit before trying again.");
+        }
+        setCreated(result);
+        return;
+      }
       const response = await fetch(`/api/aerial/missions/${missionId}/flight-plan`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
@@ -535,6 +575,7 @@ export function FlightPlanEditor({
         throw new Error(responseBody?.error ?? `Save failed (${response.status})`);
       }
       const row = responseBody.flightPlan as FlightPlanRow | null;
+      setSavedRow(row);
       setSavedGeneratedWith(row?.generated_with ?? null);
       if (row && row.generated_plan !== null) {
         const parsed = parseFlightPlanSnapshot(row.generated_plan);
@@ -548,7 +589,9 @@ export function FlightPlanEditor({
           : "Flight plan settings saved. No freshly generated grid accompanied them. Generate to update the saved snapshot."
       );
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Unknown error while saving the flight plan.");
+      setSaveError(repeat && error instanceof TypeError
+        ? "Connection lost. Check the project for this visit before trying again."
+        : error instanceof Error ? error.message : "Could not save the flight plan. Try again.");
     } finally {
       setSaving(false);
     }
@@ -595,27 +638,69 @@ export function FlightPlanEditor({
 
   const fieldClass = "flex flex-col gap-1 text-xs text-muted-foreground";
 
-  return (
+  const form = (
     <div className="space-y-4">
+      {repeat ? (
+        <>
+          <p className="text-sm">Check the saved area and settings. The earlier mission stays unchanged.</p>
+          <label className={fieldClass}>
+            Visit name
+            <Input disabled={saving} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} />
+          </label>
+          <details className="text-sm">
+            <summary className="cursor-pointer">{aoiGeojson.coordinates[0].length - 1} boundary points</summary>
+            <ol className="max-h-36 overflow-y-auto break-words text-xs">
+              {aoiGeojson.coordinates[0].slice(0, -1).map(([lng, lat], index) => (
+                <li key={index}>{index + 1}. Latitude {lat}, longitude {lng}</li>
+              ))}
+            </ol>
+          </details>
+          {editingArea ? (
+            <MissionAoiEditor
+              initialPolygon={aoiGeojson}
+              onApply={(area) => {
+                setDraftArea(area);
+                setEditingArea(false);
+                // The area editor and its focused button are about to leave the page.
+                boundaryButton.current?.focus();
+              }}
+            />
+          ) : null}
+          <Button ref={boundaryButton} type="button" variant="outline" disabled={saving} onClick={() => setEditingArea(!editingArea)}>
+            {editingArea ? "Keep previous boundary" : "Change boundary"}
+          </Button>
+        </>
+      ) : canEdit && projectId && savedRow && loadState === "ready" ? (
+        aoiGeojson.coordinates.length === 1 ? (
+          <Button type="button" variant="outline" disabled={saving} onClick={() => setPlanningRepeat(true)}>
+            Plan repeat visit
+          </Button>
+        ) : <p>Repeat visits require a single boundary without holes.</p>
+      ) : null}
+      {loadState === "loading" ? <p role="status">Loading flight settings…</p> : null}
       {loadState === "failed" ? (
         <StateBlock
           tone="danger"
           title="Saved flight plan unavailable"
-          description={`${loadError ?? "Unknown error."} The form below starts blank, NOT from your saved plan. Saving now would overwrite whatever is stored. Reload the page before editing.`}
+          description={`${loadError ?? "Unknown error."} Reload the page before editing.`}
         />
       ) : null}
 
       {canEdit ? (
-        <div className="space-y-3 rounded-lg border border-border/70 bg-muted/20 p-4">
+        <fieldset
+          disabled={saving || loadState !== "ready"}
+          className="min-w-0 space-y-3 rounded-lg border border-border/70 bg-muted/20 p-4"
+        >
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <label className={fieldClass} htmlFor={`${idPrefix}-camera`}>
               Camera
               <select
                 id={`${idPrefix}-camera`}
-                className="module-select"
+                className="module-select min-w-0 max-w-full"
                 value={cameraKey}
                 onChange={(event) => setCameraKey(event.target.value)}
               >
+                {!camera ? <option value={cameraKey}>Choose a camera</option> : null}
                 {cameras.map((entry) => (
                   <option key={entry.key} value={entry.key}>
                     {entry.label}
@@ -628,7 +713,7 @@ export function FlightPlanEditor({
               Plan the height by
               <select
                 id={`${idPrefix}-vertical-mode`}
-                className="module-select"
+                className="module-select min-w-0 max-w-full"
                 value={verticalMode}
                 onChange={(event) => setVerticalMode(event.target.value as "gsd" | "altitude")}
               >
@@ -720,7 +805,7 @@ export function FlightPlanEditor({
               />
             </label>
 
-            <label className={fieldClass} htmlFor={`${idPrefix}-battery`}>
+            {!repeat ? <label className={fieldClass} htmlFor={`${idPrefix}-battery`}>
               Usable flight minutes per battery
               <Input
                 id={`${idPrefix}-battery`}
@@ -729,7 +814,7 @@ export function FlightPlanEditor({
                 value={batteryText}
                 onChange={(event) => setBatteryText(event.target.value)}
               />
-            </label>
+            </label> : null}
 
             <label className={fieldClass} htmlFor={`${idPrefix}-gimbal`}>
               Gimbal pitch (°, −90 = straight down)
@@ -756,52 +841,60 @@ export function FlightPlanEditor({
               <span>Better 3D reconstruction, roughly twice the flight time.</span>
             </label>
 
-            <label className={fieldClass} htmlFor={`${idPrefix}-pilot`}>
-              Pilot (optional)
-              <Input
-                id={`${idPrefix}-pilot`}
-                value={pilotText}
-                onChange={(event) => setPilotText(event.target.value)}
-              />
-            </label>
+            {!repeat ? (
+              <>
+                <label className={fieldClass} htmlFor={`${idPrefix}-pilot`}>
+                  Pilot (optional)
+                  <Input
+                    id={`${idPrefix}-pilot`}
+                    value={pilotText}
+                    onChange={(event) => setPilotText(event.target.value)}
+                  />
+                </label>
 
-            <label className={fieldClass} htmlFor={`${idPrefix}-rth`}>
-              Return-to-home altitude (m, optional)
-              <Input
-                id={`${idPrefix}-rth`}
-                type="number"
-                min={1}
-                value={rthText}
-                onChange={(event) => setRthText(event.target.value)}
-              />
-            </label>
+                <label className={fieldClass} htmlFor={`${idPrefix}-rth`}>
+                  Return-to-home altitude (m, optional)
+                  <Input
+                    id={`${idPrefix}-rth`}
+                    type="number"
+                    min={1}
+                    value={rthText}
+                    onChange={(event) => setRthText(event.target.value)}
+                  />
+                </label>
 
-            <label className={`${fieldClass} sm:col-span-2 lg:col-span-3`} htmlFor={`${idPrefix}-notes`}>
-              Notes (optional)
-              <Input
-                id={`${idPrefix}-notes`}
-                value={notesText}
-                onChange={(event) => setNotesText(event.target.value)}
-              />
-            </label>
+                <label className={`${fieldClass} sm:col-span-2 lg:col-span-3`} htmlFor={`${idPrefix}-notes`}>
+                  Notes (optional)
+                  <Input
+                    id={`${idPrefix}-notes`}
+                    value={notesText}
+                    onChange={(event) => setNotesText(event.target.value)}
+                  />
+                </label>
+              </>
+            ) : null}
           </div>
 
-          <p className="text-label text-muted-foreground">
-            Overlaps start at 75% front / 65% side, the common photogrammetric starting point; adjust
-            for your terrain and processing software. Speed and battery minutes belong to your
-            aircraft, so they have no default.
-            {camera ? ` Camera numbers: ${camera.specSource}` : ""}
-          </p>
+          {!repeat ? (
+            <>
+              <p className="text-label text-muted-foreground">
+                Overlaps start at 75% front / 65% side, the common photogrammetric starting point; adjust
+                for your terrain and processing software. Speed and battery minutes belong to your
+                aircraft, so they have no default.
+                {camera ? ` Camera numbers: ${camera.specSource}` : ""}
+              </p>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" onClick={generate} disabled={saving || loadState === "loading"}>
-              Generate flight lines
-            </Button>
-            <Button type="button" variant="outline" onClick={save} disabled={saving || loadState === "loading"}>
-              {saving ? "Saving…" : "Save flight plan"}
-            </Button>
-          </div>
-        </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" onClick={generate} disabled={saving || loadState !== "ready"}>
+                  Generate flight lines
+                </Button>
+                <Button type="button" variant="outline" onClick={save} disabled={saving || loadState !== "ready"}>
+                  {saving ? "Saving…" : "Save flight plan"}
+                </Button>
+              </div>
+            </>
+          ) : null}
+        </fieldset>
       ) : (
         <StateBlock
           tone="info"
@@ -826,7 +919,7 @@ export function FlightPlanEditor({
         />
       ) : null}
 
-      {MAP_ENGINE.kind !== "none" && !mapCannotStart ? (
+      {editingArea ? null : MAP_ENGINE.kind !== "none" && !mapCannotStart ? (
         <div className="relative overflow-hidden rounded-xl border border-border">
           <div
             ref={mapContainerRef}
@@ -848,7 +941,7 @@ export function FlightPlanEditor({
           title="Map preview unavailable"
           cause={mapCannotStart ? "cannot_start" : "not_set_up"}
           unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
-          stillWorks="Generation, statistics, saving and exports still work."
+          stillWorks={repeat ? "Check the boundary on the mission map before flying." : "Generation, statistics, saving and exports still work."}
         />
       )}
 
@@ -897,7 +990,9 @@ export function FlightPlanEditor({
         </div>
       ) : null}
 
-      <div className="space-y-2">
+      {repeat ? (
+        <p className="text-sm">Check terrain and flight clearance separately. Generate, review and save new lines before export.</p>
+      ) : <div className="space-y-2">
         <p className="text-sm font-medium text-foreground">Flight crew exports</p>
         {exportsReady ? (
           <>
@@ -933,8 +1028,57 @@ export function FlightPlanEditor({
               : "Exports are locked while the saved plan predates the current settings. Regenerate and save first."}
           </p>
         )}
-      </div>
+      </div>}
     </div>
+  );
+
+  if (repeat) {
+    return (
+      <ModalDialog titleId={idPrefix} onRequestClose={repeat.close} closeBlocked={saving}
+        className="max-h-[90dvh] w-[min(48rem,94vw)] overflow-y-auto p-4">
+        <h2 id={idPrefix} className="mb-3 text-lg font-semibold">{created ? "Visit planned" : "Plan repeat visit"}</h2>
+        {created ? (
+          <p role="status">
+            {created.settingsSaved
+              ? "Open the new visit to generate and check the flight lines."
+              : "The visit exists, but the settings were not saved. Open it and enter the settings there."}
+          </p>
+        ) : form}
+        <div className="mt-4 flex flex-wrap gap-2">
+          {created ? (
+            <Button asChild>
+              <a ref={visitLink} href={`/aerial/missions/${created.missionId}?tab=plan`}>Open new visit</a>
+            </Button>
+          ) : (
+            // A disabled button drops keyboard focus, so a refused save would lose
+            // the planner's place. save() ignores presses while one is running.
+            <Button type="button" onClick={save} aria-disabled={saving} className="aria-disabled:opacity-50"
+              disabled={editingArea || loadState !== "ready"}>
+              {saving ? "Creating…" : "Create planned visit"}
+            </Button>
+          )}
+          <Button type="button" variant="outline" onClick={repeat.close} disabled={saving}>
+            {created ? "Close" : "Cancel"}
+          </Button>
+        </div>
+      </ModalDialog>
+    );
+  }
+
+  return (
+    <>
+      {form}
+      {planningRepeat && savedRow && projectId && canEdit ? (
+        <FlightPlanEditor
+          missionId={missionId}
+          missionTitle={missionTitle}
+          projectId={projectId}
+          canEdit
+          aoiGeojson={originalArea}
+          repeat={{ row: savedRow, close: () => setPlanningRepeat(false) }}
+        />
+      ) : null}
+    </>
   );
 }
 

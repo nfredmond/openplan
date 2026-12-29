@@ -917,7 +917,7 @@ export default async function GrantsPage({
             ) : (
               // Links from the dashboard, the assistant and a plan still land here.
               <p id="grants-opportunity-creator" className="scroll-mt-24 text-sm text-muted-foreground">
-                Your current access does not allow adding funding opportunities.
+                Your role cannot add funding opportunities.
               </p>
             )}
           </div>

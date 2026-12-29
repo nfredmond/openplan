@@ -297,10 +297,6 @@ vi.mock("@/components/programs/funding-opportunity-creator", () => ({
   FundingOpportunityCreator: () => <div data-testid="funding-opportunity-creator" />,
 }));
 
-vi.mock("@/components/operations/workspace-runtime-cue", () => ({
-  WorkspaceRuntimeCue: () => <div data-testid="workspace-runtime-cue" />,
-}));
-
 import { buildProgramProjectRows } from "@/lib/programs/project-list";
 import ProgramDetailPage from "@/app/(app)/programs/[programId]/page";
 

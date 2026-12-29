@@ -12,6 +12,16 @@ it("cancels a local jurisdiction draft without writing", () => {
   edit(); fireEvent.click(screen.getByText("Resolve jurisdiction")); fireEvent.click(screen.getByText("Cancel jurisdiction edit"));
   expect(fetch).not.toHaveBeenCalled(); expect(screen.queryByText("Save jurisdiction context")).toBeNull();
 });
+it("moves the keyboard into the form when it opens and back to its button when it closes", async () => {
+  edit();
+  expect(document.activeElement).toBe(screen.getByLabelText("Jurisdiction label"));
+  fireEvent.click(screen.getByText("Cancel jurisdiction edit"));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit jurisdiction context" }));
+
+  fireEvent.click(document.activeElement!); fireEvent.click(screen.getByText("Resolve jurisdiction")); fireEvent.click(screen.getByText("Save jurisdiction context"));
+  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit jurisdiction context" }));
+});
 it("saves references independently with account workspace and captured revision", async () => {
   edit(); fireEvent.click(screen.getByText("Resolve jurisdiction")); fireEvent.click(screen.getByText("Save jurisdiction context"));
   expect((screen.getByText("Resolve jurisdiction").closest("fieldset") as HTMLFieldSetElement).disabled).toBe(true);

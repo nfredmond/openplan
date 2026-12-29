@@ -1,3 +1,4 @@
+import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   buildAerialProjectPosture,
@@ -25,50 +26,32 @@ export async function rebuildAerialProjectPosture({
   workspaceId,
   now = () => new Date(),
 }: RebuildAerialProjectPostureInput): Promise<AerialPostureWritebackResult> {
-  const missionsResult = await supabase
-    .from("aerial_missions")
-    .select("id, status")
-    .eq("workspace_id", workspaceId)
-    .eq("project_id", projectId);
+  const missions = await readEveryPageAsResult(
+    (from, to) => supabase
+      .from("aerial_missions")
+      .select("id, status")
+      .eq("workspace_id", workspaceId)
+      .eq("project_id", projectId)
+      .order("id")
+      .range(from, to),
+    "Could not count all aerial missions."
+  );
+  if (missions.error) return { posture: null, updatedAt: null, error: missions.error };
 
-  if (missionsResult.error) {
-    return {
-      posture: null,
-      updatedAt: null,
-      error: {
-        message: missionsResult.error.message,
-        code: missionsResult.error.code ?? null,
-      },
-    };
-  }
-
-  const missions = (missionsResult.data ?? []) as Array<{ id: string; status: string }>;
-
-  let packages: Array<{ status: string; verification_readiness: string }> = [];
-
-  if (missions.length > 0) {
-    const missionIds = missions.map((m) => m.id);
-    const packagesResult = await supabase
+  const packages = await readEveryPageByIds<{ status: string; verification_readiness: string }>(
+    (missions.data ?? []).map((mission) => mission.id),
+    (batch, from, to) => supabase
       .from("aerial_evidence_packages")
       .select("status, verification_readiness")
       .eq("workspace_id", workspaceId)
-      .in("mission_id", missionIds);
+      .in("mission_id", batch)
+      .order("id")
+      .range(from, to),
+    "Could not count all aerial evidence packages."
+  );
+  if (packages.error) return { posture: null, updatedAt: null, error: packages.error };
 
-    if (packagesResult.error) {
-      return {
-        posture: null,
-        updatedAt: null,
-        error: {
-          message: packagesResult.error.message,
-          code: packagesResult.error.code ?? null,
-        },
-      };
-    }
-
-    packages = (packagesResult.data ?? []) as typeof packages;
-  }
-
-  const posture = buildAerialProjectPosture(missions, packages);
+  const posture = buildAerialProjectPosture(missions.data ?? [], packages.data ?? []);
   const updatedAt = now().toISOString();
 
   // Aerial posture lives in its own aerial-owned table (aerial_project_posture),

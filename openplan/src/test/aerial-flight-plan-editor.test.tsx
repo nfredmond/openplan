@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   altitudeAglForGsdCmPerPx,
@@ -40,6 +40,15 @@ vi.mock("mapbox-gl", () => ({
   },
   Map: mapboxMocks.Map,
   NavigationControl: mapboxMocks.NavigationControl,
+}));
+
+// The area editor needs a live map. These tests only need its one hand-off.
+vi.mock("@/components/aerial/mission-aoi-editor", () => ({
+  MissionAoiEditor: ({ onApply }: { onApply: (area: unknown) => void }) => (
+    <button type="button" onClick={() => onApply({ type: "Polygon", coordinates: [[[1, 2], [2, 2], [2, 3], [1, 2]]] })}>
+      Use this boundary
+    </button>
+  ),
 }));
 
 import { FlightPlanEditor } from "@/components/aerial/flight-plan-editor";
@@ -209,6 +218,7 @@ describe("FlightPlanEditor", () => {
     expect(body.gimbalPitchDeg).toBe(-90);
     expect(body.boundaryMarginM).toBe(20);
     const generatedPlan = body.generatedPlan as Record<string, unknown>;
+    expect(generatedPlan.paramsHash).toBe(expectedHash);
     expect(generatedPlan.schemaVersion).toBe(FLIGHT_SNAPSHOT_SCHEMA_VERSION);
     expect((generatedPlan.input as Record<string, unknown>).flightMinutesPerBattery).toBe(20);
     expect(generatedPlan.photoCount).toBeGreaterThan(0);
@@ -230,6 +240,10 @@ describe("FlightPlanEditor", () => {
     );
     expect(screen.queryByText(/saved plan predates these settings/i)).not.toBeInTheDocument();
 
+    typeInto(/Usable flight minutes/, "18");
+    expect(screen.queryByRole("link", { name: /DJI Pilot 2/ })).toBeNull();
+    typeInto(/Usable flight minutes/, "20");
+
     // Drift ONE parameter: the stale warning fires and exports lock again.
     typeInto(/Side overlap/, "72");
     expect(screen.getByText(/Flight plan settings changed/)).toBeInTheDocument();
@@ -247,5 +261,164 @@ describe("FlightPlanEditor", () => {
     await waitFor(() => expect(fetchCalls.length).toBeGreaterThan(0));
     expect(screen.getByText(/Read-only access/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save flight plan" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Repeat visit draft", () => {
+  const projectId = "11111111-1111-4111-8111-111111111111";
+  const newId = "55555555-5555-4555-8555-555555555555";
+  const props = { missionId: MISSION_ID, aoiGeojson: AOI, canEdit: true, projectId, missionTitle: "Site" };
+  const launcher = { name: "Plan repeat visit" };
+  const row = {
+    camera_key: "generic-1-inch-20mp", altitude_agl_m: "85", target_gsd_cm_per_px: null,
+    front_overlap_pct: "83", side_overlap_pct: "71", speed_m_s: "6", gimbal_pitch_deg: "-89",
+    cross_grid: true, boundary_margin_m: "4", notes: "Approved", crew_pilot_name: "Pat",
+    rth_altitude_m: 125, generated_with: "stale", generated_plan: {},
+  };
+  function loadSaved() {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ flightPlan: row }));
+  }
+  it("cancels without a write, then confirms only the edited settings and area for a new visit", async () => {
+    loadSaved();
+    render(<FlightPlanEditor {...props} />);
+    const button = await screen.findByRole("button", launcher);
+    typeInto(/Ground speed/, "12");
+    fireEvent.click(button);
+    const draft = within(screen.getByRole("dialog"));
+    expect(draft.getByLabelText(/Flight altitude/)).toHaveValue(85);
+    expect(draft.getByLabelText(/Ground speed/)).toHaveValue(6);
+    expect(draft.queryByDisplayValue("Pat")).toBeNull();
+    expect(draft.queryByDisplayValue("Approved")).toBeNull();
+    expect(draft.queryByRole("link", { name: /DJI Pilot/ })).toBeNull();
+    fireEvent.click(draft.getByRole("button", { name: "Change boundary" }));
+    expect(draft.getByRole("button", { name: "Create planned visit" })).toBeDisabled();
+    fireEvent.click(draft.getByRole("button", { name: "Keep previous boundary" }));
+    fireEvent.change(draft.getByLabelText("Camera"), { target: { value: "dji-mavic-3-enterprise-wide" } });
+    fireEvent.click(draft.getByRole("button", { name: "Cancel" }));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText(/Ground speed/)).toHaveValue(12);
+    expect(screen.getByLabelText("Camera")).toHaveValue(row.camera_key);
+
+    fireEvent.click(button);
+    const again = within(screen.getByRole("dialog"));
+    expect(again.getByLabelText("Camera")).toHaveValue(row.camera_key);
+    fireEvent.change(again.getByLabelText("Camera"), { target: { value: "dji-mavic-3-enterprise-wide" } });
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ missionId: newId, settingsSaved: true }));
+    fireEvent.click(again.getByRole("button", { name: "Create planned visit" }));
+    expect(await again.findByRole("link", { name: /Open.*visit/ })).toHaveAttribute("href", `/aerial/missions/${newId}?tab=plan`);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const [url, init] = vi.mocked(fetch).mock.calls[1];
+    expect(url).toBe("/api/aerial/missions");
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      projectId, title: "Repeat visit: Site", repeat: { missionId: MISSION_ID, aoiGeojson: AOI,
+        settings: { cameraKey: "dji-mavic-3-enterprise-wide", altitudeAglM: 85, frontOverlapPct: 83,
+          sideOverlapPct: 71, speedMS: 6, gimbalPitchDeg: -89, crossGrid: true, boundaryMarginM: 4 } },
+    });
+  });
+
+  it("keeps an edited draft after refusal and links to a partial save without offering a duplicate", async () => {
+    loadSaved();
+    render(<FlightPlanEditor {...props} />);
+    fireEvent.click(await screen.findByRole("button", launcher));
+    const draft = within(screen.getByRole("dialog"));
+    fireEvent.change(draft.getByLabelText("Visit name"), { target: { value: "April" } });
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: "Try again." }, { status: 500 }));
+    fireEvent.click(draft.getByRole("button", { name: "Create planned visit" }));
+    await draft.findByText(/Try again/);
+    expect(draft.getByLabelText("Visit name")).toHaveValue("April");
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ missionId: newId, settingsSaved: false }));
+    fireEvent.click(draft.getByRole("button", { name: "Create planned visit" }));
+    await draft.findByText(/settings were not saved/i);
+    expect(draft.queryByRole("button", { name: "Create planned visit" })).toBeNull();
+    expect(draft.getByRole("link")).toHaveAttribute("href", `/aerial/missions/${newId}?tab=plan`);
+  });
+
+  it("leaves settings the earlier mission never recorded blank and unsent", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({
+      flightPlan: { ...row, boundary_margin_m: null, speed_m_s: null, gimbal_pitch_deg: null },
+    }));
+    render(<FlightPlanEditor {...props} missionTitle="Repeat visit: Site" />);
+    fireEvent.click(await screen.findByRole("button", launcher));
+    const draft = within(screen.getByRole("dialog"));
+    expect(draft.getByLabelText("Visit name")).toHaveValue("Repeat visit: Site");
+    for (const label of [/Boundary margin/, /Ground speed/, /Gimbal pitch/]) {
+      expect(draft.getByLabelText(label)).toHaveValue(null);
+    }
+    // A margin somebody typed is still checked.
+    fireEvent.change(draft.getByLabelText(/Boundary margin/), { target: { value: "-3" } });
+    fireEvent.click(draft.getByRole("button", { name: "Create planned visit" }));
+    await draft.findByText(/Check speed, margin/);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.change(draft.getByLabelText(/Boundary margin/), { target: { value: "" } });
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ missionId: newId, settingsSaved: true }));
+    fireEvent.click(draft.getByRole("button", { name: "Create planned visit" }));
+    await draft.findByRole("link", { name: /Open.*visit/ });
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body)).repeat.settings).toEqual({
+      cameraKey: row.camera_key, altitudeAglM: 85, frontOverlapPct: 83, sideOverlapPct: 71, crossGrid: true,
+    });
+  });
+
+  it("moves focus to the boundary button after a new boundary is applied, and sends that boundary", async () => {
+    loadSaved();
+    render(<FlightPlanEditor {...props} />);
+    fireEvent.click(await screen.findByRole("button", launcher));
+    const draft = within(screen.getByRole("dialog"));
+    fireEvent.click(draft.getByRole("button", { name: "Change boundary" }));
+    const use = draft.getByRole("button", { name: "Use this boundary" });
+    use.focus();
+    fireEvent.click(use);
+    expect(draft.getByRole("button", { name: "Change boundary" })).toHaveFocus();
+    expect(draft.getByText("3 boundary points")).toBeInTheDocument();
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ missionId: newId, settingsSaved: true }));
+    fireEvent.click(draft.getByRole("button", { name: "Create planned visit" }));
+    await draft.findByRole("link", { name: /Open.*visit/ });
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body)).repeat.aoiGeojson.coordinates)
+      .toEqual([[[1, 2], [2, 2], [2, 3], [1, 2]]]);
+  });
+
+  it("keeps focus on the create button through a refused save and sends a double press once", async () => {
+    loadSaved();
+    render(<FlightPlanEditor {...props} />);
+    fireEvent.click(await screen.findByRole("button", launcher));
+    const draft = within(screen.getByRole("dialog"));
+    const create = draft.getByRole("button", { name: "Create planned visit" });
+    const pending = Promise.withResolvers<Response>();
+    vi.mocked(fetch).mockReturnValueOnce(pending.promise);
+    create.focus();
+    fireEvent.click(create);
+    expect(create).toHaveTextContent("Creating…");
+    expect(create).toBeEnabled();
+    expect(create).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(create);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    pending.resolve(Response.json({ error: "Try again." }, { status: 500 }));
+    await draft.findByText(/Try again/);
+    expect(create).toHaveFocus();
+    expect(create).toHaveAttribute("aria-disabled", "false");
+  });
+
+  it("has no repeat action until settings exist under a linked project", async () => {
+    const view = render(<FlightPlanEditor {...props} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save flight plan" })).toBeEnabled());
+    expect(screen.queryByRole("button", launcher)).toBeNull();
+    view.unmount();
+    loadSaved();
+    render(<FlightPlanEditor {...props} projectId={undefined} />);
+    await screen.findByText("Flight plan settings changed");
+    expect(screen.queryByRole("button", launcher)).toBeNull();
+  });
+
+  it("offers no repeat to a viewer or when the read fails", async () => {
+    loadSaved();
+    const view = render(<FlightPlanEditor {...props} canEdit={false} />);
+    await screen.findByText("Flight plan settings changed");
+    expect(screen.queryByRole("button", launcher)).toBeNull();
+    view.unmount();
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({}, { status: 500 }));
+    render(<FlightPlanEditor {...props} />);
+    await screen.findByText("Saved flight plan unavailable");
+    expect(screen.queryByRole("button", launcher)).toBeNull();
+    expect(screen.getByRole("button", { name: "Save flight plan" })).toBeDisabled();
   });
 });
