@@ -201,7 +201,8 @@ describe("ReportsPage", () => {
             comparisonSnapshots: [{ status: "ready", indicatorDeltaCount: 3 }],
           }] } } }], error: null });
       await renderPage();
-      expect(reportsSelectMock).toHaveBeenCalledWith(expect.stringContaining("metadata_json"));
+      expect(reportsSelectMock).not.toHaveBeenCalledWith(expect.stringContaining("metadata_json"));
+      expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("updated_at, metadata_json,"));
       expect(fromMock.mock.calls.every(([table]) => !["model_run_artifacts", "model_run_kpis", "model_run_stages"].includes(table))).toBe(true);
       expect(screen.queryByText("Current / ready")).not.toBeInTheDocument();
       expect(screen.queryByText("Evidence chain current")).not.toBeInTheDocument();

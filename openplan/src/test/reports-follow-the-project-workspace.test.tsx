@@ -158,6 +158,7 @@ describe("Reports reached through an authorized project in a different workspace
     expect(projections.reports[0]).toContain("engagement_campaign_id");
     for (const projection of projections.reports) {
       expect(projection).toContain("id, workspace_id, project_id, rtp_cycle_id, title, report_type");
+      expect(projection).not.toContain("metadata_json");
       expect(projection).toContain("projects(id, name)");
     }
     expect(projections.reports.slice(1).every((p) => !p.includes("engagement_campaign_id"))).toBe(true);
