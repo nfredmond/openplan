@@ -526,9 +526,9 @@ export default async function ProjectDetailPage({
 
   // Cast to one loose shape: the two select strings would otherwise infer
   // different structural types (Supabase clients are untyped by convention).
-  // One complete, count-checked read (KI-2026-11-16-132). The register lists
-  // the six newest rows, but every total on the page sums the whole set, and a
-  // set whose length differs from its exact count is withheld, never summed.
+  // One complete, count-checked read (KI-2026-11-16-132). Every row is listed
+  // and every total, overdue count and deadline covers the whole set. A set
+  // whose length differs from its exact count is withheld, never summed.
   // 1,000 is the PostgREST row cap: a longer history fails the count check.
   const selectProjectInvoices = async (columns: string) =>
     (await supabase
@@ -548,18 +548,16 @@ export default async function ProjectDetailPage({
   const projectInvoicesPending = looksLikePendingSchema(invoiceResult.error?.message);
   const invoiceLabel = "reimbursement invoices for this project";
   const projectInvoicesReadFailed = projectInvoicesPending ? false : reads.check(invoiceLabel, invoiceResult);
-  const projectInvoicesAll = looksLikePendingSchema(invoiceResult.error?.message)
+  const projectInvoices = looksLikePendingSchema(invoiceResult.error?.message)
     ? []
     : ((invoiceResult.data ?? []) as BillingInvoiceRow[]).map((invoice) => ({
         ...invoice,
         fundingAward: Array.isArray(invoice.funding_awards) ? (invoice.funding_awards[0] ?? null) : invoice.funding_awards ?? null,
       }));
-  const projectInvoiceTotalsWithheldReason = projectInvoicesPending ? null : countedReadWithheldReason(invoiceResult, projectInvoicesAll.length, { failed: "Invoice records could not be read, so no invoice totals are shown.", withheld: "Invoice totals withheld", records: "invoice records" });
-  // The display list: the six newest records, as before.
-  const projectInvoices = projectInvoicesAll.slice(0, 6);
+  const projectInvoiceTotalsWithheldReason = projectInvoicesPending ? null : countedReadWithheldReason(invoiceResult, projectInvoices.length, { failed: "Invoice records could not be read, so no invoice totals are shown.", withheld: "Invoice totals withheld", records: "invoice records" });
 
-  // Claim-progress math must not run on the display-capped recent-6 query
-  // above — an award with a longer history would show an understated
+  // Claim-progress math reads by award, not by project: an award billed from
+  // more than one project would otherwise show an understated
   // claimed-to-date as if it were fact. Award-scoped, effectively uncapped.
   const selectAwardInvoices = async (columns: string, awardIds: string[]) =>
     (await supabase
@@ -785,7 +783,7 @@ export default async function ProjectDetailPage({
   const constrainedRtpLinkCount = existingRtpLinks.filter((link) => link.portfolioRole === "constrained").length;
   const illustrativeRtpLinkCount = existingRtpLinks.filter((link) => link.portfolioRole === "illustrative").length;
   const candidateRtpLinkCount = existingRtpLinks.filter((link) => link.portfolioRole === "candidate").length;
-  const invoiceSummary = summarizeBillingInvoiceRecords(projectInvoiceTotalsWithheldReason ? [] : projectInvoicesAll);
+  const invoiceSummary = summarizeBillingInvoiceRecords(projectInvoiceTotalsWithheldReason ? [] : projectInvoices);
   const invoiceSummaryByFundingAwardId = new Map(
     fundingAwards.map((award) => [
       award.id,
@@ -795,7 +793,7 @@ export default async function ProjectDetailPage({
   const invoiceRecordsByFundingAwardId = new Map(
     fundingAwards.map((award) => [award.id, awardInvoiceRows.filter((invoice) => invoice.funding_award_id === award.id)])
   );
-  const unlinkedProjectInvoices = projectInvoicesAll.filter((invoice) => !invoice.funding_award_id);
+  const unlinkedProjectInvoices = projectInvoices.filter((invoice) => !invoice.funding_award_id);
   const unlinkedProjectInvoiceSummary = summarizeBillingInvoiceRecords(unlinkedProjectInvoices);
   const projectReportIds = ((projectReportData ?? []) as ProjectReportRow[]).map(
     (report) => report.id
@@ -928,7 +926,7 @@ export default async function ProjectDetailPage({
   const projectControlsSummary = buildProjectControlsSummary(
     milestones,
     submittals,
-    projectInvoices,
+    projectInvoiceTotalsWithheldReason ? null : projectInvoices,
     {
       attentionCount: reportAttentionCount, unassessedCount: unassessedReportCount, reviewedReportCount: projectReports.length,
       readState: projectReportLane.failed || reportPacketsReadFailed ? "unreadable" : projectReportsPending ? "schema_pending" : "readable",
