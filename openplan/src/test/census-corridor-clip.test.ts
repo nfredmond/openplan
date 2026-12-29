@@ -412,7 +412,7 @@ describe("fetchCensusForCorridor, a corridor too narrow to hold a center point",
       countiesNotRead: 1,
     });
     const note =
-      "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Run the analysis again.";
+      "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Try again.";
     expect(censusIncompleteNote(summary.clip)).toBe(note);
     expect(censusUniverseUnavailableNote(summary, "population")).toBe(note);
   });
@@ -478,7 +478,7 @@ describe("fetchCensusForCorridor, a corridor too narrow to hold a center point",
       countyLookupFailed: true,
     });
     expect(censusUniverseUnavailableNote(summary, "population")).toBe(
-      "The county lookup did not finish for this study area, so census figures are withheld. Run the analysis again."
+      "The county lookup did not finish for this study area, so census figures are withheld. Try again."
     );
   });
 

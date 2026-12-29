@@ -148,13 +148,13 @@ export function censusIncompleteNote(clip: CensusClipProvenance): string | null 
     );
   }
   if (clip.countiesNotRead) {
-    return `The census read did not finish for ${of(clip.countiesNotRead)}, so census figures are withheld. Run the analysis again.`;
+    return `The census read did not finish for ${of(clip.countiesNotRead)}, so census figures are withheld. Try again.`;
   }
   if (clip.countiesWithoutFigures) {
     return `Census returned no figures for ${of(clip.countiesWithoutFigures)}, so census figures are withheld.`;
   }
   if (clip.countyLookupFailed) {
-    return "The county lookup did not finish for this study area, so census figures are withheld. Run the analysis again.";
+    return "The county lookup did not finish for this study area, so census figures are withheld. Try again.";
   }
   return null;
 }

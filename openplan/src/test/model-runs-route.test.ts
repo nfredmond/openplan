@@ -688,13 +688,13 @@ describe("/api/models/[modelId]/runs", () => {
     const none = { status: "empty", corridorTracts: 0, countyTracts: 0, counties: 0 };
 
     expect(await launch({ ...none, counties: 2, countiesNotRead: 1 })).toBe(
-      "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Run the analysis again."
+      "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Try again."
     );
     expect(modelRunUpdateMock).toHaveBeenCalledWith(
       expect.objectContaining({
         status: "failed",
         error_message:
-          "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Run the analysis again.",
+          "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Try again.",
       })
     );
     expect(await launch(none)).toBe(

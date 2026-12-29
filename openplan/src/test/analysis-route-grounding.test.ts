@@ -675,7 +675,7 @@ describe("/api/analysis records the transit measurement on the run", () => {
     const census = (metrics.sourceSnapshots as Record<string, unknown>).census as Record<string, unknown>;
 
     const sentence =
-      "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Run the analysis again.";
+      "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Try again.";
     expect(metrics.tractsWithoutReportedMedian).toBeNull();
     expect(summary).toContain(`Demographics: Not measured. ${sentence}`);
     expect(summary).toContain("population: not measured");
