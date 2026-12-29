@@ -247,11 +247,12 @@ describe("GrantsOpportunityRegistryCard", () => {
     const { rerender } = render(card(null));
     const forms = ["Edit details", "Edit recorded dates", "Record a decision and notes", "Make maps for this application"];
     for (const form of forms) expect(screen.queryByText(form), form).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Award conditions" })).not.toBeInTheDocument();
     // The saved record stays readable.
     expect(screen.getByText("Strong fit")).toBeInTheDocument();
-    expect(screen.getByText("Award conditions")).toBeInTheDocument();
     rerender(card([]));
     for (const form of forms) expect(screen.getByText(form), form).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Award conditions" })).toBeInTheDocument();
   });
 
   it("points the decision at the award form, the project link step, or nowhere", () => {

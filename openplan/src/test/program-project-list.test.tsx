@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { fakeProgramTables } from "./helpers/fake-program-tables";
+import { fakeLinkTables } from "./helpers/fake-link-tables";
 
 const createClientMock = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({ createClient: () => createClientMock() }));
@@ -22,7 +22,7 @@ const PROGRAM = { id: uuid("3", 1), workspace_id: WORKSPACE, project_id: uuid("8
 const LINKED = Array.from({ length: 130 }, (_, index) => uuid("8", index + 1));
 const GONE = uuid("9", 1);
 
-let db: ReturnType<typeof fakeProgramTables>;
+let db: ReturnType<typeof fakeLinkTables>;
 
 const project = (id: string, over: Record<string, unknown> = {}) => ({
   id,
@@ -37,7 +37,7 @@ const project = (id: string, over: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => {
-  db = fakeProgramTables(
+  db = fakeLinkTables(
     {
       programs: [{ ...PROGRAM }],
       workspace_members: [{ workspace_id: WORKSPACE, user_id: USER, role: "viewer" }],

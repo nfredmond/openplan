@@ -138,9 +138,7 @@ export function ProgramCreator({
       {
         id: "kind",
         title: "Program type and status",
-        // The OWP sentence sat under the old "New program" card. It is about
-        // the program type, so it is said beside the program type.
-        hint: "Both can change later. For an OWP or UPWP, choose Other / OWP / UPWP, then open work-program preparation on its page.",
+        hint: "Both can change later.",
         fields: [
           { name: "programType", label: "a program type" },
           { name: "status", label: "a status" },
@@ -152,7 +150,7 @@ export function ProgramCreator({
               <select className={selectClassName} {...flow.text("programType")}>
                 {PROGRAM_TYPE_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
-                    {option.value === "other" ? "Other / OWP / UPWP" : option.label}
+                    {option.label}
                   </option>
                 ))}
               </select>

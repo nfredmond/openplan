@@ -134,13 +134,6 @@ function jobsChain(): Record<string, unknown> {
 }
 
 const fromMock = vi.fn((table: string) => {
-  if (table === "workspaces") {
-    const chain = {
-      select: () => chain, eq: () => chain,
-      maybeSingle: async () => ({ data: { time_zone: "America/Denver" }, error: null }),
-    };
-    return chain;
-  }
   if (table === "aerial_missions") return missionChain();
   if (table === "aerial_evidence_packages") return packagesChain();
   if (table === "aerial_project_posture") return postureChain();
@@ -261,7 +254,7 @@ function installMissionPageMocks() {
     packagesOrderMock.mockResolvedValue({ data: [], error: null });
     postureMaybeSingleMock.mockResolvedValue({ data: null, error: null });
   jobsLimitMock.mockResolvedValue({ data: [jobRow()], error: null });
-  workspaceCalendarMock.mockResolvedValue({ data: { time_zone: null, home_country_code: null }, error: null });
+  workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Denver", home_country_code: null }, error: null });
 }
 
 /** The env this file rewrites, captured once so every describe can restore it. */

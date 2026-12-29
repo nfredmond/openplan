@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { changedLinks } from "@/lib/api/link-changes";
 import { MODEL_FAMILY_OPTIONS, MODEL_STATUS_OPTIONS } from "@/lib/models/catalog";
 
 type NamedOption = {
@@ -112,6 +113,15 @@ export function ModelDetailControls({
   const [linkedProjectIds, setLinkedProjectIds] = useState<string[]>(() =>
     selectedLinks.relatedProjects.filter((linkedId) => linkedId !== (model.project_id ?? ""))
   );
+  const links = {
+    scenario_set: linkedScenarioIds,
+    plan: linkedPlanIds,
+    report: linkedReportIds,
+    data_dataset: linkedDatasetIds,
+    run: linkedRunIds,
+    project_record: linkedProjectIds,
+  };
+  const [savedLinks, setSavedLinks] = useState(links);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -182,14 +192,9 @@ export function ModelDetailControls({
           configJson: parsedConfigJson,
           lastValidatedAt: fromLocalDateTimeValue(lastValidatedAt),
           lastRunRecordedAt: fromLocalDateTimeValue(lastRunRecordedAt),
-          links: [
-            ...linkedScenarioIds.map((linkedId) => ({ linkType: "scenario_set", linkedId })),
-            ...linkedPlanIds.map((linkedId) => ({ linkType: "plan", linkedId })),
-            ...linkedReportIds.map((linkedId) => ({ linkType: "report", linkedId })),
-            ...linkedDatasetIds.map((linkedId) => ({ linkType: "data_dataset", linkedId })),
-            ...linkedRunIds.map((linkedId) => ({ linkType: "run", linkedId })),
-            ...linkedProjectIds.map((linkedId) => ({ linkType: "project_record", linkedId })),
-          ],
+          // Only the links changed here are sent, so one a colleague added or
+          // removed since this page loaded stays as stored.
+          ...changedLinks(savedLinks, links),
         }),
       });
 
@@ -198,6 +203,7 @@ export function ModelDetailControls({
         throw new Error(payload.error || "Failed to update model");
       }
 
+      setSavedLinks(links);
       router.refresh();
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Failed to update model");

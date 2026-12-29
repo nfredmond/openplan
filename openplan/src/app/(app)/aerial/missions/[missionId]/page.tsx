@@ -1,5 +1,3 @@
-import { formatWorkspaceRecordTime, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import type * as React from "react";
 import Link from "next/link";
@@ -152,7 +150,6 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
     notFound();
   }
 
-  const formatDate = (value: string | null) => formatWorkDeadlineDate(value, calendar.timeZone) ?? "Not recorded";
   const project = Array.isArray(mission.projects) ? mission.projects[0] : mission.projects;
   const planningContext = resolvePlanningContext(query.projectId, project);
   // Cached project posture now lives in the aerial-owned aerial_project_posture

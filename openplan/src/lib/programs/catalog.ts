@@ -11,7 +11,7 @@ export const PROGRAM_TYPE_OPTIONS = [
   { value: "local_measure", label: "Local Measure" },
   // UPWP is the federal name (23 CFR 450.308); California calls it the OWP.
   { value: "owp_upwp", label: "Overall Work Program (OWP/UPWP)" },
-  { value: "other", label: "Other Program Lane" },
+  { value: "other", label: "Other program" },
 ] as const;
 
 export const PROGRAM_STATUS_OPTIONS = [
@@ -140,6 +140,9 @@ export const PROGRAM_LINK_TYPE_OPTIONS = [
   { value: "engagement_campaign", label: "Engagement Campaign" },
   { value: "project_record", label: "Project Record" },
 ] as const;
+
+/** The most projects one request can add to a program or remove from it. */
+export const PROGRAM_PROJECTS_PER_REQUEST = 200;
 
 export type ProgramType = (typeof PROGRAM_TYPE_OPTIONS)[number]["value"];
 export type ProgramStatus = (typeof PROGRAM_STATUS_OPTIONS)[number]["value"];
@@ -461,7 +464,7 @@ export function buildProgramReadiness({
       key: "cycle_name",
       label: "Cycle label",
       ready: Boolean(cycleName?.trim()),
-      detail: cycleName?.trim() ? cycleName.trim() : "Name the programming cycle or package lane.",
+      detail: cycleName?.trim() ? cycleName.trim() : "Name the programming cycle.",
     },
     {
       key: "project",

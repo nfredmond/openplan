@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { fakeProgramTables } from "./helpers/fake-program-tables";
+import { fakeLinkTables } from "./helpers/fake-link-tables";
 
 const createClientMock = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({ createClient: () => createClientMock() }));
@@ -29,10 +29,10 @@ const OTHER_LINKS = [
   { linkType: "engagement_campaign", linkedId: CAMPAIGN },
 ];
 
-let db: ReturnType<typeof fakeProgramTables>;
+let db: ReturnType<typeof fakeLinkTables>;
 
 function start(role = "member") {
-  db = fakeProgramTables(
+  db = fakeLinkTables(
     {
       programs: [{ id: PROGRAM, workspace_id: WORKSPACE, project_id: null, title: "2027 TIP" }],
       workspace_members: [{ workspace_id: WORKSPACE, user_id: USER, role }],

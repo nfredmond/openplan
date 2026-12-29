@@ -56,7 +56,7 @@ import {
 } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { formatMoney } from "@/lib/money/format";
-import { readLinkedRecords } from "@/lib/programs/links";
+import { readLinkedRecords } from "@/lib/api/link-changes";
 import { readProgramProjectRows } from "@/lib/programs/project-list-read";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
@@ -151,6 +151,7 @@ type FundingOpportunityDetailRow = {
   closes_at: string | null;
   decision_due_at: string | null;
   summary: string | null;
+  pursuit_kind: "grant" | "proposal";
   updated_at: string;
   created_at: string;
   projects:
@@ -312,7 +313,7 @@ export default async function ProgramDetailPage({
           supabase
             .from("funding_opportunities")
             .select(
-              "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, summary, created_at, updated_at, projects(id, name), has_source_backed_issuance"
+              "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, summary, pursuit_kind, created_at, updated_at, projects(id, name), has_source_backed_issuance"
             )
             .eq("program_id", program.id)
             .order("updated_at", { ascending: false })
@@ -1024,7 +1025,9 @@ export default async function ProgramDetailPage({
                           <div className="space-y-1.5">
                             <div className="flex flex-wrap items-start justify-between gap-3">
                               <h3 className="module-record-title text-[1.02rem]">{opportunity.title}</h3>
-                              <Link className="text-sm underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Award conditions</Link>
+                              {canEdit && opportunity.project && opportunity.pursuit_kind === "grant" ? (
+                                <Link className="text-sm underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Award conditions</Link>
+                              ) : null}
                               {opportunity.has_source_backed_issuance?<p className="text-sm">Source-backed issuance is documented, independent of pursuit status.</p>:null}
                               <p className="module-record-stamp">Updated {formatWorkspaceRecordTime(opportunity.updated_at, workspaceCalendar)}</p>
                             </div>
