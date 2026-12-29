@@ -525,7 +525,7 @@ export async function ReimbursementLane({
         </details>
       ) : null}
 
-      <article className={panelClass()}>
+      <article data-request-register tabIndex={-1} aria-label="Reimbursement requests" className={`${panelClass()} focus:outline-none`}>
         {!invoiceRegisterUnavailable && activeProjectFilterId && activeProjectFilterName ? (
           <div className="mb-3 flex flex-wrap items-center gap-2 border border-border/60 bg-background/70 px-3 py-3 text-sm">
             <span className="font-semibold text-foreground">Only {activeProjectFilterName}</span>

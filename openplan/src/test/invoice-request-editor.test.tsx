@@ -1,5 +1,5 @@
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const refreshMock = vi.fn();
@@ -153,6 +153,49 @@ describe("correcting a saved reimbursement request", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Document status saved.");
     expect(sent()).toEqual({ workspaceId: "w1", supportingDocsStatus: "complete" });
+  });
+
+  describe("deleting a draft", () => {
+    const openDialog = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Delete draft INV-1" }));
+      return within(await screen.findByRole("alertdialog"));
+    };
+
+    it("deletes the version on screen only after the planner confirms", async () => {
+      render(
+        <article data-request-register tabIndex={-1} aria-label="Reimbursement requests">
+          <InvoiceRequestEditor workspaceId="w1" request={request} canWrite />
+        </article>
+      );
+      fireEvent.click((await openDialog()).getByRole("button", { name: "Keep it" }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      answer({ deleted: true });
+      fireEvent.click((await openDialog()).getByRole("button", { name: "Delete draft" }));
+      expect(await screen.findByText("Draft deleted.")).toBeInTheDocument();
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(init.method).toBe("DELETE");
+      const target = new URL(url, "http://localhost");
+      expect(target.pathname).toBe(`/api/invoicing/invoices/${request.id}`);
+      expect(Object.fromEntries(target.searchParams)).toEqual({ workspaceId: "w1", updatedAt: openedAt });
+      expect(refreshMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("article")).toHaveFocus();
+      expect(screen.queryByRole("button", { name: "Edit INV-1" })).toBeNull();
+    });
+
+    it("keeps the draft and says why when the server refuses", async () => {
+      show();
+      answer({ error: "This award is closed. Reopen it before deleting the draft." }, false);
+      fireEvent.click((await openDialog()).getByRole("button", { name: "Delete draft" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("This award is closed.");
+      expect(screen.getByRole("button", { name: "Delete draft INV-1" })).toBeEnabled();
+    });
+
+    it("is not offered once the request leaves draft", () => {
+      show({ status: "submitted" });
+      expect(screen.queryByRole("button", { name: /Delete draft/ })).toBeNull();
+    });
   });
 
   it.each([["paid", true], ["rejected", true], ["draft", false]] as const)("offers nothing on a %s request when canWrite is %s", (status, canWrite) => {

@@ -114,7 +114,7 @@ type Category = keyof typeof CATEGORIES;
  * to use the session client instead, not a reason to be here.
  */
 const SERVICE_ROLE_USERS: Record<string, Category> = {
-  // AFTER_MEMBERSHIP_CHECK (116)
+  // AFTER_MEMBERSHIP_CHECK (117)
   "src/app/(app)/aerial/missions/[missionId]/page.tsx": "AFTER_MEMBERSHIP_CHECK",
   "src/app/(app)/engagement/[campaignId]/page.tsx": "AFTER_MEMBERSHIP_CHECK",
   "src/app/(app)/my-work/page.tsx": "AFTER_MEMBERSHIP_CHECK",
@@ -159,6 +159,7 @@ const SERVICE_ROLE_USERS: Record<string, Category> = {
   "src/app/api/gtfs/feeds/upload/start/route.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/app/api/gtfs/submissions/[requestId]/route.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/app/api/invoicing/client-invoices/route.ts": "AFTER_MEMBERSHIP_CHECK",
+  "src/app/api/invoicing/invoices/[invoiceId]/route.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/app/api/invoicing/staff/[staffId]/route.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/app/api/invoicing/staff/route.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/app/api/knowledge-base/documents/[documentId]/download/route.ts": "AFTER_MEMBERSHIP_CHECK",
@@ -232,11 +233,10 @@ const SERVICE_ROLE_USERS: Record<string, Category> = {
   "src/lib/reports/guided-comparison-server.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/lib/reports/safety-comparison-server.ts": "AFTER_MEMBERSHIP_CHECK",
 
-  // AUDIT_WRITE (9)
+  // AUDIT_WRITE (8)
   "src/app/api/engagement/campaigns/[campaignId]/survey/questions/route.ts": "AUDIT_WRITE",
   "src/app/api/funding-opportunities/[opportunityId]/route.ts": "AUDIT_WRITE",
   "src/app/api/funding-opportunities/route.ts": "AUDIT_WRITE",
-  "src/app/api/invoicing/invoices/[invoiceId]/route.ts": "AUDIT_WRITE",
   "src/app/api/projects/[projectId]/funding-profile/route.ts": "AUDIT_WRITE",
   "src/app/api/report/route.ts": "AUDIT_WRITE",
   "src/app/api/reports/route.ts": "AUDIT_WRITE",
