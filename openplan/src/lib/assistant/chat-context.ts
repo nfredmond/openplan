@@ -1,4 +1,4 @@
-import { withPresentedHeadlineScores } from "@/lib/analysis/score-presentation";
+import { presentRunMetrics } from "@/lib/analysis/run-evidence";
 import { buildMetricDeltas, compareCrashCoverage } from "@/lib/analysis/compare";
 import { queueDepth } from "@/lib/assistant/workspace-queue";
 import {
@@ -355,12 +355,12 @@ function operationsSummaryLines(operationsSummary: WorkspaceAssistantContext["op
 function comparisonFacts(current: Record<string, unknown>, baseline: Record<string, unknown>) {
   const coverage = compareCrashCoverage(current, baseline);
   const rows = buildMetricDeltas(current, baseline);
-  const facts = (metrics: Record<string, unknown>) => Object.fromEntries(Object.entries(withPresentedHeadlineScores(metrics)).filter(
+  const facts = (metrics: Record<string, unknown>) => Object.fromEntries(Object.entries(presentRunMetrics(metrics)).filter(
     ([key, value]) => typeof value !== "object" && !rows.some(row => row.key === key && row.incomparable) &&
       !(coverage.reason && /crash|fatal|injur|safety|overall/i.test(key))
   ));
   return {
-    current: facts(current), baseline: facts(baseline),
+    current: facts(current), baseline: facts(baseline), crashesWithheld: coverage.reason !== null,
     note: [
       coverage.reason, "Crash records", coverage.current, "Baseline", coverage.baseline,
       "Use only these measured differences",
@@ -589,7 +589,8 @@ export function buildAssistantChatContextLines(
       );
       const pair = context.baselineRun ? comparisonFacts(context.run.metrics, context.baselineRun.metrics) : null;
       if (pair) lines.push(pair.note);
-      if (!pair && context.run.summary) lines.push(`Run summary: ${context.run.summary}`);
+      // The saved prose quotes the run's own crash figures, so it goes when they do.
+      if (!pair?.crashesWithheld && context.run.summary) lines.push(`Run summary: ${context.run.summary}`);
       lines.push(`Run metrics: ${compactJson(pair?.current ?? context.run.metrics, 900)}`);
       if (context.baselineRun) {
         lines.push(

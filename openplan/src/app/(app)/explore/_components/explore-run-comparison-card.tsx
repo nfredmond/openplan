@@ -4,7 +4,7 @@ import type { Run } from "@/components/runs/RunHistory";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { compareCrashCoverage, deltaTone, formatDelta } from "@/lib/analysis/compare";
+import { type CrashCoverageComparison, deltaTone, formatDelta } from "@/lib/analysis/compare";
 import { toneFromDelta } from "@/lib/ui/status";
 import { formatRunTimestamp } from "./_helpers";
 import type { AnalysisResult } from "./_types";
@@ -17,6 +17,7 @@ import type {
 type ExploreRunComparisonCardProps = {
   analysisResult: AnalysisResult;
   comparisonRun: Run;
+  crashCoverage: CrashCoverageComparison;
   comparisonMetricChangeCount: number;
   comparisonViewDifferenceCount: number;
   comparisonNarrativeLead: ComparisonNarrativeLead;
@@ -44,6 +45,7 @@ type ExploreRunComparisonCardProps = {
 export function ExploreRunComparisonCard({
   analysisResult,
   comparisonRun,
+  crashCoverage,
   comparisonMetricChangeCount,
   comparisonViewDifferenceCount,
   comparisonNarrativeLead,
@@ -67,7 +69,6 @@ export function ExploreRunComparisonCard({
   onExportComparisonCsv,
   onExportComparisonJson,
 }: ExploreRunComparisonCardProps) {
-  const coverage = compareCrashCoverage(analysisResult.metrics, comparisonRun.metrics ?? {});
   const partial = [...comparisonHeadlineDeltas, ...comparisonSupportingDeltas].some(row => row.incomparable);
   return (
     <Card className="analysis-explore-surface analysis-explore-surface-comparison">
@@ -156,8 +157,10 @@ export function ExploreRunComparisonCard({
                     <div className="analysis-run-pair-field">
                       <p className="analysis-run-pair-field-label">Overall score</p>
                       <p className="analysis-run-pair-field-value">{currentRunOverallScore}</p>
+                    </div>
+                    <div className="analysis-run-pair-field">
                       <p className="analysis-run-pair-field-label">Crash coverage</p>
-                      <p className="analysis-run-pair-field-value">{coverage.current}</p>
+                      <p className="analysis-run-pair-field-value">{crashCoverage.current}</p>
                     </div>
                     <div className="analysis-run-pair-field">
                       <p className="analysis-run-pair-field-label">Suggested action</p>
@@ -197,8 +200,10 @@ export function ExploreRunComparisonCard({
                     <div className="analysis-run-pair-field">
                       <p className="analysis-run-pair-field-label">Overall score</p>
                       <p className="analysis-run-pair-field-value">{baselineRunOverallScore}</p>
+                    </div>
+                    <div className="analysis-run-pair-field">
                       <p className="analysis-run-pair-field-label">Crash coverage</p>
-                      <p className="analysis-run-pair-field-value">{coverage.baseline}</p>
+                      <p className="analysis-run-pair-field-value">{crashCoverage.baseline}</p>
                     </div>
                     <div className="analysis-run-pair-field">
                       <p className="analysis-run-pair-field-label">Suggested action</p>

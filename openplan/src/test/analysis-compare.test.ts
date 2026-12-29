@@ -39,6 +39,17 @@ describe("analysis comparison utilities", () => {
     expect(same.find(row => row.key === "totalFatalCrashes")?.delta).toBe(0);
   });
 
+  it("never reads a legacy run's stored zero as a crash count, and names an estimate", () => {
+    const row = (baseline: Record<string, unknown>) => buildMetricDeltas(
+      { sourceSnapshots: transitProvenance, totalFatalCrashes: 0 }, baseline).find(({ key }) => key === "totalFatalCrashes");
+    expect(row({ totalFatalCrashes: 0 })).toMatchObject({
+      currentLabel: "0", baseline: null, baselineLabel: "Not recorded", delta: null, incomparable: true,
+    });
+    expect(row({ totalFatalCrashes: 3 })).toMatchObject({ baseline: 3, baselineLabel: "3", delta: null, incomparable: true });
+    expect(row({ totalFatalCrashes: 3, sourceSnapshots: { crashes: { source: "fars-estimate" } } })?.incomparableReason)
+      .toBe("Crash figures not compared: the baseline estimated its crash figures from area and the other run does not say it did.");
+  });
+
   it("computes numeric deltas for known metrics", () => {
     const deltas = buildMetricDeltas(
       { overallScore: 72, accessibilityScore: 80, safetyScore: 60, sourceSnapshots: transitProvenance },

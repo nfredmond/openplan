@@ -287,7 +287,7 @@ export function buildScenarioComparisonBoard({
           changedMetricCount,
           evidenceLabels: headlineMetrics.map((metric) => metric.label),
           caveats: [...baselineEvidence.caveats, ...evidence.caveats,
-            [coverage.reason, "Crash records for the alternative", coverage.current, "Baseline", coverage.baseline].filter(Boolean).join(" · "),
+            [coverage.reason, `Crash records: alternative ${coverage.current}; baseline ${coverage.baseline}.`].filter(Boolean).join(" "),
           ],
         }),
       } satisfies ScenarioComparisonBoardCard;

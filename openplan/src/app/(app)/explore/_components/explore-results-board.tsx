@@ -681,6 +681,7 @@ export function ExploreResultsBoard({
           <ExploreRunComparisonCard
             analysisResult={analysisResult}
             comparisonRun={comparisonRun}
+            crashCoverage={crashCoverage}
             comparisonMetricChangeCount={comparisonMetricChangeCount}
             comparisonViewDifferenceCount={comparisonViewDifferenceCount}
             comparisonNarrativeLead={comparisonNarrativeLead}
