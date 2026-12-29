@@ -430,6 +430,28 @@ describe("PublicSurveyForm", () => {
     });
   });
 
+  it("keeps the Spanish question, choice and name on a receipt even after a later edit", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue(mockOkResponse());
+    const index = await indexFor("es", { rows: [
+      { entity_type: "survey_question", entity_id: "q-single", field: "prompt", source: "operator", translated_text: "¿Su prioridad?" },
+      { entity_type: "survey_question_option", entity_id: "opt-bike", field: "label", source: "operator", translated_text: "Carril para bicicletas" },
+    ] });
+    const props = { shareToken: "token12345678", messages: bundleFor("es") };
+    const view = render(<PublicSurveyForm {...props} questions={resolveQuestions(index, [SOURCE_QUESTIONS[0]])} />);
+    fireEvent.click(screen.getByRole("radio", { name: /Carril para bicicletas/ }));
+    fireEvent.change(document.getElementById("survey-submitted-by")!, { target: { value: "Pat" } });
+    fireEvent.click(screen.getByRole("button", { name: /enviar encuesta/i }));
+    const receipt = async () => decodeURIComponent((await screen.findByRole("link")).getAttribute("href")!.split(",").slice(1).join(","));
+    const words = await receipt();
+    expect(words).toContain("Comprobante");
+    expect(words).toContain("Pat");
+    expect(words).toContain("¿Su prioridad?\nCarril para bicicletas");
+    expect(words).not.toMatch(/opt-bike|q-single|s1|Bike lane/);
+    view.unmount();
+    render(<PublicSurveyForm {...props} questions={await englishQuestions([SOURCE_QUESTIONS[1]])} configurationVersionId="later" />);
+    expect(await receipt()).toEqual(words);
+  });
+
   it("moves the resident to the receipt after sending, and not after a reload", async () => {
     vi.spyOn(global, "fetch").mockResolvedValue(mockOkResponse());
     const text = SOURCE_QUESTIONS.filter((question) => question.questionType === "free_text");

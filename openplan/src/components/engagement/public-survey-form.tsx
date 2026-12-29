@@ -1440,6 +1440,57 @@ function stillOffered(question: PortalSurveyQuestion, answer: unknown): boolean 
   return named.every((id) => id === undefined || id === OTHER_SENTINEL || question.options.some((option) => option.id === id));
 }
 
+/** Snapshot the displayed wording, including translated options, before the questions can change. */
+function surveyReceipt(
+  questions: PortalSurveyQuestion[],
+  answers: Record<string, unknown>,
+  name: string,
+  translator: PortalTranslator
+): string {
+  const parts = [translator.t("recovery.receipt")];
+  if (name) parts.push(`${translator.t("portal.nameLabel")}\n${name}`);
+  for (const [id, raw] of Object.entries(answers)) {
+    const answer = asAnswerRecord(raw);
+    if (!answer) continue;
+    // A receipt made before wording was kept must never borrow a newer question or choice.
+    const question = questions.find((entry) => entry.id === id);
+    const option = (key: unknown) => question?.options.find((entry) => entry.id === key)?.labelText.text ?? "…";
+    const lines: string[] = [];
+    if (answer.option_id && answer.option_id !== OTHER_SENTINEL) lines.push(option(answer.option_id));
+    if (Array.isArray(answer.option_ids)) lines.push(...answer.option_ids.map(option));
+    if (Array.isArray(answer.ranking)) {
+      answer.ranking.forEach((key, i) => lines.push(`${formatPortalNumber(i + 1, translator.bcp47)}. ${option(key)}`));
+    }
+    if (Array.isArray(answer.allocations)) {
+      const unit = question && budgetConfigSchema.safeParse(question.config);
+      for (const row of answer.allocations) {
+        const allocation = asAnswerRecord(row);
+        if (typeof allocation?.amount !== "number") continue;
+        const amount = unit?.success
+          ? formatBudgetAmount(allocation.amount, unit.data.unit, translator.bcp47)
+          : formatPortalNumber(allocation.amount, translator.bcp47);
+        lines.push(`${option(allocation.option_id)}: ${amount}`);
+      }
+    }
+    if (typeof answer.value === "number") {
+      const labels = question?.questionType === "likert" && asAnswerRecord(question.config)?.labels;
+      const label = Array.isArray(labels) && labels[answer.value - 1];
+      lines.push(typeof label === "string" ? label : formatPortalNumber(answer.value, translator.bcp47));
+    }
+    for (const text of [answer.text, answer.other_text, answer.note]) if (typeof text === "string") lines.push(text);
+    const geometry = readStoredEngagementGeometry(answer.geometry);
+    if (geometry) lines.push(JSON.stringify(geometry.coordinates));
+    if (Array.isArray(answer.files)) {
+      for (const file of answer.files) {
+        const filename = asAnswerRecord(file)?.original_name;
+        if (typeof filename === "string") lines.push(filename);
+      }
+    }
+    parts.push([question?.promptText.text ?? "…", ...lines].join("\n"));
+  }
+  return parts.join("\n\n");
+}
+
 /** What this browser has under a key. Null when it has nothing, or will not say. */
 function readKey(key: string): string | null {
   try {
@@ -1693,6 +1744,7 @@ export function PublicSurveyForm({
   const [pendingUploads, setPendingUploads] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [priorReceipt, setPriorReceipt] = useState<PriorReceipt | null>(null);
+  const [receiptWords, setReceiptWords] = useState<string | null>(null);
   const [receiptId, setReceiptId] = useState<string | null>(null);
   const requestId = useRef<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -1780,7 +1832,7 @@ export function PublicSurveyForm({
   const [storageUnavailable, setStorageUnavailable] = useState(false);
   useEffect(() => {
     if (!localReady || previewMode || localProblem) return;
-    const kept = replaceHeld(localCopy.current, JSON.stringify({ version: 1, configurationVersionId, answers, askedAs, submittedBy, receiptId, priorReceipt,
+    const kept = replaceHeld(localCopy.current, JSON.stringify({ version: 1, configurationVersionId, answers, askedAs, submittedBy, receiptId, receiptWords, priorReceipt,
       // Which site draft these answers already take in. Null when there is one still to open.
       siteDraft: resumeToken && !siteDraftUnread ? portalSourceFingerprint(resumeToken) : null, requestId: requestId.current }), typedHere.current && !receiptId);
     // The form still sends when nothing is kept, and says so.
@@ -1790,7 +1842,7 @@ export function PublicSurveyForm({
     else if (receiptId) replaceHeld(localCopy.current, null);
     // What was typed since a save is not in it, so its promise ends here.
     else if (typedHere.current) setDraftNotice((notice) => (notice?.kind === "saved" ? null : notice));
-  }, [localReady, localProblem, previewMode, configurationVersionId, answers, askedAs, submittedBy, receiptId, priorReceipt, resumeToken, siteDraftUnread]);
+  }, [localReady, localProblem, previewMode, configurationVersionId, answers, askedAs, submittedBy, receiptId, receiptWords, priorReceipt, resumeToken, siteDraftUnread]);
 
   /** Whether the copy in this browser has these answers, and not others. */
   function holdsHere(given: Record<string, unknown>): boolean {
@@ -1918,6 +1970,9 @@ export function PublicSurveyForm({
           if (saved.receiptId) {
             // A receipt is what was sent. Nothing here rewrites it, whatever the survey asks now.
             setAnswers(saved.answers);
+            setReceiptWords(typeof saved.receiptWords === "string"
+              ? saved.receiptWords
+              : surveyReceipt([], saved.answers, saved.submittedBy, translator));
             setReceiptId(saved.receiptId);
             setSubmitted(true);
             setResumeToken(token);
@@ -2097,6 +2152,7 @@ export function PublicSurveyForm({
     setLocalReady(!more);
     replaceHeld({ key: requestKey, text: requestId.current ?? readKey(requestKey) }, null);
     requestId.current = null;
+    setReceiptWords(null);
     setReceiptId(null);
     setSubmitted(false);
     setAnswers({});
@@ -2235,9 +2291,11 @@ export function PublicSurveyForm({
       // nobody could open is not in this response, so its only key stays.
       opening.current += 1;
       const sentAnswers = Object.fromEntries(payloadAnswers.map(({ questionId, answer }) => [questionId, answer]));
+      const words = surveyReceipt(visibleQuestions, sentAnswers, submittedBy, translator);
+      setReceiptWords(words);
       const copy = localCopy.current;
       // Kept at once: the form may have been closed before this reply came.
-      if (copy.text) replaceHeld(copy, JSON.stringify({ ...JSON.parse(copy.text), answers: sentAnswers, receiptId: payload.sessionId, siteDraft: null }));
+      if (copy.text) replaceHeld(copy, JSON.stringify({ ...JSON.parse(copy.text), answers: sentAnswers, submittedBy, receiptId: payload.sessionId, receiptWords: words, siteDraft: null }));
       if (!unopened) {
         replaceHeld({ key: draftStorageKey, text: finishedDraft }, null);
         setResumeToken(null);
@@ -2364,7 +2422,7 @@ export function PublicSurveyForm({
   if (submitted) {
     return (
       <div className="public-success-state" {...rootLanguage}>
-        {receiptId ? <p className="break-all"><PortalRecoveryCopy translator={translator} message="recovery.receipt"/> {receiptId}. <a className="underline" download={`survey-receipt-${receiptId}.json`} href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify({ sessionId: receiptId, answers }, null, 2))}`}><PortalRecoveryCopy translator={translator} message="recovery.saveReceipt"/></a></p> : null}
+        {receiptId ? <p className="break-all"><PortalRecoveryCopy translator={translator} message="recovery.receipt"/> {receiptId}. <a className="underline" download={`${translator.t("recovery.receipt")}.txt`} href={`data:text/plain;charset=utf-8,${encodeURIComponent(receiptWords ?? "")}`}><PortalRecoveryCopy translator={translator} message="recovery.saveReceipt"/></a></p> : null}
         <CheckCircle2 className="mx-auto h-9 w-9 text-[color:var(--pine)]" />
         <h2 ref={receivedHeadingRef} tabIndex={-1} className="mt-4 text-xl font-semibold text-foreground focus:outline-none">
           <Copy of={portalMessageView(translator, "recovery.receipt")} />

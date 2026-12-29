@@ -641,7 +641,7 @@ describe("a survey kept and sent as the resident gave it", () => {
       const receipt = await screen.findByRole("link", { name: "Save receipt" });
       expect(sent(send.mock.calls[0]).answers).toEqual([{ questionId: Q_WISH, answer: { text: "Trees" } }]);
       const answers = { [Q_WISH]: { text: "Trees" } };
-      expect(JSON.parse(decodeURIComponent(receipt.getAttribute("href")!.split(",").slice(1).join(",")))).toEqual({ sessionId: "session-1", answers });
+      expect(decodeURIComponent(receipt.getAttribute("href")!.split(",").slice(1).join(","))).toBe("Receipt\n\nWhat should we add?\nTrees");
       await waitFor(() => expect(localCopy()).toMatchObject({ receiptId: "session-1", answers }));
       for (const tab of screen.getAllByRole("button", { pressed: false })) expect(tab).toBeEnabled();
     });
@@ -664,7 +664,11 @@ describe("a survey kept and sent as the resident gave it", () => {
     window.localStorage.setItem(LOCAL_KEY, saved);
     await open([wish("What should we remove?")], "version-b");
     const receipt = await screen.findByRole("link", { name: "Save receipt" });
-    expect(JSON.parse(decodeURIComponent(receipt.getAttribute("href")!.split(",").slice(1).join(","))).answers).toEqual(answers);
+    const words = decodeURIComponent(receipt.getAttribute("href")!.split(",").slice(1).join(","));
+    expect(words).toContain("Trees");
+    expect(words).toContain("Asked no more");
+    expect(words).not.toContain("What should we remove?");
+    expect(words).not.toContain(Q_WISH);
     expect(window.localStorage.getItem(LOCAL_KEY)).toBe(saved);
   });
 
