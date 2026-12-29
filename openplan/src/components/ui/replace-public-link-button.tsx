@@ -11,11 +11,14 @@ import { describeRequestFailure } from "@/lib/http/request-failure";
  */
 export function ReplacePublicLinkButton({
   endpoint,
+  currentToken,
   onReplaced,
   onError,
 }: {
   /** The share-token route for the plan or fund. */
   endpoint: string;
+  /** The link on the page now. Only this one is replaced, so a link a colleague just made is not undone. */
+  currentToken: string;
   /** The new link, and whether the page is public now. */
   onReplaced: (next: { token: string; enabled: boolean }) => void;
   onError: (message: string | null) => void;
@@ -38,13 +41,22 @@ export function ReplacePublicLinkButton({
     setReplaced(false);
     onError(null);
     try {
-      const response = await fetch(endpoint, { method: "POST" });
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ currentToken }),
+      });
       const payload = (await response.json().catch(() => ({}))) as {
         error?: string;
         details?: string;
         token?: string;
         enabled?: boolean;
       };
+      if (response.status === 409 && payload.token) {
+        onReplaced({ token: payload.token, enabled: Boolean(payload.enabled) });
+        onError(payload.error ?? "Someone else replaced this link.");
+        return;
+      }
       if (!response.ok || !payload.token) {
         throw new Error(payload.details || payload.error || "The link was not replaced. Try again.");
       }

@@ -5,6 +5,7 @@ import {
   type BillingInvoiceRecordLike,
   type BillingInvoiceSummary,
 } from "@/lib/invoicing/invoice-records";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import type { StatusTone } from "@/lib/ui/status";
 /**
  * Overdue and next-deadline shaping comes from the shared deadline convention
@@ -32,6 +33,8 @@ export type ProjectMilestoneRecordLike = {
   actual_date?: string | null;
   phase_code?: string | null;
   milestone_type?: string | null;
+  /** The award's current terms no longer hold it: on record, never counted. */
+  withdrawn?: boolean;
 };
 
 export type ProjectSubmittalRecordLike = {
@@ -42,6 +45,8 @@ export type ProjectSubmittalRecordLike = {
   submitted_at?: string | null;
   submittal_type?: string | null;
   agency_label?: string | null;
+  /** See ProjectMilestoneRecordLike. */
+  withdrawn?: boolean;
 };
 
 export type ProjectInvoiceControlRecordLike = BillingInvoiceRecordLike & {
@@ -131,9 +136,6 @@ function submittalDetail(item: ProjectSubmittalRecordLike): string {
   return type && agency ? `${type} for ${agency}` : type || (agency ? `For ${agency}` : "");
 }
 
-/** The shared convention's name for this file's former local `isPast`. */
-const isPast = isDeadlinePast;
-
 export function buildProjectControlsSummary(
   milestones: ProjectMilestoneRecordLike[] | null | undefined,
   submittals: ProjectSubmittalRecordLike[] | null | undefined,
@@ -141,22 +143,24 @@ export function buildProjectControlsSummary(
   invoices: ProjectInvoiceControlRecordLike[] | null,
   reportSummary?: ProjectReportControlSummaryLike | null,
   nowInput: Date | string = new Date(),
-  timeZone?: string
+  /** The workspace calendar. It decides when a due day has passed. */
+  calendar: WorkspaceCalendar | null = null
 ): ProjectControlsSummary {
   const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
-  const milestoneRows = milestones ?? [];
-  const submittalRows = submittals ?? [];
+  const isPast = (value: string | null | undefined) => isDeadlinePast(value, now, calendar);
+  const milestoneRows = (milestones ?? []).filter((item) => !item.withdrawn);
+  const submittalRows = (submittals ?? []).filter((item) => !item.withdrawn);
   const invoiceRows = invoices ?? [];
 
   const openMilestones = milestoneRows.filter((item) => item.status !== "complete");
   const pendingSubmittals = submittalRows.filter((item) => submittalHolder(item.status) !== "closed");
   // A sent packet is with its reviewer: still open, never overdue or next to prepare.
   const returned = pendingSubmittals.find((item) => submittalHolder(item.status) === "returned");
-  const returnedDeadline = returned ? submittalDeadline(returned, timeZone) : null;
-  const ourSubmittals = pendingSubmittals.filter((item) => submittalDeadline(item, timeZone) !== null);
+  const returnedDeadline = returned ? submittalDeadline(returned, calendar?.timeZone) : null;
+  const ourSubmittals = pendingSubmittals.filter((item) => submittalDeadline(item, calendar?.timeZone) !== null);
   const activeInvoices = invoiceRows.filter((item) => !["paid", "rejected"].includes(item.status ?? "draft"));
-  const overdueMilestoneCount = openMilestones.filter((item) => isPast(item.target_date, now)).length;
-  const overdueSubmittalCount = ourSubmittals.filter((item) => isPast(item.due_date, now)).length;
+  const overdueMilestoneCount = openMilestones.filter((item) => isPast(item.target_date)).length;
+  const overdueSubmittalCount = ourSubmittals.filter((item) => isPast(item.due_date)).length;
   const blockedMilestoneCount = milestoneRows.filter((item) => item.status === "blocked").length;
   const completedMilestoneCount = milestoneRows.filter((item) => item.status === "complete").length;
   const nextMilestone = sortByEarliestDate(
@@ -182,14 +186,14 @@ export function buildProjectControlsSummary(
     milestoneRows.filter((item) => item.status === "blocked" && Boolean(item.target_date)) as Array<ProjectMilestoneRecordLike & { target_date: string }>
   )[0] ?? milestoneRows.find((item) => item.status === "blocked") ?? null;
   const firstOverdueMilestone = sortByEarliestDate(
-    openMilestones.filter((item) => isPast(item.target_date, now) && Boolean(item.target_date)) as Array<ProjectMilestoneRecordLike & { target_date: string }>
+    openMilestones.filter((item) => isPast(item.target_date) && Boolean(item.target_date)) as Array<ProjectMilestoneRecordLike & { target_date: string }>
   )[0] ?? null;
   const firstOverdueSubmittal = sortByEarliestDate(
-    ourSubmittals.filter((item) => isPast(item.due_date, now) && Boolean(item.due_date)) as Array<ProjectSubmittalRecordLike & { due_date: string }>
+    ourSubmittals.filter((item) => isPast(item.due_date) && Boolean(item.due_date)) as Array<ProjectSubmittalRecordLike & { due_date: string }>
   )[0] ?? null;
-  const invoiceSummary = summarizeBillingInvoiceRecords(invoices, now);
+  const invoiceSummary = summarizeBillingInvoiceRecords(invoices, now, calendar);
   const firstOverdueInvoice = sortByEarliestDate(
-    activeInvoices.filter((item) => isPast(item.due_date, now) && Boolean(item.due_date)) as Array<ProjectInvoiceControlRecordLike & { due_date: string }>
+    activeInvoices.filter((item) => isPast(item.due_date) && Boolean(item.due_date)) as Array<ProjectInvoiceControlRecordLike & { due_date: string }>
   )[0] ?? null;
   const ourDeadlineItems = sortDeadlineItems([
     ...openMilestones
@@ -198,10 +202,10 @@ export function buildProjectControlsSummary(
         kind: "milestone" as const,
         title: item.title,
         deadlineAt: item.target_date,
-        label: isPast(item.target_date, now) ? "Milestone overdue" : "Milestone due",
+        label: isPast(item.target_date) ? "Milestone overdue" : "Milestone due",
         detail: item.phase_code ? `${recordCodeLabel(item.phase_code)} phase` : "",
-        tone: isPast(item.target_date, now) ? ("danger" as const) : ("info" as const),
-        isOverdue: isPast(item.target_date, now),
+        tone: isPast(item.target_date) ? ("danger" as const) : ("info" as const),
+        isOverdue: isPast(item.target_date),
         targetId: PROJECT_CONTROL_TARGET_IDS.milestone,
         targetRowId: buildProjectControlRowTargetId("milestone", item.id),
       })),
@@ -211,10 +215,10 @@ export function buildProjectControlsSummary(
         kind: "submittal" as const,
         title: item.title,
         deadlineAt: item.due_date,
-        label: isPast(item.due_date, now) ? "Submittal overdue" : "Submittal due",
+        label: isPast(item.due_date) ? "Submittal overdue" : "Submittal due",
         detail: submittalDetail(item),
-        tone: isPast(item.due_date, now) ? ("danger" as const) : ("warning" as const),
-        isOverdue: isPast(item.due_date, now),
+        tone: isPast(item.due_date) ? ("danger" as const) : ("warning" as const),
+        isOverdue: isPast(item.due_date),
         targetId: PROJECT_CONTROL_TARGET_IDS.submittal,
         targetRowId: buildProjectControlRowTargetId("submittal", item.id),
       })),
@@ -224,10 +228,10 @@ export function buildProjectControlsSummary(
         kind: "invoice" as const,
         title: item.invoice_number ? `Invoice ${item.invoice_number}` : "Invoice record",
         deadlineAt: item.due_date,
-        label: isPast(item.due_date, now) ? "Invoice overdue" : "Invoice due",
+        label: isPast(item.due_date) ? "Invoice overdue" : "Invoice due",
         detail: item.submitted_to ? `Submitted to ${item.submitted_to}` : "",
-        tone: isPast(item.due_date, now) ? ("danger" as const) : ("warning" as const),
-        isOverdue: isPast(item.due_date, now),
+        tone: isPast(item.due_date) ? ("danger" as const) : ("warning" as const),
+        isOverdue: isPast(item.due_date),
         targetId: PROJECT_CONTROL_TARGET_IDS.invoice,
         targetRowId: buildProjectControlRowTargetId("invoice", item.id),
       })),

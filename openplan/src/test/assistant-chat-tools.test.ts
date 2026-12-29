@@ -239,7 +239,7 @@ describe("buildAssistantChatTools", () => {
 
   it("list_milestones reads open milestones through their project for this workspace, soonest first", async () => {
     const supabase = createSupabaseMock({
-      project_milestones: [
+      active_project_milestones: [
         {
           id: "m1",
           project_id: "p1",
@@ -272,7 +272,7 @@ describe("buildAssistantChatTools", () => {
         ownerLabel: "Planning",
       },
     ]);
-    const query = supabase.queries.find((entry) => entry.table === "project_milestones");
+    const query = supabase.queries.find((entry) => entry.table === "active_project_milestones");
     // Milestones carry no workspace column; the scope is the embedded project's.
     expect(query!.columns).toContain("projects!inner(");
     expect(query!.columns).toContain("target_date");
@@ -287,9 +287,9 @@ describe("buildAssistantChatTools", () => {
       funding_awards: { obligated_on: obligatedOn }, projects: { id: "p1", name: "Main St Bridge", workspace_id: WORKSPACE_ID },
     });
     const list = async (input: Record<string, unknown>) => {
-      const supabase = createSupabaseMock({ project_milestones: [milestone("open", null), milestone("met", "2026-04-10")] });
+      const supabase = createSupabaseMock({ active_project_milestones: [milestone("open", null), milestone("met", "2026-04-10")] });
       const result = await toolExecute(buildTools({ supabase }).tools, "list_milestones")(input, CALL_OPTIONS);
-      expect(supabase.queries.find((entry) => entry.table === "project_milestones")!.columns).toContain("funding_awards(obligated_on)");
+      expect(supabase.queries.find((entry) => entry.table === "active_project_milestones")!.columns).toContain("funding_awards(obligated_on)");
       return (result.milestones as Array<Record<string, unknown>>).map((row) => [row.id, row.status, row.actualDate]);
     };
 
@@ -298,7 +298,7 @@ describe("buildAssistantChatTools", () => {
   });
 
   it("list_milestones narrows to one project and can include completed milestones", async () => {
-    const supabase = createSupabaseMock({ project_milestones: [] });
+    const supabase = createSupabaseMock({ active_project_milestones: [] });
     const { tools } = buildTools({ supabase });
 
     await toolExecute(tools, "list_milestones")(
@@ -306,7 +306,7 @@ describe("buildAssistantChatTools", () => {
       CALL_OPTIONS
     );
 
-    const query = supabase.queries.find((entry) => entry.table === "project_milestones");
+    const query = supabase.queries.find((entry) => entry.table === "active_project_milestones");
     expect(query!.filters).toContainEqual(["projects.workspace_id", WORKSPACE_ID]);
     expect(query!.filters).toContainEqual(["project_id", "11111111-1111-4111-8111-111111111111"]);
     expect(query!.filters.some(([column]) => column === "neq:status")).toBe(false);

@@ -406,7 +406,7 @@ function fakeClient(
     kb_documents: { id: SOURCE_ID, title: "2025 capital program" },
     project_corridors: [],
     project_deliverables: [{ id: "d1", title: "Draft concept plan", due_date: "2027-01-15" }],
-    project_milestones: [],
+    active_project_milestones: [],
     ...options.rows,
   };
   return {
@@ -537,6 +537,22 @@ describe("GET /api/projects/[projectId]/fact-sheet", () => {
     expect(await response.text()).toContain("From the OpenPlan project record, December 24, 2026.</p>");
   });
 
+  it.each([
+    ["America/Los_Angeles", "2026-12-25T08:00:00.000Z"],
+    ["Asia/Tokyo", "2026-12-24T15:00:00.000Z"],
+    [null, "2026-12-25T12:00:00.000Z"],
+  ])("keeps a date until its day ends, as every screen does (%s)", async (timeZone, ends) => {
+    const dayAt = async (instant: number) => {
+      vi.useFakeTimers({ now: new Date(instant), toFake: ["Date"] });
+      const fake = fakeClient({ timeZone: timeZone ?? undefined });
+      createClientMock.mockResolvedValue(fake.client);
+      await GET(request("?format=html"), params);
+      return ["project_deliverables", "active_project_milestones"].map((table) => fake.calls[table].find(([method]) => method === "gte")?.[2]);
+    };
+    expect(await dayAt(Date.parse(ends) - 1)).toEqual(["2026-12-24", "2026-12-24"]);
+    expect(await dayAt(Date.parse(ends))).toEqual(["2026-12-25", "2026-12-25"]);
+  });
+
   it("lists milestones and deliverables together, soonest first, and leaves out an obligation its award has met", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-25T03:00:00Z"), toFake: ["Date"] });
     const milestone = (id: string, title: string, target_date: string, more: Record<string, unknown> = {}) =>
@@ -544,7 +560,7 @@ describe("GET /api/projects/[projectId]/fact-sheet", () => {
     const fake = fakeClient({
       timeZone: "America/Los_Angeles",
       rows: {
-        project_milestones: [
+        active_project_milestones: [
           milestone("m0", "Award obligated", "2027-01-02", { milestone_type: "obligation", funding_awards: { obligated_on: "2026-11-01" } }),
           milestone("m1", "Final plans", "2027-01-10"),
           milestone("m2", "Funds obligated", "2027-01-20", { milestone_type: "obligation", funding_awards: { obligated_on: null } }),
@@ -561,7 +577,9 @@ describe("GET /api/projects/[projectId]/fact-sheet", () => {
     const listed = [...html.matchAll(/<li><strong>[^<]*<\/strong> ([^<]*)<\/li>/g)].map((match) => match[1]);
     expect(listed).toEqual(["Final plans", "Draft concept plan", "Funds obligated", "Advertise for bids", "Construction start"]);
     expect(html).toContain('<p class="more">1 more is due later.</p>');
-    expect(fake.calls.project_milestones.slice(1, 4)).toEqual([
+    // The active view is what leaves out milestones the award's current terms dropped.
+    expect(fake.calls.project_milestones).toBeUndefined();
+    expect(fake.calls.active_project_milestones.slice(1, 4)).toEqual([
       ["eq", "project_id", PROJECT_ID],
       ["neq", "status", "complete"],
       ["gte", "target_date", "2026-12-24"],
@@ -633,7 +651,7 @@ describe("GET /api/projects/[projectId]/fact-sheet", () => {
     expect(renderReportPdfMock).not.toHaveBeenCalled();
   });
 
-  it.each(["projects", "workspaces", "project_corridors", "project_deliverables", "project_milestones", "kb_documents"])(
+  it.each(["projects", "workspaces", "project_corridors", "project_deliverables", "active_project_milestones", "kb_documents"])(
     "makes no sheet when the %s read fails",
     async (failTable) => {
       // The calendar read shares the workspaces table and falls back to UTC by design.

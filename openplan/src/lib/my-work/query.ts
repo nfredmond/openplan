@@ -36,7 +36,7 @@ import type { ProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { readEveryPageAsResult, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { unsettledObligationFilter } from "@/lib/projects/award-obligation";
-import { calendarDayOf, instantFromWallClock, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
+import { calendarDayOf, instantFromWallClock, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { parseSortableDate, sortDeadlineItemsBy } from "@/lib/work/deadlines";
 import { isUuid } from "@/lib/uuid";
@@ -180,16 +180,17 @@ export type LoadMyWorkOptions = {
   /** Injectable clock — every overdue test in this module reads it, none calls Date.now() directly. */
   now?: Date;
   /**
-   * The workspace's IANA zone (`loadWorkspaceCalendar`). A TIMESTAMPTZ due
-   * date is shown on this calendar, and the date bounds below are days on it.
+   * The workspace's calendar (`loadWorkspaceCalendar`). It decides when a due
+   * day has passed, a TIMESTAMPTZ due date is shown on it, and the date bounds
+   * below are days on it.
    */
-  timeZone: string;
+  calendar: WorkspaceCalendar;
   /**
    * Date bounds for the dated groups only (`deadlines`, `workspace_deadlines`),
    * applied to each source's due column. The dashboard reads the overdue
    * backlog and the coming weeks separately, so a long backlog cannot push
    * every upcoming item past the per-source cap. Undated groups ignore them.
-   * Each bound is a calendar day in `timeZone`: on a TIMESTAMPTZ column a day
+   * Each bound is a calendar day in that zone: on a TIMESTAMPTZ column a day
    * starts at that zone's midnight, not at midnight UTC.
    */
   dueBefore?: string;
@@ -628,7 +629,8 @@ export async function loadMyWork(
   const limitPerSource = clampLimit(options.limitPerSource);
   const scope = options.scope ?? DEFAULT_MY_WORK_SCOPE;
   const now = options.now ?? new Date();
-  const timeZone = options.timeZone || UTC_TIME_ZONE;
+  const { calendar } = options;
+  const { timeZone } = calendar;
 
   const reads = new ReadFailureLog();
   const canClear = (source: { id: MyWorkSourceId }) => !options.readOnly || !EDITOR_REVIEW_SOURCES.has(source.id);
@@ -674,7 +676,7 @@ export async function loadMyWork(
     const failed = pending ? false : reads.check(source.readLabel, result);
     const rows = pending || failed ? [] : ((result.data ?? []) as Array<Record<string, unknown>>);
     rowsRead[source.id] = rows.length;
-    collected.push(...source.toItems(rows, { now, limitPerSource, timeZone }));
+    collected.push(...source.toItems(rows, { now, limitPerSource, timeZone, calendar }));
     perSource[source.id] = { count: 0, pending, failed };
   });
 
@@ -752,11 +754,12 @@ export type TeamWorkResult = {
  */
 export async function loadTeamWork(
   supabase: unknown,
-  options: { workspaceId: string; timeZone: string; dueOnOrBefore: string; now?: Date }
+  options: { workspaceId: string; calendar: WorkspaceCalendar; dueOnOrBefore: string; now?: Date }
 ): Promise<TeamWorkResult> {
   const client = supabase as WorkReadClient;
   const now = options.now ?? new Date();
-  const timeZone = options.timeZone || UTC_TIME_ZONE;
+  const { calendar } = options;
+  const { timeZone } = calendar;
   const sources = MY_WORK_SOURCES.filter((source) => TEAM_WORK_BLOCKS.includes(source.block));
   // Every project, whoever is assigned: that scope asks nothing about the reader or the roster.
   const readOptions: SourceReadOptions = {
@@ -796,7 +799,7 @@ export async function loadTeamWork(
       if (source.id === "milestones") milestonesRead = false;
       return;
     }
-    collected.push(...source.toItems(result.data, { now, limitPerSource: Number.MAX_SAFE_INTEGER, timeZone }));
+    collected.push(...source.toItems(result.data, { now, limitPerSource: Number.MAX_SAFE_INTEGER, timeZone, calendar }));
   });
 
   const counted = deduplicate(collected, timeZone).filter((item) => {

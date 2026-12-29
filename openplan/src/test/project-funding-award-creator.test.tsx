@@ -17,6 +17,7 @@ import { ProjectFundingAwardCreator } from "@/components/projects/project-fundin
 import { comingUpFromMyWork } from "@/lib/dashboard/coming-up";
 import { loadMyWork } from "@/lib/my-work/query";
 import { buildDb, createFakeSupabase, ME, P1, ROSTER, WS_A } from "./helpers/fake-my-work-tables";
+import { PACIFIC_CALENDAR } from "./helpers/workspace-calendar";
 
 /**
  * The create form is where an award could be born already closed.
@@ -281,7 +282,7 @@ describe("ProjectFundingAwardCreator", () => {
         userId: ME,
         roster: ROSTER,
         now: new Date(now),
-        timeZone: "America/Los_Angeles",
+        calendar: PACIFIC_CALENDAR,
       });
       return result.items.filter((item) => item.sourceId === "award_expenditures");
     };

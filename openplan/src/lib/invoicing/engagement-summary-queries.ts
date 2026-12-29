@@ -1,7 +1,10 @@
 import { z } from "zod";
-import { parseOptionalMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
+import { currencyMix, groupByCurrency } from "@/lib/money/currency-mix";
+import { compareMoney, parseOptionalMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import {
   buildEngagementBilledPosition,
+  buildEngagementBilledSummary,
   type EngagementBilledSummary,
   type InvoicingEngagementLike,
 } from "./receivables";
@@ -11,11 +14,66 @@ export type EngagementSummaryScope = {
   engagementId?: string;
   excludeInvoiceId?: string;
 };
+type CountedInvoice = { engagement_id: string | null; status: string | null; currency_code: string | null; subtotal_amount: number | string | null };
+type CountedInvoiceQuery = PromiseLike<{ data: unknown; error: { code?: string; message: string } | null }> & {
+  eq(column: string, value: string): CountedInvoiceQuery;
+  neq(column: string, value: string): CountedInvoiceQuery;
+  in(column: string, values: readonly string[]): CountedInvoiceQuery;
+  order(column: string, options: { ascending: boolean }): CountedInvoiceQuery;
+  range(from: number, to: number): CountedInvoiceQuery;
+};
 export type EngagementSummaryClient = {
   rpc: (name: "engagement_billed_summaries_v1", args: {
     p_workspace_id: string; p_engagement_id: string | null; p_exclude_invoice_id: string | null;
   }) => PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>;
+  /** Left loose: the real client's own type recurses when matched against a query shape. */
+  from: (table: "client_invoices") => unknown;
 };
+/** The invoices the database function adds up: every status but void. */
+const COUNTED_INVOICE_STATUSES = ["sent", "paid", "draft"] as const;
+
+/**
+ * The database function adds subtotals without looking at their currency, so
+ * the currency of every invoice it counted is read here, in full. A read that
+ * fails or is cut off leaves the sums unverified, and they are not shown.
+ */
+async function readCountedInvoices(client: EngagementSummaryClient, scope: EngagementSummaryScope) {
+  return readEveryPageAsResult<CountedInvoice>((from, to) => {
+    let query = (client.from("client_invoices") as { select: (columns: string) => CountedInvoiceQuery })
+      .select("engagement_id, status, currency_code, subtotal_amount")
+      .eq("workspace_id", scope.workspaceId).in("status", COUNTED_INVOICE_STATUSES);
+    if (scope.engagementId !== undefined) query = query.eq("engagement_id", scope.engagementId);
+    if (scope.excludeInvoiceId !== undefined) query = query.neq("id", scope.excludeInvoiceId);
+    return query.order("id", { ascending: true }).range(from, to) as PromiseLike<{ data: CountedInvoice[] | null; error: { message: string } | null }>;
+  }, "The invoice currencies could not be read in full.");
+}
+
+/** One currency: the sums stand. More than one: no sum, and a subtotal for each currency instead. */
+function withCurrencies(summary: EngagementBilledSummary, engagementId: string, invoices: CountedInvoice[]): EngagementBilledSummary {
+  const currencies = currencyMix(invoices.map((invoice) => invoice.currency_code));
+  if (currencies.addable) {
+    // The RPC and the paged read are separate snapshots. Never attach a currency to
+    // a stale amount if a contributing row changed or disappeared between them.
+    const check = buildEngagementBilledSummary({ id: engagementId }, invoices);
+    for (const side of ["billedToDate", "draftedUnbilled"] as const) {
+      const total = summary[side];
+      const verified = check[side];
+      if (total !== null && (verified === null || compareMoney(total, verified) !== 0)) {
+        throw new Error("Invoices changed while their currencies were read. Reload to see the totals.");
+      }
+    }
+    return { ...summary, currencies };
+  }
+  const { unavailable, ...rest } = summary;
+  return {
+    ...rest, billedToDate: null, draftedUnbilled: null, remaining: null, isOverNte: null, currencies,
+    ...(unavailable?.notToExceed ? { unavailable: { notToExceed: unavailable.notToExceed } } : {}),
+    byCurrency: groupByCurrency(invoices, (invoice) => invoice.currency_code).map(({ currency, rows }) => {
+      const subtotal = buildEngagementBilledSummary({ id: engagementId }, rows);
+      return { currency, billedToDate: subtotal.billedToDate, draftedUnbilled: subtotal.draftedUnbilled };
+    }),
+  };
+}
 type SourceError = { code?: string; message: string };
 export type EngagementSummaryRead = {
   state: "complete" | "pending" | "unavailable";
@@ -72,6 +130,16 @@ export async function loadEngagementBilledSummaries(client: EngagementSummaryCli
       return failed({ message: "Engagement summary snapshot is incomplete, invalid or outside the requested scope." });
     }
     if (!parsed.data.complete) return { state: "unavailable", summaries: new Map(), error: parsed.data.error };
+    const counted = await readCountedInvoices(client, scope);
+    if (counted.error) return failed({ message: counted.error.message });
+    const invoicesByEngagement = new Map<string, CountedInvoice[]>();
+    for (const invoice of counted.data ?? []) {
+      const id = invoice.engagement_id ?? "";
+      if (!id) continue;
+      const rows = invoicesByEngagement.get(id);
+      if (rows) rows.push(invoice);
+      else invoicesByEngagement.set(id, [invoice]);
+    }
     const summaries = new Map<string, EngagementBilledSummary>();
     for (const entry of parsed.data.data) {
       if (summaries.has(entry.engagement_id) || (scope.engagementId !== undefined && entry.engagement_id !== scope.engagementId)) {
@@ -83,7 +151,7 @@ export async function loadEngagementBilledSummaries(client: EngagementSummaryCli
         ...(billed.unavailable ? { billedToDate: billed.unavailable } : {}),
         ...(draft.unavailable ? { draftedUnbilled: draft.unavailable } : {}),
       });
-      summaries.set(entry.engagement_id, { ...summary, source: { state: "complete" } });
+      summaries.set(entry.engagement_id, withCurrencies({ ...summary, source: { state: "complete" } }, entry.engagement_id, invoicesByEngagement.get(entry.engagement_id) ?? []));
     }
     if (scope.engagementId !== undefined && !summaries.has(scope.engagementId)) return failed({ message: "Requested engagement summary is absent from the snapshot." });
     return { state: "complete", summaries };

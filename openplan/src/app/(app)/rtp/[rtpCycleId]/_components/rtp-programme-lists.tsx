@@ -172,7 +172,7 @@ export function RtpProgrammeLists({
         <div className="module-section-heading">
           <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Projects by planning period</h2>
           <p className="module-section-description">
-            Grouped by the period that pays for them, then by whether they are in the fiscally
+            Grouped by planning period, then by whether they are in the fiscally
             constrained program or on the illustrative list. Within each group, complete assessments
             appear first by score. Incomplete assessments follow without a priority ranking.
           </p>

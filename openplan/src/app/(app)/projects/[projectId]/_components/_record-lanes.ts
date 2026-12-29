@@ -1,5 +1,6 @@
 import { milestoneObligationMetOn, withAwardObligation } from "@/lib/projects/award-obligation";
 import type { ReadFailureLog } from "@/lib/ui/read-failures";
+import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import type {
   DecisionRow,
@@ -45,6 +46,16 @@ export type ProjectRecordLaneSupabaseLike = {
             error: { message?: string | null } | null;
           }>;
         };
+      };
+    };
+  };
+};
+
+type ActiveRecordClient = {
+  from(view: string): {
+    select(columns: string): {
+      in(column: string, values: string[]): {
+        order(column: string, options: { ascending: boolean }): { range(from: number, to: number): PromiseLike<unknown> };
       };
     };
   };
@@ -180,6 +191,26 @@ const MILESTONE_COLUMNS =
 const SUBMITTAL_COLUMNS =
   "id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, due_date, submitted_at, review_cycle, notes, handoff_origin_revision_id, created_at, funding_award_id, funding_awards(title)";
 
+/**
+ * Marks the rows an award's current terms no longer hold. They stay listed as
+ * history and are never counted as work. The active view knows which; only rows
+ * award terms made can be missing from it, so other projects ask nothing. A
+ * failed answer returns null: calling an old row due would be a guess.
+ */
+async function markWithdrawn<Row extends { id: string; handoff_origin_revision_id?: string | null }>(
+  rows: Row[],
+  label: string,
+  reads: ReadFailureLog,
+  readActive: (batch: string[], from: number, to: number) => PromiseLike<unknown>
+): Promise<Row[] | null> {
+  const madeByTerms = rows.filter((row) => row.handoff_origin_revision_id).map((row) => row.id);
+  if (madeByTerms.length === 0) return rows;
+  const active = await readEveryPageByIds<{ id: string }>(madeByTerms, readActive, `${label} could not be read to the end.`);
+  if (reads.check(label, active) || !active.data) return null;
+  const current = new Set(active.data.map((row) => row.id));
+  return rows.map((row) => (row.handoff_origin_revision_id && !current.has(row.id) ? { ...row, withdrawn: true } : row));
+}
+
 export type ProjectScheduleLanes = {
   milestones: MilestoneRow[];
   milestonesPending: boolean;
@@ -224,17 +255,25 @@ export async function loadProjectScheduleLanes(
   const milestones = boundRows(milestonesPending ? [] : (milestoneResult.data as MilestoneRow[] | null));
   const submittals = boundRows(submittalsPending ? [] : (submittalResult.data as SubmittalRow[] | null));
 
+  const active = supabase as unknown as ActiveRecordClient;
+  const [markedMilestones, markedSubmittals] = await Promise.all([
+    markWithdrawn(milestones.rows, "this project's current milestones", reads, (batch, from, to) =>
+      active.from("active_project_milestones").select("id").in("id", batch).order("id", { ascending: true }).range(from, to)),
+    markWithdrawn(submittals.rows, "this project's current submittals", reads, (batch, from, to) =>
+      active.from("active_project_submittals").select("id").in("id", batch).order("id", { ascending: true }).range(from, to)),
+  ]);
+
   return {
-    milestones: milestones.rows.map((row) =>
+    milestones: (markedMilestones ?? []).map((row) =>
       milestoneObligationMetOn(row)
         ? { ...withAwardObligation(row), recorded: { status: row.status, actual_date: row.actual_date } }
         : row
     ),
     milestonesPending,
-    milestonesReadFailed,
-    submittals: submittals.rows,
+    milestonesReadFailed: milestonesReadFailed || markedMilestones === null,
+    submittals: markedSubmittals ?? [],
     submittalsPending,
-    submittalsReadFailed,
+    submittalsReadFailed: submittalsReadFailed || markedSubmittals === null,
     truncated: { milestones: milestones.truncated, submittals: submittals.truncated },
   };
 }

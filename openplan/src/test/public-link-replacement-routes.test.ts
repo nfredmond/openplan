@@ -45,8 +45,12 @@ const fromMock = vi.fn((table: string) => ({
         write.filters[column] = value;
         return node;
       },
+      // Like the database, the write changes the row only if every filter still matches it.
       select: async () =>
-        writeResults.shift() ?? { data: [{ id: RECORD_ID, public_share_enabled: record?.public_share_enabled }], error: null },
+        writeResults.shift() ??
+        (Object.entries(write.filters).every(([column, value]) => record?.[column] === value)
+          ? { data: [{ id: RECORD_ID, public_share_enabled: record?.public_share_enabled }], error: null }
+          : { data: [], error: null }),
     };
     return node;
   },
@@ -69,8 +73,8 @@ const ROUTES = [
     name: "a plan",
     table: "rtp_cycles",
     publicPath: "/plan/",
-    send: () =>
-      replacePlanLink(new NextRequest(`http://localhost/api/rtp-cycles/${RECORD_ID}/share-token`, { method: "POST" }), {
+    send: (body: unknown = { currentToken: OLD_TOKEN }) =>
+      replacePlanLink(new NextRequest(`http://localhost/api/rtp-cycles/${RECORD_ID}/share-token`, { method: "POST", body: JSON.stringify(body) }), {
         params: Promise.resolve({ rtpCycleId: RECORD_ID }),
       }),
   },
@@ -78,8 +82,8 @@ const ROUTES = [
     name: "a measure fund",
     table: "measure_funds",
     publicPath: "/measure/",
-    send: () =>
-      replaceMeasureLink(new NextRequest(`http://localhost/api/measures/${RECORD_ID}/share-token`, { method: "POST" }), {
+    send: (body: unknown = { currentToken: OLD_TOKEN }) =>
+      replaceMeasureLink(new NextRequest(`http://localhost/api/measures/${RECORD_ID}/share-token`, { method: "POST", body: JSON.stringify(body) }), {
         params: Promise.resolve({ measureId: RECORD_ID }),
       }),
   },
@@ -105,7 +109,7 @@ describe.each(ROUTES)("replacing the public link of $name", ({ table, publicPath
     expect(body).toEqual({ enabled: true, token: body.token, shareUrl: `${publicPath}${body.token}` });
     // The token is the only column written, so the page is never published or taken down here.
     expect(writes).toEqual([
-      { table, row: { public_share_token: body.token }, filters: { id: RECORD_ID, workspace_id: WORKSPACE_ID } },
+      { table, row: { public_share_token: body.token }, filters: { id: RECORD_ID, workspace_id: WORKSPACE_ID, public_share_token: OLD_TOKEN } },
     ]);
   });
 
@@ -170,12 +174,33 @@ describe.each(ROUTES)("replacing the public link of $name", ({ table, publicPath
     expect(mockAudit.info).not.toHaveBeenCalled();
   });
 
+  it("keeps a link a colleague made after this person opened the page", async () => {
+    // Two people had the old link on screen. The first replaced it and sent the new one out.
+    record!.public_share_token = "colleaguesnewlink0123456789ab";
+    const response = await send({ currentToken: OLD_TOKEN });
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "Someone else replaced this link. Check the current link before replacing it.",
+      token: record!.public_share_token, enabled: true,
+    });
+    expect(JSON.stringify(mockAudit.warn.mock.calls)).not.toContain(record!.public_share_token);
+    expect(writes[0].filters.public_share_token).toBe(OLD_TOKEN);
+    expect(mockAudit.info).not.toHaveBeenCalled();
+  });
+
+  it.each([["no link named", {}], ["nothing sent", null], ["an empty link", { currentToken: "" }]])("writes nothing with %s", async (_case, body) => {
+    expect((await send(body)).status).toBe(400);
+    expect(writes).toHaveLength(0);
+  });
+
   it("reports a failed write once, without retrying", async () => {
-    writeResults = [{ data: null, error: { message: "connection reset" } }];
+    writeResults = [{ data: null, error: { message: "failed to write " + OLD_TOKEN } }];
     const response = await send();
 
     expect(response.status).toBe(500);
     expect(writes).toHaveLength(1);
+    expect(JSON.stringify(mockAudit.error.mock.calls)).not.toContain(OLD_TOKEN);
     expect(await response.json()).toEqual({ error: "Failed to replace the public link" });
   });
 

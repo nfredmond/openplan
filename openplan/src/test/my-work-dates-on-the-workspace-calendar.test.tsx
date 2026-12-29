@@ -22,6 +22,7 @@ import type { MyWorkItem } from "@/lib/my-work/types";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 import { buildDb, createFakeSupabase, ME, P1, ROSTER, WS_A, type Db } from "./helpers/fake-my-work-tables";
+import { calendarIn } from "./helpers/workspace-calendar";
 
 /*
   MY WORK DATES ON THE WORKSPACE CALENDAR.
@@ -110,7 +111,7 @@ async function read(timeZone: string, bounds: Partial<LoadMyWorkOptions> = {}) {
     scope: "all_projects",
     roster: ROSTER,
     now: NOW,
-    timeZone,
+    calendar: calendarIn(timeZone),
     ...bounds,
   });
   return { fake, result };

@@ -224,14 +224,15 @@ const LANE_SPECS: readonly LaneSpec[] = [
   },
   {
     id: "milestones",
-    table: "project_milestones",
+    // Leaves out rows an award's current terms no longer hold, as My Work does.
+    table: "active_project_milestones",
     select: `id, project_id, title, status, target_date, milestone_type, funding_awards(obligated_on), ${PROJECT_EMBED}`,
     workspaceFilterColumn: "projects.workspace_id",
     groupColumn: "project_id",
   },
   {
     id: "submittals",
-    table: "project_submittals",
+    table: "active_project_submittals",
     select: `id, project_id, title, status, due_date, submitted_at, ${PROJECT_EMBED}`,
     workspaceFilterColumn: "projects.workspace_id",
     groupColumn: "project_id",
