@@ -249,11 +249,11 @@ export function ModelRunTripGenScreen({ modelId, modelRunId, runTitle }: ModelRu
   return (
     <article className="module-section-surface" data-testid="model-run-trip-gen-screen">
       <div className="module-section-header">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-col items-start gap-3 sm:flex-row sm:items-center">
           <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-[color:var(--pine)]/10 text-[color:var(--pine)]">
             <Car className="h-5 w-5" />
           </span>
-          <div className="module-section-heading">
+          <div className="module-section-heading min-w-0 [overflow-wrap:anywhere]">
             <h4 className="module-section-title">Trip generation screening worksheet</h4>
             <p className="module-section-description">
               Reads the trip-generation KPIs stored for run &quot;{runTitle}&quot;: daily and
@@ -264,7 +264,7 @@ export function ModelRunTripGenScreen({ modelId, modelRunId, runTitle }: ModelRu
             </p>
           </div>
         </div>
-        <StatusBadge tone="warning" data-testid="trip-gen-screening-badge">
+        <StatusBadge tone="warning" className="max-w-full whitespace-normal" data-testid="trip-gen-screening-badge">
           Screening worksheet: not a study or determination
         </StatusBadge>
       </div>

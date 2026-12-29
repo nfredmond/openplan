@@ -149,7 +149,8 @@ describe("ModelRunTripGenScreen", () => {
     expect(screen.getByTestId("trip-gen-screening-badge")).toHaveTextContent(
       "Screening worksheet: not a study or determination"
     );
-    expect(screen.getByText("Trip generation screening worksheet")).toBeInTheDocument();
+    expect(screen.getByTestId("trip-gen-screening-badge")).toHaveClass("max-w-full", "whitespace-normal");
+    expect(screen.getByText("Trip generation screening worksheet").parentElement?.parentElement).toHaveClass("flex-col", "sm:flex-row");
   });
 
   it("fetches KPIs on expand and renders the stored totals and line-item table", async () => {
