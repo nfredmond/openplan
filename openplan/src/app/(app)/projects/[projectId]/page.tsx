@@ -100,6 +100,7 @@ import type {
 } from "./_components/_types";
 import { isUuid } from "@/lib/uuid";
 import { loadProjectRecordForRequest } from "./_components/project-record-for-request";
+import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 
 // A pending COLUMN is a pending schema too, and looksLikePendingSchema used to
 // recognise only a pending TABLE. PostgREST answers a select naming a column the
@@ -307,7 +308,7 @@ export default async function ProjectDetailPage({
     fundingAwardsResult: () => supabase
       .from("funding_awards")
       .select(
-        "id, project_id, program_id, funding_opportunity_id, title, awarded_amount, match_amount, match_posture, obligation_due_at, expenditure_deadline_at, obligated_on, spending_status, closure_basis, closed_at, closure_note, closure_released_amount, reopened_at, risk_flag, notes, updated_at, created_at, funding_opportunities(id, title), programs(id, title), latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance", {count:"exact"}
+        `id, project_id, program_id, funding_opportunity_id, title, awarded_amount, match_amount, match_posture, obligation_due_at, expenditure_deadline_at, obligated_on, spending_status, closure_basis, closed_at, closure_note, closure_released_amount, reopened_at, risk_flag, notes, updated_at, created_at, funding_opportunities(id, title), programs(id, title), latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, ${CURRENT_TERMS_SELECT}`, {count:"exact"}
       )
       .eq("project_id", project.id)
       .order("updated_at", { ascending: false }),

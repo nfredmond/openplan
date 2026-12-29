@@ -233,8 +233,8 @@ describe("Grants reimbursement closure presentation", () => {
     expect(screen.queryByText("Next obligation date not recorded")).toBeNull();
     expect(screen.queryByText(/Check currency, cost year and award terms/)).toBeNull();
     if (field === "current_handoff_revision_id") {
-      expect(screen.getByText("Recorded award ceilings 200000 CAD")).toBeInTheDocument();
-      expect(screen.getByText("Match 50000 CAD")).toBeInTheDocument();
+      expect(screen.getByText("Recorded award ceilings CA$200,000.00")).toBeInTheDocument();
+      expect(screen.getByText("Match CA$50,000.00")).toBeInTheDocument();
     } else {
       expect(screen.getByText(/^Recorded award ceilings Unassessed/)).toBeInTheDocument();
     }
@@ -412,5 +412,37 @@ describe("Grants award project counts", () => {
     expect(screen.getByText("Award records exist, but their project summaries are unavailable in this view.")).toBeInTheDocument();
     expect(screen.queryByText("No recorded awards yet")).toBeNull();
     expect(screen.queryByText("0 projects")).toBeNull();
+  });
+
+  const open = { spending_status: "active", closure_basis: null, closed_at: null, closure_released_amount: null };
+  const terms = (state: string, currency_code: string | null) => ({
+    ...open, current_handoff_revision_id: "revision-1", latest_handoff_revision_id: "revision-1", currency_code, current_terms: { state },
+  });
+
+  it("adds the awards that share a currency and names each one left out", () => {
+    const item = stack([
+      award({ ...terms("source_confirmed", "USD"), id: "with-terms", awarded_amount: "100000.00", match_amount: "10000.00" }),
+      award({ ...open, id: "plain", awarded_amount: "50000.00", match_amount: "5000.00" }),
+      award({ ...terms("source_confirmed", null), id: "no-currency", awarded_amount: "7000.00", match_amount: "0.00" }),
+      award({ ...terms("rescinded", "USD"), id: "rescinded", title: "Rescinded award", awarded_amount: "900000.00", match_amount: "0.00" }),
+    ], [invoice({ funding_award_id: "plain", amount: 20000, net_amount: 20000 })]);
+    render(<GrantsAwardsReimbursementSection {...props(item)} reimbursementComposerStack={item} />);
+    for (const [label, total] of [["Committed dollars", "$150,000.00"], ["Uninvoiced", "$130,000.00"]]) {
+      expect(card(label).querySelector(".module-summary-value")).toHaveTextContent(new RegExp(`^${total.replace(/[$.]/g, "\\$&")}$`));
+      expect(card(label)).toHaveTextContent("1 award left out: rescinded by the funder.");
+      expect(card(label)).toHaveTextContent("1 award left out: no currency in current award terms.");
+    }
+    expect(card("Match tracked")).toHaveTextContent("$15,000.00");
+    expect(screen.getByText("1 rescinded")).toBeInTheDocument();
+    expect(within(screen.getByTestId("composer")).queryByText("rescinded")).toBeNull();
+  });
+
+  it("shows a rescinded award as rescinded and does not offer to close it out", () => {
+    const view = render(<GrantsAwardsReimbursementSection {...props(stack([award(terms("rescinded", "USD"))], []))} />);
+    expect(screen.getByText("Rescinded by the funder")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /close out award/i })).toBeNull();
+    view.rerender(<GrantsAwardsReimbursementSection {...props(stack([award(terms("source_confirmed", "USD"))], []))} />);
+    expect(screen.queryByText("Rescinded by the funder")).toBeNull();
+    expect(screen.getByRole("button", { name: /close out award/i })).toBeInTheDocument();
   });
 });

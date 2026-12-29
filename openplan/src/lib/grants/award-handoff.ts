@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
+import { groupByCurrency } from "@/lib/money/currency-mix";
+import { DEFAULT_MONEY_CURRENCY, isSupportedCurrency } from "@/lib/money/format";
 
 // Preview and apply share this deliberate UTF-8 JSON transport limit. Never truncate review data.
 export const AWARD_HANDOFF_BODY_LIMIT = 2 * 1024 * 1024;
@@ -81,27 +83,116 @@ export const handoffRequestSchema = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("apply"), reviewed: z.record(z.string(), z.unknown()), reviewHash: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),
 ]);
 
+/**
+ * Add this to every award read whose money is totalled or whose status is shown.
+ * An award's row keeps its ceiling after the funder rescinds it, and only its
+ * current terms say so.
+ */
+export const CURRENT_TERMS_SELECT =
+  "current_terms:funding_award_handoff_revisions!funding_awards_current_handoff_revision_id_id_project_id_w_fkey(state:terms->issuanceDisposition->>state)";
+type CurrentTermsRead = { state: string | null };
+
 export type ComparableAward = {
   id?: string; current_handoff_revision_id?: string | null; latest_handoff_revision_id?: string | null;
   currency_code?: string | null; awarded_amount?: ExactMoneyAmount | null; match_amount?: ExactMoneyAmount | null;
+  current_terms?: CurrentTermsRead | CurrentTermsRead[] | null;
 };
+
+/** What an award's current terms say of it, or "unread" when it has current terms and they did not arrive. */
+export function awardIssuance(award: Pick<ComparableAward, "current_handoff_revision_id" | "current_terms">): "standing" | "rescinded" | "unread" {
+  if (!award.current_handoff_revision_id || award.current_terms === undefined) return "standing";
+  const terms = Array.isArray(award.current_terms) ? award.current_terms[0] : award.current_terms;
+  if (!terms?.state) return "unread";
+  return terms.state === "rescinded" ? "rescinded" : "standing";
+}
+export function isRescindedAward(award: Pick<ComparableAward, "current_handoff_revision_id" | "current_terms">): boolean {
+  return awardIssuance(award) === "rescinded";
+}
+
+/**
+ * The currency an award's money may be added in, or null when it may not be
+ * added. An award with no terms recorded uses the register's dollars. One with
+ * terms needs them current, and a currency of its own.
+ */
+export function awardMoneyCurrency(award: ComparableAward): string | null {
+  if (!award.current_handoff_revision_id && !award.latest_handoff_revision_id && !award.currency_code) return DEFAULT_MONEY_CURRENCY;
+  return award.current_handoff_revision_id && isSupportedCurrency(award.currency_code) ? award.currency_code! : null;
+}
+
+export type AwardsLeftOut = { reason: string; count: number };
+export type AwardMoneyTotal = { currency: string; ceiling: ExactMoneyAmount; match: ExactMoneyAmount };
 export type ComparableFunding = {
   state: "exact" | "unassessed"; amountMeaning: "recorded_award_ceiling"; currency: string | null;
   ceiling: ExactMoneyAmount | null; match: ExactMoneyAmount | null; reasons: string[];
   versions: Array<{ awardId: string; revisionId: string }>;
+  /** One total for each currency, when the awards do not all share one total. */
+  totals?: AwardMoneyTotal[];
+  /** The awards in none of the totals. Absent when every award is counted. */
+  leftOut?: AwardsLeftOut[];
 };
-/** An incomplete or mixed stack has no combined total. Individual records remain readable. */
+
+const RESCINDED = "rescinded by the funder";
+export function countLeftOut(reasons: readonly string[]): AwardsLeftOut[] {
+  return [...new Set(reasons)].map((reason) => ({ reason, count: reasons.filter((item) => item === reason).length }));
+}
+/** "1 award left out: rescinded by the funder." */
+export function awardsLeftOutText({ reason, count }: AwardsLeftOut): string {
+  return `${count} award${count === 1 ? "" : "s"} left out: ${reason}.`;
+}
+/** Why an award's money is in no total, or null when it is counted. */
+export function awardLeftOutReason(award: ComparableAward): string | null {
+  const issuance = awardIssuance(award);
+  if (issuance === "rescinded") return RESCINDED;
+  if (issuance === "unread") return "award terms could not be read";
+  if (!awardMoneyCurrency(award)) return "no currency in current award terms";
+  return null;
+}
+
+/**
+ * Award ceilings and match, added only within one currency. An award whose
+ * money cannot be added is counted and named with its reason, and never blanks
+ * the others. `ceiling` and `match` are set only when one total covers every
+ * standing award; otherwise `totals` holds what could be added.
+ */
 export function comparableAwardFunding(awards: ComparableAward[]): ComparableFunding {
-  const reasons: string[] = []; const currencies = new Set<string>(); let ceiling = BigInt(0); let match = BigInt(0);
+  const skipped: string[] = [];
+  const counted: Array<{ currency: string; ceiling: bigint; match: bigint }> = [];
   const versions: ComparableFunding["versions"] = [];
   for (const award of awards) {
-    if (!award.id || !award.current_handoff_revision_id || !award.currency_code) { reasons.push("Award currency or applicable terms version is unassessed"); continue; }
-    currencies.add(award.currency_code); versions.push({ awardId: award.id, revisionId: award.current_handoff_revision_id });
-    try { ceiling += moneyCents(storageMoney(award.awarded_amount!, "award")); match += moneyCents(storageMoney(award.match_amount!, "award")); }
-    catch { reasons.push("Award money is unavailable or invalid"); }
+    const reason = awardLeftOutReason(award);
+    if (reason) { skipped.push(reason); continue; }
+    try {
+      counted.push({
+        currency: awardMoneyCurrency(award)!,
+        ceiling: moneyCents(storageMoney(award.awarded_amount!, "award")),
+        match: moneyCents(storageMoney(award.match_amount!, "award")),
+      });
+      if (award.id && award.current_handoff_revision_id) versions.push({ awardId: award.id, revisionId: award.current_handoff_revision_id });
+    } catch { skipped.push("amount missing or not valid"); }
   }
-  if (currencies.size !== 1) reasons.push("A single comparable currency is not established");
-  return { state: reasons.length ? "unassessed" : "exact", amountMeaning: "recorded_award_ceiling", currency: currencies.size === 1 ? [...currencies][0] : null, ceiling: reasons.length ? null : moneyFromCents(ceiling), match: reasons.length ? null : moneyFromCents(match), reasons: [...new Set(reasons)], versions };
+  const leftOut = countLeftOut(skipped);
+  // With every award rescinded, what stands is zero, not unknown.
+  const rescinded = awards.find(isRescindedAward);
+  if (rescinded && counted.length === 0 && leftOut.length === 1) {
+    counted.push({ currency: awardMoneyCurrency(rescinded) ?? DEFAULT_MONEY_CURRENCY, ceiling: BigInt(0), match: BigInt(0) });
+  }
+  const totals = groupByCurrency(counted, (award) => award.currency).map(({ currency, rows }) => ({
+    currency: currency!,
+    ceiling: moneyFromCents(rows.reduce((sum, row) => sum + row.ceiling, BigInt(0))),
+    match: moneyFromCents(rows.reduce((sum, row) => sum + row.match, BigInt(0))),
+  }));
+  const only = totals.length === 1 ? totals[0] : null;
+  const exact = only !== null && leftOut.every((item) => item.reason === RESCINDED);
+  const reasons = [
+    ...(totals.length > 1 ? ["Totals in different currencies are not added together."] : []),
+    ...(awards.length === 0 ? ["No awards are recorded."] : []),
+    ...leftOut.map(awardsLeftOutText),
+  ];
+  return {
+    state: exact ? "exact" : "unassessed", amountMeaning: "recorded_award_ceiling", currency: only?.currency ?? null,
+    ceiling: exact ? only.ceiling : null, match: exact ? only.match : null, reasons, versions,
+    ...(exact ? {} : { totals }), ...(leftOut.length ? { leftOut } : {}),
+  };
 }
 
 /** Keep retention and net exact, with each NUMERIC(12,2) bound checked separately. */
@@ -157,9 +248,16 @@ export function assessedFundingNumber(value: number): number | null {
 export function sumAssessedFunding(values: Array<number | null | undefined>): number | null {
   return values.some((v)=>v===null || v===undefined || !Number.isFinite(v)) ? null : values.reduce<number>((sum,v)=>sum+v!,0);
 }
+/** The totals that could be made, for a snapshot saved before or after they were kept apart. */
+export function comparableFundingTotals(facts: ComparableFunding, field: "ceiling" | "match"): Array<{ amount: ExactMoneyAmount; currency: string }> {
+  if (facts.totals) return facts.totals.map((total) => ({ amount: total[field], currency: total.currency }));
+  const amount = facts[field];
+  return facts.state === "exact" && amount !== null && facts.currency ? [{ amount, currency: facts.currency }] : [];
+}
 export function comparableFundingText(facts: ComparableFunding, field: "ceiling" | "match" = "ceiling"): string {
-  const amount=facts[field];
-  return facts.state==='exact' && amount!==null && facts.currency ? `${amount} ${facts.currency}` : `Unassessed: ${facts.reasons.join('; ') || 'Comparable currency and terms are not established'}`;
+  const totals = comparableFundingTotals(facts, field).map(({ amount, currency }) => `${amount} ${currency}`);
+  if (totals.length === 0) return `Unassessed: ${facts.reasons.join(" ") || "Comparable currency and terms are not established"}`;
+  return [totals.join(" and "), ...(facts.leftOut ?? []).map((item) => `${item.count} left out, ${item.reason}`)].join("; ");
 }
 /** What a printed document says where a comparable snapshot's `reason` tells staff which screen to use. */
 export const COMPARISON_BASIS_NOT_ESTABLISHED = "The target currency and cost basis are not established.";
@@ -167,7 +265,9 @@ export function comparableFundingDisclosure(facts: ComparableFunding): string {
   return `Recorded award ceilings ${comparableFundingText(facts)}; match ${comparableFundingText(facts,'match')}. Terms ${facts.versions.map((v)=>`${v.awardId}/${v.revisionId}`).join(', ')}. Target coverage and spending authorization remain unassessed.`;
 }
 export function readComparableFunding(value: unknown): ComparableFunding | undefined {
-  const parsed=z.object({state:z.enum(['exact','unassessed']),amountMeaning:z.literal('recorded_award_ceiling'),currency:z.string().regex(/^[A-Z]{3}$/).nullable(),ceiling:z.union([z.number(),z.string()]).nullable(),match:z.union([z.number(),z.string()]).nullable(),reasons:z.array(z.string()),versions:z.array(z.object({awardId:id,revisionId:id}))}).safeParse(value);
+  const parsed=z.object({state:z.enum(['exact','unassessed']),amountMeaning:z.literal('recorded_award_ceiling'),currency:z.string().regex(/^[A-Z]{3}$/).nullable(),ceiling:z.union([z.number(),z.string()]).nullable(),match:z.union([z.number(),z.string()]).nullable(),reasons:z.array(z.string()),versions:z.array(z.object({awardId:id,revisionId:id})),
+    totals:z.array(z.object({currency:z.string().regex(/^[A-Z]{3}$/),ceiling:z.union([z.number(),z.string()]),match:z.union([z.number(),z.string()])})).optional(),
+    leftOut:z.array(z.object({reason:z.string(),count:z.number()})).optional()}).safeParse(value);
   return parsed.success ? parsed.data : undefined;
 }
 

@@ -1,4 +1,4 @@
-import { checkedFundingRead } from "@/lib/grants/award-handoff";
+import { CURRENT_TERMS_SELECT, checkedFundingRead } from "@/lib/grants/award-handoff";
 import { buildAerialProjectPosture, type AerialProjectPosture } from "@/lib/aerial/public";
 import { loadWorkspaceAerialPostureInputs } from "@/lib/aerial/queries";
 import { computeNetInvoiceAmount, resolveExactBillingInvoiceAwardMatch } from "@/lib/invoicing/invoice-records";
@@ -1082,7 +1082,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
       .limit(WORKSPACE_MODULE_ROW_CAP),
     supabase
       .from("funding_awards")
-      .select("id, project_id, funding_opportunity_id, title, awarded_amount, match_amount, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, updated_at, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", { count: "exact" })
+      .select(`id, project_id, funding_opportunity_id, title, awarded_amount, match_amount, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, updated_at, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, ${CURRENT_TERMS_SELECT}`, { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false })
       .limit(WORKSPACE_MODULE_ROW_CAP),

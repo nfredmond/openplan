@@ -38,6 +38,8 @@ export type FundingAwardCloseoutAward = {
   id: string;
   title: string;
   currentRevisionId?:string|null;
+  /** The current terms say the funder rescinded it, so it is not an ordinary open award. */
+  rescinded?: boolean;
   /** `funding_awards.spending_status`; `fully_spent` is what close-out sets. */
   spendingStatus: string | null;
   /**
@@ -480,9 +482,9 @@ function FundingAwardCloseoutRow({
           {isClosed ? (
             <StatusBadge tone="success">Closed out</StatusBadge>
           ) : (
-            <StatusBadge tone="neutral">Open</StatusBadge>
+            <StatusBadge tone={award.rescinded ? "danger" : "neutral"}>{award.rescinded ? "Rescinded by the funder" : "Open"}</StatusBadge>
           )}
-          {!isClosed && canClose && !isConfirming ? (
+          {!isClosed && !award.rescinded && canClose && !isConfirming ? (
             <Button
               type="button"
               variant="outline"

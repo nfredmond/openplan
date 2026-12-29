@@ -111,6 +111,7 @@ import { fundingAwardEndsWork, isActiveFundingCall, isAwardedFundingOpportunity,
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { PlanningContextStrip } from "@/components/projects/planning-context-strip";
 import { resolvePlanningContext } from "@/lib/projects/planning-context";
+import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 
 export const metadata = moduleMetadata("Grants");
 
@@ -137,7 +138,7 @@ function looksLikePendingColumn(message: string | null | undefined): boolean {
  * about every closed award forever.
  */
 const FUNDING_AWARD_SELECT_LEGACY =
-  "id, funding_opportunity_id, project_id, program_id, title, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, awarded_amount, match_amount, obligation_due_at, spending_status, risk_flag, notes, updated_at, created_at, funding_opportunities(id, title), programs(id, title), projects(id, name)";
+  `id, funding_opportunity_id, project_id, program_id, title, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, awarded_amount, match_amount, obligation_due_at, spending_status, risk_flag, notes, updated_at, created_at, funding_opportunities(id, title), programs(id, title), projects(id, name), ${CURRENT_TERMS_SELECT}`;
 const FUNDING_AWARD_SELECT = FUNDING_AWARD_SELECT_LEGACY.replace(
   "spending_status,",
   "spending_status, obligated_on, closure_basis, closed_at, closure_note, closure_released_amount, reopened_at,"

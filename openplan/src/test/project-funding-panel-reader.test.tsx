@@ -123,4 +123,19 @@ describe("the project Funding tab for a reader", () => {
       expect(badge.className).not.toMatch(/\bwhitespace-nowrap\b/);
     }
   });
+
+  it("names a rescinded award and keeps its money out of the committed total", () => {
+    const row = (id: string, awarded_amount: string, state: string) => ({
+      id, title: `Award ${id}`, awarded_amount, match_amount: "0.00", currency_code: "USD", spending_status: "active", risk_flag: "none",
+      match_posture: "unassessed", updated_at: "2026-12-01T00:00:00Z", current_handoff_revision_id: `rev-${id}`, latest_handoff_revision_id: `rev-${id}`,
+      current_terms: { state },
+    });
+    const awards = [row("standing", "40000.00", "source_confirmed"), row("gone", "900000.00", "rescinded")] as Loose;
+    renderPanel(true, { fundingAwards: awards, fundingStackSummary: buildProjectFundingStackSummary(null, awards, [], []) });
+    expect(screen.getAllByText("Rescinded by the funder")).toHaveLength(1);
+    expect(screen.getByText("Ceiling before it was rescinded: $900,000.00. Not counted in the totals.")).toBeInTheDocument();
+    expect(document.body).toHaveTextContent("1 award left out: rescinded by the funder.");
+    expect(document.body).not.toHaveTextContent("$940,000.00");
+    expect(document.body).toHaveTextContent("$40,000.00");
+  });
 });

@@ -1,6 +1,6 @@
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
-import { comparableAwardFunding, comparableFundingText } from "@/lib/grants/award-handoff";
+import { awardsLeftOutText, comparableAwardFunding, comparableFundingTotals, isRescindedAward } from "@/lib/grants/award-handoff";
 import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -20,8 +20,8 @@ import {
 } from "@/lib/projects/funding";
 import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpers";
-import { summarizeGrantsReimbursement } from "@/lib/grants/reimbursement-summary";
-import { formatCurrency } from "@/lib/grants/award-currency";
+import { summarizeGrantsReimbursement, uninvoicedByCurrency } from "@/lib/grants/reimbursement-summary";
+import { formatCurrency, formatCurrencyTotals } from "@/lib/grants/award-currency";
 import {
   getReimbursementActionLabel,
   isDecisionSoon,
@@ -137,11 +137,13 @@ export function GrantsAwardsReimbursementSection({
   const awardProjectsUnavailable = fundingProjectStacks.length === 0 && fundingAwardsCount > 0;
   const awards = fundingProjectStacks.flatMap((stack)=>stack.awards);
   const managed = awards.some((award)=>award.latest_handoff_revision_id || award.current_handoff_revision_id);
-  const comparable = managed ? comparableAwardFunding(awards) : null;
+  // Every award must be here before any are added up.
+  const comparable = managed && awards.length === fundingAwardsCount ? comparableAwardFunding(awards) : null;
+  const uninvoiced = comparable ? uninvoicedByCurrency(awards, fundingProjectStacks.flatMap((stack) => stack.linkedInvoices)) : null;
   const stacks = fundingProjectStacks.map((stack) => ({ ...stack, reimbursement: summarizeGrantsReimbursement(stack) }));
   const hasClosedAwards = stacks.some((stack) => stack.reimbursement.hasClosedAwards);
   const displayedUninvoiced = hasClosedAwards
-    ? managed || awards.length !== fundingAwardsCount ? Number.NaN
+    ? awards.length !== fundingAwardsCount ? Number.NaN
       : stacks.reduce((sum, stack) => sum + stack.reimbursement.uninvoicedAwardAmount, 0)
     : uninvoicedCommittedAmount;
   const reimbursementNotStartedCount = stacks.filter((stack) => stack.reimbursement.reimbursementStatus === "not_started").length;
@@ -153,7 +155,7 @@ export function GrantsAwardsReimbursementSection({
     const stack = stacks.find((item) => item.project.id === reimbursementComposerStack.project.id);
     if (!stack) return reimbursementComposerStack;
     const openIds = new Set(stack.reimbursement.openAwardIds);
-    const composerAwards = reimbursementComposerStack.awards.filter((award) => openIds.has(award.id));
+    const composerAwards = reimbursementComposerStack.awards.filter((award) => openIds.has(award.id) && !isRescindedAward(award));
     if (!composerAwards.length) return null;
     return {
       ...reimbursementComposerStack, awards: composerAwards,
@@ -196,11 +198,12 @@ export function GrantsAwardsReimbursementSection({
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Committed dollars</p>
-          <p className="module-summary-value text-base leading-tight">{comparable ? comparableFundingText(comparable) : formatCurrency(committedAwardAmount)}</p>
+          <p className="module-summary-value text-base leading-tight">{comparable ? formatCurrencyTotals(comparableFundingTotals(comparable, "ceiling")) : formatCurrency(committedAwardAmount)}</p>
+          {comparable?.leftOut?.map((item) => <p key={item.reason} className="module-summary-detail">{awardsLeftOutText(item)}</p>)}
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Match tracked</p>
-          <p className="module-summary-value text-base leading-tight">{comparable ? comparableFundingText(comparable,'match') : formatCurrency(trackedMatchAmount)}</p>
+          <p className="module-summary-value text-base leading-tight">{comparable ? formatCurrencyTotals(comparableFundingTotals(comparable, "match")) : formatCurrency(trackedMatchAmount)}</p>
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Requested</p>
@@ -214,7 +217,8 @@ export function GrantsAwardsReimbursementSection({
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Uninvoiced</p>
-          <p className="module-summary-value text-base leading-tight">{formatCurrency(displayedUninvoiced)}</p>
+          <p className="module-summary-value text-base leading-tight">{uninvoiced ? formatCurrencyTotals(uninvoiced.totals) : formatCurrency(displayedUninvoiced)}</p>
+          {uninvoiced?.leftOut.map((item) => <p key={item.reason} className="module-summary-detail">{awardsLeftOutText(item)}</p>)}
           <p className="module-summary-detail">Open award ceilings less gross claims, summed award by award. Released balances are excluded. A rejected claim is not counted as requested; any replacement still depends on the award&apos;s open status and terms. Awards recorded as already closed, or with no closure basis, leave it unassessed.</p>
         </div>
         {overClaimedAwardAmount > 0 ? (
@@ -295,6 +299,7 @@ export function GrantsAwardsReimbursementSection({
               const presentation = item.reimbursement;
               const terms = item.awards.some((award) => award.latest_handoff_revision_id || award.current_handoff_revision_id)
                 ? comparableAwardFunding(item.awards) : null;
+              const rescindedCount = item.awards.filter(isRescindedAward).length;
               const exactBillingTriageInvoice = resolveProjectExactBillingTriageTarget(item.linkedInvoices.filter((invoice) => presentation.openAwardIds.includes(invoice.funding_award_id ?? "")));
               const actionLabel = presentation.financiallyClosed ? "Review closed reimbursement records"
                 : presentation.closureUnassessed && presentation.openAwardIds.length === 0 ? "Review closure records"
@@ -326,6 +331,7 @@ export function GrantsAwardsReimbursementSection({
                       </StatusBadge>
                       {activeFocusedProjectId === item.project.id ? <StatusBadge tone="info">Selected</StatusBadge> : null}
                       <StatusBadge tone="info">{item.awards.length} award{item.awards.length === 1 ? "" : "s"}</StatusBadge>
+                      {rescindedCount > 0 ? <StatusBadge tone="danger">{rescindedCount} rescinded</StatusBadge> : null}
                       {item.summary.awardRiskCount > 0 ? (
                         <StatusBadge tone="warning">{item.summary.awardRiskCount} at risk</StatusBadge>
                       ) : null}
@@ -345,12 +351,12 @@ export function GrantsAwardsReimbursementSection({
                     {terms ? <AwardFundingFacts snapshot={terms} /> : null}
                     <div className="module-record-meta">
                       {item.awards.map((award) => <Link key={award.id} className="module-record-chip underline" href={`/grants/award-conditions?awardId=${award.id}`}>Conditions: {award.title}</Link>)}
-                      <span className="module-record-chip">Recorded award ceilings {terms ? comparableFundingText(terms) : formatCurrency(item.summary.committedFundingAmount)}</span>
-                      <span className="module-record-chip">Match {terms ? comparableFundingText(terms, "match") : formatCurrency(item.summary.committedMatchAmount)}</span>
+                      <span className="module-record-chip">Recorded award ceilings {terms ? formatCurrencyTotals(comparableFundingTotals(terms, "ceiling")) : formatCurrency(item.summary.committedFundingAmount)}</span>
+                      <span className="module-record-chip">Match {terms ? formatCurrencyTotals(comparableFundingTotals(terms, "match")) : formatCurrency(item.summary.committedMatchAmount)}</span>
                       <span className="module-record-chip">Requested {formatCurrency(item.summary.requestedReimbursementAmount)}</span>
                       <span className="module-record-chip">Paid {formatCurrency(item.summary.paidReimbursementAmount)}</span>
                       <span className="module-record-chip">Outstanding {formatCurrency(item.summary.outstandingReimbursementAmount)}</span>
-                      <span className="module-record-chip">Uninvoiced {formatCurrency(presentation.uninvoicedAwardAmount)}</span>
+                      <span className="module-record-chip">Uninvoiced {terms ? formatCurrencyTotals(uninvoicedByCurrency(item.awards, item.linkedInvoices).totals) : formatCurrency(presentation.uninvoicedAwardAmount)}</span>
                       {presentation.retentionHeld ? <span className="module-record-chip">Held from paid requests {formatCurrency(presentation.retentionHeld)}</span> : null}
                       {presentation.overClaimedAmount ? <span className="module-record-chip">Above individual ceilings {formatCurrency(presentation.overClaimedAmount)}</span> : null}
                       {presentation.hasReleasedBalance ? <span className="module-record-chip">Released balance {presentation.releasedAmount === null ? "Unassessed" : formatCurrency(presentation.releasedAmount)}</span> : null}
@@ -387,6 +393,7 @@ export function GrantsAwardsReimbursementSection({
                         id: award.id,
                         title: award.title,
                         currentRevisionId:award.current_handoff_revision_id,
+                        rescinded: isRescindedAward(award),
                         spendingStatus: award.spending_status,
                         closureBasis: award.closure_basis,
                         closedAt: award.closed_at,
