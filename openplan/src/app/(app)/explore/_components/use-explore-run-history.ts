@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import { withPresentedHeadlineScores } from "@/lib/analysis/score-presentation";
 import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { describeReadFailure, fetchStoredRun } from "@/components/runs/fetch-stored-run";
+import { fetchStoredRun } from "@/components/runs/fetch-stored-run";
+import { describeReadFailure } from "@/lib/http/request-failure";
 import type { Run } from "@/components/runs/RunHistory";
 import {
   normalizeMapViewState,

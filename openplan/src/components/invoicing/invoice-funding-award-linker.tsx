@@ -7,7 +7,7 @@ import { Loader2, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { fixedAwardLinkMessage, invoiceAwardLinkIsFixed } from "@/lib/invoicing/invoice-records";
-import { describeRequestFailure } from "@/lib/http/request-failure";
+import { describeReadFailure, describeRequestFailure } from "@/lib/http/request-failure";
 import { InvoiceAwardTermsReview, readInvoiceAwardTerms, type InvoiceAwardTerms } from "./invoice-award-terms";
 
 type FundingAwardOption = {
@@ -175,7 +175,7 @@ function InvoiceFundingAwardLinkerSession({
           }
         })
         .catch((loadError) => {
-          if (!cancelled) setError(describeRequestFailure(loadError, "load the award conditions"));
+          if (!cancelled) setError(describeReadFailure(loadError, "load the award conditions"));
         });
     }
     return () => { cancelled = true; };

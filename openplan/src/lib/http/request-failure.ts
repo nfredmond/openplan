@@ -47,15 +47,21 @@ export function isNetworkFailure(error: unknown): boolean {
   return error.name === "TypeError" && NETWORK_FAILURE_WORDINGS.test(error.message);
 }
 
+/** No answer we can read: the connection was lost, or a gateway sent a web page. */
+function noUsableReply(error: unknown): boolean {
+  return isNetworkFailure(error) || (error instanceof Error && error.name === "SyntaxError");
+}
+
 /**
- * The sentence to show for a failed request.
+ * The sentence to show for a failed save, or any request that may change
+ * something. A request that only reads uses `describeReadFailure`.
  *
  * `action` names what the planner was doing, in their words — "run the
  * analysis", "create the workspace", so the message can identify the action
  * whose outcome is unknown. It is never interpolated into a server answer.
  */
 export function describeRequestFailure(error: unknown, action: string): string {
-  if (isNetworkFailure(error) || (error instanceof Error && error.name === "SyntaxError")) {
+  if (noUsableReply(error)) {
     return `OpenPlan did not receive a response while trying to ${action}. The action may have completed and saved changes. Check the saved records before trying again. If the problem continues, check your connection and whether this OpenPlan installation is running.`;
   }
   if (error instanceof Error && error.message === "Unauthorized") {
@@ -66,4 +72,11 @@ export function describeRequestFailure(error: unknown, action: string): string {
     return error.message;
   }
   return `Could not ${action}. No reason was given.`;
+}
+
+/** A read saves nothing, so a missing answer needs no warning about saved changes. */
+export function describeReadFailure(error: unknown, action: string): string {
+  return noUsableReply(error)
+    ? `Could not ${action}. Check your connection and try again.`
+    : describeRequestFailure(error, action);
 }

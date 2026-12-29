@@ -185,7 +185,7 @@ export function ProjectEstimatedCostEditor({
       }
       void save({ amount: exactAmount, currency: currency.trim().toUpperCase(), basisYear: year ? Number(year) : null, sourceDocumentId: sourceDocumentId || null });
     } catch (error) {
-      setMessage(describeRequestFailure(error, "load the estimate"));
+      setMessage(error instanceof Error ? error.message : "Could not read the estimate.");
     }
   }
 

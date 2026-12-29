@@ -20,7 +20,7 @@ import {
 } from "@/lib/invoicing/time-billing";
 import { formatMoney } from "@/lib/money/format";
 import { ENGAGEMENT_CURRENCY_DISCLOSURE, formatEngagementMoney, formatInvoiceMoney } from "@/lib/invoicing/invoice-currency";
-import { describeRequestFailure } from "@/lib/http/request-failure";
+import { describeReadFailure, describeRequestFailure } from "@/lib/http/request-failure";
 
 export type InvoiceClientOption = { id: string; name: string };
 export type InvoiceEngagementOption = {
@@ -295,7 +295,7 @@ export function ClientInvoiceComposer({
             : "")
       );
     } catch (pullError) {
-      setError(describeRequestFailure(pullError, "load the unbilled time"));
+      setError(describeReadFailure(pullError, "load the unbilled time"));
     } finally {
       setIsPulling(false);
     }
