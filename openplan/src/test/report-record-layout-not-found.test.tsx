@@ -91,7 +91,7 @@ beforeEach(() => {
 
 describe("the report record layout", () => {
   it("renders the page for a report the reader's client can see", async () => {
-    await expect(renderLayout(OWN_REPORT)).resolves.toBe(CHILD);
+    expect(renderToStaticMarkup(await renderLayout(OWN_REPORT))).toBe(renderToStaticMarkup(CHILD));
     expect(notFoundMock).not.toHaveBeenCalled();
     expect(queries).toHaveLength(1);
     expect(queries[0].table).toBe("reports");
@@ -125,7 +125,7 @@ describe("the report record layout", () => {
 
   it("renders the page when the read fails, so the page can say the report could not be read", async () => {
     failReads = true;
-    await expect(renderLayout(OWN_REPORT)).resolves.toBe(CHILD);
+    expect(renderToStaticMarkup(await renderLayout(OWN_REPORT))).toBe(renderToStaticMarkup(CHILD));
     expect(notFoundMock).not.toHaveBeenCalled();
   });
 });

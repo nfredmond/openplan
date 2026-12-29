@@ -152,13 +152,15 @@ export function AwardDetailsEditor(props: Props) {
 
 function AwardForm({
   award,
-  calendar,
+  calendar: pageCalendar,
   onBusy,
   onCancel,
   onSaved,
 }: Props & { onBusy: (busy: boolean) => void; onCancel: () => void; onSaved: (warning: string | null) => void }) {
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirmDialog();
+  // The clock the form opened on, which is the one a typed date is read on.
+  const [calendar] = useState(pageCalendar);
   const [opened] = useState(() => ({ draft: toDraft(award, calendar), version: award.updated_at }));
   const initial = opened.draft;
   const [draft, setDraft] = useState(initial);

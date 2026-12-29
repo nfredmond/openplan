@@ -4,13 +4,14 @@ import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
-import { columnUpdates, replacesSchema, saveOverSeenValues } from "@/lib/api/replaced-fields";
+import { columnUpdates, type EditFields, replacesSchema, saveOverSeenValues } from "@/lib/api/replaced-fields";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import {
   buildRtpCycleReadiness,
   buildRtpCycleWorkflowSummary,
   RTP_CYCLE_STATUS_OPTIONS,
 } from "@/lib/rtp/catalog";
+import { checkCyclePairs } from "@/lib/rtp/cycle-pairs";
 import {
   completeExtractionAcceptance,
   isOnlyExtractionProvenance,
@@ -94,79 +95,25 @@ const patchRtpCycleSchema = z
   .refine(({ replaces: _replaces, ...value }) => !isOnlyExtractionProvenance(value), {
     message: "Change at least one plan detail.",
   })
-  .superRefine((value, context) => {
-    const start = value.horizonStartYear;
-    const end = value.horizonEndYear;
-    if ((start === null) !== (end === null) && (start !== undefined || end !== undefined)) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: [start === null ? "horizonEndYear" : "horizonStartYear"],
-        message: "Enter both horizon years, or leave both blank.",
-      });
-    }
-    if (typeof start === "number" && typeof end === "number" && end < start) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["horizonEndYear"],
-        message: "The last horizon year cannot come before the first.",
-      });
-    }
-    // Both coordinates move, or both clear, together. A cycle holding one half
-    // of a pin renders nothing and explains nothing.
-    const anchorLat = value.anchorLatitude;
-    const anchorLon = value.anchorLongitude;
-    if ((anchorLat !== undefined || anchorLon !== undefined) && (anchorLat === undefined || anchorLon === undefined)) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: [anchorLat === undefined ? "anchorLatitude" : "anchorLongitude"],
-        message: "Enter both a map pin latitude and longitude, or leave both blank.",
-      });
-    }
-    if (anchorLat !== undefined && anchorLon !== undefined && (anchorLat === null) !== (anchorLon === null)) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["anchorLongitude"],
-        message: "Enter both a map pin latitude and longitude, or leave both blank.",
-      });
-    }
-
-    if ((value.publicReviewOpenAt === null) !== (value.publicReviewCloseAt === null) && (value.publicReviewOpenAt !== undefined || value.publicReviewCloseAt !== undefined)) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["publicReviewCloseAt"],
-        message: "Enter when public review opens and when it closes, or leave both blank.",
-      });
-    }
-    if (value.publicReviewOpenAt && value.publicReviewCloseAt) {
-      const open = new Date(value.publicReviewOpenAt).getTime();
-      const close = new Date(value.publicReviewCloseAt).getTime();
-      if (close < open) {
-        context.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["publicReviewCloseAt"],
-          message: "The review must close after it opens.",
-        });
-      }
-    }
-  });
+  .superRefine(checkCyclePairs);
 
 const RTP_CYCLE_FIELDS = {
   title: { column: "title", label: "title" },
   status: { column: "status", label: "status" },
   geographyLabel: { column: "geography_label", label: "geography label" },
-  horizonStartYear: { column: "horizon_start_year", label: "horizon start year" },
-  horizonEndYear: { column: "horizon_end_year", label: "horizon end year" },
+  horizonStartYear: { column: "horizon_start_year", label: "horizon start year", kind: "number" },
+  horizonEndYear: { column: "horizon_end_year", label: "horizon end year", kind: "number" },
   adoptionTargetDate: { column: "adoption_target_date", label: "adoption target date" },
-  publicReviewOpenAt: { column: "public_review_open_at", label: "public review opening" },
-  publicReviewCloseAt: { column: "public_review_close_at", label: "public review closing" },
+  publicReviewOpenAt: { column: "public_review_open_at", label: "public review opening", kind: "instant" },
+  publicReviewCloseAt: { column: "public_review_close_at", label: "public review closing", kind: "instant" },
   summary: { column: "summary", label: "summary" },
-  anchorLatitude: { column: "anchor_latitude", label: "map pin latitude" },
-  anchorLongitude: { column: "anchor_longitude", label: "map pin longitude" },
+  anchorLatitude: { column: "anchor_latitude", label: "map pin latitude", kind: "number" },
+  anchorLongitude: { column: "anchor_longitude", label: "map pin longitude", kind: "number" },
   // A basis year of null clears the year, and an inflation rate of 0 is a real
   // answer: a plan in constant dollars that says so.
-  financialBasisYear: { column: "financial_basis_year", label: "cost basis year" },
-  annualInflationRate: { column: "annual_inflation_rate", label: "inflation rate" },
-};
+  financialBasisYear: { column: "financial_basis_year", label: "cost basis year", kind: "number" },
+  annualInflationRate: { column: "annual_inflation_rate", label: "inflation rate", kind: "number" },
+} satisfies EditFields;
 
 const RTP_CYCLE_COLUMNS =
   "id, workspace_id, title, status, geography_label, horizon_start_year, horizon_end_year, adoption_target_date, public_review_open_at, public_review_close_at, summary, anchor_latitude, anchor_longitude, financial_basis_year, annual_inflation_rate, created_at, updated_at";

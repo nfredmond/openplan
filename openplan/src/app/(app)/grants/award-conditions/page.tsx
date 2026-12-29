@@ -12,6 +12,7 @@ import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/ro
 import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { readRecordWorkspaceRole } from "@/lib/workspaces/membership";
+import { RecordWorkspaceGate } from "@/components/workspaces/record-workspace-gate";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 
 export const metadata = moduleMetadata("Award conditions");
@@ -59,10 +60,10 @@ export default async function AwardConditionsPage({ searchParams }: { searchPara
   if (!user) return <AwardConditionsState><p>Sign in to review award conditions.</p></AwardConditionsState>;
   let opportunityId = params.opportunityId;
   if (!opportunityId && params.awardId) {
-    const award = await client.from("funding_awards").select("id, title, project_id, funding_opportunity_id").eq("id", params.awardId).maybeSingle();
+    const award = await client.from("funding_awards").select("id, workspace_id, title, project_id, funding_opportunity_id").eq("id", params.awardId).maybeSingle();
     if (award.error) return <AwardConditionsState><p>This award could not be read. {READ_FAILURE_PLANNER_ACTION}</p><OperatorDetail>{award.error.message}</OperatorDetail></AwardConditionsState>;
     opportunityId = award.data?.funding_opportunity_id ?? undefined;
-    if (award.data && !opportunityId) return <ChooseAwardOpportunity client={client} award={award.data} />;
+    if (award.data && !opportunityId) return <RecordWorkspaceGate workspaceId={award.data.workspace_id}><ChooseAwardOpportunity client={client} award={award.data} /></RecordWorkspaceGate>;
   }
   if (!opportunityId) return <AwardConditionsState><p>Open award conditions from a grant opportunity or an award.</p></AwardConditionsState>;
   const opportunity = await client.from("funding_opportunities").select("id, workspace_id, project_id, program_id, title, pursuit_kind, expected_award_amount").eq("id", opportunityId).maybeSingle();
@@ -84,7 +85,7 @@ export default async function AwardConditionsPage({ searchParams }: { searchPara
   const canWrite = canAccessWorkspaceAction("programs.write", role);
   const available = awards.data.filter((a) => !a.funding_opportunity_id || a.funding_opportunity_id === o.id);
   const calendar = verifiedCalendar(await loadWorkspaceCalendar(client, o.workspace_id));
-  return <div className="module-page space-y-6">
+  return <RecordWorkspaceGate workspaceId={o.workspace_id}><div className="module-page space-y-6">
     <Link href="/grants?tab=awards">Back to Grants</Link>
     <header><h1 className="text-2xl font-semibold">Award conditions</h1><p>{o.title}</p>{canWrite ? <p className="text-sm text-muted-foreground">Enter the terms from the award notice and compare them with your application.</p> : null}</header>
     {isReadOnlyWorkspaceRole(role) ? <ReadOnlyAccessNote /> : null}
@@ -92,5 +93,5 @@ export default async function AwardConditionsPage({ searchParams }: { searchPara
     {available.map((a) => <AwardConditionHandoff key={a.id} awardId={a.id} opportunityId={o.id} title={a.title} initiallyOpen={a.id === params.awardId} canWrite={canWrite} calendar={calendar} />)}
     {!available.length ? <p>No award is recorded for this grant yet.{canWrite ? " Record it below." : ""}</p> : null}
     {canWrite ? <ProjectFundingAwardCreator projectId={o.project_id} opportunityOptions={[{ id: o.id, title: o.title }]} defaultOpportunityId={o.id} defaultProgramId={o.program_id} titleLabel="Record another award" canRecordClosure={canRecordClosure} calendar={calendar} description="One grant can have more than one award." /> : null}
-  </div>;
+  </div></RecordWorkspaceGate>;
 }
