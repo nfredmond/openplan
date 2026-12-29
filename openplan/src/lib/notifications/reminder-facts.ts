@@ -2,7 +2,7 @@ import { fundingAwardEndsWork, fundingDeadlineFacts, isFundingDecisionOutstandin
 import { FUNDING_AWARD_CLOSED_SPENDING_STATUS, fundingAwardObligationStanding } from "@/lib/programs/catalog";
 import { awardRowObligationMet, milestoneObligationMetOn } from "@/lib/projects/award-obligation";
 import { calendarDayOf } from "@/lib/time/workspace-calendar";
-import { CLOSED_MILESTONE_STATUS } from "@/lib/work/deadlines";
+import { CLOSED_MILESTONE_STATUS, isDraftInvoice, SETTLED_INVOICE_STATUSES, SUBMITTAL_STATUSES_NOT_OURS } from "@/lib/work/deadlines";
 
 import { parseDeadlineChange } from "./deadline-change-notice";
 
@@ -63,7 +63,9 @@ const AWARD_DATE_COLUMNS: Readonly<Record<string, string>> = {
  * The awards behind stored reminders as they stand now, and the reminders to
  * leave out: an obligation already met, an award closed before its date, an
  * award whose money is all spent, dates now kept by a reviewed award notice, or
- * a date since moved or cleared. My Work leaves out the same awards.
+ * a date since moved or cleared. My Work leaves out the same awards. So does a
+ * submittal reminder once the packet is sent, returned or accepted, and an
+ * invoice reminder once it is paid or rejected, or its date passes as a draft.
  */
 export async function loadAwardReminderFacts(
   client: unknown,
@@ -73,7 +75,9 @@ export async function loadAwardReminderFacts(
   const db = client as FactClient;
   const awardIds = subjectIds(rows, Object.keys(AWARD_DATE_COLUMNS), "funding_awards");
   const milestoneIds = subjectIds(rows, ["milestone_due"], "project_milestones");
-  const [awards, milestones] = await Promise.all([
+  const submittalIds = subjectIds(rows, ["submittal_due"], "project_submittals");
+  const invoiceIds = subjectIds(rows, ["invoice_due"], "billing_invoice_records");
+  const [awards, milestones, submittals, invoices] = await Promise.all([
     awardIds.length
       ? readRows(() =>
           db.from("funding_awards").select("id, obligated_on, obligation_due_at, expenditure_deadline_at, spending_status, closure_basis, closed_at, current_handoff_revision_id, project_milestones(milestone_type, status, actual_date)").in("id", awardIds)
@@ -84,11 +88,27 @@ export async function loadAwardReminderFacts(
           db.from("project_milestones").select("id, milestone_type, status, actual_date, funding_awards(obligated_on)").in("id", milestoneIds)
         )
       : [],
+    submittalIds.length
+      ? readRows(() => db.from("project_submittals").select("id, status").in("id", submittalIds))
+      : [],
+    invoiceIds.length
+      ? readRows(() => db.from("billing_invoice_records").select("id, status").in("id", invoiceIds))
+      : [],
   ]);
   const byId = new Map(awards.map((award) => [String(award.id), award]));
   const milestoneById = new Map(milestones.map((milestone) => [String(milestone.id), milestone]));
+  const settledSubmittalIds = new Set(
+    submittals.filter((packet) => SUBMITTAL_STATUSES_NOT_OURS.includes(String(packet.status))).map((packet) => String(packet.id))
+  );
+  const invoiceStatusById = new Map(invoices.map((invoice) => [String(invoice.id), text(invoice.status)]));
   const isObsolete = (row: Row): boolean => {
+    if (row.kind === "submittal_due") return settledSubmittalIds.has(String(row.subject_id));
     const today = todayFor(String(row.workspace_id));
+    if (row.kind === "invoice_due") {
+      const status = invoiceStatusById.get(String(row.subject_id));
+      if (status === undefined) return false;
+      return SETTLED_INVOICE_STATUSES.includes(status ?? "") || (isDraftInvoice(status) && String(row.due_on) < today);
+    }
     const milestone = row.kind === "milestone_due" ? milestoneById.get(String(row.subject_id)) : undefined;
     if (milestone) {
       return milestone.milestone_type === "obligation" && Boolean(

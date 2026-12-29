@@ -28,7 +28,7 @@ export function samplePackets(): RtpExportHtmlInput[] {
   const rate = (rating: () => number | undefined) => Object.fromEntries(RTP_PRIORITY_CRITERIA.map(({ key }) => [key, rating() ?? 0]));
 
   return list(200, (index) => {
-    const calendar = any({ timeZone: "America/New_York", source: "workspace" } as const, { timeZone: "UTC", source: "utc_fallback" } as const, null);
+    const calendar = any({ timeZone: "America/New_York", source: "workspace_setting" } as const, { timeZone: "UTC", source: "utc_fallback" } as const, null);
     const basisYear = any(2026, null);
     const inflation = any(0.03, null);
     const amountYears = any([null], [2026], [2024, 2026]);

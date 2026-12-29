@@ -4,6 +4,7 @@ import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { useFieldRefusal } from "@/components/projects/use-field-refusal";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,6 +40,7 @@ export function ProjectBudgetEditor({
   const [saving, setSaving] = useState<"save" | "clear" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const refusal = useFieldRefusal((field: "amount" | "reason" | "approved-on") => `${fieldId}-${field}`);
 
   if (!canWrite) return null;
 
@@ -48,13 +50,12 @@ export function ProjectBudgetEditor({
   async function save(budgetAmount: number | null) {
     setError(null);
     setMessage(null);
+    refusal.clear();
     if (hasBudget && budgetAmount !== null && compareMoney(budgetAmount, currentBudget) === 0) {
-      setError("That is already the project budget.");
-      return;
+      return refusal.refuse("amount", "That is already the project budget.");
     }
     if (needsDecision && (!reason.trim() || !approvedOn)) {
-      setError("Enter the reason for the change and the date it was approved.");
-      return;
+      return refusal.refuse(approvedOn ? "reason" : "approved-on", "Enter the reason for the change and the date it was approved.");
     }
 
     setSaving(budgetAmount === null ? "clear" : "save");
@@ -96,8 +97,8 @@ export function ProjectBudgetEditor({
     const parsed = readTypedAmount(amount, "budget");
     if (!parsed.ok || parsed.value === null || parsed.value <= 0 || parsed.value >= 1e12) {
       setMessage(null);
-      setError("Enter a positive budget in dollars and whole cents, such as 560,000.00.");
-      return;
+      setError(null);
+      return refusal.refuse("amount", "Enter a positive budget in dollars and whole cents, such as 560,000.00.");
     }
     void save(parsed.value);
   }
@@ -121,19 +122,22 @@ export function ProjectBudgetEditor({
         <div className="grid gap-3 md:grid-cols-2">
           <div className="space-y-1.5">
             <label htmlFor={`${fieldId}-amount`} className={labelClass}>Budget amount</label>
-            <Input id={`${fieldId}-amount`} value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" autoComplete="off" />
+            <Input id={`${fieldId}-amount`} value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" autoComplete="off" {...refusal.propsFor("amount")} />
+            {refusal.noteFor("amount")}
           </div>
           {needsDecision ? (
             <div className="space-y-1.5">
               <label htmlFor={`${fieldId}-approved-on`} className={labelClass}>Date approved</label>
-              <Input id={`${fieldId}-approved-on`} type="date" min="1800-01-01" value={approvedOn} onChange={(event) => setApprovedOn(event.target.value)} />
+              <Input id={`${fieldId}-approved-on`} type="date" min="1800-01-01" value={approvedOn} onChange={(event) => setApprovedOn(event.target.value)} {...refusal.propsFor("approved-on")} />
+              {refusal.noteFor("approved-on")}
             </div>
           ) : null}
         </div>
         {needsDecision ? (
           <div className="space-y-1.5">
             <label htmlFor={`${fieldId}-reason`} className={labelClass}>Reason for the change</label>
-            <Textarea id={`${fieldId}-reason`} rows={2} maxLength={2000} value={reason} onChange={(event) => setReason(event.target.value)} />
+            <Textarea id={`${fieldId}-reason`} rows={2} maxLength={2000} value={reason} onChange={(event) => setReason(event.target.value)} {...refusal.propsFor("reason")} />
+            {refusal.noteFor("reason")}
           </div>
         ) : null}
         <div className="flex flex-wrap items-center gap-2">

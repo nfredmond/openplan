@@ -537,7 +537,7 @@ const CLOSED_SURVIVORS: Record<string, ClosedSurvivor> = {
     mutation: 'audit.info("run_deleted", …) deleted, so a successful deletion leaves no trace',
   },
   S2: {
-    productionFile: "src/app/api/stage-gates/decisions/route.ts",
+    productionFile: "src/lib/stage-gates/project-runs.ts",
     testFile: "src/test/stage-gate-decisions-route.test.ts",
     testName: "looks the cited run up by id AND by workspace, not by id alone",
     mutation: '.eq("workspace_id", workspaceId) → a duplicate .eq("id", citedId) on the citation lookup',

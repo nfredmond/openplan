@@ -39,7 +39,6 @@ describe("buildLinkedDatasetQueueState", () => {
       rowClassName: "module-record-row is-interactive is-selected",
       overlayStatusLabel: "Overlay-ready",
       overlayStatusTone: "success",
-      refreshedLabel: "Refreshed not-a-date",
       summary: "Uses real tract geometry + Poverty share.",
       sourceLabel: "Local upload",
       buttonLabel: "Hide thematic",

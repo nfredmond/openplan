@@ -317,6 +317,18 @@ describe("ExploreResultsBoard", () => {
     }
   );
 
+  it("credits AI for the baseline only when AI wrote its text, and names the zone of its time", () => {
+    const board = (source: string) => render(<ExploreResultsBoard analysisResult={buildAnalysisResult({ aiInterpretationSource: "fallback" })}
+      comparisonRun={buildComparisonRun({ ai_interpretation: "Baseline summary", metrics: { ...buildComparisonRun().metrics, aiInterpretationSource: source } })}
+      queryText="Access" currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
+    board("summary-fallback");
+    expect(screen.queryAllByText(/AI-assisted/)).toHaveLength(0);
+    expect(screen.getAllByText(/Apr 19, 2026, 9:00\sAM UTC/).length).toBeGreaterThan(0);
+    cleanup();
+    board("ai");
+    expect(screen.queryAllByText(/AI-assisted/).length).toBeGreaterThan(0);
+  });
+
   it("says nothing could be compared when no figure or map setting was in both runs", () => {
     const baseline = buildComparisonRun();
     baseline.metrics = {};

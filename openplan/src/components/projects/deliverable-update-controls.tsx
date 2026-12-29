@@ -7,6 +7,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RecordStatusAdvanceButton } from "@/components/projects/record-status-advance-button";
+import { useFieldRefusal } from "@/components/projects/use-field-refusal";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { describeRequestFailure } from "@/lib/http/request-failure";
 
@@ -74,28 +75,27 @@ export function DeliverableUpdateControls({
 
   const budgetFieldId = `deliverable-budget-${deliverableId}`;
   const percentFieldId = `deliverable-percent-complete-${deliverableId}`;
+  const refusal = useFieldRefusal((field: "budget" | "percent") => (field === "budget" ? budgetFieldId : percentFieldId));
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     setMessage(null);
+    refusal.clear();
 
     // The budget is a text box, so this is its only check in the browser. The
     // percent box also has min and max, which block the submit first.
     const parsedBudget = readTypedAmount(budget, "budget");
     if (!parsedBudget.ok) {
-      setError(parsedBudget.message);
-      return;
+      return refusal.refuse("budget", parsedBudget.message);
     }
 
     const parsedPercent = parseOptionalNumber(percentComplete);
     if (!parsedPercent.ok) {
-      setError(`Percent complete: ${parsedPercent.message}`);
-      return;
+      return refusal.refuse("percent", parsedPercent.message);
     }
     if (parsedPercent.value !== null && (parsedPercent.value < 0 || parsedPercent.value > 100)) {
-      setError("Percent complete must be between 0 and 100.");
-      return;
+      return refusal.refuse("percent", "Percent complete must be between 0 and 100.");
     }
 
     if (!budgetEdited && !percentEdited) {
@@ -159,7 +159,9 @@ export function DeliverableUpdateControls({
               setBudgetEdited(true);
             }}
             placeholder="Blank = none"
+            {...refusal.propsFor("budget")}
           />
+          {refusal.noteFor("budget")}
         </div>
         <div className="space-y-1">
           <label htmlFor={percentFieldId} className="text-label font-medium text-muted-foreground">
@@ -179,7 +181,9 @@ export function DeliverableUpdateControls({
               setPercentEdited(true);
             }}
             placeholder="Blank = none"
+            {...refusal.propsFor("percent")}
           />
+          {refusal.noteFor("percent")}
         </div>
         <Button type="submit" variant="outline" size="sm" disabled={isSaving}>
           {isSaving ? (

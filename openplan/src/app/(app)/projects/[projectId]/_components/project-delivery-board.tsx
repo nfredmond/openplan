@@ -22,7 +22,7 @@ import type { ProjectControlsSummary } from "@/lib/projects/controls";
 import { submittalAwardTitle } from "@/lib/projects/submittal-award";
 import { UTC_TIME_ZONE, calendarDayOf, todayIn, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { projectPhaseText } from "@/lib/projects/status-report";
-import { RETURNED_SUBMITTAL_STATUS, formatWorkDeadlineDate, submittalDeadline } from "@/lib/work/deadlines";
+import { RETURNED_SUBMITTAL_STATUS, formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import {
   WITHDRAWN_LABEL,
   buildProjectControlHref,
@@ -651,14 +651,14 @@ export function ProjectDeliveryBoard({
                         <h3 className="module-record-title">{submittal.title}</h3>
                         <p className="module-record-stamp">
                           {submittal.due_date
-                            ? `${submittal.status !== RETURNED_SUBMITTAL_STATUS ? "Due" : submittalDeadline(submittal, timeZone) ? "Resubmit by" : "Original due date"} ${fmtDateTime(submittal.due_date, timeZone)}`
+                            ? `${submittal.status === RETURNED_SUBMITTAL_STATUS ? "Due date" : "Due"} ${fmtDateTime(submittal.due_date, timeZone)}`
                             : "No due date"}
                         </p>
                       </div>
                       <p className="module-record-summary">{submittal.notes || "No submittal notes yet."}</p>
                     </div>
                     <p className="mt-1.5 text-label text-muted-foreground">
-                      Cycle {submittal.review_cycle}{submittal.agency_label ? ` · ${submittal.agency_label}` : ""}{submittal.reference_number ? ` · Ref ${submittal.reference_number}` : ""}{sentLabel(submittal)}
+                      Review round {submittal.review_cycle}{submittal.agency_label ? ` · ${submittal.agency_label}` : ""}{submittal.reference_number ? ` · Ref ${submittal.reference_number}` : ""}{sentLabel(submittal)}
                     </p>
                     {submittal.funding_award_id ? (
                       <p className="text-label text-muted-foreground [overflow-wrap:anywhere]">Award {submittalAwardTitle(submittal)}</p>
@@ -699,6 +699,7 @@ export function ProjectDeliveryBoard({
                       }}
                       canWrite={canWrite && !submittal.withdrawn}
                       awardManaged={Boolean(submittal.handoff_origin_revision_id)}
+                      returned={submittal.status === RETURNED_SUBMITTAL_STATUS}
                       awards={awardChoices(submittal)}
                       today={today}
                     />

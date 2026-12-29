@@ -4,7 +4,7 @@ import { comparableFundingText, readComparableFunding } from "@/lib/grants/award
 import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import { hashFrozenRecord as digest } from "@/lib/land-use-plans/versioning";
 import { formatMoney } from "@/lib/money/format";
-import { amountsLeftOut, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { amountsLeftOut, GAP_LEAVES_OUT, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import type { getRtpPacketPresetAlignment } from "@/lib/reports/catalog";
 import { currentRtpSavedLabel, type RtpCycleReadinessSummary, type RtpCycleWorkflowSummary, type RtpPublicReviewSummary } from "@/lib/rtp/catalog";
 import {
@@ -18,7 +18,7 @@ import type { RtpCommentResponseSummary } from "@/lib/rtp/comment-response";
  * words cannot be compared digest by digest: the words changed, not the plan.
  * `rtp-packet-words.test.ts` fails, and gives the new value, when a packet reads differently.
  */
-export const PACKET_WORDS = "67da127189fa8062f462ce92ee3a2458d2cebbad046c10ea46f4e29fee9c01df";
+export const PACKET_WORDS = "19a0ab55b80fef0b2e61a642b1af830aff84da94be70460b7233fbe2b0cdf560";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const fact = z.object({ label: z.string(), digest: hash });
@@ -319,7 +319,7 @@ function compareFunding(stored: Record<string, unknown> | null, plan: RtpLivePla
       (key === "unfundedAfterLikelyAmount" ? limit(v) : "") + formatMoney(v[key]!, { precision: "auto" });
     if (show(saved) !== show(live)) changes.push(label + ": " + show(saved) + " to " + show(live) + ".");
   };
-  if (!sameGap) amount("Uncovered", "unfundedAfterLikelyAmount");
+  if (!sameGap) amount("Uncovered, " + GAP_LEAVES_OUT, "unfundedAfterLikelyAmount");
   amount("Awarded", "committedFundingAmount");
   if (saved.comparableFunding && live.comparableFunding) {
     for (const field of ["ceiling", "match"] as const) {

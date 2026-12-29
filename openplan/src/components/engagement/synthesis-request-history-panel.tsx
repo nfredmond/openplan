@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SynthesisPreparationPanel } from "./synthesis-preparation-panel";
@@ -21,6 +22,7 @@ export function SynthesisRequestHistoryPanel(props: Props) {
 }
 
 function History({ userId, workspaceId, campaignId, sourceId, sourceSha256, onAccessLost }: Props) {
+  const stamp = useRecordStamp();
   const [entries, setEntries] = useState<SynthesisRequestHistoryPage["entries"] | null>(null);
   const [cursor, setCursor] = useState<SynthesisRequestHistoryCursor | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
@@ -74,7 +76,7 @@ function History({ userId, workspaceId, campaignId, sourceId, sourceSha256, onAc
         <span className="font-medium">{stages[entry.stage]}</span>
         <span className="text-sm">{entry.cancelled ? "Cancellation recorded" : "Request saved"}</span>
       </div>
-      <p className="text-sm text-muted-foreground"><time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleString("en-US")}</time>{entry.actorId === userId ? " · Requested by you" : " · Requested by another staff account"}</p>
+      <p className="text-sm text-muted-foreground"><time dateTime={entry.createdAt}>{stamp(entry.createdAt)}</time>{entry.actorId === userId ? " · Requested by you" : " · Requested by another staff account"}</p>
       <details className="text-sm">
         <summary className="cursor-pointer py-1">Request details {entry.requestId.slice(0, 8)}</summary>
         <dl className="mt-2 grid min-w-0 gap-1 break-all sm:grid-cols-[8rem_minmax(0,1fr)]">

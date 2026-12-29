@@ -1,8 +1,9 @@
 "use client";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { formatRunTimestamp, formatSourceToken } from "./_helpers";
+import { formatSourceToken } from "./_helpers";
 import type { AnalysisResult } from "./_types";
 import type { GeospatialSourceCard, PlanningSignal } from "./explore-results-types";
 
@@ -17,6 +18,7 @@ export function ExploreGeospatialBriefing({
   geospatialSourceCards,
   sourceSnapshots,
 }: ExploreGeospatialBriefingProps) {
+  const stamp = useRecordStamp();
   return (
     <Card className="analysis-explore-surface">
       <CardHeader className="gap-3 border-b border-border px-6 py-5">
@@ -88,7 +90,7 @@ export function ExploreGeospatialBriefing({
                   {sourceSnapshots?.census?.retrievalUrl ?? "Census retrieval URL not captured for this run."}
                 </p>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Fetched: {sourceSnapshots?.census?.fetchedAt ? formatRunTimestamp(sourceSnapshots.census.fetchedAt) : "Unknown"}
+                  Fetched: {sourceSnapshots?.census?.fetchedAt ? stamp(sourceSnapshots.census.fetchedAt) : "Unknown"}
                 </p>
               </div>
               <div className="rounded-[0.5rem] border border-border/80 bg-card p-3.5">

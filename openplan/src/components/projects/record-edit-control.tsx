@@ -6,9 +6,11 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useFieldRefusal } from "@/components/projects/use-field-refusal";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { UTC_TIME_ZONE, browserToday, typedInstant, workspaceZoneLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { describeRequestFailure } from "@/lib/http/request-failure";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 /**
  * Edit the wording and dates of a saved project record.
@@ -133,6 +135,7 @@ export function RecordEditControl({
   values,
   canWrite,
   awardManaged = false,
+  returned = false,
   awards = [],
   today,
   calendar: pageCalendar,
@@ -146,6 +149,12 @@ export function RecordEditControl({
   canWrite: boolean;
   /** A milestone or submittal made from an award's terms: the award owns its title and dates. */
   awardManaged?: boolean;
+  /**
+   * A submittal the reviewer sent back. Its due date field asks for the day to
+   * resubmit by. It opens empty, because the stored date may be the first due
+   * date, and says which date a new one replaces: one column holds both.
+   */
+  returned?: boolean;
   /** The awards a submittal can name. With none there is no choice to make, so the field is left out. */
   awards?: AwardChoice[];
   /** Today on the workspace's own calendar. Left out when it has none, and the browser's day stands in. */
@@ -157,7 +166,7 @@ export function RecordEditControl({
   const fields = FIELDS[recordType].filter((field) =>
     field.outcome ? values[field.key] !== undefined : !awardManaged && (field.kind !== "award" || awards.length > 0)
   );
-  const start = () => draftFrom(fields, values);
+  const start = () => draftFrom(fields, returned ? { ...values, dueDate: null } : values);
   const [open, setOpen] = useState(false);
   /** The clock the form opened on, which is the one a typed time is read on. */
   const [calendar, setCalendar] = useState(pageCalendar);
@@ -165,6 +174,8 @@ export function RecordEditControl({
   const [initial, setInitial] = useState(start);
   const [draft, setDraft] = useState(initial);
   const [error, setError] = useState<string | null>(null);
+  const idOf = (key: FieldKey) => `record-edit-${recordId}-${key}`;
+  const refusal = useFieldRefusal(idOf);
   const [isSaving, setIsSaving] = useState(false);
 
   // Escape closes the form only while there is no typed long text to lose.
@@ -198,6 +209,7 @@ export function RecordEditControl({
               setInitial(opened);
               setDraft(opened);
               setError(null);
+              refusal.clear();
               setOpen(true);
             }}
           >
@@ -215,14 +227,15 @@ export function RecordEditControl({
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    if (offers("title") && !text("title")) return setError("Enter a title.");
+    refusal.clear();
+    if (offers("title") && !text("title")) return refusal.refuse("title", "Enter a title.");
     if (!fields.some((field) => changed(field.key))) return setOpen(false);
     // A cleared time is sent as null. A typed one that is not a real time is not.
     let meetingAt: string | null = null;
     try {
       if (changed("meetingAt")) meetingAt = typedInstant(text("meetingAt"), calendar?.timeZone ?? UTC_TIME_ZONE, "the meeting");
     } catch (cause) {
-      return setError(cause instanceof Error ? cause.message : "Enter a date and time for the meeting.");
+      return refusal.refuse("meetingAt", cause instanceof Error ? cause.message : "Enter a date and time for the meeting.");
     }
 
     setIsSaving(true);
@@ -272,12 +285,14 @@ export function RecordEditControl({
       {awardNote}
       <form ref={focus.formRef} onKeyDown={focus.onKeyDown} onSubmit={save} className="mt-3 grid gap-3 rounded-[0.5rem] border border-border/70 bg-background/80 p-3 sm:grid-cols-2">
         {fields.map((field) => {
-          const id = `record-edit-${recordId}-${field.key}`;
+          const id = idOf(field.key);
+          const resubmitBy = returned && field.key === "dueDate";
+          const replaces = resubmitBy ? formatWorkDeadlineDate(values.dueDate) : null;
           const set = (value: string) => setDraft((current) => ({ ...current, [field.key]: value }));
           return (
             <div key={field.key} className={field.kind === "area" || field.key === "title" ? "space-y-1 sm:col-span-2" : "space-y-1"}>
               <label htmlFor={id} className="text-label font-medium text-muted-foreground">
-                {field.label}
+                {resubmitBy ? "Resubmit by" : field.label}
                 {field.kind === "datetime" ? ` (${workspaceZoneLabel(calendar)})` : null}
               </label>
               {field.kind === "area" ? (
@@ -308,9 +323,18 @@ export function RecordEditControl({
                   max={field.outcome && changed(field.key) ? today ?? browserToday() : undefined}
                   value={draft[field.key] ?? ""}
                   disabled={isSaving}
+                  aria-describedby={resubmitBy ? `${id}-note` : undefined}
                   onChange={(event) => set(event.target.value)}
+                  {...refusal.propsFor(field.key)}
                 />
               )}
+              {refusal.noteFor(field.key)}
+              {/* submittalDeadline tracks no date on a returned packet, so the form says nothing will follow it up. */}
+              {resubmitBy ? (
+                <p id={`${id}-note`} className="text-xs text-muted-foreground">
+                  {replaces ? `Replaces the due date, ${replaces}. ` : null}No reminder is sent for this date.
+                </p>
+              ) : null}
             </div>
           );
         })}

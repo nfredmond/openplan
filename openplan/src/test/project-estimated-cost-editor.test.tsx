@@ -83,7 +83,7 @@ describe("ProjectEstimatedCostEditor", () => {
     });
   });
 
-  it("stores a CSV, reviews one candidate, and applies its identity, cost, and source together", async () => {
+  it("stores a CSV, reviews one candidate, and saves its cost and source without renaming the project", async () => {
     const documentId = "22222222-2222-4222-8222-222222222222";
     // The CSV goes through Storage; `fetchMock` sees only the project save.
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
@@ -111,7 +111,7 @@ describe("ProjectEstimatedCostEditor", () => {
 
     const csv = [
       "name,description,cost_usd,phase",
-      'Example Corridor Complete Street,"Sidewalks, lighting and crossings",4200000,planning',
+      'Example Corridor Complete Street,"Sidewalks, lighting and crossings","$4,200,000",planning',
       "Example Signal Upgrade,Replace four signals,1150000,design",
     ].join("\n");
     const file = new File([csv], "projects.csv", { type: "text/csv" });
@@ -123,7 +123,7 @@ describe("ProjectEstimatedCostEditor", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /Use this candidate/i })[0]);
     expect(screen.getByLabelText("Amount")).toHaveValue("4200000.00");
     expect(screen.getByLabelText("Currency")).toHaveValue("USD");
-    fireEvent.click(screen.getByRole("button", { name: /Apply selected project/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Save estimated cost" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(staged.uploads).toHaveLength(1);
@@ -142,8 +142,6 @@ describe("ProjectEstimatedCostEditor", () => {
     expect(upload.complete).toMatchObject({ ...upload.start, objectPath: "staged-object-1" });
     const patchRequest = fetchMock.mock.calls[0][1] as RequestInit;
     expect(JSON.parse(String(patchRequest.body))).toEqual({
-      name: "Example Corridor Complete Street",
-      summary: "Sidewalks, lighting and crossings",
       estimatedCost: {
         amount: "4200000.00",
         currency: "USD",
@@ -250,7 +248,46 @@ describe("ProjectEstimatedCostEditor", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/decimal|fractional cents|greater than|dollars and cents|less than zero/);
   });
 
-  it.each(["", "0", "1e3", "12junk", "$12", "1,000", "1 000", "1.001", "1000000000000000.01", "999999999999999.99"])("reviews CSV amount %s without coercion or source-file edits", async value => {
+  it("renames the project only when the planner ticks the box, and only for that save", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response("{}", { status: 200 }));
+    const staged = stagedUploadFetch({
+      complete: () => jsonAnswer({ document: { id: savedSource.id, title: "estimate.csv" } }, 201),
+      other: fetchMock,
+    });
+    vi.stubGlobal("fetch", staged.fetch);
+    render(<ProjectEstimatedCostEditor project={savedProject} canWrite documents={[]} estimateSource={{ status: "unlinked", entry: null }} />);
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    const csv = "name,cost_usd\nOak Street Bikeway,450000\nElm Street Crossing,90000";
+    const file = new File([csv], "estimate.csv", { type: "text/csv" });
+    Object.defineProperty(file, "text", { value: async () => csv });
+    fireEvent.change(screen.getByLabelText(/Project candidates CSV/), { target: { files: [file] } });
+    await screen.findByText(/stored and indexed/);
+
+    // A tick for one row does not carry to the next row.
+    fireEvent.click(screen.getAllByRole("button", { name: "Use this candidate" })[1]);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Also rename this project to Elm Street Crossing" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Use this candidate" })[0]);
+    const rename = screen.getByRole("checkbox", { name: "Also rename this project to Oak Street Bikeway" });
+    expect(rename).not.toBeChecked();
+    fireEvent.click(rename);
+    fireEvent.click(screen.getByRole("button", { name: "Save estimated cost" }));
+    await screen.findByText("Estimated cost and project name saved.");
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({
+      name: "Oak Street Bikeway", estimatedCost: { amount: "450000.00" },
+    });
+
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save estimated cost" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).not.toHaveProperty("name");
+  });
+
+  it.each([
+    ["", null], ["0", null], ["-5", null], ["1e3", null], ["12junk", null], ["1 000", null], ["1,00", null],
+    ["$1.2M", null], ["1.001", null], ["1000000000000000.01", null],
+    ["$12", "12.00"], ["1,000", "1000.00"], ["$450,000", "450000.00"], ["$ 1,234,567.8", "1234567.80"],
+    ["999999999999999.99", "999999999999999.99"],
+  ])("reads CSV amount %s as %s, exactly or not at all", async (value, amount) => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response("{}", { status: 200 }));
     const staged = stagedUploadFetch({
       complete: () => jsonAnswer({ document: { id: savedSource.id, title: "estimate.csv" } }, 201),
@@ -265,14 +302,15 @@ describe("ProjectEstimatedCostEditor", () => {
     await screen.findByText(/stored and indexed/);
     expect(staged.uploads[0].putBody).toBe(file);
     fireEvent.click(screen.getByRole("button", { name: "Use this candidate" }));
-    if (value === "999999999999999.99") {
-      expect(screen.getByLabelText("Amount")).toHaveValue(value);
-      fireEvent.click(screen.getByRole("button", { name: "Apply selected project" }));
+    if (amount) {
+      expect(screen.getByLabelText("Amount")).toHaveValue(amount);
+      fireEvent.click(screen.getByRole("button", { name: "Save estimated cost" }));
       await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-      expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).estimatedCost).toMatchObject({ amount: value, basisYear: null, sourceDocumentId: savedSource.id });
+      expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).estimatedCost).toMatchObject({ amount, basisYear: null, sourceDocumentId: savedSource.id });
     } else {
-      expect(screen.getByRole("status")).toHaveTextContent(/whole cents/);
-      expect(screen.queryByRole("button", { name: "Apply selected project" })).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent(/dollars and cents|to the cent|less than zero|greater than zero/);
+      // The saved amount stays in the field.
+      expect(screen.getByLabelText("Amount")).toHaveValue(savedProject.estimated_cost_amount);
       // Only the upload ran; nothing was saved to the project.
       expect(staged.uploads).toHaveLength(1);
       expect(fetchMock).not.toHaveBeenCalled();

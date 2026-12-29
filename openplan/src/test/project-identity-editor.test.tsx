@@ -105,6 +105,24 @@ describe("ProjectIdentityEditor", () => {
     expect(screen.queryByText("Corridor plan")).not.toBeInTheDocument();
   });
 
+  it("shows the plan type as words while editing, and stores the code behind them", async () => {
+    render(<ProjectIdentityEditor project={{ ...PROJECT, planType: "capital_program" }} canWrite />);
+    const save = async (text: string | null) => {
+      fireEvent.click(screen.getByRole("button", { name: /edit project/i }));
+      const box = screen.getByLabelText("Plan type");
+      expect(box).toHaveValue("Capital program");
+      if (text === null) fireEvent.change(screen.getByLabelText(/^Name$/i), { target: { value: "Renamed" } });
+      else fireEvent.change(box, { target: { value: text } });
+      fireEvent.click(screen.getByRole("button", { name: /save project/i }));
+      await waitFor(() => expect(screen.getByRole("button", { name: /edit project/i })).toBeInTheDocument());
+      return JSON.parse((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.at(-1)![1].body);
+    };
+    // Saving another field leaves the stored code alone.
+    expect(await save(null)).not.toHaveProperty("planType");
+    expect(await save("safety plan")).toMatchObject({ planType: "safety_plan" });
+    expect(await save("Specific plan")).toMatchObject({ planType: "Specific plan" });
+  });
+
   it("renames a project through the record PATCH", async () => {
     render(<ProjectIdentityEditor project={PROJECT} canWrite />);
 

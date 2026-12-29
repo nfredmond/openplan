@@ -625,6 +625,13 @@ export function collectSupabaseSelectSites(options: CollectOptions = {}): Supaba
      */
     const literalProjection = (argument: ts.Node): string | null => {
       if (ts.isStringLiteralLike(argument)) return argument.text;
+      // A template is fixed when every part put into it is.
+      if (ts.isTemplateExpression(argument)) {
+        return argument.templateSpans.reduce<string | null>((text, span) => {
+          const part = text === null ? null : literalProjection(span.expression);
+          return part === null ? null : text + part + span.literal.text;
+        }, argument.head.text);
+      }
       const property = ts.isPropertyAccessExpression(argument) && ts.isIdentifier(argument.expression) ? argument : null;
       const identifier = property ? property.expression as ts.Identifier : ts.isIdentifier(argument) ? argument : null;
       if (!identifier) return null;
@@ -674,6 +681,7 @@ export function collectSupabaseSelectSites(options: CollectOptions = {}): Supaba
       }
 
       if (property) return null;
+      if (ts.isTemplateExpression(declaration.initializerNode)) return literalProjection(declaration.initializerNode);
       const text = declaration.initializer.trim();
       const quoted = text.match(/^(["'`])([\s\S]*)\1$/);
       // A template literal with an interpolation is not a fixed projection.

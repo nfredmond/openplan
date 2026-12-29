@@ -1,4 +1,4 @@
-import { assertCompleteFundingRead } from "@/lib/grants/award-handoff";
+import { CURRENT_TERMS_SELECT, assertCompleteFundingRead } from "@/lib/grants/award-handoff";
 import { persistSafetyPlanGeneration } from "@/lib/reports/safety-plan-persistence";
 import { buildSafetyPlanSnapshot, readSafetyPlanEvidenceFence, type SafetyPlanFenceClient, type SafetyPlanSnapshot } from "@/lib/reports/safety-plan-snapshot";
 import {
@@ -61,7 +61,7 @@ import {
   isRunCapLookupError,
   RUN_WEIGHTS,
 } from "@/lib/config/run-cap";
-import { buildSourceTransparency } from "@/lib/analysis/source-transparency";
+import { buildSourceTransparency, runNarrativeSource } from "@/lib/analysis/source-transparency";
 import { evaluateReportArtifactGate } from "@/lib/stage-gates/report-artifacts";
 import {
   buildRtpCycleExportInput,
@@ -1596,7 +1596,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         .maybeSingle(),
       supabase
         .from("funding_awards")
-        .select("id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id",{count:"exact"})
+        .select(`id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id, ${CURRENT_TERMS_SELECT}`,{count:"exact"})
         .eq("project_id", report.project_id)
         .order("updated_at", { ascending: false }),
       supabase
@@ -2114,7 +2114,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const runAudit = linkedRuns.map((run) => ({
       runId: run.id,
       gate: evaluateReportArtifactGate(run),
-      transparency: buildSourceTransparency(run.metrics ?? {}, typeof run.ai_interpretation === "string" ? "ai" : "fallback"),
+      transparency: buildSourceTransparency(run.metrics ?? {}, runNarrativeSource(run.metrics, run.ai_interpretation)),
     }));
     const linkedRunContext = linkedRuns.map((run) => ({
       id: run.id,

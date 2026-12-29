@@ -1,5 +1,6 @@
 "use client";
 
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarClock, Loader2 } from "lucide-react";
@@ -129,7 +130,7 @@ export function AwardExpenditureDeadlineControl({
         <CalendarClock className="mr-1 inline h-3 w-3" aria-hidden />
         {recorded ? (
           <>
-            Funds must be spent by <span className="font-semibold text-foreground">{recorded}</span>
+            Funds must be spent by <span className="font-semibold text-foreground">{formatWorkDeadlineDate(recorded)}</span>
           </>
         ) : (
           "No lapse date recorded. No reminder will be sent for this award."

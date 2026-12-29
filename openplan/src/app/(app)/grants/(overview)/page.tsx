@@ -2,6 +2,7 @@ import { loadReportPacketFreshness, packetEvidenceUnavailable } from "@/lib/repo
 import { formatMoney } from "@/lib/money/format";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { redirect } from "next/navigation";
+import { GrantsFundingGapsSection } from "@/components/grants/grants-funding-gaps-section";
 import { GrantsFundingNeedEditorSection } from "@/components/grants/grants-funding-need-editor-section";
 import { FundingOpportunityCreator } from "@/components/programs/funding-opportunity-creator";
 import { GrantsOpportunityCreatorSection } from "@/components/grants/grants-opportunity-creator-section";
@@ -107,10 +108,11 @@ import { PageTabNav } from "@/components/ui/page-tab-nav";
 import { PageTabPanel } from "@/components/ui/page-tab-panel";
 import { resolvePageTab } from "@/lib/ui/page-tabs";
 import { GRANTS_TABS, defaultGrantsTab } from "../_tabs";
-import { isActiveFundingCall, isAwardedFundingOpportunity } from "@/lib/operations/funding-decision-status";
+import { fundingAwardEndsWork, isActiveFundingCall, isAwardedFundingOpportunity, isOpenFundingCall } from "@/lib/operations/funding-decision-status";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { PlanningContextStrip } from "@/components/projects/planning-context-strip";
 import { resolvePlanningContext } from "@/lib/projects/planning-context";
+import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 
 export const metadata = moduleMetadata("Grants");
 
@@ -137,7 +139,7 @@ function looksLikePendingColumn(message: string | null | undefined): boolean {
  * about every closed award forever.
  */
 const FUNDING_AWARD_SELECT_LEGACY =
-  "id, funding_opportunity_id, project_id, program_id, title, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, awarded_amount, match_amount, obligation_due_at, spending_status, risk_flag, notes, updated_at, created_at, funding_opportunities(id, title), programs(id, title), projects(id, name)";
+  `id, funding_opportunity_id, project_id, program_id, title, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, awarded_amount, match_amount, obligation_due_at, spending_status, risk_flag, notes, updated_at, created_at, funding_opportunities(id, title), programs(id, title), projects(id, name), ${CURRENT_TERMS_SELECT}`;
 const FUNDING_AWARD_SELECT = FUNDING_AWARD_SELECT_LEGACY.replace(
   "spending_status,",
   "spending_status, obligated_on, closure_basis, closed_at, closure_note, closure_released_amount, reopened_at,"
@@ -248,7 +250,7 @@ export default async function GrantsPage({
       .order("updated_at", { ascending: false }),
     supabase
       .from("projects")
-      .select("id, name")
+      .select("id, name, estimated_cost_amount::text, estimated_cost_currency, estimated_cost_basis_year")
       .eq("workspace_id", membership.workspace_id)
       .order("updated_at", { ascending: false }),
     supabase
@@ -360,7 +362,7 @@ export default async function GrantsPage({
   const fundingAwardsData: unknown = awardResult.data;
   const projectsReadFailed = reads.check("this workspace's projects", projectsRead);
   reads.check("this workspace's programs", programsRead);
-  reads.check("project funding profiles", projectFundingProfilesRead);
+  const fundingNeedsUnread = reads.check("project funding profiles", projectFundingProfilesRead);
   reads.check("benefit-cost screenings", projectBcaScreeningsRead);
   reads.check("linked engagement campaigns", engagementCampaignsRead);
 
@@ -488,7 +490,9 @@ export default async function GrantsPage({
     return {
       id: project.id,
       name: project.name,
-      fundingNeedAmount: projectFundingProfileByProjectId.get(project.id)?.funding_need_amount ?? null,
+      // The screen works in dollars, so an estimate in another currency is not offered.
+      estimatedCostAmount: project.estimated_cost_currency === "USD" ? project.estimated_cost_amount ?? null : null,
+      estimatedCostYear: project.estimated_cost_basis_year ?? null,
       latestScreening: latest
         ? {
             createdAt: latest.createdAt,
@@ -628,7 +632,7 @@ export default async function GrantsPage({
     })
     .filter((item): item is NonNullable<typeof item> => Boolean(item))
     .sort((left, right) => right.fundingNeedAmount - left.fundingNeedAmount);
-  const fundingGapProjects = projectOptions
+  const projectFundingSummaries = projectOptions
     .map((project) => {
       const awards = fundingAwardsByProjectId.get(project.id) ?? [];
       const opportunities = opportunitiesByProjectId.get(project.id) ?? [];
@@ -639,9 +643,6 @@ export default async function GrantsPage({
         opportunities,
         linkedInvoices
       );
-      if (!summary.hasTargetNeed || summary.unfundedAfterLikelyAmount <= 0 || opportunities.length === 0) {
-        return null;
-      }
       return {
         project,
         awards,
@@ -649,9 +650,16 @@ export default async function GrantsPage({
         linkedInvoices,
         summary,
       };
-    })
-    .filter((item): item is NonNullable<typeof item> => Boolean(item))
+    });
+  const unfundedProjects = projectFundingSummaries
+    .filter(({ summary }) => summary.hasTargetNeed && summary.unfundedAfterLikelyAmount > 0)
     .sort((left, right) => right.summary.unfundedAfterLikelyAmount - left.summary.unfundedAfterLikelyAmount);
+  const hasFundingNeed = (projectId: string) =>
+    Number(projectFundingProfileByProjectId.get(projectId)?.funding_need_amount ?? 0) > 0;
+  const unassessedFundingProjects = projectFundingSummaries.filter(
+    ({ project, summary }) => summary.comparableFunding && hasFundingNeed(project.id)
+  );
+  const fundingGapProjects = unfundedProjects.filter(({ opportunities }) => opportunities.length > 0);
   const canStartReimbursement = (item: (typeof fundingProjectStacks)[number]) =>
     item.summary.reimbursementStatus === "not_started" && item.awards.some((award) => award.spending_status !== "fully_spent");
   const leadReimbursementStack =
@@ -717,7 +725,7 @@ export default async function GrantsPage({
 
   const trackedCount = opportunities.length;
   const activeCalls = opportunities.filter(isActiveFundingCall);
-  const openCount = activeCalls.filter((opportunity) => opportunity.opportunity_status === "open").length;
+  const openCount = activeCalls.filter(isOpenFundingCall).length;
   const pursueCount = activeCalls.filter((opportunity) => opportunity.decision_state === "pursue").length;
   const monitorCount = activeCalls.filter((opportunity) => opportunity.decision_state === "monitor").length;
   const closingSoonCount = opportunities.filter((opportunity) => isOpportunityClosingSoon(opportunity)).length;
@@ -728,7 +736,13 @@ export default async function GrantsPage({
       has_source_backed_issuance: opportunity.has_source_backed_issuance,
     })
   );
-  const awardedCount = awardedOpportunities.length;
+  // The cards that say "Awarded" or "Award linked", counted by the rule that badges them.
+  const awardedCount = opportunities.filter((opportunity) => fundingAwardEndsWork({
+    awardRecorded: opportunity.awardRecorded,
+    has_source_backed_issuance: opportunity.has_source_backed_issuance,
+    opportunityStatus: opportunity.opportunity_status,
+    decisionState: opportunity.decision_state,
+  })).length;
   const awardedOpportunitiesMissingRecords = awardedOpportunities.filter(
     (opportunity) => !fundingAwardOpportunityIds.has(opportunity.id)
   );
@@ -905,6 +919,12 @@ export default async function GrantsPage({
               linkLabel="Open project funding"
             />
           ) : null}
+          <GrantsFundingGapsSection
+            gaps={unfundedProjects}
+            notAssessed={unassessedFundingProjects}
+            needsRecorded={projectOptions.some((project) => hasFundingNeed(project.id))}
+            needsUnread={fundingNeedsUnread || projectsReadFailed}
+          />
           {canWritePrograms && fundingNeedEditorProject ? (
             <GrantsFundingNeedEditorSection
               fundingNeedEditorProject={fundingNeedEditorProject}

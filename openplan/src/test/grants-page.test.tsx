@@ -44,7 +44,7 @@ const fundingOpportunitiesSelectMock = vi.fn((_columns: string) => ({ eq: fundin
 
 const projectsOrderMock = vi.fn();
 const projectsEqMock = vi.fn(() => ({ order: projectsOrderMock }));
-const projectsSelectMock = vi.fn(() => ({ eq: projectsEqMock }));
+const projectsSelectMock = vi.fn((_columns: string) => ({ eq: projectsEqMock }));
 
 const programsOrderMock = vi.fn();
 const programsEqMock = vi.fn(() => ({ order: programsOrderMock }));
@@ -231,6 +231,10 @@ vi.mock("@/components/grants/grants-bca-screening-section", () => ({
       data-testid="grants-bca-screening-section"
       data-project-count={props.projects.length}
       data-can-save={String(props.canSave)}
+      data-costs={JSON.stringify(props.projects.map((project) => {
+        const { estimatedCostAmount, estimatedCostYear } = project as { estimatedCostAmount: string | null; estimatedCostYear: number | null };
+        return [estimatedCostAmount, estimatedCostYear];
+      }))}
     />
   ),
 }));
@@ -626,8 +630,8 @@ describe("GrantsPage", () => {
   });
 
   it.each([
-    // Status, notice on file, award records, distinct qualifying opportunities.
-    [0, 0, 1, 0], [1, 0, 0, 1], [1, 0, 1, 1], [0, 0, 0, 0],
+    // Status, notice on file, award records, cards that say "Awarded" or "Award linked".
+    [0, 0, 1, 1], [1, 0, 0, 1], [1, 0, 1, 1], [0, 0, 0, 0],
     [0, 1, 1, 1], [1, 1, 1, 1],
   ])("distinguishes award status %i and notice %i from %i recorded awards (%i opportunities)", async (markedAwarded, notice, recordedAwards, expected) => {
     const opportunities = await fundingOpportunitiesOrderMock();
@@ -646,7 +650,7 @@ describe("GrantsPage", () => {
     await renderPage({ tab: "awards" });
     const figures = document.querySelector<HTMLDListElement>('dl[aria-label="Grant figures"]')!;
     expect(figures).not.toBeNull();
-    const figure = within(figures).getByText("Opportunities with award status or notice", { selector: "dt" }).parentElement!;
+    const figure = within(figures).getByText("Awarded or award linked", { selector: "dt" }).parentElement!;
     expect(within(figure).getByText(String(expected), { selector: "dd[data-figure]" })).toBeInTheDocument();
     expect(within(figure).getByText(`${recordedAwards} recorded award${recordedAwards === 1 ? "" : "s"}`, { selector: "dd.figure-row-note" })).toBeInTheDocument();
     const missing = document.getElementById("grants-award-conversion-lane")!;
@@ -682,7 +686,7 @@ describe("GrantsPage", () => {
       ...summary.counts, projectFundingAwardRecordProjects: missingProjects,
     } });
     await renderPage();
-    const figure = screen.getByText("Opportunities with award status or notice", { selector: "dt" }).parentElement!;
+    const figure = screen.getByText("Awarded or award linked", { selector: "dt" }).parentElement!;
     expect(within(figure).getByText("0", { selector: "dd[data-figure]" })).toBeInTheDocument();
     expect(within(figure).getByText(`1 recorded award. ${missingProjects} project${missingProjects === 1 ? "" : "s"} missing an award record`)).toBeInTheDocument();
   });
@@ -719,7 +723,7 @@ describe("GrantsPage", () => {
     query.mockResolvedValue({ data: null, count: null, error: { message: "read denied" } });
     await renderPage({ tab: "awards" });
     expect(screen.getByRole("status")).toHaveTextContent("Complete grant funding details are unavailable. Totals remain unassessed.");
-    expect(screen.queryByText("Opportunities with award status or notice", { selector: "dt" })).toBeNull();
+    expect(screen.queryByText("Awarded or award linked", { selector: "dt" })).toBeNull();
     expect(document.getElementById("grants-awards-reimbursement")).toBeNull();
   });
 
@@ -747,7 +751,7 @@ describe("GrantsPage", () => {
     expect(within(register).getByText("Projects unavailable")).toBeInTheDocument();
     expect(within(register).getByText("Project award summaries unavailable")).toBeInTheDocument();
     expect(within(register).queryByText("No recorded awards yet")).toBeNull();
-    const figure = screen.getByText("Opportunities with award status or notice", { selector: "dt" }).parentElement!;
+    const figure = screen.getByText("Awarded or award linked", { selector: "dt" }).parentElement!;
     expect(within(figure).getByText("1 recorded award")).toBeInTheDocument();
   });
 
@@ -1051,6 +1055,25 @@ describe("GrantsPage", () => {
     expect(screen.getByTestId("grants-bca-screening-section")).toBeInTheDocument();
   });
 
+  // The funding need leaves out local match, so screening it as the cost would raise the ratio.
+  it("gives the benefit-cost screen the estimated cost in dollars, never the funding need", async () => {
+    projectsOrderMock.mockResolvedValue({
+      data: [
+        { id: "project-1", name: "Main Street Safety", estimated_cost_amount: "1840000.00", estimated_cost_currency: "USD", estimated_cost_basis_year: 2025 },
+        { id: "project-2", name: "River Trail", estimated_cost_amount: "900000.00", estimated_cost_currency: "CAD", estimated_cost_basis_year: null },
+        { id: "project-3", name: "Clean Fleet", estimated_cost_amount: null, estimated_cost_currency: null, estimated_cost_basis_year: null },
+      ],
+      error: null,
+    });
+    projectFundingProfilesEqMock.mockResolvedValue({
+      data: ["project-1", "project-2", "project-3"].map((project_id) => ({ project_id, funding_need_amount: 1472000, local_match_need_amount: 368000, notes: null })),
+      error: null,
+    });
+    await renderPage({ tab: "gaps" });
+    expect(projectsSelectMock).toHaveBeenCalledWith(expect.stringContaining("estimated_cost_amount::text, estimated_cost_currency, estimated_cost_basis_year"));
+    expect(JSON.parse(screen.getByTestId("grants-bca-screening-section").getAttribute("data-costs")!)).toEqual([["1840000.00", 2025], [null, null], [null, null]]);
+  });
+
   // The form posts to a route that refuses a viewer, who used to fill it in first.
   // Links to the form come from the dashboard, the assistant and a plan, which
   // do not know the role, so the place they point to is there for everyone.
@@ -1255,7 +1278,7 @@ describe("GrantsPage", () => {
       error: null,
     });
     await renderPage({ tab: "awards" });
-    expect(screen.getByText("Obligated on 2026-03-31")).toBeInTheDocument();
+    expect(screen.getByText("Obligated on Mar 31, 2026")).toBeInTheDocument();
     expect(screen.queryByText(/^Next obligation /)).toBeNull();
   });
 
@@ -1279,7 +1302,7 @@ describe("GrantsPage", () => {
       expect(awardColumns, `the funding_awards select must name ${column}`).toContain(column);
     }
 
-    expect(screen.getByText("Recorded as closed on import")).toBeInTheDocument();
+    expect(screen.getByText("Recorded as already closed")).toBeInTheDocument();
     expect(screen.getByText(/No invoice coverage was checked/i)).toBeInTheDocument();
     expect(
       screen.getByText(/Closed in the agency ledger years before this workspace existed\./i)
@@ -1616,4 +1639,40 @@ it("does not say a funding need was saved when only the local match was", async 
   expect(notice).not.toHaveTextContent("Funding need saved");
 });
 
+});
+
+it("lists every project still short of its funding need in the Funding gaps tab, largest first", async () => {
+  projectsOrderMock.mockResolvedValue({
+    data: [
+      { id: "project-1", name: "Main Street Safety" },
+      { id: "project-2", name: "River Trail" },
+      { id: "project-3", name: "Clean Fleet" },
+      { id: "project-4", name: "Depot Plaza" },
+    ],
+    error: null,
+  });
+  // The seed pursues a $400,000 call for River Trail and a $300,000 one for Clean Fleet.
+  projectFundingProfilesEqMock.mockResolvedValue({
+    data: [
+      { project_id: "project-2", funding_need_amount: 500000, local_match_need_amount: null, notes: null },
+      { project_id: "project-3", funding_need_amount: 1250000, local_match_need_amount: null, notes: null },
+      { project_id: "project-4", funding_need_amount: null, local_match_need_amount: null, notes: null },
+    ],
+    error: null,
+  });
+  await renderPage({ tab: "gaps" });
+  const section = document.getElementById("grants-funding-gaps")!;
+  expect(within(section).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+    "Clean Fleet$950,000.00 of $1,250,000.00",
+    "River Trail$100,000.00 of $500,000.00",
+  ]);
+  expect(within(section).getByRole("link", { name: "River Trail" })).toHaveAttribute("href", "/projects/project-2#project-funding-opportunities");
+});
+
+it("does not say there is no gap when the funding needs could not be read", async () => {
+  projectFundingProfilesEqMock.mockResolvedValue({ data: null, error: { message: "timeout" } });
+  await renderPage({ tab: "gaps" });
+  const section = document.getElementById("grants-funding-gaps")!;
+  expect(section).toHaveTextContent("Funding needs could not be loaded, so gaps are not shown.");
+  expect(section).not.toHaveTextContent(/No project/);
 });

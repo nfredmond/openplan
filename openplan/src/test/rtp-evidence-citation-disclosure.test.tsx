@@ -441,6 +441,19 @@ describe("public plan page — a failed read is disclosed, never rendered as abs
     expect(screen.getByText("Committed funding").parentElement).toHaveTextContent("$1,200.55 across 1 award");
   });
 
+  it("does not tell the public that a rescinded award is committed", async () => {
+    const links = tableData.project_rtp_cycle_links as Array<{ projects: { id: string } }>;
+    const terms = { project_id: links[0].projects.id, currency_code: "USD", current_handoff_revision_id: "rev", latest_handoff_revision_id: "rev" };
+    tableData.funding_awards = [
+      { ...terms, title: "Standing grant", awarded_amount: "1200.55", current_terms: { state: "source_confirmed" } },
+      { ...terms, title: "Lost grant", awarded_amount: "9000.00", current_terms: { state: "rescinded" } },
+    ];
+
+    render(await PublicRtpWhyPage({ params: Promise.resolve({ shareToken: SHARE_TOKEN }) }));
+
+    expect(screen.getByText("Committed funding").parentElement).toHaveTextContent("$1,200.55 across 1 award");
+  });
+
   it("discloses a failed funding read rather than dropping the money silently", async () => {
     tableErrors.funding_awards = { message: "column awarded_amount does not exist" };
 

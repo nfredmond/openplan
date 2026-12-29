@@ -128,7 +128,7 @@ function describeWorkspaceNextCommandLink(context: {
     return {
       label: "Open overdue grant decisions",
       statusLabel: `${overdueCount} overdue decision${overdueCount === 1 ? "" : "s"}`,
-      reason: `A grant still open is past its decision date.${leadOpportunityTitle ? ` ${leadOpportunityTitle} comes first.` : ""}`,
+      reason: `A grant is past its decision date.${leadOpportunityTitle ? ` ${leadOpportunityTitle} comes first.` : ""}`,
     };
   }
 

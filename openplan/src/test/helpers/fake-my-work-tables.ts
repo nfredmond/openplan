@@ -108,6 +108,12 @@ const CHILD_RELATIONS: Record<string, Record<string, { fk: string }>> = {
   funding_awards: { project_milestones: { fk: "funding_award_id" } },
   model_runs: { model_run_stages: { fk: "run_id" } },
   reports: { report_artifacts: { fk: "report_id" } },
+  scenario_sets: { scenario_entries: { fk: "scenario_set_id" } },
+};
+
+/** To-one embeds written `alias:table!foreign_key(...)`, keyed by the alias. */
+const ALIASED_PARENTS: Record<string, Record<string, { fk: string; parent: string }>> = {
+  funding_awards: { current_terms: { fk: "current_handoff_revision_id", parent: "funding_award_handoff_revisions" } },
 };
 
 /** PostgREST's `max_rows` on this deployment: a longer answer is cut, with no error. */
@@ -203,7 +209,10 @@ function projectRow(
           ? JSON.stringify((value as Row)[key]) ?? null : null;
         continue;
       }
-      out[node.name] = row[node.name];
+      const [name, column = name] = node.name.split(":");
+      // `alias:column->key->>key`: NULL when any step is missing.
+      const [first, ...keys] = column.split(/->>?/);
+      out[name] = keys.reduce<unknown>((value, key) => (value as Row | null | undefined)?.[key] ?? null, row[first]);
       continue;
     }
     if (nulledEmbeds.has(node.name)) {
@@ -212,6 +221,12 @@ function projectRow(
     }
     if (node.name.includes(":")) {
       const [alias, childTable] = node.name.split(":");
+      const aliased = ALIASED_PARENTS[table]?.[alias];
+      if (aliased) {
+        const parent = (db[aliased.parent] ?? []).find((candidate) => candidate.id === row[aliased.fk]);
+        out[alias] = parent ? projectRow(db, aliased.parent, parent, node.children, new Set()) : null;
+        continue;
+      }
       const child = CHILD_RELATIONS[table]?.[childTable];
       if (!child) throw new Error(`fake has no child relation ${table} -> ${childTable}`);
       out[alias] = (db[childTable] ?? [])
@@ -282,6 +297,8 @@ function evaluateOrClause(clause: string, row: Row): boolean {
   }
   const isNullMatch = /^([a-z_]+)\.is\.null$/.exec(clause.trim());
   if (isNullMatch) return row[isNullMatch[1]] === null || row[isNullMatch[1]] === undefined;
+  const oneOf = /^([a-z_]+)\.(?:eq\.([^(]+)|in\.\(([^)]*)\))$/.exec(clause.trim());
+  if (oneOf) return (oneOf[2] ?? oneOf[3]).split(",").includes(String(row[oneOf[1]]));
   const notInMatch = /^([a-z_]+)\.not\.in\.\(([^)]*)\)$/.exec(clause.trim());
   if (notInMatch) {
     const value = row[notInMatch[1]];

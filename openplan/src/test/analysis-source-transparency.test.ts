@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSourceTransparency } from "@/lib/analysis/source-transparency";
+import { buildSourceTransparency, runNarrativeSource } from "@/lib/analysis/source-transparency";
 import { OSM_STOP_INVENTORY_METHOD } from "@/lib/data-sources/transit/method";
 
 function findItem(items: ReturnType<typeof buildSourceTransparency>, key: string) {
@@ -91,5 +91,13 @@ describe("buildSourceTransparency", () => {
     expect(findItem(items, "crashes")?.status).toBe("Estimated");
     expect(findItem(items, "lodes")?.status).toBe("Estimated");
     expect(findItem(items, "transit")?.status).toBe("Unknown");
+  });
+
+  it("goes by what the run recorded about its text, and by the text only when nothing was recorded", () => {
+    expect(runNarrativeSource({ aiInterpretationSource: "summary-fallback" }, "The computed summary.")).toBe("summary-fallback");
+    expect(runNarrativeSource({ dataQuality: { aiInterpretationSource: "summary-fallback" } }, "The computed summary.")).toBe("summary-fallback");
+    expect(runNarrativeSource({ aiInterpretationSource: "ai" }, "Written by AI.")).toBe("ai");
+    expect(runNarrativeSource({}, "An older run's AI text.")).toBe("ai");
+    expect(runNarrativeSource(null, null)).toBe("fallback");
   });
 });

@@ -251,6 +251,7 @@ const fromMock = vi.fn((table: string) => {
 vi.mock("@/components/ui/page-tab-panel", () => import("@/test/helpers/open-tab-only"));
 
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   notFound: () => notFoundMock(),
   redirect: (...args: unknown[]) => redirectMock(...args),
 }));

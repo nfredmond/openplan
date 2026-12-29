@@ -139,6 +139,26 @@ describe("ProjectRecordComposer — deliverable budget fields", () => {
     });
   });
 
+  it("labels the teammate menu on screen, mentions an owner only where the form asks for one, and calls the round one thing", async () => {
+    render(<ProjectRecordComposer projectId={PROJECT_ID} workspaceId={WORKSPACE_ID} calendar={CALENDAR} />);
+    fireEvent.click(screen.getByTestId("project-record-open-submittal"));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Plan set" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    const picker = await screen.findByLabelText("Assign it to someone");
+    // The words are on the page, tied to the menu, not only read aloud.
+    expect(screen.getByText("Assign it to someone")).toHaveAttribute("for", picker.id);
+    expect(screen.queryByLabelText("Owner")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/owner name above|review cycle/i);
+    expect(screen.getByLabelText("Review round")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Close without saving/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Throw it away/i }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    openDeliverableFlow();
+    expect(screen.getByLabelText("Owner")).toBeInTheDocument();
+    expect(await screen.findByText(/separate from the owner name above/)).toBeInTheDocument();
+  });
+
   it("sends no assignee at all when the planner picked nobody", async () => {
     // Without this the test above would pass on a composer that always sent a
     // value, and "Unassigned" would be unreachable.

@@ -2,7 +2,6 @@ import type { StatusTone } from "@/lib/ui/status";
 import {
   canRenderDatasetCoverageOverlay,
   canRenderDatasetThematicOverlay,
-  formatRunTimestamp,
   titleize,
 } from "./_helpers";
 import type { AnalysisContextResponse } from "./_types";
@@ -17,7 +16,6 @@ export type LinkedDatasetQueueItem = {
   rowClassName: string;
   overlayStatusLabel: string;
   overlayStatusTone: StatusTone;
-  refreshedLabel: string;
   summary: string;
   sourceLabel: string;
   buttonLabel: string;
@@ -99,7 +97,6 @@ export function buildLinkedDatasetQueueItem({
     rowClassName: buildDatasetRowClassName({ canRenderCoverage, isActiveOverlay, thematicReady }),
     overlayStatusLabel: dataset.overlayReady ? "Overlay-ready" : "Registry-only",
     overlayStatusTone: dataset.overlayReady ? "success" : "neutral",
-    refreshedLabel: dataset.lastRefreshedAt ? `Refreshed ${formatRunTimestamp(dataset.lastRefreshedAt)}` : "Refresh pending",
     summary: thematicReady
       ? `Uses real ${geometryLabel} geometry + ${dataset.thematicMetricLabel ?? titleize(dataset.thematicMetricKey)}.`
       : dataset.overlayReady

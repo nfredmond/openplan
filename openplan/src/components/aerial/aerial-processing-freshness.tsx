@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
@@ -32,12 +33,6 @@ import { Button } from "@/components/ui/button";
  *  full server re-render, not a cheap JSON poll. */
 const AUTO_REFRESH_INTERVAL_MS = 20_000;
 
-function formatClock(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return "an unknown time";
-  return parsed.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" });
-}
-
 export function AerialProcessingFreshness({
   renderedAt,
   hasOpenJob,
@@ -48,6 +43,7 @@ export function AerialProcessingFreshness({
   hasOpenJob: boolean;
 }) {
   const router = useRouter();
+  const stamp = useRecordStamp();
   const [isRefreshing, setIsRefreshing] = useState(false);
   /**
    * null = the reader has not chosen, so the default applies. Stored as a
@@ -91,7 +87,7 @@ export function AerialProcessingFreshness({
         number, and it is the one a reader has no way to check.
       */}
       <span>
-        Read from the database at {formatClock(renderedAt)}.{" "}
+        Read from the database at {stamp(renderedAt, { seconds: true })}.{" "}
         {isAutoRefreshing
           ? `It re-reads itself every ${autoRefreshSeconds} seconds while a job is open, and pauses while this tab is hidden.`
           : "This page does not update on its own."}

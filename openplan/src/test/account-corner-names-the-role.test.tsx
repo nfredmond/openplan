@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -59,10 +60,11 @@ vi.mock("@/components/cartographic/cartographic-overview-surface", () => ({
 }));
 vi.mock("@/components/cartographic/cartographic-rail", () => ({ CartographicRail: nothing }));
 
+import { RecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { CartographicShell } from "@/components/cartographic/cartographic-shell";
 import { RecordWorkspaceGate } from "@/components/workspaces/record-workspace-gate";
 
-async function accountCorner(children: React.ReactNode = <p>page</p>) {
+async function accountCorner(children: ReactNode = <p>page</p>) {
   // The layout hands the shell its client and the user it already checked.
   const { createClient } = await import("@/lib/supabase/server");
   const supabase = await createClient();
@@ -117,6 +119,14 @@ describe("the account corner names the role", () => {
     expect(corner).toHaveTextContent("Guest session");
     expect(corner.querySelector(".op-cart-account__role")).toHaveTextContent(/^Preview mode$/);
     expect(loadContext).not.toHaveBeenCalled();
+  });
+
+  it("hands the pages inside it the workspace's time zone", async () => {
+    signedInAs("member");
+    const context = await loadContext();
+    loadContext.mockResolvedValue({ ...context, workspace: { ...context.workspace, time_zone: "America/New_York" } });
+    await accountCorner(<p><RecordStamp value="2026-12-29T17:00:00Z" /></p>);
+    expect(screen.getByText(/Dec 29, 2026, 12:00\sPM EST/)).toBeInTheDocument();
   });
 });
 

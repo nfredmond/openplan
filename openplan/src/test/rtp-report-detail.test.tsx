@@ -312,14 +312,14 @@ describe("RtpReportDetail", () => {
       expect(screen.getByText(/Next step: Refresh packet\./i)).toBeInTheDocument();
       // Changed amounts read as money, and a changed award ceiling is a change.
       expect(document.body).toHaveTextContent(changed
-        ? `Uncovered: ${possible ? "at most " : ""}$3,975,000.50 to $2,500,000.`
+        ? `Uncovered, not counting local match: ${possible ? "at most " : ""}$3,975,000.50 to $2,500,000.`
         : "Recorded award ceilings: 100.00 USD to 250.00 USD.");
     } else {
       expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
       expect(screen.getAllByText("Comments still under review").length).toBeGreaterThan(0);
       expect(screen.getByText(/Next step: Close pending comment review\./i)).toBeInTheDocument();
     }
-    const gapCard = screen.getByText("Funding gap after likely").parentElement!;
+    const gapCard = screen.getByText("Funding gap after likely, not counting local match").parentElement!;
     if (possible) {
       expect(gapCard).toHaveTextContent("At most $3,975,000.50No amount on 1 pursued call.");
       expect(document.body).toHaveTextContent("Generated as Partially funded with at most 1 gap project. The current source is Partially funded with 1 gap project.");

@@ -101,6 +101,7 @@ function sixty(): Db {
       { id: "m2", project_id: "foreign", title: "Foreign milestone", status: "scheduled", target_date: day(-5) },
     ],
     active_project_submittals: [],
+    billing_invoice_records: [],
     // More entries than one server page: a short read would come out under $25,000.
     project_spend_entries: Array.from({ length: 1000 }, (_, index) => ({
       id: `s-${String(index).padStart(4, "0")}`, project_id: pid(1), deliverable_id: null, amount: "25.00", entry_date: "2026-01-01",
@@ -177,6 +178,30 @@ describe("project status report", () => {
     expect(budgeted).toHaveTextContent("$25,000");
     expect(budgeted).toHaveTextContent("25%");
     expect(lines.find((line) => line.startsWith("Project 01,"))).toContain(",None,None,0,0,100000,25000,,25,Project budget,2026-12-01,");
+  });
+
+  it("lists a project whose only late work is a project invoice, on the page and in the file", async () => {
+    const db = sixty();
+    db.billing_invoice_records = [
+      { id: "i1", workspace_id: WS, project_id: pid(7), invoice_number: "R-7", status: "submitted", due_date: day(-9) },
+      { id: "i2", workspace_id: WS, project_id: pid(7), invoice_number: "R-8", status: "draft", due_date: day(-30) },
+      { id: "i3", workspace_id: WS, project_id: pid(7), invoice_number: "R-6", status: "paid", due_date: day(-40) },
+    ];
+    use(db);
+    await renderReport();
+    const { lines } = await csv();
+    const late = bodyRows("Projects with overdue work").find((row) => row.textContent?.includes("Project 07"))!;
+    expect(late).toHaveTextContent("Invoice R-7");
+    expect(within(late).getAllByRole("cell").map((cell) => cell.textContent).slice(2, 4)).toEqual(["1", "1"]);
+    expect(lines.find((line) => line.startsWith("Project 07,"))).toContain(`,Invoice R-7,${day(-9)},1,1,`);
+  });
+
+  it("never prints zero late items when project invoices could not be read", async () => {
+    use(sixty(), { billing_invoice_records: "connection reset" });
+    await renderReport();
+    const { lines } = await csv();
+    expect(document.body.textContent).toContain("project invoices");
+    expect(lines.find((line) => line.startsWith("Project 07,"))).toContain("Not available: This workspace's project invoices could not be read");
   });
 
   it("says a project has no budget in a few words, with one explanation for the table", async () => {
