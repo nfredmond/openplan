@@ -201,7 +201,7 @@ function collectCopy(): string[] {
  * 0 is the assertion that it stays gone.
  */
 const BASELINE: Readonly<Record<string, number>> = {
-  artifact: 9,
+  artifact: 8,
   attribute: 3,
   basemap: 2,
   // 22 on 2026-12-25: a draft request can now be edited, and its form has the same
@@ -233,13 +233,13 @@ const BASELINE: Readonly<Record<string, number>> = {
   // Regional plan and board packet cleanup removes 1 operator, 3 packet and 2 posture references.
   operator: 13,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
-  packet: 41,
+  packet: 39,
   payload: 2,
   populate: 0,
   posture: 3,
   preset: 5,
   provenance: 4,
-  readiness: 21,
+  readiness: 20,
   // Safety must distinguish crash records from people killed or injured.
   // 232 on 2026-11-02, not new copy: an `&mdash;` in rtp-horizon-band-editor.tsx
   // put a `;` in that paragraph, so LOOKS_LIKE_CODE skipped it. Without the dash
