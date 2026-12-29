@@ -28,7 +28,6 @@ import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 type OfPlan = { rtp_cycle_id: string; updated_at: string | null };
 type CommentBody = Pick<CommentRow, "id" | "campaign_id" | "updated_at" | "body">;
 type SectionRow = { report_id: string; section_key: string; enabled: boolean; sort_order: number };
-export type RegionalFunding = { funding: Promise<PlanFundingReads>; projectIds: ReadonlySet<string> };
 type Cycle = RtpExportInputCycleRow & { workspaces?: Record<string, unknown> | null };
 export type RtpPacketTarget = {
   reportId: string; cycle: Cycle; generated: boolean; title: string | null;
@@ -41,9 +40,24 @@ const incomplete = "This plan has more records than could be read.";
 const financial = ["financial_element", "project_lists"] as const;
 const engagement = ["engagement_posture", "comment_response"] as const;
 
+/** The projects and campaigns of these plans, with every column a packet comparison needs, so the plan list and the comparison share one answer. */
+export async function readRegionalPlanRows(client: Pick<SupabaseClient, "from">, workspaceId: string, planIds: readonly string[]) {
+  const [links, campaigns] = await Promise.all([
+    readPlanProjectLinks<RtpExportLinkedProject & OfPlan>(client, planIds, RTP_EXPORT_LINKED_PROJECT_COLUMNS + ", rtp_cycle_id, updated_at"),
+    readRegionalCampaigns(client, workspaceId, planIds),
+  ]);
+  return { planIds: new Set(planIds), links, campaigns };
+}
+export type RegionalPlanReads = Awaited<ReturnType<typeof readRegionalPlanRows>> & { funding: Promise<PlanFundingReads> };
+
+const readRegionalCampaigns = (client: Pick<SupabaseClient, "from">, workspaceId: string, planIds: readonly string[]) =>
+  readEveryPageByIds<RtpExportCampaign & OfPlan>(planIds, (ids, from, to) => client.from("engagement_campaigns")
+    .select(RTP_EXPORT_CAMPAIGN_COLUMNS + ", rtp_cycle_id, updated_at", count).in("rtp_cycle_id", ids).eq("workspace_id", workspaceId)
+    .order("updated_at", { ascending: false }).order("id", { ascending: true }).range(from, to), incomplete, counted);
+
 /** The registry already reads each report's cycle. A shared cycle needs one set of section inputs. */
 export async function loadRtpLivePlans(
-  supabase: unknown, workspaceId: string, targets: readonly RtpPacketTarget[], detail = false, regionalFunding?: RegionalFunding
+  supabase: unknown, workspaceId: string, targets: readonly RtpPacketTarget[], detail = false, regional?: RegionalPlanReads
 ) {
   const plans = new Map<string, RtpLivePlan>();
   const failures: Array<{ label: string; error: PlanReadError }> = [];
@@ -51,6 +65,7 @@ export async function loadRtpLivePlans(
   const client = supabase as Pick<SupabaseClient, "from">;
   const cycles = new Map(targets.map(({ cycle }) => [cycle.id, cycle]));
   const all = [...cycles.keys()];
+  const shared = regional && all.every((id) => regional.planIds.has(id)) ? regional : undefined;
   const wanted = new Map(all.map((id) => [id, new Set<RtpExportSectionKey>()]));
   const cached: ReturnType<typeof buildRtpPacketPlanRecord>["chapters"] = Object.create(null);
   const records = new Set<string>();
@@ -76,23 +91,21 @@ export async function loadRtpLivePlans(
   const printed = (...keys: RtpExportSectionKey[]) => needs(...keys).filter((id) => records.has(id));
   const costed = needs(...financial);
   const hasPortfolio = needs("portfolio_posture").length > 0;
-  const projects = hasPortfolio
-    ? regionalFunding ? RTP_EXPORT_LINKED_PROJECT_COLUMNS : RTP_EXPORT_PORTFOLIO_COLUMNS
+  const linkColumns = hasPortfolio ? RTP_EXPORT_PORTFOLIO_COLUMNS
     : costed.length ? "id, project_id, portfolio_role, horizon_band_id, estimated_cost, cost_basis_year, projects(id, name, updated_at)"
     : "id, project_id";
   const children = <Row>(ids: string[], table: string, columns: string, sort?: string) =>
     readEveryPageByIds<Row & OfPlan>(ids, (batch, from, to) => {
       let query = client.from(table).select(columns + ", rtp_cycle_id, updated_at", count).in("rtp_cycle_id", batch);
-      if (table === "engagement_campaigns") query = query.eq("workspace_id", workspaceId);
-      if (sort) query = query.order(sort, { ascending: sort !== "updated_at" });
+      if (sort) query = query.order(sort, { ascending: true });
       if (table === "rtp_horizon_bands") query = query.order("start_year", { ascending: true });
       return query.order("id", { ascending: true }).range(from, to);
     }, incomplete, counted);
   const [chapters, links, campaigns, bands, lines, sections, citations] = await Promise.all([
     children<RtpExportChapter>(all, "rtp_cycle_chapters", needs("chapter_digest", "adoption_readiness").length
       ? "id, title, section_type, status, sort_order" : "id, status, sort_order", "sort_order"),
-    readPlanProjectLinks<RtpExportLinkedProject & OfPlan>(client, all, projects + ", rtp_cycle_id, updated_at"),
-    children<RtpExportCampaign>(all, "engagement_campaigns", RTP_EXPORT_CAMPAIGN_COLUMNS, "updated_at"),
+    shared ? shared.links : readPlanProjectLinks<RtpExportLinkedProject & OfPlan>(client, all, linkColumns + ", rtp_cycle_id, updated_at"),
+    shared ? shared.campaigns : readRegionalCampaigns(client, workspaceId, all),
     children<RtpHorizonBandRow>(costed, "rtp_horizon_bands", RTP_HORIZON_BAND_COLUMNS, "sort_order"),
     children<RtpFinancialAssumptionRow>(needs("financial_element"), "rtp_financial_assumptions", RTP_FINANCIAL_ASSUMPTION_COLUMNS, "created_at"),
     readEveryPageByIds<SectionRow>(targets.map((t) => t.reportId), (ids, from, to) => client.from("report_sections")
@@ -124,9 +137,7 @@ export async function loadRtpLivePlans(
     readEveryPageByIds<ResponseRow>(campaignIds(printed("comment_response")), (ids, from, to) => client.from("engagement_closeloop_entries")
       .select("id, campaign_id, you_said, we_did, status, source_item_ids, sort_order, published_at, created_at", count)
       .in("campaign_id", ids).order("id", { ascending: true }).range(from, to), incomplete, counted),
-    regionalFunding && portfolio.length && portfolio.every((link) => regionalFunding.projectIds.has(link.project_id))
-      ? regionalFunding.funding
-      : readPlanFunding(client, portfolio.map((l) => l.project_id), regionalFunding ? undefined : profiles),
+    shared && portfolio.length ? shared.funding : readPlanFunding(client, portfolio.map((l) => l.project_id), profiles),
     readEveryPageByIds<RtpExportChapter & OfPlan>(changed.map((c) => c.id), (ids, from, to) => client.from("rtp_cycle_chapters")
       .select("id, rtp_cycle_id, updated_at, summary, content_markdown", count).in("id", ids)
       .order("id", { ascending: true }).range(from, to), incomplete, counted),

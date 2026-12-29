@@ -20,7 +20,7 @@ import {
   resolveTrackedReportSourceUpdatedAt,
 } from "./report-registry-freshness";
 import { compareRtpPacketWithPlan, type RtpLivePlan, type RtpPacketComparison } from "./rtp-packet-plan";
-import { loadRtpLivePlans, type RtpPacketTarget, type RegionalFunding } from "./rtp-packet-plan-reads";
+import { loadRtpLivePlans, type RtpPacketTarget, type RegionalPlanReads } from "./rtp-packet-plan-reads";
 import { packetSafetyStanding, type PacketSafetyStanding } from "./packet-safety-standing";
 import { describeUncomparedSources, formatDriftLabelList, reportUncomparedSourceLabel, type ReportDriftSummary } from "./source-review-posture";
 import type { ProjectJurisdictionRow } from "@/lib/projects/project-jurisdiction";
@@ -373,7 +373,8 @@ type PacketFreshnessScope = {
   workspaceId: string; projectId?: string | null; reportIds?: readonly string[];
   /** Also read the plan behind a board packet that has no file yet, for a page that shows the plan. */
   plansWithoutPacket?: boolean;
-  regionalFunding?: RegionalFunding;
+  /** What the plan list has already read for these plans, so the packets are compared with the same rows. */
+  regional?: RegionalPlanReads;
 };
 
 /** Dashboard and Grants ask about the whole workspace more than once per page. The client is part of the key, so no caller sees another's read. */
@@ -424,7 +425,7 @@ async function readReportPacketFreshness(
       reportId: String(row.id), cycle, generated: !!artifact, title: asText(row.title),
       modelId: asText(row.modeling_county_run_id), source: asRecord(artifact?.metadata_json?.sourceContext),
     }] : [];
-  }), options.plansWithoutPacket, options.regionalFunding).catch(() => ({
+  }), options.plansWithoutPacket, options.regional).catch(() => ({
     plans: new Map<string, RtpLivePlan>(),
     failures: [{ label: "the regional plan records", error: { message: "The regional plan could not be read in full." } }],
   }));

@@ -1,6 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
+import { chapterPacket } from "./helpers/rtp-chapter-packet";
 
 /** The plan list over the real packet comparison, with both reading one fake database. */
 vi.mock("server-only", () => ({}));
@@ -92,5 +93,50 @@ describe("every plan in the workspace is read", () => {
     expect(screen.getByText(/No plan is listed below because the whole list could not be read/)).toBeInTheDocument();
     expect(screen.queryByText("Plan a")).toBeNull();
     expect(screen.queryByText("No regional plans yet")).toBeNull();
+  });
+});
+
+describe("the plan list and its packet comparison use the same rows", () => {
+  const campaign = (planId: string, status = "active") => ({
+    id: `campaign-${planId}`, workspace_id: WORKSPACE, rtp_cycle_id: planId, title: "Open house", status, share_token: "token",
+    allow_public_submissions: true, submissions_closed_at: null, participation_starts_at: null, participation_ends_at: null,
+    engagement_type: "comment_collection", summary: null, rtp_cycle_chapter_id: null, created_at: SAVED, updated_at: SAVED,
+  });
+
+  beforeEach(() => {
+    const review = { public_review_open_at: "2026-01-01T08:00:00Z", public_review_close_at: "2099-01-01T08:00:00Z" };
+    db.rtp_cycles = [plan("reviewed", { ...review, status: "public_review" }), plan("drafted", review)];
+    db.project_rtp_cycle_links = [link("reviewed", "project-1"), link("drafted", "project-2")];
+    db.engagement_campaigns = [campaign("reviewed"), campaign("drafted")];
+    const report = {
+      id: "report-1", workspace_id: WORKSPACE, rtp_cycle_id: "reviewed", project_id: null, title: "Board packet", report_type: "board_packet",
+      status: "generated", generated_at: SAVED, latest_artifact_kind: "html", created_at: SAVED, updated_at: SAVED,
+    };
+    db.reports = [report];
+    db.report_artifacts = [{ id: "file-1", report_id: "report-1", generated_at: SAVED, metadata_json: {
+      generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: SAVED },
+      sourceContext: { reportOrigin: "rtp_cycle_packet", rtpCycleId: "reviewed", rtpCycleUpdatedAt: SAVED, ...chapterPacket(db, report) },
+    } }];
+  });
+
+  it("asks for the projects and the campaigns once each when a plan has a packet", async () => {
+    const { queries } = await renderList();
+
+    const asked = (table: string) => queries.filter((query) => query.table === table).length;
+    expect(screen.getByText(/Made Apr 13, 2026/)).toBeInTheDocument();
+    // The comparison did run: only it reads chapters.
+    expect(asked("rtp_cycle_chapters")).toBeGreaterThan(0);
+    expect([asked("project_rtp_cycle_links"), asked("engagement_campaigns")]).toEqual([1, 1]);
+  });
+
+  it("does not tell a draft plan with a campaign to set one up", async () => {
+    await renderList();
+    expect(screen.getByText("Ready to start")).toBeInTheDocument();
+    expect(screen.queryByText(/Set up public engagement/)).toBeNull();
+    cleanup();
+
+    db.engagement_campaigns = [campaign("reviewed")];
+    await renderList();
+    expect(screen.getByText(/Set up public engagement/)).toBeInTheDocument();
   });
 });
