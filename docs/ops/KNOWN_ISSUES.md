@@ -1,6 +1,6 @@
 # OpenPlan known issues
 
-What is open or accepted, one row each: 74 open and 171 accepted. **Open** means a change to OpenPlan
+What is open or accepted, one row each: 71 open and 170 accepted. **Open** means a change to OpenPlan
 would fix it. **Accepted** means it stays, for the reason in the last column.
 Closed rows, each row's dated history and its full earlier wording are in
 [KNOWN_ISSUES_CLOSED.md](KNOWN_ISSUES_CLOSED.md). Work is scheduled only in
@@ -22,9 +22,10 @@ Rows are grouped by the module a user meets them in.
 
 - One row per id, in one of the two files, never both. An id keeps its spelling for good and is never reused.
 - A new row takes the day's next free number: `KI-YYYY-MM-DD-NNN` for a defect, `KL-YYYY-MM-DD-NNN` for a limit that is accepted as written.
+- Severity is the rating the row was given: Critical, High, Medium or Low. `Limit` is a stated limit that was never rated. `Record` is a dated record of what ran, kept for the limits it states. "Was High" gives the earlier rating of a row that is now partly fixed.
 - Say what a user meets in plain words, then what would fix it or why it stays. Keep code paths and proof for the closed file.
-- To close a row, move it to the top section of [KNOWN_ISSUES_CLOSED.md](KNOWN_ISSUES_CLOSED.md) with one line saying what fixed it and the proof. If only part is fixed, shorten the row here to what remains and add the fixed part to that file's list of parts.
-- `openplan/src/test/known-issues-ids-are-unique.test.ts` refuses an id that appears twice or in both files.
+- To close a row, delete it here and lower the count in the first line. In [KNOWN_ISSUES_CLOSED.md](KNOWN_ISSUES_CLOSED.md), add one line to the top section saying what fixed it and the proof. If that file quotes the row's earlier wording, take the `> ` off that line and move it to the table above the quote. If it does not, move the row itself to a table there. If only part is fixed, shorten the row here to what remains and add the fixed part to that file's list of parts.
+- `openplan/src/test/known-issues-ids-are-unique.test.ts` refuses an id that appears twice or in both files, a closing line for a row that is still here, and a count in the first line that does not match the rows.
 
 ## Projects
 
@@ -36,12 +37,12 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-09-05-051 | Medium | Open | Costs in the exported project workbook are text cells, so Excel will not total them. | Write costs as numbers and keep unknown values blank. |
 | KI-2026-11-01-001 | Medium, was High | Open | Tribal areas and New England towns can be chosen as places. The equity tract notice prints their stored kind code, tract data does not load for them, and tribal areas are not ranked by population in search. | Name the kind in words. Tract loading across counties is a large change. |
 | KI-2026-11-02-020 | Medium, was Critical | Open | Large crash pulls now store. Other writes that touch a project with a large boundary, such as files, comments and model outputs, are still slow. | Stop the project trigger converting the whole row to JSON. Needs a migration. |
+| KL-2026-09-04-003 | Medium | Open | Loading an exported project list back creates projects. It does not update the ones it came from, and a renamed project is not recognized. | Warn when a row matches a project OpenPlan already has. |
+| KL-2026-09-04-004 | Medium | Open | The project GeoPackage leaves out model traffic links and land use designations. | Add both layers to the file. |
 | KI-2026-08-31-016 | Low | Open | The project import preview warns that a name already exists but counts zero conflicts. | Count existing names in the summary. |
 | KI-2026-09-05-033 | Low | Open | Saving straight after choosing a place can return a missing-area error. Saving again works. | Disable Save while the boundary loads. |
 | KI-2026-09-05-050 | Low | Open | GDAL and QGIS warn about the creation date format in a project GeoPackage, then read it. | Write the date in the format the standard asks for. |
 | KI-2026-11-16-036 | Low | Open | The new project form offers only plan kinds, so a capital project such as an ATP construction project has no fitting kind. | Offer a capital project kind. |
-| KL-2026-09-04-003 | Limit | Open | Loading an exported project list back creates projects. It does not update the ones it came from, and a renamed project is not recognized. | Warn when a row matches a project OpenPlan already has. |
-| KL-2026-09-04-004 | Limit | Open | The project GeoPackage leaves out model traffic links and land use designations. | Add both layers to the file. |
 | KI-2026-09-05-053 | Medium | Accepted | In September a click on the project Evidence tab twice did nothing, then worked. The cause was never found. | Stays: cause unknown, nothing to fix from code. |
 | KI-2026-11-14-230 | Medium | Accepted | Place search finds a tribal area by its full name. A name-only match can fall off a full page of 40 results. | Stays: rare, and the full label still finds the place. |
 | KI-2026-09-05-075 | Low | Accepted | Selecting all rows in a project workbook import leaves out rows with an unknown price year. Each can be selected by hand. | Stays by design: an unknown price year is a warning the planner confirms row by row. |
@@ -56,11 +57,10 @@ Rows are grouped by the module a user meets them in.
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
 | KI-2026-09-05-062 | Medium | Open | The disabled Generate PDF button was never measured for contrast in dark mode. The enabled text was fixed. | Measure the disabled state and fix it if it fails. |
-| KI-2026-09-05-074 | Medium | Open | The project page and the workspace summary can disagree on whether a report needs refreshing. A workspace with more than 1,000 report files would also lose the oldest from the Reports page read. | One source-based freshness rule, and page the file read. |
+| KI-2026-09-05-074 | Medium | Open | The report detail, Programs, regional plan, Scenarios and campaign pages and the Planner Agent still judge whether a report needs refreshing from their own inputs, so they can disagree with Reports, Projects, My Work and the workspace summary, which share one rule. | Use the shared freshness rule on those pages too. |
 | KI-2026-09-05-077 | Medium | Open | Report previews on a narrow screen can show tiny maps or clipped paragraphs, and the Safety browser print has a low-contrast heading. Not rechecked since September. | A legibility pass on narrow previews and print. |
 | KI-2026-09-06-083 | Medium | Open | At 390 px the empty report catalog card clips its title and badge. Not rechecked since September. | Let the card's contents wrap. |
 | KI-2026-11-14-304 | Medium | Open | A safety action plan report is still titled as a project status report on its cover, and tied ranks are written two ways. Ranked segments are not named by cross street or milepost. | Use one title and one way to write ties. Cross streets need data OpenPlan does not store. |
-| KI-2026-09-05-032 | Low | Open | In a printed packet a heading can sit at the bottom of one page with its text on the next. | Keep headings with their text when printing. |
 | KI-2026-09-05-040 | Low | Open | A finished report PDF can keep an old status until the page is reloaded. Not rechecked since September. | Refresh the status when generation ends. |
 | KI-2026-10-11-002 | Low | Open | At 390 px the Reports filters stack as a tall column of full-width chips above the list. Not rechecked since October. | A compact filter control for narrow screens. |
 | KI-2026-11-14-010 | Critical | Accepted | The safety action plan section prints the project's engagement summary and benefit-cost result. A generated report has not been looked at in a browser. | Stays until the lead's browser look. |
@@ -83,22 +83,22 @@ Rows are grouped by the module a user meets them in.
 
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
+| KL-2026-09-04-002 | High | Open | Every public draft must have a map change and an implementation action, so a text-only amendment cannot go to public review. The plan law read in September has not been refreshed. | Allow "not applicable" with a stated reason. Needs a migration. |
 | KI-2026-09-05-066 | Medium | Open | A campaign whose online intake is off can be chosen for plan review, and the frozen review does not say whether comments were collected online, entered by staff or imported. | Record the collection mode with the review. |
 | KI-2026-08-31-012 | Low | Open | Choosing a found study area replaces the plan-geography label a planner typed, without asking. Not rechecked since August. | Keep the typed label apart, or ask first. |
 | KI-2026-09-05-038 | Low | Open | The public plan review page does not link to its comment campaign. | Add a visible link to the campaign. |
-| KL-2026-09-04-002 | Limit | Open | Every public draft must have a map change and an implementation action, so a text-only amendment cannot go to public review. The plan law read in September has not been refreshed. | Allow "not applicable" with a stated reason. Needs a migration. |
+| KL-2026-09-04-001 | High | Accepted | Plan authority is recorded by staff. Plans that span several authorities, and tribal cases, are not modeled. | Stays: those cases need outside judgment. Place creation is KI-2026-10-12-025. |
 | KI-2026-09-06-086 | Medium | Accepted | Copying a land use plan for an amendment resets implementation status, and the work queue reads across versions, so an obligation can appear twice or reopen. | Stays: carrying status across versions needs an adoption policy OpenPlan must not infer. |
 | KI-2026-10-12-025 | Medium | Accepted | A land use plan can be created only for a US Census place. Desktop and phone journeys for the October fixes are not recorded. | Stays by design. Another country would need a new geography source. |
-| KL-2026-09-04-001 | Limit | Accepted | Plan authority is recorded by staff. Plans that span several authorities, and tribal cases, are not modeled. | Stays: those cases need outside judgment. Place creation is KI-2026-10-12-025. |
 | KL-2026-10-16-001 | Limit | Accepted | The public land use designation map may leave out shapes on one side of a view that crosses the 180th meridian. Inferred from the code, never reproduced. | Stays until reproduced. It can only affect far western Alaska. |
 
 ## Programming cycles, work programs and local measure funds
 
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
+| KL-2026-09-04-032 | High | Accepted | A local measure fund cannot give a city a login that sees only its own reporting work. | Stays: needs a new permission model (roadmap M4 and M13). |
 | KI-2026-11-14-060 | Low, was High | Accepted | Two program pages show the not-found screen with a success status when the reader may not see the record. The reader sees nothing wrong. | Stays: no content leaks. Return 404 on those two pages when they are next touched. |
 | KI-2026-11-14-280 | Low, was High | Accepted | Record pages now answer 404 for a missing or other-workspace record, except the two program pages in KI-2026-11-14-060. Not measured on the hosted build. | Stays with KI-2026-11-14-060. |
-| KL-2026-09-04-032 | Limit | Accepted | A local measure fund cannot give a city a login that sees only its own reporting work. | Stays: needs a new permission model (roadmap M4 and M13). |
 | KL-2026-09-04-034 | Limit | Accepted | Local measure reports and claims are not linked to project quantities, units or physical outputs. | Stays: a new reporting product (M13), and each agency decides what to count. |
 | KL-2026-09-04-062 | Limit | Accepted | The work program workflow is built. No rural, MPO or non-California agency has been watched through a full two-year cycle. | Stays: an observation, not a code change. |
 | KL-2026-09-07-001 | Limit | Accepted | Work program period reports are internal management reports. They do not establish fund eligibility or a funder's reimbursement forms. A CSV import needs record ids, not names, and unsaved form edits are not kept as drafts. | Stays: agency accounting and funder forms are outside decisions. |
@@ -109,12 +109,12 @@ Rows are grouped by the module a user meets them in.
 
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
+| KL-2026-09-04-024 | High | Open | An award with award conditions cannot be closed out when it finishes under its ceiling with unused funds released. | Accept a reconciled close-out below the ceiling. Needs a migration. |
 | KI-2026-11-16-080 | Medium | Open | An application has no field for the applicant's name, so every application PDF prints "Applicant not entered in OpenPlan". | Add an applicant name field. Needs a migration. |
 | KI-2026-11-16-034 | Low | Open | The application PDF's checklist names an attached document, but a generated report is listed only as "Generated report artifact". | Name the report. |
 | KI-2026-11-16-083 | Low | Open | The ATP packet's Markdown download uses older labels than the application PDF, such as "Lead agency" and "Location". | Use the PDF's words in the Markdown file. |
 | KI-2026-11-16-084 | Low | Open | The template picker starts on the right program only while the opportunity keeps the catalog's exact title and agency. A renamed one starts on the blank scaffold. | Record the catalog key when a program is tracked. Needs a migration. |
 | KI-2026-11-16-127 | Low | Open | The application checklist on screen says "Missing" for an optional item with nothing attached. The PDF says "Not attached". | Show "Not attached" for optional items on screen. |
-| KL-2026-09-04-024 | Limit | Open | An award with award conditions cannot be closed out when it finishes under its ceiling with unused funds released. | Accept a reconciled close-out below the ceiling. Needs a migration. |
 | KL-2026-09-04-039 | Limit | Open | A grant application cannot drop a seeded section, embed attachments or follow a funder's prescribed package. An unfinished section stamps the whole packet DRAFT. | Program-specific packages and embedded files. |
 | KL-2026-09-04-040 | Limit | Open | OpenPlan cannot record that an application was submitted, when, or its confirmation number. | Add submission fields. Needs a migration. |
 | KI-2026-11-02-040 | High | Accepted | The ATP report's equity eligibility line always reads "Not recorded". | Stays: nothing in OpenPlan supplies an equity lens, so that is the honest value. |
@@ -155,7 +155,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-10-12-007 | High | Open | A workspace member can change or delete billed hours through the Data API, so the same hours could be billed twice. Invoice status rules are held in the database. | A database guard on billed time entries. Needs a migration. |
 | KI-2026-11-17-010 | Medium | Open | An award with award conditions can close above its ceiling with no written basis, and an owner or admin can still change an approved request's award link through the Data API. | Require the note and hold the link in the database. Needs a migration. |
 | KI-2026-11-17-013 | Medium | Open | Closing, reconciling or reopening an award without conditions leaves no closure history. | A closure history table for ordinary awards. Needs a migration. |
-| KI-2026-11-17-015 | Low | Open | The warning for costs dated before the award was obligated shows only when a request is logged. Older requests are not flagged on the register or the worksheet. | Run the same check on each register row and the worksheet. |
+| KI-2026-11-17-015 | Low | Open | The warning for costs dated before the award was obligated shows only when a request is logged or a draft is edited. Older requests are not flagged on the register or the worksheet. | Run the same check on each register row and the worksheet. |
 | KI-2026-11-02-054 | Medium | Accepted | A Save click could once run a stale handler in guided forms. Fixed and tested for the invoice form. Other guided forms were not each checked. | Stays: no other form has shown a consequence. |
 | KI-2026-11-16-131 | Low, was High | Accepted | A claim above an award's ceiling needs a written explanation. Awards bound to a handoff version are not assessed this way, and the form does not show the amount remaining. | Stays by design for version-bound awards. |
 | KI-2026-11-16-135 | Low, was High | Accepted | A reimbursement request can be rejected and resubmitted from the Invoicing register. The Grants queue does not offer Resubmit. | Stays: the Invoicing register is the place for it. |
@@ -171,26 +171,26 @@ Rows are grouped by the module a user meets them in.
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
 | KI-2026-09-05-044 | Medium | Open | A finished model run can keep its waiting message, and a note opened before the run finished keeps showing no diagnostics. Not rechecked since September. | Refresh the run state and the note when the run ends. |
-| KI-2026-09-05-048 | Medium | Open | Saved scenario assumptions print as "[object Object]" and do not show their source. | Print the values and their source in words. |
 | KI-2026-09-05-063 | Medium | Open | At 390 px a saved model comparison is a 662 px grid inside a 292 px panel, so it scrolls sideways. Not rechecked since September. | A layout that stacks on narrow screens. |
 | KI-2026-09-05-069 | Medium | Open | Model run columns and the zone badge are cramped on desktop and at 390 px. Not rechecked since September. | A responsive layout for the run table, with KI-2026-09-05-063. |
 | KI-2026-09-06-084 | Medium | Open | A model page can say "Runs 0" at the top while the panel below lists finished runs, because the two counts mean different things. | Name the two counts: runs made here and runs linked. |
 | KI-2026-11-02-050 | Medium | Open | The rule that keeps a running model job from being marked dead is tested as text only, never against a database. | Run the function against a local database in a test. |
+| KL-2026-09-04-008 | Medium | Open | An operator loading a published model study could store a comparison record that omits a required check. Ordinary users cannot reach this. | Make the database refuse a record with a missing check. Needs a migration. |
 | KI-2026-09-04-023 | Low | Open | The guided model launch can keep saying it is waiting for the worker after the run has started. Not rechecked since September. | Take the message from the run's current state. |
 | KI-2026-09-04-024 | Low | Open | The scenario page shows an old "Baseline run missing" warning beside a complete four-run comparison. Not rechecked since September. | Hide the old panel when the four-run comparison is in use. |
+| KI-2026-09-05-048 | Low, was Medium | Open | A saved scenario's assumptions are listed without a source beside each value, and a read-only member sees a nested value as JSON text. They no longer print as "[object Object]". | Show each value's source beside it, and print nested values in words. |
 | KI-2026-09-05-049 | Low | Open | At 390 px the agreement map's callout partly covers the zoom controls. Not rechecked since September. | Move the callout on narrow screens. |
 | KI-2026-09-05-054 | Low | Open | On desktop the model file list sits in a narrow column beside empty space. Not rechecked since September. | Use the available width. |
-| KL-2026-09-04-008 | Limit | Open | An operator loading a published model study could store a comparison record that omits a required check. Ordinary users cannot reach this. | Make the database refuse a record with a missing check. Needs a migration. |
 | KI-2026-08-24-001 | High | Accepted | County and dual-model outputs are screening evidence only. They have not passed a use-specific accuracy rule on an untouched holdout. | Stays as a scientific limit. Both model values and the caveats stay visible. |
 | KI-2026-08-24-002 | High | Accepted | ActivitySim runs with behavior coefficients estimated for another region. A local population does not make its choices locally calibrated. | Stays as a scientific limit. Outputs stay below locally validated claims. |
 | KI-2026-10-12-001 | High | Accepted | A county run's evidence label follows the current validation rules in code. That has not been checked on a real database or by downloading on desktop and phone. | Stays until a native database run and both download checks are recorded. |
 | KI-2026-10-12-018 | High | Accepted | A model stage interrupted on the hosted site is marked Interrupted but cannot resume. The planner runs it again. | Stays: resuming from a stage is a large worker project. |
 | KI-2026-11-02-048 | High | Accepted | County validation does not work on the hosted site, and the page says so. The app cannot read the worker's files there. | Stays: moving those files through Storage or a callback is a large redesign that needs a hosted exercise. |
+| KL-2026-09-04-006 | High | Accepted | The nationwide validation plan is frozen and blocking. No run may be called accepted until its untouched holdout passes. | Stays as a scientific limit. The thresholds are protected. |
+| KL-2026-09-04-013 | High | Accepted | A long, healthy model stage has not been watched end to end, and a quiet stall is caught only by the ActivitySim output check. | Stays with KI-2026-10-12-018. |
 | KI-2026-09-06-085 | Medium | Accepted | The distributed-loading explanation does not let a reader confirm that no point cap or holdout access was used. | Stays as explanatory prose. Source-bound explanations beside the audit would close it. |
-| KL-2026-09-04-006 | Limit | Accepted | The nationwide validation plan is frozen and blocking. No run may be called accepted until its untouched holdout passes. | Stays as a scientific limit. The thresholds are protected. |
-| KL-2026-09-04-007 | Limit | Accepted | Only the Models page checks published model files against their hashes. Reports and the assistant read database records. | Stays: sharing one loader has little practical value now. |
-| KL-2026-09-04-009 | Limit | Accepted | Nothing in the app loads the older distributed-work study into its custody record. | Stays: the native-run custody path replaced it. |
-| KL-2026-09-04-013 | Limit | Accepted | A long, healthy model stage has not been watched end to end, and a quiet stall is caught only by the ActivitySim output check. | Stays with KI-2026-10-12-018. |
+| KL-2026-09-04-007 | Medium | Accepted | Only the Models page checks published model files against their hashes. Reports and the assistant read database records. | Stays: sharing one loader has little practical value now. |
+| KL-2026-09-04-009 | Medium | Accepted | Nothing in the app loads the older distributed-work study into its custody record. | Stays: the native-run custody path replaced it. |
 | KL-2026-10-08-001 | Limit | Accepted | An ActivitySim run in a container can keep running after the program that started it is killed, unless the supervised mode is used. Full-population runs and other container tools are unverified. | Stays: the supervised mode exists, and the rest needs a Linux Docker exercise. |
 
 ## Corridor analysis
@@ -207,7 +207,6 @@ Rows are grouped by the module a user meets them in.
 | --- | --- | --- | --- | --- |
 | KI-2026-11-14-050 | High | Open | A place with fatal-only data and more than about 40 crash locations still ranks half-mile squares, not named roads. A later crash pull still ranks against the first pull's roads. A report generated before Safety is opened looks up fewer roads. | Look up roads for every crash location, extend them when a pull widens, and make the report use the same lookup. That work was built and held back for a redesign. |
 | KI-2026-11-14-070 | Medium | Open | The countermeasure list holds all six roadway-departure items, but a planner finds them by name. They are not sorted by the segment's crash types. | Put matching countermeasures first where the source records crash type. |
-| KI-2026-11-16-063 | Low | Open | When a federal crash pull fails, the severity filter can read "Fatal (0)", which a planner could take for a finding. | Hide the filter counts, or say the pull failed, beside them. |
 | KI-2026-11-01-021 | High | Accepted | A drawn or metro study area gets national fatal-only crash data, and says so, until the planner picks a county or city. | Stays: guessing the state could pick the wrong source. |
 | KI-2026-11-02-001 | High | Accepted | Outside the five places with state injury data, Safety reads fatal crashes only, so it cannot give a killed-or-seriously-injured figure there. It is labeled fatal-only. | Stays: each further state needs its data license read first. |
 | KI-2026-11-02-021 | High | Accepted | Crash pulls made before November 2 count every crash in the place's bounding rectangle. New pulls count inside the boundary and label capped pulls as a lower bound. | Stays: an old pull changes only when a planner retrieves again. |
@@ -236,10 +235,9 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-11-02-015 | Low | Open | On a translated public comment page the map label and the "Open for comments" chip stay in English. | Translate the map label. The chip waits for a fluent reader. |
 | KI-2026-11-02-016 | Low | Open | Engagement staff panels show raw times, account ids, "group category-3" and reason codes such as missing_api_key. | Replace the codes and ids with words. |
 | KI-2026-11-14-400 | Low | Open | Comment history answers "Staff access unavailable" both when the account may not read it and when the access check itself failed. | Answer with an error when the access check fails. |
-| KI-2026-11-15-013 | Low | Open | Dates on public comments print with no time zone, so a resident cannot tell which day a late-evening comment was made. | Print the campaign's time zone with the date. |
 | KI-2026-09-05-055 | Medium | Accepted | Engagement summaries made by the retired generator show no source links. | Stays: they are read-only history. |
 | KI-2026-11-14-322 | Medium | Accepted | A published staff response does not show the project decision it is linked to. The link stays private. | Stays: publishing a decision is an agency choice that needs its own staff step. |
-| KI-2026-11-14-390 | Medium | Accepted | The campaign review PDF cannot print when the settings were last saved, and its footer shows part of a hash. The project report packet still prints response and link ids. | Stays: the snapshot does not hold the save time. The report ids are in the reports backlog. |
+| KI-2026-11-14-390 | Medium | Accepted | The campaign review PDF cannot print when the settings were last saved, and its footer shows part of a hash. The project report packet still prints response and link ids. | Stays: the snapshot does not hold the save time. Taking the ids out of the packet is a separate change. |
 | KI-2026-10-12-008 | Low, was High | Accepted | Comment reads are complete except the sentiment hotspot and category reads, which would undercount a campaign with more than 1,000 clusters or categories. | Stays: no campaign is near that size. Paging those two reads would close it. |
 | KI-2026-11-14-323 | Low | Accepted | The campaign review PDF prints the place saved with the campaign settings, so a project place set later appears only after the settings are saved again. | Stays: saving the settings again fixes it, so a migration is not worth it. |
 | KI-2026-11-14-360 | Low | Accepted | The public response page gives no total of answered comments. A reader counts them under each response. | Stays: a total needs a new phrase in every portal language for little gain. |
@@ -260,7 +258,7 @@ Rows are grouped by the module a user meets them in.
 
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
-| KI-2026-10-12-026 | Medium | Accepted | Every map draws without a Mapbox key, but place search and the background picker still need one. | Stays: key-free search needs another geocoding service. |
+| KI-2026-10-12-026 | Medium | Accepted | Every map can draw without a Mapbox key when the operator sets an open map style address. With neither, maps do not draw (KI-2026-11-16-037). Place search and the background picker still need a key. | Stays: key-free search needs another geocoding service. |
 
 ## Aerial imagery
 
@@ -278,9 +276,8 @@ Rows are grouped by the module a user meets them in.
 | --- | --- | --- | --- | --- |
 | KL-2026-09-04-046 | Limit | Open | An approved Planner Agent action whose result was never recorded does not show anywhere, and the audit write is only a warning. | Show approved actions that have no recorded result. |
 | KL-2026-09-04-048 | Limit | Open | An approval can be used only once. If the audit record of an action fails to save, the action still stands with no record. | Show actions with no recorded result (with KL-2026-09-04-046). |
-| KI-2026-12-24-002 | Low | Accepted | The assistant's Grants summary reports totals and deadlines as unknown when a workspace has more than 200 funding opportunities. | Stays: covered by backlog item assistant-7. |
+| KL-2026-09-04-042 | Low, was High | Accepted | There is no dollar ceiling on AI spending for a whole installation. Each workspace pays with its own key and has a call limit. | Stays: shared hosted AI keys are not allowed, so an installation budget would guard nothing. |
 | KL-2026-09-04-021 | Limit | Accepted | Planner Agent chat works with one provider's API and stays closed until an operator admits a workspace. | Stays: more providers are low value now. |
-| KL-2026-09-04-042 | Limit | Accepted | There is no dollar ceiling on AI spending for a whole installation. Each workspace pays with its own key and has a call limit. | Stays: shared hosted AI keys are not allowed, so an installation budget would guard nothing. |
 | KL-2026-09-04-047 | Limit | Accepted | The agent cannot hold lasting assignments across modules, and outside agent clients are not proven to work with it. | Stays: whole-product agent proof on the roadmap (A0 and A1). |
 | KL-2026-09-10-001 | Limit | Accepted | The project Planner Agent does not fall back to another provider or account when one fails. A project with provider history cannot be deleted, only retired. | Stays: both are deliberate. |
 
@@ -303,15 +300,15 @@ Rows are grouped by the module a user meets them in.
 
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
-| KI-2026-11-17-070 | Low | Open | In dark mode, hover fills, loading skeletons and bar tracks are nearly the same shade as the panel behind them. | A dark surface one step lighter that still passes text contrast. |
+| KI-2026-11-17-070 | Low | Open | In dark mode a hover fill, such as the ghost button's, is nearly the same shade as the panel behind it. Loading shapes and bar tracks now show. | A dark hover surface one step lighter that still passes text contrast. |
 | KI-2026-09-05-058 | High | Accepted | One browser session crashed in September and later page loads failed for lack of browser resources. A fresh browser worked and the cause was never found. | Stays: cause unknown, nothing to fix from code. |
 | KI-2026-11-14-110 | High | Accepted | Text contrast passes on the screens of the proven jobs. Other screens, hover states and exported PDFs were not scanned. | Stays until more screens are scanned in a browser. |
+| KL-2026-09-04-005 | High | Accepted | Environmental review, development review, statewide and tribal agency work have not been observed in use. Safety sources do not give serious-injury data nationwide. | Stays: a scope-wide proof gap that needs observed work by real agencies. |
+| KL-2026-09-04-016 | High | Accepted | Workspace roles do not provide confidential case membership, outside-consultant limits, tribal data rules, legal holds or retention schedules. | Stays: each needs agency policy first. |
+| KL-2026-09-04-017 | High | Accepted | No one has measured usefulness with working planners, or run a full keyboard, screen-reader, phone and print review. | Stays: proof with people, not a code defect. |
 | KI-2026-11-02-052 | Medium | Accepted | A guard lists every file that may use the permission-bypassing database client. It does not see callers of helper functions that wrap that client. | Stays: the guard's stated limit. |
 | KI-2026-11-14-111 | Medium | Accepted | Text on the muted fill was moved to a readable surface on the proven jobs' screens only. | Stays with KI-2026-11-14-110. |
 | KI-2026-11-14-331 | Low | Accepted | In a production build each prefetched record link runs that record's lookup. | Stays: a speed cost the page-speed work already covers. |
-| KL-2026-09-04-005 | Limit | Accepted | Environmental review, development review, statewide and tribal agency work have not been observed in use. Safety sources do not give serious-injury data nationwide. | Stays: a scope-wide proof gap that needs observed work by real agencies. |
-| KL-2026-09-04-016 | Limit | Accepted | Workspace roles do not provide confidential case membership, outside-consultant limits, tribal data rules, legal holds or retention schedules. | Stays: each needs agency policy first. |
-| KL-2026-09-04-017 | Limit | Accepted | No one has measured usefulness with working planners, or run a full keyboard, screen-reader, phone and print review. | Stays: proof with people, not a code defect. |
 | KL-2026-09-04-057 | Limit | Accepted | Agency-wide civil rights, ADA complaint, maintenance certification and audit workflows are not built. | Stays: needs observed cases. |
 | KL-2026-09-04-015 | Record | Accepted | The September first-week run ended with nine passes and three partial outcomes. No complete rerun on the corrected build was made. | Stays as a record. The September 7 release policy replaced whole-campaign gates. |
 
