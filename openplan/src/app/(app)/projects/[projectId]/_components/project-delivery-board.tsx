@@ -206,12 +206,12 @@ export function ProjectDeliveryBoard({
           <div className="module-summary-card">
             <p className="module-summary-label">Milestones</p>
             <p className="module-summary-value">{atLeast(projectControlsSummary.milestoneCount, truncated?.milestones, milestonesUnread)}</p>
-            <p className="module-summary-detail">{milestonesUnread ? "Milestones could not be read." : `${projectControlsSummary.completedMilestoneCount} complete · ${projectControlsSummary.blockedMilestoneCount} blocked.`}</p>
+            {milestonesUnread ? null : <p className="module-summary-detail">{projectControlsSummary.completedMilestoneCount} complete · {projectControlsSummary.blockedMilestoneCount} blocked.</p>}
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Pending submittals</p>
             <p className="module-summary-value">{atLeast(projectControlsSummary.pendingSubmittalCount, truncated?.submittals, submittalsUnread)}</p>
-            <p className="module-summary-detail">{submittalsUnread ? "Submittals could not be read." : `${projectControlsSummary.overdueSubmittalCount} overdue to send.`}</p>
+            {submittalsUnread ? null : <p className="module-summary-detail">{projectControlsSummary.overdueSubmittalCount} overdue to send.</p>}
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Overdue</p>
@@ -259,7 +259,7 @@ export function ProjectDeliveryBoard({
           </div>
           <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
             <h3 className="text-sm font-semibold text-foreground">Next milestone</h3>
-            <p className="mt-2 text-sm text-muted-foreground">{projectControlsSummary.nextMilestone?.title ?? (milestonesUnread ? "Milestones could not be read" : "No upcoming milestone recorded")}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{projectControlsSummary.nextMilestone?.title ?? (milestonesUnread ? "Unknown" : "No upcoming milestone recorded")}</p>
             <p className="mt-2 text-sm text-muted-foreground">
               {projectControlsSummary.nextMilestone
                 ? `${recordCodeLabel(projectControlsSummary.nextMilestone.phase_code)} · target ${fmtDateTime(projectControlsSummary.nextMilestone.target_date, timeZone)}`
@@ -277,7 +277,7 @@ export function ProjectDeliveryBoard({
           </div>
           <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
             <h3 className="text-sm font-semibold text-foreground">Next submittal</h3>
-            <p className="mt-2 text-sm text-muted-foreground">{projectControlsSummary.nextSubmittal?.title ?? (submittalsUnread ? "Submittals could not be read" : "No upcoming submittal recorded")}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{projectControlsSummary.nextSubmittal?.title ?? (submittalsUnread ? "Unknown" : "No upcoming submittal recorded")}</p>
             <p className="mt-2 text-sm text-muted-foreground">
               {projectControlsSummary.nextSubmittal
                 ? `${recordCodeLabel(projectControlsSummary.nextSubmittal.submittal_type)} · due ${fmtDateTime(projectControlsSummary.nextSubmittal.due_date, timeZone)}`
