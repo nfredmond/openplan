@@ -406,6 +406,7 @@ export function ReportStandardDetail({
 
       <PilotWorkflowHandoff
         currentStep="packet"
+        hasAnalysis={!citationLinksUnreadable && savedRunCount > 0}
         canGenerateReport={canWrite}
         projectId={project?.id ?? null}
         reportId={report.id}

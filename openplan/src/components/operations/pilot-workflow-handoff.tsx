@@ -32,6 +32,7 @@ type PilotWorkflowStep = {
 
 type PilotWorkflowHandoffProps = {
   currentStep?: PilotWorkflowStepKey;
+  hasAnalysis?: boolean;
   canGenerateReport?: boolean;
   projectId?: string | null;
   reportId?: string | null;
@@ -116,6 +117,7 @@ function buildPilotWorkflowSteps(input: {
 
 export function PilotWorkflowHandoff({
   currentStep,
+  hasAnalysis = false,
   canGenerateReport = false,
   projectId,
   reportId,
@@ -131,7 +133,7 @@ export function PilotWorkflowHandoff({
     engagementCampaignId,
     publicEngagementHref,
   });
-  const currentIndex = currentStep ? steps.findIndex((step) => step.key === currentStep) : -1;
+  const linked = { context: !!projectId, analysis: hasAnalysis, engagement: !!engagementCampaignId, packet: !!reportId };
 
   return (
     <article className="module-section-surface">
@@ -144,11 +146,11 @@ export function PilotWorkflowHandoff({
       </div>
 
       <div className="mt-4 module-record-list">
-        {steps.map((step, index) => {
+        {steps.map((step) => {
           const Icon = step.icon;
           const isCurrent = step.key === currentStep;
-          const isComplete = currentIndex > -1 && index < currentIndex;
-          const statusLabel = isCurrent ? "Current surface" : isComplete ? "Context carried" : "Next handoff";
+          const isComplete = !isCurrent && linked[step.key];
+          const statusLabel = isCurrent ? "Current step" : isComplete ? "Linked" : "Not linked";
           const rowClassName = [
             "module-record-row transition-colors hover:border-emerald-600/30 hover:bg-emerald-500/[0.05]",
             isCurrent ? "border-emerald-600/35 bg-emerald-500/[0.07]" : "",
