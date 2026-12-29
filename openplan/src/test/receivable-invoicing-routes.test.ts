@@ -323,6 +323,7 @@ beforeEach(() => {
       project_id: PROJECT,
       status: "draft",
       retention_percent: 0,
+      invoice_date: "2026-10-01",
     },
     error: null,
   });
@@ -1585,6 +1586,39 @@ describe("PATCH /api/invoicing/client-invoices/[invoiceId]: an entered sent or p
     const response = await patch({ status: "sent", sentDate: "2026-10-01" });
     expect(response.status).toBe(200);
     expect(invoiceUpdateMock).toHaveBeenCalledWith({ status: "sent", sent_date: "2026-10-01" });
+  });
+
+  it("never lets an invoice go out without an invoice date, and stores the one entered with it", async () => {
+    const undated = { status: "draft", invoice_date: null, due_date: "2026-10-31" };
+    for (const [body, status, error] of [
+      [{ sentDate: "2026-10-05" }, 422, "Enter the invoice date before marking this invoice sent."],
+      [{}, 422, "Enter the invoice date before marking this invoice sent."],
+      [{ sentDate: "2026-10-05", invoiceDate: "2026-11-01" }, 422, "The due date cannot be before the invoice date."],
+      [{ sentDate: "2026-10-05", invoiceDate: "2026-10-06" }, 422, "The sent date cannot be before the invoice date."],
+      [{ sentDate: "2026-10-05", invoiceDate: "2026-02-30" }, 400, "Use a valid invoice date."],
+    ] as const) {
+      invoiceIs(undated);
+      const response = await patch({ status: "sent", ...body });
+      expect(response.status, JSON.stringify(body)).toBe(status);
+      expect(await response.json()).toEqual({ error });
+      invoiceDetailSingleMock.mockReset();
+    }
+    expect(invoiceUpdateMock).not.toHaveBeenCalled();
+
+    invoiceIs(undated);
+    expect((await patch({ status: "sent", sentDate: "2026-10-05", invoiceDate: "2026-10-01" })).status).toBe(200);
+    expect(invoiceUpdateMock).toHaveBeenCalledWith({ status: "sent", sent_date: "2026-10-05", invoice_date: "2026-10-01" });
+  });
+
+  it("does not replace an invoice date already on the draft, or take one with another step", async () => {
+    invoiceIs({ status: "draft", invoice_date: "2026-09-30" });
+    const response = await patch({ status: "sent", sentDate: "2026-10-05", invoiceDate: "2026-10-01" });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "This invoice already has an invoice date. Reload to see it." });
+    const wrongStep = await patch({ status: "paid", paidDate: "2026-10-05", invoiceDate: "2026-10-01" });
+    expect(wrongStep.status).toBe(400);
+    expect(await wrongStep.json()).toEqual({ error: "Enter an invoice date only when marking an invoice sent." });
+    expect(invoiceUpdateMock).not.toHaveBeenCalled();
   });
 
   it("records the paid date the planner entered", async () => {
