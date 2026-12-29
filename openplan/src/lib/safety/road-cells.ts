@@ -9,6 +9,7 @@
  * always wins over a half-stored newer one. Everything ranked is read back from
  * the table, so a road that was not saved cannot rank.
  */
+import { unstable_cache } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isCorridorLineGeoJson } from "@/lib/cartographic/corridor-line-geojson";
 import { inBatches, readEveryPageByIds } from "@/lib/supabase/paged-read";
@@ -26,6 +27,7 @@ import { lookUpUsRoadCells, US_ROAD_SOURCE_ID, type UsRoadLookup, type UsRoadPie
 /** Cells read or written in one request, and requests open at once. */
 const CELL_BATCH = 50;
 const OPEN_REQUESTS = 6;
+const NAMES_KEPT_SECONDS = 30 * 24 * 60 * 60;
 
 type Point = { longitude: number; latitude: number };
 
@@ -36,6 +38,8 @@ export type RoadView = {
   placeRoads: SafetyRoadContextFeature[];
   /** True when the roads around this place were not looked up yet. */
   isPending: (point: Point) => boolean;
+  /** True when a newer edition is stored in part, so segment ids will change once it is whole. */
+  newerEditionStarted: boolean;
   /** The nearest named road, or why there is none. `others` are roads known from elsewhere. */
   nameNear: (point: Point, others?: readonly SafetyRoadContextFeature[]) => SafetyRoadIdentity;
 };
@@ -71,6 +75,25 @@ const byId = (roads: Map<string, SafetyRoadContextFeature>) =>
   [...roads.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
 
 /**
+ * Look up roads that only name places, for a view with no project to save cells
+ * in. A whole answer is kept on the server, so the same view asks once.
+ */
+async function lookUpNamesOnly(cells: readonly number[]): Promise<UsRoadLookup | null> {
+  let found = null as UsRoadLookup | null;
+  try {
+    const kept = await unstable_cache(async () => {
+      found = await lookUpUsRoadCells(() => cells);
+      // A throw is not kept, so the places still missing are asked for again.
+      if (!found || found.cells.size < cells.length) throw new Error("Some places were not answered");
+      return { vintage: found.vintage, cells: [...found.cells] };
+    }, ["safety-road-names", ...cells.map(String)], { revalidate: NAMES_KEPT_SECONDS })();
+    return { vintage: kept.vintage, cells: new Map(kept.cells) };
+  } catch {
+    return found;
+  }
+}
+
+/**
  * Read the roads for one view, or null when they could not be read.
  *
  * With `lookUp`, cells missing from the current Census edition are asked for
@@ -100,6 +123,20 @@ export async function loadRoadView(
   const addStored = (vintage: string, cell: number) => stored.set(vintage, (stored.get(vintage) ?? new Set()).add(cell));
   const db = client as SupabaseClient;
   let { lookUp } = options;
+  /** Change the stored cells as the server. False, with a warning, when that failed. */
+  const write = async (
+    event: string,
+    change: (table: ReturnType<SupabaseClient["from"]>) => PromiseLike<{ error: { message: string } | null }>,
+  ) => {
+    try {
+      const { error } = await change((options.lookUp!.service() as SupabaseClient).from("safety_road_cells"));
+      if (error) throw error;
+      return true;
+    } catch (error) {
+      options.lookUp!.warn(event, { projectId, error: (error as { message?: string } | null)?.message ?? "unknown" });
+      return false;
+    }
+  };
 
   if (projectId && needed.length > 0) {
     const keys = await readEveryPageByIds<{ cell: number; source_vintage: string }>(
@@ -122,23 +159,20 @@ export async function loadRoadView(
 
   let fresh: UsRoadLookup | null = null;
   if (lookUp && needed.length > 0) {
-    fresh = await lookUpUsRoadCells((vintage) => needed.filter((cell) => !stored.get(vintage)?.has(cell)));
+    fresh = projectId
+      ? await lookUpUsRoadCells((vintage) => needed.filter((cell) => !stored.get(vintage)?.has(cell)))
+      : await lookUpNamesOnly(needed);
     if (fresh && projectId) {
       const { vintage, cells } = fresh;
       for (const batch of inBatches([...cells], CELL_BATCH)) {
-        try {
-          const { error } = await (lookUp.service() as SupabaseClient).from("safety_road_cells").upsert(
-            batch.map(([cell, { roads, confirmedCount }]) => ({
-              project_id: projectId, source_id: US_ROAD_SOURCE_ID, source_vintage: vintage, cell, roads, confirmed_count: confirmedCount,
-            })),
-            // A stored cell is finished. The same cell from another view is left as it is.
-            { onConflict: "project_id,source_id,cell,source_vintage", ignoreDuplicates: true },
-          );
-          if (error) throw error;
-          for (const [cell] of batch) addStored(vintage, cell);
-        } catch (error) {
-          lookUp.warn("safety_road_cells_write_failed", { projectId, error: (error as { message?: string } | null)?.message ?? "unknown" });
-        }
+        const saved = await write("safety_road_cells_write_failed", (table) => table.upsert(
+          batch.map(([cell, { roads, confirmedCount }]) => ({
+            project_id: projectId, source_id: US_ROAD_SOURCE_ID, source_vintage: vintage, cell, roads, confirmed_count: confirmedCount,
+          })),
+          // A stored cell is finished. The same cell from another view is left as it is.
+          { onConflict: "project_id,source_id,cell,source_vintage", ignoreDuplicates: true },
+        ));
+        if (saved) for (const [cell] of batch) addStored(vintage, cell);
       }
     }
   }
@@ -159,6 +193,7 @@ export async function loadRoadView(
     if (placeCells.has(cell)) for (const piece of pieces) placeRoads.set(piece.id, piece);
   };
   if (projectId && vintage) {
+    const unreadable: number[] = [];
     const cells = needed.filter((cell) => stored.get(vintage)?.has(cell));
     for (const open of inBatches(inBatches(cells, CELL_BATCH), OPEN_REQUESTS)) {
       const pages = await Promise.all(open.map((batch) => db.from("safety_road_cells")
@@ -172,7 +207,10 @@ export async function loadRoadView(
         for (const row of data as Array<{ cell: number; roads: unknown }>) {
           const cell = Number(row.cell);
           const pieces = pieceFeatures(row.roads, vintage);
-          if (!pieces) continue;
+          if (!pieces) {
+            unreadable.push(cell);
+            continue;
+          }
           ranked.add(cell);
           keep(cell, pieces);
           for (const piece of pieces) {
@@ -182,6 +220,11 @@ export async function loadRoadView(
           }
         }
       }
+    }
+    // A row whose roads cannot be read would count as looked up for good. Without it the next view asks again.
+    for (const batch of lookUp ? inBatches(unreadable, CELL_BATCH) : []) {
+      await write("safety_road_cells_delete_failed", (table) => table.delete()
+        .eq("project_id", projectId).eq("source_id", US_ROAD_SOURCE_ID).eq("source_vintage", vintage).in("cell", batch));
     }
   }
   // Roads read but not saved can still name a place, in the edition used above.
@@ -199,6 +242,7 @@ export async function loadRoadView(
       const cell = roadCell(point);
       return cell !== null && !ranked.has(cell);
     },
+    newerEditionStarted: vintage !== null && [...stored.keys()].some((edition) => edition > vintage),
     nameNear: (point, others = []) => {
       const cell = roadCell(point);
       return matchSafetyRoadIdentity(point.longitude, point.latitude, [...(cell !== null && named.has(cell) ? known : []), ...others]);

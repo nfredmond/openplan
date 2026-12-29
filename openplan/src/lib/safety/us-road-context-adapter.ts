@@ -11,6 +11,8 @@ export const US_ROAD_SOURCE_ID = "us-census-tiger-line-cache";
 
 /** One pass: 12 seconds and this many requests, three at a time. */
 const PASS_MILLISECONDS = 12_000;
+/** The share of a pass for everything but the closing edition read, which keeps the rest. */
+const READING_SHARE = 0.75;
 const MAX_REQUESTS = 40;
 const REQUEST_MILLISECONDS = 5_000;
 const GROUP_CELLS = 64;
@@ -103,21 +105,22 @@ export async function lookUpUsRoadCells(
   fetcher: FetchLike = fetch,
   passMilliseconds: number = PASS_MILLISECONDS,
 ): Promise<UsRoadLookup | null> {
+  // Both clocks start here. A slow first edition read then shortens the reading,
+  // never the closing edition read, without which nothing read can be kept.
   const pass = AbortSignal.timeout(passMilliseconds);
-  const signal = () => AbortSignal.any([pass, AbortSignal.timeout(REQUEST_MILLISECONDS)]);
-  const readEdition = async (init: RequestInit & { next?: { revalidate: number } }) => {
-    const response = await fetcher(`${TIGERWEB_ROOT}/2?f=pjson`, { ...init, signal: signal() });
+  const reading = AbortSignal.timeout(passMilliseconds * READING_SHARE);
+  const within = (clock: AbortSignal) => AbortSignal.any([clock, AbortSignal.timeout(REQUEST_MILLISECONDS)]);
+  const readEdition = async (clock: AbortSignal, init: RequestInit & { next?: { revalidate: number } }) => {
+    const response = await fetcher(`${TIGERWEB_ROOT}/2?f=pjson`, { ...init, signal: within(clock) });
     return response.ok ? readVintage(await response.json()) : null;
   };
 
   try {
-    const published = await readEdition({ next: { revalidate: 24 * 60 * 60 } });
+    const published = await readEdition(reading, { next: { revalidate: 24 * 60 * 60 } });
     if (!published || missing(published).length === 0) return null;
-    const vintage = await readEdition({ cache: "no-store" });
+    const vintage = await readEdition(reading, { cache: "no-store" });
     if (!vintage) return null;
 
-    // Time is kept back for the second edition read.
-    const reading = AbortSignal.timeout(passMilliseconds * 0.85);
     let requests = 0;
     const ask = async (layer: number, rings: Position[][], params: Record<string, string>) => {
       requests += 1;
@@ -125,7 +128,7 @@ export async function lookUpUsRoadCells(
       const response = await fetcher(`${TIGERWEB_ROOT}/${layer}/query`, {
         method: "POST",
         cache: "no-store",
-        signal: AbortSignal.any([reading, signal()]),
+        signal: within(reading),
         body: new URLSearchParams({
           where: "NAME IS NOT NULL",
           geometry: JSON.stringify({ rings, spatialReference: { wkid: 4326 } }),
@@ -193,7 +196,7 @@ export async function lookUpUsRoadCells(
         later.push(...halves);
       }
     }
-    if (cells.size === 0 || await readEdition({ cache: "no-store" }) !== vintage) return null;
+    if (cells.size === 0 || await readEdition(pass, { cache: "no-store" }) !== vintage) return null;
     return { vintage, cells };
   } catch {
     return null;

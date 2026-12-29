@@ -78,6 +78,9 @@ export function censusRoadService(initial: { edition?: string; roads: CensusRoad
 
 type Row = Record<string, unknown> & { project_id: string; source_id: string; source_vintage: string; cell: number; roads: unknown };
 
+const matches = (row: Row, filters: ReadonlyArray<[string, unknown]>) => filters.every(([column, value]) =>
+  Array.isArray(value) ? value.map(String).includes(String(row[column])) : row[column] === value);
+
 export function roadCellTable(rows: Row[] = []) {
   const keyOf = (row: Row) => [row.project_id, row.source_id, row.cell, row.source_vintage].join("|");
   const held = new Map(rows.map((row) => [keyOf(row), row]));
@@ -96,8 +99,7 @@ export function roadCellTable(rows: Row[] = []) {
           const orders: string[] = [];
           const answer = () => {
             if (table.readError) return { data: null, error: table.readError };
-            const matching = [...held.values()].filter((row) => filters.every(([column, value]) =>
-              Array.isArray(value) ? value.map(String).includes(String(row[column])) : row[column] === value));
+            const matching = [...held.values()].filter((row) => matches(row, filters));
             for (const column of [...orders].reverse()) {
               matching.sort((a, b) => (a[column] as number) < (b[column] as number) ? -1 : (a[column] as number) > (b[column] as number) ? 1 : 0);
             }
@@ -124,8 +126,35 @@ export function roadCellTable(rows: Row[] = []) {
           }
           return { error: null };
         },
+        delete: () => {
+          const filters: Array<[string, unknown]> = [];
+          const chain = {
+            eq: (column: string, value: unknown) => { filters.push([column, value]); return chain; },
+            in: (column: string, values: unknown[]) => { filters.push([column, values]); return chain; },
+            then: (resolve: (value: { error: { message: string } | null }) => unknown) => {
+              if (!table.writeError) for (const [key, row] of held) if (matches(row, filters)) held.delete(key);
+              return Promise.resolve({ error: table.writeError }).then(resolve);
+            },
+          };
+          return chain;
+        },
       };
     },
   };
   return table;
+}
+
+/**
+ * Next's server cache for tests: an answer is kept as text under its key, and a
+ * throw is not kept. The real one also compares the function's own source.
+ */
+export function serverCache() {
+  const kept = new Map<string, string>();
+  return {
+    unstable_cache: <T>(work: () => Promise<T>, key: string[]) => async (): Promise<T> => {
+      const at = key.join(",");
+      if (!kept.has(at)) kept.set(at, JSON.stringify(await work()));
+      return JSON.parse(kept.get(at)!) as T;
+    },
+  };
 }

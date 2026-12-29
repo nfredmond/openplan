@@ -24,6 +24,8 @@ import { lookUpUsRoadCells } from "@/lib/safety/us-road-context-adapter";
 import { distanceToRoadMeters } from "@/lib/safety/road-context";
 import { censusRoadService, roadCellTable, type CensusRoad } from "./helpers/road-cells";
 
+vi.mock("next/cache", async () => (await import("./helpers/road-cells")).serverCache());
+
 const PROJECT = "33333333-3333-4333-8333-333333333333";
 type Crash = HighInjuryNetworkCrash;
 type Table = ReturnType<typeof roadCellTable>;
@@ -384,6 +386,69 @@ describe("how much one view asks", () => {
     const lookup = await lookUpUsRoadCells(() => cells, service.fetch, 1_000);
     expect(Date.now() - started).toBeLessThan(1_500);
     expect(lookup?.cells.size).toBe(64);
+  });
+});
+
+describe("a slow road service", () => {
+  it("keeps the answered cells when reading the edition takes a tenth of the time each", async () => {
+    const service = censusRoadService({ roads: [] });
+    const cells = Array.from({ length: 200 }, (_, index) => roadCell({ longitude: -120 + index * 0.02, latitude: 39.5 })!);
+    service.before = (query, signal) => !query ? new Promise((resolve, reject) => {
+      const answer = setTimeout(resolve, 200);
+      signal!.addEventListener("abort", () => { clearTimeout(answer); reject(signal!.reason); });
+    }) : service.queries.length <= 3 ? Promise.resolve()
+      : new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
+    const started = Date.now();
+    const lookup = await lookUpUsRoadCells(() => cells, service.fetch, 2_000);
+    expect(lookup?.cells.size).toBe(64);
+    // The whole pass, closing read included, stays inside its limit.
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+});
+
+describe("a view without a project", () => {
+  const place = crash("one", -120.498, 39.501);
+  const roads: CensusRoad[] = [{ oid: 1, name: "Main", line: [[-120.5, 39.501], [-120.496, 39.501]] }];
+  const name = async (places: Crash[]) => {
+    const roadView = await loadRoadView(roadCellTable(), null, { crashes: [], places }, { lookUp: { service: () => { throw new Error("nothing is saved"); }, warn: () => {} } });
+    return roadView!.nameNear(place);
+  };
+
+  it("names its places and asks the service once for the same places", async () => {
+    const service = censusRoadService({ roads });
+    await served(service, async () => {
+      expect(await name([place])).toMatchObject({ status: "matched", name: "Main", vintage: "2026-01-01" });
+      const sent = service.queries.length + service.editionReads;
+      expect(await name([place])).toMatchObject({ status: "matched", name: "Main", vintage: "2026-01-01" });
+      expect(service.queries.length + service.editionReads).toBe(sent);
+    });
+  });
+
+  it("shows a partial answer and asks again for it", async () => {
+    const service = censusRoadService({ roads });
+    service.fail = ({ rings }) => rings.some((ring) => ring[0][0] > -120.4);
+    const places = [place, crash("two", -120.3, 39.501)];
+    await served(service, async () => {
+      expect(await name(places)).toMatchObject({ name: "Main" });
+      const sent = service.queries.length;
+      expect(await name(places)).toMatchObject({ name: "Main" });
+      expect(service.queries.length).toBeGreaterThan(sent);
+    });
+  });
+});
+
+describe("a stored row whose roads cannot be read", () => {
+  it("is removed, counted as not looked up, and asked for again by the next view", async () => {
+    const service = censusRoadService({ roads: [{ oid: 1, name: "Main", line: [[-120.5, 39.501], [-120.496, 39.501]] }] });
+    const crashes = [crash("one", -120.498, 39.501), crash("two", -120.48, 39.501)];
+    const table = roadCellTable();
+    await served(service, async () => {
+      const whole = await rank(table, crashes);
+      const broken = roadCellTable(table.rows().map((row, index) => (index === 0 ? { ...row, roads: [{ label: "old shape" }] } : row)));
+      expect(await rank(broken, crashes)).toMatchObject({ crashesNotLookedUp: 1 });
+      expect(broken.rows()).toHaveLength(1);
+      expect(await rank(broken, crashes)).toEqual(whole);
+    });
   });
 });
 
