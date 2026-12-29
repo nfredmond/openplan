@@ -623,7 +623,7 @@ vi.mock("@/components/engagement/location-display-map", () => ({
 
 import EngagementCampaignDetailPage from "@/app/(app)/engagement/[campaignId]/page";
 
-async function renderPage(searchParams?: { created?: string; tab?: string }) {
+async function renderPage(searchParams?: { created?: string; tab?: string; projectId?: string; crashRadius?: string }) {
   render(
     await EngagementCampaignDetailPage({
       params: Promise.resolve({ campaignId: "50000000-0000-4000-8000-000000000001" }),
@@ -1007,16 +1007,30 @@ describe("EngagementCampaignDetailPage", () => {
       surveyWaitingStandIn.value = { data: null, count: 3, error: null };
       for (const tab of CAMPAIGN_TABS) {
         await renderTabAfresh(tab);
+        // To the list itself: on Responses a link to the tab alone would go nowhere.
         expect(waitingLink("3 survey responses waiting")).toHaveAttribute(
           "href",
-          "/engagement/50000000-0000-4000-8000-000000000001?tab=responses"
+          "/engagement/50000000-0000-4000-8000-000000000001?tab=responses#survey-review"
         );
       }
+      // The last tab rendered is not Responses, so the list is not in the page yet.
+      expect(document.getElementById("survey-review")).toBeNull();
+      await renderTabAfresh("responses");
+      expect(document.getElementById("survey-review")).toHaveTextContent("Survey responses");
 
       await renderTabAfresh("record", () => {
         surveyWaitingStandIn.value = { data: null, count: 1, error: null };
       });
       expect(waitingLink("1 survey response waiting")).toBeInTheDocument();
+    });
+
+    it("keeps the rest of the address on the way to the review list, as the tab strip does", async () => {
+      surveyWaitingStandIn.value = { data: null, count: 3, error: null };
+      await renderPage({ tab: "analysis", projectId: "50000000-0000-4000-8000-000000000009", crashRadius: "400" });
+
+      const kept = "/engagement/50000000-0000-4000-8000-000000000001?tab=responses&projectId=50000000-0000-4000-8000-000000000009&crashRadius=400";
+      expect(waitingLink("3 survey responses waiting")).toHaveAttribute("href", `${kept}#survey-review`);
+      expect(document.querySelector('[data-page-tab="responses"]')).toHaveAttribute("href", kept);
     });
 
     it("says nothing when none wait", async () => {
@@ -2287,13 +2301,14 @@ describe("EngagementCampaignDetailPage", () => {
     it("links to the Responses tab from a tab that does not hold the queue", async () => {
       itemsOrderMock.mockResolvedValueOnce({ data: [pendingItem("item-1")], error: null });
 
-      await renderPage({ tab: "record" });
+      await renderPage({ tab: "record", crashRadius: "400" });
 
       const banner = screen.getByTestId("moderation-honesty-banner");
       expect(banner).toHaveTextContent(/1 submission is waiting for review/);
+      // The rest of the address is kept, as the tab strip keeps it.
       expect(within(banner).getByRole("link", { name: "Review comments" })).toHaveAttribute(
         "href",
-        "/engagement/50000000-0000-4000-8000-000000000001?tab=responses"
+        "/engagement/50000000-0000-4000-8000-000000000001?tab=responses&crashRadius=400"
       );
     });
 

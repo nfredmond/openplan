@@ -439,7 +439,7 @@ export function SurveyReviewQueue({ campaignId, calendar = null }: { campaignId:
   }, [data]);
 
   return (
-    <section className="module-section-surface space-y-4" aria-busy={loading}>
+    <section id="survey-review" className="module-section-surface scroll-mt-24 space-y-4" aria-busy={loading}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="module-section-title">
           {data && data.receivedTotal > 0 ? `Survey responses: ${data.waitingTotal} waiting for review` : "Survey responses"}

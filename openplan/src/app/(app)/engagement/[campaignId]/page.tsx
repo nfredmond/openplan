@@ -43,7 +43,7 @@ import {
   readNearbyCrashes,
 } from "@/lib/engagement/crash-corroboration";
 import { PageTabPanel } from "@/components/ui/page-tab-panel";
-import { PAGE_TAB_QUERY_KEY, resolvePageTab } from "@/lib/ui/page-tabs";
+import { PAGE_TAB_QUERY_KEY, pageTabHref, resolvePageTab } from "@/lib/ui/page-tabs";
 import { buildCampaignTabs } from "./_tabs";
 import { CampaignModerationSummary } from "./_components/campaign-moderation-summary";
 import { loadCampaignRowForRequest } from "./_components/campaign-row-for-request";
@@ -639,6 +639,8 @@ export default async function EngagementCampaignDetailPage({
     requestedTab,
     campaign.status === "draft" ? "setup" : "responses",
   );
+  // Keeps the rest of the query, as the tab strip does.
+  const responsesHref = pageTabHref(`/engagement/${campaign.id}`, "responses", query);
   return (
     <section className="module-page grid-cols-[minmax(0,1fr)]">
       <CartographicSurfaceWide /><PlanningContextStripForProject requestedProjectId={query.projectId} project={project} error={projectResult.error} />
@@ -660,8 +662,9 @@ export default async function EngagementCampaignDetailPage({
                   : "No flagged items"}
             </span>
             {!surveyWaiting.count ? null : canManageContextLayers ? (
+              // To the review list itself, so it also moves a reader already on Responses.
               <Link
-                href={`/engagement/${campaign.id}?tab=responses`}
+                href={`${responsesHref}#survey-review`}
                 className="text-label text-muted-foreground underline underline-offset-2 hover:text-foreground"
               >
                 {surveyWaitingLabel}
@@ -693,7 +696,7 @@ export default async function EngagementCampaignDetailPage({
             } waiting for review. Residents currently see none of them. The public page shows approved comments only.`}
             action={
               activeTab === "responses" ? null : (
-                <Link href={`/engagement/${campaign.id}?tab=responses`} className="module-inline-action w-fit">
+                <Link href={responsesHref} className="module-inline-action w-fit">
                   Review comments
                 </Link>
               )
