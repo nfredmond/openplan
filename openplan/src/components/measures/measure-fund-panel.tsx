@@ -576,7 +576,7 @@ export function MeasureFundPanel({
                         formatLedgerMoney(period.receivedAmount, currencyCode)
                       )}
                       {period.receivedOn ? (
-                        <div className="text-xs text-muted-foreground">Received <span className="whitespace-nowrap">{formatWorkDeadlineDate(period.receivedOn)}</span></div>
+                        <div className="text-xs text-muted-foreground"><span className="whitespace-nowrap">Received {formatWorkDeadlineDate(period.receivedOn)}</span></div>
                       ) : null}
                       {period.receiptSourceNote ? (
                         <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{period.receiptSourceNote}</div>

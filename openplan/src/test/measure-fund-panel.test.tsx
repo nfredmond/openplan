@@ -114,7 +114,7 @@ describe("a recorded receipt cannot be erased by an empty Save", () => {
 
     const row = screen.getByText("FY26 Q1").closest("tr") as HTMLElement;
     expect(within(row).getByText("$50,000.00")).toBeInTheDocument();
-    for(const day of ["Jul 1, 2025","Sep 30, 2025","Oct 20, 2025"])expect(within(row).getByText(day)).toHaveClass("whitespace-nowrap");
+    for(const day of ["Jul 1, 2025","Sep 30, 2025","Received Oct 20, 2025"])expect(within(row).getByText(day)).toHaveClass("whitespace-nowrap");
     expect(within(row).getByText("Treasurer's remittance advice")).toBeInTheDocument();
     expect(screen.queryAllByRole("textbox")).toHaveLength(0);
     expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
