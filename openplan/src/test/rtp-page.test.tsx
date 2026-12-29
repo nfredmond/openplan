@@ -51,8 +51,23 @@ const reportArtifactsSelectMock = vi.fn(() => ({ in: reportArtifactsInMock }));
   fails.
 */
 const transcriptionCandidatesReadMock = vi.fn();
-const transcriptionCandidatesInMock = vi.fn(paged(transcriptionCandidatesReadMock));
-const transcriptionCandidatesSelectMock = vi.fn(() => ({ in: transcriptionCandidatesInMock }));
+/** Answers like the server: the exact count of the matching rows, beside no more than the rows asked for. */
+const transcriptionCandidatesSelectMock = vi.fn((_columns: string, options?: { count?: string }) => {
+  const filters: Array<[string, unknown]> = [];
+  const query = {
+    eq: (column: string, value: unknown) => {
+      filters.push([column, value]);
+      return query;
+    },
+    limit: async (rowLimit: number) => {
+      const { data, error } = await transcriptionCandidatesReadMock();
+      if (error) return { data: null, count: null, error };
+      const rows = (data as Array<Record<string, unknown>>).filter((row) => filters.every(([column, value]) => row[column] === value));
+      return { data: rows.slice(0, rowLimit), count: options?.count === "exact" ? rows.length : null, error: null };
+    },
+  };
+  return query;
+});
 
 const workspaceMaybeSingleMock = vi.fn();
 
@@ -437,6 +452,15 @@ describe("RtpPage", () => {
     });
     await renderPage();
     expect(document.body).toHaveTextContent("Read from a document · 1100 saved, 104 waiting");
+    // Two counts for the one plan, however many rows were copied.
+    expect(transcriptionCandidatesReadMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("says copied text is unknown when it could not be counted", async () => {
+    transcriptionCandidatesReadMock.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+    await renderPage();
+    expect(document.body).toHaveTextContent("Copied text unknown");
+    expect(document.body).not.toHaveTextContent("Read from a document");
   });
 
   it("shows one plan without filters", async () => {

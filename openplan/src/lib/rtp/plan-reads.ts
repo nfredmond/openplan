@@ -15,13 +15,17 @@ export type PlanReadError = { message: string; code?: string | null };
 type PlanRead<Row> = { data: Row[] | null; error: PlanReadError | null };
 type PlanPage<Row> = PromiseLike<PagedReadPage<Row, PlanReadError>>;
 
-/** Every project listed in these plans, newest first within a plan. */
-export function readPlanProjectLinks<Row>(
+/**
+ * Every project listed in these plans, newest first within a plan. A project
+ * added between two pages pushes a row already read onto the next one, so a
+ * link that comes back twice is kept once and its cost is never counted twice.
+ */
+export async function readPlanProjectLinks<Row extends { id: string }>(
   supabase: PlanReadClient,
   rtpCycleIds: readonly string[],
   columns: string
 ): Promise<PlanRead<Row>> {
-  return readEveryPageByIds<Row, PlanReadError>(
+  const links = await readEveryPageByIds<Row, PlanReadError>(
     rtpCycleIds,
     (ids, from, to) =>
       supabase
@@ -33,6 +37,35 @@ export function readPlanProjectLinks<Row>(
         .range(from, to) as PlanPage<Row>,
     "the plan's project list has more rows than could be read"
   );
+  return links.data ? { ...links, data: [...new Map(links.data.map((link) => [link.id, link])).values()] } : links;
+}
+
+/** How many figures copied out of a document each plan has saved and waiting, counted by the database. */
+export async function countPlanCopiedText(
+  supabase: PlanReadClient,
+  rtpCycleIds: readonly string[]
+): Promise<{ data: Map<string, { acceptedCount: number; waitingCount: number }> | null; error: PlanReadError | null }> {
+  // One row comes back beside each count, because a count with no body also loses the reason it failed.
+  const count = (rtpCycleId: string, status: "accepted" | "pending") =>
+    supabase
+      .from("rtp_extraction_candidates")
+      .select("id", { count: "exact" })
+      .eq("rtp_cycle_id", rtpCycleId)
+      .eq("status", status)
+      .limit(1);
+  const counts = new Map<string, { acceptedCount: number; waitingCount: number }>();
+  const errors = await Promise.all(
+    rtpCycleIds.map(async (id): Promise<PlanReadError | null> => {
+      const [accepted, waiting] = await Promise.all([count(id, "accepted"), count(id, "pending")]);
+      const error = accepted.error ?? waiting.error;
+      if (error) return error;
+      if (accepted.count === null || waiting.count === null) return { message: "the copied text was not counted" };
+      counts.set(id, { acceptedCount: accepted.count, waitingCount: waiting.count });
+      return null;
+    })
+  );
+  const error = errors.find((entry) => entry) ?? null;
+  return error ? { data: null, error } : { data: counts, error: null };
 }
 
 /** Every engagement campaign attached to one plan, most recently updated first. */

@@ -39,6 +39,8 @@ import {
   loadRtpFinancialElement,
   type RtpFinancialElementSupabaseLike,
 } from "@/lib/rtp/financial-element-queries";
+import { readPlanCampaigns, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
+import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { compareRtpPacketPostureForCycle } from "@/lib/assistant/rtp-packet-posture";
 import {
   describeComparisonSnapshotAggregate,
@@ -3002,6 +3004,14 @@ type RtpAssistantProjectLinkRow = {
   projects?: { id: string; name: string } | Array<{ id: string; name: string }> | null;
 };
 
+type RtpAssistantPacketRow = {
+  id: string;
+  title: string | null;
+  generated_at: string | null;
+  latest_artifact_kind: string | null;
+  updated_at: string;
+};
+
 async function loadRtpContext(
   supabase: SupabaseLike,
   userId: string,
@@ -3037,20 +3047,21 @@ async function loadRtpContext(
       .from("rtp_cycle_chapters")
       .select("id, status")
       .eq("rtp_cycle_id", cycle.id),
-    supabase
-      .from("project_rtp_cycle_links")
-      .select(RTP_CYCLE_LINK_ASSISTANT_COLUMNS)
-      .eq("rtp_cycle_id", cycle.id),
-    supabase
-      .from("engagement_campaigns")
-      .select("id")
-      .eq("rtp_cycle_id", cycle.id),
-    supabase
-      .from("reports")
-      .select("id, title, generated_at, latest_artifact_kind, updated_at")
-      .eq("rtp_cycle_id", cycle.id)
-      .eq("report_type", "board_packet")
-      .order("updated_at", { ascending: false }),
+    // The page's own readers, so the assistant counts and prices the same rows.
+    readPlanProjectLinks<RtpAssistantProjectLinkRow>(supabase, [cycle.id], RTP_CYCLE_LINK_ASSISTANT_COLUMNS),
+    readPlanCampaigns<{ id: string }>(supabase, cycle, "id"),
+    readEveryPageAsResult<RtpAssistantPacketRow>(
+      (from, to) =>
+        supabase
+          .from("reports")
+          .select("id, title, generated_at, latest_artifact_kind, updated_at")
+          .eq("rtp_cycle_id", cycle.id)
+          .eq("report_type", "board_packet")
+          .order("updated_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to),
+      "this plan has more board packets than could be read"
+    ),
     // THE SHARED LOADER, NOT THREE HAND-WRITTEN READS. The cycle page, the
     // export route and the report-generate route all go through this one
     // function, and its own header says why: the mapping is where the traps are
@@ -3078,19 +3089,13 @@ async function loadRtpContext(
   );
   const linkedProjects = linkedProjectsPending
     ? []
-    : ((projectLinksResult.data ?? []) as RtpAssistantProjectLinkRow[]);
+    : (projectLinksResult.data ?? []);
   const campaigns = collectUnlessPending(reads, ASSISTANT_READ_SUBJECTS.engagementCampaigns, campaignsResult)
     ? []
-    : ((campaignsResult.data ?? []) as Array<{ id: string }>);
+    : (campaignsResult.data ?? []);
   const packetReports = collectUnlessPending(reads, ASSISTANT_READ_SUBJECTS.packetReports, packetReportsResult)
     ? []
-    : ((packetReportsResult.data ?? []) as Array<{
-        id: string;
-        title: string | null;
-        generated_at: string | null;
-        latest_artifact_kind: string | null;
-        updated_at: string;
-      }>);
+    : (packetReportsResult.data ?? []);
   // THE FINANCIAL ELEMENT, CLASSIFIED THE SAME WAY EVERYTHING ELSE HERE IS. A
   // deployment that has not run migration 20260805000003 truthfully holds no
   // horizon bands — the table cannot hold one — so that case is silent and
@@ -3150,18 +3155,20 @@ async function loadRtpContext(
         }),
       });
 
-  const packetArtifactsResult = packetReports.length
-    ? await supabase
+  const packetArtifactsResult = await readEveryPageByIds<{ report_id: string; generated_at: string | null }>(
+    packetReports.map((report) => report.id),
+    (ids, from, to) =>
+      supabase
         .from("report_artifacts")
         .select("report_id, generated_at")
-        .in(
-          "report_id",
-          packetReports.map((report) => report.id)
-        )
-    : { data: [], error: null };
+        .in("report_id", ids)
+        .order("id", { ascending: true })
+        .range(from, to),
+    "this plan's board packets have more files than could be read"
+  );
   reads.check(ASSISTANT_READ_SUBJECTS.reportArtifacts, packetArtifactsResult);
   const latestArtifactGeneratedAtByReportId = buildLatestArtifactGeneratedAtByReportId(
-    (packetArtifactsResult.data ?? []) as Array<{ report_id: string; generated_at: string | null }>
+    packetArtifactsResult.data ?? []
   );
 
   const packetSummaries = packetReports

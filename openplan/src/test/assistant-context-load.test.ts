@@ -1,3 +1,4 @@
+import { pagingFake } from "./helpers/paging-fake";
 import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
 import { describe, expect, it, vi } from "vitest";
 
@@ -337,22 +338,17 @@ function createRtpCycleSupabaseStub() {
   });
 
   const eqArray = async (data: unknown[]) => ({ data, error: null });
-  const packetReportsOrder = async () => ({
-    data: [
-      {
-        id: "report-1",
-        title: "2027 RTP Packet",
-        generated_at: null,
-        latest_artifact_kind: "html",
-        updated_at: "2026-03-28T17:35:00.000Z",
-      },
-    ],
-    error: null,
-  });
-  const artifactsIn = async () => ({
-    data: [{ report_id: "report-1", generated_at: "2026-03-28T18:00:00.000Z" }],
-    error: null,
-  });
+  const paged = (data: unknown[]) => pagingFake(() => ({ data, error: null }), { serverCap: 1000 }).chain;
+  const packetReports = paged([
+    {
+      id: "report-1",
+      title: "2027 RTP Packet",
+      generated_at: null,
+      latest_artifact_kind: "html",
+      updated_at: "2026-03-28T17:35:00.000Z",
+    },
+  ]);
+  const packetArtifacts = paged([{ report_id: "report-1", generated_at: "2026-03-28T18:00:00.000Z" }]);
 
   return {
     from(table: string) {
@@ -397,53 +393,19 @@ function createRtpCycleSupabaseStub() {
       }
 
       if (table === "project_rtp_cycle_links") {
-        return {
-          select() {
-            return {
-              eq() {
-                return eqArray([{ id: "link-1" }]);
-              },
-            };
-          },
-        };
+        return paged([{ id: "link-1" }]);
       }
 
       if (table === "engagement_campaigns") {
-        return {
-          select() {
-            return {
-              eq() {
-                return eqArray([]);
-              },
-            };
-          },
-        };
+        return paged([]);
       }
 
       if (table === "reports") {
-        return {
-          select() {
-            return {
-              eq() {
-                return {
-                  eq() {
-                    return { order: packetReportsOrder };
-                  },
-                };
-              },
-            };
-          },
-        };
+        return packetReports;
       }
 
       if (table === "report_artifacts") {
-        return {
-          select() {
-            return {
-              in: artifactsIn,
-            };
-          },
-        };
+        return packetArtifacts;
       }
 
       if (table === "modeling_claim_decisions") {

@@ -34,7 +34,7 @@ import {
 } from "./_components/_helpers";
 import type { PacketAttention, RtpPacketReportRow } from "./_components/_types";
 import { moduleMetadata } from "@/lib/ui/page-title";
-import { groupByProject, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
+import { countPlanCopiedText, groupByProject, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
 import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 
 export const metadata = moduleMetadata("Regional plan (RTP)");
@@ -193,7 +193,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     ? null
     : (((defaultModelingClaimResult.data ?? []) as ModelingClaimDecisionDefaultRow[])[0]?.county_run_id ?? null);
   const rtpCycleIds = ((rtpCyclesData ?? []) as RtpCycleRow[]).map((cycle) => cycle.id);
-  const [projectRtpLinksResult, packetReportsResult, transcriptionCandidatesResult] = await Promise.all([
+  const [projectRtpLinksResult, packetReportsResult, copiedTextResult] = await Promise.all([
     readPlanProjectLinks<ProjectRtpLinkRow>(supabase, rtpCycleIds, "id, project_id, rtp_cycle_id, portfolio_role"),
     readEveryPageByIds<RtpPacketReportRow>(
       rtpCycleIds,
@@ -208,20 +208,9 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           .range(from, to),
       "these plans have more board packets than could be read"
     ),
-    // What has been copied out of a plan DOCUMENT into each cycle. Two columns
-    // and nothing else: the registry says how many and how many are waiting,
-    // never what any of them say.
-    readEveryPageByIds<{ rtp_cycle_id: string; status: string }>(
-      rtpCycleIds,
-      (ids, from, to) =>
-        supabase
-          .from("rtp_extraction_candidates")
-          .select("rtp_cycle_id, status")
-          .in("rtp_cycle_id", ids)
-          .order("id", { ascending: true })
-          .range(from, to),
-      "these plans have more copied text than could be read"
-    ),
+    // What has been copied out of a plan DOCUMENT into each cycle: how many and
+    // how many are waiting, never what any of them say.
+    countPlanCopiedText(supabase, rtpCycleIds),
   ]);
 
   /*
@@ -231,15 +220,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     finding this query is in no position to make.
   */
   const transcriptionReadFailed =
-    classifyRead(reads, "what has been copied out of this workspace's plan documents", transcriptionCandidatesResult) !==
-    "ok";
-  const transcriptionByCycleId = new Map<string, { acceptedCount: number; waitingCount: number }>();
-  for (const row of transcriptionCandidatesResult.data ?? []) {
-    const current = transcriptionByCycleId.get(row.rtp_cycle_id) ?? { acceptedCount: 0, waitingCount: 0 };
-    if (row.status === "accepted") current.acceptedCount += 1;
-    if (row.status === "pending") current.waitingCount += 1;
-    transcriptionByCycleId.set(row.rtp_cycle_id, current);
-  }
+    classifyRead(reads, "what has been copied out of this workspace's plan documents", copiedTextResult) !== "ok";
 
   classifyRead(reads, "the projects linked to these cycles", projectRtpLinksResult);
   const projectRtpLinks = projectRtpLinksResult.data ?? [];
@@ -450,9 +431,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           const evidence = projectGrantModelingEvidenceByProjectId.get(link.project_id);
           return evidence?.leadComparisonReport.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED;
         }).length,
-        transcription: transcriptionReadFailed
-          ? null
-          : transcriptionByCycleId.get(cycle.id) ?? { acceptedCount: 0, waitingCount: 0 },
+        transcription: copiedTextResult.data?.get(cycle.id) ?? null,
       };
     });
 
