@@ -109,6 +109,20 @@ describe("the packet and the rendered facts agree", () => {
     await compareHtml(false);
   });
 
+  it("checks yearly results against the file and ignores a private note", async () => {
+    db.rtp_measure_results = [{
+      ...ofPlan, id: "first", workspace_id: FRESH_WS, measure_id: "m", label: "Time", in_document: true, own_plan: true,
+      yr: 2022, value: "0", unit: "minutes", source: "Annual count", target_value: "1", difference: "-1",
+    }];
+    await compareHtml(true);
+    await makePacket(["financial_element"]);
+    db.rtp_measure_results[0].note = "Private";
+    await compareHtml(false);
+    db.rtp_measure_results.push({ ...db.rtp_measure_results[0], id: "second", corrects: "first", value: "0.0001", difference: "-0.9999" });
+    await compareHtml(true);
+    expect((await judge({ rtp_measure_results: "unavailable" })).failures).toContain("the performance results of this RTP cycle");
+  });
+
   it("names the chapter and the removed line, reading text just for the changed revision", async () => {
     Object.assign(db.rtp_cycle_chapters[1], { content_markdown: "A new resolution.", updated_at: LATER });
     db.rtp_financial_assumptions.pop();
@@ -654,7 +668,7 @@ describe("a packet made before plan records were kept", () => {
   });
 });
 
-it("checks thirty packets on six plans in at most twelve added requests without rereading text", async () => {
+it("checks thirty packets on six plans with one batched results read and twelve other requests without rereading text", async () => {
   planDb();
   db.rtp_cycle_chapters = Array.from({ length: 12 }, (_, i) => ({ ...db.rtp_cycle_chapters[0], id: "ch-" + i, sort_order: i }));
   db.engagement_items = Array.from({ length: 500 }, (_, i) => ({
@@ -690,7 +704,8 @@ it("checks thirty packets on six plans in at most twelve added requests without 
   expect(result.entries).toHaveLength(30);
   expect(result.failures).toEqual([]);
   const extra = fake.queries.filter((q) => q.table !== "reports");
-  expect(extra.length).toBe(12);
+  expect(extra.filter((q) => q.table === "rtp_measure_results")).toHaveLength(1);
+  expect(extra.filter((q) => q.table !== "rtp_measure_results")).toHaveLength(12);
   expect([...new Set(result.entries.map((entry) => entry.freshness.label))]).toEqual(["Packet current"]);
   expect(fake.selects.engagement_items).not.toContain("body");
   expect(fake.selects.engagement_items).not.toMatch(/, metadata_json(,|$)/);

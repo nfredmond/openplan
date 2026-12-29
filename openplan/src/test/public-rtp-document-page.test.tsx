@@ -1522,3 +1522,20 @@ describe("public RTP document page — a failed read is disclosed, never rendere
     expect(screen.queryByText(/could not be assembled/)).toBeNull();
   });
 });
+
+it("publishes results only for this plan and a displayed target, with no private fields", async () => {
+  (tableData.rtp_performance_measures as Array<{ target_value: string | null }>)[1].target_value = null;
+  const row = { id: "a", measure_id: "measure-1", own_plan: true, yr: 2020, value: "0", unit: "hours", source: "Survey result",
+    target_value: "0", target_year: 2030, difference: "0", note: "Secret note", reason: "Secret correction", recorded_by: "Secret actor" };
+  tableData.rtp_measure_results = [row, { ...row, id: "b", measure_id: "measure-2", source: "Secret target" },
+    { ...row, id: "c", own_plan: false, source: "Secret area" }];
+  const { container } = await renderPage();
+  expect(container.textContent).toContain("Survey result");
+  expect(container.textContent).not.toContain("Secret");
+  const read = readsOf("rtp_measure_results")[0];
+  expect(read.columns).not.toMatch(/note|reason|recorded_by/);
+  expect(read.filters).toEqual(expect.arrayContaining([
+    { column: "workspace_id", value: WORKSPACE_ID }, { column: "rtp_cycle_id", value: [PLAN_ID] },
+    { column: "in_document", value: true }, { column: "own_plan", value: true },
+  ]));
+});

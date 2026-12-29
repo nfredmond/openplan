@@ -75,7 +75,7 @@ import {
 } from "@/lib/rtp/fiscal-constraint";
 import { buildRtpProjectListCsv, rtpProjectListCsvFilename } from "@/lib/rtp/project-list-csv";
 import {
-  loadRtpFinancialElement,
+  loadRtpFinancialElement, readPerformanceResults,
   type RtpFinancialElementSupabaseLike,
 } from "@/lib/rtp/financial-element-queries";
 import {
@@ -758,8 +758,7 @@ export async function buildRtpCycleExportInput(input: {
   // blocker. Both are stated as facts ABOUT THE PLAN over a query that never
   // ran. There is no flag on `RtpFiscalConstraintSummary` to carry the doubt,
   // so the honest answer is to refuse the document rather than publish a
-  // fiscal verdict nobody established. `measures` is not checked: nothing in
-  // either document renders a performance measure yet.
+  // fiscal verdict nobody established. The results view reads its own measure labels.
   const financialReadFailure =
     classifyRouteReadFailure("this plan's horizon periods", financialElement.results.bands, {
       pendingError: "This plan's horizon periods cannot be read yet",
@@ -780,12 +779,16 @@ export async function buildRtpCycleExportInput(input: {
   }
 
   const enabled = resolveEnabledSectionKeys(sectionKeys);
-  const [provenance, commentResponseLoad] = await Promise.all([
+  const [performanceResults, provenance, commentResponseLoad] = await Promise.all([
+    readPerformanceResults(supabase as unknown as RtpFinancialElementSupabaseLike, cycle.workspace_id,
+      enabled.includes("financial_element") ? [cycle.id] : [], "document"),
     enabled.includes("project_lists") || enabled.includes("financial_element")
       ? loadRtpTranscriptionProvenance(supabase as unknown as RtpTranscriptionSupabaseLike, cycle.id) : null,
     enabled.includes("comment_response")
       ? loadRtpCommentResponseRecord(supabase as unknown as RtpCommentResponseSupabaseLike, cycle.id) : null,
   ]);
+  const resultsFailure = classifyRouteReadFailure("this plan's performance results", performanceResults);
+  if (resultsFailure) return refusal("rtp_report_financial_element_load_failed", resultsFailure);
   const citationError = provenance?.results.candidates.error ?? provenance?.results.runs.error;
   const responseError = commentResponseLoad?.results.campaigns.error ?? commentResponseLoad?.results.comments.error ??
     commentResponseLoad?.results.responses.error;
@@ -830,6 +833,7 @@ export async function buildRtpCycleExportInput(input: {
         fundingSnapshot: portfolioFundingSnapshot,
         fiscalConstraint,
         financialLines: financialElement.lines,
+        performanceResults: performanceResults.data ?? [],
         horizonBands: financialElement.bands,
         transcriptions,
         calendar,

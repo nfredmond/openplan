@@ -12,7 +12,7 @@ import {
   RTP_EXPORT_CAMPAIGN_COLUMNS, RTP_EXPORT_LINKED_PROJECT_COLUMNS, RTP_EXPORT_PORTFOLIO_COLUMNS, type RtpExportInputCycleRow,
 } from "@/lib/rtp/export-input";
 import {
-  RTP_FINANCIAL_ASSUMPTION_COLUMNS, RTP_HORIZON_BAND_COLUMNS, toRtpFinancialLine, toRtpHorizonBand,
+  readPerformanceResults, RTP_FINANCIAL_ASSUMPTION_COLUMNS, RTP_HORIZON_BAND_COLUMNS, toRtpFinancialLine, toRtpHorizonBand,
   type RtpFinancialAssumptionRow, type RtpHorizonBandRow,
 } from "@/lib/rtp/financial-element-queries";
 import {
@@ -88,7 +88,7 @@ export async function loadRtpLivePlans(
       if (table === "rtp_horizon_bands") query = query.order("start_year", { ascending: true });
       return query.order("id", { ascending: true }).range(from, to);
     }, incomplete, counted);
-  const [chapters, links, campaigns, bands, lines, sections, citations] = await Promise.all([
+  const [chapters, links, campaigns, bands, lines, sections, citations, results] = await Promise.all([
     children<RtpExportChapter>(all, "rtp_cycle_chapters", needs("chapter_digest", "adoption_readiness").length
       ? "id, title, section_type, status, sort_order" : "id, status, sort_order", "sort_order"),
     readPlanProjectLinks<RtpExportLinkedProject & OfPlan>(client, all, projects + ", rtp_cycle_id, updated_at"),
@@ -101,6 +101,7 @@ export async function loadRtpLivePlans(
     readEveryPageByIds<JoinedCandidate & OfPlan>(printed(...financial), (ids, from, to) => client.from("rtp_extraction_candidates")
       .select("rtp_cycle_id, " + TRANSCRIPTION_CANDIDATE_COLUMNS + ", rtp_extraction_runs!run_id(" + TRANSCRIPTION_RUN_COLUMNS + ")", count)
       .in("rtp_cycle_id", ids).eq("status", "accepted").order("id", { ascending: true }).range(from, to), incomplete, counted),
+    readPerformanceResults(client, workspaceId, printed("financial_element"), "document"),
   ]);
 
   const campaignIds = (ids: string[]) => (campaigns.data ?? []).filter((c) => ids.includes(c.rtp_cycle_id)).map((c) => c.id);
@@ -168,6 +169,7 @@ export async function loadRtpLivePlans(
     ["the engagement campaigns on this RTP cycle", campaigns.error],
     ["the plan periods of this RTP cycle", bands.error],
     ["the financial lines of this RTP cycle", lines.error],
+    ["the performance results of this RTP cycle", results.error],
     ["this report's sections", sections.error],
     ["the public comments on this RTP cycle", comments.error ?? bodies.error],
     ["the published responses", responses.error],
@@ -251,7 +253,7 @@ export async function loadRtpLivePlans(
     if (textMissing) unavailable.push("chapter_digest");
     if (links.error || campaigns.error) unavailable.push("cycle_overview");
     if (links.error || bands.error || citations.error) unavailable.push(...financial);
-    if (lines.error) unavailable.push("financial_element");
+    if (lines.error || results.error) unavailable.push("financial_element");
     if (!snapshot) unavailable.push("portfolio_posture");
     if (campaigns.error) unavailable.push("chapter_digest");
     if (!counts) unavailable.push(...engagement);
@@ -260,6 +262,7 @@ export async function loadRtpLivePlans(
     const facts = records.has(id) ? buildRtpPacketPlanRecord({
       cycle, chapters: contents, linkedProjects: projects, campaigns: linked, priorityCriteria,
       options: {
+        performanceResults: ofPlan(results.data),
         sectionKeys: [...keys], calendar, fundingSnapshot: snapshot, financialLines: ledger, horizonBands: periods,
         publicReviewSummary: publicReview && counts && { ...publicReview, waitingCommentCount: counts.pending + counts.flagged, readyCommentCount: counts.ready, heldCommentCount: counts.held },
         fiscalConstraint: keys.has("financial_element") ? packetFiscalConstraint(cycle, projects, periods, ledger) : null,

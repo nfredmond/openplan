@@ -56,6 +56,7 @@ import { NextRequest } from "next/server";
  *         consequence.
  */
 
+const resultRpc = vi.fn();
 const createClientMock = vi.fn();
 const createServiceRoleClientMock = vi.fn();
 const createApiAuditLoggerMock = vi.fn();
@@ -135,6 +136,7 @@ const STORED_MEASURE = {
 
 function installClient() {
   createClientMock.mockResolvedValue({
+    rpc: resultRpc,
     auth: { getUser: authGetUserMock },
     from: vi.fn((table: string) => {
       if (table === "workspace_members") {
@@ -143,6 +145,7 @@ function installClient() {
       if (table === "rtp_cycles") {
         return makeChain(table, () => cycleRead);
       }
+      if (table === "rtp_measure_results") return makeChain(table, () => measureRead);
       if (table === "rtp_performance_measures") {
         return makeChain(table, (ops) =>
           ops.includes("insert") || ops.includes("update") || ops.includes("delete")
@@ -1019,5 +1022,60 @@ describe("the target year comes after the baseline year", () => {
   it("still saves the name of a measure already stored in the wrong order", async () => {
     measureRead = { data: { id: MEASURE_ID, baseline_year: 2035, target_year: 2024 }, error: null };
     expect((await patchMeasure(jsonRequest("PATCH", { measureId: MEASURE_ID, label: "Deaths" }), routeContext)).status).toBe(200);
+  });
+});
+
+describe("yearly performance results", () => {
+  const result = { updatedAt: "2026-01-01T00:00:00.123456+00:00", planUpdatedAt: STORED_MEASURE.updated_at,
+    year: "2022", value: "-99999999999999.9999", source: "Survey" };
+  const command = { measureId: MEASURE_ID, requestId: OTHER_WORKSPACE_ID, result };
+  const send = (patch: Record<string, unknown> = {}) => postMeasure(jsonRequest("POST", { ...command, ...patch }), routeContext);
+
+  it("passes the exact text, two revisions and current workspace to the signed-in function", async () => {
+    resultRpc.mockResolvedValue({ data: MEASURE_ID, error: null });
+    expect((await send()).status).toBe(201);
+    expect(resultRpc).toHaveBeenCalledWith("record_measure_observation", {
+      p_workspace: WORKSPACE_ID, p_cycle: CYCLE_ID, p_measure: MEASURE_ID, p_request: command.requestId, p_entry: result,
+    });
+    expect(createServiceRoleClientMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses blanks, extra decimals, imprecise JSON numbers and withdrawals without a reason and row", async () => {
+    for (const patch of [{ value: "" }, { value: 0 }, { value: "2.00001" }, { source: " " }, { withdrawn: true },
+      { corrects: MEASURE_ID, reason: " " }, { recorded_by: USER_ID }]) {
+      expect((await send({ result: { ...result, ...patch } })).status).toBe(422);
+    }
+    expect(resultRpc).not.toHaveBeenCalled();
+  });
+
+  it("refuses agent execution, a changed account and viewers", async () => {
+    for (const [key, value] of [["x-openplan-assistant-execution-source", "planner_agent_quick_link"], ["x-openplan-expected-user", OTHER_WORKSPACE_ID]]) {
+      const request = jsonRequest("POST", command);
+      request.headers.set(key, value);
+      expect((await postMeasure(request, routeContext)).status).toBe(403);
+    }
+    membershipRead = { data: [{ workspace_id: WORKSPACE_ID, role: "viewer" }], error: null };
+    expect((await send()).status).toBe(403);
+    expect(resultRpc).not.toHaveBeenCalled();
+  });
+
+  it.each([["PT404",404],["PT409",409],["22023",422],["23514",422]] as const)("returns the refusal for %s", async (code, status) => {
+    resultRpc.mockResolvedValue({ data: null, error: { code, message: "Check this result." } });
+    const response = await send({ result: { updatedAt: result.updatedAt, planUpdatedAt: result.planUpdatedAt,
+      withdrawn: true, corrects: MEASURE_ID, reason: "Duplicate" } });
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ error: "Check this result." });
+  });
+
+  it("continues only a series available to this plan", async () => {
+    measureRead = { data: { measure_key: "earlier" }, error: null };
+    const create = () => postMeasure(jsonRequest("POST", { ...VALID_CREATE, continueResultId: MEASURE_ID }), routeContext);
+    expect((await create()).status).toBe(201);
+    expect(insertedRow()?.measure_key).toBe("earlier");
+    expect(dbCalls.filter((call) => call.table === "rtp_measure_results").map((call) => call.args)).toEqual([
+      ["measure_key"], ["workspace_id",WORKSPACE_ID], ["rtp_cycle_id",CYCLE_ID], ["id",MEASURE_ID],
+    ]);
+    measureRead.data = null;
+    expect((await create()).status).toBe(404);
   });
 });

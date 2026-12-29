@@ -16,7 +16,8 @@
  * their portfolio is empty.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import type { PerformanceResult, ResultEntry } from "./performance-results";
+import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
 import type {
   RtpFinancialLineInput,
   RtpFiscalEntryKind,
@@ -37,11 +38,12 @@ export const RTP_FINANCIAL_ASSUMPTION_COLUMNS =
 
 /** The projection every surface must select before rendering a measure. */
 export const RTP_PERFORMANCE_MEASURE_COLUMNS =
-  "id, measure_key, label, unit, baseline_value, baseline_year, target_value, target_year, data_source, notes, sort_order";
+  "id, measure_key, label, unit, baseline_value, baseline_year, target_value, target_year, data_source, notes, sort_order, updated_at";
 
 export interface RtpPerformanceMeasureView {
   id: string;
   measureKey: string;
+  updatedAt: string;
   label: string;
   unit: string | null;
   /** Kept as returned. A baseline of 0 is a real measurement, not an absence. */
@@ -94,6 +96,7 @@ export type RtpFinancialAssumptionRow = {
 type MeasureRow = {
   id: string;
   measure_key: string;
+  updated_at: string;
   label: string;
   unit: string | null;
   baseline_value: number | string | null;
@@ -179,6 +182,7 @@ export async function loadRtpFinancialElement(
   const measures = (measuresResult.data ?? []).map((measure) => ({
     id: measure.id,
     measureKey: measure.measure_key,
+    updatedAt: measure.updated_at,
     label: measure.label,
     unit: measure.unit,
     baselineValue: measure.baseline_value,
@@ -254,4 +258,23 @@ export async function loadRtpHorizonBandsByCycle(
   }
 
   return { byCycleId, result };
+}
+
+/** The view applies workspace, place and series matching. A public link covers only its own plan. */
+export function readPerformanceResults<Mode extends "editor" | "document" | "public">(
+  client: RtpFinancialElementSupabaseLike, workspaceId: string, cycles: string[], mode: Mode
+) {
+  const columns = "id, rtp_cycle_id, measure_id, label, plan_title, own_plan, yr, value, unit, source, target_value, target_year, unit_differs, difference, corrects, withdrawn";
+  const failure = "Performance results could not be loaded.";
+  return readEveryPageByIds<Mode extends "editor" ? ResultEntry : PerformanceResult>(
+    cycles, async (ids, from, to) => {
+      let query = client.from("rtp_measure_results")
+        .select(mode === "editor" ? columns + ", measure_key, measure_label, note, reason, recorded_at" : columns, { count: "exact" })
+        .eq("workspace_id", workspaceId).in("rtp_cycle_id", ids);
+      if (mode !== "editor") query = query.eq("in_document", true);
+      if (mode === "public") query = query.eq("own_plan", true);
+      const page = await query.order("rtp_cycle_id").order("sort_order").order("measure_id").order("yr").order("id").range(from, to);
+      return page?.error || Array.isArray(page?.data) ? page : { error: { message: failure }, data: null };
+    }, failure, { exactCount: true }
+  ).catch(() => ({ data: null, error: { message: failure } }));
 }

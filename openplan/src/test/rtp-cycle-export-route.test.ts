@@ -513,4 +513,25 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     const response = await callExport();
     expect(response.status).toBe(403);
   });
+
+  it("prints only current results, including zero and gap years, without private text", async () => {
+    const original = await (await callExport()).text();
+    expect(original).not.toContain("Performance results");
+    const entry = { id: "a", measure_id: "m", label: "Time <test>", plan_title: "Prior", yr: 2020, value: "0", unit: null,
+      source: "Survey", note: "PRIVATE", reason: "PRIVATE", target_value: "0.0001", target_year: 2030, difference: "-0.0001" };
+    rows.rtp_measure_results = [entry, { ...entry, id: "b", yr: 2022, value: "old" },
+      { ...entry, id: "c", corrects: "b", yr: 2022, value: "50", unit_differs: true },
+      { ...entry, id: "d", yr: 2023, value: "removed" }, { ...entry, id: "e", corrects: "d", withdrawn: true }];
+    const html = await (await callExport()).text();
+    expect(html).toContain("Performance results · Time &lt;test&gt;");
+    expect(html).toContain("<td>0</td>");
+    expect(html).toContain("<td>-0.0001</td>");
+    expect(html).toContain('2021</th><td colspan="4">No result');
+    expect(html).toContain("<td>Unit differs</td>");
+    expect(html).toContain("Survey · Prior");
+    expect(html).not.toMatch(/<td>(old|removed)<|PRIVATE/);
+    expect(selects.rtp_measure_results.join()).not.toMatch(/note|reason|recorded_by/);
+    errors.rtp_measure_results = { message: "relation rtp_measure_results does not exist" };
+    expect((await callExport()).status).toBe(503);
+  });
 });

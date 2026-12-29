@@ -136,6 +136,8 @@ const NOT_A_GUIDED_FLOW: Record<string, string> = {
     "R1 — list-coupled. It composes an item against the moderation queue beside it; covering the queue with the composer loses the context the operator is composing from.",
   "src/components/rtp/rtp-financial-ledger-editor.tsx":
     "R3 — an editing workspace. Revenue and O&M lines are tabular, per-period, and revisited every time an assumption changes.",
+  "src/components/rtp/performance-results.tsx":
+    "R1 \u2014 the planner needs the measure, target and years beside the entry to fill a gap or correct a result.",
   "src/components/rtp/rtp-performance-measure-editor.tsx":
     "R3 — an editing workspace. Measures, targets and observed values accumulate across a whole plan cycle.",
   "src/components/rtp/rtp-horizon-band-editor.tsx":

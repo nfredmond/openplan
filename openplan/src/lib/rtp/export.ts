@@ -1,3 +1,4 @@
+import { resultTables, resultCells, resultHeadings, type PerformanceResult } from "./performance-results";
 import { planAwardAmounts } from "@/lib/grants/award-currency";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
@@ -544,6 +545,7 @@ export type RtpExportOptions = {
    */
   fiscalConstraint: RtpFiscalConstraintSummary | null;
   financialLines: readonly RtpFinancialLineInput[];
+  performanceResults: PerformanceResult[];
   /** Periods, for grouping the project lists. */
   horizonBands: ReadonlyArray<{ id: string; label: string; startYear: number; endYear: number }> | null;
   /** What the public said and what the agency answered. */
@@ -710,6 +712,13 @@ export function buildRtpExportParts(input: RtpExportHtmlInput, capture?: {
           // element in an adopted packet reads as "nothing to report".
           '<p class="muted">The comparison of recorded costs and revenue was not included when this document was made.</p>'
     }`;
+    for (const { label, years } of resultTables(options?.performanceResults ?? [])) {
+      const rows = years.map(({ year, result }) => {
+        const cells = result ? resultCells(result).map((cell) => `<td>${esc(cell)}</td>`).join("") : '<td colspan="4">No result</td>';
+        return printed("financial_element", `${label} (${year})`, `<tr><th scope="row">${year}</th>${cells}</tr>`);
+      });
+      bodies.financial_element += `<h3>Performance results · ${esc(label)}</h3><table style="width:100%;text-align:left;overflow-wrap:anywhere"><thead><tr>${resultHeadings.map((title) => `<th>${title}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
+    }
   }
 
   if (enabledSectionKeys.includes("project_lists")) {

@@ -407,3 +407,71 @@ describe("what the row says about its own evidence", () => {
     expect(String(fetchMock.mock.calls[0][1].method)).toBe("DELETE");
   });
 });
+
+describe("performance results", () => {
+  const stamp = "2026-01-01T00:00:00.123456+00:00";
+  const entry = { id: "result1", measure_id: "measure-1", measure_label: "Time", measure_key: "key", label: "Travel",
+    rtp_cycle_id: CYCLE_ID, recorded_at: stamp, own_plan: false, plan_title: "Prior plan", source: "Survey", yr: 2021,
+    value: "0", unit: "minutes", unit_differs: false, difference: "-0.0001", target_year: 2030, target_value: "0.0001",
+    withdrawn: false, corrects: null, reason: null, note: "Sample" };
+  const results = { userId: "member", calendar: null, planUpdatedAt: stamp, rows: [entry] };
+  const props = { rtpCycleId: CYCLE_ID, canWrite: true, measures: [measure({ updatedAt: stamp })], results };
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const change = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  it("shows viewers the history and gaps but no controls, and distinguishes a missing read", () => {
+    const { rerender } = render(<RtpPerformanceMeasureEditor {...props} canWrite={false} results={{ ...results,
+      rows: [entry, { ...entry, id: "result2", yr: 2023, unit_differs: true }] }} />);
+    expect(screen.getByText("No result")).toBeVisible();
+    expect(screen.getByText("Unit differs")).toBeVisible();
+    expect(screen.getByText("-0.0001")).toBeVisible();
+    expect(screen.getByText("Result history")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+    rerender(<RtpPerformanceMeasureEditor {...props} results={{ ...results, rows: null }} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("could not be loaded");
+    expect(screen.queryByText("No results recorded")).toBeNull();
+    expect(screen.queryByText("Add result")).toBeNull();
+  });
+
+  it("keeps a refused entry and retries the same exact decimal and request after a lost answer", async () => {
+    render(<RtpPerformanceMeasureEditor {...props} results={{ ...results, rows: [] }} />);
+    expect(screen.getByText("No results recorded")).toBeVisible();
+    click("Add result");
+    change("Year", "2024"); change(/^Result per year/, "99999999999999.9999"); change("Source", "Log");
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: "Reload and check." }) });
+    click("Save result");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Reload and check.");
+    expect(screen.getByLabelText("Source")).toHaveValue("Log");
+    fetchMock.mockRejectedValueOnce(new Error("Lost response"));
+    click("Save result");
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await screen.findByText("Result saved.");
+    expect(fetchMock.mock.calls[2][1].body).toBe(fetchMock.mock.calls[1][1].body);
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body).result).toMatchObject({ value: "99999999999999.9999", updatedAt: stamp, planUpdatedAt: stamp });
+  });
+
+  it("corrects a zero in its original unit and requires confirmation before withdrawal", async () => {
+    render(<RtpPerformanceMeasureEditor {...props} />);
+    click("Correct");
+    expect(screen.getByLabelText("Result minutes")).toHaveValue("0");
+    change("Reason", "Typo"); change("Result minutes", "-1.1234"); click("Save result");
+    await screen.findByText("Result saved.");
+    expect(sentBody().result).toMatchObject({ corrects: entry.id, reason: "Typo", value: "-1.1234" });
+    fetchMock.mockClear();
+    click("Withdraw"); change("Reason", "Duplicate"); click("Withdraw result");
+    expect(fetchMock).not.toHaveBeenCalled();
+    await confirmDestructiveAction();
+    await screen.findByText("Result saved.");
+    expect(sentBody().result).toEqual({ corrects: entry.id, reason: "Duplicate", withdrawn: true, updatedAt: stamp, planUpdatedAt: stamp });
+  });
+
+  it("lets the planner choose an earlier series when adding a measure", async () => {
+    render(<RtpPerformanceMeasureEditor {...props} measures={[]} results={{ ...results, rows: [{ ...entry, measure_id: null }] }} />);
+    click("Add performance measure");
+    change(/^Earlier results/, entry.id);
+    expect(screen.getByLabelText("Measure name")).toHaveValue("Time");
+    click("Add measure");
+    await waitFor(() => expect(REFRESH).toHaveBeenCalled());
+    expect(sentBody()).toMatchObject({ continueResultId: entry.id, unit: "minutes", label: "Time" });
+  });
+});

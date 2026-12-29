@@ -406,6 +406,8 @@ const UNREAD_COLUMNS: ReadonlyArray<{
   { column: "assistant_chat_turns.reported_output_tokens", category: "READ_IN_SQL", reason: "20261021215752_assistant_chat_turns.sql: session finish_step checks the cumulative 12000-token ceiling before incrementing it. Read returns reportedOutputTokens without claiming an actual bill." },
   { column: "assistant_chat_turns.response_bytes", category: "READ_IN_SQL", reason: "20261021215752_assistant_chat_turns.sql: session finish_step checks cumulative raw response bytes against 3072000 before update. Read exposes responseBytes; no stream-size gate is bypassed." },
   { column: "assistant_chat_turns.tool_bytes", category: "READ_IN_SQL", reason: "20261021215752_assistant_chat_turns.sql: session finish_tool checks retained tool bytes plus this result against 768000 before update. This is cumulative custody accounting, not a software entitlement." },
+  { column: "measure_observations.request_hash", category: "READ_IN_SQL", reason: "record_measure_observation compares the request and actor before returning a previous save." },
+  { column: "rtp_cycles.performance_closed_at", category: "READ_IN_SQL", reason: "rtp_measure_results uses the adoption or archive time to exclude later monitoring from the document." },
   { column: "assistant_chat_turns.usage_unknown", category: "READ_IN_SQL", reason: "20261021215752_assistant_chat_turns.sql: session finish_step latches missing input/output usage with the existing flag. Read returns usageUnknown so absent usage never becomes zero or a verified bill." },
 ];
 

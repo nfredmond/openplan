@@ -1892,3 +1892,19 @@ describe("the public review window reads on the workspace clock", () => {
     expect(screen.getByText("The workspace time zone could not be read. Times are in UTC.")).toBeInTheDocument();
   });
 });
+
+it("includes yearly performance results in the printed plan", async () => {
+  tableResults.rtp_measure_results = { data: [{ id: "r", measure_id: "m", label: "Duration", yr: 2020, value: "0",
+    unit: "minutes", target_value: "5", difference: "-5", own_plan: true, source: "Annual survey" }], error: null };
+  await renderDocument();
+  expect(screen.getByText("Performance results · Duration")).toBeInTheDocument();
+  expect(screen.getByText("0 minutes")).toBeInTheDocument();
+  expect(screen.getByText("Annual survey")).toBeInTheDocument();
+});
+
+it("leaves the chapters available when the results migration is pending", async () => {
+  tableResults.rtp_measure_results = { data: null, error: { message: "relation rtp_measure_results does not exist" } };
+  await renderDocument();
+  expect(screen.getByText(/Performance results could not be loaded/)).toBeInTheDocument();
+  expect(screen.getByText(CYCLE_ROW.title)).toBeInTheDocument();
+});
