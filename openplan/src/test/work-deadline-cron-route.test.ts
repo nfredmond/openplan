@@ -52,8 +52,9 @@ vi.mock("@/lib/notifications/work", () => ({
   sweepWorkDeadlines: (...args: unknown[]) => sweepMock(...args),
 }));
 
+const auditInfoMock = vi.fn((..._args: unknown[]) => undefined);
 vi.mock("@/lib/observability/audit", () => ({
-  createApiAuditLogger: () => ({ info: vi.fn(), error: vi.fn(), warn: vi.fn() }),
+  createApiAuditLogger: () => ({ info: (...args: unknown[]) => auditInfoMock(...args), error: vi.fn(), warn: vi.fn() }),
 }));
 
 import fs from "node:fs";
@@ -106,6 +107,7 @@ function emptyResult() {
     emailUnavailable: 0,
     departedRecipients: 1,
     workspacesWithoutRoster: [],
+    reminderPreferencesUnavailable: false,
     writeError: null,
   };
 }
@@ -156,16 +158,27 @@ describe("the deadline sweep cron route", () => {
     expect(sweepMock.mock.calls[0][1]).toMatchObject({ appOrigin: "https://plan.example.gov" });
   });
 
-  it("does not stamp a failed source read or a delivery failure", async () => {
-    for (const result of [emptyResult(), { ...emptyResult(), perSource: {}, emailsFailed: 1 }]) {
+  it("does not stamp a failed source, roster or settings read, or a delivery failure", async () => {
+    for (const result of [
+      emptyResult(),
+      { ...emptyResult(), perSource: {}, emailsFailed: 1 },
+      { ...emptyResult(), perSource: {}, workspacesWithoutRoster: ["a-workspace"] },
+      { ...emptyResult(), perSource: {}, reminderPreferencesUnavailable: true },
+    ]) {
       sweepMock.mockResolvedValue(result);
       await GET(request({ authorization: `Bearer ${SECRET}` }));
       expect(heartbeatUpsertMock).not.toHaveBeenCalled();
     }
+    // The operator's log says why the last one was held back.
+    expect(auditInfoMock.mock.calls.at(-1)).toEqual([
+      "cron_sweep_deadlines_completed",
+      expect.objectContaining({ reminderPreferencesUnavailable: true }),
+    ]);
   });
 
   it("stamps the sweep's heartbeat on a completed run, so the My Work panel can tell it ran", async () => {
-    sweepMock.mockResolvedValue({ ...emptyResult(), perSource: {} });
+    // An assignee who has left is a counted answer, not a failed run.
+    sweepMock.mockResolvedValue({ ...emptyResult(), perSource: {}, departedRecipients: 3 });
     await GET(request({ authorization: `Bearer ${SECRET}` }));
 
     expect(heartbeatUpsertMock).toHaveBeenCalledTimes(1);

@@ -107,7 +107,10 @@ async function readDeepHealth(url, token) {
           job.ageSeconds == null ? `${job.name}: unreadable success time` :
           `${job.name}: last success ${job.ageSeconds}s ago (limit ${job.limitSeconds}s)`));
     }
-  } else {
+  } else if (jobs !== undefined) {
+    // This route sends null when it could not read the history. A build from
+    // before the route reported jobs sends no key, and is not at fault: this
+    // check runs from main while an earlier build is still live, or live again.
     failed.push("scheduled job history unavailable");
   }
   if (response.status !== 200 || payload.status !== "ok" || failed.length) {
@@ -209,7 +212,8 @@ export function formatResult(result) {
     const age = worker.ageSeconds === null || worker.ageSeconds === undefined ? "no heartbeat" : `${worker.ageSeconds}s ago`;
     lines.push(`modeling worker ${worker.kind}: last heartbeat ${age}${worker.fresh ? "" : " (stale)"}`);
   }
-  for (const job of result.scheduledJobs) {
+  if (!result.scheduledJobs) lines.push("Scheduled jobs: not reported by this build, which is older than this check");
+  for (const job of result.scheduledJobs ?? []) {
     if (job.state === "never") lines.push("Scheduled job " + job.name + ": no success recorded");
   }
   if (result.migrations) {

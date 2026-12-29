@@ -152,21 +152,46 @@ describe("GET /api/health/deep", () => {
     });
   });
 
-  it("alerts after two intervals without success, using the schedule for each job", async () => {
+  it("alerts past three intervals or two days and three hours without success, by each job's schedule", async () => {
     vi.stubEnv("OPENPLAN_HEALTH_TOKEN", TOKEN);
     vi.useFakeTimers({ now: new Date("2026-10-14T12:00:00Z"), toFake: ["Date"] });
     cronResult.current.data = [
-      { job_name: "reap-model-runs", last_succeeded_at: "2026-10-14T11:49:59Z" },
-      { job_name: "reap-gtfs-ingests", last_succeeded_at: "2026-10-14T11:30:00Z" },
-      { job_name: "sweep-deadlines", last_succeeded_at: "2026-10-12T11:59:59Z" },
+      { job_name: "reap-model-runs", last_succeeded_at: "2026-10-14T11:44:59Z" },
+      { job_name: "reap-gtfs-ingests", last_succeeded_at: "2026-10-14T11:15:00Z" },
+      { job_name: "sweep-deadlines", last_succeeded_at: "2026-10-12T08:59:59Z" },
     ];
     const response = await GET(request(TOKEN));
     expect(response.status).toBe(503);
     expect((await response.json()).checks.scheduledJobs).toEqual(expect.arrayContaining([
-      { name: "reap-model-runs", state: "stale", ageSeconds: 601, limitSeconds: 600 },
-      { name: "reap-gtfs-ingests", state: "healthy", ageSeconds: 1800, limitSeconds: 1800 },
-      { name: "sweep-deadlines", state: "stale", ageSeconds: 172801, limitSeconds: 172800 },
+      { name: "reap-model-runs", state: "stale", ageSeconds: 901, limitSeconds: 900 },
+      { name: "reap-gtfs-ingests", state: "healthy", ageSeconds: 2700, limitSeconds: 2700 },
+      { name: "sweep-deadlines", state: "stale", ageSeconds: 183601, limitSeconds: 183600 },
     ]));
+  });
+
+  it("passes while a late success follows one missed run", async () => {
+    vi.stubEnv("OPENPLAN_HEALTH_TOKEN", TOKEN);
+    // The 12:05 run was missed and the 12:10 run is still working.
+    vi.useFakeTimers({ now: new Date("2026-10-14T12:10:19Z"), toFake: ["Date"] });
+    cronResult.current.data = [
+      { job_name: "reap-model-runs", last_succeeded_at: "2026-10-14T12:00:02Z" },
+      { job_name: "reap-gtfs-ingests", last_succeeded_at: "2026-10-14T11:30:01Z" },
+    ];
+    let response = await GET(request(TOKEN));
+    expect(response.status).toBe(200);
+    expect((await response.json()).checks.scheduledJobs).toEqual(expect.arrayContaining([
+      { name: "reap-model-runs", state: "healthy", ageSeconds: 617, limitSeconds: 900 },
+      { name: "reap-gtfs-ingests", state: "healthy", ageSeconds: 2418, limitSeconds: 2700 },
+    ]));
+
+    // Yesterday's daily run was missed, and a platform that starts a daily job
+    // anywhere in its hour has not finished today's.
+    vi.setSystemTime(new Date("2026-10-14T13:59:30Z"));
+    cronResult.current.data = [{ job_name: "sweep-deadlines", last_succeeded_at: "2026-10-12T13:00:05Z" }];
+    response = await GET(request(TOKEN));
+    expect(response.status).toBe(200);
+    expect((await response.json()).checks.scheduledJobs).toContainEqual(
+      { name: "sweep-deadlines", state: "healthy", ageSeconds: 176365, limitSeconds: 183600 });
   });
 
   it("distinguishes an unreadable schedule history from an empty one", async () => {

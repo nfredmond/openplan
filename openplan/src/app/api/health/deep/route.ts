@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeSecretEquals } from "@/lib/http/secret-compare";
-import { crons } from "../../../../../vercel.json";
+import deployment from "../../../../../vercel.json";
 import { WORKER_HEARTBEAT_STALE_AFTER_MS } from "@/lib/models/worker-health";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { parseNodeQueueObservation } from "@/lib/ops/node-queue-observation-reader";
@@ -15,12 +15,14 @@ const CHECK_TIMEOUT_MS = 8_000;
 
 type CheckResult = { state: "ok" | "failed"; ms: number };
 
-// Allow one missed run, matching the reminder panel's two-day window.
+// Allow one missed run. The success after it lands two intervals later plus
+// its start delay and run time, so the limit is three intervals for the minute
+// schedules and two days and three hours for the daily ones.
 // Refuse new schedule forms until their maximum gap is understood.
 function successWindowSeconds(schedule: string) {
   const interval = /^\*\/([1-9]\d?) \* \* \* \*$/.exec(schedule);
-  if (interval && Number(interval[1]) <= 60) return Number(interval[1]) * 120;
-  if (/^\d{1,2} \d{1,2} \* \* \*$/.test(schedule)) return 2 * 86400;
+  if (interval && Number(interval[1]) <= 60) return Number(interval[1]) * 180;
+  if (/^\d{1,2} \d{1,2} \* \* \*$/.test(schedule)) return 2 * 86400 + 3 * 3600;
   return null;
 }
 
@@ -113,7 +115,7 @@ export async function GET(request: NextRequest) {
     timed((signal) => probeClient(signal).from("cron_job_heartbeats").select("job_name,last_succeeded_at")
       .then(({ data, error }) => error ? null : data), request.signal),
   ]);
-  const scheduledJobs = successes.value === null ? null : crons.map(({ path, schedule }) => {
+  const scheduledJobs = successes.value === null ? null : deployment.crons.map(({ path, schedule }) => {
     const name = path.slice("/api/cron/".length);
     const row = successes.value?.find(entry => entry.job_name === name);
     const limitSeconds = successWindowSeconds(schedule);

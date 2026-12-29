@@ -1396,7 +1396,9 @@ async function readSource(
  *
  * Candidates are tried in order until the helper accepts one. A refusal
  * (`caller_not_member`) is not a failure — it is the answer that this candidate
- * has left — so the next candidate is tried. A genuine read failure stops the
+ * has left — so the next candidate is tried. When every candidate has left, the
+ * answer is an empty roster: nobody here is reminded, and each counts as a
+ * departed recipient. A genuine read failure returns null and stops the
  * workspace, because continuing would mean guessing at membership.
  */
 async function rosterForWorkspace(
@@ -1410,7 +1412,7 @@ async function rosterForWorkspace(
     if (result.ok) return result.members;
     if (result.reason !== "caller_not_member") return null;
   }
-  return null;
+  return [];
 }
 
 /**

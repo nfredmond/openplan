@@ -160,6 +160,27 @@ describe("check-deep-health", () => {
     await expect(runDeepHealthCheck([])).rejects.toThrow(/sweep-deadlines.*172801.*172800/);
   });
 
+  it("passes with a notice on a build from before scheduled jobs were reported", async () => {
+    // Production Health runs from main. Between a merge and its promotion, and
+    // after a rollback, the live build is older than this script.
+    vi.stubEnv("OPENPLAN_HEALTH_TOKEN", "health-token");
+    const { scheduledJobs: _absent, ...checks } = deepBody(["1"]).checks;
+    routes[`${HEALTH_URL}/deep`] = { status: 200, body: deepBody(["1"], { checks }) };
+    const text = formatResult(await runDeepHealthCheck([]));
+    expect(text).toContain("deep health passed");
+    expect(text).toContain("Scheduled jobs: not reported by this build");
+  });
+
+  it("fails when the deployment could not read its scheduled job history", async () => {
+    vi.stubEnv("OPENPLAN_HEALTH_TOKEN", "health-token");
+    const checks = { ...deepBody(["1"]).checks, scheduledJobs: null };
+    routes[`${HEALTH_URL}/deep`] = { status: 503, body: deepBody(["1"], { status: "failed", checks }) };
+    await expect(runDeepHealthCheck([])).rejects.toThrow(/scheduled job history unavailable/);
+    // The null alone fails it, whatever status the deployment sent with it.
+    routes[`${HEALTH_URL}/deep`] = { status: 200, body: deepBody(["1"], { checks }) };
+    await expect(runDeepHealthCheck([])).rejects.toThrow(/scheduled job history unavailable/);
+  });
+
   it("fails when the deployment cannot reach its database or Storage", async () => {
     configure();
     routes[`${HEALTH_URL}/deep`] = {
