@@ -1,8 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { describeMovement } from "@/lib/analysis/compare";
+import { analysisRunHref } from "@/lib/analysis/run-link";
 import { ExploreCurrentResultCard } from "@/app/(app)/explore/_components/explore-current-result-card";
 import {
   CORRIDOR_DECISION_USE_STATUS,
@@ -206,5 +207,21 @@ describe("ExploreCurrentResultCard", () => {
     );
     expect(screen.queryByText("AI interpretation")).not.toBeInTheDocument();
     expect(screen.getAllByText(analysisResult.summary)).toHaveLength(1);
+  });
+
+  describe("opened from a link to the run's result", () => {
+    afterEach(() => window.history.replaceState(null, "", "/"));
+
+    it("puts the reader on the result", () => {
+      window.history.replaceState(null, "", analysisRunHref("run-current"));
+      const { container } = render(<ExploreCurrentResultCard {...buildProps()} />);
+      expect(container.querySelector("#analysis-run-result")).toHaveFocus();
+    });
+
+    it("leaves focus alone when no link asked for the result", () => {
+      window.history.replaceState(null, "", "/explore?runId=run-current");
+      render(<ExploreCurrentResultCard {...buildProps()} />);
+      expect(document.body).toHaveFocus();
+    });
   });
 });

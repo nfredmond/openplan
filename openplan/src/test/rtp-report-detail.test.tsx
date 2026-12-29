@@ -118,7 +118,7 @@ describe("RtpReportDetail", () => {
         packetFreshness={CURRENT}
         planChanges={compareRtpPacketWithPlan({
           metadata: { sourceContext: { enabledSectionKeys: ["cycle_overview", "portfolio_posture", "engagement_posture"], engagementPendingCommentCount: 0 } },
-          generatedAt: "2026-03-28T18:00:00.000Z", live: livePlan({ comments: { pending: 0, approved: 2, ready: 2 }, funding: buildFundingSnapshot({}) }),
+          generatedAt: "2026-03-28T18:00:00.000Z", live: livePlan({ comments: { pending: 0, flagged: 0, approved: 2, ready: 2 }, funding: buildFundingSnapshot({}) }),
         })}
         generationContext={{
           generatedAt: "2026-03-28T18:00:00.000Z",
@@ -149,7 +149,7 @@ describe("RtpReportDetail", () => {
           fundingSnapshot: null,
           publicReview: { label: "Approved comments ready", detail: "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.", tone: "success", actionItems: [] },
           campaignCounts: { wholePlan: 1, oneChapter: 0 },
-          comments: { pending: 0, ready: 2 },
+          comments: { pending: 0, flagged: 0, ready: 2 },
         }}
       />
     );
@@ -218,7 +218,7 @@ describe("RtpReportDetail", () => {
       generatedAt: "2026-03-28T18:00:00.000Z",
       live: livePlan({
         workflow: { label: "On track", detail: "Every source section is captured.", tone: "info", actionItems: [] },
-        comments: { pending: 1, approved: 2, ready: 2 }, funding: liveFunding,
+        comments: { pending: 1, flagged: 0, approved: 2, ready: 2 }, funding: liveFunding,
       }),
     });
     render(
@@ -299,7 +299,7 @@ describe("RtpReportDetail", () => {
           fundingSnapshot: liveFunding,
           publicReview: { label: "Public review active", detail: "1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff.", tone: "warning", actionItems: [] },
           campaignCounts: { wholePlan: 1, oneChapter: 1 },
-          comments: { pending: 1, ready: 2 },
+          comments: { pending: 1, flagged: 3, ready: 2 },
         }}
       />
     );
@@ -317,6 +317,7 @@ describe("RtpReportDetail", () => {
     } else {
       expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
       expect(screen.getAllByText("Comments still under review").length).toBeGreaterThan(0);
+      expect(screen.getByText("Flagged comments: 3")).toBeInTheDocument();
       expect(screen.getByText(/Next step: Close pending comment review\./i)).toBeInTheDocument();
     }
     const gapCard = screen.getByText("Funding gap after likely, not counting local match").parentElement!;

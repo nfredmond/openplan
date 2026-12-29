@@ -522,10 +522,10 @@ export default async function ProjectDetailPage({
   // Only runs attributed to THIS project. With none, the page shows none:
   // another project's runs are not this one's activity or evidence.
   const projectRunLane = laneOutcome(reads, "analysis runs attributed to this project", projectRunsResult);
-  const recentRuns = (projectRunLane.rows as Array<RecentRun & { metrics?: unknown }>).map(({ metrics, ...run }) => ({
-    ...run,
-    summary_text: shortRunSummary(presentedSummaryText({ summary_text: run.summary_text, metrics }) ?? "") || null,
-  }));
+  const recentRuns = (projectRunLane.rows as Array<RecentRun & { metrics?: unknown }>).map(({ metrics, ...run }) => {
+    const short = shortRunSummary(presentedSummaryText({ summary_text: run.summary_text, metrics }) ?? "");
+    return { ...run, summary_text: short.text || null, not_measured: short.notMeasured };
+  });
 
   // Worker model runs attributed to this project — counted for the spine
   // crosslink board. THE ZERO WAS THE DEFECT: `error ? 0 : rows.length` is the

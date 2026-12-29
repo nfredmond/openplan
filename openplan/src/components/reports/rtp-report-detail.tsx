@@ -149,7 +149,7 @@ export function RtpReportDetail({
     fundingSnapshot: PortfolioFundingSnapshot | null;
     publicReview: RtpPublicReviewSummary | null;
     campaignCounts: { wholePlan: number; oneChapter: number } | null;
-    comments: { pending: number; ready: number } | null;
+    comments: { pending: number; flagged: number; ready: number } | null;
   };
 }) {
   const latestArtifactGeneratedAt = artifacts[0]?.generated_at ?? report.generated_at;
@@ -399,6 +399,7 @@ export function RtpReportDetail({
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">Pending comments</p>
                   <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.comments?.pending ?? "Unavailable"}</p>
+                  {currentContext.comments?.flagged ? <p className="mt-1 text-xs text-muted-foreground">Flagged comments: {currentContext.comments.flagged}</p> : null}
                 </div>
               </div>
             </div>

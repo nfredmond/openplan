@@ -18,7 +18,7 @@ import type { RtpCommentResponseSummary } from "@/lib/rtp/comment-response";
  * words cannot be compared digest by digest: the words changed, not the plan.
  * `rtp-packet-words.test.ts` fails, and gives the new value, when a packet reads differently.
  */
-export const PACKET_WORDS = "6b39345cea80652e94d1c5d6be9c9f2344a98f3f3efdd3397a3ec65d2eedad8e";
+export const PACKET_WORDS = "8648cab7e659b04d7fd4312a8ea06279370686e551fa6e250da517b7997ed3e4";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const fact = z.object({ label: z.string(), digest: hash });
@@ -131,7 +131,7 @@ export type RtpLivePlan = {
   workflow: RtpCycleWorkflowSummary | null;
   publicReview: RtpPublicReviewSummary | null;
   campaignCounts: { wholePlan: number; oneChapter: number } | null;
-  comments: { pending: number; approved: number; ready: number } | null;
+  comments: { pending: number; flagged: number; approved: number; ready: number } | null;
   funding: PortfolioFundingSnapshot | null;
   /** The same records counted as files without a plan record could: a pursued call beside its award, and reimbursement by its totals alone. */
   fundingAsFirstCounted?: PortfolioFundingSnapshot | null;

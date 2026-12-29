@@ -616,7 +616,7 @@ describe("the edit control on the project page's five lists", () => {
     expect(dateFields("project-submittal-s-1", "Date sent")).toHaveLength(0);
   });
 
-  it("asks a returned packet for the day to resubmit by, and says which date that replaces", async () => {
+  it("asks a returned packet for the day to resubmit by, and names the date already saved", async () => {
     // Sent a month early, so its due date was met and is not a day to resubmit by.
     renderPage(true, [{ ...SUBMITTAL, status: "revise_and_resubmit", submitted_at: "2026-11-01T20:00:00.000Z" }]);
     const row = within(document.getElementById("project-submittal-s-1")!);
@@ -626,12 +626,20 @@ describe("the edit control on the project page's five lists", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit Authorization packet" }));
     expect(row.queryByLabelText("Due date")).toBeNull();
     expect(row.getByLabelText("Resubmit by")).toHaveValue("");
-    expect(row.getByLabelText("Resubmit by")).toHaveAccessibleDescription("Replaces the due date, Dec 1, 2026. No reminder is sent for this date.");
+    expect(row.getByLabelText("Resubmit by")).toHaveAccessibleDescription("Saved date: Dec 1, 2026. Leave blank to keep it. No reminder is sent for this date.");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     // The date is sent only when one is entered.
     expect((await editAndSave("Edit Authorization packet", "Reference number", "A-7")).body).toEqual({ recordType: "submittal", referenceNumber: "A-7" });
     expect((await editAndSave("Edit Authorization packet", "Resubmit by", "2027-01-05")).body).toEqual({ recordType: "submittal", dueDate: "2027-01-05" });
+    // A date typed and then cleared is no change, as the note says.
+    fetchMock.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Authorization packet" }));
+    fireEvent.change(row.getByLabelText("Resubmit by"), { target: { value: "2027-02-01" } });
+    fireEvent.change(row.getByLabelText("Resubmit by"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(screen.queryByLabelText("Resubmit by")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("says a resubmit day gets no reminder when no due date came before it", () => {

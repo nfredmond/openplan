@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 
+import { focusAnchor } from "@/lib/ui/focus-anchor";
 import { PAGE_TAB_QUERY_KEY, pageTabForAnchor, type PageTabDefinition } from "@/lib/ui/page-tabs";
 
 /**
@@ -26,7 +27,14 @@ import { PAGE_TAB_QUERY_KEY, pageTabForAnchor, type PageTabDefinition } from "@/
  * anchor in another tab is caught as it is clicked, by mouse or by keyboard,
  * and sent through the router: Back returns to the tab the reader left, and
  * what they typed there is kept.
+ *
+ * FOCUS FOLLOWS A CLICK, NOT A PAGE LOAD. A link clicked here moves focus to the
+ * record it opens. Arriving at a URL with a fragment, or a refresh, only scrolls.
  */
+
+/** The anchor a clicked link is opening in another tab. Kept here because the tab change may remount the router. */
+let openedByLink: string | null = null;
+
 export function PageTabAnchorRouter<Key extends string>({
   tabs,
   activeKey,
@@ -53,10 +61,17 @@ export function PageTabAnchorRouter<Key extends string>({
       const url = new URL(link.href);
       const here = new URL(window.location.href);
       if (url.origin !== here.origin || url.pathname !== here.pathname) return;
+      const target = pageTabForAnchor(tabs, url.hash, pageAnchors);
+      if (!target) return;
+      const id = url.hash.slice(1);
+      if (target === activeKey && url.search === here.search) {
+        const opened = document.getElementById(id);
+        if (opened) focusAnchor(opened);
+        return;
+      }
+      openedByLink = id;
       // A link that names its tab has already answered the question.
       if (url.searchParams.has(PAGE_TAB_QUERY_KEY) && url.search !== here.search) return;
-      const target = pageTabForAnchor(tabs, url.hash, pageAnchors);
-      if (!target || (target === activeKey && url.search === here.search)) return;
 
       event.preventDefault();
       url.searchParams.set(PAGE_TAB_QUERY_KEY, target);
@@ -82,7 +97,13 @@ export function PageTabAnchorRouter<Key extends string>({
         return;
       }
 
-      document.getElementById(hash)?.scrollIntoView({ block: "start" });
+      const opened = document.getElementById(hash);
+      if (openedByLink === hash) {
+        openedByLink = null;
+        if (opened) focusAnchor(opened);
+      }
+      // jsdom has no scrollIntoView; a browser always does.
+      opened?.scrollIntoView?.({ block: "start" });
     }
 
     settleHash();
