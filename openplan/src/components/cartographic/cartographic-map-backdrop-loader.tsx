@@ -2,10 +2,10 @@
 
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import { Suspense, use, useEffect } from "react";
+import { Suspense, use, useEffect, useState } from "react";
 
 import { showsSharedMapControls } from "@/lib/navigation/map-surfaces";
-import type { HomeMapView } from "@/lib/workspaces/home-geography";
+import { SetMapHome, type MapHome } from "./surface-beside-the-map";
 
 /**
  * Holds the shell map's place until its code arrives. Same class and frame as
@@ -34,10 +34,8 @@ const CartographicMapBackdrop = dynamic(
   { ssr: false, loading: BackdropPlaceholder },
 );
 
-type HomeMapViewRead = Promise<HomeMapView | null> | null;
-
-function BackdropAtHome({ homeMapView, workspaceId }: { homeMapView: HomeMapViewRead; workspaceId: string | null }) {
-  return <CartographicMapBackdrop homeMapView={homeMapView && use(homeMapView)} workspaceId={workspaceId} />;
+function BackdropAtHome({ homeMapView, workspaceId }: MapHome) {
+  return <CartographicMapBackdrop homeMapView={use(homeMapView)} workspaceId={workspaceId} />;
 }
 
 /**
@@ -48,13 +46,13 @@ function BackdropAtHome({ homeMapView, workspaceId }: { homeMapView: HomeMapView
  * inspector dock. That moves here, so the backdrop does not have to load for it.
  */
 export function CartographicMapBackdropLoader({
-  homeMapView = null,
-  workspaceId = null,
+  children,
+  workspaceId,
 }: {
-  /** Read only on a route that draws the map, so no other route waits for it. */
-  homeMapView?: HomeMapViewRead;
-  workspaceId?: string | null;
+  children: React.ReactNode;
+  workspaceId: string | null;
 }) {
+  const [home, setHome] = useState<MapHome | null>(null);
   const pathname = usePathname();
   const drawsHere = showsSharedMapControls(pathname);
 
@@ -66,10 +64,16 @@ export function CartographicMapBackdropLoader({
     };
   }, [drawsHere]);
 
-  if (!drawsHere) return null;
   return (
-    <Suspense fallback={<BackdropPlaceholder />}>
-      <BackdropAtHome homeMapView={homeMapView} workspaceId={workspaceId} />
-    </Suspense>
+    <SetMapHome.Provider value={setHome}>
+      {drawsHere && (!workspaceId ? (
+        <CartographicMapBackdrop workspaceId={null} homeMapView={null} />
+      ) : home?.workspaceId === workspaceId ? (
+        <Suspense fallback={<BackdropPlaceholder />}>
+          <BackdropAtHome {...home} />
+        </Suspense>
+      ) : <BackdropPlaceholder />)}
+      {children}
+    </SetMapHome.Provider>
   );
 }

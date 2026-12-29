@@ -88,6 +88,7 @@ function mountSupabase({
   createClientMock.mockResolvedValue({
     auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) },
     from: (table: string) => {
+      if (table === "workspaces") return respondWith(table, { data: null, error: { message: "missing column" } });
       if (table === "projects") return respondWith(table, projectList, focusProject);
       if (table === "aerial_missions") return respondWith(table, missions);
       if (table === "aerial_evidence_packages") return respondWith(table, packages);

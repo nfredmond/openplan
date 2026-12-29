@@ -21,6 +21,10 @@ import {
   type AerialMissionType,
 } from "@/lib/aerial/catalog";
 import { AerialMissionLauncher, type AerialMissionLauncherProject } from "@/components/aerial/aerial-mission-launcher";
+import {
+  deriveHomeMapView,
+  parseWorkspaceHomeGeography,
+} from "@/lib/workspaces/home-geography";
 import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { moduleMetadata } from "@/lib/ui/page-title";
@@ -29,6 +33,21 @@ import {
   resolvePlanningContext,
   withPlanningContext,
 } from "@/lib/projects/planning-context";
+
+// Only the Aerial index draws the shared backdrop. Send its opening view,
+// never the workspace boundary, and keep neutral framing on a missing column.
+async function readHomeMapView(supabase: Awaited<ReturnType<typeof createClient>>, workspaceId: string) {
+  const { data, error } = await supabase
+    .from("workspaces")
+    .select("home_geography_source, home_min_lon, home_min_lat, home_max_lon, home_max_lat")
+    .eq("id", workspaceId)
+    .maybeSingle();
+  if (error) return null;
+  // Derived against the helper's reference viewport rather than the real
+  // backdrop size, which is unknowable on the server. It errs wide, so the
+  // whole home geography stays on screen instead of being cropped.
+  return deriveHomeMapView(parseWorkspaceHomeGeography(data));
+}
 
 export const metadata = moduleMetadata("Aerial imagery");
 
@@ -98,6 +117,7 @@ export default async function AerialIndexPage({
   }
 
   const workspaceId = membership.workspace_id;
+  const homeMapView = readHomeMapView(supabase, workspaceId).catch(() => null);
   // programs.write, as the mission create route checks.
   const canCreateMission = canAccessWorkspaceAction("programs.write", membership.role);
   const requestedProjectId = singleParam((await searchParams)?.projectId);
@@ -342,7 +362,7 @@ export default async function AerialIndexPage({
 
   return (
     <section className="module-page space-y-6" aria-label="Aerial imagery">
-      <SurfaceBesideTheMap />
+      <SurfaceBesideTheMap workspaceId={workspaceId} homeMapView={homeMapView} />
       <PageHeader
         title="Aerial imagery"
         description="Drone missions and the imagery they brought back. Each mission's area is drawn on the map."
