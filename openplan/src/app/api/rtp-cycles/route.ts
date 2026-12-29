@@ -45,7 +45,7 @@ const createRtpCycleSchema = z
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: hasStart ? ["horizonEndYear"] : ["horizonStartYear"],
-        message: "Both horizon years must be provided together.",
+        message: "Enter both horizon years, or leave both blank.",
       });
     }
 
@@ -53,7 +53,7 @@ const createRtpCycleSchema = z
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["horizonEndYear"],
-        message: "The horizon end year must be greater than or equal to the start year.",
+        message: "The last horizon year cannot come before the first.",
       });
     }
 
@@ -66,7 +66,7 @@ const createRtpCycleSchema = z
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: hasAnchorLat ? ["anchorLongitude"] : ["anchorLatitude"],
-        message: "Both anchor coordinates must be provided together.",
+        message: "Enter both a map pin latitude and longitude, or leave both blank.",
       });
     }
 
@@ -74,7 +74,7 @@ const createRtpCycleSchema = z
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["publicReviewCloseAt"],
-        message: "Both public review timestamps must be provided together.",
+        message: "Enter when public review opens and when it closes, or leave both blank.",
       });
     }
 
@@ -85,7 +85,7 @@ const createRtpCycleSchema = z
         context.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["publicReviewCloseAt"],
-          message: "The public review close time must be after the open time.",
+          message: "The review must close after it opens.",
         });
       }
     }
@@ -167,7 +167,7 @@ export async function POST(request: NextRequest) {
     const payload = createRtpCycleSchema.safeParse(payloadBody.data);
     if (!payload.success) {
       audit.warn("validation_failed", { issues: payload.error.issues });
-      return NextResponse.json({ error: "Invalid RTP cycle payload" }, { status: 400 });
+      return NextResponse.json({ error: payload.error.issues.find((issue) => issue.code === "custom")?.message ?? "Invalid RTP cycle payload" }, { status: 400 });
     }
 
     const supabase = await createClient();
