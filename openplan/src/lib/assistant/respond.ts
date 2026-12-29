@@ -9,6 +9,7 @@ import { ASSISTANT_READ_SUBJECTS, type AssistantContextReadFailure } from "@/lib
 import type {
   AssistantContext,
   AssistantModuleLaneSummary,
+  GrantDeadline,
   ModelAssistantContext,
   PlanAssistantContext,
   ProgramAssistantContext,
@@ -2043,12 +2044,16 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
   const lead = opportunities?.lead ?? null;
   const leadHref = lead ? `/grants?focusOpportunityId=${lead.id}#funding-opportunity-${lead.id}` : "/grants";
   const isDecision = lead?.deadlineKind === "decision";
-  const leadDate = (isDecision ? lead?.decisionDueAt : lead?.closesAt) ?? null;
-  const leadDay = leadDate && formatHandoutDay(leadDate, lane?.calendar ?? null);
-  const leadIsPast = isTimestampPast(leadDate, new Date());
-  const leadLine = lead && leadDay
-    ? `${lead.title}: ${isDecision ? (leadIsPast ? "decision was due" : "decision due") : "closes"} ${leadDay}.`
-    : null;
+  const dated = (deadline: GrantDeadline | null | undefined) => {
+    const decision = deadline?.deadlineKind === "decision";
+    const date = (decision ? deadline?.decisionDueAt : deadline?.closesAt) ?? null;
+    const day = date && formatHandoutDay(date, lane?.calendar ?? null);
+    const verb = !decision ? "closes" : isTimestampPast(date, new Date()) ? "decision was due" : "decision due";
+    return deadline && day ? `${deadline.title}: ${verb} ${day}.` : null;
+  };
+  const leadLine = dated(lead);
+  const upcomingLine = dated(opportunities?.upcoming);
+  const upcoming = upcomingLine ? [`Next: ${upcomingLine}`] : [];
   const pressure = opportunities ? describeFundingDeadlines(opportunities) : "";
   const deadlineLine = !opportunities
     ? laneUnknown(context, "the grant deadlines", ASSISTANT_READ_SUBJECTS.fundingOpportunities)
@@ -2085,9 +2090,9 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
       ...shared,
       title: "Decisions and deadlines",
       summary: deadlineLine,
-      findings: opportunities
-        ? undecided > 0 ? [`${counted(undecided, "opportunity", "opportunities")} still ${undecided === 1 ? "needs" : "need"} a pursue or skip decision.`] : []
-        : [],
+      findings: undecided > 0
+        ? [...upcoming, `${counted(undecided, "opportunity", "opportunities")} still ${undecided === 1 ? "needs" : "need"} a pursue or skip decision.`]
+        : upcoming,
       nextSteps: [nextStep],
     };
   }
@@ -2110,7 +2115,7 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
     ...shared,
     title: `Grants in ${context.workspace.name ?? "this workspace"}`,
     summary: deadlineLine,
-    findings: [opportunityLine, awardLine],
+    findings: [...upcoming, opportunityLine, awardLine],
     nextSteps: [nextStep],
   };
 }

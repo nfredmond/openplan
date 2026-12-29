@@ -164,11 +164,13 @@ function moduleLaneLines(context: WorkspaceAssistantContext, day: DayFormatter):
         lines.push(
           `Funding opportunities: ${opp.total} total (${opp.monitor} monitor, ${opp.pursue} pursue, ${opp.skip} skip; ${opp.awaitingDecision} awaiting a decision) · ${describeFundingDeadlines(opp) || "No approaching deadlines or overdue decisions."}`
         );
-        if (opp.lead) {
-          const decision = opp.lead.deadlineKind === "decision";
-          const date = day(decision ? opp.lead.decisionDueAt ?? null : opp.lead.closesAt);
+        for (const deadline of [opp.lead, opp.upcoming]) {
+          if (!deadline) continue;
+          const decision = deadline.deadlineKind === "decision";
+          const date = day(decision ? deadline.decisionDueAt ?? null : deadline.closesAt);
+          const heading = decision ? (deadline === opp.lead ? "Decision to review" : "Next decision date") : "Next closing opportunity";
           lines.push(
-            `${decision ? "Decision to review" : "Next closing opportunity"}: "${opp.lead.title}" (status ${opp.lead.status ?? "unknown"}, decision ${opp.lead.decisionState ?? "undecided"}${date ? `, ${decision ? "decision due" : "closes"} ${date}` : ""})`
+            `${heading}: "${deadline.title}" (status ${deadline.status ?? "unknown"}, decision ${deadline.decisionState ?? "undecided"}${date ? `, ${decision ? "decision due" : "closes"} ${date}` : ""})`
           );
         }
       }

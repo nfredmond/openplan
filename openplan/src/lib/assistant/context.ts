@@ -322,6 +322,11 @@ export type AssistantModuleLaneKind =
   | "knowledge_base"
   | "data_hub";
 
+export type GrantDeadline = {
+  id: string; title: string; status: string | null; decisionState: string | null;
+  closesAt: string | null; decisionDueAt?: string | null; deadlineKind?: "decision" | "close";
+};
+
 export type GrantsAssistantLaneSummary = {
   module: "grants";
   opportunities: {
@@ -339,11 +344,10 @@ export type GrantsAssistantLaneSummary = {
     /** Decisions still to come and due inside the same window: ours, or the funder's on an application under review. */
     decisionSoon?: number;
     overdueDecision: number;
-    /** The first deadline inside the window, else the oldest overdue decision, else the next date on record. */
-    lead: {
-      id: string; title: string; status: string | null; decisionState: string | null;
-      closesAt: string | null; decisionDueAt?: string | null; deadlineKind?: "decision" | "close";
-    } | null;
+    /** The oldest overdue decision, else the next date on record. */
+    lead: GrantDeadline | null;
+    /** The next date on record when the lead is overdue. */
+    upcoming?: GrantDeadline | null;
   } | null;
   awards: {
     total: number;
@@ -1673,7 +1677,16 @@ async function loadGrantsLaneSummary(
   const closing = currentCalls.filter((row) => isFundingWindowClosingSoon(fundingDeadlineFacts(row), now));
   // A call under review has usually closed, and the funder's answer is still to come.
   const decisionsToCome = opportunityRows.filter((row) => isFundingDecisionOutstanding(fundingDeadlineFacts(row)));
-  const { lead, overdueCount } = fundingDeadlineQueue(opportunityRows, fundingDeadlineFacts, now);
+  const { lead, overdue, upcoming, overdueCount } = fundingDeadlineQueue(opportunityRows, fundingDeadlineFacts, now);
+  const deadline = (entry: typeof lead): GrantDeadline | null => entry && {
+    id: entry.call.id,
+    title: entry.call.title,
+    status: entry.call.opportunity_status,
+    decisionState: entry.call.decision_state,
+    closesAt: entry.call.closes_at,
+    decisionDueAt: entry.call.decision_due_at,
+    deadlineKind: entry.kind,
+  };
 
   return {
     module: "grants",
@@ -1693,17 +1706,8 @@ async function loadGrantsLaneSummary(
           closingSoon: closing.length,
           decisionSoon: fundingDecisionSoonCount(decisionsToCome, now),
           overdueDecision: overdueCount,
-          lead: lead
-            ? {
-                id: lead.call.id,
-                title: lead.call.title,
-                status: lead.call.opportunity_status,
-                decisionState: lead.call.decision_state,
-                closesAt: lead.call.closes_at,
-                decisionDueAt: lead.call.decision_due_at,
-                deadlineKind: lead.kind,
-              }
-            : null,
+          lead: deadline(lead),
+          upcoming: overdue ? deadline(upcoming) : null,
         },
     awards: awardsFailed
       ? null
