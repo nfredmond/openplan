@@ -87,7 +87,7 @@ export const awardTermsSchema = z.object({
       if (occurrence.kind !== "obligation") refuse("kind", "Only an obligation can be brought in from an existing obligation.");
       if (!occurrence.legacyObligationId) refuse("legacyObligationId", "Select the existing obligation.");
       if (occurrence.priorOccurrenceId) refuse("disposition", "This entry already comes from the current terms, so it cannot be brought in again.");
-      if (!occurrence.fulfillmentStillApplies) refuse("fulfillmentStillApplies", "Tick this to keep the work already recorded on the existing obligation.");
+      if (!occurrence.fulfillmentStillApplies) refuse("fulfillmentStillApplies", "Tick this to keep the work already done on the existing obligation.");
     } else if (occurrence.legacyObligationId) refuse("disposition", "An existing obligation is selected. Choose to bring it into the award conditions.");
     if (!["new", "adopt_legacy"].includes(occurrence.disposition) && !occurrence.priorOccurrenceId) refuse("disposition", "This entry has no earlier requirement to change. Choose to add a new one.");
   }

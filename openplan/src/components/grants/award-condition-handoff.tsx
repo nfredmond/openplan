@@ -62,7 +62,7 @@ function messageOf(error: unknown): string {
 function ApplicationText({ application }: { application: unknown }) {
   const sections = (application as { sections?: unknown } | null)?.sections;
   if (!Array.isArray(sections)) return <p>The application text could not be read.</p>;
-  if (sections.length === 0) return <p>No application text was recorded.</p>;
+  if (sections.length === 0) return <p>No application text was saved.</p>;
   return <>{(sections as Array<Record<string, unknown>>).map((section, index) => {
     const text = section.finalText ?? section.final_markdown;
     return <div key={index}><h5 className="font-medium">{String(section.title ?? "Untitled section")}</h5><p className="whitespace-pre-wrap">{text ? String(text) : "No final text."}</p></div>;
@@ -240,7 +240,7 @@ function OccurrenceEditor({ rows, change, legacy }: { legacy:History["legacyObli
       {row.clock.kind === 'date_only' ? <Field type="date" path={at("clock.date")} label="Due date" value={row.clock.date} change={(v) => edit({ clock:{ kind:'date_only',date:v } })} /> : row.clock.kind === 'unresolved_trigger' ? <Field path={at("clock.trigger")} label="What the date waits on" value={row.clock.trigger} change={(v) => edit({ clock:{ kind:'unresolved_trigger', trigger:v } })} /> : <>
         {(['value','sourceZone','calendarDate','calendarDateBasis'] as const).map((field) => <Field key={field} path={at(`clock.${field}`)} type={field === "calendarDate" ? "date" : undefined} label={INSTANT_LABELS[field]} value={row.clock.kind === 'instant' ? row.clock[field] : ''} change={(v) => { if (row.clock.kind === 'instant') edit({ clock:{ ...row.clock,[field]:v } }); }} />)}
       </>}
-      <label className="flex gap-2 text-sm"><input type="checkbox" aria-invalid={applies ? true : undefined} checked={row.fulfillmentStillApplies} onChange={(e) => edit({ fulfillmentStillApplies:e.target.checked })} />Work already recorded still meets this requirement.</label>{applies === undefined ? null : <p className="text-sm text-destructive">{applies}</p>}
+      <label className="flex gap-2 text-sm"><input type="checkbox" aria-invalid={applies ? true : undefined} checked={row.fulfillmentStillApplies} onChange={(e) => edit({ fulfillmentStillApplies:e.target.checked })} />Work already done still meets this requirement.</label>{applies === undefined ? null : <p className="text-sm text-destructive">{applies}</p>}
     </fieldset>; })}
     <Button type="button" variant="outline" onClick={() => change([...rows,{ conditionKey:'', occurrenceKey:'', requirement:'', responsibleParty:'',citation:'',kind:'report',clock:{ kind:'unresolved_trigger',trigger:'' }, disposition:'new',legacyObligationId:null,priorOccurrenceId:null,reason:'New source requirement',distinctSourceIdentity:'',fulfillmentStillApplies:false }])}>Add an entry</Button>
   </div>;
