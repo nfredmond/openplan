@@ -1,7 +1,7 @@
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refresh }) }));
 import { readFileSync } from "node:fs";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   PublicSurveyForm,
@@ -269,7 +269,7 @@ async function englishQuestions(sources?: SourceQuestion[]) {
 function mockOkResponse() {
   return {
     ok: true,
-    json: async () => ({ success: true, message: "Thanks", sessionId: "s1", reviewStatus: "pending" }),
+    json: async () => ({ success: true, message: "Thanks", sessionId: "s1", receivedAt: "2026-12-29T18:05:00.000Z", reviewStatus: "pending" }),
   } as unknown as Response;
 }
 
@@ -304,7 +304,7 @@ describe("PublicSurveyForm", () => {
       vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn(), fillRect: vi.fn() } as unknown as CanvasRenderingContext2D);
       vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done, type) => done(new Blob(["pixels"], { type })));
       const upload = vi.spyOn(global, "fetch").mockResolvedValue(new Response("Too large", { status: 413 }));
-      const view = render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions([question])} messages={EN_BUNDLE} />);
+      const view = render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions([question])} messages={EN_BUNDLE} />);
       const select = () => fireEvent.change(view.container.querySelector('input[type="file"]')!, { target: { files: [file] } });
       select();
       await screen.findByText(/could not read this photo/i);
@@ -327,7 +327,7 @@ describe("PublicSurveyForm", () => {
   });
 
   it("renders a widget for every question type", async () => {
-    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions()} messages={EN_BUNDLE} />);
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions()} messages={EN_BUNDLE} />);
     expect(screen.getByText("Top priority?")).toBeTruthy();
     expect(screen.getByText("Which modes do you use?")).toBeTruthy();
     expect(screen.getByText("How satisfied are you?")).toBeTruthy();
@@ -363,7 +363,7 @@ describe("PublicSurveyForm", () => {
       options: [],
     };
     const { unmount } = render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={await englishQuestions([unframed])}
         messages={EN_BUNDLE}
@@ -381,7 +381,7 @@ describe("PublicSurveyForm", () => {
       mapFramingNote: "This map opens on Franklin County, Ohio, the linked project's study area.",
     };
     render(
-      <PublicSurveyForm shareToken="token12345678" questions={await englishQuestions([framed])} messages={EN_BUNDLE} />
+      <PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions([framed])} messages={EN_BUNDLE} />
     );
     expect(
       screen.getByText(/This map opens on Franklin County, Ohio, the linked project's study area\./i)
@@ -394,7 +394,7 @@ describe("PublicSurveyForm", () => {
     picker.canDraw = canDraw;
     const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue(mockOkResponse());
     const map = SOURCE_QUESTIONS.filter((question) => question.questionType === "map_point");
-    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(map)} messages={EN_BUNDLE} />);
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions(map)} messages={EN_BUNDLE} />);
 
     fireEvent.change(screen.getByLabelText(canDraw ? /note about this location/i : "Street or landmark"), {
       target: { value: "Main Street at the school" },
@@ -411,7 +411,7 @@ describe("PublicSurveyForm", () => {
   it("refreshes a changed survey in place, keeping words and omitting deleted questions", async () => {
     const send = vi.spyOn(global, "fetch").mockResolvedValueOnce(new Response("{}", { status: 409 })).mockResolvedValue(mockOkResponse());
     const text = SOURCE_QUESTIONS.filter((question) => question.questionType === "free_text");
-    const props = { shareToken: "token12345678", messages: EN_BUNDLE };
+    const props = { shareToken: "token12345678", campaignTitle: "Main Street", messages: EN_BUNDLE };
     const view = render(<PublicSurveyForm {...props} questions={await englishQuestions([SOURCE_QUESTIONS[0], ...text])} configurationVersionId="a" />);
     fireEvent.click(screen.getByRole("radio", { name: "Bike lane" }));
     fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "More trees" } });
@@ -419,7 +419,8 @@ describe("PublicSurveyForm", () => {
     submit();
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     view.rerender(<PublicSurveyForm {...props} questions={await englishQuestions([...text, SOURCE_QUESTIONS[1]])} configurationVersionId="b" />);
-    expect(await screen.findByRole("status")).toHaveTextContent("The survey changed");
+    expect((await screen.findAllByRole("status"))[0]).toHaveTextContent("The survey changed. We brought back the answers that still fit");
+    expect(within(screen.getByRole("region", { name: "Answers that will not be sent" })).getByRole("listitem")).toHaveTextContent("Top priority?Bike lane");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByText("Which modes do you use?")).toBeTruthy();
     expect(screen.getByPlaceholderText("Type your response")).toHaveValue("More trees");
@@ -436,7 +437,7 @@ describe("PublicSurveyForm", () => {
       { entity_type: "survey_question", entity_id: "q-single", field: "prompt", source: "operator", translated_text: "¿Su prioridad?" },
       { entity_type: "survey_question_option", entity_id: "opt-bike", field: "label", source: "operator", translated_text: "Carril para bicicletas" },
     ] });
-    const props = { shareToken: "token12345678", messages: bundleFor("es") };
+    const props = { shareToken: "token12345678", campaignTitle: "Main Street", messages: bundleFor("es") };
     const view = render(<PublicSurveyForm {...props} questions={resolveQuestions(index, [SOURCE_QUESTIONS[0]])} />);
     fireEvent.click(screen.getByRole("radio", { name: /Carril para bicicletas/ }));
     fireEvent.change(document.getElementById("survey-submitted-by")!, { target: { value: "Pat" } });
@@ -446,7 +447,8 @@ describe("PublicSurveyForm", () => {
     expect(words).toContain("Comprobante");
     expect(words).toContain("Pat");
     expect(words).toContain("¿Su prioridad?\nCarril para bicicletas");
-    expect(words).not.toMatch(/opt-bike|q-single|s1|Bike lane/);
+    expect(words).toMatch(/^Main Street\nComprobante s1\n29 dic 2026, /);
+    expect(words).not.toMatch(/opt-bike|q-single|Bike lane/);
     view.unmount();
     render(<PublicSurveyForm {...props} questions={await englishQuestions([SOURCE_QUESTIONS[1]])} configurationVersionId="later" />);
     expect(await receipt()).toEqual(words);
@@ -460,7 +462,7 @@ describe("PublicSurveyForm", () => {
       "q-map": { geometry: { type: "Point", coordinates: [-121, 39.2] } },
       "q-single": { option_id: "opt-bike" },
     } }));
-    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions([single, map, text])} messages={EN_BUNDLE} />);
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions([single, map, text])} messages={EN_BUNDLE} />);
     await waitFor(() => expect(screen.getByPlaceholderText("Type your response")).toHaveValue("More trees"));
     fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
     const words = decodeURIComponent((await screen.findByRole("link")).getAttribute("href")!);
@@ -471,20 +473,21 @@ describe("PublicSurveyForm", () => {
   it("says the form changed, not that answers are back, when no answer still fits", async () => {
     vi.spyOn(global, "fetch").mockResolvedValue(new Response("{}", { status: 409 }));
     const text = SOURCE_QUESTIONS.filter((question) => question.questionType === "free_text");
-    const props = { shareToken: "token12345678", messages: EN_BUNDLE };
+    const props = { shareToken: "token12345678", campaignTitle: "Main Street", messages: EN_BUNDLE };
     const view = render(<PublicSurveyForm {...props} questions={await englishQuestions(text)} configurationVersionId="a" />);
     fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "More trees" } });
     fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     view.rerender(<PublicSurveyForm {...props} questions={await englishQuestions([SOURCE_QUESTIONS[0]])} configurationVersionId="b" />);
-    expect(await screen.findByRole("status")).toHaveTextContent(/questions or categories changed/);
+    expect((await screen.findAllByRole("status"))[0]).toHaveTextContent(/questions or categories changed/);
+    expect(screen.getByRole("listitem")).toHaveTextContent("Anything else?More trees");
     expect(screen.queryByText(/brought back/)).toBeNull();
   });
 
   it("moves the resident to the receipt after sending, and not after a reload", async () => {
     vi.spyOn(global, "fetch").mockResolvedValue(mockOkResponse());
     const text = SOURCE_QUESTIONS.filter((question) => question.questionType === "free_text");
-    const form = <PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(text)} messages={EN_BUNDLE} />;
+    const form = <PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions(text)} messages={EN_BUNDLE} />;
     const view = render(form);
     fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "More trees" } });
     fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
@@ -500,14 +503,16 @@ describe("PublicSurveyForm", () => {
     vi.spyOn(global, "fetch").mockResolvedValue({
       ok: false,
       status: 409,
-      json: async () => ({ error: "Already received", previousReceipt: { submissionId: "earlier-id", receivedAt: null } }),
+      json: async () => ({ error: "Already received", previousReceipt: { submissionId: "earlier-id", receivedAt: "2026-12-29T18:05:00.000Z" } }),
     } as unknown as Response);
     const text = SOURCE_QUESTIONS.filter((question) => question.questionType === "free_text");
-    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(text)} messages={EN_BUNDLE} />);
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions(text)} messages={EN_BUNDLE} />);
     fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "More trees" } });
     fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveFocus());
     expect(screen.getByRole("alert")).toHaveTextContent("earlier-id");
+    const file = decodeURIComponent(screen.getByRole("link", { name: "Save receipt" }).getAttribute("href")!.split(",").slice(1).join(","));
+    expect(file).toMatch(/^Main Street\nReceipt earlier-id\nDec 29, 2026, 6:05.PM UTC$/);
   });
 
   it("leaves room inside the survey's frame at every width", () => {
@@ -525,7 +530,7 @@ describe("PublicSurveyForm", () => {
       ...question,
       mapFramingNote: "This map opens on the study area.",
     }));
-    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(map)} messages={EN_BUNDLE} />);
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions(map)} messages={EN_BUNDLE} />);
     expect(screen.queryByText("Tap the map to place your answer.")).toBeNull();
     expect(screen.queryByText(/This map opens on/)).toBeNull();
   });
@@ -536,14 +541,14 @@ describe("PublicSurveyForm", () => {
       JSON.stringify({ version: 1, answers: { "q-map": { note: "By the bridge" } }, submittedBy: "", requestId: null })
     );
     const map = SOURCE_QUESTIONS.filter((question) => question.questionType === "map_point");
-    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(map)} messages={EN_BUNDLE} />);
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions(map)} messages={EN_BUNDLE} />);
     expect(await screen.findByDisplayValue("By the bridge")).toBeInTheDocument();
     expect(screen.queryByText("Place marked")).toBeNull();
   });
 
   it("blocks submission when nothing is answered and never calls the network", async () => {
     const fetchSpy = vi.spyOn(global, "fetch");
-    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions()} messages={EN_BUNDLE} />);
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions()} messages={EN_BUNDLE} />);
     fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
     // The catalog's own sentence, because this survey has a required question.
     expect(screen.getByText("Please answer the required questions before submitting.")).toBeTruthy();
@@ -560,7 +565,7 @@ describe("PublicSurveyForm", () => {
     const fetchSpy = vi.spyOn(global, "fetch");
     const optional = SOURCE_QUESTIONS.filter((question) => !question.required);
     render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={await englishQuestions(optional)}
         messages={EN_BUNDLE}
@@ -587,7 +592,7 @@ describe("PublicSurveyForm", () => {
   it("refuses an empty submission in the participant's language, not in English", async () => {
     const fetchSpy = vi.spyOn(global, "fetch");
     render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(await indexFor("es"))}
         messages={bundleFor("es")}
@@ -605,7 +610,7 @@ describe("PublicSurveyForm", () => {
 
   it("posts the canonical per-type answer shapes to the confined survey submit path", async () => {
     const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue(mockOkResponse());
-    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions()} messages={EN_BUNDLE} />);
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions()} messages={EN_BUNDLE} />);
 
     fireEvent.click(screen.getByLabelText("Bike lane")); // single_choice → {option_id:"opt-bike"}
     fireEvent.click(screen.getByLabelText("Walk")); // multiple_choice → {option_ids:["mode-walk"]}
@@ -638,7 +643,7 @@ describe("PublicSurveyForm", () => {
   it("drops the selected option_id and stores only free text when 'Other' is chosen", async () => {
     const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue(mockOkResponse());
     render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={await englishQuestions([SOURCE_QUESTIONS[0]])}
         messages={EN_BUNDLE}
@@ -662,7 +667,7 @@ describe("PublicSurveyForm", () => {
       ok: false,
       json: async () => ({ error: "This question is required.", code: "REQUIRED_EMPTY", questionId: "q-single" }),
     } as unknown as Response);
-    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions()} messages={EN_BUNDLE} />);
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions()} messages={EN_BUNDLE} />);
 
     fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "Hi" } });
     fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
@@ -687,7 +692,7 @@ describe("PublicSurveyForm", () => {
       json: async () => ({ error: sentence, code: "BUDGET_OVER", questionId: "q-budget" }),
     } as unknown as Response);
     const budget = SOURCE_QUESTIONS.filter((question) => question.questionType === "budget_allocation");
-    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(budget)} messages={EN_BUNDLE} />);
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions(budget)} messages={EN_BUNDLE} />);
 
     fireEvent.change(screen.getByLabelText("Paving"), { target: { value: "120" } });
     expect(screen.getAllByText(sentence)).toHaveLength(1);
@@ -705,7 +710,7 @@ describe("PublicSurveyForm", () => {
 
   it("restores dollar allocations with cents and keeps whole dollars whole", async () => {
     const budget = SOURCE_QUESTIONS.filter((question) => question.questionType === "budget_allocation");
-    const form = <PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(budget)} messages={EN_BUNDLE} />;
+    const form = <PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions(budget)} messages={EN_BUNDLE} />;
     const view = render(form);
     fireEvent.change(screen.getByLabelText("Paving"), { target: { value: "33.50" } });
     fireEvent.change(screen.getByLabelText("Lighting"), { target: { value: "20" } });
@@ -719,7 +724,7 @@ describe("PublicSurveyForm", () => {
   it("writes cents with both digits in a budget question", async () => {
     const budget = SOURCE_QUESTIONS.filter((question) => question.questionType === "budget_allocation")
       .map((question) => ({ ...question, config: { total: 1000.5, unit: "usd" } }));
-    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(budget)} messages={EN_BUNDLE} />);
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions(budget)} messages={EN_BUNDLE} />);
     fireEvent.change(screen.getByLabelText("Paving"), { target: { value: "900.25" } });
     expect(screen.getByText("Allocated $900.25 of $1,000.50.")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Paving"), { target: { value: "1200.50" } });
@@ -738,7 +743,7 @@ describe("PublicSurveyForm", () => {
       json: async () => ({ error: "This question is required.", code: "REQUIRED_EMPTY", questionId: "q-single" }),
     } as unknown as Response);
     render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(await indexFor("es"))}
         messages={bundleFor("es")}
@@ -773,7 +778,7 @@ describe("PublicSurveyForm", () => {
       ],
     };
     render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={await englishQuestions([rankQuestion])}
         messages={EN_BUNDLE}
@@ -800,7 +805,7 @@ describe("PublicSurveyForm", () => {
       options: [],
     };
     render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={await englishQuestions([ratingQuestion])}
         messages={EN_BUNDLE}
@@ -816,7 +821,7 @@ describe("PublicSurveyForm", () => {
   });
 
   it("keeps a honeypot field bots can fill but users cannot see", async () => {
-    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions()} messages={EN_BUNDLE} />);
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions()} messages={EN_BUNDLE} />);
     const honeypot = screen.getByLabelText("Website") as HTMLInputElement;
     expect(honeypot.tabIndex).toBe(-1);
     expect(honeypot.getAttribute("autocomplete")).toBe("off");
@@ -828,7 +833,7 @@ describe("PublicSurveyForm", () => {
 
   it("asks its question in the participant's language", async () => {
     render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(await indexFor("es"))}
         messages={bundleFor("es")}
@@ -873,7 +878,7 @@ describe("PublicSurveyForm", () => {
       },
     ];
     const { container } = render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(await indexFor("es", { rows }), [SOURCE_QUESTIONS[0]])}
         messages={bundleFor("es")}
@@ -920,7 +925,7 @@ describe("PublicSurveyForm", () => {
     );
 
     const { container } = render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(await indexFor("es", { rows }), [SOURCE_QUESTIONS[0]])}
         messages={bundleFor("es")}
@@ -941,7 +946,7 @@ describe("PublicSurveyForm", () => {
    */
   it("says an untranslated question is untranslated, in the language it is actually in", async () => {
     const { container } = render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(await indexFor("es", { defaultContentLocale: "en" }), [SOURCE_QUESTIONS[0]])}
         messages={bundleFor("es")}
@@ -967,7 +972,7 @@ describe("PublicSurveyForm", () => {
    */
   it("says the translations could not be loaded rather than that nothing was translated", async () => {
     const { container } = render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(
           await indexFor("es", {
@@ -1016,7 +1021,7 @@ describe("PublicSurveyForm", () => {
     ];
 
     const { container } = render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(await indexFor("es", { rows }), [likert])}
         messages={bundleFor("es")}
@@ -1031,7 +1036,7 @@ describe("PublicSurveyForm", () => {
 
   it("discloses that part of the form is not available in the participant's language", async () => {
     const { unmount } = render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(await indexFor("es"), [SOURCE_QUESTIONS[0]])}
         messages={bundleFor("es")}
@@ -1046,7 +1051,7 @@ describe("PublicSurveyForm", () => {
 
     // Nothing to disclose on an English form: the copy IS in English.
     render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={await englishQuestions([SOURCE_QUESTIONS[0]])}
         messages={EN_BUNDLE}
@@ -1058,7 +1063,7 @@ describe("PublicSurveyForm", () => {
 
   it("marks its remaining English copy as English", async () => {
     render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(await indexFor("es"), [SOURCE_QUESTIONS[0]])}
         messages={bundleFor("es")}
@@ -1082,7 +1087,7 @@ describe("PublicSurveyForm", () => {
   it("lays a Farsi form out right to left, with no physical direction classes", async () => {
     const sources = SOURCE_QUESTIONS.filter((question) => question.questionType !== "map_point");
     const { container } = render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(await indexFor("fa"), sources)}
         messages={bundleFor("fa")}
@@ -1111,7 +1116,7 @@ describe("PublicSurveyForm", () => {
    */
   it("claims a direction for operator text only when its language was recorded", async () => {
     const { unmount } = render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(await indexFor("es"), [SOURCE_QUESTIONS[0]])}
         messages={bundleFor("es")}
@@ -1122,7 +1127,7 @@ describe("PublicSurveyForm", () => {
     unmount();
 
     render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(await indexFor("es", { defaultContentLocale: "ar" }), [SOURCE_QUESTIONS[0]])}
         messages={bundleFor("es")}
@@ -1150,7 +1155,7 @@ describe("PublicSurveyForm", () => {
    */
   it("marks its own copy as English on a locale it has not been translated into", async () => {
     const { container } = render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(await indexFor("fa"), [SOURCE_QUESTIONS[0]])}
         messages={bundleFor("fa")}
@@ -1188,7 +1193,7 @@ describe("PublicSurveyForm", () => {
       },
     ];
     render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(await indexFor("fa", { rows }), [SOURCE_QUESTIONS[0]])}
         messages={bundleFor("fa")}
@@ -1211,7 +1216,7 @@ describe("PublicSurveyForm", () => {
   it("refuses an empty submission in words marked as the language they are in", async () => {
     const fetchSpy = vi.spyOn(global, "fetch");
     render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(await indexFor("fa"), [SOURCE_QUESTIONS[0]])}
         messages={bundleFor("fa")}
@@ -1239,7 +1244,7 @@ describe("PublicSurveyForm", () => {
     const wrongType = new File(["not an image"], "notes.txt", { type: "text/plain" });
 
     const farsi = render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(await indexFor("fa"), [fileQuestion!])}
         messages={bundleFor("fa")}
@@ -1253,7 +1258,7 @@ describe("PublicSurveyForm", () => {
     farsi.unmount();
 
     const spanish = render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(await indexFor("es"), [fileQuestion!])}
         messages={bundleFor("es")}
@@ -1286,7 +1291,7 @@ describe("PublicSurveyForm", () => {
     expect(expected).toBeTruthy();
 
     render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(await indexFor("ar"), [budget!])}
         messages={bundleFor("ar")}
@@ -1298,7 +1303,7 @@ describe("PublicSurveyForm", () => {
   it("will not save the previous allocation while the amount on screen is unclear", async () => {
     const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue(mockOkResponse());
     const budget = SOURCE_QUESTIONS.filter((question) => question.questionType === "budget_allocation");
-    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(budget)} messages={EN_BUNDLE} />);
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions(budget)} messages={EN_BUNDLE} />);
     const input = screen.getByLabelText("Paving");
     fireEvent.change(input, { target: { value: "50" } });
     fireEvent.change(input, { target: { value: "1,00" } });
@@ -1317,7 +1322,7 @@ describe("PublicSurveyForm", () => {
   it("writes its numbers in the participant's numerals", async () => {
     const sources = SOURCE_QUESTIONS.filter((question) => question.questionType === "free_text");
     render(
-      <PublicSurveyForm
+      <PublicSurveyForm campaignTitle="Main Street"
         shareToken="token12345678"
         questions={resolveQuestions(await indexFor("fa"), sources)}
         messages={bundleFor("fa")}

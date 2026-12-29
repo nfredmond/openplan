@@ -10,7 +10,7 @@ import {
   readSurveyDraftPayload,
   surveyDraftResumeTokenSchema,
 } from "@/lib/engagement/survey-drafts";
-import { loadSurveyDraftByTokenHash } from "@/lib/engagement/survey-responses";
+import { loadSurveyDraftByTokenHash, loadSurveyWording } from "@/lib/engagement/survey-responses";
 
 /**
  * REOPEN A PART-FINISHED SURVEY.
@@ -68,8 +68,22 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
+    const answers = readSurveyDraftPayload(read.draft.answers_json);
+    // The form cannot name a question the survey stopped asking. Without its
+    // words the resident could not tell what their own answer was about.
+    const { wording, error: wordingError } = await loadSurveyWording(
+      supabase,
+      campaignResult.campaign.id,
+      answers.map((answer) => answer.questionId)
+    );
+    if (wordingError) {
+      audit.error("survey_draft_wording_read_failed", { campaignId: campaignResult.campaign.id, message: wordingError.message });
+      return NextResponse.json({ error: "We could not check for saved answers right now." }, { status: 500 });
+    }
+
     return NextResponse.json({
-      answers: readSurveyDraftPayload(read.draft.answers_json),
+      answers,
+      wording,
       savedAt: read.draft.updated_at,
       expiresAt: read.draft.expires_at,
       retentionDays: SURVEY_DRAFT_RETENTION_DAYS,

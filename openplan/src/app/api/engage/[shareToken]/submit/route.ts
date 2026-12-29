@@ -203,7 +203,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "This campaign is outside its participation dates." }, { status: 403 });
     }
     if ((parsed.data.configurationVersionId ?? null) !== (campaign.configuration_version_id ?? null)) {
-      return NextResponse.json({ error: "The campaign questions or instructions changed. Your draft is retained. Reload and review them before sending." }, { status: 409 });
+      return NextResponse.json({ error: "The campaign questions or instructions changed. Your draft is retained. Reload and review them before sending.", code: "CAMPAIGN_CHANGED" }, { status: 409 });
     }
 
     // Geometry: validate structure, vertex cap, ring closure, and WGS84

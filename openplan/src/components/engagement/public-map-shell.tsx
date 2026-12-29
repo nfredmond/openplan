@@ -497,7 +497,7 @@ export function PublicMapShell({
         ) : null}
 
         <PublicMapSidebar
-          shareToken={shareToken} configurationVersionId={configurationVersionId}
+          shareToken={shareToken} campaignTitle={campaignTitle.text} configurationVersionId={configurationVersionId}
           acceptingSubmissions={acceptingSubmissions}
           categories={categories}
           demographicsEnabled={demographicsEnabled}

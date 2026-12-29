@@ -3,7 +3,7 @@
 import { PORTAL_PHOTO_BYTES, uploadPortalPhoto } from "@/lib/engagement/portal-photo";
 
 import { readTypedAmount } from "@/lib/money/typed-amount";
-import { PortalPriorReceipt, type PriorReceipt, PortalRecoveryCopy } from "./portal-recovery-copy";
+import { PortalPriorReceipt, type PriorReceipt, PortalRecoveryCopy, receiptText, SaveReceipt } from "./portal-recovery-copy";
 import { useEffect, useId, useMemo, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
@@ -1418,11 +1418,21 @@ function FileUploadWidget({
   );
 }
 
+/** An answer, the fingerprint of the question it was given to, and both in the words the resident read. */
+type SavedAnswer = { questionId: string; answer: unknown; asked?: unknown; words?: unknown };
+
 /**
- * Answers, and beside each the fingerprint of the question it was given to. A
- * fingerprint with no answer is a question the resident cleared.
+ * Answers, and beside each the fingerprint of the question it was given to and
+ * its words. A fingerprint with no answer is a question the resident cleared.
+ * `aside` holds answers this survey does not ask for now. They are shown, never
+ * sent, and go back in the form if the question returns.
  */
-type KeptAnswers = { answers: Record<string, unknown>; askedAs: Record<string, string> };
+type KeptAnswers = {
+  answers: Record<string, unknown>;
+  askedAs: Record<string, string>;
+  words: Record<string, string>;
+  aside: SavedAnswer[];
+};
 
 /** What a question asks, in the agency's words. Where its map opens and when it applies do not change that. */
 function questionFingerprint(question: PortalSurveyQuestion): string {
@@ -1442,67 +1452,118 @@ function stillOffered(question: PortalSurveyQuestion, answer: unknown): boolean 
   return named.every((id) => id === undefined || id === OTHER_SENTINEL || question.options.some((option) => option.id === id));
 }
 
-/** Snapshot the displayed wording, including translated options, before the questions can change. */
-function surveyReceipt(
-  questions: PortalSurveyQuestion[],
-  answers: Record<string, unknown>,
-  name: string,
-  translator: PortalTranslator
-): string {
-  const parts = [translator.t("recovery.receipt")];
-  if (name) parts.push(`${translator.t("portal.nameLabel")}\n${name}`);
-  // In the survey's order, whatever order they were answered in.
-  const place = (id: string) => {
-    const at = questions.findIndex((entry) => entry.id === id);
-    return at < 0 ? questions.length : at;
+/** What a question said, as far as anybody still knows. */
+type QuestionWording = Pick<PortalSurveyQuestion, "questionType" | "prompt" | "config"> & {
+  options: { id: string; label: string }[];
+};
+
+/** The question as this resident reads it, translations included. */
+function shownWording(question: PortalSurveyQuestion): QuestionWording {
+  return {
+    questionType: question.questionType,
+    prompt: question.promptText.text,
+    config: question.config,
+    options: question.options.map((option) => ({ id: option.id, label: option.labelText.text })),
   };
+}
+
+/**
+ * One answer in words: the question on the first line, then what was answered.
+ * A wording nobody kept is given by its reference. With no `id` it is left out,
+ * so only what the resident wrote remains.
+ */
+function answerWords(id: string | null, raw: unknown, question: QuestionWording | undefined, translator: PortalTranslator): string {
+  const answer = asAnswerRecord(raw) ?? {};
   const position = ([longitude, latitude]: [number, number]) => translator.t("survey.receiptPlace", {
     latitude: String(Number(latitude.toFixed(6))),
     longitude: String(Number(longitude.toFixed(6))),
   });
-  for (const [id, raw] of Object.entries(answers).sort(([a], [b]) => place(a) - place(b))) {
-    const answer = asAnswerRecord(raw);
-    if (!answer) continue;
-    // A receipt made before wording was kept must never borrow a newer question or choice.
-    const question = questions.find((entry) => entry.id === id);
-    const option = (key: unknown) => question?.options.find((entry) => entry.id === key)?.labelText.text ?? "…";
-    const lines: string[] = [];
-    if (answer.option_id && answer.option_id !== OTHER_SENTINEL) lines.push(option(answer.option_id));
-    if (Array.isArray(answer.option_ids)) lines.push(...answer.option_ids.map(option));
-    if (Array.isArray(answer.ranking)) {
-      answer.ranking.forEach((key, i) => lines.push(`${formatPortalNumber(i + 1, translator.bcp47)}. ${option(key)}`));
-    }
-    if (Array.isArray(answer.allocations)) {
-      const unit = question && budgetConfigSchema.safeParse(question.config);
-      for (const row of answer.allocations) {
-        const allocation = asAnswerRecord(row);
-        if (typeof allocation?.amount !== "number") continue;
-        const amount = unit?.success
-          ? formatBudgetAmount(allocation.amount, unit.data.unit, translator.bcp47)
-          : formatPortalNumber(allocation.amount, translator.bcp47);
-        lines.push(`${option(allocation.option_id)}: ${amount}`);
-      }
-    }
-    if (typeof answer.value === "number") {
-      const labels = question?.questionType === "likert" && asAnswerRecord(question.config)?.labels;
-      const label = Array.isArray(labels) && labels[answer.value - 1];
-      lines.push(typeof label === "string" ? label : formatPortalNumber(answer.value, translator.bcp47));
-    }
-    for (const text of [answer.text, answer.other_text, answer.note]) if (typeof text === "string") lines.push(text);
-    const geometry = readStoredEngagementGeometry(answer.geometry);
-    if (geometry?.type === "Point") lines.push(position(geometry.coordinates));
-    else if (geometry?.type === "LineString") lines.push(...geometry.coordinates.map(position));
-    // An area ends where it began, which is said once.
-    else if (geometry) lines.push(...geometry.coordinates[0].slice(0, -1).map(position));
-    if (Array.isArray(answer.files)) {
-      for (const file of answer.files) {
-        const filename = asAnswerRecord(file)?.original_name;
-        if (typeof filename === "string") lines.push(filename);
-      }
-    }
-    parts.push([question?.promptText.text ?? "…", ...lines].join("\n"));
+  const option = (key: unknown) => question?.options.find((entry) => entry.id === key)?.label ?? (id === null ? "" : String(key));
+  const lines: string[] = [];
+  if (answer.option_id && answer.option_id !== OTHER_SENTINEL) lines.push(option(answer.option_id));
+  if (Array.isArray(answer.option_ids)) lines.push(...answer.option_ids.map(option));
+  if (Array.isArray(answer.ranking)) {
+    answer.ranking.forEach((key, i) => {
+      const label = option(key);
+      if (label) lines.push(`${formatPortalNumber(i + 1, translator.bcp47)}. ${label}`);
+    });
   }
-  return parts.join("\n\n");
+  if (Array.isArray(answer.allocations)) {
+    const unit = question && budgetConfigSchema.safeParse(question.config);
+    for (const row of answer.allocations) {
+      const allocation = asAnswerRecord(row);
+      if (typeof allocation?.amount !== "number") continue;
+      const amount = unit?.success
+        ? formatBudgetAmount(allocation.amount, unit.data.unit, translator.bcp47)
+        : formatPortalNumber(allocation.amount, translator.bcp47);
+      lines.push([option(allocation.option_id), amount].filter(Boolean).join(": "));
+    }
+  }
+  if (typeof answer.value === "number") {
+    const labels = question?.questionType === "likert" && asAnswerRecord(question.config)?.labels;
+    const label = Array.isArray(labels) && labels[answer.value - 1];
+    lines.push(typeof label === "string" ? label : formatPortalNumber(answer.value, translator.bcp47));
+  }
+  for (const text of [answer.text, answer.other_text, answer.note]) if (typeof text === "string") lines.push(text);
+  const geometry = readStoredEngagementGeometry(answer.geometry);
+  if (geometry?.type === "Point") lines.push(position(geometry.coordinates));
+  else if (geometry?.type === "LineString") lines.push(...geometry.coordinates.map(position));
+  // An area ends where it began, which is said once.
+  else if (geometry) lines.push(...geometry.coordinates[0].slice(0, -1).map(position));
+  if (Array.isArray(answer.files)) {
+    for (const file of answer.files) {
+      const filename = asAnswerRecord(file)?.original_name;
+      if (typeof filename === "string") lines.push(filename);
+    }
+  }
+  return [question?.prompt ?? id ?? "", ...lines.filter(Boolean)].join("\n");
+}
+
+/** Answers this survey does not ask for now, for the resident to read and copy. Nothing here is sent. */
+function AnswersNotSent({ answers, translator }: { answers: string[]; translator: PortalTranslator }) {
+  const headingId = useId();
+  const listRef = useRef<HTMLUListElement>(null);
+  const text = answers.map((words) => words.trim()).join("\n\n");
+  const [copied, setCopied] = useState<string | null>(null);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(text);
+    } catch {
+      // A page inside another site may not be allowed to copy. Select the words so the resident can.
+      setCopied(null);
+      listRef.current?.focus();
+      if (listRef.current) window.getSelection()?.selectAllChildren(listRef.current);
+    }
+  }
+
+  return (
+    <section aria-labelledby={headingId} className="mb-4 rounded-xl border border-border/60 p-4 text-sm text-foreground">
+      <h3 id={headingId} className="font-semibold">
+        <Copy of={portalMessageView(translator, "survey.notSent")} />
+      </h3>
+      <ul ref={listRef} tabIndex={-1} aria-labelledby={headingId} className="mt-2 space-y-3 focus:outline-none">
+        {answers.map((words, index) => {
+          const [question, ...answer] = words.split("\n");
+          return (
+            <li key={index} className="[overflow-wrap:anywhere]">
+              {question ? <p dir="auto" className="font-medium">{question}</p> : null}
+              <p dir="auto" className="whitespace-pre-wrap text-muted-foreground">{answer.join("\n")}</p>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <Button type="button" variant="outline" size="sm" className="h-auto min-h-11 whitespace-normal" onClick={() => void copy()}>
+          <Copy of={portalMessageView(translator, "survey.copyAnswers")} />
+        </Button>
+        <span role="status" className="text-xs text-muted-foreground">
+          {copied === text ? <Copy of={portalMessageView(translator, "survey.answersCopied")} /> : null}
+        </span>
+      </div>
+    </section>
+  );
 }
 
 /** What this browser has under a key. Null when it has nothing, or will not say. */
@@ -1526,6 +1587,7 @@ function QuestionField({
   onChange,
   onKeep,
   answerGone = false,
+  earlierWords,
   previewMode = false,
 }: {
   question: PortalSurveyQuestion;
@@ -1540,6 +1602,8 @@ function QuestionField({
   onKeep?: () => void;
   /** That answer names a choice this question no longer has, so it can only be answered again or left blank. */
   answerGone?: boolean;
+  /** That answer in words, shown until it is replaced, because the controls below can no longer show it. */
+  earlierWords?: string;
   onUploadChange: (change: number) => void;
   /** Operator preview — reaches only the file widget, the one that uploads on selection. */
   previewMode?: boolean;
@@ -1645,6 +1709,9 @@ function QuestionField({
           <p>
             <Copy of={portalMessageView(translator, answerGone ? "survey.answerGone" : "survey.questionChanged")} />
           </p>
+          {answerGone && earlierWords ? (
+            <p dir="auto" className="whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">{earlierWords}</p>
+          ) : null}
           {answerGone && question.required ? null : (
             <Button type="button" variant="outline" size="sm" className="h-auto min-h-11 whitespace-normal" onClick={onKeep}>
               <Copy of={portalMessageView(translator, answerGone ? "survey.leaveBlank" : "survey.keepAnswer")} />
@@ -1706,6 +1773,8 @@ type DraftNotice =
  */
 export function PublicSurveyForm({
   shareToken,
+  campaignTitle,
+  timeZone = "UTC",
   configurationVersionId,
   questions,
   messages,
@@ -1714,6 +1783,10 @@ export function PublicSurveyForm({
   previewMode = false,
 }: {
   shareToken: string;
+  /** Names the campaign on the receipt a resident keeps. */
+  campaignTitle: string;
+  /** The agency's calendar zone, for dates. Absent means UTC. */
+  timeZone?: string;
   configurationVersionId?: string | null;
   questions: PortalSurveyQuestion[];
   /** True while a response is on its way. The page around the form holds still with it. */
@@ -1749,11 +1822,14 @@ export function PublicSurveyForm({
   // The question each answer was given to. An answer whose question changed
   // since is asked about before it is sent, on this visit or a later one.
   const [askedAs, setAskedAs] = useState<Record<string, string>>({});
+  // Each answer in the words it was given in, for when its question is gone.
+  const [words, setWords] = useState<Record<string, string>>({});
+  const [aside, setAside] = useState<SavedAnswer[]>([]);
   // What is on screen now, for a reply that arrives after more was typed.
-  const latest = useRef<KeptAnswers>({ answers, askedAs });
+  const latest = useRef<KeptAnswers>({ answers, askedAs, words, aside });
   useEffect(() => {
-    latest.current = { answers, askedAs };
-  }, [answers, askedAs]);
+    latest.current = { answers, askedAs, words, aside };
+  }, [answers, askedAs, words, aside]);
   const [submittedBy, setSubmittedBy] = useState("");
   const [website, setWebsite] = useState(""); // honeypot
   const [pendingUploads, setPendingUploads] = useState(0);
@@ -1848,7 +1924,8 @@ export function PublicSurveyForm({
   const [storageUnavailable, setStorageUnavailable] = useState(false);
   useEffect(() => {
     if (!localReady || previewMode || localProblem) return;
-    const kept = replaceHeld(localCopy.current, JSON.stringify({ version: 1, configurationVersionId, answers, askedAs, submittedBy, receiptId, receiptWords, priorReceipt,
+    const kept = replaceHeld(localCopy.current, JSON.stringify({ version: 1, configurationVersionId, answers, askedAs, submittedBy, receiptId, receiptWords, priorReceipt, aside,
+      words: Object.fromEntries(Object.entries(words).filter(([id]) => id in answers)),
       // Which site draft these answers already take in. Null when there is one still to open.
       siteDraft: resumeToken && !siteDraftUnread ? portalSourceFingerprint(resumeToken) : null, requestId: requestId.current }), typedHere.current && !receiptId);
     // The form still sends when nothing is kept, and says so.
@@ -1858,7 +1935,7 @@ export function PublicSurveyForm({
     else if (receiptId) replaceHeld(localCopy.current, null);
     // What was typed since a save is not in it, so its promise ends here.
     else if (typedHere.current) setDraftNotice((notice) => (notice?.kind === "saved" ? null : notice));
-  }, [localReady, localProblem, previewMode, configurationVersionId, answers, askedAs, submittedBy, receiptId, receiptWords, priorReceipt, resumeToken, siteDraftUnread]);
+  }, [localReady, localProblem, previewMode, configurationVersionId, answers, askedAs, words, aside, submittedBy, receiptId, receiptWords, priorReceipt, resumeToken, siteDraftUnread]);
 
   /** Whether the copy in this browser has these answers, and not others. */
   function holdsHere(given: Record<string, unknown>): boolean {
@@ -1875,48 +1952,78 @@ export function PublicSurveyForm({
     return { token, unread: token !== null && (siteDraftUnread || token !== resumeToken) };
   }
 
-  /** Saved answers this survey still asks for. One nobody can place, or whose choice is gone, counts as changed. */
-  function keptAnswers(saved: { questionId: string; answer: unknown; asked: unknown }[]): KeptAnswers {
-    const kept: KeptAnswers = { answers: {}, askedAs: {} };
-    for (const { questionId, answer, asked } of saved) {
+  /**
+   * Saved answers, sorted into those this survey still asks for and those it
+   * does not. One nobody can place, or whose choice is gone, counts as changed.
+   * `wording` names questions this survey no longer has.
+   */
+  function keptAnswers(saved: SavedAnswer[], wording: ({ id: string } & QuestionWording)[] = []): KeptAnswers {
+    const kept: KeptAnswers = { answers: {}, askedAs: {}, words: {}, aside: [] };
+    // The later of two answers to one question is the newer.
+    const byQuestion = new Map(saved.filter((entry) => asAnswerRecord(entry.answer)).map((entry) => [entry.questionId, entry]));
+    for (const [questionId, { answer, asked, words }] of byQuestion) {
       const question = questions.find((entry) => entry.id === questionId);
-      if (!question || !asAnswerRecord(answer)) continue;
+      if (typeof words === "string") kept.words[questionId] = words;
+      else if (question && asked === fingerprints.get(questionId)) {
+        kept.words[questionId] = answerWords(questionId, answer, shownWording(question), translator);
+      }
+      if (!question) continue;
       kept.answers[questionId] = answer;
       kept.askedAs[questionId] = typeof asked === "string" && stillOffered(question, answer) ? asked : "";
     }
+    // A question can also stop applying because the one it depends on changed.
+    kept.answers = resolveSurveyVisibility(visibilityQuestions, kept.answers).answers;
+    kept.aside = [...byQuestion.values()]
+      .filter(({ questionId }) => !(questionId in kept.answers))
+      .map((entry) => {
+        const question = questions.find(({ id }) => id === entry.questionId);
+        const asks = question ? shownWording(question) : wording.find(({ id }) => id === entry.questionId);
+        return { ...entry, words: kept.words[entry.questionId] ?? answerWords(null, entry.answer, asks, translator) };
+      });
     return kept;
   }
 
+  // A choice whose wording nobody kept leaves nothing to read.
+  const notSent = aside.map((entry) => String(entry.words)).filter((words) => words.trim());
+  const someStillFit = (given: Record<string, unknown>) => questions.some((question) => stillOffered(question, given[question.id]));
+
   // A router refresh preserves client state, including words that could not be saved.
   // Re-seed each widget against the new question list before it can be submitted.
-  if (rejectedQuestions && rejectedQuestions !== questions) {
-    const kept = keptAnswers(Object.entries(answers).map(([questionId, answer]) => ({
-      questionId, answer, asked: askedAs[questionId],
-    })));
-    setRejectedQuestions(null);
-    const still = resolveSurveyVisibility(visibilityQuestions, kept.answers).answers;
-    setAnswers(still);
+  const surveyRefreshed = rejectedQuestions !== null && rejectedQuestions !== questions;
+  // A question asked again, because the one it depends on was answered again, gets its answer back.
+  if (surveyRefreshed || aside.some(({ questionId }) => visibility.visible.has(questionId))) {
+    const kept = keptAnswers([...aside, ...Object.entries(answers).map(([questionId, answer]) => ({
+      questionId, answer, asked: askedAs[questionId], words: words[questionId],
+    }))]);
+    setAnswers(kept.answers);
     setAskedAs({ ...askedAs, ...kept.askedAs });
-    setFormNonce(formNonce + 1);
-    setDraftNotice({ kind: "changed", answersBack: Object.keys(still).length > 0 });
-    setFocusTitle(true);
+    setWords(kept.words);
+    setAside(kept.aside);
+    if (surveyRefreshed) {
+      setRejectedQuestions(null);
+      setFormNonce(formNonce + 1);
+      setDraftNotice({ kind: "changed", answersBack: someStillFit(kept.answers) });
+      setFocusTitle(true);
+    }
   }
 
   /** Put brought-back answers in the form and its widgets, and say so. */
-  function bringBack({ answers: saved, askedAs }: KeptAnswers, changed: boolean, savedAt: string | null): KeptAnswers {
+  function bringBack({ answers: saved, askedAs, words, aside }: KeptAnswers, changed: boolean, savedAt: string | null): KeptAnswers {
     const answers = resolveSurveyVisibility(visibilityQuestions, saved).answers;
     // At once: the site's draft can arrive before this is on screen.
-    latest.current = { answers, askedAs };
+    latest.current = { answers, askedAs, words, aside };
     setAnswers(answers);
     setAskedAs(askedAs);
+    setWords(words);
+    setAside(aside);
     setBroughtBack(true);
     // Remount the widgets so each one seeds itself from the restored answer.
     setFormNonce((nonce) => nonce + 1);
-    const answersBack = Object.keys(answers).length > 0;
-    const asksAgain = changed || Object.keys(answers).some((id) => askedAs[id] !== fingerprints.get(id));
+    const answersBack = someStillFit(answers);
+    const asksAgain = changed || aside.length > 0 || Object.keys(answers).some((id) => askedAs[id] !== fingerprints.get(id));
     // A kept name alone is not an answer, so nothing says answers are back.
     setDraftNotice(asksAgain ? { kind: "changed", answersBack } : answersBack ? { kind: "restored", savedAt } : null);
-    return { answers, askedAs };
+    return latest.current;
   }
 
   /**
@@ -1935,6 +2042,7 @@ export function PublicSurveyForm({
       const payload = (await response.json()) as {
         code?: string;
         answers?: { questionId: string; answer: unknown; asked?: string }[];
+        wording?: ({ id: string } & QuestionWording)[];
         savedAt?: string;
       };
       if (mine !== opening.current) return null;
@@ -1951,13 +2059,20 @@ export function PublicSurveyForm({
       setResumeToken(token);
       const site = keptAnswers(
         // A draft from before questions were recorded with it says nothing about them.
-        (payload.answers ?? []).map((entry) => ({ asked: configurationVersionId ? "" : fingerprints.get(entry.questionId), ...entry }))
+        (payload.answers ?? []).map((entry) => ({ asked: configurationVersionId ? "" : fingerprints.get(entry.questionId), ...entry })),
+        payload.wording
       );
       // A question answered here, or cleared here, stays as it is here.
       const untouched = Object.fromEntries(Object.entries(site.answers).filter(([id]) => !(id in typed.askedAs)));
-      const both = { answers: { ...untouched, ...typed.answers }, askedAs: { ...site.askedAs, ...typed.askedAs } };
-      if (Object.keys(both.answers).length === 0) {
-        setDraftNotice(Object.keys(site.answers).length === 0 ? { kind: "gone" } : null);
+      const alsoAside = site.aside.filter(({ questionId }) => !(questionId in typed.askedAs) && !typed.aside.some((entry) => entry.questionId === questionId));
+      const both = {
+        answers: { ...untouched, ...typed.answers },
+        askedAs: { ...site.askedAs, ...typed.askedAs },
+        words: { ...site.words, ...typed.words },
+        aside: [...typed.aside, ...alsoAside],
+      };
+      if (Object.keys(both.answers).length === 0 && both.aside.length === 0) {
+        setDraftNotice(Object.keys(site.answers).length + site.aside.length === 0 ? { kind: "gone" } : null);
         return { ...typed, token };
       }
       return { ...bringBack(both, false, payload.savedAt ?? null), token };
@@ -1981,7 +2096,8 @@ export function PublicSurveyForm({
           if (saved.version !== 1 || !asAnswerRecord(saved.answers) || typeof saved.submittedBy !== 'string' || (saved.receiptId && typeof saved.receiptId !== 'string') || (saved.requestId && typeof saved.requestId !== 'string')) throw new Error('Invalid saved answers');
           const ids = Object.keys(saved.answers);
           const priorReceipt = typeof saved.priorReceipt?.submissionId === "string" ? saved.priorReceipt as PriorReceipt : null;
-          const holdsSomething = ids.length > 0 || Boolean(saved.submittedBy) || priorReceipt !== null;
+          const asideHere: SavedAnswer[] = Array.isArray(saved.aside) ? saved.aside.filter((entry: unknown) => typeof asAnswerRecord(entry)?.questionId === "string") : [];
+          const holdsSomething = ids.length > 0 || asideHere.length > 0 || Boolean(saved.submittedBy) || priorReceipt !== null;
           // A copy from before 2026-12-29 does not name a site draft. A blank one may only mean that draft could not be opened.
           if (token) unread = saved.siteDraft === undefined ? !holdsSomething : saved.siteDraft !== portalSourceFingerprint(token);
           requestId.current = saved.requestId || null;
@@ -1991,7 +2107,7 @@ export function PublicSurveyForm({
             setAnswers(saved.answers);
             setReceiptWords(typeof saved.receiptWords === "string"
               ? saved.receiptWords
-              : surveyReceipt([], saved.answers, saved.submittedBy, translator));
+              : surveyReceipt(saved.receiptId, null, saved.submittedBy, ids.map((id) => answerWords(id, saved.answers[id], undefined, translator))));
             setReceiptId(saved.receiptId);
             setSubmitted(true);
             setResumeToken(token);
@@ -2000,11 +2116,12 @@ export function PublicSurveyForm({
           }
           setPriorReceipt(priorReceipt);
           const changed = (saved.configurationVersionId ?? null) !== (configurationVersionId ?? null);
-          const kept = keptAnswers(ids.map((id) => ({
+          const kept = keptAnswers([...asideHere, ...ids.map((id) => ({
             questionId: id,
             answer: saved.answers[id],
             asked: saved.askedAs?.[id] ?? (changed ? "" : fingerprints.get(id)),
-          })));
+            words: saved.words?.[id],
+          }))]);
           // Questions the resident cleared stay cleared.
           kept.askedAs = { ...asAnswerRecord(saved.askedAs) as Record<string, string> | null, ...kept.askedAs };
           if (holdsSomething) bringBack(kept, changed, null);
@@ -2037,6 +2154,8 @@ export function PublicSurveyForm({
     if (held) return;
     typedHere.current = true;
     setAskedAs((previous) => ({ ...previous, [questionId]: fingerprints.get(questionId) ?? "" }));
+    const question = questions.find((entry) => entry.id === questionId);
+    if (question) setWords((previous) => ({ ...previous, [questionId]: answerWords(questionId, answer, shownWording(question), translator) }));
     // A refusal is about the answers as they were sent. It goes once they change.
     if (answer !== undefined) setError(null);
     setFieldErrors((previous) => {
@@ -2074,6 +2193,20 @@ export function PublicSurveyForm({
     return Object.entries(given)
       .filter(([questionId, answer]) => answer !== undefined && visible.has(questionId))
       .map(([questionId, answer]) => ({ questionId, answer }));
+  }
+
+  /** Fetch the questions as they are now, under the answers already given. */
+  function refreshSurvey() {
+    setRejectedQuestions(questions);
+    startRefresh(() => router.refresh());
+  }
+
+  /** What the resident keeps: the campaign, the number, when it was sent, and each answer in words. */
+  function surveyReceipt(id: string, receivedAt: string | null, name: string, sent: string[]): string {
+    return receiptText({ campaign: campaignTitle, id, receivedAt, timeZone }, translator, [
+      name && `${translator.t("portal.nameLabel")}\n${name}`,
+      ...sent,
+    ]);
   }
 
   /** Whether the site no longer has that draft. */
@@ -2123,6 +2256,10 @@ export function PublicSurveyForm({
         replaceHeld(storedKey, null);
         setResumeToken(null);
         ({ response, payload } = await send(null));
+      }
+      if (response.status === 409) {
+        refreshSurvey();
+        return;
       }
       if (!response.ok) throw new Error(payload.error || "");
 
@@ -2185,6 +2322,8 @@ export function PublicSurveyForm({
     setSubmitted(false);
     setAnswers({});
     setAskedAs({});
+    setWords({});
+    setAside([]);
     setBroughtBack(false);
     setDraftNotice(null);
     setSubmittedBy("");
@@ -2271,7 +2410,7 @@ export function PublicSurveyForm({
       if (site.token && site.unread) {
         const opened = await openSiteDraft(site.token);
         // Answers that just came back are looked at before anything is sent.
-        if (opened && payloadOf(opened.answers).length > payloadAnswers.length) {
+        if (opened && (payloadOf(opened.answers).length > payloadAnswers.length || opened.aside.length > aside.length)) {
           setFocusTitle(true);
           return;
         }
@@ -2293,11 +2432,10 @@ export function PublicSurveyForm({
           website,
         }),
       });
-      const payload = (await response.json()) as { error?: string; questionId?: string; sessionId?: string; success?: boolean; previousReceipt?: PriorReceipt };
+      const payload = (await response.json()) as { error?: string; questionId?: string; sessionId?: string; receivedAt?: string; success?: boolean; previousReceipt?: PriorReceipt };
       if(response.status === 409 && payload.previousReceipt) { setFocusReceipt(true); setPriorReceipt(payload.previousReceipt); return; }
       if (response.status === 409) {
-        setRejectedQuestions(questions);
-        startRefresh(() => router.refresh());
+        refreshSurvey();
         return;
       }
       if (!response.ok || payload.success !== true || !payload.sessionId) {
@@ -2325,11 +2463,19 @@ export function PublicSurveyForm({
       // nobody could open is not in this response, so its only key stays.
       opening.current += 1;
       const sentAnswers = Object.fromEntries(payloadAnswers.map(({ questionId, answer }) => [questionId, answer]));
-      const words = surveyReceipt(visibleQuestions, sentAnswers, submittedBy, translator);
-      setReceiptWords(words);
+      const receipt = surveyReceipt(
+        payload.sessionId,
+        payload.receivedAt ?? null,
+        submittedBy,
+        // In the survey's order, whatever order they were answered in.
+        visibleQuestions
+          .filter((question) => question.id in sentAnswers)
+          .map((question) => answerWords(question.id, sentAnswers[question.id], shownWording(question), translator))
+      );
+      setReceiptWords(receipt);
       const copy = localCopy.current;
       // Kept at once: the form may have been closed before this reply came.
-      if (copy.text) replaceHeld(copy, JSON.stringify({ ...JSON.parse(copy.text), answers: sentAnswers, submittedBy, receiptId: payload.sessionId, receiptWords: words, siteDraft: null }));
+      if (copy.text) replaceHeld(copy, JSON.stringify({ ...JSON.parse(copy.text), answers: sentAnswers, submittedBy, receiptId: payload.sessionId, receiptWords: receipt, siteDraft: null, words: undefined, aside: undefined }));
       if (!unopened) {
         replaceHeld({ key: draftStorageKey, text: finishedDraft }, null);
         setResumeToken(null);
@@ -2338,6 +2484,8 @@ export function PublicSurveyForm({
       setDraftNotice(null);
       // The receipt, here, kept and downloaded, is what was sent.
       setAnswers(sentAnswers);
+      setWords({});
+      setAside([]);
       setReceiptId(payload.sessionId);
       setSubmitted(true);
       setFocusReceipt(true);
@@ -2454,12 +2602,12 @@ export function PublicSurveyForm({
   // depends on an ancestor another surface owns is a `dir` that goes missing.
   const rootLanguage = { lang: translator.bcp47, dir: translator.direction } as const;
 
-  if (priorReceipt) return <PortalPriorReceipt translator={translator} receipt={priorReceipt} focus={focusReceipt} onContinue={() => { setFocusReceipt(false);requestId.current=crypto.randomUUID();try { localStorage.setItem(requestKey,requestId.current); } catch { /* The current draft remains usable. */ }setPriorReceipt(null);setError(null); }}/>;
+  if (priorReceipt) return <PortalPriorReceipt translator={translator} receipt={priorReceipt} campaign={campaignTitle} timeZone={timeZone} focus={focusReceipt} onContinue={() => { setFocusReceipt(false);requestId.current=crypto.randomUUID();try { localStorage.setItem(requestKey,requestId.current); } catch { /* The current draft remains usable. */ }setPriorReceipt(null);setError(null); }}/>;
 
   if (submitted) {
     return (
       <div className="public-success-state" {...rootLanguage}>
-        {receiptId ? <p className="break-all"><PortalRecoveryCopy translator={translator} message="recovery.receipt"/> {receiptId}. <a className="underline" download={`${translator.t("recovery.receipt")}.txt`} href={`data:text/plain;charset=utf-8,${encodeURIComponent(receiptWords ?? "")}`}><PortalRecoveryCopy translator={translator} message="recovery.saveReceipt"/></a></p> : null}
+        {receiptId ? <p className="break-all"><PortalRecoveryCopy translator={translator} message="recovery.receipt"/> {receiptId}. <SaveReceipt translator={translator} id={receiptId} text={receiptWords ?? ""} /></p> : null}
         <CheckCircle2 className="mx-auto h-9 w-9 text-[color:var(--pine)]" />
         <h2 ref={receivedHeadingRef} tabIndex={-1} className="mt-4 text-xl font-semibold text-foreground focus:outline-none">
           <Copy of={portalMessageView(translator, "recovery.receipt")} />
@@ -2524,6 +2672,7 @@ export function PublicSurveyForm({
       ) : null}
 
       {saveNotice ? null : draftNoticeBox}
+      {notSent.length > 0 ? <AnswersNotSent answers={notSent} translator={translator} /> : null}
 
       {/* `inert` as well: a map is a canvas, and `disabled` does not reach it. */}
       <fieldset key={formNonce} disabled={held} inert={held} className="min-w-0 space-y-4">
@@ -2547,6 +2696,7 @@ export function PublicSurveyForm({
             onChange={(answer) => setAnswer(question.id, answer)}
             onKeep={changedSinceAnswered(question.id) ? () => keepAnswer(question) : undefined}
             answerGone={!stillOffered(question, answers[question.id])}
+            earlierWords={words[question.id]}
             previewMode={previewMode}
           />
         ))}

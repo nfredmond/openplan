@@ -7,8 +7,11 @@ import {PortalSubmissionForm} from '@/components/engagement/portal-submission-fo
 import {createPortalTranslator} from '@/lib/engagement/portal-i18n/translator';
 import {buildPortalMessageBundle} from '@/lib/engagement/portal-i18n/messages';
 import {resolvePortalLocale} from '@/lib/engagement/portal-i18n/locales';
+import type {PortalText} from '@/lib/engagement/portal-i18n/operator-text';
+const {refresh}=vi.hoisted(()=>({refresh:vi.fn()}));
+vi.mock('next/navigation',()=>({useRouter:()=>({refresh})}));
 const translator=createPortalTranslator(buildPortalMessageBundle(resolvePortalLocale({requested:'en',acceptLanguage:null})));
-function setup(){render(<PublicMapSidebar shareToken="retry-photo-test" acceptingSubmissions categories={[]} demographicsEnabled={false} translator={translator} geometry={null} onClearGeometry={()=>{}} drawMode="point" onDrawModeChange={()=>{}} mapAvailable={false}/>);}
+function setup(){render(<PublicMapSidebar campaignTitle="Main Street" shareToken="retry-photo-test" acceptingSubmissions categories={[]} demographicsEnabled={false} translator={translator} geometry={null} onClearGeometry={()=>{}} drawMode="point" onDrawModeChange={()=>{}} mapAvailable={false}/>);}
 const next=()=>fireEvent.click(screen.getByRole('button',{name:'Next'}));
 beforeEach(()=>{localStorage.clear();vi.stubGlobal('URL',Object.assign(URL,{createObjectURL:vi.fn(()=> 'blob:photo'),revokeObjectURL:vi.fn()}));});
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
@@ -170,17 +173,49 @@ describe('photograph choices after an interrupted submission',()=>{
  it('keeps participation available when browser storage cannot be read',async()=>{vi.spyOn(Storage.prototype,'getItem').mockImplementation(()=>{throw new Error('Storage disabled');});setup();await screen.findByText(/Browser storage is unavailable/);next();expect(document.querySelector('#portal-body')).toBeTruthy();});
 });
 
+describe("a campaign the team changed under a draft", () => {
+  const KEY = "openplan-engagement-draft:retry-photo-test:new";
+  const TOPIC = "22222222-2222-4222-8222-222222222222";
+  const form = (configurationVersionId: string, categories: { id: string; labelText: PortalText }[] = []) => (
+    <PublicMapSidebar campaignTitle="Main Street" shareToken="retry-photo-test" configurationVersionId={configurationVersionId} acceptingSubmissions categories={categories} demographicsEnabled={false} translator={translator} geometry={null} onClearGeometry={() => {}} drawMode="point" onDrawModeChange={() => {}} mapAvailable={false} />
+  );
+
+  // The draft was kept under "a" or, already warned about at the top of the form, an older version.
+  it.each(["a", "older"])("says so by the send button, keeps the words, and does not send a topic that is gone (draft %s)", async (version) => {
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, configurationVersionId: version, requestId: "11111111-1111-4111-8111-111111111111", body: "A crossing", categoryId: TOPIC }));
+    const send = vi.fn(async (_url: string, _init: RequestInit) => send.mock.calls.length === 1
+      ? new Response(JSON.stringify({ error: "Changed", code: "CAMPAIGN_CHANGED" }), { status: 409 })
+      : new Response(JSON.stringify({ success: true, submissionId: "sent-id" }), { status: 201 }));
+    vi.stubGlobal("fetch", send);
+    const view = render(form("a"));
+    await screen.findByText(version === "a" ? /We brought back a comment/ : /questions or categories changed/);
+    next(); next(); next(); next();
+    fireEvent.click(screen.getByRole("button", { name: "Send what I wrote" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/questions or categories changed/);
+    expect(refresh).toHaveBeenCalledOnce();
+    view.rerender(form("b"));
+    // Once, by the button, and still there when the campaign has loaded again.
+    expect(screen.getByText(/questions or categories changed/).closest("[data-testid]")).toBe(screen.getByTestId("portal-submit-error"));
+    expect(screen.getByTestId("portal-review-body")).toHaveTextContent("A crossing");
+    fireEvent.click(screen.getByRole("button", { name: "Send what I wrote" }));
+    await screen.findByTestId("portal-sidebar-received");
+    const body = JSON.parse(send.mock.calls[1][1].body as string);
+    expect(body).toMatchObject({ body: "A crossing", configurationVersionId: "b" });
+    expect(body).not.toHaveProperty("categoryId");
+  });
+});
+
 describe('retained receipt and edited draft have separate meaning',()=>{
  it('keeps the earlier receipt free of the edited text and uses a new identifier only after the participant chooses it',async()=>{
   const bodies:Record<string,unknown>[]=[];
   vi.stubGlobal('fetch',vi.fn(async(_url:string,init:RequestInit)=>{bodies.push(JSON.parse(init.body as string));return new Response(JSON.stringify(bodies.length===1?{error:'Already received',previousReceipt:{submissionId:'earlier-id',receivedAt:'2026-09-01'}}:{success:true,submissionId:'new-id'}),{status:bodies.length===1?409:201});}));
   setup();await waitFor(()=>expect(localStorage.length).toBeGreaterThan(0));next();fireEvent.change(document.querySelector('#portal-body')!,{target:{value:'Edited and still unsent'}});next();next();next();fireEvent.click(screen.getByRole('button',{name:'Send what I wrote'}));
-  await screen.findByText(/An earlier version was received/);expect(screen.getByRole('alert')).toHaveFocus();const href=screen.getByRole('link',{name:'Save receipt'}).getAttribute('href')!;expect(decodeURIComponent(href)).toContain('earlier-id');expect(decodeURIComponent(href)).not.toContain('Edited and still unsent');
+  await screen.findByText(/An earlier version was received/);expect(screen.getByRole('alert')).toHaveFocus();const href=screen.getByRole('link',{name:'Save receipt'}).getAttribute('href')!;expect(decodeURIComponent(href)).toMatch(/Main Street\nReceipt earlier-id\nSep 1, 2026/);expect(decodeURIComponent(href)).not.toContain('Edited and still unsent');
   fireEvent.click(screen.getByRole('button',{name:'Keep this edited draft as a new contribution'}));fireEvent.click(screen.getByRole('button',{name:'Send what I wrote'}));await waitFor(()=>expect(bodies).toHaveLength(2));expect(bodies[1].requestId).not.toBe(bodies[0].requestId);expect(bodies[1].body).toBe('Edited and still unsent');await screen.findByTestId('portal-sidebar-received');
  });
  it('restores optional participant details and keeps an existing receipt accessible after closing',async()=>{
   localStorage.setItem('openplan-engagement-draft:retry-photo-test:new',JSON.stringify({version:1,body:'Original',geometry:{type:'LineString',coordinates:[[1,2],[1,2]]},requestId:'11111111-1111-4111-8111-111111111111',ageBand:'35_44',zip5:'95945',primaryLanguage:'en',raceEthnicity:['white'],householdTenure:'rent',receipt:{submissionId:'saved-id',receivedAt:'2026-09-01'}}));
-  render(<PublicMapSidebar shareToken="retry-photo-test" acceptingSubmissions={false} categories={[]} demographicsEnabled translator={translator} geometry={null} onClearGeometry={()=>{}} drawMode="point" onDrawModeChange={()=>{}} mapAvailable={false}/>);
+  render(<PublicMapSidebar campaignTitle="Main Street" shareToken="retry-photo-test" acceptingSubmissions={false} categories={[]} demographicsEnabled translator={translator} geometry={null} onClearGeometry={()=>{}} drawMode="point" onDrawModeChange={()=>{}} mapAvailable={false}/>);
   await screen.findByTestId('portal-sidebar-received');await waitFor(()=>{const saved=JSON.parse(localStorage.getItem('openplan-engagement-draft:retry-photo-test:new')!);expect(saved).toMatchObject({ageBand:'35_44',zip5:'95945',primaryLanguage:'en',raceEthnicity:['white'],householdTenure:'rent'});});
  });
 });
@@ -287,7 +322,7 @@ describe("a comment kept in the browser of a shared phone", () => {
   describe("while replying to somebody", () => {
     const REPLY_KEY = "openplan-engagement-draft:retry-photo-test:parent-1";
     const rail = (parentItemId: string | null, onCancelReply: () => void) => (
-      <PortalSubmissionForm shareToken="retry-photo-test" acceptingSubmissions categories={[]} demographicsEnabled={false} translator={translator}
+      <PortalSubmissionForm campaignTitle="Main Street" shareToken="retry-photo-test" acceptingSubmissions categories={[]} demographicsEnabled={false} translator={translator}
         place={{ source: "stage", geometry: null, onClearGeometry: () => {}, drawMode: "point", onDrawModeChange: () => {}, mapAvailable: false }}
         parentItemId={parentItemId} replyingToLabel={parentItemId ? "Another resident" : null} onCancelReply={onCancelReply} />
     );
@@ -410,7 +445,7 @@ describe("a comment kept in the browser of a shared phone", () => {
       fireEvent.click(screen.getByRole("button", { name: "Start a new draft" }));
       arrive(new Response(JSON.stringify({ success: true, submissionId: "reply-id" }), { status: 201 }));
       const save = await screen.findByRole("link", { name: "Save receipt" });
-      expect(JSON.parse(decodeURIComponent(save.getAttribute("href")!.split(",").slice(1).join(",")))).toMatchObject({ submissionId: "reply-id", body: "Reply only" });
+      expect(decodeURIComponent(save.getAttribute("href")!.split(",").slice(1).join(","))).toBe("Main Street\nReceipt reply-id\n\nReply only");
       await waitFor(() => expect(JSON.parse(localStorage.getItem(REPLY_KEY)!).receipt).toMatchObject({ submissionId: "reply-id", body: "Reply only" }));
       // Nobody sent the standalone comment, so it has no receipt.
       expect(kept()).toEqual(separate);

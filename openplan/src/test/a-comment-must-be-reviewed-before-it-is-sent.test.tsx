@@ -38,7 +38,7 @@ import { PublicMapSidebar } from "@/components/engagement/public-map-sidebar";
 function renderRail() {
   const locale = resolvePortalLocale({ requested: "en", acceptLanguage: null });
   render(
-    <PublicMapSidebar
+    <PublicMapSidebar campaignTitle="Main Street"
       shareToken="share-token-12345"
       acceptingSubmissions
       categories={[]}

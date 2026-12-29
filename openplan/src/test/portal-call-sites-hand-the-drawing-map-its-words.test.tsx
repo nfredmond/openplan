@@ -79,7 +79,7 @@ afterEach(() => {
 function renderPortal(requested: string) {
   const locale = localeFor(requested);
   return render(
-    <PublicEngagementPortal
+    <PublicEngagementPortal campaignTitle={{ text: "Main Street" }}
       shareToken="share-token-12345"
       acceptingSubmissions
       engagementType="map_feedback"

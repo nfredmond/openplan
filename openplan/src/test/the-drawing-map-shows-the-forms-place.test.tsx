@@ -56,7 +56,7 @@ const HERE = [-100, 40];
 const SAVED = { type: "Point", coordinates: [-83, 40] };
 
 const form = (parentItemId: string | null = null, onCancelReply?: () => void) => (
-  <PortalSubmissionForm shareToken="inline-map" acceptingSubmissions categories={[]} demographicsEnabled={false}
+  <PortalSubmissionForm campaignTitle="Main Street" shareToken="inline-map" acceptingSubmissions categories={[]} demographicsEnabled={false}
     translator={translator} place={place} parentItemId={parentItemId}
     replyingToLabel={parentItemId ? "Another resident" : null} onCancelReply={onCancelReply} />
 );
@@ -145,7 +145,7 @@ describe("a survey answer that came back", () => {
   }) as unknown as PortalSurveyQuestion;
   const openSurvey = async (types: string[]) => {
     localStorage.setItem("openplan.survey.answers.inline-map", JSON.stringify({ version: 1, answers: { "q-map": { geometry: SAVED } }, submittedBy: "" }));
-    render(<PublicSurveyForm shareToken="inline-map" questions={[question(types)]} messages={buildPortalMessageBundle(resolvePortalLocale({ requested: "en" }))} />);
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="inline-map" questions={[question(types)]} messages={buildPortalMessageBundle(resolvePortalLocale({ requested: "en" }))} />);
     await settle();
     await mapLibraryLoaded();
   };

@@ -160,7 +160,7 @@ describe("what is behind the door is still there", () => {
    */
   it("renders the survey, the community's comments, the close-the-loop record and the subscribe form", () => {
     render(
-      <PublicEngagementPortal
+      <PublicEngagementPortal campaignTitle={{ text: "Main Street" }}
         shareToken="share-token-12345"
         acceptingSubmissions
         engagementType="map_feedback"

@@ -40,7 +40,7 @@ function translatorFor(requested: string) {
 function renderRail(requested = "en") {
   const translator = translatorFor(requested);
   render(
-    <PublicMapSidebar
+    <PublicMapSidebar campaignTitle="Main Street"
       shareToken="share-token-12345"
       acceptingSubmissions
       categories={[]}

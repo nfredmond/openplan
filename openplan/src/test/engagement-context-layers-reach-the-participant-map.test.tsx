@@ -460,7 +460,7 @@ describe("the public engagement portal", () => {
     const locale = resolvePortalLocale({});
 
     return render(
-      <PublicEngagementPortal
+      <PublicEngagementPortal campaignTitle={{ text: "Main Street" }}
         // Built through the real resolver: this campaign has no study area, so
         // the map opens on the continent. The context layers still have to draw
         // — a resident who cannot see the project cannot comment on it, framed

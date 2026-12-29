@@ -118,7 +118,7 @@ describe("POST /api/engage/[shareToken]/survey/submit", () => {
   it("201 pending on a valid submission; inserts the validated answer", async () => {
     const res = await POST(req({ answers: [{ questionId: Q_ID, answer: { option_id: OPT_ID } }], submittedBy: "Jo" }), params);
     expect(res.status).toBe(201);
-    expect(await res.json()).toMatchObject({ success: true, reviewStatus: "pending", sessionId: "sess-1" });
+    expect(await res.json()).toMatchObject({ success: true, reviewStatus: "pending", sessionId: "sess-1", receivedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) });
     const call = insertSurveyResponseMock.mock.calls[0][1];
     expect(call.status).toBe("pending");
     expect(call.respondentFingerprint).toEqual(expect.any(String));
