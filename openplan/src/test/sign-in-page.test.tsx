@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,6 +6,7 @@ const pushMock = vi.fn();
 const refreshMock = vi.fn();
 const signInWithPasswordMock = vi.fn();
 const resendMock = vi.fn();
+const getUserMock = vi.fn();
 const searchParamsValue = new URLSearchParams();
 
 vi.mock("next/navigation", () => ({
@@ -26,6 +27,7 @@ vi.mock("@/lib/supabase/client", () => ({
     auth: {
       signInWithPassword: signInWithPasswordMock,
       resend: resendMock,
+      getUser: getUserMock,
     },
   }),
 }));
@@ -40,6 +42,8 @@ describe("SignInPage", () => {
     signInWithPasswordMock.mockResolvedValue({ error: null });
     resendMock.mockReset();
     resendMock.mockResolvedValue({ error: null });
+    getUserMock.mockReset();
+    getUserMock.mockResolvedValue({ data: { user: null } });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ workspaceId: "workspace-1" }), { status: 200 })));
     // SNAPSHOT THE KEYS BEFORE DELETING THEM.
     //
@@ -94,11 +98,13 @@ describe("SignInPage", () => {
     render(<SignInPage />);
 
     const notice = await screen.findByRole("alert");
-    expect(notice).toHaveTextContent("The link from your email did not work.");
-    expect(notice).toHaveTextContent(/expired or was already used.*use the newest email/i);
-    expect(notice).toHaveTextContent(/already opened the link once, your account is confirmed/i);
+    // One line of reason and one of next steps, not a paragraph and a list.
+    expect(notice).toHaveTextContent(
+      "This link has expired or was already used.Sign in below, send a new confirmation email or reset your password.",
+    );
+    expect(notice.querySelector("li")).toBeNull();
     // The reset link is still there for the person who was resetting.
-    expect(screen.getByRole("link", { name: /request a new reset link/i })).toHaveAttribute("href", "/forgot-password");
+    expect(within(notice).getByRole("link", { name: /reset your password/i })).toHaveAttribute("href", "/forgot-password");
 
     // No email typed yet: it asks for one and sends nothing.
     fireEvent.click(screen.getByRole("button", { name: /send a new confirmation email/i }));
@@ -124,7 +130,8 @@ describe("SignInPage", () => {
     render(<SignInPage />);
 
     await screen.findByRole("heading", { level: 1, name: /Sign in to your workspace/i });
-    expect(screen.queryByText(/The link from your email did not work/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /send a new confirmation email/i })).not.toBeInTheDocument();
   });
 
   it.each(["//elsewhere.example/path", "https://elsewhere.example", "/\\elsewhere.example"])(
@@ -211,11 +218,13 @@ describe("SignInPage", () => {
     );
   });
 
-  it("honours an explicit redirect that is already the invitation page", async () => {
-    // The invitation page sends signed-out visitors through sign-up with
-    // `redirect=/invitations/<token>`; that must not be rewritten into itself.
+  // The invitation page sends a signed-out visitor through sign-up with both
+  // values, and "Already joined? Sign in" on a closed link carries only the
+  // redirect. Neither may be rewritten.
+  it.each([["with", "invite-token-123"], ["without", null]])("honours a redirect to the invitation page %s an invite", async (_, invite) => {
     searchParamsValue.set("redirect", "/invitations/invite-token-123");
-    searchParamsValue.set("invite", "invite-token-123");
+    if (invite) searchParamsValue.set("invite", invite);
+    else searchParamsValue.delete("invite");
 
     render(<SignInPage />);
 
@@ -236,6 +245,8 @@ describe("SignInPage", () => {
  */
 describe("SignInPage link error copy", () => {
   beforeEach(() => {
+    getUserMock.mockReset();
+    getUserMock.mockResolvedValue({ data: { user: null } });
     for (const key of [...searchParamsValue.keys()]) searchParamsValue.delete(key);
   });
 
@@ -244,13 +255,64 @@ describe("SignInPage link error copy", () => {
     render(<SignInPage />);
     const notice = await screen.findByRole("alert");
     expect(notice).not.toHaveTextContent(/555-0100|locked/);
-    expect(notice).toHaveTextContent("This link did not work. Ask for a new one.");
+    expect(notice).toHaveTextContent("This link did not work.");
   });
 
-  it("explains a link opened in a different browser", async () => {
+  /**
+   * The browser deletes its key on the first try, so a second click on a used
+   * link arrives as `other-browser`. The notice told that person to open the
+   * link "in the browser where you asked for it", which they had.
+   */
+  it("does not blame the browser for a link that may simply have been used", async () => {
     searchParamsValue.set("auth_error", "other-browser");
     render(<SignInPage />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(/browser where you asked for it/);
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent("This link was already used, or was opened in a different browser.");
+    expect(notice).not.toHaveTextContent(/where you asked for it/);
+  });
+
+  it("tells a person who is still signed in so, and offers no sign-in form", async () => {
+    getUserMock.mockResolvedValue({ data: { user: { id: "u1" } } });
+    searchParamsValue.set("auth_error", "expired");
+    render(<SignInPage />);
+
+    expect(await screen.findByRole("heading", { name: "You are already signed in" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/expired or was already used/);
+    expect(screen.getByRole("link", { name: "Go to your dashboard" })).toHaveAttribute("href", "/dashboard");
+    expect(screen.getByRole("link", { name: "Set a new password" })).toHaveAttribute("href", "/reset-password");
+    expect(screen.queryByLabelText(/^Password$/i)).not.toBeInTheDocument();
+  });
+
+  /**
+   * The session may belong to another account than the link: a planner signed
+   * in on a personal account opens an expired work link. The page named nobody
+   * and left nothing that could ask for a new link.
+   */
+  it("names the signed-in account and lets the reader use another one", async () => {
+    getUserMock.mockResolvedValue({ data: { user: { id: "u1", email: "personal@example.com" } } });
+    searchParamsValue.set("auth_error", "failed");
+    render(<SignInPage />);
+
+    await screen.findByRole("heading", { name: "You are already signed in" });
+    expect(screen.getByText("personal@example.com")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /send a new confirmation email/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Use another account" }));
+
+    expect(screen.queryByRole("heading", { name: "You are already signed in" })).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("This link did not work.");
+    expect(screen.getByRole("button", { name: /send a new confirmation email/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /reset your password/i })).toHaveAttribute("href", "/forgot-password");
+    // The keyboard lands in the form the reader asked for.
+    expect(screen.getByLabelText(/Work email/i)).toHaveFocus();
+    expect(screen.getByLabelText(/^Password$/i)).toBeInTheDocument();
+  });
+
+  it("falls back to the form when the session cannot be checked", async () => {
+    getUserMock.mockRejectedValue(new Error("offline"));
+    searchParamsValue.set("auth_error", "expired");
+    render(<SignInPage />);
+    expect(await screen.findByLabelText(/^Password$/i)).toBeInTheDocument();
   });
 });
 
@@ -268,6 +330,8 @@ describe("SignInPage refused sign-in", () => {
     signInWithPasswordMock.mockReset();
     resendMock.mockReset();
     resendMock.mockResolvedValue({ error: null });
+    getUserMock.mockReset();
+    getUserMock.mockResolvedValue({ data: { user: null } });
     for (const key of [...searchParamsValue.keys()]) searchParamsValue.delete(key);
   });
 

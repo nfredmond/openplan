@@ -156,6 +156,7 @@ export function EngagementCampaignCreator({
           {
             name: "title",
             label: "Title",
+            maxLength: 160,
             required: true,
             requiredMessage: "Give the campaign a title. This is what residents see first.",
           },
@@ -192,7 +193,7 @@ export function EngagementCampaignCreator({
         hint: "You can link a project now or later.",
         fields: [
           { name: "projectId", label: "Linked project" },
-          { name: "summary", label: "Summary" },
+          { name: "summary", label: "Summary", maxLength: 2000 },
         ],
         render: (flowState) => (
           <>

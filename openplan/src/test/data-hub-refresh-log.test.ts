@@ -25,25 +25,25 @@ describe("describeRefreshJobStatus", () => {
     }
   });
 
-  it("renders queued as a record with no runner attached", () => {
+  it("renders queued as a planned refresh that OpenPlan will not run", () => {
     const descriptor = describeRefreshJobStatus("queued");
-    expect(descriptor.label).toBe("Recorded: no runner attached");
+    expect(descriptor.label).toBe("Recorded as planned");
     expect(descriptor.tone).toBe("neutral");
-    expect(descriptor.caveat).toMatch(/No background runner executes queued refresh jobs/);
+    expect(descriptor.caveat).toMatch(/OpenPlan does not run refreshes/);
   });
 
   it("renders running as operator-reported progress", () => {
     const descriptor = describeRefreshJobStatus("running");
     expect(descriptor.label).toBe("Recorded as in progress");
     expect(descriptor.tone).toBe("info");
-    expect(descriptor.caveat).toMatch(/does not orchestrate or monitor/);
+    expect(descriptor.caveat).toMatch(/OpenPlan does not run or watch the refresh/);
   });
 
   it("renders succeeded as recorded completion, not an execution claim", () => {
     const descriptor = describeRefreshJobStatus("succeeded");
     expect(descriptor.label).toBe("Recorded as completed");
     expect(descriptor.tone).toBe("success");
-    expect(descriptor.caveat).toMatch(/OpenPlan did not execute it/);
+    expect(descriptor.caveat).toMatch(/OpenPlan did not run it/);
   });
 
   it("renders failed and cancelled as reported outcomes", () => {
@@ -66,7 +66,7 @@ describe("describeRefreshJobStatus", () => {
 
   it("appends a scheduled-mode note that denies a scheduler exists", () => {
     const descriptor = describeRefreshJobStatus("queued", "scheduled");
-    expect(descriptor.caveat).toMatch(/OpenPlan runs no scheduler/);
+    expect(descriptor.caveat).toMatch(/OpenPlan runs no schedule/);
   });
 
   it("leaves the caveat alone for an unknown refresh mode", () => {
@@ -111,8 +111,8 @@ describe("buildReportRefreshLogNote", () => {
       },
     ]);
 
-    expect(note).toMatch(/Recorded: no runner attached/);
-    expect(note).toMatch(/No background runner executes queued refresh jobs/);
+    expect(note).toMatch(/Recorded as planned/);
+    expect(note).toMatch(/OpenPlan does not run refreshes/);
   });
 
   it("returns null for an empty log", () => {

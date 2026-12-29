@@ -44,6 +44,8 @@ import { isInterruptedModelRun } from "@/lib/models/run-status";
 import {
   GRANT_DECISION_LABEL,
   isFundingWindowClosingSoon,
+  fundingAwardEndsWork,
+  fundingDeadlineFacts,
   isFundingDecisionOutstanding,
   UNDECIDED_FUNDING_STATES,
 } from "@/lib/operations/funding-decision-status";
@@ -321,9 +323,10 @@ const milestonesSource: MyWorkSource = {
     { kind: "neq", column: "status", value: CLOSED_MILESTONE_STATUS },
     { kind: "notNull", column: "target_date" },
   ],
-  toItems: (rows, { now, timeZone }) =>
+  toItems: (rows, { now, timeZone }) => {
+    const today = calendarDateInTimeZone(now, timeZone);
     // Recording the award's obligated date finishes the milestone too.
-    rows.filter((row) => !milestoneObligationMetOn(row)).map((row) => {
+    return rows.filter((row) => !milestoneObligationMetOn(row, today)).map((row) => {
       const project = embedded(row.projects);
       const dueOn = asString(row.target_date);
       const overdue = isDeadlinePast(dueOn, now);
@@ -351,7 +354,8 @@ const milestonesSource: MyWorkSource = {
         // once on someone's list and once in the workspace block.
         dedupKey: isObligation && awardId ? `award:${awardId}` : null,
       } satisfies MyWorkItem;
-    }),
+    });
+  },
 };
 
 // ── 3. Submittals — agency_label names the REVIEWER, never the assignee ─────
@@ -1108,7 +1112,7 @@ const grantDecisionsSource: MyWorkSource = {
   block: "workspace_deadlines",
   table: "funding_opportunities",
   select:
-    "id, project_id, title, opportunity_status, decision_state, closes_at, decision_due_at, agency_name, projects(id, name)",
+    "id, project_id, title, opportunity_status, decision_state, funding_awards(id), has_source_backed_issuance, closes_at, decision_due_at, agency_name, projects(id, name)",
   workspaceFilterColumn: "workspace_id",
   assigneeColumn: null,
   orderColumn: "decision_due_at",
@@ -1126,12 +1130,7 @@ const grantDecisionsSource: MyWorkSource = {
         // their own "awaiting a decision" test and one of them keyed on a null
         // decision_state the schema cannot produce, making its counter
         // permanently zero. A third copy here would be the same defect.
-        const facts = {
-          opportunityStatus: asString(row.opportunity_status),
-          decisionState: asString(row.decision_state),
-          closesAt: asString(row.closes_at),
-          decisionDueAt: asString(row.decision_due_at),
-        };
+        const facts = fundingDeadlineFacts(row);
         if (!isFundingDecisionOutstanding(facts)) return null as MyWorkItem | null;
         const project = embedded(row.projects);
         const overdue = isDeadlinePast(facts.decisionDueAt, now);
@@ -1190,7 +1189,7 @@ const grantApplicationDueSource: MyWorkSource = {
   readLabel: "pursued grant opportunities",
   block: "workspace_deadlines",
   table: "funding_opportunities",
-  select: "id, project_id, title, opportunity_status, decision_state, closes_at, agency_name, projects(id, name)",
+  select: "id, project_id, title, opportunity_status, decision_state, funding_awards(id), has_source_backed_issuance, closes_at, agency_name, projects(id, name)",
   workspaceFilterColumn: "workspace_id",
   assigneeColumn: null,
   orderColumn: "closes_at",
@@ -1202,7 +1201,7 @@ const grantApplicationDueSource: MyWorkSource = {
     { kind: "notIn", column: "opportunity_status", values: PURSUIT_ENDED_OPPORTUNITY_STATUSES },
   ],
   toItems: (rows, { now, timeZone }) =>
-    rows.map((row) => {
+    rows.filter((row) => !fundingAwardEndsWork(fundingDeadlineFacts(row))).map((row) => {
       const project = embedded(row.projects);
       const id = String(row.id);
       const closesAt = asString(row.closes_at);
@@ -1243,7 +1242,7 @@ const awardObligationsSource: MyWorkSource = {
   // is the view's own rule.
   table: "funding_awards",
   select:
-    "id, project_id, title, obligation_due_at, spending_status, closure_basis, closed_at, risk_flag, project_milestones(milestone_type, status, actual_date), projects!inner(id, name)",
+    "id, project_id, title, obligation_due_at, obligated_on, spending_status, closure_basis, closed_at, risk_flag, project_milestones(milestone_type, status, actual_date), projects!inner(id, name)",
   workspaceFilterColumn: "workspace_id",
   assigneeColumn: null,
   orderColumn: "obligation_due_at",
@@ -1252,11 +1251,11 @@ const awardObligationsSource: MyWorkSource = {
   staticFilters: [
     { kind: "isNull", column: "current_handoff_revision_id" },
     { kind: "notNull", column: "obligation_due_at" },
-    { kind: "isNull", column: "obligated_on" },
   ],
-  toItems: (rows, { now, timeZone }) =>
-    rows.flatMap((row) => {
-      if (awardRowObligationMet(row)) return [];
+  toItems: (rows, { now, timeZone }) => {
+    const today = calendarDateInTimeZone(now, timeZone);
+    return rows.flatMap((row) => {
+      if (awardRowObligationMet(row, today)) return [];
       const project = embedded(row.projects);
       const dueOn = asString(row.obligation_due_at);
       const risk = asString(row.risk_flag);
@@ -1296,7 +1295,8 @@ const awardObligationsSource: MyWorkSource = {
         // A milestone cannot replace the closure evidence warning.
         dedupKey: review ? null : `award:${String(row.id)}`,
       } satisfies MyWorkItem];
-    }),
+    });
+  },
 };
 
 // ── 10b. Award spend-by dates: the reminder sweep's rule, shown to everyone ──
@@ -1328,7 +1328,7 @@ const AWARD_FULLY_SPENT_STATUS = "fully_spent";
  * workspace. The dashboard reads both sides of today, so the item still shows
  * on its own day.
  */
-function awardSpendByDue(value: string | null): string | null {
+export function awardSpendByDue(value: string | null): string | null {
   if (!value) return null;
   const instant = new Date(value).getTime();
   if (Number.isNaN(instant)) return value;

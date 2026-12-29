@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/guided-flow";
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { FUNDING_OPPORTUNITY_STATUS_OPTIONS } from "@/lib/programs/catalog";
-import { UTC_TIME_ZONE, timeZoneInputLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, workspaceZoneLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type ProgramOption = {
   id: string;
@@ -79,22 +79,24 @@ export function FundingOpportunityCreator({
   defaultProgramId,
   defaultProjectId,
   calendar,
+  compact = false,
   title = "New funding opportunity",
   description = "Record active and upcoming grant or formula opportunities and their linked projects and programs.",
 }: {
   programs: ProgramOption[];
   projects: ProjectOption[];
   /** The workspace's calendar. The three dates are entered on its clock, or on UTC without one. */
-  calendar?: WorkspaceCalendar | null;
+  calendar: WorkspaceCalendar | null;
   defaultProgramId?: string | null;
   defaultProjectId?: string | null;
   title?: string;
+  compact?: boolean;
   description?: string;
 }) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
-  const zoneLabel = timeZoneInputLabel(calendar);
+  const zoneLabel = workspaceZoneLabel(calendar);
 
   const steps = useMemo<GuidedFlowStep<OpportunityValues>[]>(
     () => [
@@ -106,6 +108,7 @@ export function FundingOpportunityCreator({
           {
             name: "opportunityTitle",
             label: "a name",
+            maxLength: 160,
             required: true,
             requiredMessage: "Give the opportunity a name before you log it.",
           },
@@ -150,7 +153,7 @@ export function FundingOpportunityCreator({
         title: "Solicitation reference",
         hint: "Optional, from the solicitation document itself.",
         when: (values) => values.pursuitKind === "proposal",
-        fields: [{ name: "solicitationNumber", label: "a solicitation number" }],
+        fields: [{ name: "solicitationNumber", label: "a solicitation number", maxLength: 160 }],
         render: (flow) => (
           <GuidedFlowRow flow={flow} name="solicitationNumber" label="Solicitation number">
             <Input {...flow.text("solicitationNumber")} placeholder="RFP-2026-014" />
@@ -164,8 +167,8 @@ export function FundingOpportunityCreator({
         fields: [
           { name: "programId", label: "a program" },
           { name: "projectId", label: "a project" },
-          { name: "agencyName", label: "an agency" },
-          { name: "ownerLabel", label: "an owner" },
+          { name: "agencyName", label: "an agency", maxLength: 160 },
+          { name: "ownerLabel", label: "an owner", maxLength: 160 },
         ],
         render: (flow) => (
           <>
@@ -207,11 +210,11 @@ export function FundingOpportunityCreator({
         hint: "All optional, and easy to fill in from the opportunity's own page later.",
         fields: [
           { name: "expectedAwardAmount", label: "an expected award" },
-          { name: "cadenceLabel", label: "a cadence" },
+          { name: "cadenceLabel", label: "a cadence", maxLength: 160 },
           { name: "opensAt", label: "an opening date" },
           { name: "closesAt", label: "a closing date" },
           { name: "decisionDueAt", label: "a decision date" },
-          { name: "summary", label: "a summary" },
+          { name: "summary", label: "a summary", maxLength: 4000 },
         ],
         check: (values) => {
           // Read strictly: `parseFloat` took "1,000,000" as 1 and saved it.
@@ -224,7 +227,7 @@ export function FundingOpportunityCreator({
               flow={flow}
               name="expectedAwardAmount"
               label="Expected award"
-              hint="A plain number: no commas, no currency sign."
+              hint="For example, $250,000."
             >
               <Input {...flow.text("expectedAwardAmount")} placeholder="250000" />
             </GuidedFlowRow>
@@ -321,19 +324,8 @@ export function FundingOpportunityCreator({
     },
   });
 
-  return (
-    <article className="module-section-surface">
-      <div className="module-section-header">
-        <div className="module-section-heading">
-          <h2 className="module-section-title">{title}</h2>
-          <p className="module-section-description">{description}</p>
-        </div>
-        <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
-          <CalendarPlus2 className="h-5 w-5" />
-        </span>
-      </div>
-
-      <div className="mt-5 flex flex-wrap items-center gap-3">
+  const controls = (
+    <>
         <Button
           type="button"
           onClick={() => {
@@ -353,9 +345,23 @@ export function FundingOpportunityCreator({
             {message}
           </p>
         ) : null}
-      </div>
-
       <GuidedFlow flow={flow} />
+    </>
+  );
+  if (compact) return <div className="flex flex-wrap items-center gap-3">{controls}</div>;
+
+  return (
+    <article className="module-section-surface">
+      <div className="module-section-header">
+        <div className="module-section-heading">
+          <h2 className="module-section-title">{title}</h2>
+          <p className="module-section-description">{description}</p>
+        </div>
+        <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
+          <CalendarPlus2 className="h-5 w-5" />
+        </span>
+      </div>
+      <div className="mt-5 flex flex-wrap items-center gap-3">{controls}</div>
     </article>
   );
 }

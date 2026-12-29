@@ -1131,7 +1131,7 @@ function fundingSnapshotMarkup(snapshot: ProjectFundingSnapshot | null): string 
     <strong>Funding posture at generation</strong>
     <p>${esc(snapshot.label)} • ${esc(snapshot.pipelineLabel)} • ${esc(snapshot.reimbursementLabel)}</p>
     <p>${snapshot.awardCount} award${snapshot.awardCount === 1 ? "" : "s"} • ${snapshot.pursuedOpportunityCount} pursued opportunit${snapshot.pursuedOpportunityCount === 1 ? "y" : "ies"} • ${esc(formatCurrency(snapshot.committedFundingAmount))} committed${snapshot.fundingNeedAmount !== null && snapshot.fundingNeedAmount > 0 ? ` • ${esc(formatCurrency(snapshot.fundingNeedAmount))} need` : ""}</p>
-    <p>${snapshot.unfundedAfterLikelyAmount !== null && snapshot.unfundedAfterLikelyAmount > 0 ? `Uncovered after likely dollars: ${esc(formatCurrency(snapshot.unfundedAfterLikelyAmount))}` : snapshot.remainingFundingGap !== null && snapshot.remainingFundingGap > 0 ? `Current committed gap: ${esc(formatCurrency(snapshot.remainingFundingGap))}` : "No remaining funding gap was recorded in this snapshot."}${snapshot.uninvoicedAwardAmount !== null && snapshot.uninvoicedAwardAmount > 0 ? ` • Uninvoiced awards: ${esc(formatCurrency(snapshot.uninvoicedAwardAmount))}` : ""}</p>
+    <p>${snapshot.unfundedAfterLikelyAmount !== null && snapshot.unfundedAfterLikelyAmount > 0 ? `Uncovered after likely dollars: ${esc(formatCurrency(snapshot.unfundedAfterLikelyAmount))}` : snapshot.remainingFundingGap !== null && snapshot.remainingFundingGap > 0 ? `Current committed gap: ${esc(formatCurrency(snapshot.remainingFundingGap))}` : snapshot.hasTargetNeed ? "No remaining funding gap was recorded in this snapshot." : "Funding need not set, so the remaining gap is not known."}${snapshot.uninvoicedAwardAmount !== null && snapshot.uninvoicedAwardAmount > 0 ? ` • Uninvoiced awards: ${esc(formatCurrency(snapshot.uninvoicedAwardAmount))}` : ""}</p>
     ${snapshot.latestSourceUpdatedAt ? `<p>Funding source records current through ${esc(formatDateTime(snapshot.latestSourceUpdatedAt))}.</p>` : ""}
   </div>`;
 }
@@ -1880,7 +1880,7 @@ function aerialOrthoMarkup(preview: ReportGenerationData["aerialOrthoPreview"]):
   const { snapshot } = preview;
   const [west, south, east, north] = snapshot.bounds;
   return `<section id="held-orthophoto-evidence">
-    <h2 class="section-title">Held orthophoto evidence</h2>
+    <h2 class="section-title">Aerial image</h2>
     <figure class="geo-figure">
       <img src="${esc(preview.imageSrc)}" alt="Frozen orthophoto preview from ${esc(snapshot.missionTitle)}" style="display:block;width:100%;height:auto;max-height:620px;object-fit:contain;border-radius:18px;background:#eef2f3" />
       <figcaption><p><strong>${esc(snapshot.missionTitle)}</strong></p><p>${esc(snapshot.caveat)}</p></figcaption>
@@ -2352,7 +2352,7 @@ function engagementSummaryMarkup(data: EngagementMarkupContext): string {
  * stays with what follows it. No rule forces a new page: the appendix once
  * did, and left a page holding one small box ahead of it.
  */
-const REPORT_DOCUMENT_STYLES = `
+export const REPORT_DOCUMENT_STYLES = `
       :root { color-scheme: light; }
       * { box-sizing: border-box; }
       body { margin: 0; background: #f3f0e8; color: #13222b; font-family: Georgia, "Times New Roman", serif; }

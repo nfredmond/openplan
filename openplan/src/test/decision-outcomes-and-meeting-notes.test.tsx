@@ -105,6 +105,20 @@ describe("a proposed decision", () => {
     expect(refreshMock).not.toHaveBeenCalled();
   });
 
+  it("moves focus into the form, and Escape closes it only while no reason or effect was typed", () => {
+    renderLog();
+    const open = () => screen.getByRole("button", { name: /^Add outcome/ });
+    fireEvent.click(open());
+    expect(screen.getByLabelText("Outcome")).toHaveFocus();
+    fireEvent.keyDown(screen.getByLabelText("Outcome"), { key: "Escape" });
+    expect(open()).toHaveFocus();
+
+    fireEvent.click(open());
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Cost doubled" } });
+    fireEvent.keyDown(screen.getByLabelText("Reason"), { key: "Escape" });
+    expect(screen.getByLabelText("Reason")).toHaveValue("Cost doubled");
+  });
+
   it("prints the day a decision was made on the workspace's calendar", () => {
     renderLog();
     expect(screen.getByText("Dec 10, 2026")).toBeInTheDocument();

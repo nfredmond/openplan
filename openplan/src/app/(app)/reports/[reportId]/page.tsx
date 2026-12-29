@@ -10,13 +10,10 @@ import { ReportReadFailureDisclosure, ReportUnreadableShell } from "@/components
 import { RtpReportDetail } from "@/components/reports/rtp-report-detail";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
 import { buildPortfolioFundingSnapshot, buildProjectFundingSnapshot } from "@/lib/projects/funding";
-import {
-  buildRtpCycleReadiness,
-  buildRtpCycleWorkflowSummary,
-  buildRtpPublicReviewSummary,
-} from "@/lib/rtp/catalog";
+import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, buildRtpPublicReviewSummary, currentRtpPublicReviewLabel } from "@/lib/rtp/catalog";
 import { groupByProject, readPlanCampaigns, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
 import { createClient } from "@/lib/supabase/server";
+import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
   describeComparisonSnapshotAggregate,
@@ -462,6 +459,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const artifactList = (artifacts ?? []) as ReportArtifact[];
 
   if (report.rtp_cycle_id) {
+    const loadedCalendar = await loadWorkspaceCalendar(supabase, report.workspace_id);
     const enabledSectionKeys = Array.isArray(sourceContext?.enabledSectionKeys)
       ? sourceContext.enabledSectionKeys.filter(
           (item): item is string => typeof item === "string" && item.trim().length > 0
@@ -567,6 +565,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       <ReportReadFailureDisclosure reads={reads} workspaceUnavailable={Boolean(workspaceReadError)} />
       <RtpReportDetail
         {...reportPermissions}
+        calendar={verifiedCalendar(loadedCalendar)}
         report={report}
         workspace={workspace}
         cycle={rtpCycle}
@@ -604,7 +603,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
           presetStatusLabel: asNullableString(presetAlignmentRecord?.statusLabel),
           presetDetail: asNullableString(presetAlignmentRecord?.detail),
           fundingSnapshot: storedRtpFundingSnapshot,
-          publicReviewLabel: asNullableString(publicReviewRecord?.label),
+          publicReviewLabel: currentRtpPublicReviewLabel(asNullableString(publicReviewRecord?.label)),
           publicReviewDetail: asNullableString(publicReviewRecord?.detail),
           publicReviewTone: (asNullableString(publicReviewRecord?.tone) as "success" | "warning" | "neutral" | "info" | null) ?? null,
           cycleLevelCampaignCount: asNullableNumber(sourceContext?.cycleLevelCampaignCount),
@@ -997,8 +996,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   if (guidedSelection || frozenGuided || guidedProblem) driftItems.push({ key: "guided_comparison", label: "Selected guided comparison",
     status: guidedProblem || frozenGuided?.bindingSha256 !== guidedSelection?.bindingSha256 ? "updated" : "unchanged",
     detail: guidedProblem ?? (frozenGuided?.bindingSha256 !== guidedSelection?.bindingSha256
-      ? "The saved report selection differs from the retained artifact. Historical downloads keep their original comparison."
-      : "The saved binding digest matches the digest recorded on the retained artifact. Live files and their source history are unassessed on this page; generation checks them again.") });
+      ? "The comparison chosen now differs from the one in the saved file. Older downloads keep theirs."
+      : "The saved file uses the comparison chosen now. This page does not check the model files again; generating does.") });
 
   const packetGeneratedAt = latestArtifact?.generated_at ?? report.generated_at;
   const artifactSafetyDriftItem = buildArtifactSafetyReadDriftItem(latestArtifact?.metadata_json);
@@ -1061,7 +1060,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
         ...scenarioChanges,
         unassessedSets.length > 0 ? `Historical shared-spine totals are not recorded for ${unassessedSets.join(", ")}. Those counts remain unassessed; missing fields do not establish zero or a source change.` : null,
         pendingLiveSets.length > 0 ? `Live shared-spine queries are pending for ${pendingLiveSets.join(", ")}. Live counts, shared-spine timing and retained snapshot presence remain unassessed; unavailable rows do not establish a source change.` : null,
-        scenarioChanges.length === 0 && unassessedSets.length === 0 && pendingLiveSets.length === 0 ? "Scenario-set and shared-spine timing still matches the artifact snapshot." : null,
+        scenarioChanges.length === 0 && unassessedSets.length === 0 && pendingLiveSets.length === 0 ? "Scenario sets have not changed since this file was generated." : null,
       ].filter(Boolean).join(" "),
     });
   }

@@ -6,7 +6,7 @@ import { defaultClaudeModelId, estimateClaudeListPriceUsd } from "@/lib/ai/model
 import { anthropicModel, hasAnthropicAccess } from "@/lib/integrations/anthropic-access";
 import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-keys";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
@@ -555,7 +555,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       const facts = buildRtpChapterFacts({
         chapter,
         cycle,
-        calendar: calendar.readError ? null : calendar,
+        calendar: verifiedCalendar(calendar),
         readiness,
         workflow,
         linkedProjects,

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { WorkspaceRole } from "@/lib/auth/role-matrix";
+import { workspaceRoleLabel, type WorkspaceRole } from "@/lib/auth/role-matrix";
 
 /**
  * ACCEPT AND DECLINE, PRESENTED AS TWO ANSWERS TO THE SAME QUESTION.
@@ -116,7 +116,7 @@ export function InvitationDecision({
         <div className="flex flex-wrap gap-x-3 gap-y-1">
           <dt className="font-semibold text-foreground">Your role</dt>
           <dd className="text-muted-foreground">
-            {role}: {roleDescription}
+            {workspaceRoleLabel(role)}: {roleDescription}
           </dd>
         </div>
         <div className="flex flex-wrap gap-x-3 gap-y-1">
@@ -138,8 +138,8 @@ export function InvitationDecision({
       </dl>
 
       <p className="mt-4 text-sm leading-6 text-muted-foreground">
-        Accepting adds your account to this workspace and gives everyone in it the access described above.
-        Nothing is shared with the workspace until you accept.
+        Accepting adds your account to this workspace with the role above. Nothing is shared with it
+        until you accept.
       </p>
 
       {error ? (

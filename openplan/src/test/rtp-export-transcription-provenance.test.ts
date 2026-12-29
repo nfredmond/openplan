@@ -118,9 +118,9 @@ describe("a transcribed cost in the export body", () => {
 
   it("puts it in the project list itself, not in a trailing appendix", () => {
     const html = render({ transcriptions: { [TRANSCRIBED_LINK_ID]: transcribedCost } });
-    const listStart = html.indexOf("<h2>Project lists</h2>");
+    const listStart = html.indexOf(">Project lists</h2>");
     const citation = html.indexOf("Copied from “Example County RTP 2050 (adopted)”, page 44");
-    const nextSection = html.indexOf("<h2>", listStart + 1);
+    const nextSection = html.indexOf("<h2", listStart + 1);
     expect(listStart).toBeGreaterThan(-1);
     expect(citation).toBeGreaterThan(listStart);
     // Inside the project-lists section, before whatever section follows it.

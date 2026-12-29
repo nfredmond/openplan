@@ -20,11 +20,11 @@ describe("buildRtpAdoptionRecordProofSummary", () => {
     }).checks.find((check) => check.key === "public_review_window")?.detail;
 
     expect(window(LOS_ANGELES)).toBe(
-      "Review window recorded as July 1, 2027 at 09:00 to July 31, 2027 at 17:00 (America/Los_Angeles)."
+      "Review window recorded: July 1, 2027 at 09:00 to July 31, 2027 at 17:00 (America/Los_Angeles)."
     );
-    // Without a readable calendar the clock is UTC and says so.
+    // Without a readable calendar the clock is UTC. The page says why, once.
     expect(window(null)).toBe(
-      "Review window recorded as July 1, 2027 at 16:00 to August 1, 2027 at 00:00 (UTC, workspace calendar unavailable)."
+      "Review window recorded: July 1, 2027 at 16:00 to August 1, 2027 at 00:00 (UTC)."
     );
   });
 
@@ -46,6 +46,10 @@ describe("buildRtpAdoptionRecordProofSummary", () => {
     expect(summary.label).toBe("Record assembly ready");
     expect(summary.tone).toBe("success");
     expect(summary.readyCheckCount).toBe(4);
+    // Midnight UTC is the evening before in the workspace.
+    expect(summary.checks[1].detail).toBe(
+      "Review window recorded: April 19, 2026 at 17:00 to May 19, 2026 at 17:00 (America/Los_Angeles)."
+    );
     expect(summary.detail).toContain("Operator review is still required");
     expect(summary.detail).not.toMatch(/certif|compliance finding/i);
     expect(summary.checks.map((check) => check.key)).toEqual([

@@ -11,8 +11,8 @@ const readyDataset = resolveDatasetDependentOutputContext({
   status: "ready",
   linkedProjectCount: 1,
   lineageLevel: "complete",
-  overlayReady: true,
-  thematicReady: true,
+  hasMappableGeography: true,
+  hasMapLayerAndColor: true,
   latestRefreshStatus: "succeeded",
 });
 
@@ -182,7 +182,7 @@ describe("report generation readiness", () => {
 
   it("preserves dataset blockers ahead of aggregate unassessed evidence", () => {
     const blockedDataset = resolveDatasetDependentOutputContext({ status: "ready", linkedProjectCount: 1,
-      lineageLevel: "complete", overlayReady: true, thematicReady: true, latestRefreshStatus: "failed" });
+      lineageLevel: "complete", hasMappableGeography: true, hasMapLayerAndColor: true, latestRefreshStatus: "failed" });
     const readiness = buildReportGenerationReadiness({ ...generatedInputs(), datasetOutputContexts: [blockedDataset],
       guidedComparison: { selected: true, problem: null } });
     expect(readiness.status).toBe("blocked");
@@ -269,8 +269,8 @@ describe("report generation readiness", () => {
       status: "ready",
       linkedProjectCount: 1,
       lineageLevel: "complete",
-      overlayReady: true,
-      thematicReady: true,
+      hasMappableGeography: true,
+      hasMapLayerAndColor: true,
       latestRefreshStatus: "failed",
     });
 

@@ -4,12 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { WorkProgramExports } from "./exports";
 import { Button } from "@/components/ui/button";
 import { Field, SelectField } from "./fields";
+import { TechnicalDetails, useSavedTime, workProgramWord } from "./display";
 import { workProgramDifferenceLabel, workProgramDifferenceValue, workflowCommandSchema, workflowKinds, workflowLabels, type WorkflowCommand, type WorkflowData } from "@/lib/programs/work-program/workflow";
 import type { WorkProgramPreparation } from "@/lib/programs/work-program/types";
 
 const reviewFormSchema = workflowCommandSchema.omit({requestId:true,expectedSequence:true,expectedRevision:true,revisionId:true,revisionHash:true}).extend({note:z.string().max(12000)});
 type Props = { programId: string; userId: string; preparation: WorkProgramPreparation; dirty: boolean; canWrite: boolean; documents: { id: string; title: string }[]; onAmendment: () => Promise<void> };
 export function WorkProgramWorkflow({ programId, userId, preparation, dirty, canWrite, documents, onAmendment }: Props) {
+  const savedTime = useSavedTime();
   const [data, setData] = useState<WorkflowData | null>(null), [message, setMessage] = useState("");
   const [selected, setSelected] = useState(""), [kind, setKind] = useState<WorkflowCommand["kind"]>("submit");
   const [note, setNote] = useState(""), [authority, setAuthority] = useState(""), [scope, setScope] = useState("");
@@ -67,7 +69,7 @@ export function WorkProgramWorkflow({ programId, userId, preparation, dirty, can
         throw new Error(result.error ?? "Review request could not be confirmed");
       }
       pending.current = null; sessionStorage.removeItem(recoveryKey); setNote(""); setGeneration(value => value + 1);
-      setMessage(`${workflowLabels[command.kind]} recorded against the selected revision. History ID ${result.event.id}.`);
+      setMessage(`${workflowLabels[command.kind]} saved for the selected revision.`);
       if (command.kind === "start_amendment") { await onAmendment(); setSelected(""); }
     } catch (error) { setMessage(error instanceof Error ? error.message : "Request unconfirmed. Retry the retained request."); }
     finally { setBusy(false); }
@@ -79,16 +81,16 @@ export function WorkProgramWorkflow({ programId, userId, preparation, dirty, can
   const unavailableReviewers = reviewers.filter(id => !eligibleReviewers.some(member => member.id === id));
   const unavailableDocuments = evidence.filter(id => !documents.some(document => document.id === id));
   const name = (id: string) => data?.members.find(member => member.id === id)?.label ?? id;
-  const revisionNumber = (id: string | null) => preparation.revisions.find(row => row.id === id)?.revision ?? "none";
+  const revisionNumber = (id: string) => preparation.revisions.find(row => row.id === id)?.revision ?? "not listed here";
   return <section id="work-program-review" className="min-w-0 space-y-4 rounded border p-4">
     <h3 className="text-xl font-semibold">Review, adoption and amendments</h3>
     <p className="text-sm">Submit a saved version for independent internal review. Board adoption, external acceptance and spending authorization require separate evidence. An uploaded signature or the program&apos;s general status establishes none of them.</p>
-    {data && <><p>Review status: {data.state.status}. Effective adopted baseline: revision {revisionNumber(data.state.effective_revision_id)}.</p><p className="text-sm">Current edits and pending amendments do not change that baseline. Authorization applies only to the exact version and scope named in its evidence.</p></>}
-    {data?.effective && <p className="rounded border p-3 text-sm">Effective baseline revenue: {data.effective.revenue ?? "unresolved"} {data.effective.currency}. Cost: {data.effective.cost ?? "unresolved"} {data.effective.currency}. These are adopted program figures; actual expenditure eligibility depends on the separately recorded authority and conditions.</p>}
+    {data && <><p>Review status: {workProgramWord(data.state.status)}. {data.state.effective_revision_id ? `Adopted version: revision ${data.effective?.revision ?? revisionNumber(data.state.effective_revision_id)}.` : "No version adopted yet."}</p>{data.state.effective_revision_id && <p className="text-sm">Edits and pending amendments do not change the adopted version. An authorization covers only the version and scope its evidence names.</p>}</>}
+    {data?.effective && <p className="rounded border p-3 text-sm">Adopted revenue: {data.effective.revenue ?? "unresolved"} {data.effective.currency}. Cost: {data.effective.cost ?? "unresolved"} {data.effective.currency}. These are adopted program figures; actual expenditure eligibility depends on the separately recorded authority and conditions.</p>}
     {data?.comparison && <details><summary>Amendment differences from adopted revision {data.comparison.baselineRevision}: {data.comparison.changes.length} changed fields</summary><ul className="space-y-3 pt-3">{data.comparison.changes.map((change, index) => <li key={index} className="min-w-0 break-words border-b pb-3 text-sm"><p className="font-medium">{workProgramDifferenceLabel(change.path)}</p><p className="whitespace-pre-wrap">Before: {workProgramDifferenceValue(change.before)}</p><p className="whitespace-pre-wrap">After: {workProgramDifferenceValue(change.after)}</p></li>)}</ul></details>}
-    {revision && <SelectField label="Selected review revision" value={revision.id} onChange={setSelected}>{preparation.revisions.map(row => <option key={row.id} value={row.id}>Revision {row.revision}{row.id === data?.state.effective_revision_id ? " · effective adopted baseline" : ""}</option>)}</SelectField>}
-    {revision && <p className="break-all text-xs">Selected content SHA-256: {revision.content_sha256}</p>}
-    {data?.assignments.length ? <ul className="space-y-2 text-sm">{data.assignments.map(row => <li key={row.id}>{name(row.assignee_user_id)}: {row.status}. {row.due_on ? `Due ${row.due_on}` : "No due date assigned"}. <a className="underline" href="/my-work">Open My work</a></li>)}</ul> : null}
+    {revision && <SelectField label="Selected review revision" value={revision.id} onChange={setSelected}>{preparation.revisions.map(row => <option key={row.id} value={row.id}>Revision {row.revision}{row.id === data?.state.effective_revision_id ? " · adopted" : ""}</option>)}</SelectField>}
+    {revision && <TechnicalDetails>Revision checksum (SHA-256): {revision.content_sha256}</TechnicalDetails>}
+    {data?.assignments.length ? <ul className="space-y-2 text-sm">{data.assignments.map(row => <li key={row.id}>{name(row.assignee_user_id)}: {workProgramWord(row.status)}. {row.due_on ? `Due ${row.due_on}` : "No due date assigned"}. <a className="underline" href="/my-work">Open My work</a></li>)}</ul> : null}
     <fieldset disabled={!canWrite || !data || !revision || busy || dirty} className="min-w-0 space-y-4">
       <legend className="font-medium">Save a review action</legend>
       <SelectField label="Review action" value={kind} onChange={value => setKind(value as WorkflowCommand["kind"])}>{workflowKinds.map(value => <option key={value} value={value}>{workflowLabels[value]}</option>)}</SelectField>
@@ -107,11 +109,11 @@ export function WorkProgramWorkflow({ programId, userId, preparation, dirty, can
     {unreadableDraft && <details><summary>Unrestored review draft</summary><p>Keep this original text while checking the saved revision and access. It has not been used as a decision.</p><textarea className="w-full min-w-0" rows={6} readOnly aria-label="Retained unreadable review draft" value={unreadableDraft} /></details>}
     {message && <p role="status" className="break-words">{message}</p>}
     {revision && data && <section className="min-w-0 space-y-3"><h4 className="font-semibold">Selected review and amendment files</h4>
-      <p className="text-sm">Includes the exact saved preparation version, review records through event {data.state.sequence}, unresolved comments and differences from its adopted baseline. Copies remain in the private Documents library.</p>
+      <p className="text-sm">Includes this saved revision, its review history, open comments and changes from the adopted version. Copies are kept in Documents.</p>
       <SelectField label="Review file audience" value={audience} onChange={value => { setAudience(value as "internal" | "public"); setPublicReviewedFor(null); }}><option value="internal">Internal history, including all review notes</option><option value="public">Public copy, excluding internal review notes</option></SelectField>
       {audience === "public" && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={publicReviewed} onChange={event => setPublicReviewedFor(event.target.checked ? disclosureIdentity : null)} /><span>I am a workspace administrator and have reviewed this entire revision, its source content and baseline for public disclosure. This prepares a copy; it does not publish online.</span></label>}
       <WorkProgramExports key={`${revision.id}:${data.state.sequence}:${audience}`} programId={programId} revision={revision.revision} packet={{sequence:data.state.sequence,audience,publicReviewed}} />
     </section>}
-    <details><summary>Review and authority history</summary><ol className="space-y-4 pt-3">{data?.events.map(event => <li key={event.id} className="min-w-0 rounded border p-3 text-sm"><p>{event.sequence}. {workflowLabels[event.kind]} · revision {revisionNumber(event.revision_id)}</p><p className="break-words">{event.payload.note}</p><p>{name(event.actor_id)} · recorded {event.created_at}</p>{event.payload.authority && <p>{event.payload.authority} · decision date {event.payload.evidenceDate}. Scope: {event.payload.scope}</p>}<p>{event.payload.visibility === "internal" ? "Internal history" : "Reviewed for public copy"}</p>{event.evidence.map(document => <p key={document.id}><a className="underline" href={`/api/knowledge-base/documents/${document.id}/download?delivery=authenticated`}>{document.title}</a><span className="block break-all text-xs">SHA-256 {document.checksum}</span></p>)}</li>)}</ol></details>
+    <details><summary>Review and authority history</summary><ol className="space-y-4 pt-3">{data?.events.map(event => <li key={event.id} className="min-w-0 rounded border p-3 text-sm"><p>{event.sequence}. {workflowLabels[event.kind]} · revision {revisionNumber(event.revision_id)}</p><p className="break-words">{event.payload.note}</p><p>{name(event.actor_id)} · recorded {savedTime(event.created_at)}</p>{event.payload.authority && <p>{event.payload.authority} · decision date {event.payload.evidenceDate}. Scope: {event.payload.scope}</p>}<p>{event.payload.visibility === "internal" ? "Internal history" : "Reviewed for public copy"}</p>{event.evidence.map(document => <p key={document.id}><a className="underline" href={`/api/knowledge-base/documents/${document.id}/download?delivery=authenticated`}>{document.title}</a></p>)}{event.evidence.length > 0 && <TechnicalDetails>{event.evidence.map(document => <span key={document.id} className="block">{document.title}, checksum (SHA-256): {document.checksum}</span>)}</TechnicalDetails>}</li>)}</ol></details>
   </section>;
 }

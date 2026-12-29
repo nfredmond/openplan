@@ -53,7 +53,7 @@ function openToArea(name = "2050 Regional Transportation Plan") {
 
 describe("the plan cycle creator", () => {
   it("gives the operations board back its space", () => {
-    render(<RtpCycleCreator />);
+    render(<RtpCycleCreator calendar={CHICAGO} />);
     expect(screen.getByTestId("rtp-cycle-creator-open")).toBeInTheDocument();
     expect(screen.queryByLabelText("Plan name")).toBeNull();
     // The map is not mounted until the step that needs it is reached.
@@ -82,6 +82,16 @@ describe("the plan cycle creator", () => {
     for (const key of ["geographyLabel", "anchorLatitude", "anchorLongitude", "summary"]) {
       expect(key in body, `${key} should be absent when blank`).toBe(false);
     }
+  });
+
+  it("says who can create a plan when the role was refused", async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 403, json: async () => ({ error: "Forbidden" }) });
+    openToArea();
+    next();
+    fireEvent.click(screen.getByRole("button", { name: "Create the plan" }));
+
+    expect((await screen.findAllByText("Your role cannot create plans. An owner, admin or member can.")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Forbidden")).toBeNull();
   });
 
   it("refuses half a map pin, beside the two fields it is about", () => {
@@ -145,7 +155,7 @@ describe("the plan cycle creator", () => {
   });
 
   it("will not create a cycle with no name", () => {
-    render(<RtpCycleCreator />);
+    render(<RtpCycleCreator calendar={CHICAGO} />);
     fireEvent.click(screen.getByTestId("rtp-cycle-creator-open"));
     next();
 

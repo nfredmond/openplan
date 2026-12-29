@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Textarea } from "@/components/ui/textarea";
 import { FundingAwardClosureHistory } from "@/components/grants/funding-award-closure-history";
-import { formatCurrency } from "@/lib/grants/page-helpers";
+import { formatCurrency } from "@/lib/grants/award-currency";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   FUNDING_AWARD_CLOSED_SPENDING_STATUS,

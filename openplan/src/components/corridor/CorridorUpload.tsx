@@ -10,7 +10,7 @@ import {
   type CorridorPosition,
   validateCorridorGeometry,
 } from "@/lib/geo/corridor-geometry";
-import { importSpatialFileAsync } from "@/lib/geo/spatial-file-import";
+import { readSpatialFile } from "@/lib/geo/read-spatial-file";
 
 /**
  * The corridor boundary upload.
@@ -54,7 +54,7 @@ export type CorridorBoundaryRead =
  * component adds only state wiring around this.
  */
 export async function readCorridorBoundaryFile(filename: string, bytes: Uint8Array): Promise<CorridorBoundaryRead> {
-  const imported = await importSpatialFileAsync({ filename, bytes, featureCap: null });
+  const imported = await readSpatialFile({ filename, bytes, featureCap: null });
   if (!imported.ok) {
     return { ok: false, message: imported.message };
   }

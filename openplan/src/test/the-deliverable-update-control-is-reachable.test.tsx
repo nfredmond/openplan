@@ -222,11 +222,11 @@ describe("the deliverable update control is reachable from the delivery board", 
     expect(budgeted?.percentComplete).toBe(40);
 
     const budgetedRow = deliverableRow("Existing Conditions Memo");
-    expect(within(budgetedRow).getByLabelText("Budget (not to exceed)")).toHaveValue(5000);
+    expect(within(budgetedRow).getByLabelText("Budget (not to exceed)")).toHaveValue("5000");
     expect(within(budgetedRow).getByLabelText("Percent complete")).toHaveValue(40);
 
     const bareRow = deliverableRow("Corridor Map Set");
-    expect(within(bareRow).getByLabelText("Budget (not to exceed)")).toHaveValue(null);
+    expect(within(bareRow).getByLabelText("Budget (not to exceed)")).toHaveValue("");
     expect(within(bareRow).getByLabelText("Percent complete")).toHaveValue(null);
   });
 
@@ -313,15 +313,13 @@ describe("the deliverable update control is reachable from the delivery board", 
     const budgetField = within(row).getByLabelText("Budget (not to exceed)");
     const percentField = within(row).getByLabelText("Percent complete");
 
-    // These attributes are the ACTIVE guard, not decoration: native constraint
-    // validation blocks the submit event outright, which is why the component's
-    // own range checks below never fire in a browser. They mirror the deliverable
-    // branch of updateRecordSchema in
-    // src/app/api/projects/[projectId]/records/[recordId]/route.ts —
-    // budgetAmount .min(0), percentComplete .min(0).max(100). If the route's
-    // bounds move, these must move with them.
-    expect(budgetField).toHaveAttribute("type", "number");
-    expect(budgetField).toHaveAttribute("min", "0");
+    for (const value of ["-1", "1,00"]) {
+      fireEvent.change(budgetField, { target: { value } });
+      fireEvent.click(within(row).getByRole("button", { name: "Save budget & progress" }));
+      expect(budgetField).toHaveValue(value);
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+    fireEvent.change(budgetField, { target: { value: "$5,000" } });
     expect(percentField).toHaveAttribute("type", "number");
     expect(percentField).toHaveAttribute("min", "0");
     expect(percentField).toHaveAttribute("max", "100");

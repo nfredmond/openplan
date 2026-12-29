@@ -1,5 +1,6 @@
 "use client";
 
+import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
@@ -26,7 +27,7 @@ import { ActionFeedback } from "@/components/ui/action-feedback";
  * transition means.
  */
 
-/** Blank means "no value" — an explicit null, which the route accepts. */
+/** The percent box. Blank means "no value" — an explicit null, which the route accepts. */
 function parseOptionalNumber(raw: string): { ok: true; value: number | null } | { ok: false; message: string } {
   const trimmed = raw.trim();
   if (!trimmed) return { ok: true, value: null };
@@ -78,18 +79,11 @@ export function DeliverableUpdateControls({
     setError(null);
     setMessage(null);
 
-    // Range checks are a fallback, not the active guard: the min/max attributes
-    // on the two number fields make native constraint validation block the
-    // submit event before this handler runs, so these branches are unreachable
-    // while those attributes stand. They are kept so removing an attribute
-    // cannot silently start sending values the route will 400.
-    const parsedBudget = parseOptionalNumber(budget);
+    // The budget is a text box, so this is its only check in the browser. The
+    // percent box also has min and max, which block the submit first.
+    const parsedBudget = readTypedAmount(budget, "budget");
     if (!parsedBudget.ok) {
-      setError(`Budget: ${parsedBudget.message}`);
-      return;
-    }
-    if (parsedBudget.value !== null && parsedBudget.value < 0) {
-      setError("Budget cannot be negative.");
+      setError(parsedBudget.message);
       return;
     }
 
@@ -158,9 +152,8 @@ export function DeliverableUpdateControls({
           </label>
           <Input
             id={budgetFieldId}
-            type="number"
-            min="0"
-            step="0.01"
+            type="text"
+            inputMode="decimal"
             className="h-8 w-36 text-xs"
             value={budget}
             disabled={isSaving}

@@ -62,6 +62,7 @@
  * (`describeRtpFiscalConstraint`). That is a property of this module's current
  * US federal-aid framing, not a global assumption baked into a shared type.
  */
+import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, PencilLine, Plus, Trash2 } from "lucide-react";
@@ -254,14 +255,6 @@ function draftFromLine(line: RtpFinancialLedgerLine): LineDraft {
 }
 
 /**
- * A non-negative figure written the way money is written: digits, optionally a
- * decimal point, digits. Accepts "1250000", "1250000.75" and ".75"; refuses
- * "1e6", "1,250,000", "$5" and "5." — every spelling `Number()` would happily
- * turn into a figure the planner did not type.
- */
-const PLAIN_DECIMAL_AMOUNT = /^(\d+(\.\d+)?|\.\d+)$/;
-
-/**
  * The route's own caps on the two free-text fields
  * (`sourceNameSchema` is `.max(200)`, notes `.max(4000)`). Mirrored onto the
  * inputs so the limit stops the typing rather than arriving as a server
@@ -292,36 +285,10 @@ function validateDraft(draft: LineDraft): DraftValidation {
     };
   }
 
-  const amount = Number(rawAmount);
-  if (!Number.isFinite(amount) || amount < 0) {
-    return { ok: false, message: "The amount must be a number, and cannot be negative." };
-  }
-
-  // `amount` is NUMERIC(16, 2). Postgres would round a third decimal place
-  // silently, storing a figure the planner never typed into a plan a board
-  // adopts — so it is refused here instead, where the original is still on
-  // screen to correct.
-  //
-  // Two refusals rather than one, because a single regex over both cases told
-  // a planner who typed "1e6" that they had used too many decimal places,
-  // which is a confidently wrong instruction: they had used none. A spelling
-  // this ledger cannot read and a figure finer than a cent are different
-  // mistakes and are corrected differently.
-  if (!PLAIN_DECIMAL_AMOUNT.test(rawAmount)) {
-    return {
-      ok: false,
-      message:
-        "Enter the amount as plain digits, for example 1250000 or 1250000.75. Leave out currency symbols, thousands separators, and scientific notation.",
-    };
-  }
-
-  const [, cents = ""] = rawAmount.split(".");
-  if (cents.length > 2) {
-    return {
-      ok: false,
-      message: "Enter the amount in dollars and cents, with at most two decimal places. The ledger records money to the cent.",
-    };
-  }
+  const entered = readTypedAmount(rawAmount, "amount");
+  if (!entered.ok) return entered;
+  if (entered.value === null) return { ok: false, message: "Enter an amount." };
+  const amount = entered.value;
 
   const rawYear = draft.amountBasisYear.trim();
   let amountBasisYear: number | null = null;
@@ -594,9 +561,7 @@ export function RtpFinancialLedgerEditor({
             </label>
             <Input
               id={`${idPrefix}-amount`}
-              type="number"
-              min="0"
-              step="0.01"
+              type="text"
               inputMode="decimal"
               value={draft.amount}
               onChange={(event) => setDraft((current) => ({ ...current, amount: event.target.value }))}

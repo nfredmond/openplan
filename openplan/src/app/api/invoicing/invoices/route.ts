@@ -8,7 +8,7 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
-import { requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
+import { invoiceDateOrderProblem, requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
 import { optionalRequestDate } from "@/lib/invoicing/request-date-schema";
 
 const createBillingInvoiceSchema = z.object({
@@ -89,9 +89,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { periodStart, periodEnd } = parsed.data;
-    if (periodStart && periodEnd && periodEnd < periodStart) {
-      return NextResponse.json({ error: "The billing period cannot end before it starts." }, { status: 422 });
+    const dateOrderProblem = invoiceDateOrderProblem(parsed.data);
+    if (dateOrderProblem) {
+      return NextResponse.json({ error: dateOrderProblem }, { status: 422 });
     }
 
     // The database creates every request as a draft (20261117000100) and moves

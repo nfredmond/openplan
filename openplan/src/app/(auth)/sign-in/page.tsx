@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -29,7 +29,7 @@ function SignInForm() {
   // Set by /auth/callback or /auth/confirm when an emailed link could not be
   // redeemed. Only fixed codes are shown, never text from the URL. The route
   // does not say WHICH kind of link failed, a confirmation link or a password
-  // reset link, so the notice below covers both.
+  // reset link, so the notice below offers the next step for both.
   const authError = authLinkErrorMessage(searchParams.get("auth_error"));
   const inviteToken = searchParams.get("invite");
   const signUpHref = useMemo(() => {
@@ -43,6 +43,27 @@ function SignInForm() {
   const [failure, setFailure] = useState<SignInFailure | null>(null);
   const [loading, setLoading] = useState(false);
   const [resendState, setResendState] = useState<"idle" | "sending" | "sent" | "needs-email" | "failed">("idle");
+
+  // A failed link does not end a session the browser already has: pressing the
+  // button on a used link fails for someone who is signed in. Only a visit that
+  // carries a link failure asks. The account is named, because the link may
+  // have been for another one: "another" is that reader's way back to the form.
+  const [session, setSession] = useState<"checking" | "none" | "another" | { email?: string }>(
+    authError ? "checking" : "none",
+  );
+  useEffect(() => {
+    if (!authError) return;
+    let active = true;
+    createClient()
+      .auth.getUser()
+      .then(
+        ({ data }) => active && setSession(data.user ? { email: data.user.email } : "none"),
+        () => active && setSession("none"),
+      );
+    return () => {
+      active = false;
+    };
+  }, [authError]);
 
   // The right next step after a failed CONFIRMATION link, or a sign-in refused
   // because the address is not confirmed yet, is a new confirmation email, not
@@ -110,6 +131,43 @@ function SignInForm() {
     router.refresh();
   }
 
+  if (authError && session === "checking") {
+    return (
+      <section className="rounded-xl border border-border bg-card shadow-sm">
+        <div className="px-6 py-6 text-sm text-muted-foreground sm:px-7">Checking your sign-in…</div>
+      </section>
+    );
+  }
+
+  if (authError && typeof session === "object") {
+    return (
+      <section className="rounded-xl border border-border bg-card shadow-sm">
+        <header className="border-b border-border/60 px-6 py-5 sm:px-7">
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">You are already signed in</h1>
+          {session.email ? (
+            <p className="mt-2 text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]">{session.email}</p>
+          ) : null}
+        </header>
+        <div className="space-y-5 px-6 py-5 sm:px-7">
+          <p className={noticeClass("info")} role="alert">
+            {authError}
+          </p>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Button asChild className="min-h-11 sm:flex-1">
+              <Link href="/dashboard">Go to your dashboard</Link>
+            </Button>
+            <Button asChild variant="outline" className="min-h-11 sm:flex-1">
+              <Link href="/reset-password">Set a new password</Link>
+            </Button>
+          </div>
+          <Button type="button" variant="ghost" className="min-h-11 w-full" onClick={() => setSession("another")}>
+            Use another account
+          </Button>
+        </div>
+      </section>
+    );
+  }
+
   const resendStatus = (
     <>
       {resendState === "needs-email" ? (
@@ -140,35 +198,23 @@ function SignInForm() {
       <div className="space-y-4 px-6 py-5 sm:px-7">
         {authError ? (
           <article className={noticeClass("warning")} role="alert">
-            <p className="font-semibold">The link from your email did not work.</p>
+            <p className="font-semibold">{authError}</p>
             <p className="mt-1.5">
-              {authError}
+              Sign in below,{" "}
+              <button
+                type="button"
+                onClick={resendConfirmation}
+                disabled={resendState === "sending"}
+                className="font-semibold underline underline-offset-4"
+              >
+                {resendState === "sending" ? "Sending…" : "send a new confirmation email"}
+              </button>{" "}
+              or{" "}
+              <Link href="/forgot-password" className="font-semibold underline underline-offset-4">
+                reset your password
+              </Link>
+              .
             </p>
-            <ul className="mt-2 list-disc space-y-1.5 pl-5">
-              <li>
-                If you were confirming a new account and already opened the link once, your account is confirmed.
-                Sign in below.
-              </li>
-              <li>
-                If your account is not confirmed yet, type your email below and{" "}
-                <button
-                  type="button"
-                  onClick={resendConfirmation}
-                  disabled={resendState === "sending"}
-                  className="font-semibold underline underline-offset-4"
-                >
-                  send a new confirmation email
-                </button>
-                .
-              </li>
-              <li>
-                If you were resetting your password,{" "}
-                <Link href="/forgot-password" className="font-semibold underline underline-offset-4">
-                  request a new reset link
-                </Link>
-                .
-              </li>
-            </ul>
             {failure === "unconfirmed" ? null : resendStatus}
           </article>
         ) : null}
@@ -191,6 +237,7 @@ function SignInForm() {
                 type="email"
                 autoComplete="email"
                 placeholder="name@agency.gov"
+                autoFocus={session === "another"}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required

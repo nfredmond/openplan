@@ -34,6 +34,7 @@
 import { addDays } from "@/lib/dashboard/coming-up";
 import type { ProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
+import { unsettledObligationFilter } from "@/lib/projects/award-obligation";
 import { calendarDayOf, instantFromWallClock, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { parseSortableDate, sortDeadlineItemsBy } from "@/lib/work/deadlines";
@@ -461,6 +462,7 @@ async function readSource(
     dueOnOrBefore?: string;
     datedOnly?: boolean;
     timeZone: string;
+    now: Date;
   }
 ): Promise<{ result: WorkReadResult; departedIncluded: boolean }> {
   try {
@@ -473,6 +475,9 @@ async function readSource(
       .eq(source.workspaceFilterColumn, options.workspaceId);
     const scoped = applyScope(base, source, options);
     let filtered = applyStaticFilters(scoped.query, source);
+    if (source.id === "award_obligations") {
+      filtered = filtered.or(unsettledObligationFilter(options.now, options.timeZone));
+    }
     const dueColumn = dueDateColumn(source);
     // A source that may be undated keeps its undated rows, except in a read
     // of dated work only, which also takes its soonest rows first.
@@ -601,6 +606,7 @@ export async function loadMyWork(
         dueOnOrAfter: options.dueOnOrAfter,
         dueOnOrBefore: options.dueOnOrBefore,
         datedOnly: options.datedOnly,
+        now,
         timeZone,
       })
     )

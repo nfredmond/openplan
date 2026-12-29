@@ -68,6 +68,7 @@ export type MyWorkBoardProps = {
   otherWorkspaceDecisionPackageWork?: OtherWorkspaceDecisionPackageWork[];
   /** The workspace's IANA zone; a TIMESTAMPTZ due date is shown as its day there. */
   timeZone: string;
+  calendarNotice?: string | null;
 };
 
 const BLOCK_HEADINGS: Record<MyWorkBlockId, string> = {
@@ -171,6 +172,7 @@ export function MyWorkBoard({
   otherWorkspaceDecisionPackageWork = [],
   participantWork,
   timeZone,
+  calendarNotice,
 }: MyWorkBoardProps) {
   const blocks = groupMyWorkItemsByBlock(items);
 
@@ -202,6 +204,7 @@ export function MyWorkBoard({
         description="Assignments, reviews and deadlines in this workspace."
       >
         <p className="module-section-description">{describeMyWorkOrdering(limitPerSource)}</p>
+        {calendarNotice && <p className="module-note">{calendarNotice}</p>}
         {readFailureSummary ? (
           <p className="module-alert" role="status">
             {readFailureSummary}

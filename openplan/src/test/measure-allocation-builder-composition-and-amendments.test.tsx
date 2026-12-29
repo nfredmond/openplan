@@ -303,6 +303,33 @@ describe("reading a number box", () => {
     expect(within(category).getByText(/"thirty" is not a number this form can read/)).toBeInTheDocument();
   });
 
+  it("reads its dollar boxes the way every other dollar box is read", () => {
+    render(<MeasureFundSetup programId="p-1" measureId={MEASURE_ID} />);
+    fillOnePooledCategory("Bus operations");
+    fillVersionFields();
+    fireEvent.click(screen.getByRole("button", { name: "Add a deduction" }));
+    const deduction = screen.getByRole("group", { name: "Deduction 1" });
+    setInput(/What it is for/, "Collection fee", deduction);
+    fireEvent.change(within(deduction).getByLabelText(/How it is worked out/), { target: { value: "amount" } });
+    fireEvent.click(within(deduction).getByLabelText(/caps this deduction/));
+    setInput(/Amount each period/, "$250,000", deduction);
+
+    for (const [typed, reason] of [
+      ["1,000.505", /Give the cap to the cent/],
+      ["+1,000", /Give the cap in dollars and cents/],
+      ["1,00", /Give the cap in dollars and cents/],
+      ["50%", /Give the cap in dollars and cents/],
+    ] as const) {
+      setInput(/The most it may take/, typed, deduction);
+      expect(within(deduction).getByText(reason)).toBeInTheDocument();
+      expect(recordButton()).toBeDisabled();
+    }
+
+    setInput(/The most it may take/, "$1,000,000.50", deduction);
+    fireEvent.click(recordButton());
+    expect(descriptorSubmitted().offTheTop[0]).toMatchObject({ amount: 250000, capAmount: 1000000.5 });
+  });
+
   /** A planner types a percent sign in a percent box and commas in an amount. */
   it("reads a trailing percent sign and thousands separators as the number they are", () => {
     render(<MeasureFundSetup programId="p-1" measureId={MEASURE_ID} />);

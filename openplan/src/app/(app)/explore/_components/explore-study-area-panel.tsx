@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { navLabel } from "@/components/nav/nav-registry";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import { CorridorUpload } from "@/components/corridor/CorridorUpload";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
@@ -183,9 +184,9 @@ export function ExploreStudyAreaPanel({
           {homeGeographyLoadState === "loaded" && studyArea.origin === "none" && !hasStudyArea ? (
             <p className="analysis-studio-note">
               No home geography is set for this workspace, so nothing is preselected. A workspace owner
-              or admin can set one on the{" "}
-              <Link className="underline underline-offset-2" href="/dashboard">
-                dashboard
+              or admin can set one in{" "}
+              <Link className="underline underline-offset-2" href="/workspace#workspace-geography">
+                {navLabel("/workspace")}
               </Link>
               , and it will open here next time.
             </p>

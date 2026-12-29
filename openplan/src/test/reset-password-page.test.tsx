@@ -1,13 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const pushMock = vi.fn();
 const updateUserMock = vi.fn();
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: pushMock, refresh: vi.fn() }),
-}));
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: ComponentPropsWithoutRef<"a"> & { href: string }) => (
@@ -20,7 +15,7 @@ vi.mock("next/link", () => ({
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: {
-      getUser: async () => ({ data: { user: { id: "u1" } } }),
+      getUser: async () => ({ data: { user: { id: "u1", email: "planner@example.gov" } } }),
       updateUser: updateUserMock,
     },
   }),
@@ -35,7 +30,6 @@ import ResetPasswordPage from "@/app/(auth)/reset-password/page";
  */
 describe("ResetPasswordPage refusals", () => {
   beforeEach(() => {
-    pushMock.mockReset();
     updateUserMock.mockReset();
   });
 
@@ -56,7 +50,7 @@ describe("ResetPasswordPage refusals", () => {
     expect(alert).toHaveTextContent("Use a password that is different from your current one.");
     expect(alert).not.toHaveTextContent(/should be different from the old/);
     expect(screen.getByLabelText("New password")).toHaveValue("OpenPlan!2026");
-    expect(pushMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: "Password changed" })).not.toBeInTheDocument();
   });
 
   it("offers a new reset link when the session ended while the form was open", async () => {
@@ -81,9 +75,20 @@ describe("ResetPasswordPage refusals", () => {
     expect(screen.getByLabelText("New password")).toHaveValue("OpenPlan!2026");
   });
 
-  it("still goes to the dashboard when the password is saved", async () => {
+  it("says the password changed, for which account, and offers the dashboard", async () => {
     updateUserMock.mockResolvedValue({ error: null });
     await submit();
-    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/dashboard"));
+
+    expect(await screen.findByRole("heading", { name: "Password changed" })).toHaveFocus();
+    expect(screen.getByText("planner@example.gov")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to your dashboard" })).toHaveAttribute("href", "/dashboard");
+    expect(screen.queryByLabelText("New password")).not.toBeInTheDocument();
+  });
+
+  it("names the account and offers a way back to someone who opened the form by choice", async () => {
+    render(<ResetPasswordPage />);
+    expect(await screen.findByText("For planner@example.gov")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute("href", "/dashboard");
+    expect(updateUserMock).not.toHaveBeenCalled();
   });
 });

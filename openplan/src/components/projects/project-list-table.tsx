@@ -3,7 +3,7 @@ import { AlertTriangle } from "lucide-react";
 import { CartographicSelectionLink } from "@/components/cartographic/cartographic-selection-link";
 import type { AerialProjectPosture } from "@/lib/aerial/public";
 import { formatMoney } from "@/lib/money/format";
-import type { ProjectPortfolioRow } from "@/lib/projects/portfolio";
+import { percentUsedText, type ProjectPortfolioRow } from "@/lib/projects/portfolio";
 import { titleize } from "@/lib/reports/catalog";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
@@ -101,7 +101,7 @@ function BudgetUsed({ burn }: { burn: ProjectPortfolioRow["burn"] }) {
   const budget = formatMoney(burn.budgetAmount, { precision: "auto" });
   return (
     <div className="space-y-0.5">
-      <p className="text-foreground">{burn.burnPercent}%</p>
+      <p className="text-foreground">{percentUsedText(burn.burnPercent)}</p>
       <p className="text-xs text-muted-foreground">
         {burn.basis === "deliverable_budgets"
           ? `${spent} of ${budget} in deliverable budgets`
@@ -145,7 +145,7 @@ function Reports({ project, readFailed }: { project: ProjectListTableRow; readFa
         <Chip value={readFailed ? "—" : reportSummary.totalCount}>Reports</Chip>
         {reportSummary.attentionCount > 0 ? <Chip value={reportSummary.attentionCount}>Need attention</Chip> : null}
         {reportSummary.governanceHoldCount > 0 ? (
-          <Chip value={reportSummary.governanceHoldCount}>Governance hold</Chip>
+          <Chip value={reportSummary.governanceHoldCount}>On hold</Chip>
         ) : null}
         {reportSummary.evidenceBackedCount > 0 ? (
           <Chip value={reportSummary.evidenceBackedCount}>Evidence-backed</Chip>

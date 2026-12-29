@@ -1,11 +1,12 @@
 "use client";
 
-import { parse as parseCsv } from "csv-parse/browser/esm/sync";
+import { readTypedDecimal } from "@/lib/money/typed-amount";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { DocumentLibraryEntry, LinkedDocumentLibraryEntry } from "@/lib/document-library/types";
 import { formatProjectEstimate, projectEstimateDecimal } from "@/lib/projects/estimated-cost";
 import { uploadKnowledgeBaseFile } from "@/lib/knowledge-base/upload-client";
+import { CODE_DID_NOT_LOAD_NEXT_STEP } from "@/lib/ui/code-did-not-load";
 
 type ProjectCostRecord = {
   id: string;
@@ -36,7 +37,11 @@ function currencyFromHeader(header: string): string {
   return match?.[1]?.toUpperCase() ?? "";
 }
 
-function parseCsvPreview(text: string): CsvPreview {
+async function parseCsvPreview(text: string): Promise<CsvPreview> {
+  // Fetched when a CSV is chosen, so the project page does not download the parser to open.
+  const { parse: parseCsv } = await import("csv-parse/browser/esm/sync").catch(() => {
+    throw new Error(`The CSV reader did not load. ${CODE_DID_NOT_LOAD_NEXT_STEP}`);
+  });
   const parsed = parseCsv(text, {
     bom: true,
     relax_column_count: true,
@@ -113,7 +118,7 @@ export function ProjectEstimatedCostEditor({
     setUploading(true);
     setMessage(null);
     try {
-      const preview = parseCsvPreview(await file.text());
+      const preview = await parseCsvPreview(await file.text());
       if (preview.columns.length === 0 || preview.rows.length === 0) {
         throw new Error("This CSV has no header and project rows to review.");
       }
@@ -177,7 +182,9 @@ export function ProjectEstimatedCostEditor({
 
   function submitEstimate() {
     try {
-      const exactAmount = projectEstimateDecimal(amount);
+      const entered = readTypedDecimal(amount, "estimated cost");
+      if (!entered.ok) throw new Error(entered.message);
+      const exactAmount = projectEstimateDecimal(entered.value ?? "");
       const year = priceYear.trim();
       if (year && (!/^\d{4}$/.test(year) || Number(year) < 1800 || Number(year) > 3000)) {
         throw new Error("Enter one whole price year from 1800 through 3000, or leave it unknown.");

@@ -54,6 +54,13 @@ describe("an obligated award in My Work", () => {
     expect(await listed(db, "unassigned")).toEqual([AWARD_PLAIN]);
   });
 
+  it("keeps an award and its mirrored milestone due when the saved date is tomorrow", async () => {
+    const { db, award } = overdueDb();
+    award.obligated_on = "2026-08-12";
+    db.funding_awards.find((row) => row.id === AWARD_PLAIN)!.obligated_on = "2099-08-02";
+    expect(await listed(db)).toEqual([AWARD_PLAIN, "m-obligation"].sort());
+  });
+
   it("counts the date on a completed obligation milestone, and only a dated one", async () => {
     const { db, milestone } = overdueDb();
     Object.assign(milestone, { status: "complete", actual_date: "2026-07-28" });
@@ -102,17 +109,18 @@ describe("an obligated award in the daily reminders", () => {
       workspaces: [{ id: WS_A, time_zone: "UTC", name: "Agency" }],
       funding_awards: [
         award("open"),
+        award("planned", { obligated_on: "2099-08-02" }),
         award("obligated", { obligated_on: "2026-07-28" }),
         award("done-by-milestone", { project_milestones: [{ milestone_type: "obligation", status: "complete", actual_date: "2026-07-28" }] }),
         award("managed", { current_handoff_revision_id: "revision" }),
       ],
-      active_project_milestones: [milestone("m-open", null), milestone("m-obligated", "2026-07-28"), milestone("m-other", "2026-07-28", "construction")],
+      active_project_milestones: [milestone("m-planned", "2099-08-02"), milestone("m-open", null), milestone("m-obligated", "2026-07-28"), milestone("m-other", "2026-07-28", "construction")],
     } });
     await sweepWorkDeadlines(db as unknown as WorkSweepClient, {
       now: NOW,
       loadRoster: async () => ({ ok: true as const, members: [{ userId: ME, email: null, role: "member" }] }),
     });
-    expect(db.notifications.map((row) => row.subject_id).sort()).toEqual(["m-open", "m-other", "open"]);
+    expect(db.notifications.map((row) => row.subject_id).sort()).toEqual(["m-open", "m-other", "m-planned", "open", "planned"]);
   });
 });
 

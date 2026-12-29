@@ -33,6 +33,7 @@ const KIND_ICONS: Record<ComingUpKind, LucideIcon> = {
   "plan-review": ScrollText,
   "public-review": MessageSquareText,
   adoption: Gavel,
+  nominations: ClipboardList,
   "comment-period": MessageSquareText,
   "contract-task": Briefcase,
   "work-program-review": ClipboardList,

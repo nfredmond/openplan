@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readTypedDecimal } from "@/lib/money/typed-amount";
 import { RTP_EXTRACTION_TARGET_KINDS, RTP_EXTRACTION_TARGETS } from "./contract";
 
 export const manualProposalSchema = z.object({
@@ -21,7 +22,8 @@ export function manualFieldRefusal(kind: (typeof RTP_EXTRACTION_TARGET_KINDS)[nu
     if (!field) return `The ${key} field is not part of this source record.`;
     if (value === null || value === "") continue;
     if (field.zeroMeansUnpriced) {
-      const digits = typeof value === "string" ? value.replace(/[$,\s]/g, "") : String(value);
+      const typed = readTypedDecimal(String(value), "amount");
+      const digits = typed.ok ? typed.value ?? "" : "";
       if (!/^\d+$/.test(digits) || !Number.isSafeInteger(Number(digits)) || Number(digits) > (field.max ?? Number.MAX_SAFE_INTEGER)) {
         return "Enter the exact whole-dollar source amount without rounding. Leave an unknown project cost blank. Fractional dollars are outside this transcription contract.";
       }

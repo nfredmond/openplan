@@ -1,4 +1,5 @@
-import { awardRowObligationMet, withAwardObligation } from "@/lib/projects/award-obligation";
+import { fundingAwardEndsWork, fundingDeadlineFacts, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
+import { awardRowObligationMet, milestoneObligationMetOn } from "@/lib/projects/award-obligation";
 import { calendarDayOf } from "@/lib/time/workspace-calendar";
 import { CLOSED_MILESTONE_STATUS } from "@/lib/work/deadlines";
 
@@ -37,8 +38,9 @@ async function readRows(query: () => FactQuery): Promise<Row[]> {
 }
 
 /** The stored reminders whose obligation is already met: the subject ids to leave out. */
-export async function loadMetObligationSubjects(client: unknown, rows: readonly Row[]): Promise<ReadonlySet<string>> {
+export async function loadMetObligationSubjects(client: unknown, rows: readonly Row[], todayFor: (workspaceId: string) => string): Promise<ReadonlySet<string>> {
   const db = client as FactClient;
+  const days = new Map(rows.map((row) => [row.subject_id, todayFor(String(row.workspace_id))]));
   const awardIds = subjectIds(rows, ["award_obligation_due"], "funding_awards");
   const milestoneIds = subjectIds(rows, ["milestone_due"], "project_milestones");
   const [awards, milestones] = await Promise.all([
@@ -54,9 +56,12 @@ export async function loadMetObligationSubjects(client: unknown, rows: readonly 
       : [],
   ]);
   return new Set([
-    ...awards.filter(awardRowObligationMet).map((row) => `award_obligation_due:${row.id}`),
+    ...awards.filter((row) => awardRowObligationMet(row, days.get(row.id))).map((row) => `award_obligation_due:${row.id}`),
     ...milestones
-      .filter((row) => row.milestone_type === "obligation" && withAwardObligation(row).status === CLOSED_MILESTONE_STATUS)
+      .filter((row) => row.milestone_type === "obligation" && (
+        milestoneObligationMetOn(row, days.get(row.id)) ||
+        (row.status === CLOSED_MILESTONE_STATUS && typeof row.actual_date === "string" && row.actual_date <= (days.get(row.id) ?? ""))
+      ))
       .map((row) => `milestone_due:${row.id}`),
   ]);
 }
@@ -72,8 +77,8 @@ export function wasPastWhenEntered(deadline: string | null, enteredAt: string | 
 
 const GRANT_DATE_KINDS = ["grant_deadline_changed", "grant_application_due", "grant_decision_due"];
 
-/** The ids of stored grant reminders about a deadline that was already past when the grant was entered. */
-export async function loadPastEntryReminderIds(
+/** Omit completed work and dates already past on entry. Keep notices of changed dates. */
+export async function loadObsoleteGrantReminderIds(
   client: unknown,
   rows: readonly Row[],
   timeZoneFor: (workspaceId: string) => string
@@ -81,14 +86,20 @@ export async function loadPastEntryReminderIds(
   const ids = subjectIds(rows, GRANT_DATE_KINDS, "funding_opportunities");
   if (ids.length === 0) return new Set();
   const grants = await readRows(() =>
-    (client as FactClient).from("funding_opportunities").select("id, created_at").in("id", ids)
+    (client as FactClient).from("funding_opportunities").select("id, created_at, opportunity_status, decision_state, has_source_backed_issuance, funding_awards(id)").in("id", ids)
   );
-  const enteredAt = new Map(grants.map((row) => [String(row.id), typeof row.created_at === "string" ? row.created_at : null]));
+  const byId = new Map(grants.map((grant) => [String(grant.id), grant]));
   return new Set(
     rows
       .filter((row) => {
-        const entered = enteredAt.get(String(row.subject_id)) ?? null;
-        if (!entered || !GRANT_DATE_KINDS.includes(String(row.kind))) return false;
+        if (row.subject_table !== "funding_opportunities" || !GRANT_DATE_KINDS.includes(String(row.kind))) return false;
+        const grant = byId.get(String(row.subject_id));
+        if (!grant) return false;
+        const facts = fundingDeadlineFacts(grant);
+        if (row.kind !== "grant_deadline_changed" && fundingAwardEndsWork(facts)) return true;
+        if (row.kind === "grant_decision_due" && facts.opportunityStatus && facts.decisionState && !isFundingDecisionOutstanding(facts)) return true;
+        const entered = grant.created_at;
+        if (typeof entered !== "string") return false;
         if (row.kind === "grant_deadline_changed") {
           const change = parseDeadlineChange(String(row.body ?? ""));
           // A date that replaced or cleared another one is still news.

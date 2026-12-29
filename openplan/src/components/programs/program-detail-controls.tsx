@@ -10,8 +10,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { PROGRAM_STATUS_OPTIONS, PROGRAM_TYPE_OPTIONS } from "@/lib/programs/catalog";
 import {
   dateTimeInputOf,
-  instantFromWallClock,
-  timeZoneInputLabel,
+  typedInstant,
+  UTC_TIME_ZONE,
+  workspaceZoneLabel,
   type WorkspaceCalendar,
 } from "@/lib/time/workspace-calendar";
 
@@ -53,8 +54,8 @@ type ProgramDetailControlsProps = {
   };
   /** The program's links could not be read, so `selectedLinks` is empty rather than true. */
   linksUnreadable: boolean;
-  /** The workspace's calendar. Dates here are shown and entered on its clock. */
-  calendar: WorkspaceCalendar;
+  /** Dates are shown and entered on the workspace calendar. Null when it could not be read; the dates are then UTC. */
+  calendar: WorkspaceCalendar | null;
 };
 
 /** The details as the inputs hold them: text, with dates on the workspace's clock. */
@@ -76,8 +77,8 @@ function detailsOf(program: ProgramDetailControlsProps["program"], timeZone: str
 type Details = ReturnType<typeof detailsOf>;
 
 const DATE_FIELDS: Partial<Record<keyof Details, string>> = {
-  nominationDueAt: "Nomination due",
-  adoptionTargetAt: "Adoption target",
+  nominationDueAt: "the nomination deadline",
+  adoptionTargetAt: "the adoption target",
 };
 
 /**
@@ -89,14 +90,7 @@ function storedValue(field: keyof Details, value: string, timeZone: string): str
   if (!text) return null;
   if (field === "fiscalYearStart" || field === "fiscalYearEnd") return Number(text);
   const dateLabel = DATE_FIELDS[field];
-  if (dateLabel) {
-    const instant = instantFromWallClock(text, timeZone);
-    if (!instant || dateTimeInputOf(instant, timeZone) !== text) {
-      throw new Error(`${dateLabel} is not a valid date and time in ${timeZone}. Choose another.`);
-    }
-    return instant;
-  }
-  return text;
+  return dateLabel ? typedInstant(text, timeZone, dateLabel) : text;
 }
 
 /** The kinds of link this form edits. The picker saves projects on its own. */
@@ -123,8 +117,8 @@ export function ProgramDetailControls({
   calendar,
 }: ProgramDetailControlsProps) {
   const router = useRouter();
-  const { timeZone } = calendar;
-  const zoneLabel = timeZoneInputLabel(calendar);
+  const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
+  const zoneLabel = workspaceZoneLabel(calendar);
   const [details, setDetails] = useState(() => detailsOf(program, timeZone));
   const [savedDetails, setSavedDetails] = useState(details);
   const [links, setLinks] = useState<Links>({

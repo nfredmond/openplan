@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { protectedRoutePrefixes } from '@/components/nav/nav-registry'
+import { strayAuthLinkQuery } from '@/lib/auth/callback-destination'
 import { updateSession } from '@/lib/supabase/middleware'
 
 // Every surface in the shared nav registry sits behind sign-in — a module
@@ -22,9 +23,21 @@ export async function proxy(request: NextRequest) {
   const requestId = resolveRequestId(request)
   request.headers.set(REQUEST_ID_HEADER, requestId)
 
+  const pathname = request.nextUrl.pathname
+
+  // An emailed link the provider sent to the home page: redeem it or explain it.
+  const strayLink = strayAuthLinkQuery(pathname, request.nextUrl.searchParams)
+  if (strayLink !== null) {
+    const callbackUrl = request.nextUrl.clone()
+    callbackUrl.pathname = '/auth/callback'
+    callbackUrl.search = strayLink
+    const redirect = NextResponse.redirect(callbackUrl)
+    redirect.headers.set(REQUEST_ID_HEADER, requestId)
+    return redirect
+  }
+
   const { response, user } = await updateSession(request)
 
-  const pathname = request.nextUrl.pathname
   if (!user && isProtectedRoute(pathname)) {
     const signInUrl = request.nextUrl.clone()
     signInUrl.pathname = '/sign-in'

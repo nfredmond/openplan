@@ -197,8 +197,14 @@ describe("portfolio XLSX round-trip", () => {
     }
   });
 
+  it("dates a workbook by its workspace at the New Year boundary", () => {
+    const instant = new Date("2027-01-01T01:00:00Z");
+    expect(portfolioRoundTripFilename("Agency", instant, "America/Chicago")).toContain("2026-12-31.xlsx");
+    expect(portfolioRoundTripFilename("Agency", instant, "UTC")).toContain("2027-01-01.xlsx");
+  });
+
   it("uses a bounded filesystem-safe filename", () => {
-    expect(portfolioRoundTripFilename("Région / North & South", generatedAt)).toBe(
+    expect(portfolioRoundTripFilename("Région / North & South", generatedAt, "UTC")).toBe(
       "openplan-region-north-south-projects-2026-08-26.xlsx"
     );
   });

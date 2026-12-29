@@ -9,11 +9,13 @@ import {
   PROJECT_PLAN_TYPE_OPTIONS,
   PROJECT_STATUSES,
   PROJECT_STATUS_LABELS,
+  projectPlanTypeLabel,
+} from "@/lib/projects/project-record-fields";
+import {
   projectDeliveryPhaseSchema,
   projectNameSchema,
-  projectPlanTypeLabel,
   projectStatusSchema,
-} from "@/lib/projects/project-record-fields";
+} from "@/lib/projects/project-record-schemas";
 
 const PROJECTS_MIGRATION = path.join(
   process.cwd(),

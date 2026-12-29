@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { SAFETY_SEED_CAVEAT } from "@/lib/grants/safety-seed-origin";
 import { findGrantProgramCatalogEntry } from "@/lib/grants/application";
 import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
-import type { ReportArtifactAttachOption } from "./funding-opportunity-application-workspace";
+import type { ReportArtifactAttachOption } from "./funding-opportunity-application-body";
 
 type Preview = { artifactId: string; previewHash: string; snapshotHash: string; sections: { section_key: string; draft_markdown: string }[] };
 const sourcePageSchema = z.object({

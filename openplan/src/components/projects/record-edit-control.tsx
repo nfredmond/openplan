@@ -6,7 +6,8 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { UTC_TIME_ZONE, instantFromWallClock, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
+import { UTC_TIME_ZONE, browserToday, timeZoneInputLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * Edit the wording and dates of a saved project record.
@@ -126,6 +127,7 @@ export function RecordEditControl({
   values,
   canWrite,
   awardManaged = false,
+  today,
   calendar,
 }: {
   projectId: string;
@@ -137,6 +139,8 @@ export function RecordEditControl({
   canWrite: boolean;
   /** A milestone or submittal made from an award's terms: the award owns its title and dates. */
   awardManaged?: boolean;
+  /** Today on the workspace's own calendar. Left out when it has none, and the browser's day stands in. */
+  today?: string;
   /** The workspace's calendar, which a meeting's time is read and typed on. */
   calendar?: WorkspaceCalendar;
 }) {
@@ -149,6 +153,12 @@ export function RecordEditControl({
   const [draft, setDraft] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  // Escape closes the form only while there is no typed long text to lose.
+  const focus = useInlineFormFocus<HTMLButtonElement>(open, () => {
+    const typed = fields.some((field) => field.kind === "area" && draft[field.key] !== initial[field.key]);
+    if (!isSaving && !typed) setOpen(false);
+  });
 
   if (!canWrite) return null;
   const awardNote = awardManaged ? (
@@ -164,6 +174,7 @@ export function RecordEditControl({
         {awardNote}
         <div className="mt-3">
           <Button
+            ref={focus.triggerRef}
             type="button"
             variant="ghost"
             size="sm"
@@ -193,8 +204,12 @@ export function RecordEditControl({
     if (offers("title") && !text("title")) return setError("Enter a title.");
     if (!fields.some((field) => changed(field.key))) return setOpen(false);
     // A cleared time is sent as null. A typed one that is not a real time is not.
-    const meetingAt = text("meetingAt") ? instantFromWallClock(text("meetingAt"), calendar?.timeZone ?? UTC_TIME_ZONE) : null;
-    if (changed("meetingAt") && text("meetingAt") && !meetingAt) return setError("Enter the date and time of the meeting.");
+    let meetingAt: string | null = null;
+    try {
+      if (changed("meetingAt")) meetingAt = typedInstant(text("meetingAt"), calendar?.timeZone ?? UTC_TIME_ZONE, "the meeting");
+    } catch (cause) {
+      return setError(cause instanceof Error ? cause.message : "Enter a date and time for the meeting.");
+    }
 
     setIsSaving(true);
     try {
@@ -240,7 +255,7 @@ export function RecordEditControl({
   return (
     <>
       {awardNote}
-      <form onSubmit={save} className="mt-3 grid gap-3 rounded-[0.5rem] border border-border/70 bg-background/80 p-3 sm:grid-cols-2">
+      <form ref={focus.formRef} onKeyDown={focus.onKeyDown} onSubmit={save} className="mt-3 grid gap-3 rounded-[0.5rem] border border-border/70 bg-background/80 p-3 sm:grid-cols-2">
         {fields.map((field) => {
           const id = `record-edit-${recordId}-${field.key}`;
           const set = (value: string) => setDraft((current) => ({ ...current, [field.key]: value }));
@@ -265,6 +280,8 @@ export function RecordEditControl({
                   id={id}
                   type={field.kind === "date" ? "date" : field.kind === "datetime" ? "datetime-local" : "text"}
                   maxLength={field.maxLength}
+                  // A later day already on record does not hold up a change to another field.
+                  max={field.outcome && changed(field.key) ? today ?? browserToday() : undefined}
                   value={draft[field.key] ?? ""}
                   disabled={isSaving}
                   onChange={(event) => set(event.target.value)}

@@ -164,12 +164,56 @@ describe("project status report", () => {
     expect(lines.find((line) => line.startsWith("Project 01,"))).toContain(",None,None,0,0,100000,25000,,25,Project budget,2026-12-01,");
   });
 
-  it("keeps spending visible on a project with no budget", async () => {
+  it("says a project has no budget in a few words, with one explanation for the table", async () => {
     const db = sixty();
     db.project_spend_entries.push({ id: "z", project_id: pid(3), deliverable_id: null, amount: "40.50", entry_date: "2026-01-01" });
     use(db);
+    await renderReport();
     const { lines } = await csv();
-    expect(lines.find((line) => line.startsWith("Project 03,"))).toMatch(/Not available: No budget entered[^,]*,40\.5,,Not available: No budget/);
+    // The number columns stay empty, and the spending is still there.
+    expect(lines.find((line) => line.startsWith("Project 03,"))).toContain(",0,0,,40.5,,,No budget entered,2026-12-01,");
+
+    const row = bodyRows("All projects").find((entry) => entry.textContent?.includes("Project 03"))!;
+    expect(within(row).getAllByRole("cell").map((cell) => cell.textContent).slice(4, 7)).toEqual(["No budget entered", "$40.50", "—"]);
+    const table = screen.getByRole("table", { name: "All projects" });
+    expect(within(table.parentElement!).getAllByText("Used needs a budget for the project or for every deliverable.")).toHaveLength(1);
+  });
+
+  it("measures deliverable budgets against their own spending, and still shows all the project spent", async () => {
+    const db = sixty();
+    db.project_deliverables = [
+      { id: "d1", project_id: pid(4), title: "Curb ramps", status: "in_progress", due_date: null, budget_amount: "36500.00", percent_complete: null },
+    ];
+    db.project_spend_entries.push(
+      { id: "y1", project_id: pid(4), deliverable_id: "d1", amount: "3650.00", entry_date: "2026-01-01" },
+      { id: "y2", project_id: pid(4), deliverable_id: null, amount: "153265.75", entry_date: "2026-01-01" },
+    );
+    use(db);
+    await renderReport();
+    const { lines } = await csv();
+
+    const row = bodyRows("All projects").find((entry) => entry.textContent?.includes("Project 04"))!;
+    const cells = within(row).getAllByRole("cell").map((cell) => cell.textContent);
+    expect(cells.slice(4, 6)).toEqual(["$36,500", "$156,915.75"]);
+    expect(cells[6]).toBe("10%of the deliverable budgetsLeaves out $153,265.75 not linked to a deliverable");
+    expect(lines[0]).toContain("Budget,Spent to date,Spent outside any deliverable,Percent used,Budget basis");
+    expect(lines.find((line) => line.startsWith("Project 04,"))).toContain(",36500,156915.75,153265.75,10,Deliverable budgets,");
+  });
+
+  it("says why, in the file and on the page, when spending could not be read", async () => {
+    use(sixty(), { project_spend_entries: "permission denied" });
+    await renderReport();
+    const { lines } = await csv();
+    expect(lines[1].split("\"Not available: This workspace's direct spend ledgers could not be read")).toHaveLength(6);
+    expect(screen.queryByText("No budget entered")).toBeNull();
+  });
+
+  it("names each figure's column in its own cell, for a phone where the headings are not shown", async () => {
+    use(sixty());
+    await renderReport();
+    const headings = within(screen.getByRole("table", { name: "All projects" })).getAllByRole("columnheader").map((cell) => cell.textContent);
+    const labels = within(bodyRows("All projects")[0]).getAllByRole("cell").map((cell) => cell.getAttribute("data-label"));
+    expect(labels).toEqual(headings.slice(1));
   });
 
   it("neutralizes a project name a spreadsheet would run", async () => {

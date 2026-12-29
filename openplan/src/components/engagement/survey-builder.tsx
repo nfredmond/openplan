@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Loader2, Pencil, Plus, Trash2, ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
+import { MoneyField, focusInvalidAmount } from "@/components/ui/money-field";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -154,10 +155,14 @@ function ConfigEditor({ type, config, onChange }: { type: SurveyQuestionType; co
     case "budget_allocation":
       return (
         <div className="grid gap-3 sm:grid-cols-2">
-          {numField("total", "Total budget", "1000")}
+          {(config.unit ?? "usd") === "usd" ? (
+            <MoneyField label="Total budget" value={(config.total as number | undefined) ?? null} onChange={(total) => set("total", total ?? undefined)} />
+          ) : (
+            numField("total", "Total budget", "1000")
+          )}
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-muted-foreground">Unit</span>
-            <select className={SELECT_CLASS} value={(config.unit as string) ?? "usd"} onChange={(e) => set("unit", e.target.value)}>
+            <select className={SELECT_CLASS} value={(config.unit as string) ?? "usd"} onChange={(e) => { if (!focusInvalidAmount(e.currentTarget.closest("fieldset"))) set("unit", e.target.value); }}>
               <option value="usd">Dollars</option>
               <option value="points">Points</option>
               <option value="percent">Percent</option>
@@ -627,10 +632,13 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
   const [config, setConfig] = useState<Record<string, unknown>>(question.config_json ?? {});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const settings = useRef<HTMLFieldSetElement>(null);
   const def = SURVEY_QUESTION_TYPES[question.question_type];
   const base = `/api/engagement/campaigns/${campaignId}/survey/questions/${question.id}`;
 
   async function save() {
+    // An unreadable total stays on screen with its reason, and nothing is sent.
+    if (focusInvalidAmount(settings.current)) return;
     setError(null);
     setBusy(true);
     try {
@@ -681,7 +689,7 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
   return (
     <div className="module-record-row">
       <div className="flex items-start justify-between gap-3">
-        <button type="button" className="flex flex-1 items-start gap-2 text-left" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <button type="button" className="flex flex-1 items-start gap-2 text-left" onClick={() => { if (!focusInvalidAmount(settings.current)) setOpen((v) => !v); }} aria-expanded={open}>
           {open ? <ChevronDown className="mt-1 h-4 w-4 shrink-0" /> : <ChevronRight className="mt-1 h-4 w-4 shrink-0" />}
           <span className="flex-1">
             <span className="module-record-kicker">
@@ -708,7 +716,7 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
 
       {open ? (
         // A fieldset, so a role that can only view reads every setting and can change none.
-        <fieldset disabled={!canWrite} className="mt-4 min-w-0 space-y-4 border-t border-border/60 pt-4">
+        <fieldset ref={settings} disabled={!canWrite} className="mt-4 min-w-0 space-y-4 border-t border-border/60 pt-4">
           <label className="flex flex-col gap-1">
             <span className={LABEL_CLASS}>Prompt</span>
             <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} />

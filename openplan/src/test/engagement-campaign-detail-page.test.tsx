@@ -436,10 +436,19 @@ const aggregateCampaignSurveySpy = vi.hoisted(() => vi.fn());
 const surveyResultsStandIn = vi.hoisted(() => ({
   value: null as null | { approvedResponseCount: number; questions: never[]; error: { message: string } | null },
 }));
+// Set by a test to stand in for the count of survey responses waiting for
+// review, for the same reason: the service-role double has no rows.
+const surveyWaitingStandIn = vi.hoisted(() => ({
+  value: null as null | { pending: number; flagged: number; error: { message: string } | null },
+}));
 vi.mock("@/lib/engagement/survey-responses", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/engagement/survey-responses")>();
   return {
     ...actual,
+    countSurveyResponsesAwaitingReview: (...args: Parameters<typeof actual.countSurveyResponsesAwaitingReview>) =>
+      surveyWaitingStandIn.value
+        ? Promise.resolve(surveyWaitingStandIn.value)
+        : actual.countSurveyResponsesAwaitingReview(...args),
     aggregateCampaignSurvey: (...args: Parameters<typeof actual.aggregateCampaignSurvey>) => {
       aggregateCampaignSurveySpy(...args);
       return surveyResultsStandIn.value ? Promise.resolve(surveyResultsStandIn.value) : actual.aggregateCampaignSurvey(...args);
@@ -686,6 +695,7 @@ describe("EngagementCampaignDetailPage", () => {
     workspaceCalendarRow = null;
     surveyQuestionsReadError = null;
     surveyResultsStandIn.value = null;
+    surveyWaitingStandIn.value = null;
     closeLoopReadError = null;
     membershipMaybeSingleMock.mockResolvedValue({
       data: { workspace_id: "50000000-0000-4000-8000-000000000002", role: "admin" },
@@ -1473,6 +1483,71 @@ describe("EngagementCampaignDetailPage", () => {
       expect(screen.queryByText(/Partial campaign data unavailable/i)).not.toBeInTheDocument();
     });
 
+    /*
+      Survey results show approved responses only. A campaign whose responses
+      were all still waiting showed "Review queue 0" above them and a blank
+      where the results would be, so a planner could not tell 45 unreviewed
+      responses from none.
+    */
+    it("says responses are waiting where the survey results would be", async () => {
+      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], error: null };
+      surveyWaitingStandIn.value = { pending: 44, flagged: 1, error: null };
+
+      await renderPage({ tab: "responses" });
+
+      expect(screen.getByText("Response summary")).toBeInTheDocument();
+      expect(screen.getByText("45 responses are waiting for review")).toBeInTheDocument();
+      expect(screen.getByText("Results show approved responses.")).toBeInTheDocument();
+    });
+
+    it("says one response is waiting, and how many more wait beside approved results", async () => {
+      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], error: null };
+      surveyWaitingStandIn.value = { pending: 1, flagged: 0, error: null };
+      await renderPage({ tab: "responses" });
+      expect(screen.getByText("1 response is waiting for review")).toBeInTheDocument();
+
+      await renderTabAfresh("responses", () => {
+        surveyResultsStandIn.value = { approvedResponseCount: 3, questions: [], error: null };
+        surveyWaitingStandIn.value = { pending: 2, flagged: 0, error: null };
+      });
+      expect(screen.getByText(/3 approved responses\..* 2 more are waiting for review\./)).toBeInTheDocument();
+      expect(screen.queryByText(/waiting for review$/)).not.toBeInTheDocument();
+    });
+
+    it("counts waiting survey responses in the review queue figure", async () => {
+      surveyWaitingStandIn.value = { pending: 2, flagged: 0, error: null };
+
+      await renderPage({ tab: "responses" });
+
+      const card = screen.getByText("Review queue").closest(".module-summary-card") as HTMLElement;
+      const commentsWaiting = Number(card.textContent?.match(/Comments: (\d+) pending, (\d+) flagged/)?.slice(1, 3).reduce((sum, n) => sum + Number(n), 0));
+      expect(card).toHaveTextContent("Survey responses: 2 waiting.");
+      expect(card.querySelector(".module-summary-value")).toHaveTextContent(String(commentsWaiting + 2));
+      expect(screen.getByText("Survey responses waiting: 2")).toBeInTheDocument();
+    });
+
+    it("says the figure covers comments only when survey responses could not be counted", async () => {
+      surveyWaitingStandIn.value = { pending: 0, flagged: 0, error: { message: "statement timeout" } };
+
+      await renderPage({ tab: "responses" });
+
+      const card = screen.getByText("Review queue").closest(".module-summary-card") as HTMLElement;
+      expect(card).toHaveTextContent(/Comments only: \d+ pending, \d+ flagged\. Survey responses could not be counted\./);
+      expect(screen.getByText(/could not read survey responses waiting for review/i)).toBeInTheDocument();
+      // An unread count is not "none waiting": no note where results would be.
+      expect(screen.queryByText(/waiting for review$/)).not.toBeInTheDocument();
+    });
+
+    it("keeps the comment-only wording and shows no results note when no survey response waits", async () => {
+      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], error: null };
+
+      await renderPage({ tab: "responses" });
+
+      const card = screen.getByText("Review queue").closest(".module-summary-card") as HTMLElement;
+      expect(card).toHaveTextContent(/\d+ pending, \d+ flagged for operator review\./);
+      expect(screen.queryByText("Response summary")).not.toBeInTheDocument();
+    });
+
     it("does not present an unread category list as a campaign with no categories", async () => {
       categoriesOrderCreatedMock.mockResolvedValueOnce({
         data: null,
@@ -2025,7 +2100,8 @@ describe("EngagementCampaignDetailPage", () => {
       await renderPage();
 
       const banner = screen.getByTestId("moderation-honesty-banner");
-      expect(banner).toHaveTextContent(/2 submissions are waiting for review/);
+      expect(banner).toHaveTextContent("Comments awaiting review");
+      expect(banner).toHaveTextContent(/2 comments are waiting for review/);
       expect(banner).toHaveTextContent(/Residents currently see none of them/);
       // A live campaign opens on Responses, where the queue already is.
       expect(within(banner).queryByRole("link", { name: "Review comments" })).toBeNull();
@@ -2037,21 +2113,42 @@ describe("EngagementCampaignDetailPage", () => {
       await renderPage({ tab: "record" });
 
       const banner = screen.getByTestId("moderation-honesty-banner");
-      expect(banner).toHaveTextContent(/1 submission is waiting for review/);
+      expect(banner).toHaveTextContent(/1 comment is waiting for review/);
       expect(within(banner).getByRole("link", { name: "Review comments" })).toHaveAttribute(
         "href",
         "/engagement/50000000-0000-4000-8000-000000000001?tab=responses"
       );
     });
 
-    it("uses the singular for a single waiting submission", async () => {
+    it("uses the singular for a single waiting comment", async () => {
       itemsOrderMock.mockResolvedValueOnce({ data: [pendingItem("item-1")], error: null });
 
       await renderPage();
 
       expect(screen.getByTestId("moderation-honesty-banner")).toHaveTextContent(
-        /1 submission is waiting for review/
+        /1 comment is waiting for review/
       );
+    });
+
+    /*
+      The banner counts comments. It called them "submissions", so with 2
+      comments and 45 survey responses waiting it said "2 submissions" above a
+      Review queue of 47.
+    */
+    it("counts comments and calls them comments when survey responses wait too", async () => {
+      itemsOrderMock.mockResolvedValueOnce({
+        data: [pendingItem("item-1"), pendingItem("item-2")],
+        error: null,
+      });
+      surveyWaitingStandIn.value = { pending: 45, flagged: 0, error: null };
+
+      await renderPage();
+
+      const banner = screen.getByTestId("moderation-honesty-banner");
+      expect(banner).toHaveTextContent(/2 comments are waiting for review/);
+      expect(banner).not.toHaveTextContent(/submission/i);
+      const card = screen.getByText("Review queue").closest(".module-summary-card") as HTMLElement;
+      expect(card.querySelector(".module-summary-value")).toHaveTextContent("47");
     });
 
     it("does not appear when the portal is not publicly reachable", async () => {

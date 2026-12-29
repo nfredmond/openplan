@@ -156,10 +156,10 @@ export const APP_NAV_ENTRIES: AppNavEntry[] = [
     // No registry entry can point at it: entries are static prefixes and that
     // path has an id in the middle. APP_NAV_SHORTCUTS below gives the palette
     // its own named rows for the measure funds and the work programs.
-    // "tip" and "ftip" stand beside "rtip" and "stip" because keywords match
-    // from the start of a word: the plain short name found nothing.
+    // Each short name of an improvement program is its own word because
+    // keywords match from the start of a word: "rtip" does not answer "tip".
     paletteKeywords:
-      "tip rtip stip ftip transportation improvement program funding windows programs local measure " +
+      "tip rtip stip ftip fstip mtip transportation improvement program funding windows programs local measure " +
       "sales tax self-help ordinance oversight committee allocation claims",
   },
   {
