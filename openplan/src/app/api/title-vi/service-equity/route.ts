@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
 import { createApiAuditLogger } from "@/lib/observability/audit";
+import { inBatches, readEveryPage, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { checkWorkspaceMembership } from "@/lib/workspaces/membership";
 import { filterToCurrentReadyVersion } from "@/lib/gtfs/persist";
@@ -111,29 +112,8 @@ function looksLikePendingUniverseColumns(message: string | null | undefined): bo
 const FEED_VERSION_COLUMNS =
   "id, feed_id, tract_service_rows, tract_service_computed_at, service_start_date, service_end_date";
 
-/**
- * PostgREST caps a response at `max_rows` (1,000) however large a `.limit()` is
- * handed, silently. A large agency's envelope covers well over a thousand
- * tracts, and a truncated read here would drop whole neighbourhoods out of the
- * comparison — with the result still rendering as a complete finding. So both
- * reads page until dry, exactly as the transit map layer does.
- */
-const PAGE_SIZE = 1000;
-
-async function readAllPages<T>(
-  fetchPage: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>
-): Promise<{ rows: T[]; error: string | null }> {
-  const rows: T[] = [];
-  for (let page = 0; page < 50; page += 1) {
-    const from = page * PAGE_SIZE;
-    const result = await fetchPage(from, from + PAGE_SIZE - 1);
-    if (result.error) return { rows, error: result.error.message };
-    const batch = (result.data ?? []) as T[];
-    rows.push(...batch);
-    if (batch.length < PAGE_SIZE) break;
-  }
-  return { rows, error: null };
-}
+/** What an unfinished read is logged as when no page failed. */
+const READ_STOPPED_EARLY = "the read stopped before its last page";
 
 function membershipResponse(kind: "schema_pending" | "not_member" | "error"): NextResponse {
   if (kind === "schema_pending") {
@@ -245,7 +225,11 @@ export async function GET(request: NextRequest) {
 
     const service = createServiceRoleClient();
 
-    const tractService = await readAllPages<Record<string, unknown>>((from, to) =>
+    // A large agency's envelope covers well over a thousand tracts, and the
+    // server returns only as many rows as its own cap allows, with no error. A
+    // short read here would drop whole neighbourhoods out of the comparison and
+    // its download, so both reads page to the end or the route refuses.
+    const tractService = await readEveryPage<Record<string, unknown>>((from, to) =>
       service
         .from("gtfs_tract_service")
         .select(TRACT_SERVICE_COLUMNS)
@@ -257,14 +241,22 @@ export async function GET(request: NextRequest) {
         .eq("workspace_id", workspaceId)
         .eq("feed_version_id", version.id)
         .eq("service_day", serviceDay)
-        .range(from, to)
+        // One row per tract for a feed version and day, so this is a total
+        // order and no tract can move between pages.
+        .order("tract_geoid", { ascending: true })
+        // The projection is built from two strings, so the client cannot
+        // infer a row type for it.
+        .range(from, to) as unknown as PromiseLike<PagedReadPage<Record<string, unknown>>>
     );
 
-    if (tractService.error) {
-      // A FAILED READ IS NOT AN EMPTY RESULT. Falling through with zero rows
-      // would render "no tract in this area has any transit service", which is
-      // the exact false finding this module is built to refuse.
-      audit.error("tract_service_read_failed", { message: tractService.error });
+    if (!tractService.complete) {
+      // A FAILED READ IS NOT AN EMPTY RESULT, AND A SHORT ONE IS NOT A WHOLE
+      // ONE. Falling through with zero rows would render "no tract in this area
+      // has any transit service", and with some rows a comparison of part of
+      // the service area: the false findings this module is built to refuse.
+      audit.error("tract_service_read_failed", {
+        message: tractService.error?.message ?? READ_STOPPED_EARLY,
+      });
       return NextResponse.json(
         {
           error: "Could not read tract-level service for this feed",
@@ -274,43 +266,50 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const geoids = tractService.rows.map((row) => String(row.tract_geoid));
-    const demographics = new Map<string, Record<string, unknown>>();
+    // Few tract ids to a request, so the address stays short, and every
+    // request paged, so no server cap can shorten the answer.
+    const demographicReads = await Promise.all(
+      inBatches(tractService.rows.map((row) => String(row.tract_geoid))).map((geoids) =>
+        readEveryPage<Record<string, unknown>>((from, to) =>
+          service
+            .from("census_tracts")
+            .select(CENSUS_TRACT_COLUMNS)
+            .in("geoid", geoids)
+            .order("geoid", { ascending: true })
+            .range(from, to)
+        )
+      )
+    );
 
-    for (let offset = 0; offset < geoids.length; offset += PAGE_SIZE) {
-      const slice = geoids.slice(offset, offset + PAGE_SIZE);
-      const result = await service
-        .from("census_tracts")
-        .select(CENSUS_TRACT_COLUMNS)
-        .in("geoid", slice);
-      if (result.error) {
-        if (looksLikePendingUniverseColumns(result.error.message)) {
-          audit.error("census_tract_universe_columns_missing", { message: result.error.message });
-          return NextResponse.json(
-            {
-              error: "This deployment's database predates the census tract universe columns",
-              hint:
-                `Apply migration ${TRACT_UNIVERSE_MIGRATION}, then load tract coverage again so ` +
-                "each tract carries the ACS universes its minority and poverty shares are divided " +
-                "by. Until then this analysis will not run: the older columns can only produce a " +
-                "poverty rate divided by total population, which understates it.",
-            },
-            { status: 503 }
-          );
-        }
-        audit.error("census_tract_read_failed", { message: result.error.message });
+    const unfinished = demographicReads.find((read) => !read.complete);
+    if (unfinished) {
+      const message = unfinished.error?.message ?? READ_STOPPED_EARLY;
+      if (looksLikePendingUniverseColumns(message)) {
+        audit.error("census_tract_universe_columns_missing", { message });
         return NextResponse.json(
           {
-            error: "Could not read census tract demographics",
-            hint: "This is a read failure, not a finding about the population of these tracts.",
+            error: "This deployment's database predates the census tract universe columns",
+            hint:
+              `Apply migration ${TRACT_UNIVERSE_MIGRATION}, then load tract coverage again so ` +
+              "each tract carries the ACS universes its minority and poverty shares are divided " +
+              "by. Until then this analysis will not run: the older columns can only produce a " +
+              "poverty rate divided by total population, which understates it.",
           },
           { status: 503 }
         );
       }
-      for (const row of (result.data ?? []) as Array<Record<string, unknown>>) {
-        demographics.set(String(row.geoid), row);
-      }
+      audit.error("census_tract_read_failed", { message });
+      return NextResponse.json(
+        {
+          error: "Could not read census tract demographics",
+          hint: "This is a read failure, not a finding about the population of these tracts.",
+        },
+        { status: 503 }
+      );
     }
+    const demographics = new Map(
+      demographicReads.flatMap((read) => read.rows).map((row) => [String(row.geoid), row])
+    );
 
     const tracts: TractServiceRow[] = tractService.rows.map((row) => {
       const geoid = String(row.tract_geoid);
