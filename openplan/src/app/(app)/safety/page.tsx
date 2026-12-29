@@ -2,8 +2,7 @@ import Link from "next/link";
 import { readReportSafetyActionPlan } from "@/lib/reports/safety-action-plan";
 import { redirect } from "next/navigation";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
-import { createClient } from "@/lib/supabase/server";
-import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
+import { getRenderUser, getRenderWorkspace } from "@/lib/workspaces/render";
 import {
   HOME_GEOGRAPHY_COLUMNS,
   parseWorkspaceHomeGeography,
@@ -82,15 +81,12 @@ export default async function SafetyPage({
 }: {
   searchParams?: SafetyPageSearchParams;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRenderUser();
   if (!user) {
     redirect("/sign-in");
   }
 
-  const { membership } = await loadCurrentWorkspaceMembership(supabase, user.id);
+  const { membership } = await getRenderWorkspace(supabase, user.id);
   if (!membership) {
     return (
       <section className="module-page">
@@ -240,7 +236,7 @@ export default async function SafetyPage({
     requestedProjectId
       ? supabase
           .from("reports")
-          .select("id, title, report_type, land_use_plan_id, metadata_json")
+          .select("id, title, report_type, land_use_plan_id, safety_plan:metadata_json->safetyActionPlan")
           .eq("workspace_id", workspaceId)
           .eq("project_id", requestedProjectId)
           .order("updated_at", { ascending: false })
@@ -425,12 +421,12 @@ export default async function SafetyPage({
         openedForProject={projectRow ? { id: projectRow.id, name: projectRow.name } : null}
         projects={projects}
         ingestHistory={ingestHistory}
-        projectReports={((reportsResult.data ?? []) as Array<{ id: string; title: string; report_type?: string; land_use_plan_id?: string | null; metadata_json?: unknown }>).map(
+        projectReports={((reportsResult.data ?? []) as Array<{ id: string; title: string; report_type?: string; land_use_plan_id?: string | null; safety_plan?: unknown }>).map(
           (report) => ({
             id: report.id,
             title: report.title,
             supportsSafetyComparison: report.report_type === "project_status" && report.land_use_plan_id === null,
-            safetyActionPlan: readReportSafetyActionPlan(report.metadata_json),
+            safetyActionPlan: readReportSafetyActionPlan({ safetyActionPlan: report.safety_plan }),
           })
         )}
         basemapChoices={basemaps.choices}

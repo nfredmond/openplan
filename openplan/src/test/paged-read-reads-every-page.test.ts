@@ -159,6 +159,15 @@ describe("readEveryPage", () => {
     expect(result).toEqual({ rows: [], complete: false, error: { message: "Requested range not satisfiable" } });
   });
 
+  it("withholds a prefix if a counted page ends early or the total changes", async () => {
+    for (const count of [1, 2]) {
+      const result = await readEveryPage(async (from) => ({
+        data: from ? [] : [1], count: from ? count : 2, error: null,
+      }), { exactCount: true });
+      expect(result).toEqual({ rows: [], complete: false, error: null });
+    }
+  });
+
   it("reports an immediately empty result as complete", async () => {
     const { fetchPage } = server(0, 1000);
     const result = await readEveryPage(fetchPage);

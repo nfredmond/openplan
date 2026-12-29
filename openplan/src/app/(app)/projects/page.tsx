@@ -55,10 +55,9 @@ import {
 } from "@/lib/projects/project-list-filter";
 import { loadProjectPortfolioInputs } from "@/lib/projects/portfolio-queries";
 import { workPlanTemplateRegistry } from "@/lib/work-plans/built-in";
-import { createClient } from "@/lib/supabase/server";
+import { getRenderUser, getRenderWorkspace } from "@/lib/workspaces/render";
 import { loadWorkspaceCalendar, workspaceCalendarNotice } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
-import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { moduleMetadata } from "@/lib/ui/page-title";
 
 export const metadata = moduleMetadata("Projects");
@@ -202,16 +201,13 @@ export default async function ProjectsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRenderUser();
 
   if (!user) {
     redirect("/sign-in");
   }
 
-  const { membership, workspace } = await loadCurrentWorkspaceMembership(supabase, user.id);
+  const { membership, workspace } = await getRenderWorkspace(supabase, user.id);
 
   if (!membership || !workspace) {
     return (
@@ -268,6 +264,7 @@ export default async function ProjectsPage({
       (from, to) => supabase.from("reports")
         .select("id, project_id, title, status, updated_at, generated_at, latest_artifact_kind", { count: "exact" })
         .eq("workspace_id", workspaceId)
+        .not("project_id", "is", null)
         .order("updated_at", { ascending: false }).order("id", { ascending: false }).range(from, to),
       "The project report read stopped before its last page.",
       { exactCount: true },
@@ -353,11 +350,13 @@ export default async function ProjectsPage({
   const reportArtifactsData = packetLoad.entries.flatMap((entry) => entry.latestArtifact
     ? [{ ...entry.latestArtifact, report_id: entry.reportId }] : []);
 
+  const missionsByProject = Map.groupBy(aerialMissions, (mission) => mission.project_id);
+  const packagesByProject = Map.groupBy(aerialPackages, (item) => item.project_id);
   const aerialPostureByProjectId = new Map<string, AerialProjectPosture>();
   for (const projectId of projectIds) {
-    const missions = aerialMissions.filter((m) => m.project_id === projectId);
-    if (missions.length === 0) continue;
-    const packages = aerialPackages.filter((p) => p.project_id === projectId);
+    const missions = missionsByProject.get(projectId);
+    if (!missions) continue;
+    const packages = packagesByProject.get(projectId) ?? [];
     aerialPostureByProjectId.set(projectId, buildAerialProjectPosture(missions, packages));
   }
 

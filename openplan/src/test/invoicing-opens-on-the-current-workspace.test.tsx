@@ -30,10 +30,7 @@ vi.mock("@/lib/supabase/server", () => ({
     },
   }),
 }));
-vi.mock("@/lib/workspaces/current", async () => {
-  const actual = await vi.importActual<typeof import("@/lib/workspaces/current")>("@/lib/workspaces/current");
-  return { ...actual, loadCurrentWorkspaceMembership: (...args: unknown[]) => loadCurrentMock(...args) };
-});
+vi.mock("@/lib/workspaces/active-workspace", () => ({ readActiveWorkspaceId: () => loadCurrentMock() }));
 vi.mock("@/app/(app)/invoicing/_components/invoicing-cash-strip", () => ({
   InvoicingCashStrip: ({ workspaceId }: { workspaceId: string }) => {
     if (stripRead.pending) use(stripRead.pending);
@@ -58,7 +55,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   stripRead.pending = null;
   membershipsEqMock.mockResolvedValue({ data: MEMBERSHIPS, error: null });
-  loadCurrentMock.mockResolvedValue({ membership: MEMBERSHIPS[1], workspace: { id: "ws-b", name: "City Streets" } });
+  loadCurrentMock.mockResolvedValue("ws-b");
 });
 
 describe("invoices open on the current workspace", () => {
@@ -69,7 +66,6 @@ describe("invoices open on the current workspace", () => {
   });
 
   it.each([["viewer", "false"], ["member", "true"], ["owner", "true"]])("tells the register whether a %s can open contracts", async (role, expected) => {
-    loadCurrentMock.mockResolvedValue({ membership: { ...MEMBERSHIPS[1], role }, workspace: { id: "ws-b", name: "City Streets" } });
     membershipsEqMock.mockResolvedValue({ data: [{ ...MEMBERSHIPS[1], role }], error: null });
     render(await InvoicingPage({ searchParams: Promise.resolve({ direction: "receivables" }) }));
     expect(screen.getByTestId("receivables-lane")).toHaveAttribute("data-contracts", expected);
@@ -89,6 +85,13 @@ describe("invoices open on the current workspace", () => {
     expect(screen.queryByText("Choose a workspace")).not.toBeInTheDocument();
     expect(screen.getByTestId("cash-strip")).toHaveTextContent("ws-b");
     expect(screen.getByText("City Streets")).toBeInTheDocument();
+  });
+
+  it.each([["ws-a", "ws-a"], ["revoked", "ws-b"], [null, "ws-b"]])("selects %s with one membership read", async (cookie, expected) => {
+    loadCurrentMock.mockResolvedValue(cookie);
+    render(await InvoicingPage({ searchParams: Promise.resolve({}) }));
+    expect(screen.getByTestId("cash-strip")).toHaveTextContent(expected);
+    expect(membershipsEqMock.mock.calls).toEqual([["user_id", "user-1"]]);
   });
 
   it("lets an explicit workspace in the address win", async () => {
