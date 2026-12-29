@@ -251,3 +251,73 @@ export function groupMyWorkItemsByBlock(
 export function describeMyWorkOrdering(limitPerSource: number): string {
   return `Showing up to the ${limitPerSource} soonest items from each source, overdue first, then by date.`;
 }
+
+/** The intervals the by-person view offers, in days from today. */
+export const TEAM_WORK_INTERVALS = [7, 14, 30, 90] as const;
+export const DEFAULT_TEAM_WORK_INTERVAL = 14;
+
+export function normalizeTeamWorkInterval(value: string | string[] | null | undefined): number {
+  const days = Number(Array.isArray(value) ? value[0] : value);
+  return (TEAM_WORK_INTERVALS as readonly number[]).includes(days) ? days : DEFAULT_TEAM_WORK_INTERVAL;
+}
+
+export const TEAM_WORK_BUCKETS = ["overdue", "due", "undated"] as const;
+
+export type TeamWorkBucket = (typeof TEAM_WORK_BUCKETS)[number];
+
+/** Whose line a record is counted on. Five different facts, kept apart. */
+export type TeamWorkOwner =
+  | { kind: "member"; userId: string; email: string | null }
+  /** An assignee is recorded but is no longer on the team. */
+  | { kind: "departed" }
+  /**
+   * A contract task held by a named staff member who has no team account.
+   * Every contract task assignment names a staff member, so none is vacant.
+   */
+  | { kind: "unlinked_staff" }
+  /** The record can have an assignee and has none. */
+  | { kind: "vacant" }
+  /** The record's table has no assignee, so nobody is named for it. */
+  | { kind: "shared" };
+
+export type TeamWorkLine = {
+  /** A member's user id, or the owner kind. It is what a count's link carries. */
+  key: string;
+  owner: TeamWorkOwner;
+  items: Record<TeamWorkBucket, MyWorkItem[]>;
+};
+
+/**
+ * One line for each team member, then work left by people who are gone,
+ * contract staff with no account, work with nobody on it and shared deadlines.
+ * A member with nothing open keeps a line of zeros. The departed and contract
+ * staff lines appear only when they hold something.
+ */
+export function groupTeamWorkByPerson(
+  items: readonly MyWorkItem[],
+  members: ReadonlyArray<{ userId: string; email: string | null }>
+): TeamWorkLine[] {
+  const line = (key: string, owner: TeamWorkOwner): TeamWorkLine => ({ key, owner, items: { overdue: [], due: [], undated: [] } });
+  const byMember = new Map(
+    [...members]
+      .sort((left, right) => (left.email ?? "").localeCompare(right.email ?? ""))
+      .map((member) => [member.userId, line(member.userId, { kind: "member", ...member })])
+  );
+  const departed = line("departed", { kind: "departed" });
+  const unlinkedStaff = line("unlinked_staff", { kind: "unlinked_staff" });
+  const vacant = line("vacant", { kind: "vacant" });
+  const shared = line("shared", { kind: "shared" });
+
+  for (const item of items) {
+    const target =
+      item.assigneeUserId === undefined
+        ? shared
+        : item.assigneeUserId === null
+          ? item.sourceId === "contract_tasks" ? unlinkedStaff : vacant
+          : byMember.get(item.assigneeUserId) ?? departed;
+    target.items[!item.dueOn ? "undated" : item.isOverdue ? "overdue" : "due"].push(item);
+  }
+
+  const withWork = (candidate: TeamWorkLine) => TEAM_WORK_BUCKETS.some((bucket) => candidate.items[bucket].length > 0);
+  return [...byMember.values(), ...[departed, unlinkedStaff].filter(withWork), vacant, shared];
+}

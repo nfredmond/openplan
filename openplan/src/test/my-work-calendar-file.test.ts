@@ -81,6 +81,22 @@ describe("the deadline calendar file", () => {
     ]);
   });
 
+  it("gives a watched grant's closing day beside its decision day, with and without the day note", () => {
+    const watched = event({
+      key: "grant_decisions:g1",
+      kind: "grant",
+      href: "/grants?focusOpportunityId=g1",
+      otherDate: "Call closes Jan 5, 2027",
+    });
+    const link = `${ORIGIN}/grants?focusOpportunityId=g1`;
+    const described = (dayNote?: string) =>
+      readCalendarText(
+        readCalendarFile(buildDeadlineCalendar({ events: [watched], origin: ORIGIN, generatedAt: GENERATED, dayNote })).events[0].DESCRIPTION
+      );
+    expect(described()).toBe(`Call closes Jan 5, 2027\n${link}`);
+    expect(described(" (UTC day)")).toBe(`Oct 14, 2026 (UTC day)\nCall closes Jan 5, 2027\n${link}`);
+  });
+
   it("never splits a character across a fold", () => {
     const folded = foldCalendarLine(`SUMMARY:${"é".repeat(120)}`);
     const parts = folded.split("\r\n");

@@ -87,7 +87,9 @@ export function buildDeadlineCalendar({ events, origin, generatedAt, dayNote }: 
     const link = new URL(event.href, origin).toString();
     // One record can have two deadlines, so the name says which one this is.
     const name = `${COMING_UP_KIND_LABELS[event.kind]}: ${event.title}${event.projectName ? ` (${event.projectName})` : ""}`;
-    const description = dayNote ? `${formatWorkDeadlineDate(event.dueOn)}${dayNote}\n${link}` : link;
+    const description = [dayNote ? `${formatWorkDeadlineDate(event.dueOn)}${dayNote}` : null, event.otherDate, link]
+      .filter(Boolean)
+      .join("\n");
     lines.push(
       "BEGIN:VEVENT",
       `UID:${escapeCalendarText(`${event.key}@${host}`)}`,
