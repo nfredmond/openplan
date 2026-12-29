@@ -1,7 +1,7 @@
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
-import { awardsLeftOutText, comparableAwardFunding, comparableFundingTotals, isRescindedAward } from "@/lib/grants/award-handoff";
+import { awardsLeftOutText, comparableAwardFunding, comparableFundingTotals, isRescindedAward, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
 import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -67,15 +67,15 @@ function obligationLabel(
   workspaceCalendar: WorkspaceCalendar | null
 ) {
   if (obligationDatesUnavailable) return "Obligation dates unavailable";
-  if (awards.some((award) => award.latest_handoff_revision_id || award.current_handoff_revision_id)) {
-    return "Check obligation dates in the award conditions";
-  }
+  const inConditions = awards.some((award) => award.latest_handoff_revision_id || award.current_handoff_revision_id);
   if (nextObligationAward && summary.nextObligationAt) {
-    return `Next obligation ${nextObligationAward.title} · ${formatWorkspaceRecordTime(summary.nextObligationAt, workspaceCalendar)}`;
+    return `Next obligation ${nextObligationAward.title} · ${formatWorkspaceRecordTime(summary.nextObligationAt, workspaceCalendar)}${inConditions ? ". Check the award conditions for other dates" : ""}`;
   }
+  if (inConditions) return "Check obligation dates in the award conditions";
   if (summary.obligationMetCount === awards.length && summary.latestObligationMetOn) {
     return `${awards.length === 1 ? "Obligated" : "All obligated, latest"} on ${formatWorkDeadlineDate(summary.latestObligationMetOn)}`;
   }
+  if (summary.obligationMetCount === awards.length) return "No obligation deadline is ahead";
   return "Next obligation date not recorded";
 }
 
@@ -84,6 +84,7 @@ export function GrantsAwardsReimbursementSection({
   fundingProjectStacks,
   committedAwardAmount,
   trackedMatchAmount,
+  matchLeftOut,
   uninvoicedCommittedAmount,
   overClaimedAwardAmount = 0,
   overClaimedAwardCount = 0,
@@ -101,6 +102,8 @@ export function GrantsAwardsReimbursementSection({
   fundingProjectStacks: ProjectFundingStack[];
   committedAwardAmount: number;
   trackedMatchAmount: number;
+  /** The awards whose match is zero or was left blank, in words. Null when there are none. */
+  matchLeftOut: string | null;
   uninvoicedCommittedAmount: number;
   /** Claimed gross above each award's ceiling, summed award by award; never netted into Uninvoiced. */
   overClaimedAwardAmount?: number;
@@ -197,6 +200,7 @@ export function GrantsAwardsReimbursementSection({
         <div className="module-summary-card">
           <p className="module-summary-label">Match tracked</p>
           <p className="module-summary-value text-base leading-tight">{comparable ? formatCurrencyTotals(comparableFundingTotals(comparable, "match")) : formatCurrency(trackedMatchAmount)}</p>
+          {matchLeftOut ? <p className="module-summary-detail">{matchLeftOut}</p> : null}
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Requested</p>
@@ -347,7 +351,8 @@ export function GrantsAwardsReimbursementSection({
                     <div className="module-record-meta">
                       {item.awards.map((award) => <Link key={award.id} className="module-record-chip underline" href={`/grants/award-conditions?awardId=${award.id}`}>Conditions: {award.title}</Link>)}
                       <span className="module-record-chip">Recorded award ceilings {terms ? formatCurrencyTotals(comparableFundingTotals(terms, "ceiling")) : formatCurrency(item.summary.committedFundingAmount)}</span>
-                      <span className="module-record-chip">Match {terms ? formatCurrencyTotals(comparableFundingTotals(terms, "match")) : formatCurrency(item.summary.committedMatchAmount)}</span>
+                      <span className="module-record-chip">Match {terms ? formatCurrencyTotals(comparableFundingTotals(terms, "match")) : formatCurrency(statedMatchTotal(item.awards, item.summary.committedMatchAmount))}</span>
+                      {!terms && matchLeftOutText(item.awards) ? <span className="module-record-chip">{matchLeftOutText(item.awards)}</span> : null}
                       <span className="module-record-chip">Requested {terms ? requestTotalsText(item.linkedInvoices, "requested") : formatCurrency(item.summary.requestedReimbursementAmount)}</span>
                       <span className="module-record-chip">Paid {terms ? requestTotalsText(item.linkedInvoices, "paid") : formatCurrency(item.summary.paidReimbursementAmount)}</span>
                       <span className="module-record-chip">Outstanding {terms ? requestTotalsText(item.linkedInvoices, "outstanding") : formatCurrency(item.summary.outstandingReimbursementAmount)}</span>

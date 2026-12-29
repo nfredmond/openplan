@@ -90,7 +90,7 @@ export const RTP_COMMENT_RESPONSE_CAMPAIGN_COLUMNS =
  * `metadata_json` is what carries an operator's "this one is private" marking.
  */
 export const RTP_PUBLIC_COMMENT_COLUMNS =
-  "id, campaign_id, parent_item_id, category_id, title, body, submitted_by, source_type, status, metadata_json, created_at";
+  "id, campaign_id, parent_item_id, category_id, title, body, submitted_by, source_type, status, metadata_json, created_at, updated_at";
 
 /**
  * Responses reuse the engagement module's own projection rather than restating
@@ -117,6 +117,7 @@ export interface RtpCommentResponseCampaignInput {
 }
 
 export interface RtpPublicCommentInput {
+  updatedAt?: string | null;
   id: string;
   campaignId: string;
   parentCommentId: string | null;
@@ -174,7 +175,8 @@ type CampaignRow = {
   updated_at: string | null;
 };
 
-type CommentRow = {
+export type CommentRow = {
+  updated_at: string | null;
   id: string;
   campaign_id: string;
   parent_item_id: string | null;
@@ -188,7 +190,7 @@ type CommentRow = {
   created_at: string | null;
 };
 
-type ResponseRow = {
+export type ResponseRow = {
   id: string;
   campaign_id: string;
   theme_title: string | null;
@@ -345,35 +347,8 @@ export async function loadRtpCommentResponseRecord(
     ),
   ]);
 
-  const comments = ((commentsResult.data ?? []) as CommentRow[]).map((row) => ({
-    id: row.id,
-    campaignId: row.campaign_id,
-    parentCommentId: row.parent_item_id,
-    categoryId: row.category_id,
-    title: row.title,
-    body: row.body,
-    submittedBy: row.submitted_by,
-    sourceType: row.source_type,
-    status: row.status,
-    metadata: row.metadata_json,
-    createdAt: row.created_at,
-  }));
-
-  const responses = ((responsesResult.data ?? []) as ResponseRow[]).map((row) => ({
-    id: row.id,
-    campaignId: row.campaign_id,
-    themeTitle: row.theme_title,
-    youSaid: row.you_said,
-    weDid: row.we_did,
-    status: row.status,
-    aiAssisted: row.ai_assisted === true,
-    citedCommentIds: (row.source_item_ids ?? []).filter(
-      (id): id is string => typeof id === "string" && id.length > 0
-    ),
-    sortOrder: typeof row.sort_order === "number" ? row.sort_order : 0,
-    publishedAt: row.published_at,
-    createdAt: row.created_at,
-  }));
+  const comments = ((commentsResult.data ?? []) as CommentRow[]).map(toPublicComment);
+  const responses = ((responsesResult.data ?? []) as ResponseRow[]).map(toPublicResponse);
 
   return {
     campaigns,
@@ -431,6 +406,7 @@ export interface RtpCommentResponseCampaignView {
 }
 
 export interface RtpPublicCommentView {
+  updatedAt?: string | null;
   id: string;
   campaignId: string;
   campaignTitle: string | null;
@@ -714,6 +690,7 @@ export function buildRtpCommentResponseRecord(
           categoryId: comment.categoryId,
           title: comment.title,
           body: comment.body ?? "",
+          updatedAt: comment.updatedAt,
           submittedBy: comment.submittedBy,
           sourceType: comment.sourceType,
           createdAt: comment.createdAt,
@@ -858,3 +835,34 @@ export function describeRtpCommentResponse(summary: RtpCommentResponseSummary): 
     `Outstanding comments are work to finish, not a bar to adopting the plan.${draftNote}${unlinkedNote}${withheldNote}`
   );
 }
+
+export const toPublicComment = (row: CommentRow): RtpPublicCommentInput => ({
+    updatedAt: row.updated_at,
+    id: row.id,
+    campaignId: row.campaign_id,
+    parentCommentId: row.parent_item_id,
+    categoryId: row.category_id,
+    title: row.title,
+    body: row.body,
+    submittedBy: row.submitted_by,
+    sourceType: row.source_type,
+    status: row.status,
+    metadata: row.metadata_json,
+    createdAt: row.created_at,
+});
+
+export const toPublicResponse = (row: ResponseRow): RtpCommentResponseEntryInput => ({
+    id: row.id,
+    campaignId: row.campaign_id,
+    themeTitle: row.theme_title,
+    youSaid: row.you_said,
+    weDid: row.we_did,
+    status: row.status,
+    aiAssisted: row.ai_assisted === true,
+    citedCommentIds: (row.source_item_ids ?? []).filter(
+      (id): id is string => typeof id === "string" && id.length > 0
+    ),
+    sortOrder: typeof row.sort_order === "number" ? row.sort_order : 0,
+    publishedAt: row.published_at,
+    createdAt: row.created_at,
+});

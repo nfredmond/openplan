@@ -180,41 +180,32 @@ describe("the page invariant, refused at the door", () => {
 });
 
 describe("OCR text is normalized exactly as text-layer text is", () => {
-  /**
-   * THE DRIFT GUARD for the duplicated `normalizeWhitespace`.
-   *
-   * `normalizeOcrPageText` is a second copy of a private function in
-   * extract.ts, which this lane may not modify. The duplication is held by this
-   * test rather than by a comment: the other implementation is reached through
-   * its exported `extractedFromText`, which applies it, so the two are compared
-   * on real behaviour and not on their source text.
-   *
-   * If they ever diverge, chunks from a scanned document and chunks from a
-   * text-layer document stop being the same kind of thing — and the RTP
-   * extraction lane's verifier depends on a quote being a substring of the
-   * chunk that carries it.
-   */
+  // Saved chunks, and the quotes checked against them, depend on these exact results.
   const fixtures = [
-    "Plain prose with no surprises.",
-    "Windows lines\r\nand a stray\rcarriage return.",
-    "Trailing spaces before a newline   \nand after.",
-    "Four\n\n\n\nblank lines collapse.",
-    "Table    columns     spaced      wide, as pdftotext -layout writes them.",
-    "  leading and trailing whitespace  ",
-    "A figure: $12,400,000 in the 2023–2032 band.",
-    "Tabs\tbetween\t\tcolumns.",
-    "Mixed   non-breaking space stays.",
+    ["Plain prose with no surprises.", "Plain prose with no surprises."],
+    ["Windows lines\r\nand a stray\rcarriage return.", "Windows lines\nand a stray\ncarriage return."],
+    ["Trailing spaces before a newline   \nand after.", "Trailing spaces before a newline\nand after."],
+    ["Trailing tab\t\r\nand one space \nand after.", "Trailing tab\nand one space\nand after."],
+    ["Four\n\n\n\nblank lines collapse.", "Four\n\nblank lines collapse."],
+    ["Lines of spaces\n  \n \t\n\ncollapse too.", "Lines of spaces\n\ncollapse too."],
+    [
+      "Table    columns     spaced      wide, as pdftotext -layout writes them.",
+      "Table columns spaced wide, as pdftotext -layout writes them.",
+    ],
+    ["  leading and trailing whitespace  ", "leading and trailing whitespace"],
+    ["A figure: $12,400,000 in the 2023–2032 band.", "A figure: $12,400,000 in the 2023–2032 band."],
+    ["Tabs\tbetween\t\tcolumns.", "Tabs\tbetween columns."],
+    ["Mixed \u00a0 non-breaking space stays.", "Mixed \u00a0 non-breaking space stays."],
   ];
 
-  it.each(fixtures)("agrees with extractedFromText on %j", (raw) => {
-    expect(normalizeOcrPageText(raw)).toBe(extractedFromText(raw).pages[0].text);
+  it.each(fixtures)("normalizes %j", (raw, expected) => {
+    expect(normalizeOcrPageText(raw)).toBe(expected);
+    expect(extractedFromText(raw).pages[0].text).toBe(expected);
   });
 
   it("strips the control characters Postgres would reject", () => {
     // A NUL in a chunk fails the insert; the recogniser can emit one from a
-    // damaged scan. Not caught by the comparison above, because
-    // `extractedFromText` would strip it too — asserted directly so the
-    // behaviour is pinned even if that path changes.
+    // damaged scan.
     expect(normalizeOcrPageText("before after")).toBe("beforeafter");
     expect(normalizeOcrPageText("bellhere")).toBe("bellhere");
     expect(normalizeOcrPageText("keep\ttab and\nnewline")).toBe("keep\ttab and\nnewline");

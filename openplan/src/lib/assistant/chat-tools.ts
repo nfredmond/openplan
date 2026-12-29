@@ -14,7 +14,7 @@ import {
   listStateAdministrationFor,
 } from "@/lib/grants/program-catalog";
 import { MILESTONE_AWARD_SELECT, withAwardObligation } from "@/lib/projects/award-obligation";
-import { getReportPacketFreshness } from "@/lib/reports/catalog";
+import { createPacketReader, type PacketReader } from "./packet-reader";
 import {
   ACTION_METADATA,
   canonicalizeActionPayload,
@@ -146,6 +146,7 @@ type ChatToolsSupabaseLike = {
 };
 
 export type BuildAssistantChatToolsParams = {
+  readPackets?: PacketReader;
   supabase: ChatToolsSupabaseLike;
   context: AssistantContext;
   userId: string;
@@ -1544,7 +1545,7 @@ function buildAssistantEvidenceReadTools(params: BuildAssistantChatToolsParams):
 }
 
 export function buildAssistantChatTools(params: BuildAssistantChatToolsParams): ToolSet {
-  const { supabase, context, userId, audit, budget, timeZone } = params;
+  const { supabase, context, userId, audit, budget, timeZone, readPackets = createPacketReader(params.supabase) } = params;
   const workspaceId = context.workspace.id;
 
   const searchKnowledgeBase = tool({
@@ -1613,7 +1614,7 @@ export function buildAssistantChatTools(params: BuildAssistantChatToolsParams): 
           workspaceId,
           runId: input.runId ?? null,
           baselineRunId: input.baselineRunId ?? null,
-        });
+        }, readPackets);
         if (!other) {
           return {
             status: "not_found",
@@ -1759,7 +1760,7 @@ export function buildAssistantChatTools(params: BuildAssistantChatToolsParams): 
   });
 
   const listReports = tool({
-    description: `List the workspace's reports (most recently updated first, max ${ASSISTANT_CHAT_TOOL_LIST_LIMIT}), each with a packet-freshness label (whether its generated artifact is current, stale, or missing).`,
+    description: `List the workspace's reports (most recently updated first, max ${ASSISTANT_CHAT_TOOL_LIST_LIMIT}), each with a packet-freshness label (whether its generated artifact is current, stale, missing, or unverified).`,
     inputSchema: z.object({}),
     execute: guarded<Record<string, never>>({
       name: "list_reports",
@@ -1767,34 +1768,19 @@ export function buildAssistantChatTools(params: BuildAssistantChatToolsParams): 
       audit,
       run: async () => {
         if (!workspaceId) return refusal("No workspace is attached to this chat surface.");
-        const { data, error } = await supabase
-          .from("reports")
-          .select("id, title, status, report_type, generated_at, latest_artifact_kind, updated_at")
-          .eq("workspace_id", workspaceId)
-          .order("updated_at", { ascending: false })
-          .limit(ASSISTANT_CHAT_TOOL_LIST_LIMIT);
-        if (error) throw new Error(error.message ?? "reports query failed");
-        const rows = (data ?? []) as Array<Record<string, unknown>>;
+        const packets = await readPackets(workspaceId);
+        if (packets.reportsUnavailable) throw new Error("The reports could not be read.");
+        const rows = packets.entries.slice(0, ASSISTANT_CHAT_TOOL_LIST_LIMIT);
         return {
           status: "ok",
           reportCount: rows.length,
-          truncated: rows.length === ASSISTANT_CHAT_TOOL_LIST_LIMIT,
-          reports: rows.map((row) => {
-            const freshness = getReportPacketFreshness({
-              latestArtifactKind: (row.latest_artifact_kind as string | null) ?? null,
-              generatedAt: isoOrNull(row.generated_at),
-              updatedAt: isoOrNull(row.updated_at),
-            });
-            return {
-              id: row.id,
-              title: row.title,
-              status: row.status,
-              reportType: row.report_type,
-              generatedAt: isoOrNull(row.generated_at),
-              updatedAt: isoOrNull(row.updated_at),
-              packetFreshness: freshness.label,
-            };
-          }),
+          truncated: packets.entries.length > rows.length,
+          reports: rows.map(({ report, title, status, freshness, evaluation }) => ({
+            id: report.id, title, status, reportType: report.report_type,
+            generatedAt: isoOrNull(evaluation.packetGeneratedAt),
+            updatedAt: isoOrNull(report.updated_at),
+            packetFreshness: freshness.label,
+          })),
         };
       },
     }),

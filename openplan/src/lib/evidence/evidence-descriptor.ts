@@ -122,9 +122,3 @@ export function buildEvidenceDescriptor(input: EvidenceDescriptorInput): Evidenc
       : { status: "not_a_numeric_claim", reason: null },
   };
 }
-
-export function unsupportedNumericEvidence(
-  descriptors: readonly EvidenceDescriptorV1[],
-): EvidenceDescriptorV1[] {
-  return descriptors.filter((descriptor) => descriptor.support.status === "unsupported");
-}

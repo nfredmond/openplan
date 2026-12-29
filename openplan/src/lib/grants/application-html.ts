@@ -30,6 +30,7 @@ import { GRANT_MODELING_PLANNING_CAVEAT } from "@/lib/grants/modeling-evidence";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import {
+  APPLICATION_ATTACHMENT_STATUS_LABELS,
   APPLICATION_SECTION_STATUS_LABELS,
   attachmentRequirementLabel,
   type ApplicationAttachmentRow,
@@ -155,13 +156,6 @@ export function applicationExportPacketLabel(pursuitKind: string | null | undefi
   return pursuitKind === "proposal" ? "Proposal packet" : "Application packet";
 }
 
-const ATTACHMENT_STATUS_LABELS: Record<string, string> = {
-  missing: "Missing",
-  in_progress: "In progress",
-  attached: "Attached",
-  not_applicable: "Not applicable",
-};
-
 /**
  * A checklist row's status as the document prints it. An optional row with
  * nothing attached reads "Not attached": "Missing" said the application lacked
@@ -171,7 +165,7 @@ const ATTACHMENT_STATUS_LABELS: Record<string, string> = {
  */
 function attachmentStatusLabel(attachment: Pick<ApplicationAttachmentRow, "required" | "status">): string {
   if (!attachment.required && attachment.status === "missing") return "Not attached";
-  return ATTACHMENT_STATUS_LABELS[attachment.status] ?? attachment.status;
+  return APPLICATION_ATTACHMENT_STATUS_LABELS[attachment.status] ?? attachment.status;
 }
 
 const ORIGIN_LABELS: Record<GrantApplicationSectionOrigin, string> = {

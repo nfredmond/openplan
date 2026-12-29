@@ -1,6 +1,5 @@
 import { cache } from "react";
-import { createClient } from "@/lib/supabase/server";
-import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
+import { getRenderUser, getRenderWorkspace } from "@/lib/workspaces/render";
 
 /**
  * The signed-in user, their current workspace membership and the project row,
@@ -14,13 +13,10 @@ import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
  * exactly like one that does not exist (`.single()` reports both as PGRST116).
  */
 export const loadProjectRecordForRequest = cache(async (projectId: string) => {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRenderUser();
   if (!user) return { user: null, membership: null, projectResult: null };
 
-  const { membership } = await loadCurrentWorkspaceMembership(supabase, user.id);
+  const { membership } = await getRenderWorkspace(supabase, user.id);
   if (!membership) return { user, membership: null, projectResult: null };
 
   const projectResult = await supabase

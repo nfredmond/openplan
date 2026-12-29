@@ -1,3 +1,5 @@
+import { chapterPacket } from "./helpers/rtp-chapter-packet";
+vi.mock("server-only", () => ({}));
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -64,7 +66,7 @@ function createSupabaseMock(tableData: Record<string, unknown[]> = {}, rpcData: 
         if (name === "select") log.columns = String(args[0] ?? "");
         if (name === "eq") log.filters.push([String(args[0]), args[1]]);
         if (name === "neq") log.filters.push([`neq:${String(args[0])}`, args[1]]);
-        if (name === "limit") log.limit = Number(args[0]);
+        if (name === "limit" && !args[1]) log.limit = Number(args[0]);
         return chain;
       }) as unknown;
 
@@ -82,6 +84,7 @@ function createSupabaseMock(tableData: Record<string, unknown[]> = {}, rpcData: 
       const rows = (tableData[table] ?? []).slice(0, log.limit ?? undefined);
       return { data: rows, error: null };
     };
+    chain.range = (from: number, to: number) => { const rows = resolveRows().data; return Promise.resolve({ data: rows.slice(from, to + 1), count: rows.length, error: null }); };
     chain.maybeSingle = (() => Promise.resolve({ data: (tableData[table] ?? [])[0] ?? null, error: null })) as unknown;
     chain.then = ((resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
       Promise.resolve(resolveRows()).then(resolve, reject)) as unknown;
@@ -373,6 +376,9 @@ describe("buildAssistantChatTools", () => {
   });
 
   it("list_reports labels packet freshness for each row", async () => {
+    const cycle = { id: "cycle", workspace_id: WORKSPACE_ID, title: "Plan", status: "draft", updated_at: "2026-07-01T00:00:00Z", workspaces: {} };
+    const target = { id: "r3", title: "Current Packet", rtp_cycle_id: "cycle" };
+    const source = chapterPacket({ rtp_cycles: [cycle] }, target);
     const supabase = createSupabaseMock({
       reports: [
         {
@@ -386,14 +392,21 @@ describe("buildAssistantChatTools", () => {
         },
         {
           id: "r2",
-          title: "Current Packet",
+          title: "Missing receipt",
           status: "final",
           report_type: "board_packet",
           generated_at: "2026-07-02T00:00:00Z",
           latest_artifact_kind: "pdf",
           updated_at: "2026-07-01T00:00:00Z",
         },
+        {
+          ...target, workspace_id: WORKSPACE_ID, rtp_cycles: cycle, report_type: "board_packet", status: "generated",
+          generated_at: "2026-07-02T00:00:00Z", latest_artifact_kind: "pdf", updated_at: "2026-07-02T00:00:00Z",
+          report_artifacts: [{ id: "a", generated_at: "2026-07-02T00:00:00Z", sourceContext: JSON.stringify({ ...source, rtpCycleId: cycle.id, reportOrigin: "rtp_cycle_packet" }),
+            generationWriteback: JSON.stringify({ schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: "2026-07-02T00:00:00Z" }) }],
+        },
       ],
+      report_sections: [{ id: "s", report_id: "r3", section_key: "chapter_digest", enabled: true, sort_order: 1 }],
     });
     const { tools } = buildTools({ supabase });
 
@@ -401,11 +414,14 @@ describe("buildAssistantChatTools", () => {
     const reports = result.reports as Array<{ id: string; packetFreshness: string }>;
 
     expect(reports[0].packetFreshness).toBe(PACKET_FRESHNESS_LABELS.NO_PACKET);
-    expect(reports[1].packetFreshness).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+    expect(reports[1].packetFreshness).toBe("Source evidence unassessed");
+    expect(reports[2].packetFreshness).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
 
     const query = supabase.queries.find((entry) => entry.table === "reports");
     expect(query!.filters).toContainEqual(["workspace_id", WORKSPACE_ID]);
-    expect(query!.limit).toBe(ASSISTANT_CHAT_TOOL_LIST_LIMIT);
+    expect(query!.columns).toContain("report_artifacts!report_id");
+    await toolExecute(tools, "list_reports")({}, CALL_OPTIONS);
+    expect(supabase.queries.filter((q) => q.table === "reports")).toHaveLength(1);
   });
 
   it("search_knowledge_base clamps the excerpt limit to 8 and returns projected excerpts", async () => {
@@ -526,7 +542,8 @@ describe("buildAssistantChatTools", () => {
     expect(loadAssistantContextMock).toHaveBeenCalledWith(
       expect.anything(),
       USER_ID,
-      expect.objectContaining({ kind: "workspace", workspaceId: WORKSPACE_ID })
+      expect.objectContaining({ kind: "workspace", workspaceId: WORKSPACE_ID }),
+      expect.any(Function)
     );
   });
 
