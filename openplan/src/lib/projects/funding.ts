@@ -603,6 +603,19 @@ export function projectFundingProfileScanTone(
  * an accepted report narrative hashes them and would read as out of date.
  */
 const PLAIN_FUNDING_WORDS: Record<string, string> = {
+  "Recorded ceilings; portfolio coverage unassessed": "Award limits recorded. Coverage unknown",
+  "Reimbursement comparability requires award-version review": "Reimbursements not assessed",
+  "Unknown or unbound invoice coverage cannot establish a portfolio total.": "Check the currency and terms of each award before adding the requests.",
+  "Reimbursement availability unassessed": "Reimbursements not assessed",
+  "No linked projects are attached to this RTP packet yet, so no portfolio funding posture can be reviewed.": "No projects are linked to this plan.",
+  "No reimbursement posture is available for this linked project portfolio yet.": "There are no linked projects to check.",
+  "No reimbursement packets yet": "No requests yet",
+  "No linked reimbursement packets are recorded for the current RTP project portfolio.": "No reimbursement requests are linked to these projects.",
+  "Reimbursement in flight": "Payment pending",
+  "Linked projects still have reimbursement packets outstanding against committed awards.": "Some requests are still awaiting payment.",
+  "Awards awaiting reimbursement start": "Award balances remain",
+  "Committed awards exist, but some reimbursement packets have not been started yet.": "Some award funds have not been claimed.",
+  "Linked reimbursement packets have been paid against the current award stack.": "Payments are recorded on the linked awards.",
   "Funding posture unknown": "Funding need not set",
   "Add a project funding need or award records to compute funding posture.": "Set the funding need or record an award.",
   "Awards are recorded, but no project funding need exists yet to classify posture.": "Awards are recorded, but no funding need is set.",

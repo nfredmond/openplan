@@ -1541,7 +1541,8 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
     const card = screen.getByText("Still unfunded").parentElement;
     expect(card).toHaveTextContent("Still unfundedNot assessedCoverage could not be assessed for 1 project.");
     expect(card).not.toHaveTextContent(/gap remains|cover every project/i);
-
+    expect(document.body).not.toHaveTextContent(/revision-1|10 USD/);
+    expect(document.body).toHaveTextContent("$10 awarded");
     // A second project with no need set gets its own note and is not counted in both.
     cleanup();
     const [link] = tableResults.project_rtp_cycle_links.data as Array<Record<string, unknown>>;

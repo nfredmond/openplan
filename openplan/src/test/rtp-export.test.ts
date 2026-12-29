@@ -23,8 +23,9 @@ describe("buildRtpExportHtml", () => {
     // The saved reason tells staff which totals to use. The plan states the limit instead.
     expect(snapshot.reason).toContain("Use exact version");
     expect(html).not.toContain("Use exact version");
-    expect(html).toContain("The target currency and cost basis are not established.");
-    expect(html).toContain('<strong>0.03 USD</strong><br/><span class="muted">recorded award ceilings captured</span>');
+    expect(html).toContain("$0.03 awarded");
+    expect(html).not.toMatch(/award-version|unbound invoice|0.03 USD/);
+    expect(html).toContain("Reimbursements not assessed");
     expect(html).toContain('<strong>Unassessed</strong><br/><span class="muted">uncovered after likely dollars, not counting local match</span>');
     const unset=buildPortfolioFundingSnapshot({projects:[{profile:{funding_need_amount:100},awards:[]},{profile:null,awards:[]}]});
     expect(render(unset)).toContain('uncovered after likely dollars, not counting local match or 1 project with no funding need set</span>');
@@ -35,7 +36,7 @@ describe("buildRtpExportHtml", () => {
     expect(call(null)).toContain('<strong>At most $100</strong><br/><span class="muted">uncovered');
     expect(call(null)).toContain('No amount on 1 pursued call, so gaps could be fewer or smaller.');
     const zero=buildPortfolioFundingSnapshot({projects:[{profile:null,awards:[{...award,awarded_amount:'0.00'}]}]});
-    expect(render(zero)).toContain('<strong>0 USD</strong><br/><span class="muted">recorded award ceilings captured</span>');
+    expect(render(zero)).toContain("$0 awarded");
   });
 
   it("opens with the plan at a glance before its sections", () => {

@@ -373,7 +373,7 @@ describe("RtpReportDetail", () => {
           reviewNow: OPEN_REVIEW,
           publicReview: setup ? { label: "Public review not set up", detail: task, tone: "warning", actionItems: [task] } : { label: "Public review active", detail: "1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff.", tone: "warning", actionItems: [] },
           campaignCounts: { wholePlan: 1, oneChapter: 1 },
-          comments: { pending: 1, flagged: 3, ready: 2 },
+          comments: { pending: 1, flagged: 3, ready: 2, held: 1 },
         }}
       />
     );
@@ -393,10 +393,11 @@ describe("RtpReportDetail", () => {
       // Changed amounts read as money, and a changed award ceiling is a change.
       expect(document.body).toHaveTextContent(changed
         ? `Uncovered, not counting local match: ${possible ? "at most " : ""}$3,975,000.50 to $2,500,000.`
-        : "Recorded award ceilings: 100.00 USD to 250.00 USD.");
+        : "Recorded award ceilings: $100 to $250.");
     } else {
       expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
       expect(screen.getAllByText("Comments still under review").length).toBeGreaterThan(0);
+      expect(screen.getByText("Staff or private notes: 1")).toBeInTheDocument();
       expect(screen.getByText("Flagged comments: 3")).toBeInTheDocument();
       expect(screen.getByText(/Next step: Close pending comment review\./i)).toBeInTheDocument();
     }

@@ -1,10 +1,11 @@
 /** The renderer supplies the ordered fragments. Only their fingerprints and short labels leave the server. */
 import { z } from "zod";
-import { comparableFundingText, readComparableFunding } from "@/lib/grants/award-handoff";
+import { formatCurrencyTotals } from "@/lib/grants/award-currency";
+import { comparableFundingTotals, comparableFundingText, readComparableFunding } from "@/lib/grants/award-handoff";
 import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import { hashFrozenRecord as digest } from "@/lib/land-use-plans/versioning";
 import { formatMoney } from "@/lib/money/format";
-import { amountsLeftOut, GAP_LEAVES_OUT, portfolioGapNotKnown, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { amountsLeftOut, fundingWords, GAP_LEAVES_OUT, portfolioGapNotKnown, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import type { getRtpPacketPresetAlignment } from "@/lib/reports/catalog";
 import { currentRtpSavedLabel, type RtpCycleReadinessSummary, type RtpCycleWorkflowSummary, type RtpPublicReviewSummary } from "@/lib/rtp/catalog";
 import {
@@ -133,7 +134,7 @@ export type RtpLivePlan = {
   reviewNow: RtpPublicReviewSummary | null;
   publicReview: RtpPublicReviewSummary | null;
   campaignCounts: { wholePlan: number; oneChapter: number } | null;
-  comments: { pending: number; flagged: number; approved: number; ready: number } | null;
+  comments: { pending: number; flagged: number; approved: number; ready: number; held?: number } | null;
   funding: PortfolioFundingSnapshot | null;
   /** The same records counted as files without a plan record could: a pursued call beside its award, and reimbursement by its totals alone. */
   fundingAsFirstCounted?: PortfolioFundingSnapshot | null;
@@ -334,7 +335,11 @@ function compareFunding(stored: Record<string, unknown> | null, plan: RtpLivePla
     for (const field of ["ceiling", "match"] as const) {
       const before = comparableFundingText(saved.comparableFunding, field);
       const after = comparableFundingText(live.comparableFunding, field);
-      if (before !== after) changes.push((field === "ceiling" ? "Recorded award ceilings: " : "Recorded match: ") + before + " to " + after + ".");
+      if (before === after) continue;
+      const from = formatCurrencyTotals(comparableFundingTotals(saved.comparableFunding, field), "auto");
+      const to = formatCurrencyTotals(comparableFundingTotals(live.comparableFunding, field), "auto");
+      const label = field === "ceiling" ? "Recorded award ceilings" : "Recorded match";
+      changes.push(from === to ? `${label} changed in scope.` : `${label}: ${from} to ${to}.`);
     }
   }
   const reimbursement = text(stored.reimbursementLabel);
@@ -343,13 +348,13 @@ function compareFunding(stored: Record<string, unknown> | null, plan: RtpLivePla
     && (["paidReimbursementAmount", "outstandingReimbursementAmount", "uninvoicedAwardAmount"] as const).every((key) => saved[key] === first[key])
     && (saved.latestSourceUpdatedAt === live.latestSourceUpdatedAt || ["Review reimbursement exceptions", "Reimbursement availability unassessed"].includes(live.reimbursementLabel));
   if (!sameReimbursement && reimbursement && reimbursement !== live.reimbursementLabel) {
-    changes.push("Reimbursement status: " + reimbursement + " to " + live.reimbursementLabel + ".");
+    changes.push("Reimbursement status: " + fundingWords(reimbursement) + " to " + fundingWords(live.reimbursementLabel) + ".");
   } else if (!sameReimbursement && reimbursement && text(stored.reimbursementReason) && stored.reimbursementReason !== live.reimbursementReason) {
     changes.push("The reason for the reimbursement status changed.");
   }
   if (!sameGap && savedNumber(stored.gapProjectCount) !== null && (saved.gapProjectCount !== live.gapProjectCount || limit(saved) !== limit(live))) {
     const describe = (v: PortfolioFundingSnapshot) =>
-      v.label + " with " + limit(v) + v.gapProjectCount + " gap project" + (v.gapProjectCount === 1 ? "" : "s");
+      fundingWords(v.label) + " with " + limit(v) + v.gapProjectCount + " gap project" + (v.gapProjectCount === 1 ? "" : "s");
     changes.push("Generated as " + describe(saved) + ". The current source is " + describe(live) + ".");
   }
   return changes.length ? { label: "Project funding", status: "updated", detail: changes.join(" ") } : null;

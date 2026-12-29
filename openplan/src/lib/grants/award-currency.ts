@@ -1,4 +1,4 @@
-import { storageMoney, type ComparableAward, type ManagedInvoice } from "@/lib/grants/award-handoff";
+import { comparableFundingTotals, type ComparableFunding, storageMoney, type ComparableAward, type ManagedInvoice } from "@/lib/grants/award-handoff";
 import { computeInvoiceRetentionWithheld, computeNetInvoiceAmount, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import type { ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { DEFAULT_MONEY_CURRENCY, formatMoney, isSupportedCurrency } from "@/lib/money/format";
@@ -15,8 +15,19 @@ export function formatCurrency(value: number | string | null | undefined) {
 }
 
 /** One amount for each currency, never added together: "$3,497,000.00 and CA$500.00". */
-export function formatCurrencyTotals(totals: ReadonlyArray<{ amount: ExactMoneyAmount; currency: string }>): string {
-  return totals.map(({ amount, currency }) => formatMoney(amount, { precision: "cents", currency })).join(" and ") || "Unassessed";
+export function formatCurrencyTotals(totals: ReadonlyArray<{ amount: ExactMoneyAmount; currency: string }>, precision: "auto" | "cents" = "cents"): string {
+  return totals.map(({ amount, currency }) => formatMoney(amount, { precision, currency })).join(" and ") || "Unassessed";
+}
+
+/** Public wording for the plan and its project rows. Keep separate currencies and every exclusion. */
+export function planAwardAmounts(facts: ComparableFunding): string {
+  const awards = comparableFundingTotals(facts, "ceiling");
+  const match = comparableFundingTotals(facts, "match");
+  const amounts = [
+    awards.length ? `${formatCurrencyTotals(awards, "auto")} awarded` : "Award amount not assessed",
+    match.length ? `${formatCurrencyTotals(match, "auto")} match` : "match not assessed",
+  ];
+  return [`${amounts.join(", ")}.`, ...facts.reasons, "The funding gap has not been assessed."].join(" ");
 }
 
 export type RequestAward = Pick<ComparableAward, "id" | "latest_handoff_revision_id" | "current_handoff_revision_id"> | null | undefined;

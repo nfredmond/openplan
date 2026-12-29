@@ -359,7 +359,7 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     // This section used to be ABSENT from this document while the board packet
     // contained it, and neither document said so.
     expect(html).toContain("<h3>Project funding</h3>");
-    expect(html).toContain("recorded award ceilings captured");
+    expect(html).toContain("Award limits");
     // And the comment counts, which were also packet-only.
     expect(html).toMatch(/Comments: \d+ approved and sorted by topic, \d+ waiting for review/);
   });

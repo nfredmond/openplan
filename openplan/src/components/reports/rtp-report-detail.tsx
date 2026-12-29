@@ -1,4 +1,4 @@
-import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
+import { planAwardAmounts } from "@/lib/grants/award-currency";
 import type { RtpPacketChange, RtpPacketComparison } from "@/lib/reports/rtp-packet-plan";
 import Link from "next/link";
 import { ReportArtifactPreview } from "@/app/(app)/reports/[reportId]/_components/report-artifact-preview";
@@ -10,7 +10,7 @@ import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { WorkspaceTimeZoneNote } from "@/components/workspaces/workspace-time-zone-note";
 import { EmptyState } from "@/components/ui/state-block";
-import { GAP_LEAVES_OUT, noAmountNote, portfolioGapNotKnown, portfolioNeedNotSetCount, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { fundingWords, GAP_LEAVES_OUT, noAmountNote, portfolioGapNotKnown, portfolioNeedNotSetCount, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import {
   buildRtpReleaseReviewSummary,
   formatRtpCycleStatusLabel,
@@ -150,7 +150,7 @@ export function RtpReportDetail({
     reviewNow: RtpPublicReviewSummary | null;
     publicReview: RtpPublicReviewSummary | null;
     campaignCounts: { wholePlan: number; oneChapter: number } | null;
-    comments: { pending: number; flagged: number; ready: number } | null;
+    comments: { pending: number; flagged: number; held?: number; ready: number } | null;
   };
 }) {
   const latestArtifactGeneratedAt = artifacts[0]?.generated_at ?? report.generated_at;
@@ -324,15 +324,15 @@ export function RtpReportDetail({
                 <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Funding at generation</p>
-                    <p className="mt-2 text-sm font-semibold text-foreground">{generationContext.fundingSnapshot?.label ?? "Unknown"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{generationContext.fundingSnapshot?.comparableFunding ? comparableFundingDisclosure(generationContext.fundingSnapshot.comparableFunding) : generationContext.fundingSnapshot?.reason ?? "No funding summary saved."}</p>
-                    <p className="mt-2 text-xs text-muted-foreground">{generationContext.fundingSnapshot?.reimbursementLabel ?? "Reimbursement status unknown"}</p>
+                    <p className="mt-2 text-sm font-semibold text-foreground">{fundingWords(generationContext.fundingSnapshot?.label ?? "Unknown")}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{generationContext.fundingSnapshot?.comparableFunding ? planAwardAmounts(generationContext.fundingSnapshot.comparableFunding) : generationContext.fundingSnapshot?.reason ?? "No funding summary saved."}</p>
+                    <p className="mt-2 text-xs text-muted-foreground">{fundingWords(generationContext.fundingSnapshot?.reimbursementLabel ?? "Reimbursement status unknown")}</p>
                   </div>
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Current funding</p>
-                    <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.fundingSnapshot?.label ?? "Unknown"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{currentContext.fundingSnapshot?.comparableFunding ? comparableFundingDisclosure(currentContext.fundingSnapshot.comparableFunding) : currentContext.fundingSnapshot?.reason ?? "Current funding unavailable."}</p>
-                    <p className="mt-2 text-xs text-muted-foreground">{currentContext.fundingSnapshot?.reimbursementLabel ?? "Reimbursement status unknown"}</p>
+                    <p className="mt-2 text-sm font-semibold text-foreground">{fundingWords(currentContext.fundingSnapshot?.label ?? "Unknown")}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{currentContext.fundingSnapshot?.comparableFunding ? planAwardAmounts(currentContext.fundingSnapshot.comparableFunding) : currentContext.fundingSnapshot?.reason ?? "Current funding unavailable."}</p>
+                    <p className="mt-2 text-xs text-muted-foreground">{fundingWords(currentContext.fundingSnapshot?.reimbursementLabel ?? "Reimbursement status unknown")}</p>
                   </div>
                 </div>
               ) : null}
@@ -378,6 +378,7 @@ export function RtpReportDetail({
                   <p className="text-label font-semibold text-muted-foreground">Ready comments</p>
                   <p className="mt-2 text-sm font-semibold text-foreground">{currentContext.comments?.ready ?? "Unavailable"}</p>
                   <p className="mt-1 text-xs text-muted-foreground">Approved and sorted by topic.</p>
+                  {currentContext.comments?.held ? <p className="mt-1 text-xs text-muted-foreground">Staff or private notes: {currentContext.comments.held}</p> : null}
                 </div>
                 <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                   <p className="text-label font-semibold text-muted-foreground">Pending comments</p>
