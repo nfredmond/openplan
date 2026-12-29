@@ -1119,6 +1119,25 @@ describe("the workspace funding answers count projects in plain words", () => {
     ]);
   });
 
+  it("says a gap count is at most that many when a pursued call has no amount", () => {
+    const shown = (possibleGapProjectCount: number) => {
+      const context = fundingWorkspace({ projectFundingGapProjects: 2 });
+      context.operationsSummary.possibleGapProjectCount = possibleGapProjectCount;
+      const answer = buildAssistantResponse(context, "workspace-funding");
+      const link = answer.quickLinks?.find((item) => item.id === "workspace-funding-agent");
+      return [
+        answer.summary,
+        buildAssistantPreview(context).stats.find((stat) => stat.label === "Gap projects")?.value,
+        link?.statusLabel,
+        link?.reason,
+      ];
+    };
+    expect(shown(0)).toEqual(["2 projects still have a gap after the grants being pursued.", "2", "2 gap projects", "Some projects still have a funding gap."]);
+    // One gap is certain, so only the count is a limit.
+    expect(shown(1)).toEqual(["At most 2 projects still have a gap after the grants being pursued.", "At most 2", "At most 2 gap projects", "Some projects still have a funding gap."]);
+    expect(shown(2)[3]).toBe("Some projects may still have a funding gap.");
+  });
+
   it("keeps possible workspace invoice award links subject to review", () => {
     const one = fundingWorkspace({}, [relinkCommand(1)]);
     const two = fundingWorkspace({}, [relinkCommand(2)]);

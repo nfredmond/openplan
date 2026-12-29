@@ -29,7 +29,7 @@ import {
   resolveRtpFundingFollowThrough,
 } from "@/lib/operations/grants-links";
 import { buildPlanReadiness, type PlanReadinessCheck } from "@/lib/plans/catalog";
-import { buildProjectFundingStackSummary, fundingGapText, portfolioNeedNotSetCount } from "@/lib/projects/funding";
+import { buildProjectFundingStackSummary, countPossibleGaps, fundingGapText, portfolioNeedNotSetCount } from "@/lib/projects/funding";
 import {
   buildRtpReleaseReviewSummary,
   parseStoredRtpPublicReviewSummary,
@@ -441,6 +441,8 @@ export type WorkspaceOperationsSummary = {
   /** Preserve a withheld reimbursement decision even if another command leads. */
   reimbursementNotice?: string | null;
   fundingGapUnassessed?: boolean;
+  /** How many of `counts.projectFundingGapProjects` rest on a pursued call with no amount. */
+  possibleGapProjectCount?: number;
   posture: "stable" | "active" | "attention";
   headline: string;
   detail: string;
@@ -1463,7 +1465,9 @@ export function buildWorkspaceOperationsSummary({
               outstandingReimbursementAmount: asNumber(fallbackRtpFundingSnapshot.outstandingReimbursementAmount),
               uninvoicedAwardAmount: asNumber(fallbackRtpFundingSnapshot.uninvoicedAwardAmount),
               likelyCoveredProjectCount: asNumber(fallbackRtpFundingSnapshot.likelyCoveredProjectCount) ?? 0,
+              gapProjectCount: asNumber(fallbackRtpFundingSnapshot.gapProjectCount),
               gapAtMost: fallbackRtpFundingSnapshot.gapAtMost === true,
+              possibleGapProjectCount: asNumber(fallbackRtpFundingSnapshot.possibleGapProjectCount) ?? undefined,
             }
           : null
     );
@@ -2299,6 +2303,7 @@ export function buildWorkspaceOperationsSummary({
     });
   }
 
+  const { possibleGapProjectCount } = countPossibleGaps(fundingGapProjects.map(({ summary }) => summary));
   if (fundingGapProjects.length > 0) {
     const firstFundingGapProject = fundingGapProjects[0];
     queueCandidates.push({
@@ -2306,14 +2311,14 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Close project funding gaps",
-      detail: `${fundingGapProjects.some(({ summary }) => summary.gapAtMost) ? "At most " : ""}${fundingGapProjects.length} project funding stack${fundingGapProjects.length === 1 ? " still shows" : "s still show"} an uncovered gap after current pursued dollars.${firstFundingGapProject ? ` ${firstFundingGapProject.project.name} still carries ${fundingGapText(formatCurrency(firstFundingGapProject.summary.unfundedAfterLikelyAmount), firstFundingGapProject.summary)} uncovered.` : ""}`,
+      detail: `${possibleGapProjectCount > 0 ? "At most " : ""}${fundingGapProjects.length} project funding stack${fundingGapProjects.length === 1 ? " still shows" : "s still show"} an uncovered gap after current pursued dollars.${firstFundingGapProject ? ` ${firstFundingGapProject.project.name} still carries ${fundingGapText(formatCurrency(firstFundingGapProject.summary.unfundedAfterLikelyAmount), firstFundingGapProject.summary)} uncovered.` : ""}`,
       href: firstFundingGapProject ? `/projects/${firstFundingGapProject.project.id}#project-funding-opportunities` : "/projects",
       targetProjectId: firstFundingGapProject?.project.id ?? null,
       targetProjectName: firstFundingGapProject?.project.name ?? null,
       tone: "warning",
       priority: 7,
       badges: [
-        { label: "Gap projects", value: fundingGapProjects.length },
+        { label: "Gap projects", value: possibleGapProjectCount > 0 ? `At most ${fundingGapProjects.length}` : fundingGapProjects.length },
         { label: "Largest gap", value: firstFundingGapProject ? `${firstFundingGapProject.summary.gapAtMost ? "At most " : ""}${formatCurrency(firstFundingGapProject.summary.unfundedAfterLikelyAmount)}` : null },
       ],
     });
@@ -2599,6 +2604,7 @@ export function buildWorkspaceOperationsSummary({
     readNotice,
     reimbursementNotice,
     fundingGapUnassessed,
+    possibleGapProjectCount,
     counts: {
       projects: projects.length,
       activeProjects,

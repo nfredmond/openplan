@@ -256,6 +256,8 @@ export function asPortfolioFundingSnapshot(
     ...amountsLeftOut({
       pursuedWithoutAmountCount: asNullableNumber(record.pursuedWithoutAmountCount) ?? 0,
       gapAtMost: record.gapAtMost === true,
+      possibleGapProjectCount: asNullableNumber(record.possibleGapProjectCount) ?? 0,
+      gapWithoutAmountCount: asNullableNumber(record.gapWithoutAmountCount) ?? 0,
     }),
     paidReimbursementAmount:
       asNullableNumber(record.paidReimbursementAmount),

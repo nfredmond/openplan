@@ -232,7 +232,8 @@ function buildRunContext(): RunAssistantContext {
 
 describe("buildAssistantChatContextLines", () => {
   it("serializes workspace context with surface, workspace, and operations posture lines", () => {
-    const lines = buildAssistantChatContextLines(buildWorkspaceContext());
+    const context = buildWorkspaceContext();
+    const lines = buildAssistantChatContextLines(context);
     const joined = lines.join("\n");
 
     expect(lines[0]).toBe("Current surface: workspace");
@@ -240,6 +241,11 @@ describe("buildAssistantChatContextLines", () => {
     expect(joined).toContain('Most recent project: "Elm Corridor Study"');
     expect(joined).toContain("Operations posture: attention. Two funding decisions are overdue.");
     expect(joined).toContain("Funding queue: 6 opportunities (3 open, 1 closing soon, 2 overdue decisions)");
+    expect(joined).toContain("· 2 projects with funding gaps");
+    for (const readNotice of [null, "Some records could not be read."]) {
+      Object.assign(context.operationsSummary, { possibleGapProjectCount: 1, readNotice });
+      expect(buildAssistantChatContextLines(context).join("\n")).toContain("at most 2 projects with funding gaps");
+    }
     expect(joined).toContain("Command queue depth: 7");
     expect(joined).toContain("Next queued command: Record the SS4A pursue decision");
   });

@@ -208,6 +208,7 @@ type FundingFollowThroughLike = {
   pipelineStatus?: string | null;
   /** A pursued call has no amount, so the gap could be smaller or closed. */
   gapAtMost?: boolean;
+  possibleGapProjectCount?: number;
 };
 
 export function resolveRtpFundingFollowThrough(snapshot: FundingFollowThroughLike | null | undefined) {
@@ -225,9 +226,12 @@ export function resolveRtpFundingFollowThrough(snapshot: FundingFollowThroughLik
   }
 
   if ((snapshot.unfundedAfterLikelyAmount ?? 0) > 0 || (snapshot.gapProjectCount ?? 0) > 0) {
+    // One certain gap is enough to say so. A single project's snapshot carries no counts.
+    const everyGapPossible =
+      snapshot.gapAtMost && (snapshot.possibleGapProjectCount ?? 1) >= (snapshot.gapProjectCount ?? 1);
     return {
       href: "/grants#grants-gap-resolution-lane",
-      title: `Linked RTP projects ${snapshot.gapAtMost ? "may still" : "still"} have funding gaps.`,
+      title: `Linked RTP projects ${everyGapPossible ? "may still" : "still"} have funding gaps.`,
       actionLabel: "Open gap resolution",
     };
   }

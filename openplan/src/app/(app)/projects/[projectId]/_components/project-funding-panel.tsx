@@ -253,7 +253,7 @@ export function ProjectFundingPanel({
   const likelyUnread = fundingAwardsReadFailed ? "The awards for these calls could not be read."
     : fundingOpportunitiesReadFailed || fundingOpportunitiesPending ? "Funding calls could not be read." : null;
   const { gapAtMost, pursuedWithoutAmountCount } = fundingStackSummary;
-  const likelyPhrase = likelyUnread ? "likely amount unknown" : pursuedDollars.amount === null ? "no likely amount set"
+  const likelyPhrase = likelyUnread ? "likely amount unknown" : pursuedDollars.amount === null ? "likely amount not recorded"
     : `${pursuedWithoutAmountCount > 0 ? "at least " : ""}${fmtCurrency(likelyFundingAmount)} likely`;
   const usage = fundingStackSummary.reimbursementCoverageRatio;
   const percentOfCeilings = usage === null ? null
@@ -345,7 +345,7 @@ export function ProjectFundingPanel({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Likely pursued</p>
-              <p className="module-summary-value text-base leading-tight">{likelyUnread ? "Unknown" : pursuedDollars.amount === null ? "Not set" : fmtCurrency(likelyFundingAmount)}</p>
+              <p className="module-summary-value text-base leading-tight">{likelyUnread ? "Unknown" : pursuedDollars.amount === null ? "Not recorded" : fmtCurrency(likelyFundingAmount)}</p>
               <p className="module-summary-detail">{likelyUnread ?? pursuedDollars.note}</p>
             </div>
             <div className="module-summary-card">
@@ -456,7 +456,7 @@ export function ProjectFundingPanel({
                 <div key={lane.id} className="grid gap-3 px-5 py-4 md:grid-cols-[0.95fr_0.75fr_1.45fr_1.45fr] md:items-start">
                   <div>
                     <p className="text-sm font-semibold text-foreground">{lane.label}</p>
-                    <p className="mt-1 text-label text-muted-foreground">{lane.amount !== null ? [fmtCurrency(lane.amount), lane.amountLabel].filter(Boolean).join(" ") : "No amount"}</p>
+                    <p className="mt-1 text-label text-muted-foreground">{lane.amount !== null ? [lane.amountLimit, fmtCurrency(lane.amount), lane.amountLabel].filter(Boolean).join(" ") : "No amount"}</p>
                   </div>
                   <div>
                     {/* A grid child may be narrower than its content (globals.css), and a badge alone does not wrap. */}
@@ -677,7 +677,7 @@ export function ProjectFundingPanel({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Likely dollars</p>
-              <p className="module-summary-value text-base leading-tight">{likelyUnread ? "Unknown" : pursuedDollars.amount === null ? "Not set" : fmtCurrency(pursuedDollars.amount)}</p>
+              <p className="module-summary-value text-base leading-tight">{likelyUnread ? "Unknown" : pursuedDollars.amount === null ? "Not recorded" : fmtCurrency(pursuedDollars.amount)}</p>
               <p className="module-summary-detail">{likelyUnread ?? pursuedDollars.note}</p>
             </div>
             <div className="module-summary-card">

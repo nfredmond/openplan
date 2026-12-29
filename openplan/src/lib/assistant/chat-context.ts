@@ -326,14 +326,15 @@ function moduleLaneLines(context: WorkspaceAssistantContext, day: DayFormatter):
 
 function operationsSummaryLines(operationsSummary: WorkspaceAssistantContext["operationsSummary"]): string[] {
   const counts = operationsSummary.counts;
+  const gapProjects = `${operationsSummary.possibleGapProjectCount ? "at most " : ""}${counts.projectFundingGapProjects} projects with funding gaps`;
   const lines = [
     `Operations posture: ${operationsSummary.posture}. ${operationsSummary.headline}`,
     ...(operationsSummary.readNotice ? [
       operationsSummary.readNotice,
-      operationsSummary.fundingGapUnassessed ? "Project funding gaps unassessed." : `${counts.projectFundingGapProjects} projects with funding gaps`,
+      operationsSummary.fundingGapUnassessed ? "Project funding gaps unassessed." : gapProjects,
     ] : [
       `Portfolio counts: ${counts.projects} projects (${counts.activeProjects} active) · ${counts.plans} plans (${counts.plansNeedingSetup} needing setup) · ${counts.programs} programs (${counts.activePrograms} active) · ${counts.reports} reports (${counts.reportRefreshRecommended} refresh recommended, ${counts.reportNoPacket} without packets)`,
-      `Funding queue: ${counts.fundingOpportunities} opportunities (${counts.openFundingOpportunities} open, ${counts.closingSoonFundingOpportunities} closing soon, ${counts.overdueDecisionFundingOpportunities} overdue decisions) · ${operationsSummary.fundingGapUnassessed ? "funding gaps unassessed" : `${counts.projectFundingGapProjects} projects with funding gaps`}`,
+      `Funding queue: ${counts.fundingOpportunities} opportunities (${counts.openFundingOpportunities} open, ${counts.closingSoonFundingOpportunities} closing soon, ${counts.overdueDecisionFundingOpportunities} overdue decisions) · ${operationsSummary.fundingGapUnassessed ? "funding gaps unassessed" : gapProjects}`,
       `Command queue depth: ${queueDepth(operationsSummary)} · RTP funding-review packets: ${counts.rtpFundingReviewPackets}`,
     ]),
   ];

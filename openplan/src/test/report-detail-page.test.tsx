@@ -2710,6 +2710,14 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       expect(screen.queryByText(/Partial report data unavailable/i)).not.toBeInTheDocument();
     });
 
+    it.each([[{}, "$1,000,000"], [{ gapAtMost: true }, "At most $1,000,000"]])("prints the saved gap with its limit: %j", async (leftOut, amount) => {
+      const artifact = structuredClone(FUNDING_ARTIFACT);
+      Object.assign(artifact.metadata_json.sourceContext.projectFundingSnapshot, leftOut);
+      artifactsOrderMock.mockResolvedValueOnce({ data: [artifact], error: null });
+      render(await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) }));
+      expect(screen.getByText(`${amount} still uncovered after likely dollars.`)).toBeInTheDocument();
+    });
+
     it("withholds the funding-posture drift row when the live funding reads FAILED", async () => {
       artifactsOrderMock.mockResolvedValueOnce({ data: [FUNDING_ARTIFACT], error: null });
       fundingAwardsOrderMock.mockResolvedValueOnce({

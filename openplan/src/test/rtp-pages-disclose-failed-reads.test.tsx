@@ -1210,6 +1210,29 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
   });
 
+  it("says at most how many projects have a gap when a pursued call has no amount", async () => {
+    seedLinkedFunding(name);
+    const add = (table: string, change: (row: Record<string, unknown>) => Array<Record<string, unknown>>) => {
+      const [row] = tableResults[table].data as Array<Record<string, unknown>>;
+      tableResults[table] = { data: change(row), error: null };
+    };
+    // Project 1 is short with one amount missing. Project 2 is funded, so its missing amounts move no gap.
+    add("project_rtp_cycle_links", (row) => [row, { ...row, id: "link-2", project_id: "project-2", projects: { ...row.projects as object, id: "project-2", name: "Second project" } }]);
+    add("project_funding_profiles", (row) => [row, { ...row, project_id: "project-2" }]);
+    add("funding_awards", (row) => [{ ...row, awarded_amount: 4 }, { ...row, id: "award-2", project_id: "project-2" }]);
+    add("funding_opportunities", (row) => ["project-1", "project-2", "project-2"].map((project_id, index) => ({ ...row, id: `call-${index}`, project_id, expected_award_amount: null })));
+    add("billing_invoice_records", (row) => [row]);
+
+    if (name === "cycle detail") {
+      await renderDetail("projects");
+      expect(screen.getByText("Still unfunded").parentElement).toHaveTextContent("Still unfundedAt most 1No amount on 1 pursued call.");
+      return;
+    }
+    await renderPage();
+    // Once in the page figures and once in the plan's own row.
+    expect(screen.getAllByText("1 funded, 0 likely, at most 1 with a gap")).toHaveLength(2);
+  });
+
   it("counts the award on row 1,001, past the server's cap", async () => {
     seedLinkedFunding(name);
     const [award] = tableResults.funding_awards.data as Array<Record<string, unknown>>;
