@@ -348,6 +348,10 @@ describe("how much one view asks", () => {
         left = network.crashesNotLookedUp!;
       }
       expect(left).toBe(0);
+      // All 64 cells are only counted together. Their roads are read in halves,
+      // so a denser place cannot use up a whole view on one request group.
+      expect(service.queries.some(({ rings, countOnly }) => countOnly && rings.length === 64)).toBe(true);
+      expect(service.queries.every(({ rings, countOnly }) => countOnly || rings.length <= 32)).toBe(true);
     });
   }, 60_000);
 
