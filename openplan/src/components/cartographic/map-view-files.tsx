@@ -92,6 +92,7 @@ export function MapViewFiles({ workspaceId, module, camera }: {
           <p role="status">
             {preview.view.layers.length === 0 ? "Turn off all agency layers." :
               `Show ${preview.view.layers.length} agency ${preview.view.layers.length === 1 ? "layer" : "layers"} and turn off the rest.`}
+            {preview.view.switches.some((on, index) => on !== switches[index]) && " Map switches change to match the file."}
           </p>
           {preview.changed.length > 0 && (
             <p role="alert">Versions changed. Use these current versions? {preview.changed.join(", ")}</p>

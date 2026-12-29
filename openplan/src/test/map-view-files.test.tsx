@@ -73,7 +73,10 @@ describe("private map views", () => {
     vi.stubGlobal("fetch", vi.fn(async () => respond({ workspaceId, layers: catalog })));
     mount(catalog);
     choose(content);
-    fireEvent.click(await screen.findByText("Apply view"));
+    const apply = await screen.findByText("Apply view");
+    // The saved switches are the ones already on screen, so nothing is announced.
+    expect(screen.queryByText(/Map switches change/)).toBeNull();
+    fireEvent.click(apply);
     await screen.findByText("View opened.");
     expect(camera.restore).toHaveBeenCalledWith(bounds);
     expect(screen.getByTestId("drawing")).toHaveTextContent("Road 3 #222333,Road 2 #222333 true");
@@ -91,6 +94,7 @@ describe("private map views", () => {
     mount();
     choose(aerialFile());
     expect(await screen.findByRole("alert")).toHaveTextContent("Road 2 (version 21)");
+    expect(screen.getByText(/turn off the rest\. Map switches change to match the file\./)).toBeInTheDocument();
     upload = 22;
     fireEvent.click(screen.getByText("Use current versions"));
     expect(await screen.findByRole("alert")).toHaveTextContent("version 22");
