@@ -224,6 +224,7 @@ function PortalTabButton({
   label,
   count,
   bcp47,
+  disabled,
   onClick,
 }: {
   active: boolean;
@@ -232,6 +233,7 @@ function PortalTabButton({
   count?: number;
   /** The participant's locale, so a count is grouped the way they read numbers. */
   bcp47: string;
+  disabled: boolean;
   onClick: () => void;
 }) {
   const ready=useSyncExternalStore(subscribePortalReady,()=>true,()=>false);
@@ -239,13 +241,14 @@ function PortalTabButton({
     <button
       type="button"
       onClick={onClick}
-      disabled={!ready}
+      disabled={!ready || disabled}
       aria-busy={!ready}
       // Which view is open was shown only by an underline; say it to assistive
       // technology too.
       aria-pressed={active}
       className={cn(
         "inline-flex min-h-11 items-center gap-2 border-b-2 px-1 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:ring-offset-2",
+        disabled && "opacity-60",
         active
           ? "border-[color:var(--pine)] text-foreground"
           : "border-transparent text-muted-foreground hover:border-border hover:text-foreground"
@@ -455,6 +458,8 @@ export function PublicEngagementPortal({
   // E6 — the top-level comment the participant is replying to (null = a new
   // top-level submission). Set from a "Reply" button in the feed.
   const [replyTarget, setReplyTarget] = useState<{ id: string; label: string } | null>(null);
+  // Another tab would take the form, and its receipt, off the page.
+  const [sending, setSending] = useState(false);
   const { translations, translateComment, clearTranslation, checkTranslation, retryTranslation } = usePublicCommentTranslations(shareToken, approvedItems, previewMode);
 
   // Rebuilt from the bundle rather than passed as a function, and memoised so the
@@ -820,6 +825,7 @@ export function PublicEngagementPortal({
                 icon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
                 label={t("portal.tab.submit")}
                 bcp47={bcp47}
+                disabled={sending}
                 onClick={() => setActiveTab("submit")}
               />
             ) : null}
@@ -830,6 +836,7 @@ export function PublicEngagementPortal({
                 label={t("portal.tab.survey")}
                 count={readFailures.survey ? undefined : surveyQuestions.length}
                 bcp47={bcp47}
+                disabled={sending}
                 onClick={() => setActiveTab("survey")}
               />
             ) : null}
@@ -842,6 +849,7 @@ export function PublicEngagementPortal({
                    agency's responses, and we did not get to take it. */
                 count={readFailures.closeLoop ? undefined : reviewCounts.publishedResponses}
                 bcp47={bcp47}
+                disabled={sending}
                 onClick={() => setActiveTab("closeloop")}
               />
             ) : null}
@@ -852,6 +860,7 @@ export function PublicEngagementPortal({
               /* No badge when the read failed: "(0)" would say nobody commented. */
               count={readFailures.comments ? undefined : reviewCounts.byState.approved}
               bcp47={bcp47}
+              disabled={sending}
               onClick={() => setActiveTab("feedback")}
             />
           </div>
@@ -886,6 +895,7 @@ export function PublicEngagementPortal({
                   parentItemId={replyTarget?.id ?? null}
                   replyingToLabel={replyTarget?.label ?? null}
                   onCancelReply={replyTarget ? () => setReplyTarget(null) : undefined}
+                  onSendingChange={setSending}
                   previewMode={previewMode}
                 />
               </>
