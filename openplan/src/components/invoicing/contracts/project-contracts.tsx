@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { inWords } from "@/lib/text/words";
 import { createClient } from "@/lib/supabase/server";
 type ProjectContractRow = { id: string; title: string; engagement_kind: string };
@@ -12,13 +13,15 @@ export async function readProjectContracts(projectId: string, workspaceId: strin
   if (result.data.length < 200) return rows;
  }
 }
-export function ProjectContracts({ projectId, workspaceId, rows, canOpen, canCreate }: {
+export function ProjectContracts({ projectId, workspaceId, rows, role }: {
  projectId: string; workspaceId: string; rows: ProjectContractRow[] | null;
- /** The contract pages refuse a viewer, so a viewer reads the titles without links. */
- canOpen: boolean;
- /** Only an owner or administrator gets the form that adds a contract. */
- canCreate: boolean;
+ /** The reader's role in the project's workspace. */
+ role: string | null | undefined;
 }) {
+ // The contract pages refuse a viewer, so a viewer reads the titles without links.
+ const canOpen = Boolean(role) && !isReadOnlyWorkspaceRole(role);
+ // Only an owner or administrator gets the form that adds a contract.
+ const canCreate = canAccessWorkspaceAction("invoices.write", role);
  if (!rows) return <section className="rounded border p-4"><h2 className="font-semibold">Planning contracts</h2><p>Contracts could not be read. No contract totals are asserted.</p></section>;
  return <section className="space-y-3 rounded border p-4">
   <h2 className="text-lg font-semibold">Planning contracts</h2>

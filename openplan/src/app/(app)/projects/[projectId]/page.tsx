@@ -1226,13 +1226,7 @@ export default async function ProjectDetailPage({
       <PageTabPanel tabKey="overview" active={activeTab === "overview"}>
         <ProjectOverviewTab
           contractSection={
-            <ProjectContracts
-              projectId={project.id}
-              workspaceId={project.workspace_id}
-              rows={contractRows}
-              canOpen={Boolean(projectRole) && !isReadOnlyWorkspaceRole(projectRole)}
-              canCreate={canAccessWorkspaceAction("invoices.write", projectRole)}
-            />
+            <ProjectContracts projectId={project.id} workspaceId={project.workspace_id} rows={contractRows} role={projectRole} />
           }
           postureHeader={{
             project,
