@@ -18,6 +18,7 @@ import {
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
 import { lapseDateToIsoInstant } from "@/components/projects/award-expenditure-deadline-control";
+import { UTC_TIME_ZONE, timeZoneInputLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * "Fully spent" is deliberately absent from the spending-status select here.
@@ -34,12 +35,6 @@ import { lapseDateToIsoInstant } from "@/components/projects/award-expenditure-d
  * and stamps on the row as an imported closure — rather than by a value in a
  * dropdown that looks identical to a close-out this product verified.
  */
-function toIsoDateTime(value: string): string | undefined {
-  if (!value) return undefined;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
-}
-
 type AwardValues = {
   title: string;
   opportunityId: string;
@@ -67,7 +62,10 @@ export function ProjectFundingAwardCreator({
   titleLabel = "Record a funding award",
   description,
   canRecordClosure = false,
+  calendar,
 }: {
+  /** The workspace's calendar. The obligation time is entered on its clock, or on UTC without one. */
+  calendar?: WorkspaceCalendar | null;
   projectId: string;
   opportunityOptions: Array<{ id: string; title: string }>;
   defaultOpportunityId?: string | null;
@@ -84,6 +82,8 @@ export function ProjectFundingAwardCreator({
 }) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
+  const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
+  const zoneLabel = timeZoneInputLabel(calendar);
 
   const steps = useMemo<GuidedFlowStep<AwardValues>[]>(
     () => [
@@ -277,7 +277,7 @@ export function ProjectFundingAwardCreator({
         ],
         render: (flow) => (
           <>
-            <GuidedFlowRow flow={flow} name="obligationDueAt" label="Obligation due">
+            <GuidedFlowRow flow={flow} name="obligationDueAt" label={`Obligation due (${zoneLabel})`}>
               <Input {...flow.text("obligationDueAt")} type="datetime-local" />
             </GuidedFlowRow>
 
@@ -319,7 +319,7 @@ export function ProjectFundingAwardCreator({
         ),
       },
     ],
-    [opportunityOptions, canRecordClosure]
+    [opportunityOptions, canRecordClosure, zoneLabel]
   );
 
   const flow = useGuidedFlow<AwardValues>({
@@ -355,7 +355,7 @@ export function ProjectFundingAwardCreator({
           awardedAmount: values.awardedAmount ? Number(values.awardedAmount) : 0,
           matchAmount: values.matchAmount ? Number(values.matchAmount) : 0,
           matchPosture: values.matchPosture,
-          obligationDueAt: toIsoDateTime(values.obligationDueAt),
+          obligationDueAt: typedInstant(values.obligationDueAt, timeZone, "the obligation deadline") ?? undefined,
           obligatedOn: values.obligatedOn || undefined,
           // The day that was typed, stored as the lapse date field stores it.
           expenditureDeadlineAt: lapseDateToIsoInstant(values.expenditureDeadlineAt) ?? undefined,

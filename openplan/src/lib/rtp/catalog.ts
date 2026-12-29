@@ -1,4 +1,5 @@
 import { getReportPacketWorkStatus, type ReportStatusTone } from "@/lib/reports/catalog";
+import { formatWorkspaceRecordTime, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -283,6 +284,27 @@ export function formatRtpDate(value: string | null | undefined): string {
   return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString("en-US");
 }
 
+/**
+ * The public review window on the workspace calendar, with the zone named once:
+ * "July 1, 2027 at 09:00 to July 31, 2027 at 17:00 (America/Los_Angeles)".
+ *
+ * Both ends are instants a planner typed on the workspace's clock. Printed as
+ * a day in the server's zone, a review closing at 5 p.m. Pacific on July 31
+ * read as August 1 on the hosted site. Every screen, the workflow text, the
+ * drafting facts and the export print the window through here.
+ */
+export function formatRtpReviewWindow(
+  openAt: string | null | undefined,
+  closeAt: string | null | undefined,
+  calendar: WorkspaceCalendar | null
+): string {
+  if (!openAt || !closeAt) return "Not set";
+  const zone = ` (${calendar ? timeZoneInputLabel(calendar) : "UTC, workspace calendar unavailable"})`;
+  const open = formatWorkspaceRecordTime(openAt, calendar);
+  const close = formatWorkspaceRecordTime(closeAt, calendar);
+  return `${open.endsWith(zone) && close.endsWith(zone) ? open.slice(0, -zone.length) : open} to ${close}`;
+}
+
 export function rtpCycleStatusTone(status: string | null | undefined): "info" | "success" | "warning" | "danger" | "neutral" {
   if (status === "adopted") return "success";
   if (status === "public_review") return "info";
@@ -394,11 +416,14 @@ export function buildRtpAdoptionRecordProofSummary({
   requiredChaptersCompleteCount,
   packetRecordCount,
   generatedPacketCount,
+  calendar,
 }: {
   status: string | null | undefined;
   adoptionTargetDate: string | null | undefined;
   publicReviewOpenAt: string | null | undefined;
   publicReviewCloseAt: string | null | undefined;
+  /** The workspace's calendar, or null when it could not be read. The review window is printed on it. */
+  calendar: WorkspaceCalendar | null;
   requiredChapterCount: number;
   requiredChaptersReadyForReviewCount: number;
   requiredChaptersCompleteCount: number;
@@ -423,7 +448,7 @@ export function buildRtpAdoptionRecordProofSummary({
       label: "Public review window",
       ready: hasReviewWindow,
       detail: hasReviewWindow
-        ? `Review window recorded from ${formatRtpDate(publicReviewOpenAt)} through ${formatRtpDate(publicReviewCloseAt)}.`
+        ? `Review window recorded as ${formatRtpReviewWindow(publicReviewOpenAt, publicReviewCloseAt, calendar)}.`
         : "Record both the public review open and close dates so the operator can verify the review record.",
     },
     {

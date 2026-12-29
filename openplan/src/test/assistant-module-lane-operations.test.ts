@@ -325,21 +325,21 @@ describe("grants lane operations", () => {
       expect(wording).not.toContain("Later program");
       expect(action.executeAction).toBeUndefined();
       if (caseName === "internal decision") {
-        expect(summary).toMatchObject({ closingSoon: 1, decisionOnlySoon: 1, overdueDecision: 0 });
+        expect(summary).toMatchObject({ closingSoon: 0, decisionSoon: 1, overdueDecision: 0 });
         expect(wording).toContain("1 internal decision is due within 14 days");
         expect(wording).not.toMatch(/window closes|1 closing|\(closes /i);
         expect(response.evidence).toContain("Internal decisions due within 14 days: 1");
       } else if (caseName === "overdue decision") {
-        expect(summary).toMatchObject({ closingSoon: 0, decisionOnlySoon: 0, overdueDecision: 1 });
+        expect(summary).toMatchObject({ closingSoon: 0, decisionSoon: 0, overdueDecision: 1 });
         expect(wording).toContain("1 decision is overdue");
         expect(wording).not.toContain("(closes ");
       } else if (caseName === "close and overdue") {
-        expect(summary).toMatchObject({ closingSoon: 1, decisionOnlySoon: 0, overdueDecision: 1 });
+        expect(summary).toMatchObject({ closingSoon: 1, decisionSoon: 0, overdueDecision: 1 });
         expect(response.summary).toContain("1 window closes within 14 days");
         expect(response.summary).toContain("1 decision is overdue");
         expect(response.summary).not.toContain("2 opportunities");
       } else {
-        expect(summary).toMatchObject({ closingSoon: 2, decisionOnlySoon: 0, overdueDecision: 0 });
+        expect(summary).toMatchObject({ closingSoon: 2, decisionSoon: 0, overdueDecision: 0 });
         expect(wording).toContain("2 windows close within 14 days");
       }
     }

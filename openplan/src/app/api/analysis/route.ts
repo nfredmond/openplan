@@ -10,6 +10,7 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import {
   fetchCensusForCorridor,
   censusReportedFigures,
+  censusIncompleteNote,
   censusUniverseUnavailableNote,
   bboxFromGeojson,
   ACS_YEAR,
@@ -752,7 +753,8 @@ export async function POST(request: NextRequest) {
               census.clip.status === "unclipped_county_fallback"
                 ? `Corridor centroid-clip unavailable; figures cover the whole overlapping county set (${census.clip.countyTracts} tracts across ${census.clip.counties} ${census.clip.counties === 1 ? "county" : "counties"}), not just the drawn corridor.`
                 : census.clip.status === "empty"
-                  ? "No resolvable study-area geography or ACS data; demographic figures are empty."
+                  ? (censusIncompleteNote(census.clip) ??
+                    "No resolvable study-area geography or ACS data; demographic figures are empty.")
                   : census.clip.status === "touching_tracts"
                     ? CENSUS_TOUCHING_TRACTS_NOTE
                     : "Figures are clipped to tracts whose centroid falls inside the drawn corridor.",

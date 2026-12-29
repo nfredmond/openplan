@@ -10,6 +10,7 @@ import {
   type FundingOpportunityRow,
   formatDateTime,
 } from "@/lib/grants/page-helpers";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type AwardedOpportunity = FundingOpportunityRow & {
   program: { id: string; title: string; funding_classification: string | null } | null;
@@ -23,14 +24,19 @@ export function GrantsAwardConversionSection({
   awardCommandCallout,
   canRecordClosure = false,
   canLinkProject,
+  calendar,
 }: {
+  calendar?: WorkspaceCalendar | null;
   awardedOpportunitiesMissingRecords: AwardedOpportunity[];
   awardConversionOpportunity: AwardedOpportunity | null;
   activeFocusedOpportunityId: string | null;
   awardCommandCallout: ReactNode | null;
   /** Owner or admin (awards.close): may record an award as already closed. */
   canRecordClosure?: boolean;
-  /** May write grants (programs.write). Only then does the opportunity's card have a project link to go to. */
+  /**
+   * May write grants (programs.write). Only then is there an award form, which
+   * the save would refuse, and a project link on the opportunity's card.
+   */
   canLinkProject: boolean;
 }) {
   return (
@@ -48,7 +54,12 @@ export function GrantsAwardConversionSection({
         </StatusBadge>
       </div>
 
-      {awardConversionOpportunity ? (
+      {awardConversionOpportunity && !canLinkProject ? (
+        // Links from the dashboard and the assistant still land here.
+        <p id="grants-award-conversion-composer" className="mt-5 scroll-mt-24 text-sm text-muted-foreground">
+          Your current access does not allow recording awards.
+        </p>
+      ) : awardConversionOpportunity ? (
         <div
           id="grants-award-conversion-composer"
           className={`mt-5 scroll-mt-24 rounded-3xl ${
@@ -64,6 +75,7 @@ export function GrantsAwardConversionSection({
             defaultProgramId={awardConversionOpportunity.program?.id ?? null}
             defaultTitle={`${awardConversionOpportunity.title} award`}
             canRecordClosure={canRecordClosure}
+            calendar={calendar}
             titleLabel="Record the award"
             description={awardConversionOpportunity.title}
           />

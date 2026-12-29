@@ -12,6 +12,8 @@
  * that deal; nothing in this module (or its callers) may block a citation.
  */
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { getManagedRunModeDefinition } from "@/lib/models/run-modes";
 import {
   isModelingClaimStatus,
@@ -202,13 +204,7 @@ export function rtpEvidenceRunWarnings(disclosure: RtpEvidenceRunDisclosure): st
 /** The model_runs columns the disclosure renders. One definition, so a caller cannot drop a column the line needs. */
 export type RtpEvidenceRunRow = { id: string; run_title: string; engine_key: string | null; status: string | null };
 
-type EvidenceQueryResult = { data: unknown; error: unknown };
-/** Structural client type — cast the real (deliberately untyped) client with `as unknown as RtpEvidenceSupabaseLike`. */
-export type RtpEvidenceSupabaseLike = {
-  from(table: string): {
-    select(columns: string): { in(column: string, values: string[]): PromiseLike<EvidenceQueryResult> };
-  };
-};
+export type RtpEvidenceSupabaseLike = Pick<SupabaseClient, "from">;
 
 /**
  * Load everything both citation surfaces (the public plan page and the
@@ -244,23 +240,33 @@ export async function loadRtpEvidenceRunDisclosures(
   const claimIds = Array.from(new Set([...knownIds, ...runIds]));
 
   const [runResult, claimResult] = await Promise.all([
-    missingIds.length
-      ? supabase.from("model_runs").select("id, run_title, engine_key, status").in("id", missingIds)
-      : Promise.resolve({ data: [], error: null } as EvidenceQueryResult),
-    claimIds.length
-      ? supabase.from("modeling_claim_decisions").select("model_run_id, claim_status").in("model_run_id", claimIds)
-      : Promise.resolve({ data: [], error: null } as EvidenceQueryResult),
+    readEveryPageByIds<RtpEvidenceRunRow>(
+      missingIds,
+      (ids, from, to) =>
+        supabase.from("model_runs").select("id, run_title, engine_key, status").in("id", ids)
+          .order("id", { ascending: true })
+          .range(from, to),
+      "the cited runs have more rows than could be read"
+    ),
+    readEveryPageByIds<{ model_run_id: string | null; claim_status: unknown }>(
+      claimIds,
+      (ids, from, to) =>
+        supabase.from("modeling_claim_decisions").select("model_run_id, claim_status").in("model_run_id", ids)
+          .order("id", { ascending: true })
+          .range(from, to),
+      "the cited runs have more recorded decisions than could be read"
+    ),
   ]);
 
   const runReadFailed = Boolean(runResult.error);
-  const allRuns = [...knownRuns, ...(((runResult.data ?? []) as RtpEvidenceRunRow[]))];
+  const allRuns = [...knownRuns, ...(runResult.data ?? [])];
   const runById = new Map(allRuns.map((run) => [run.id, run]));
 
   // Strongest recorded tier per run. "Could not be read" stays distinct from
   // "not recorded" — the same rule kpiReadFailed enforces above.
   const claimReadFailed = Boolean(claimResult.error);
   const tiersByRun = new Map<string, ModelingClaimStatus[]>();
-  for (const row of (claimResult.data ?? []) as Array<{ model_run_id: string | null; claim_status: unknown }>) {
+  for (const row of claimResult.data ?? []) {
     if (!row.model_run_id || !isModelingClaimStatus(row.claim_status)) continue;
     const list = tiersByRun.get(row.model_run_id) ?? [];
     list.push(row.claim_status);

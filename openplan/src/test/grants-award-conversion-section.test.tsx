@@ -67,6 +67,25 @@ describe("the awarded opportunities list speaks plainly", () => {
     expect((creatorProps.mock.calls[0][0] as { description?: string }).description).toBe("Safe Routes 2026");
   });
 
+  // The save needs programs.write, so a role without it is told so in the form's place.
+  it("gives a role that cannot record awards a sentence where the form would be", () => {
+    creatorProps.mockReset();
+    const { container } = render(
+      <GrantsAwardConversionSection
+        awardedOpportunitiesMissingRecords={[opportunity]}
+        awardConversionOpportunity={opportunity}
+        activeFocusedOpportunityId={null}
+        awardCommandCallout={null}
+        canLinkProject={false}
+      />
+    );
+    expect(creatorProps).not.toHaveBeenCalled();
+    expect(container.querySelector("#grants-award-conversion-composer")?.textContent).toBe(
+      "Your current access does not allow recording awards."
+    );
+    expect(screen.getByText("Award record missing")).toBeInTheDocument();
+  });
+
   it("shows no selection mark when nothing is selected", () => {
     const { container } = renderSection(null);
     expect(screen.queryByText("Selected")).toBeNull();

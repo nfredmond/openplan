@@ -19,6 +19,7 @@ import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
 import {
   formatRtpChapterStatusLabel,
   formatRtpDate,
+  formatRtpReviewWindow,
   titleizeRtpValue,
   type RtpCycleReadinessSummary,
   type RtpCycleWorkflowSummary,
@@ -29,6 +30,7 @@ import {
   type RtpFiscalConstraintSummary,
 } from "@/lib/rtp/fiscal-constraint";
 import { formatMoney } from "@/lib/money/format";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 export type RtpChapterFactsInput = {
   chapter: {
@@ -48,6 +50,8 @@ export type RtpChapterFactsInput = {
     public_review_open_at: string | null;
     public_review_close_at: string | null;
   };
+  /** The workspace's calendar, or null when it could not be read. The review window is stated on it. */
+  calendar: WorkspaceCalendar | null;
   readiness: RtpCycleReadinessSummary;
   workflow: RtpCycleWorkflowSummary;
   linkedProjects: Array<{ name: string | null; portfolioRole: string | null }>;
@@ -151,7 +155,7 @@ export function buildRtpChapterFacts(input: RtpChapterFactsInput): NarrativeFact
       ? `The target board adoption date on record is ${formatRtpDate(cycle.adoption_target_date)}.`
       : null,
     cycle.public_review_open_at && cycle.public_review_close_at
-      ? `The public review window on record runs ${formatRtpDate(cycle.public_review_open_at)} through ${formatRtpDate(cycle.public_review_close_at)}.`
+      ? `The public review window on record runs ${formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, input.calendar)}.`
       : null,
     `Cycle readiness: ${readiness.label}. ${readiness.reason} (${readiness.readyCheckCount} of ${readiness.totalCheckCount} readiness checks in place).`,
     `Cycle workflow posture: ${workflow.label}. ${workflow.detail}`,

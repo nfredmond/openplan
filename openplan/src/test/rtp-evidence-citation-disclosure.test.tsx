@@ -1,3 +1,4 @@
+import { pagingFake } from "./helpers/paging-fake";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -70,6 +71,7 @@ function fakeQuery(tableName: string, filters: string[]) {
     in: () => typeof q;
     order: () => typeof q;
     limit: () => typeof q;
+    range: (from: number, toInclusive: number) => Promise<unknown>;
     maybeSingle: () => Promise<FakeResult>;
     then: (resolve: (value: FakeResult) => unknown) => Promise<unknown>;
   } = {
@@ -80,6 +82,7 @@ function fakeQuery(tableName: string, filters: string[]) {
     in: () => q,
     order: () => q,
     limit: () => q,
+    range: pagingFake(() => resolveResult(), { serverCap: 1000 }).range,
     maybeSingle: async () => resolveResult(),
     then: (resolve) => Promise.resolve(resolveResult()).then(resolve),
   };
@@ -394,6 +397,19 @@ describe("public plan page — a failed read is disclosed, never rendered as abs
     expect(screen.getByText(/does not mean the plan has no projects/)).toBeTruthy();
   });
 
+  it("lists all 1,001 projects of a plan past the server's 1,000-row cap", async () => {
+    const [first] = tableData.project_rtp_cycle_links as Array<{ projects: Record<string, unknown> }>;
+    tableData.project_rtp_cycle_links = Array.from({ length: 1001 }, (_, index) => ({
+      ...first,
+      id: `link-${index + 1}`,
+      projects: { ...first.projects, id: `p${index + 1}`, name: `Published project ${index + 1}` },
+    }));
+
+    const { container } = render(await PublicRtpWhyPage({ params: Promise.resolve({ shareToken: SHARE_TOKEN }) }));
+
+    expect(container.textContent).toContain("Published project 1001");
+  });
+
   it("discloses the failure at the top of the page, in the reader's terms", async () => {
     tableErrors.project_rtp_cycle_links = { message: "permission denied for table" };
 
@@ -644,8 +660,9 @@ describe("public plan page — the per-cycle project map (decision #1's public h
   it("asks for each linked project's workspace on the list read and the map read", async () => {
     render(await PublicRtpWhyPage({ params: Promise.resolve({ shareToken: SHARE_TOKEN }) }));
 
-    const linkSelects = selectCalls.project_rtp_cycle_links ?? [];
-    expect(linkSelects.length).toBe(2);
+    // The list read asks page by page, so its columns appear more than once.
+    const linkSelects = new Set(selectCalls.project_rtp_cycle_links);
+    expect(linkSelects.size).toBe(2);
     for (const columns of linkSelects) {
       expect(columns).toMatch(/projects\([^)]*\bworkspace_id\b[^)]*\)/);
     }

@@ -181,16 +181,12 @@ function buildTableMock(table: string) {
     };
   }
 
-  // The packet awaits its campaign list and the comment-response record pages
-  // the same table, so this one answers both, held to the server's row cap.
-  if (table === "engagement_campaigns") {
+  // The packet pages its project and campaign lists, held to the server's row cap.
+  if (table === "engagement_campaigns" || table === "project_rtp_cycle_links") {
     return { select: () => pagingFake(() => ({ data: [], error: null }), { serverCap: 1000 }).chain };
   }
 
-  if (
-    table === "rtp_cycle_chapters"
-    || table === "project_rtp_cycle_links"
-  ) {
+  if (table === "rtp_cycle_chapters") {
     return {
       select: () => ({
         eq: () => ({

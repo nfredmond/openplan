@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_PAGED_READ_SIZE,
   readEveryPage,
+  readEveryPageByIds,
   type PagedReadPage,
 } from "@/lib/supabase/paged-read";
 
@@ -105,5 +106,44 @@ describe("readEveryPage", () => {
 
     expect(result.rows).toEqual([]);
     expect(result.complete).toBe(true);
+  });
+});
+
+describe("readEveryPageByIds", () => {
+  const ids = Array.from({ length: 150 }, (_, index) => `id-${index}`);
+  /** Twelve rows for every id asked for, capped at 1,000 a response like the server. */
+  const rowsFor = (batch: string[]) => batch.flatMap((id) => Array.from({ length: 12 }, (_, row) => `${id}/${row}`));
+
+  it("reads every page of every batch, and asks for a repeated id once", async () => {
+    const asked = new Set<string>();
+    const result = await readEveryPageByIds<string>(
+      [...ids, ...ids],
+      async (batch, from, to) => {
+        asked.add(batch.join());
+        return { data: rowsFor(batch).slice(from, Math.min(to + 1, from + 1000)), error: null };
+      },
+      "too many rows"
+    );
+    expect(result.error).toBeNull();
+    expect(new Set(result.data)).toEqual(new Set(rowsFor(ids)));
+    expect(result.data).toHaveLength(150 * 12);
+    expect([...asked].map((batch) => batch.split(",").length)).toEqual([100, 50]);
+  });
+
+  it("returns the error and no rows when one batch fails", async () => {
+    const result = await readEveryPageByIds<string>(
+      ids,
+      async (batch, from, to) =>
+        batch.includes("id-149")
+          ? { data: null, error: { message: "permission denied" } }
+          : { data: rowsFor(batch).slice(from, to + 1), error: null },
+      "too many rows"
+    );
+    expect(result).toEqual({ data: null, error: { message: "permission denied" } });
+  });
+
+  it("reads nothing for no ids", async () => {
+    const result = await readEveryPageByIds<string>([], async () => { throw new Error("must not read"); }, "too many rows");
+    expect(result).toEqual({ data: [], error: null });
   });
 });
