@@ -453,7 +453,7 @@ live("links between records stay inside one workspace", () => {
     const program = await add(service, "programs", programRow({ workspace }));
     const decision = { id: randomUUID(), title: "Approved removal", rationale: "Synthetic reason",
       impact_summary: "Synthetic", decided_at: "2026-12-01T20:00:00Z", created_by: randomUUID(), project_id: b.project, status: "rejected" };
-    const clear = (from = "100.01", id = decision.id) => person.rpc("clear_project_budget", {
+    const clear = (from = "100.01", id: string = decision.id) => person.rpc("clear_project_budget", {
       p_project_id: project, p_workspace_id: workspace, p_from: from, p_decision: { ...decision, id },
     });
     const budget = () => queryCatalog(container, `SELECT coalesce(budget_amount::text,'cleared') FROM public.projects WHERE id = '${project}'`);
