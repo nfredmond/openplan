@@ -936,7 +936,9 @@ export function ScenarioEntryRegistry({
                 ? "Blockers cannot be detected for this render: this set's entries could not be read."
                 : comparisonSummary.primaryBlocker
                   ? `${comparisonSummary.primaryBlocker.label}: ${comparisonSummary.primaryBlocker.reason}`
-                  : "No blockers detected. Alternatives with distinct attached runs are ready for evidence review."}
+                  : !alternativeEntries.length
+                    ? baselineEntry ? "Add an alternative." : "Add a baseline and an alternative."
+                    : "All alternatives have comparable results."}
             </p>
           </div>
         </div>

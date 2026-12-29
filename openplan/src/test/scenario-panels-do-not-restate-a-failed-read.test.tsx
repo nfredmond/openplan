@@ -324,6 +324,7 @@ describe("the scenario entry registry, rendered for real, never restates a faile
     expect(screen.getByText(/No baseline registered yet/i)).toBeInTheDocument();
     expect(screen.getByText(/No alternatives yet\. Register one/i)).toBeInTheDocument();
     expect(screen.getByText(/No alternatives are registered yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/Add a baseline and an alternative/)).toBeInTheDocument();
     expect(screen.getByText(/^Missing baseline$/)).toBeInTheDocument();
     expect(screen.queryByText(/whether a baseline is registered is unknown/i)).not.toBeInTheDocument();
 
