@@ -72,6 +72,11 @@ const UNREAD_COLUMNS: ReadonlyArray<{
   category: Category;
   reason: string;
 }> = [
+  { column: "submittal_steps.from_status", category: "READ_IN_SQL", reason: "Withdrawing the latest step restores the status that preceded it when the outcome still applies." },
+  { column: "submittal_steps.from_cycle", category: "READ_IN_SQL", reason: "Withdrawing a resubmission restores the prior review round in record_submittal_step." },
+  { column: "submittal_steps.from_submitted_at", category: "READ_IN_SQL", reason: "Withdrawing the first recorded send can restore an earlier date kept before review history existed." },
+  { column: "submittal_steps.request_hash", category: "READ_IN_SQL", reason: "The save compares the original request digest to refuse changed retries of the same review." },
+  { column: "submittal_steps.saved_at", category: "READ_IN_SQL", reason: "An exact retry returns the original parent version even after a later review is recorded." },
   { column: "safety_road_cells.looked_up_at", category: "WRITE_ONLY", reason: "The database records when a map cell was answered, so someone checking a cell can compare it with the Census service. A finished cell does not expire, so no reader depends on it." },
   { column: "safety_road_context_features.source_feature_id", category: "WRITE_ONLY", reason: "Part of the unique key of the road lines kept for reports frozen before road names moved to safety_road_cells. Nothing writes these rows any more, and redrawing a frozen map matches lines by shape, not by this number." },
   { column: "billing_invoice_records.over_ceiling_history", category: "READ_IN_SQL", reason: "guard_reimbursement_request_terms compares each prior event list against attempted edits and appends the reviewed claim to that list. Staff see the explanation for the current award. The application does not display prior awards’ explanations." },

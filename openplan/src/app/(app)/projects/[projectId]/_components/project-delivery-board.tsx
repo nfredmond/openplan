@@ -667,19 +667,20 @@ export function ProjectDeliveryBoard({
                     {submittal.funding_award_id ? (
                       <p className="text-label text-muted-foreground [overflow-wrap:anywhere]">Award {submittalAwardTitle(submittal)}</p>
                     ) : null}
-                    {canWrite && !submittal.withdrawn ? (
-                      <div className="mt-3">
-                        <RecordStatusAdvanceButton
-                          projectId={project.id}
-                          recordId={submittal.id}
-                          recordType="submittal"
-                          currentStatus={submittal.status}
-                          reviewCycle={submittal.review_cycle}
-                          sentOn={calendarDayOf(submittal.submitted_at, timeZone)}
-                          today={today}
-                        />
-                      </div>
-                    ) : null}
+                    <div className="mt-3">
+                      <RecordStatusAdvanceButton
+                        projectId={project.id}
+                        recordId={submittal.id}
+                        recordType="submittal"
+                        currentStatus={submittal.status}
+                        canWrite={canWrite && !submittal.withdrawn}
+                        seen={submittal.updated_at}
+                        agency={submittal.agency_label}
+                        reference={submittal.reference_number}
+                        sentOn={calendarDayOf(submittal.submitted_at, timeZone)}
+                        today={today}
+                      />
+                    </div>
                     {/* Who owes the packet can change; the chip above only READS. */}
                     <RecordAssigneeControl
                       projectId={project.id}

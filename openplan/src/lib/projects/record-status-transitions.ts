@@ -153,3 +153,15 @@ export function projectRecordAdvanceLabel(
 ): string | null {
   return PROJECT_RECORD_STATUS_LANES[recordType].advance[currentStatus]?.label ?? null;
 }
+
+export type ReviewKind = "sent" | "returned" | "accepted";
+
+/** A review event, an ordinary status edit (null), or a move that cannot follow this status (false). */
+export function submittalReviewStep(current: string, next: string): ReviewKind | false | null {
+  if (current === next || next === "draft" || next === "internal_review") return null;
+  // Undoing a mistaken accepted status is not evidence of another send.
+  if (next === "submitted") return current === "accepted" ? null : "sent";
+  if (next === "accepted" && current === "submitted") return "accepted";
+  if (next === "revise_and_resubmit" && (current === "submitted" || current === "accepted")) return "returned";
+  return false;
+}

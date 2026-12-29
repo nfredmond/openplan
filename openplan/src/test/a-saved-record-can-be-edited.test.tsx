@@ -330,7 +330,7 @@ describe("the edit control on the project page's five lists", () => {
   };
   const MANAGED_MILESTONE: MilestoneRow = { ...MILESTONE, id: "m-2", title: "Obligation deadline", handoff_origin_revision_id: "99999999-9999-4999-8999-999999999999" };
   const SUBMITTAL: SubmittalRow = {
-    id: "s-1", title: "Authorization packet", submittal_type: "authorization_packet", status: "draft", agency_label: "State DOT",
+    id: "s-1", updated_at: "2026-12-01T12:00:00.123456Z", title: "Authorization packet", submittal_type: "authorization_packet", status: "draft", agency_label: "State DOT",
     assignee_user_id: null, reference_number: "A-100", due_date: "2026-12-01", submitted_at: null, review_cycle: 1, notes: null,
     handoff_origin_revision_id: null, created_at: "2026-08-01T00:00:00.000Z",
   };
@@ -651,6 +651,7 @@ describe("the edit control on the project page's five lists", () => {
 
   it("sends a returned packet back out on the row's own next cycle", async () => {
     const returned: SubmittalRow = { ...SUBMITTAL, status: "revise_and_resubmit", review_cycle: 3, submitted_at: "2026-11-01T20:00:00.000Z" };
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ steps: [], seen: returned.updated_at, userId: "member" }) });
     renderPage(true, [returned]);
     const row = within(document.getElementById("project-submittal-s-1")!);
     // The badge and the status picker give this status one name.
@@ -658,11 +659,14 @@ describe("the edit control on the project page's five lists", () => {
     expect(row.queryByText("Revise and resubmit")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Mark resubmitted" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Mark resubmitted" })).toBeEnabled());
     fireEvent.change(screen.getByLabelText("Date sent"), { target: { value: "2026-12-20" } });
     fireEvent.click(screen.getByRole("button", { name: "Mark resubmitted" }));
 
     // The assignee pickers on the board fetch too, so wait for this row's own request.
-    await waitFor(() => expect(lastRequest().url).toBe(`/api/projects/${PROJECT_ID}/records/s-1`));
-    expect(lastRequest().body).toEqual({ recordType: "submittal", status: "submitted", submittedOn: "2026-12-20", reviewCycle: 4 });
+    await waitFor(() => expect(lastRequest().url).toBe(`/api/projects/${PROJECT_ID}/records/s-1/steps`));
+    expect(lastRequest().body).toMatchObject({
+      seen: returned.updated_at, entry: { kind: "sent", day: "2026-12-20", agency: "State DOT", reference: "A-100" },
+    });
   });
 });
