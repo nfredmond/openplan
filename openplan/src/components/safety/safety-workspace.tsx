@@ -2277,15 +2277,17 @@ export function SafetyWorkspace({
               liveFeatures={liveRead ? visibleFeatures : null}
               liveRead={liveRead}
               // No study area is the button's own message. No response is not
-              // a count of zero, and filters only exist once a source answered.
+              // a count of zero. With no retrieval on screen for this area, a
+              // zero or a warning describes some other retrieval or none, so
+              // the note names the next step and claims nothing about storage.
               disabledReason={
                 liveRead || !bbox ? null :
-                response?.custodyWarning ? response.custodyWarning :
                 !response ? "Nothing to export until crashes load." :
+                !ingest && response.matchedCount === 0 ? "Retrieve crashes for this area first." :
+                ingest?.status === "no_coverage" ? "No source covers this area, so there is nothing to export." :
+                response.custodyWarning ? response.custodyWarning :
                 response.matchedCount > 0 ? null :
-                sourceConfigured
-                  ? "Nothing matches these filters in this area, so there is nothing to export."
-                  : "No crashes are stored for this area, so there is nothing to export."
+                "Nothing matches these filters in this area, so there is nothing to export."
               }
             />
           </div>}

@@ -55,6 +55,7 @@ vi.mock("@/components/models/study-area-picker", () => ({
 import { SafetyWorkspace } from "@/components/safety/safety-workspace";
 import { CrashExportButton } from "@/components/safety/crash-export-button";
 import type { SafetyCrashFeature, SafetyIngestSummary, SafetyLiveCrashRead } from "@/lib/safety/client-types";
+import { SAFETY_ACQUISITION_CUSTODY_UNAVAILABLE } from "@/lib/safety/crash-evidence";
 
 /**
  * THE SHIPPED-INVISIBLE DEFECT CLASS, guarded for this feature specifically.
@@ -91,7 +92,7 @@ function ingest(over: Partial<SafetyIngestSummary> = {}): SafetyIngestSummary {
   };
 }
 
-function crashResponse(matchedCount: number) {
+function crashResponse(matchedCount: number, custodyWarning?: string) {
   return {
     ok: true,
     json: async () => ({
@@ -102,9 +103,26 @@ function crashResponse(matchedCount: number) {
       undrawableCount: 0,
       truncated: false,
       limit: 2000,
+      ...(custodyWarning ? { custodyWarning } : {}),
     }),
   } as Response;
 }
+
+// The crash route's answer when the workspace holds no retrieval. The same
+// sentence is pinned on the route in safety-acquisition-custody-route.test.ts.
+const NO_RETRIEVAL_WARNING = "No retrieved crashes are available here. No crash count has been established.";
+
+/** A saved area, so the retrieval passed in stays the one on screen. */
+const SAVED_AREA = {
+  corridorText: JSON.stringify({
+    type: "Polygon",
+    coordinates: [[[-121.3, 39.1], [-120.3, 39.1], [-120.3, 39.6], [-121.3, 39.6], [-121.3, 39.1]]],
+  }),
+  place: null,
+  label: null,
+  origin: "project" as const,
+  originLabel: "the saved test area",
+};
 
 /** The href the button navigates to, captured without navigating. */
 let navigatedTo: string | null = null;
@@ -220,7 +238,7 @@ describe("a planner can actually download the crashes they are looking at", () =
     expect(screen.getByRole("button", { name: /Download CSV/ })).toBeDisabled();
   });
 
-  it("says nothing is stored when the area has no retrieval, and stays disabled while loading", async () => {
+  it("names the retrieval as the next step in a workspace with none, and stays disabled while loading", async () => {
     let answer: (response: Response) => void = () => {};
     vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { answer = resolve; })) as unknown as typeof fetch);
     render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
@@ -228,26 +246,51 @@ describe("a planner can actually download the crashes they are looking at", () =
 
     expect(await screen.findByText("Nothing to export until crashes load.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Download CSV/ })).toBeDisabled();
-    answer(crashResponse(0));
-    expect(await screen.findByText(/No crashes are stored for this area/)).toBeInTheDocument();
+    answer(crashResponse(0, NO_RETRIEVAL_WARNING));
+    expect(await screen.findByText("Retrieve crashes for this area first.")).toBeInTheDocument();
+    // The warning is said once, as the alert, and not again under the buttons.
+    expect(screen.getAllByText(NO_RETRIEVAL_WARNING)).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /Download CSV/ })).toBeDisabled();
+  });
+
+  // Picking another area clears the retrieval on screen, and the crash route
+  // then counts the workspace's newest retrieval inside the new box. A zero
+  // from that one says nothing about what is stored for this area.
+  it("claims nothing about what is stored when the zero comes from another area's retrieval", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => crashResponse(0)) as unknown as typeof fetch);
+    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    fireEvent.click(screen.getByText("pick-ca-county"));
+
+    const sidebar = screen.getByTestId("safety-sidebar");
+    await waitFor(() => expect(sidebar).toHaveTextContent("Retrieve crashes for this area first."));
+    expect(sidebar).not.toHaveTextContent(/stored for this area|Nothing matches/);
     expect(screen.getByRole("button", { name: /Download CSV/ })).toBeDisabled();
   });
 
   it("blames the filters only when a source has answered for this area", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => crashResponse(0)) as unknown as typeof fetch);
-    const corridorText = JSON.stringify({
-      type: "Polygon",
-      coordinates: [[[-121.3, 39.1], [-120.3, 39.1], [-120.3, 39.6], [-121.3, 39.6], [-121.3, 39.1]]],
-    });
+    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} studyArea={SAVED_AREA} />);
+
+    expect(await screen.findByText(/Nothing matches these filters in this area/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Download CSV/ })).toBeDisabled();
+  });
+
+  it("says no source covers the area, and does not ask for a retrieval that already ran", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => crashResponse(0, SAFETY_ACQUISITION_CUSTODY_UNAVAILABLE)) as unknown as typeof fetch);
     render(
       <SafetyWorkspace
         workspaceId="ws-1"
-        latestIngest={ingest()}
-        studyArea={{ corridorText, place: null, label: null, origin: "project", originLabel: "the saved test area" }}
+        latestIngest={ingest({ status: "no_coverage", coverageState: "out_of_coverage", crashCount: 0, geocodedCount: 0 })}
+        studyArea={SAVED_AREA}
       />
     );
 
-    expect(await screen.findByText(/Nothing matches these filters in this area/)).toBeInTheDocument();
+    const sidebar = screen.getByTestId("safety-sidebar");
+    await waitFor(() => expect(sidebar).toHaveTextContent("No source covers this area, so there is nothing to export."));
+    expect(sidebar).not.toHaveTextContent(/Retrieve crashes for this area first|Nothing matches/);
+    // What the crash route answers for any retrieval that is not finished
+    // crashes. It stays the alert and is not repeated under the buttons.
+    expect(screen.getAllByText(SAFETY_ACQUISITION_CUSTODY_UNAVAILABLE)).toHaveLength(1);
     expect(screen.getByRole("button", { name: /Download CSV/ })).toBeDisabled();
   });
 });
