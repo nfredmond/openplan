@@ -19,6 +19,9 @@ const QUOTED_ROW_ID = new RegExp(String.raw`^> \| ${ID} \|`);
 // A row says what a user meets and what would fix it. Proof and history belong
 // in the closed file. The longest row on December 29, 2026 was 446 characters.
 const LONGEST_OPEN_ROW = 600;
+// The closed file says what fixed each row it closed. A line for a whole row
+// names a row that is closed. A "(part)" line names a row that is still open.
+const CLOSING_LINE = new RegExp(String.raw`^- ${ID}( \(part\))?:`);
 
 function idsMatching(markdown: string, pattern: RegExp): string[] {
   return markdown.split("\n").flatMap((line) => pattern.exec(line)?.[1] ?? []);
@@ -42,6 +45,28 @@ function quotedIdsWithNoOpenRow(open: string, closed: string): string[] {
 
 function overlongRowIds(markdown: string, limit: number): string[] {
   return markdown.split("\n").flatMap((line) => (line.length > limit ? (ROW_ID.exec(line)?.[1] ?? []) : []));
+}
+
+function closingLinesThatDisagree(open: string, closed: string): string[] {
+  const openIds = new Set(idsMatching(open, ROW_ID));
+  const closedIds = new Set(idsMatching(closed, ROW_ID));
+  return closed.split("\n").flatMap((line) => {
+    const [, id, part] = CLOSING_LINE.exec(line) ?? [];
+    if (!id) return [];
+    return (part ? openIds.has(id) : closedIds.has(id) && !openIds.has(id)) ? [] : [id];
+  });
+}
+
+/** The counts the open file states in its first lines, beside the rows it holds. */
+function statedAndCountedRows(open: string) {
+  const stated = /one row each: (\d+) open and (\d+) accepted\./.exec(open);
+  const statuses = open.split("\n").flatMap((line) => (ROW_ID.test(line) ? line.split(" | ")[2] : []));
+  const count = (status: string) => statuses.filter((value) => value === status).length;
+  return {
+    stated: stated ? { open: Number(stated[1]), accepted: Number(stated[2]) } : null,
+    counted: { open: count("Open"), accepted: count("Accepted") },
+    otherStatuses: statuses.filter((value) => value !== "Open" && value !== "Accepted"),
+  };
 }
 
 describe("known-issue rows", () => {
@@ -69,6 +94,16 @@ describe("known-issue rows", () => {
     expect(quotedIdsWithNoOpenRow(open, closed)).toEqual([]);
   });
 
+  it("closes a row in one place: a closing line names a closed row, and a part line an open one", () => {
+    expect(closingLinesThatDisagree(open, closed)).toEqual([]);
+  });
+
+  it("states the number of open and accepted rows it holds", () => {
+    const { stated, counted, otherStatuses } = statedAndCountedRows(open);
+    expect(otherStatuses).toEqual([]);
+    expect(stated).toEqual(counted);
+  });
+
   it("keeps each open row short", () => {
     expect(overlongRowIds(open, LONGEST_OPEN_ROW)).toEqual([]);
   });
@@ -83,6 +118,21 @@ describe("known-issue rows", () => {
 
   it("names a quoted row whose id is no longer open", () => {
     expect(quotedIdsWithNoOpenRow(row, `> ${row}\n> ${other}`)).toEqual(["KI-2026-01-01-002"]);
+  });
+
+  it("names a closing line for a row that is still open, and a part line for a row that is not", () => {
+    const lines = "- KI-2026-01-01-001: fixed.\n- KI-2026-01-01-002 (part): half fixed.";
+    expect(closingLinesThatDisagree(row, `${lines}\n${other}`)).toEqual(["KI-2026-01-01-001", "KI-2026-01-01-002"]);
+    expect(closingLinesThatDisagree(other, `${lines}\n${row}`)).toEqual([]);
+  });
+
+  it("counts rows by status, and names a status the file does not define", () => {
+    const stated = "one row each: 2 open and 0 accepted.";
+    expect(statedAndCountedRows(`${stated}\n${row}\n${other}`)).toMatchObject({ stated: { open: 2 }, counted: { open: 2 } });
+    expect(statedAndCountedRows(`${stated}\n${row}\n${other.replace("Open", "Closed")}`)).toMatchObject({
+      counted: { open: 1, accepted: 0 },
+      otherStatuses: ["Closed"],
+    });
   });
 
   it("names an open row that has grown long, and reads the older three-digit ids", () => {
