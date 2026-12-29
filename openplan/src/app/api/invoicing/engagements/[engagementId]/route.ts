@@ -111,7 +111,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     const { data: engagement, error: engagementError } = await supabase
       .from("invoicing_engagements")
-      .select("id, workspace_id, client_id, start_date, end_date")
+      .select("id, workspace_id, client_id, start_date, end_date, updated_at")
       .eq("id", parsedParams.data.engagementId)
       .single();
 
@@ -206,17 +206,16 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (parsed.data.status !== undefined) update.status = parsed.data.status;
     if (parsed.data.notes !== undefined) update.notes = nullableText(parsed.data.notes);
 
-    const write = supabase.from("invoicing_engagements").update(update).eq("id", engagement.id);
     // A concurrent change to the other date must not invalidate the pair we checked.
-    if (parsed.data.startDate && parsed.data.endDate === undefined) {
-      if (endDate) write.eq("end_date", endDate);
-      else write.is("end_date", null);
-    }
-    if (parsed.data.endDate && parsed.data.startDate === undefined) {
-      if (startDate) write.eq("start_date", startDate);
-      else write.is("start_date", null);
-    }
-    const { data, error } = await write.select(ENGAGEMENT_SELECT).single();
+    const checksStoredDate =
+      (parsed.data.startDate && parsed.data.endDate === undefined) ||
+      (parsed.data.endDate && parsed.data.startDate === undefined);
+    const { data, error } = await supabase
+      .from("invoicing_engagements")
+      .update(update)
+      .match({ id: engagement.id, ...(checksStoredDate ? { updated_at: engagement.updated_at } : {}) })
+      .select(ENGAGEMENT_SELECT)
+      .single();
 
     if (isWriteFailure(error)) {
       audit.error("invoicing_engagement_update_failed", {
