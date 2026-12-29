@@ -1,5 +1,7 @@
 "use client";
 
+import { useMapStartup } from "@/lib/maps/use-map-startup";
+
 import { useEffect, useRef, useState } from "react";
 import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
@@ -209,7 +211,7 @@ export function SafetyCrashMap({
   const mapRef = useRef<mapboxgl.Map | null>(null);
   // The browser could not start the map library (no WebGL), or MapLibre never
   // arrived. Shown as the notice below instead of a blank box.
-  const [cannotStart, setCannotStart] = useState(false);
+  const { attempt, cannotStart, delayed, retry, startup } = useMapStartup();
   const [drawn, setDrawn] = useState(false);
   // Both engines arrive after the first effects run. Bumped when ready, so the
   // framing and focus effects below run again against a map that now exists.
@@ -252,7 +254,7 @@ export function SafetyCrashMap({
     const style = styleForEngine(MAP_ENGINE, styleUrlRef.current);
     if (!style) return;
 
-    return startMap(MAP_ENGINE, (gl) => {
+    return startMap(MAP_ENGINE, (gl, firstDraw) => {
       const map = new gl.Map({
         container,
         style,
@@ -287,6 +289,7 @@ export function SafetyCrashMap({
        * a claim about a road, and the cheap fix is to say it differently.)
        */
       const paint = () => {
+        if (mapRef.current !== map) return;
         // The network goes on first, so the crash layers added below sit on
         // top of it after every style load.
         if (!map.getSource(HIGH_INJURY_NETWORK_SOURCE_ID)) {
@@ -396,6 +399,7 @@ export function SafetyCrashMap({
         // earlier is the difference between the agency's parcel fabric sitting
         // under the collisions and sitting over them.
         onMapReadyRef.current?.(map);
+        firstDraw();
         setDrawn(true);
       };
 
@@ -504,9 +508,9 @@ export function SafetyCrashMap({
         // The binding hook must stop painting into a map that no longer exists.
         onMapReadyRef.current?.(null);
       };
-    }, setCannotStart);
+    }, startup);
     // Only a retry rebuilds the map. The effects below apply new data and styles.
-  }, [cannotStart]);
+  }, [cannotStart, attempt, startup]);
 
   // THE BACKGROUND CHANGED. `setStyle` discards the crash source and layers;
   // the `style.load` handler above puts them back. Nothing here re-adds them,
@@ -581,7 +585,7 @@ export function SafetyCrashMap({
         unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
         stillWorks="The crash counts and rates on this page are unaffected."
       >
-        {cannotStart ? <MapRetryButton mapRef={containerRef} onRetry={() => setCannotStart(false)} /> : null}
+        {cannotStart ? <MapRetryButton mapRef={containerRef} onRetry={retry} /> : null}
       </MapUnavailableNotice>
     );
   }
@@ -589,7 +593,15 @@ export function SafetyCrashMap({
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full" data-testid="safety-crash-map" />
-      {drawn ? null : <MapUnavailableNotice cause="loading" />}
+      {drawn ? null : delayed ? (
+        <MapUnavailableNotice
+          cause="cannot_start"
+          className="absolute inset-0 overflow-auto bg-background"
+          stillWorks="The crash counts and rates on this page are unaffected."
+        >
+          <MapRetryButton mapRef={containerRef} onRetry={retry} />
+        </MapUnavailableNotice>
+      ) : <MapUnavailableNotice cause="loading" />}
     </div>
   );
 }

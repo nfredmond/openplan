@@ -1,5 +1,7 @@
 "use client";
 
+import { useMapStartup } from "@/lib/maps/use-map-startup";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
@@ -482,7 +484,7 @@ export function CartographicMapBackdrop({
   const [ready, setReady] = useState(false);
   // The browser could not start the map library (no WebGL), or MapLibre never
   // arrived. The parchment then stays, as it does with no engine.
-  const [cannotStart, setCannotStart] = useState(false);
+  const { attempt, cannotStart, delayed, retry, startup } = useMapStartup();
   const [aois, setAois] = useState<MissionAoiFeatureCollection | null>(null);
   const [projectMarkers, setProjectMarkers] = useState<ProjectFeatureCollection | null>(null);
   const [projectAreas, setProjectAreas] = useState<ProjectAreaFeatureCollection | null>(null);
@@ -615,7 +617,7 @@ export function CartographicMapBackdrop({
     const styleUrl = styleForEngine(MAP_ENGINE, mapboxBackdropStyle(backdropTheme)) as string;
     const home = homeMapViewRef.current;
 
-    return startMap(MAP_ENGINE, (gl) => {
+    return startMap(MAP_ENGINE, (gl, firstDraw) => {
       const map = new gl.Map({
         container,
         style: styleUrl,
@@ -650,6 +652,7 @@ export function CartographicMapBackdrop({
       mapLibraryRef.current = gl;
       map.on("load", () => {
         if (mapRef.current !== map) return;
+        firstDraw();
         setReady(true);
         registerMapControls({
           zoomIn: () => map.zoomIn(),
@@ -666,8 +669,8 @@ export function CartographicMapBackdrop({
         mapLibraryRef.current = null;
         setReady(false);
       };
-    }, setCannotStart);
-  }, [suppressed, themeMounted, backdropTheme, registerMapControls, cannotStart]);
+    }, startup);
+  }, [suppressed, themeMounted, backdropTheme, registerMapControls, cannotStart, attempt, startup]);
 
   // Swap style when theme toggles (without tearing down the whole map).
   useEffect(() => {
@@ -2455,12 +2458,12 @@ export function CartographicMapBackdrop({
       {!ready ? (
         <div className="op-map-backdrop__notice">
           <MapUnavailableNotice
-            cause={cannotStart ? "cannot_start" : drawsMap ? "loading" : "not_set_up"}
+            cause={cannotStart || delayed ? "cannot_start" : drawsMap ? "loading" : "not_set_up"}
             unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
             stillWorks="You can still open missions and review their details."
             className="bg-background"
           >
-            {cannotStart ? <MapRetryButton mapRef={containerRef} onRetry={() => setCannotStart(false)} /> : null}
+            {cannotStart || delayed ? <MapRetryButton mapRef={containerRef} onRetry={retry} /> : null}
           </MapUnavailableNotice>
         </div>
       ) : null}

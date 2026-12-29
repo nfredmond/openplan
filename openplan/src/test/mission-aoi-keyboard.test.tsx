@@ -164,6 +164,40 @@ describe("MissionAoiEditor keyboard accessibility (WCAG 2.1.1)", () => {
     }
   });
 
+  it("keeps a saved area intact until load and then accepts pointer edits", async () => {
+    const view = await renderEditor(CLOSED_TRIANGLE, false);
+    const undo = () => act(() => mapHandler("contextmenu")({ preventDefault: vi.fn() }));
+    undo();
+    expect(view.getByText("Shape closed (3 points)")).toBeInTheDocument();
+    expect(view.getByRole("button", { name: "Clear" })).toBeDisabled();
+    act(() => mapHandler("load")({}));
+    undo();
+    expect(view.getByText("2 points")).toBeInTheDocument();
+    act(() => mapHandler("click")({ lngLat: { lng: -121, lat: 38 } }));
+    act(() => mapHandler("dblclick")({ preventDefault: vi.fn() }));
+    expect(view.getByText("Shape closed (3 points)")).toBeInTheDocument();
+  });
+
+  it("ignores early clicks and offers retry until a late first draw", async () => {
+    vi.useFakeTimers();
+    try {
+      const view = await renderEditor(null, false);
+      act(() => mapHandler("click")({ lngLat: { lng: -121, lat: 38 } }));
+      act(() => mapHandler("dblclick")({ preventDefault: vi.fn() }));
+      expect(liveRegion()).toBeEmptyDOMElement();
+      act(() => { vi.advanceTimersByTime(15_000); });
+      const retry = view.getByRole("button", { name: "Try again" });
+      retry.focus();
+      act(() => mapHandler("load")({}));
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(view.getByText("No points yet")).toBeInTheDocument();
+      expect(view.getByRole("application")).toHaveFocus();
+      expect(mapboxMocks.instances).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("announces the wait on Enter and withholds drawing instructions until load", async () => {
     const view = await renderEditor(null, false);
     const map = view.getByRole("application");

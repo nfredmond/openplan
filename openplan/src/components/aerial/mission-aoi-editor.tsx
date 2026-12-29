@@ -1,5 +1,7 @@
 "use client";
 
+import { useMapStartup } from "@/lib/maps/use-map-startup";
+
 import { useEffect, useId, useRef, useState } from "react";
 import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
@@ -73,7 +75,8 @@ export function MissionAoiEditor({
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   // The browser could not start the map library (no WebGL), or MapLibre never arrived.
-  const [cannotStart, setCannotStart] = useState(false);
+  const { attempt, cannotStart, delayed, retry, startup } = useMapStartup();
+  const readyMap = useRef<mapboxgl.Map | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [vertices, setVertices] = useState<[number, number][]>(() =>
     initialPolygon && initialPolygon.coordinates[0]
@@ -218,10 +221,8 @@ export function MissionAoiEditor({
     const container = mapContainerRef.current;
     if (!container || mapRef.current || MAP_ENGINE.kind === "none") return;
 
-    return startMap(MAP_ENGINE, (gl) => {
-      // The shape on screen now seeds the first paint (the load handler then fits
-      // to its bbox). It may have been loaded while the library downloaded. With
-      // no shape the map opens neutral rather than on a guess.
+    return startMap(MAP_ENGINE, (gl, firstDraw) => {
+      // Start at the saved shape. The load handler fits its full extent.
       const center = polygonCenter(verticesRef.current);
       const map = new gl.Map({
         container,
@@ -241,6 +242,7 @@ export function MissionAoiEditor({
       map.addControl(new gl.AttributionControl({ compact: true }), "bottom-right");
 
       map.on("load", () => {
+        if (mapRef.current !== map) return;
         const canvas = map.getCanvas();
         canvas.setAttribute("tabindex", "-1");
         canvas.setAttribute("aria-hidden", "true");
@@ -282,10 +284,13 @@ export function MissionAoiEditor({
         // Not a shape still being drawn: that would move the map mid-drawing.
         const bbox = statusRef.current === "closed" ? polygonBbox(verticesRef.current) : null;
         if (bbox) map.fitBounds(bbox, { padding: 48, duration: 0 });
+        readyMap.current = map;
+        firstDraw();
         setMapReady(true);
       });
 
       map.on("click", (event) => {
+        if (readyMap.current !== map) return;
         commitVertex([
           Number(event.lngLat.lng.toFixed(6)),
           Number(event.lngLat.lat.toFixed(6)),
@@ -293,11 +298,13 @@ export function MissionAoiEditor({
       });
 
       map.on("dblclick", (event) => {
+        if (readyMap.current !== map) return;
         event.preventDefault();
         closePolygon();
       });
 
       map.on("contextmenu", (event) => {
+        if (readyMap.current !== map) return;
         event.preventDefault();
         undo();
       });
@@ -305,15 +312,16 @@ export function MissionAoiEditor({
       mapRef.current = map;
 
       return () => {
+        readyMap.current = null;
         stopSizing();
         map.remove();
         mapRef.current = null;
         setMapReady(false);
       };
-    }, setCannotStart);
+    }, startup);
     // Handlers read state via refs, so a single registration is safe.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cannotStart]);
+  }, [cannotStart, attempt, startup]);
 
   // Waits for the style rather than bailing: a vertex added while tiles still
   // streamed used to stay off the preview until the next change. Before `load`
@@ -333,7 +341,7 @@ export function MissionAoiEditor({
     // would commit a stray vertex while cancelling the button's activation.
     if (event.target !== event.currentTarget) return;
     const map = mapRef.current;
-    if (!map || !mapReady) {
+    if (!map || readyMap.current !== map) {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
         announce(MAP_LOADING_SENTENCE);
@@ -491,7 +499,7 @@ export function MissionAoiEditor({
               type="button"
               variant="outline"
               onClick={loadSeed}
-              disabled={!selectedSeed || saving}
+              disabled={!mapReady || !selectedSeed || saving}
             >
               Load shape
             </Button>
@@ -510,7 +518,7 @@ export function MissionAoiEditor({
       {cannotStart ? (
         <MapUnavailableNotice cause="cannot_start">
           <p className="mt-1.5">{shapeStatus}</p>
-          <MapRetryButton mapRef={mapContainerRef} onRetry={() => setCannotStart(false)} />
+          <MapRetryButton mapRef={mapContainerRef} onRetry={retry} />
         </MapUnavailableNotice>
       ) : (
         <>
@@ -527,7 +535,11 @@ export function MissionAoiEditor({
               onBlur={() => setIsFocused(false)}
               className="h-[420px] w-full bg-muted/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             />
-            {mapReady ? null : <MapUnavailableNotice cause="loading" />}
+            {mapReady ? null : delayed ? (
+              <MapUnavailableNotice cause="cannot_start" className="absolute inset-0 overflow-auto bg-background">
+                <MapRetryButton mapRef={mapContainerRef} onRetry={retry} />
+              </MapUnavailableNotice>
+            ) : <MapUnavailableNotice cause="loading" />}
             {mapReady && isFocused ? (
               <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 z-10 h-6 w-6 -translate-x-1/2 -translate-y-1/2">
                 <span className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary/80 shadow" />
@@ -560,10 +572,10 @@ export function MissionAoiEditor({
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" onClick={save} disabled={saving}>
+        <Button type="button" onClick={save} disabled={!mapReady || saving}>
           {onApply ? "Use this boundary" : saving ? "Saving…" : "Save area"}
         </Button>
-        <Button type="button" variant="outline" onClick={clear} disabled={saving}>
+        <Button type="button" variant="outline" onClick={clear} disabled={!mapReady || saving}>
           Clear
         </Button>
       </div>

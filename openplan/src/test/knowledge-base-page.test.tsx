@@ -121,6 +121,8 @@ describe("/knowledge-base page wiring", () => {
 
   it.each([
     { role: "viewer", canWrite: false },
+    { role: "observer", canWrite: false },
+    { role: "admin", canWrite: true },
     { role: "member", canWrite: true },
     { role: "owner", canWrite: true },
   ])("tells the workspace whether a $role may change documents: $canWrite", async ({ role, canWrite }) => {

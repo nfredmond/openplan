@@ -2,7 +2,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
-import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import {
   KB_DOCUMENT_COLUMNS,
   resolveKbDocumentMaxBytes,
@@ -145,7 +144,7 @@ export default async function KnowledgeBasePage({
       ocrConfigured={isKbOcrWorkerConfigured()}
       timeZone={calendar.timeZone}
       // The upload, paste, OCR and delete routes refuse a read-only member by this check.
-      canWrite={!isReadOnlyWorkspaceRole(membership.role)}
+      canWrite={["owner", "admin", "member"].includes(membership.role)}
       library={{
         entries: library.entries,
         perSource: library.perSource,

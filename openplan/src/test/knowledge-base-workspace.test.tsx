@@ -5,6 +5,7 @@ import {
   KnowledgeBaseWorkspace,
   type DocumentLibraryView,
 } from "@/components/knowledge-base/knowledge-base-workspace";
+import { writeTextPdf } from "@/lib/reports/pdf-writer";
 import type { KbDocumentRow } from "@/lib/knowledge-base/documents";
 import type { DocumentLibraryEntry } from "@/lib/document-library/types";
 import { jsonAnswer, stagedUploadFetch } from "./helpers/staged-upload-fetch";
@@ -16,6 +17,13 @@ vi.mock("next/link", () => ({
     </a>
   ),
 }));
+
+function pdfFile() {
+  const { bytes } = writeTextPdf({
+    title: "2045 RTP", generatedAt: null, blocks: [{ kind: "paragraph", text: "Main Street improvements" }],
+  });
+  return new File([new Uint8Array(bytes)], "rtp.pdf", { type: "application/pdf" });
+}
 
 function doc(over: Partial<KbDocumentRow> = {}): KbDocumentRow {
   return {
@@ -233,6 +241,82 @@ describe("KnowledgeBaseWorkspace", () => {
     { id: "proj-2", name: "Bridge Study", status: "active" },
   ];
 
+  it("retires the failed upload warning once the text request is accepted", async () => {
+    const pdf = doc({ status: "stored", chunk_count: 0 });
+    const staged = stagedUploadFetch({
+      complete: () => jsonAnswer({ document: pdf, warning: "Use Retry reading in the document list." }, 201),
+      other: () => jsonAnswer({ job: { status: "queued" } }, 202),
+    });
+    vi.stubGlobal("fetch", staged.fetch);
+    render(<KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[]} />);
+    fireEvent.change(screen.getByLabelText("Upload a file", { selector: "input" }), {
+      target: { files: [pdfFile()] },
+    });
+    expect(await screen.findByText(/Use Retry reading/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Retry reading 2045 RTP/ }));
+    expect(await screen.findByText(/Reading queued/)).toBeInTheDocument();
+    expect(screen.queryByText(/Use Retry reading/)).toBeNull();
+  });
+
+  it("retries retained text only after failed dispatch and an identical upload", async () => {
+    const pdf = doc({ status: "stored", chunk_count: 0, extraction_source: "none" });
+    const complete = vi.fn()
+      .mockImplementationOnce(() => jsonAnswer({ document: pdf, warning: "Text could not be queued. Use Retry reading." }, 201))
+      .mockImplementationOnce(() => jsonAnswer({ document: pdf, deduped: true, notice: "Already saved. It cannot be cited yet." }));
+    const retry = vi.fn()
+      .mockImplementationOnce(() => jsonAnswer({ error: "Queue unavailable" }, 503))
+      .mockImplementationOnce(() => jsonAnswer({ job: { status: "queued" } }, 202));
+    vi.stubGlobal("fetch", stagedUploadFetch({ complete, other: retry }).fetch);
+    render(<KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[]} />);
+    const upload = () => fireEvent.change(screen.getByLabelText("Upload a file", { selector: "input" }), {
+      target: { files: [pdfFile()] },
+    });
+    upload();
+    const button = await screen.findByRole("button", { name: /Retry reading 2045 RTP/ });
+    upload();
+    expect(await screen.findByText(/Already saved/)).toBeInTheDocument();
+    expect(retry).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(await screen.findByText(/could not be queued/i, { selector: "[role=status]" })).toBeInTheDocument();
+    fireEvent.click(button);
+    expect(await screen.findByText(/Reading queued/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Retry reading/ })).toBeNull();
+    expect(retry).toHaveBeenCalledTimes(2);
+    for (const args of retry.mock.calls) {
+      expect(args).toEqual(["/api/knowledge-base/documents/doc-1/ocr", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "text" }),
+      }]);
+    }
+  });
+
+  it("lets a viewer check a retained PDF but reserves text retry for writers", async () => {
+    const pdf = doc({ status: "stored", chunk_count: 0 });
+    const check = vi.fn().mockResolvedValue(jsonAnswer({ latestJob: null, document: { status: "stored" } }));
+    vi.stubGlobal("fetch", check);
+    const view = render(<KnowledgeBaseWorkspace canWrite={false} workspaceId="ws-1" initialDocuments={[pdf]} />);
+    fireEvent.click(screen.getByRole("button", { name: /Check reading status/ }));
+    expect(await screen.findByText(/No reading request was found/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Retry reading/ })).toBeNull();
+    view.rerender(<KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[pdf]} />);
+    expect(screen.getByRole("button", { name: /Retry reading/ })).toBeEnabled();
+    expect(check.mock.calls).toEqual([["/api/knowledge-base/documents/doc-1/ocr", { method: "GET" }]]);
+  });
+
+  it.each([
+    [200, "queued", /Reading queued/, false],
+    [200, "running", /Reading in progress/, false],
+    [200, "failed", /Reading failed/, true],
+    [503, null, /Reading status unavailable/, false],
+  ] as const)("reports read status %s %s without starting OCR", async (code, status, message, retry) => {
+    const check = vi.fn().mockResolvedValue(jsonAnswer({ latestJob: { status }, document: { status: "stored" } }, code));
+    vi.stubGlobal("fetch", check);
+    render(<KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[doc({ status: "stored" })]} />);
+    fireEvent.click(screen.getByRole("button", { name: /Check reading status/ }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(Boolean(screen.queryByRole("button", { name: /Retry reading/ }))).toBe(retry);
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+
   it("distinguishes a queued PDF from a file kept only for reference", async () => {
     const pdf = doc({ status: "stored", chunk_count: 0 });
     const staged = stagedUploadFetch({ complete: () => jsonAnswer({
@@ -241,7 +325,7 @@ describe("KnowledgeBaseWorkspace", () => {
     vi.stubGlobal("fetch", staged.fetch);
     render(<KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={[]} projects={PROJECTS} />);
     fireEvent.change(screen.getByLabelText("Upload a file", { selector: "input" }), {
-      target: { files: [new File(["%PDF-1.7"], "rtp.pdf", { type: "application/pdf" })] },
+      target: { files: [pdfFile()] },
     });
     expect(await screen.findByText(/Waiting to read the PDF text/)).toBeInTheDocument();
     expect(screen.getByText(/PDF text has not been read yet/)).toBeInTheDocument();

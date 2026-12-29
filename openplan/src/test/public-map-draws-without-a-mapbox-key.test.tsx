@@ -280,6 +280,8 @@ describe("the map with no Mapbox key", () => {
     expect(screen.queryByText(/This map opens on/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(fakeMaps()).toHaveLength(1));
+    expect(screen.queryByText(/This map opens on/)).toBeNull();
+    act(() => { lastFakeMap().loadStyle(); lastFakeMap().emit("load"); });
     expect(screen.getByText(/This map opens on/)).toBeInTheDocument();
     quiet.mockRestore();
   });
@@ -301,6 +303,8 @@ describe("the map with no Mapbox key", () => {
     expect(await screen.findByTestId("portal-location-status")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(fakeMaps()).toHaveLength(1));
+    expect(screen.queryByTestId("portal-map-framing")).toBeNull();
+    act(() => { lastFakeMap().loadStyle(); lastFakeMap().emit("load"); });
     expect(screen.getByTestId("portal-map-framing")).toBeInTheDocument();
     expect(screen.getByTestId("portal-location-status")).toBeInTheDocument();
     localStorage.clear();

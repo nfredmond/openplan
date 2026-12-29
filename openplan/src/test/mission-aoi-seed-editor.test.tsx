@@ -1,4 +1,5 @@
-import { fireEvent, waitFor } from "@testing-library/react";
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
+import { act, fireEvent, waitFor } from "@testing-library/react";
 import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AoiSeedSource } from "@/lib/aerial/aoi-seed";
@@ -90,9 +91,18 @@ const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
 async function renderEditor(seedSources?: AoiSeedSource[]) {
   vi.resetModules();
   const { MissionAoiEditor } = await import("@/components/aerial/mission-aoi-editor");
-  return render(
+  const view = render(
     <MissionAoiEditor missionId="mission-1" initialPolygon={null} seedSources={seedSources} />
   );
+  await mapLibraryLoaded();
+  const events = mapboxMocks.instances.at(-1)!.on as ReturnType<typeof vi.fn>;
+  const load = events.mock.calls.find(([event]) => event === "load")![1];
+  if (seedSources?.length) {
+    fireEvent.change(view.getByLabelText("Shape"), { target: { value: "project-boundary" } });
+    expect(view.getByRole("button", { name: "Load shape" })).toBeDisabled();
+  }
+  act(() => { load(); });
+  return view;
 }
 
 function savedAoiBody(): { aoiGeojson: { type: string; coordinates: [number, number][][] } } {

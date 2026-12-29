@@ -1,3 +1,4 @@
+import { writeTextPdf } from "@/lib/reports/pdf-writer";
 import { createHash } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -46,7 +47,11 @@ const DEFAULT_MAX = 100 * 1024 * 1024;
 const TEXT = "Chapter 4. Action element. The region will fund 12 miles of protected bikeway by 2035.";
 const TEXT_BYTES = new TextEncoder().encode(TEXT);
 const TEXT_SHA256 = createHash("sha256").update(TEXT_BYTES).digest("hex");
-const PDF_BYTES = new TextEncoder().encode("%PDF-1.7\n1 0 obj << >> endobj\n%%EOF");
+const PDF_BYTES = writeTextPdf({
+  title: "2045 RTP",
+  generatedAt: null,
+  blocks: [{ kind: "paragraph", text: TEXT }],
+}).bytes;
 
 const mocks = vi.hoisted(() => ({
   getUser: vi.fn<() => Promise<{ data: { user: { id: string } | null } }>>(),
@@ -516,7 +521,12 @@ describe("POST /api/knowledge-base/documents/upload/complete", () => {
     expectNothingStored();
   });
 
-  it.each(["a short text file", "%PDF-1.7\ntruncated"])("refuses a false or incomplete PDF before storage (%s)", async (text) => {
+  it.each([
+    "a short text file",
+    "%PDF-1.7\ntruncated",
+    "%PDF-1.7\n1 0 obj << >> endobj\n%%EOF",
+    "%PDF-1.7\n1 0 obj << >> endobj\nstartxref\n999999\n%%EOF",
+  ])("refuses a false or incomplete PDF before storage (%s)", async (text) => {
     const bytes = new TextEncoder().encode(text);
     objects.set(STAGED_PATH, bytes);
     const response = await complete(post("complete", completeBody({
@@ -526,6 +536,30 @@ describe("POST /api/knowledge-base/documents/upload/complete", () => {
     expect((await response.json()).error).toMatch(/not a readable PDF/i);
     expectNothingStored();
     expect(mocks.enqueueExtraction).not.toHaveBeenCalled();
+  });
+
+  it("retains one PDF when dispatch fails and explains the unread duplicate", async () => {
+    mocks.enqueueExtraction.mockRejectedValueOnce(new Error("queue unavailable"));
+    const upload = () => {
+      objects.set(STAGED_PATH, PDF_BYTES);
+      return complete(post("complete", completeBody({
+        filename: "2045-rtp.pdf", contentType: "application/pdf", byteSize: PDF_BYTES.byteLength,
+      })));
+    };
+    const first = await upload();
+    expect(first.status).toBe(201);
+    const { document, warning } = await first.json();
+    expect(document).toMatchObject({ status: "stored", source_kind: "uploaded_pdf" });
+    expect(warning).toContain("Retry reading");
+    const second = await upload();
+    expect(second.status).toBe(200);
+    expect(await second.json()).toMatchObject({
+      document: { id: document.id, status: "stored" }, deduped: true, notice: expect.stringMatching(/cannot be cited/i),
+    });
+    expect(queries.find((item) => item.table === "kb_documents")?.columns).toBe(KB_DOCUMENT_COLUMNS);
+    expect(mocks.enqueueExtraction).toHaveBeenCalledTimes(1);
+    expect(mocks.upload).toHaveBeenCalledTimes(1);
+    expect(inserts).toHaveLength(1);
   });
 
   it.each(["application/pdf", "text/plain"])("retains and queues a PDF with the app origin (%s)", async (contentType) => {

@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { deploymentMapEngine, labelFontsFor, MAP_ARRIVAL_LIMIT_MS, startMap } from "@/lib/maps/map-engine";
+import { deploymentMapEngine, labelFontsFor, startMap } from "@/lib/maps/map-engine";
 import { expandCluster } from "@/lib/maps/expand-cluster";
 import { cn } from "@/lib/utils";
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
@@ -348,7 +348,7 @@ export function PublicMapStage({
   */
   const [cannotStart, setCannotStart] = useState(false);
   /** The first background: on its way, on the map, or not coming. */
-  const [style, setStyle] = useState<"loading" | "loaded" | "failed">("loading");
+  const [style, setStyle] = useState<"loading" | "switching" | "loaded" | "failed">("loading");
   /** The background whose style reported an error, so the picker can mark it. */
   const [failedBasemapId, setFailedBasemapId] = useState<PublicBasemapId | null>(null);
   /**
@@ -537,28 +537,19 @@ export function PublicMapStage({
   // starts a fresh shape — the previous vertices belong to a different geometry
   // type and silently reinterpreting them would submit a shape nobody drew.
   useEffect(() => {
+    if (!drawEnabled || style !== "loaded" || !styleLoadedRef.current) return;
     setDraw((previous) => {
       if (previous.mode === drawMode) return previous;
       return { mode: drawMode, vertices: [], areaClosed: false };
     });
-  }, [drawMode]);
+  }, [drawMode, drawEnabled, style]);
 
   useEffect(() => {
     const container = mapContainerRef.current;
     if (cannotStart || !container || mapRef.current || !MAP_ENGINE || !selectedStyleUrl) return;
 
-    /*
-      AND THE CASE WHERE NOTHING IS REPORTED AT ALL. A request that hangs — a
-      captive portal, a proxy that swallows the connection — fires no `error`
-      and no `style.load`, and the resident waits forever in front of a grey
-      box. It may be the library that hangs, which `startMap` watches, or, once
-      that is here, the style. A late arrival clears the notice, so a bad
-      connection costs a notice rather than the map.
-    */
-    let watchdog: number | undefined;
-
     // Both engines arrive after the shell and its comment list are usable.
-    const stop = startMap(DEPLOYMENT_MAP_ENGINE, (gl) => {
+    return startMap(DEPLOYMENT_MAP_ENGINE, (gl, firstDraw) => {
       const map = new gl.Map({
         container,
         style: selectedStyleUrl,
@@ -599,6 +590,9 @@ export function PublicMapStage({
         gets the map back with no reload.
       */
       map.on("style.load", () => {
+        if (mapRef.current !== map) return;
+        firstDraw();
+        onStartupFailure?.(false);
         styleLoadedRef.current = true;
         everLoadedRef.current = true;
         setStyle("loaded");
@@ -607,12 +601,15 @@ export function PublicMapStage({
 
       map.on("error", () => {
         // The style on screen is up: this is a tile or a source, not the map.
-        if (styleLoadedRef.current) return;
+        if (mapRef.current !== map || styleLoadedRef.current) return;
         setFailedBasemapId(selectedBasemapIdRef.current);
         // Something has drawn before, so the resident still has a usable map on
         // the previous background — mark the failed choice and leave the map
         // alone. Nothing has ever drawn: the stage is blank and must say so.
-        if (!everLoadedRef.current) setStyle("failed");
+        if (!everLoadedRef.current) {
+          setStyle("failed");
+          onStartupFailure?.(true);
+        }
       });
 
       // The notice about an unframed map is for a resident who has not moved yet.
@@ -655,6 +652,7 @@ export function PublicMapStage({
         inside it to mark. Those comments open from the list instead.
       */
       map.on("click", (event) => {
+        if (mapRef.current !== map || !styleLoadedRef.current) return;
         const current = drawRef.current;
         const next = drawCoordinate(event.lngLat.lng, event.lngLat.lat);
         const drawing = drawEnabledRef.current;
@@ -719,40 +717,40 @@ export function PublicMapStage({
       }
 
       map.on("contextmenu", (event) => {
+        if (mapRef.current !== map || !styleLoadedRef.current || !drawEnabledRef.current) return;
         event.preventDefault();
         undo();
       });
 
-      watchdog = window.setTimeout(() => {
-        if (everLoadedRef.current) return;
-        setFailedBasemapId(selectedBasemapIdRef.current);
-        setStyle("failed");
-      }, MAP_ARRIVAL_LIMIT_MS);
       mapRef.current = map;
       glRef.current = gl;
       setMapGeneration((previous) => previous + 1);
-      onStartupFailure?.(false);
       // The style this map was BUILT with. The repaint effect compares against it
       // to decide whether it must swap; leaving it unset is what silently broke
       // the background picker.
       appliedStyleRef.current = selectedStyleUrl;
 
       return () => {
+        styleLoadedRef.current = false;
+        everLoadedRef.current = false;
         stopSizing();
         map.remove();
         mapRef.current = null;
         glRef.current = null;
         buildingsControlRef.current = null;
       };
-    }, (failed) => {
-      window.clearTimeout(watchdog);
-      setCannotStart(failed);
-      if (failed) onStartupFailure?.(true);
+    }, {
+      onCannotStart: (failed) => {
+        setCannotStart(failed);
+        if (failed) onStartupFailure?.(true);
+      },
+      onDelayed: (delayed) => {
+        if (!delayed) return;
+        onStartupFailure?.(true);
+        setFailedBasemapId(selectedBasemapIdRef.current);
+        setStyle("failed");
+      },
     });
-    return () => {
-      window.clearTimeout(watchdog);
-      stop();
-    };
     // Registered once per attempt; the handlers above read live state through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt, cannotStart]);
@@ -803,6 +801,7 @@ export function PublicMapStage({
       // The map is between styles from here until `style.load`, so an error
       // reported in that window belongs to the background being switched TO.
       styleLoadedRef.current = false;
+      if (everLoadedRef.current) setStyle("switching");
       map.setStyle(desiredStyle);
     }
 
@@ -1139,7 +1138,8 @@ export function PublicMapStage({
     // zoom-in button would commit a stray vertex and cancel the button.
     if (event.target !== event.currentTarget) return;
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || !styleLoadedRef.current) return;
+    if (!drawEnabledRef.current && ["Enter", " ", "Backspace", "Delete", "c", "C", "Escape"].includes(event.key)) return;
     switch (event.key) {
       case "ArrowUp":
         map.panBy([0, -KEYBOARD_PAN_STEP_PX], { duration: 0 });

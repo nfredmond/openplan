@@ -114,6 +114,23 @@ afterEach(() => {
 });
 
 describe("the crash layers and a background switch", () => {
+  it("offers retry for a stalled first draw and keeps a late map", async () => {
+    vi.useFakeTimers();
+    try {
+      const { SafetyCrashMap } = await import("@/components/safety/safety-crash-map");
+      const view = render(<SafetyCrashMap collection={COLLECTION} bbox={null} styleUrl={styleUrlFor("streets")} />);
+      await act(async () => { await vi.dynamicImportSettled(); });
+      const map = lastFakeMap();
+      act(() => { vi.advanceTimersByTime(15_000); });
+      expect(view.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+      act(() => map.loadStyle());
+      expect(view.queryByRole("button", { name: "Try again" })).toBeNull();
+      expect(map.removed).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("draws the crashes once the style is up", async () => {
     const { map } = await renderMap(styleUrlFor("streets"));
 
