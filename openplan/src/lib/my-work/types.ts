@@ -252,11 +252,16 @@ export const TEAM_WORK_BUCKETS = ["overdue", "due", "undated"] as const;
 
 export type TeamWorkBucket = (typeof TEAM_WORK_BUCKETS)[number];
 
-/** Whose line a record is counted on. Four different facts, kept apart. */
+/** Whose line a record is counted on. Five different facts, kept apart. */
 export type TeamWorkOwner =
   | { kind: "member"; userId: string; email: string | null }
   /** An assignee is recorded but is no longer on the team. */
   | { kind: "departed" }
+  /**
+   * A contract task held by a named staff member who has no team account.
+   * Every contract task assignment names a staff member, so none is vacant.
+   */
+  | { kind: "unlinked_staff" }
   /** The record can have an assignee and has none. */
   | { kind: "vacant" }
   /** The record's table has no assignee, so nobody is named for it. */
@@ -270,9 +275,10 @@ export type TeamWorkLine = {
 };
 
 /**
- * One line for each team member, then work left by people who are gone, work
- * with nobody on it and shared deadlines. A member with nothing open keeps a
- * line of zeros. The departed line appears only when it holds something.
+ * One line for each team member, then work left by people who are gone,
+ * contract staff with no account, work with nobody on it and shared deadlines.
+ * A member with nothing open keeps a line of zeros. The departed and contract
+ * staff lines appear only when they hold something.
  */
 export function groupTeamWorkByPerson(
   items: readonly MyWorkItem[],
@@ -285,6 +291,7 @@ export function groupTeamWorkByPerson(
       .map((member) => [member.userId, line(member.userId, { kind: "member", ...member })])
   );
   const departed = line("departed", { kind: "departed" });
+  const unlinkedStaff = line("unlinked_staff", { kind: "unlinked_staff" });
   const vacant = line("vacant", { kind: "vacant" });
   const shared = line("shared", { kind: "shared" });
 
@@ -293,11 +300,11 @@ export function groupTeamWorkByPerson(
       item.assigneeUserId === undefined
         ? shared
         : item.assigneeUserId === null
-          ? vacant
+          ? item.sourceId === "contract_tasks" ? unlinkedStaff : vacant
           : byMember.get(item.assigneeUserId) ?? departed;
     target.items[!item.dueOn ? "undated" : item.isOverdue ? "overdue" : "due"].push(item);
   }
 
-  const departedHasWork = TEAM_WORK_BUCKETS.some((bucket) => departed.items[bucket].length > 0);
-  return [...byMember.values(), ...(departedHasWork ? [departed] : []), vacant, shared];
+  const withWork = (candidate: TeamWorkLine) => TEAM_WORK_BUCKETS.some((bucket) => candidate.items[bucket].length > 0);
+  return [...byMember.values(), ...[departed, unlinkedStaff].filter(withWork), vacant, shared];
 }

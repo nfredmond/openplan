@@ -23,8 +23,9 @@ import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
  * A count is a number of records. It says nothing about hours or about how
  * much anyone can take on, and this page does not suggest it does.
  *
- * Four lines are never merged: a team member, people who have left, work with
- * nobody on it, and shared deadlines whose records have no assignee at all.
+ * Five lines are never merged: a team member, people who have left, contract
+ * staff with no account, work with nobody on it, and shared deadlines whose
+ * records have no assignee at all.
  * When a source could not be read, every count is marked as a floor and the
  * source is named, because a short count looks exactly like a complete one.
  */
@@ -57,6 +58,7 @@ const BUCKET_LABELS: Record<TeamWorkBucket, string> = {
 function lineLabel(line: TeamWorkLine, viewerId: string): string {
   const { owner } = line;
   if (owner.kind === "departed") return "No longer on the team";
+  if (owner.kind === "unlinked_staff") return "Contract staff without an account";
   if (owner.kind === "vacant") return "Unassigned";
   if (owner.kind === "shared") return "Shared deadlines";
   const name = owner.email ?? ASSIGNEE_EMAIL_UNAVAILABLE_LABEL;

@@ -149,6 +149,24 @@ describe("team work by person, the complete read", () => {
     expect(idsOf(result.items).filter((id) => /-undated$/.test(id))).toEqual([]);
   });
 
+  it("keeps a contract task held by staff with no account off the unassigned line", async () => {
+    const task = (id: string, assignee: string | null) => ({
+      id, engagement_id: "e-1", workspace_id: WS_A, assignee_user_id: assignee, project_id: P1, title: `Task ${id}`, deadline: "2026-08-20",
+    });
+    const { line, lines } = await load({
+      ...buildDb(),
+      contract_active_tasks_my_work: [task("ct-linked", TEAMMATE), task("ct-unlinked-1", null), task("ct-unlinked-2", null)],
+    });
+
+    expect(lines.map((candidate) => candidate.owner.kind)).toEqual(["member", "member", "departed", "unlinked_staff", "vacant", "shared"]);
+    expect(ids(line("unlinked_staff"), "due")).toEqual(["ct-unlinked-1", "ct-unlinked-2"]);
+    expect(ids(line(TEAMMATE), "due")).toContain("ct-linked");
+    const vacant = Object.values(line("vacant").items).flat();
+    expect(vacant.some((item) => item.sourceId === "contract_tasks")).toBe(false);
+    // A record of another kind with nobody on it is still vacant.
+    expect(ids(line("vacant"), "due")).toContain("d-unassigned");
+  });
+
   it("counts nothing from another workspace, and asks every source for this one", async () => {
     const { work, queries } = await load(dbWith([milestone(1, { project_id: P_B })]));
 
@@ -263,6 +281,24 @@ describe("team work by person, on the page", () => {
     const cells = screen.getAllByRole("cell").filter((cell) => /\d/.test(cell.textContent ?? ""));
     expect(cells.length).toBeGreaterThan(0);
     for (const cell of cells) expect(cell.textContent).toMatch(/^\d+\+$/);
+  });
+
+  it("names contract staff with no account on a line of their own", async () => {
+    const seeded = buildDb();
+    await renderPage({
+      db: {
+        ...seeded,
+        contract_active_tasks_my_work: [
+          { id: "ct-unlinked", engagement_id: "e-1", workspace_id: WS_A, assignee_user_id: null, project_id: P1, title: "Traffic counts", deadline: "2026-08-20" },
+        ],
+      },
+      selected: { who: "unlinked_staff", bucket: "due" },
+    });
+
+    expect(within(row(/^Contract staff without an account/)).getByRole("link", { name: "1 due, Contract staff without an account" })).toBeInTheDocument();
+    const records = screen.getByRole("heading", { level: 2, name: "Contract staff without an account: due (1)" }).closest("article")!;
+    expect(within(records).getByRole("link", { name: "Traffic counts" })).toBeInTheDocument();
+    expect(within(records).queryByText("Unassigned")).toBeNull();
   });
 
   it("shows no counts when the team list could not be read", async () => {
