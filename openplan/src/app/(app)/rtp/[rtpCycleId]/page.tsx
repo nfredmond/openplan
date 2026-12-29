@@ -34,6 +34,7 @@ import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-m
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
+import { counted } from "@/lib/text/words";
 import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import { amountsLeftOut, buildProjectFundingStackSummary, countPossibleGaps, noAmountNote } from "@/lib/projects/funding";
 import {
@@ -554,6 +555,14 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   const needNotSetProjectCount = projectLinksWithFunding.filter(
     (link) => !link.fundingStack.comparableFunding && !link.fundingStack.hasTargetNeed
   ).length;
+  const unassessedCount = projectLinksWithFunding.filter((link) => link.fundingStack.pipelineStatus === "unknown").length;
+  // A project with no need set is also unassessed, and the note names it once.
+  const otherUnassessedCount = unassessedCount - needNotSetProjectCount;
+  const gapNote = [
+    gapCountAtMost ? `${noAmountNote(possibleGaps.gapWithoutAmountCount)}.` : "",
+    needNotSetProjectCount > 0 ? `${needNotSetProjectCount} with no funding need set.` : "",
+    otherUnassessedCount > 0 ? `Coverage could not be assessed for ${counted(otherUnassessedCount, "project")}.` : "",
+  ].filter(Boolean).join(" ");
   const paidReimbursementTotal = projectLinksWithFunding.reduce(
     (sum, link) => roundCurrencyAmount(sum + link.fundingStack.paidReimbursementAmount),
     0
@@ -900,11 +909,14 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                   </div>
                   <div className="module-metric-card">
                     <p className="module-metric-label">Still unfunded</p>
-                    <p className="module-metric-value text-sm">{gapCountAtMost ? "At most " : ""}{unfundedProjectCount}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{[
-                      gapCountAtMost ? `${noAmountNote(possibleGaps.gapWithoutAmountCount)}.` : "",
-                      needNotSetProjectCount > 0 ? `${needNotSetProjectCount} with no funding need set.` : "",
-                    ].filter(Boolean).join(" ") || "A real gap remains even after committed and likely funding."}</p>
+                    <p className="module-metric-value text-sm">
+                      {unassessedCount === projectLinksWithFunding.length ? "Not assessed" : gapCountAtMost ? `At most ${unfundedProjectCount}` : unfundedProjectCount}
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">{gapNote || (
+                      unfundedProjectCount > 0 ? "A gap remains after committed and likely funding."
+                        : likelyCoveredProjectCount > 0 ? "Committed and likely funding cover every project."
+                          : "Committed awards cover every project."
+                    )}</p>
                   </div>
                   <div className="module-metric-card">
                     <p className="module-metric-label">Paid reimbursements</p>

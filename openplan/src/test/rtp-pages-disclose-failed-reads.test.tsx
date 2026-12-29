@@ -1329,7 +1329,8 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     const open = () => name === "cycle detail" ? renderDetail("projects") : renderPage();
     await open();
     if (name === "cycle detail") {
-      expect(screen.getByText("Still unfunded").parentElement).toHaveTextContent("Still unfunded01 with no funding need set.");
+      expect(screen.getByText("Still unfunded").parentElement).toHaveTextContent("Still unfundedNot assessed1 with no funding need set.");
+      expect(screen.getByText("Still unfunded").parentElement).not.toHaveTextContent("Coverage could not be assessed");
     } else {
       // Once in the page figures and once in the plan's own row.
       expect(screen.getAllByText("0 funded, 0 likely, 0 with a gap, 1 with no funding need set")).toHaveLength(2);
@@ -1417,7 +1418,7 @@ function expectProjectsFundingUnavailable() {
     expect(within(summary).queryByText(label)).not.toBeInTheDocument();
   }
   expect(summary.querySelectorAll(".module-metric-card")).toHaveLength(0);
-  expect(within(summary).queryByText(/A real gap remains/)).not.toBeInTheDocument();
+  expect(within(summary).queryByText(/A gap remains after committed and likely funding/)).not.toBeInTheDocument();
   expect(within(summary).queryByText(/The invoicing register shows the same invoice records to the cent/)).not.toBeInTheDocument();
   expect(summary).toHaveTextContent("1 project in this plan.");
 }
@@ -1447,6 +1448,32 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
     expect(screen.getByText(/pending a database update/)).toBeInTheDocument();
     expect(screen.queryByText("Partial cycle data unavailable")).not.toBeInTheDocument();
     expectProjectsFundingUnavailable();
+  });
+
+  it("distinguishes likely coverage from committed awards", async () => {
+    seedProjectsFunding();
+    const [award] = tableResults.funding_awards.data as Array<Record<string, unknown>>;
+    award.awarded_amount = 5;
+    await renderDetail("projects");
+    expect(screen.getByText("Still unfunded").parentElement).toHaveTextContent("Committed and likely funding cover every project.");
+  });
+
+  it("does not count a recorded award ceiling as assessed coverage", async () => {
+    seedProjectsFunding();
+    const [award] = tableResults.funding_awards.data as Array<Record<string, unknown>>;
+    Object.assign(award, { latest_handoff_revision_id: "revision-1", current_handoff_revision_id: "revision-1", currency_code: "USD" });
+    await renderDetail("projects");
+    const card = screen.getByText("Still unfunded").parentElement;
+    expect(card).toHaveTextContent("Still unfundedNot assessedCoverage could not be assessed for 1 project.");
+    expect(card).not.toHaveTextContent(/gap remains|cover every project/i);
+
+    // A second project with no need set gets its own note and is not counted in both.
+    cleanup();
+    const [link] = tableResults.project_rtp_cycle_links.data as Array<Record<string, unknown>>;
+    tableResults.project_rtp_cycle_links = { data: [link, { ...link, id: "link-2", project_id: "project-2", projects: { ...link.projects as object, id: "project-2", name: "Second project" } }], error: null };
+    await renderDetail("projects");
+    expect(screen.getByText("Still unfunded").parentElement).toHaveTextContent(
+      "Still unfundedNot assessed1 with no funding need set. Coverage could not be assessed for 1 project.");
   });
 
   it("adds reimbursements across projects to the cent, with no stray remainder", async () => {
@@ -1482,6 +1509,8 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
     expect(within(row).getByText(badge)).toBeInTheDocument();
     expect(summary).toHaveTextContent("See Projects by planning period for costs.");
     expect(row).toHaveTextContent(funding);
+    const gap = within(summary).getByText("Still unfunded").parentElement;
+    expect(gap).toHaveTextContent(populated ? "Committed awards cover every project." : "A gap remains after committed and likely funding.");
     for (const [index, label] of PROJECTS_FUNDING_METRICS.entries()) {
       const card = within(summary).getByText(label).parentElement;
       if (!card) throw new Error(`The ${label} metric card must render`);

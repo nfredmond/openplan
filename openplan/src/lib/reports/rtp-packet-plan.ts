@@ -18,7 +18,7 @@ import type { RtpCommentResponseSummary } from "@/lib/rtp/comment-response";
  * words cannot be compared digest by digest: the words changed, not the plan.
  * `rtp-packet-words.test.ts` fails, and gives the new value, when a packet reads differently.
  */
-export const PACKET_WORDS = "7414dfa44a05bc4b16725864845b5960c1eca024d42c0ef12ccc22c48d884333";
+export const PACKET_WORDS = "42eaec9a107983d347d1b2443919b61435f911849fe401b3c2cb298948be5af5";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const fact = z.object({ label: z.string(), digest: hash });
@@ -234,7 +234,13 @@ export function compareRtpPacketWithPlan(input: {
       const review = compareLabel("Public review", source.publicReviewSummary, live.publicReview?.label);
       if (review?.status === "unchanged") items.push(review);
       count("Pending comments", "engagementPendingCommentCount", live.comments?.pending);
-      count("Ready comments", "engagementReadyCommentCount", live.comments?.ready);
+      // Both plan record formats postdate the fix for counting sorted comments without a topic list.
+      const format = record(source.planRecord)?.schema;
+      if (format === "openplan.rtp-packet-plan.v1" || format === "openplan.rtp-packet-plan.v2") {
+        count("Ready comments", "engagementReadyCommentCount", live.comments?.ready);
+      } else if (savedNumber(source.engagementReadyCommentCount) !== null) {
+        unchecked.add("Ready comments");
+      }
       count("Cycle review targets", "cycleLevelCampaignCount", live.campaignCounts?.wholePlan);
       count("Chapter review targets", "chapterLevelCampaignCount", live.campaignCounts?.oneChapter);
     }
