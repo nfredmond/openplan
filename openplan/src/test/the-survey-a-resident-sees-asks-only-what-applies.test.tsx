@@ -449,7 +449,7 @@ describe("the copy this browser keeps without being asked", () => {
 
   it("says the questions changed when the saved version differs", async () => {
     window.localStorage.setItem(LOCAL_KEY, JSON.stringify({
-      version: 1, answers: {}, submittedBy: "", configurationVersionId: "previous",
+      version: 1, answers: { [Q_MODE]: { option_id: OPT_BUS } }, submittedBy: "", configurationVersionId: "previous",
     }));
     await openSurveyTab();
     expect(await screen.findByRole("status")).toHaveTextContent(EN.messages.messages["recovery.changed"]);
