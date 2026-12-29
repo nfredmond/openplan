@@ -273,7 +273,7 @@ export async function loadRtpLivePlans(
       options: {
         sectionKeys: [...keys], calendar, fundingSnapshot: snapshot, financialLines: ledger, horizonBands: periods,
         publicReviewSummary: publicReview && counts && { ...publicReview, waitingCommentCount: counts.pending + counts.flagged, readyCommentCount: counts.ready, heldCommentCount: counts.held },
-        fiscalConstraint: keys.has("financial_element") ? packetFiscalConstraint(cycle, projects, periods, ledger) : null,
+        fiscalConstraint: costed.includes(id) ? packetFiscalConstraint(cycle, projects, periods, ledger) : null,
         transcriptions: packetCitations(loadedTranscriptions(copied, copied.flatMap((c) => c.rtp_extraction_runs ?? [])), cycle, projects, periods, ledger),
         commentResponse,
       },
