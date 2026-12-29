@@ -33,7 +33,8 @@ export function FocusKeeper() {
           const control = held;
           held = null;
           const active = document.activeElement;
-          if (control.isConnected && (!active || active === document.body)) control.focus();
+          // The person may have scrolled away to read while it saved.
+          if (control.isConnected && (!active || active === document.body)) control.focus({ preventScroll: true });
         }
       }
     });

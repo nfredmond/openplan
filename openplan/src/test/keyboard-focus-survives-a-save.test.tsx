@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { confirmDestructiveAction } from "./helpers/confirm-dialog";
+import { confirmDestructiveAction, openConfirmDialog, pressOutsideAct } from "./helpers/confirm-dialog";
 
 const refreshMock = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshMock }) }));
@@ -38,9 +38,12 @@ describe("keyboard focus through a save", () => {
     const { save } = renderForm();
     save.focus();
     await disableAsABrowserWould(save);
+    const focus = vi.spyOn(save, "focus");
 
     save.disabled = false;
     await waitFor(() => expect(document.activeElement).toBe(save));
+    // Without this the page jumps back to the button from wherever it was scrolled.
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
   });
 
   it("returns when a fieldset around the button was disabled", async () => {
@@ -98,20 +101,42 @@ describe("keyboard focus through a save", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it("moves to the list heading when a spending entry is deleted", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+  function entryControls() {
     const entry = { id: "entry-1", description: "Traffic counts", amount: 1250 } as ProjectSpendEntryRow;
-    render(
+    return (
       <>
         <h3 id="entries-heading" tabIndex={-1}>Spending entries</h3>
         <ProjectSpendEntryControls projectId="project-1" entry={entry} deliverableOptions={[]} listHeadingId="entries-heading" />
       </>
     );
+  }
+
+  it("moves to the list heading when a spending entry is deleted", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    render(entryControls());
 
     fireEvent.click(screen.getByRole("button", { name: "Delete Traffic counts" }));
     await confirmDestructiveAction("Delete entry");
 
     await waitFor(() => expect(refreshMock).toHaveBeenCalled());
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Spending entries" }));
+  });
+
+  it("returns to the Delete button when the delete fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "A contract uses this entry." }), { status: 409 })));
+    const view = render(entryControls());
+    const remove = screen.getByRole<HTMLButtonElement>("button", { name: "Delete Traffic counts" });
+    remove.focus();
+    fireEvent.click(remove);
+    const dialog = await openConfirmDialog();
+    // The page renders again while the question is open, as refreshed data does.
+    view.rerender(entryControls());
+
+    await pressOutsideAct(within(dialog).getByRole("button", { name: "Delete entry" }), () =>
+      expect(screen.getByRole("alert")).toHaveTextContent("A contract uses this entry.")
+    );
+    // The dialog returned focus before the button was disabled, so it was kept.
+    expect(remove).toBeEnabled();
+    expect(document.activeElement).toBe(remove);
   });
 });
