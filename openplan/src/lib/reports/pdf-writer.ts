@@ -37,7 +37,7 @@ export type PdfBlock =
   | { kind: "paragraph"; text: string }
   | { kind: "listItem"; text: string }
   /** `spans` is each cell's column count when any cell covers more than one. A line break in a cell starts a new line. */
-  | { kind: "row"; cells: string[]; spans?: number[]; repeatOnBreak?: boolean }
+  | { kind: "row"; cells: string[]; spans?: number[]; columnHeadings?: boolean; repeatOnBreak?: boolean }
   | { kind: "note"; text: string }
   | { kind: "spacer" };
 
@@ -259,7 +259,7 @@ type LaidOutLine = {
 };
 
 type RowBlock = Extract<PdfBlock, { kind: "row" }>;
-type TableLayout = { size: number; widths: number[] };
+type TableLayout = { size: number; widths: number[]; stacked?: { header?: RowBlock } };
 
 const COLUMN_GAP = 8;
 /** Body text first, then smaller type for a table too wide for the page. */
@@ -320,7 +320,14 @@ function layOutTable(rows: RowBlock[], contentWidth: number): TableLayout {
     }
     if (least) break;
   }
-  if (!least) return { size, widths: Array<number>(columns).fill(available / columns) };
+  if (!least) {
+    // When six-point amounts cannot fit side by side, pair each value with its
+    // heading down the page. Never guess that a row of data was a heading.
+    const first = rows[0];
+    const header = rows.length > 1 && first.columnHeadings && first.cells.length === columns ? first : undefined;
+    const labelWidth = Math.floor(contentWidth / 3);
+    return { size: 10, widths: [labelWidth, contentWidth - labelWidth - COLUMN_GAP], stacked: { header } };
+  }
 
   const wanted = widest(size, (cell) => cell.split("\n")).map((width, index) => Math.max(width, least[index]));
   const spare = available - sum(least);
@@ -474,11 +481,16 @@ function layout(
       const cells = block.cells.length > 0 ? block.cells : [""];
       // One cell takes the full width, whatever columns surround it.
       const { size, widths } = cells.length > 1 && table ? table : { size: style.size, widths: [contentWidth - COLUMN_GAP] };
+      const stacked = cells.length > 1 ? table?.stacked : undefined;
+      if (stacked?.header === block) continue;
       const leading = size * (style.leading / style.size);
       const spaceAfter = size * (style.spaceAfter / style.size);
       let column = 0;
       let left = MARGIN_X;
-      const placed = cells.map((cell, cellIndex) => {
+      const placed = stacked ? [
+        { x: MARGIN_X, lines: [] as string[] },
+        { x: MARGIN_X + widths[0] + COLUMN_GAP, lines: [] as string[] },
+      ] : cells.map((cell, cellIndex) => {
         const span = cells.length > 1 ? block.spans?.[cellIndex] ?? 1 : 1;
         const x = left;
         const cellWidth = sum(widths.slice(column, column + span)) + COLUMN_GAP * (span - 1);
@@ -486,6 +498,19 @@ function layout(
         left += cellWidth + COLUMN_GAP;
         return { x, lines: cell.split("\n").flatMap((line) => wrapByWidth(line, cellFont(cellIndex), size, cellWidth)) };
       });
+      if (stacked) {
+        cells.forEach((cell, index) => {
+          const span = block.spans?.[index] ?? 1;
+          const label = stacked.header?.cells.slice(column, column + span).join(" / ") || `Column ${column + 1}`;
+          column += span;
+          const labels = wrapByWidth(label, "F2", size, widths[0]);
+          const values = cell.split("\n").flatMap((line) => wrapByWidth(line, "F1", size, widths[1]));
+          for (let i = 0; i < Math.max(labels.length, values.length); i++) {
+            placed[0].lines.push(labels[i] ?? "");
+            placed[1].lines.push(values[i] ?? "");
+          }
+        });
+      }
       const rowLines = Math.max(1, ...placed.map(({ lines }) => lines.length));
 
       const freshHeight = topY - 14 - floorY;

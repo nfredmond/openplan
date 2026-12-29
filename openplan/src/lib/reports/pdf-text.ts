@@ -137,6 +137,7 @@ export function htmlToPdfBlocks(html: string): PdfBlock[] {
   // side by side instead of becoming N stray paragraphs.
   let rowCells: string[] | null = null;
   let rowSpans: number[] = [];
+  let inTableHead = false;
   /** The open cell's text, one entry per block inside it. An empty cell still holds its column. */
   let cell: { text: string[]; span: number } | null = null;
   let repeatOnBreak = false;
@@ -241,6 +242,7 @@ export function htmlToPdfBlocks(html: string): PdfBlock[] {
         if (rowCells.some(Boolean)) {
           blocks.push({
             kind: "row", cells: rowCells,
+            ...(inTableHead && rowCells.length > 1 ? { columnHeadings: true } : {}),
             ...(rowCells.length > 1 && rowSpans.some((span) => span > 1) ? { spans: rowSpans } : {}),
             ...(repeatOnBreak ? { repeatOnBreak: true } : {}),
           });
@@ -261,6 +263,7 @@ export function htmlToPdfBlocks(html: string): PdfBlock[] {
     if (tag === "tr") {
       rowCells = [];
       rowSpans = [];
+      inTableHead = current.tag === "thead";
       // Only the explicit, single-row print heading supplied by the HTML builder.
       repeatOnBreak = current.tag === "thead" && /^<tr\s+data-pdf-repeat\s*>$/i.test(raw);
     }

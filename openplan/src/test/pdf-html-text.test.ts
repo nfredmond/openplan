@@ -58,6 +58,13 @@ describe("htmlToPdfBlocks", () => {
     expect(rows[1].cells).toEqual(["Total Transit Stops", "18"]);
   });
 
+  it("marks column headings for a stacked table without guessing from the first row", () => {
+    expect(htmlToPdfBlocks("<table><thead><tr><th>Period</th><th>Cost</th></tr></thead><tr><td>Later</td><td>$10</td></tr></table>")).toEqual([
+      { kind: "row", cells: ["Period", "Cost"], columnHeadings: true },
+      { kind: "row", cells: ["Later", "$10"] },
+    ]);
+  });
+
   it("marks only the opted-in table head for continuation", () => {
     const blocks = htmlToPdfBlocks(`<table><thead><tr data-pdf-repeat><th colspan="2"><h3>Invoice A<br>Reference B</h3></th></tr></thead>
       <tbody><tr data-pdf-repeat><th>Gross</th><td>EUR 2.00</td></tr></tbody></table>

@@ -294,7 +294,7 @@ describe("writeTextPdf tables", () => {
     return out.filter((line) => line.text !== "Test Packet" && !line.text.startsWith("Page "));
   }
   const MONEY = "$1,234,567,890.12";
-  const header: PdfBlock = { kind: "row", cells: ["Period", "Revenue", "Capital", "Operations", "Maintenance", "Total cost", "Balance", "Status"] };
+  const header: PdfBlock = { kind: "row", columnHeadings: true, cells: ["Period", "Revenue", "Capital", "Operations", "Maintenance", "Total cost", "Balance", "Status"] };
 
   it.each(["letter", "a4"] as const)("keeps amounts and year ranges whole in eight columns beside a long name on %s", (pageSize) => {
     const range = "(2026\u20132030)";
@@ -321,6 +321,25 @@ describe("writeTextPdf tables", () => {
     const at = (text: string) => lines.find((line) => line.text === text)!.x;
     expect(at("$0.00")).toBe(at("Maintenance"));
     expect(at("$2.00")).toBe(at("Total cost"));
+  });
+
+  it("stacks an A4 table when even six-point numbers cannot fit across the page", () => {
+    const amount = "$12,345,678,901,234.56";
+    const range = "(2026\u20132030)";
+    const lines = placed([header, { kind: "row", cells: [
+      "Capital improvement program " + range, ...Array(6).fill(amount), "Balanced",
+    ] }], "a4");
+    expect(lines.filter((line) => line.text === amount)).toHaveLength(6);
+    expect(lines.some((line) => line.text.includes(range))).toBe(true);
+    for (const line of lines) {
+      expect(line.x).toBeGreaterThanOrEqual(50);
+      expect(line.right).toBeLessThanOrEqual(545.28);
+      expect(line.size).toBeGreaterThanOrEqual(6);
+    }
+    for (const label of ["Revenue", "Capital", "Operations", "Maintenance", "Total cost", "Balance"]) {
+      const heading = lines.find((line) => line.text === label);
+      expect(lines.some((line) => line.text === amount && heading && line.y === heading.y && line.x > heading.x)).toBe(true);
+    }
   });
 
   it("leaves a table that fits at the body size and puts a total under its column", () => {
