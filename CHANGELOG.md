@@ -57,6 +57,8 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Reloading a work program you have not changed opens the newest version instead of an older copy. Review actions wait until you load the newest version if someone saved one while you had the page open.
 - An end date before its start date is explained beside the box on contract, invoice and work program forms.
 - Contract, work program, measure and public sharing controls say in plain words when a request gets no answer.
+- Saving a contract entry, or retrying a save, no longer clears a newer entry you have started, including one started in another tab.
+- A contract save is refused, and kept for the person who made it, when someone else has since signed in on the same browser.
 
 **View-only access**
 
@@ -120,6 +122,8 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - A returned submittal's edit form names the date already saved under the Resubmit by box.
 - Changing a workspace's time zone no longer sends a second reminder for the same grant closing, and an award spend-by reminder shows one date on the workspace's calendar.
 - If a workspace's calendar cannot be read, its grant closing reminders wait for the next daily run instead of going out with a wrong day.
+- My Work drops reminders for award dates that were withdrawn or replaced, and marks a report still due after its award is rescinded.
+- Current reminders show even when many outdated ones are stored ahead of them. "Mark all read" is now "Mark shown read" and clears only the reminders on screen.
 
 **Grants and awards**
 
@@ -212,6 +216,9 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - On a phone or other narrow screen, the settlement and time entry tables stack each row with its labels.
 - "Saved." goes away once you start the next contract or work program entry, so it never sits beside something unsaved.
 - Retention and disputed amounts on an invoice paid beyond its total no longer count in the receivables totals.
+- A credit larger than its invoice shows as a credit balance to review, not as money to return.
+- Reimbursement requests show their award's own currency in the Grants follow-up queue and on the project timeline. One whose award terms or currency are missing shows a short reason instead of a dollar amount and is left out of the totals, with a note.
+- The Planner Agent gives a separate total for each currency when it describes unpaid reimbursements and client invoices.
 
 **Regional plans**
 
@@ -257,6 +264,7 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - A period that is short of money with no operations costs recorded shows its cost and shortfall as "at least" in the table too.
 - Older board packets no longer ask for a refresh only because ready comments are counted another way.
 - The Still unfunded card says when funding covers every project, or when that could not be assessed.
+- A period with no revenue and no operations costs recorded says its costs are at least the amount shown. The chapter draft warning reads "Plan balance not determined".
 
 **Programs**
 
@@ -312,6 +320,7 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Discard saved answers on a survey removes the copy on the site and the copy in the browser, and says so only when both are gone. Answers brought back in a shared browser offer Start a new draft.
 - Staff see the name a resident gave with a survey response.
 - Budget question messages show cents.
+- The engagement project list and filtered campaign counts include records beyond the first thousand.
 
 **Team and sign-in**
 
@@ -431,6 +440,7 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Saving a model, a scenario set or an existing scenario entry shows "Saved."
 - Aerial mission pages say area instead of AOI, and the zoom buttons on the Aerial map no longer cover the legend. Corridor and flight plan lengths show miles first.
 - On a short window the map layer list keeps room for its switches and the legend scrolls. On a phone, the button that shows the map sits below the header, where it can be tapped.
+- New sketch runs calculate the Census commute comparison from commuter counts and round only the final percentages.
 
 **Projects and help**
 
