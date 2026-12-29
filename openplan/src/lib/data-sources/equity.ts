@@ -24,6 +24,7 @@ export interface EquityScreening {
   disadvantagedTracts: number;
   pctDisadvantaged: number;
   lowIncomeTracts: number;
+  tractsWithoutReportedMedian: number;
   highPovertyTracts: number;
   highMinorityTracts: number;
   lowVehicleAccessTracts: number;
@@ -318,6 +319,7 @@ export function screenEquity(
     disadvantagedTracts,
     pctDisadvantaged,
     lowIncomeTracts,
+    tractsWithoutReportedMedian: tracts.filter((tract) => tract.medianIncome === null).length,
     highPovertyTracts,
     highMinorityTracts,
     lowVehicleAccessTracts,

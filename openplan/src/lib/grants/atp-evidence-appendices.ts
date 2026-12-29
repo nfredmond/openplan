@@ -464,7 +464,14 @@ function proxyTractCount(metrics: Record<string, unknown> | null, key: string, r
   const value = metrics?.[key];
   if (!censusAvailable || typeof value !== "number" || !Number.isFinite(value)) return "Not recorded";
   const total = runTractTotal(metrics);
-  return `${count(value)}${total === null ? "" : ` of ${tractCountPhrase(total)}`}. ${rule}`;
+  const line = `${count(value)}${total === null ? "" : ` of ${tractCountPhrase(total)}`}. ${rule}`;
+  if (key !== "lowIncomeTracts") return line;
+
+  const missing = metrics?.tractsWithoutReportedMedian;
+  if (typeof missing !== "number" || !Number.isSafeInteger(missing) || missing < 0 || (total !== null && missing + value > total)) {
+    return `${line} Tracts without a reported median household income: Not recorded.`;
+  }
+  return `${line} ${tractCountPhrase(missing)} had no reported median household income.`;
 }
 
 /** The label of the line that says what the equity screening score adds up. It must not end in "score": a label that does reads as a second score. */
