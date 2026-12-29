@@ -238,7 +238,7 @@ export function ProjectRtpLinker({
                     criteria={criteria}
                     canWrite={canWrite}
                   />
-                  <div className="mt-3">
+                  <div id={`project-rtp-cost-${link.id}`} className="mt-3 scroll-mt-24">
                     {/* Close the cost form when plan editing access changes. */}
                     <RtpLinkCostEditor
                       key={canWrite ? "write" : "read"}
