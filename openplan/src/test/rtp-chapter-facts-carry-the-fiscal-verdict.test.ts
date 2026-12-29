@@ -98,14 +98,14 @@ describe("RTP chapter facts carry the cycle's fiscal verdict", () => {
   it("states the verdict as a citable fact", () => {
     const claims = factsWith(EMPTY_PLAN_VERDICT);
 
-    const fiscal = claims.find((claim) => claim.startsWith("Fiscal constraint finding"));
+    const fiscal = claims.find((claim) => claim.startsWith("Recorded costs and revenue"));
     expect(fiscal).toBeDefined();
     expect(fiscal).toMatch(/not determined/i);
   });
 
   it("tells the model not to claim constraint while the finding is undetermined", () => {
     const fiscal = factsWith(EMPTY_PLAN_VERDICT).find((claim) =>
-      claim.startsWith("Fiscal constraint finding")
+      claim.startsWith("Recorded costs and revenue")
     );
 
     // The exact sentence the draft produced is what this prohibition exists to
@@ -122,7 +122,7 @@ describe("RTP chapter facts carry the cycle's fiscal verdict", () => {
   */
   it("gives the model the sentence residents read, with no instruction to staff", () => {
     const fiscal = factsWith(EMPTY_PLAN_VERDICT).find((claim) =>
-      claim.startsWith("Fiscal constraint finding")
+      claim.startsWith("Recorded costs and revenue")
     );
 
     expect(fiscal).toContain(describeRtpFiscalConstraint(EMPTY_PLAN_VERDICT, { audience: "public" }));
@@ -137,7 +137,7 @@ describe("RTP chapter facts carry the cycle's fiscal verdict", () => {
   it("says nothing about fiscal constraint when the finding is unavailable", () => {
     const claims = factsWith(null);
 
-    expect(claims.some((claim) => claim.startsWith("Fiscal constraint finding"))).toBe(false);
+    expect(claims.some((claim) => claim.startsWith("Recorded costs and revenue"))).toBe(false);
     expect(claims.join(" ")).not.toMatch(/fiscally constrained/i);
   });
 
@@ -145,7 +145,7 @@ describe("RTP chapter facts carry the cycle's fiscal verdict", () => {
     const determined = { ...EMPTY_PLAN_VERDICT, verdict: "constrained" as const };
 
     const fiscal = factsWith(determined).find((claim) =>
-      claim.startsWith("Fiscal constraint finding")
+      claim.startsWith("Recorded costs and revenue")
     );
 
     expect(fiscal).toBeDefined();

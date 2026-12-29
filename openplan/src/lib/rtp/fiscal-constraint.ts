@@ -1,18 +1,7 @@
 /**
- * Whether an RTP can be paid for — the fiscal-constraint check.
- *
- * 23 CFR 450.324(f)(11) requires an RTP's financial plan to "demonstrate how
- * the adopted transportation plan can be implemented". This module is that
- * demonstration, and everything unusual about its shape comes from one
- * conviction: **the honest answer to "is this plan fiscally constrained?" is
- * very often "we cannot tell yet", and saying so is worth more than a number.**
- *
- * A constraint check is the single figure a funder verifies and a board votes
- * on. A check that computes through missing data produces a plan that looks
- * affordable and is not — which is worse than no check at all, because nobody
- * looks again. So `not_determined` is a first-class verdict here, it outranks
- * both other verdicts, and every reason for it is named in `blockers` so a
- * planner is told what to go and enter.
+ * Compare recorded RTP costs and revenue. The agency assesses funding
+ * availability and financing under 23 CFR 450.324(f)(11). A positive
+ * aggregate balance alone does not establish fiscal constraint.
  *
  * FOUR THINGS THAT BLOCK A DETERMINATION, each a real failure mode:
  *
@@ -514,16 +503,20 @@ export function buildRtpFiscalConstraint(
   };
 }
 
-export function rtpFiscalVerdictLabel(verdict: RtpFiscalVerdict): string {
-  if (verdict === "constrained") return "Fiscally constrained";
-  if (verdict === "over_committed") return "Costs exceed revenue";
-  return "Not determined";
+function needsPeriodReview(summary: RtpFiscalConstraintSummary) {
+  return summary.bands.some((band) => band.verdict !== "constrained");
 }
 
-export function rtpFiscalVerdictTone(verdict: RtpFiscalVerdict): "success" | "warning" | "neutral" {
-  if (verdict === "constrained") return "success";
-  if (verdict === "over_committed") return "warning";
-  return "neutral";
+export function rtpFiscalVerdictLabel(result: RtpFiscalConstraintSummary | RtpFiscalBandResult): string {
+  if (result.verdict === "not_determined") return "Not determined";
+  if (result.verdict === "over_committed") return "Costs exceed revenue";
+  if (!("bands" in result)) return "Costs covered";
+  return needsPeriodReview(result) ? "Balances in total. Review periods" : "Recorded revenue covers total costs";
+}
+
+export function rtpFiscalVerdictTone(summary: RtpFiscalConstraintSummary): "success" | "warning" | "neutral" {
+  if (summary.verdict === "not_determined") return "neutral";
+  return summary.verdict === "over_committed" || needsPeriodReview(summary) ? "warning" : "success";
 }
 
 /**
@@ -575,12 +568,21 @@ export function describeRtpFiscalConstraint(
     return `Whether this plan is fiscally constrained has not been determined. ${reasons}`.trim();
   }
 
-  const money = (value: number) =>
-    formatMoney(value, { precision: "whole" });
-
-  if (summary.verdict === "constrained") {
-    return `The constrained program totals ${money(summary.totalCost)} against ${money(summary.revenue)} of reasonably available revenue ${basisPhrase}, leaving ${money(summary.balance)} unprogrammed.`;
-  }
-
-  return `The constrained program totals ${money(summary.totalCost)} against ${money(summary.revenue)} of reasonably available revenue ${basisPhrase}, ${money(Math.abs(summary.balance))} more than the plan can pay for.`;
+  const money = (value: number) => formatMoney(value, { precision: "auto" });
+  const periods = summary.bands.flatMap((band) => {
+    if (band.verdict === "over_committed") {
+      return [`${band.label} falls short by ${money(-band.balance)}.`];
+    }
+    if (band.verdict === "not_determined") {
+      return [`${band.label} has no recorded revenue and ${money(band.totalCost)} in costs. Its balance is undetermined.`];
+    }
+    return [];
+  });
+  return [
+    `The constrained program totals ${money(summary.totalCost)} against ${money(summary.revenue)} of recorded revenue ${basisPhrase}.`,
+    summary.balance < 0 ? `The total shortfall is ${money(-summary.balance)}.` : `The overall balance is ${money(summary.balance)}.`,
+    ...periods,
+    periods.length ? "The plan needs to explain how it covers gaps, including any transfers between periods." : "",
+    "The agency must assess funding availability and fiscal constraint.",
+  ].filter(Boolean).join(" ");
 }

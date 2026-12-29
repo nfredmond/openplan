@@ -968,7 +968,7 @@ export default async function PublicRtpDocumentPage({
           <>
             <div className="mt-3 rounded-lg border border-border bg-background/60 p-4">
               <p className={`${NOTICE_HEADING} text-foreground`}>
-                {rtpFiscalVerdictLabel(fiscal.verdict)}
+                {rtpFiscalVerdictLabel(fiscal)}
               </p>
               {/*
                 The engine's own sentence, not a re-worded one. It carries the
@@ -1022,7 +1022,7 @@ export default async function PublicRtpDocumentPage({
                         <td className="py-2 pr-3 tabular-nums">{formatMoney(band.totalCost, { precision: "whole" })}</td>
                         <td className="py-2 pr-3 tabular-nums">{formatMoney(band.balance, { precision: "whole" })}</td>
                         <td className="py-2 text-xs text-muted-foreground">
-                          {rtpFiscalVerdictLabel(band.verdict)}
+                          {rtpFiscalVerdictLabel(band)}
                           {band.blockers.map((blocker) => (
                             <span key={blocker.code} className="block">
                               {blocker.publicDetail}

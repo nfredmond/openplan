@@ -636,7 +636,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
     <h2 class="section-title">${esc(rtpSectionTitle("financial_element"))}</h2>
     ${
       fiscal
-        ? `<p><strong>${esc(rtpFiscalVerdictLabel(fiscal.verdict))}</strong> · ${esc(
+        ? `<p><strong>${esc(rtpFiscalVerdictLabel(fiscal))}</strong> · ${esc(
             fiscal.dollarBasis === "year_of_expenditure"
               ? "Year-of-expenditure dollars"
               : "Constant dollars: no inflation rate recorded"
@@ -644,7 +644,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
     <p>${esc(describeRtpFiscalConstraint(fiscal, { audience: "public" }))}</p>
     ${
       fiscal.bands.length > 0
-        ? `<div class="financial-table-wrap" role="region" aria-label="Revenue and costs by period" tabindex="0"><table class="financial-table"><thead><tr><th>Period</th><th>Revenue</th><th>Projects</th><th>O&amp;M</th><th>Balance</th></tr></thead><tbody>${fiscal.bands
+        ? `<div class="financial-table-wrap" role="region" aria-label="Revenue and costs by period" tabindex="0"><table class="financial-table"><thead><tr><th>Period</th><th>Revenue</th><th>Projects</th><th>O&amp;M</th><th>Balance</th><th>Status</th></tr></thead><tbody>${fiscal.bands
             .map(
               (band) => `<tr><td>${esc(band.label)} <span class="period-years">(${band.startYear}–${band.endYear})</span></td><td>${esc(
                 formatRtpExportCurrency(band.revenue, "whole")
@@ -652,7 +652,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
                 formatRtpExportCurrency(band.operationsMaintenanceCost, "whole")
               )}</td><td>${esc(
                 band.verdict === "not_determined" ? "—" : formatRtpExportCurrency(band.balance, "whole")
-              )}</td></tr>`
+              )}</td><td>${esc(rtpFiscalVerdictLabel(band))}</td></tr>`
             )
             .join("")}</tbody></table></div>
     <p class="muted">${esc(ROUNDED_MONEY_NOTE)}</p>`

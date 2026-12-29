@@ -134,8 +134,8 @@ export function RtpFinancialElementSection({
       <div className="space-y-4">
         <div className="rounded-[0.5rem] border border-border/60 bg-muted/20 px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge tone={rtpFiscalVerdictTone(constraint.verdict)}>
-              {rtpFiscalVerdictLabel(constraint.verdict)}
+            <StatusBadge tone={rtpFiscalVerdictTone(constraint)}>
+              {rtpFiscalVerdictLabel(constraint)}
             </StatusBadge>
             <span className="text-xs text-muted-foreground">
               {constraint.dollarBasis === "year_of_expenditure"
@@ -168,6 +168,7 @@ export function RtpFinancialElementSection({
                   <th scope="col" className="py-2 pr-3 text-right font-medium">Projects</th>
                   <th scope="col" className="py-2 pr-3 text-right font-medium">O&amp;M</th>
                   <th scope="col" className="py-2 pr-3 text-right font-medium">Balance</th>
+                  <th scope="col" className="py-2 text-left font-medium">Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -188,6 +189,7 @@ export function RtpFinancialElementSection({
                     <td className="py-2 pr-3 text-right tabular-nums">
                       {band.verdict === "not_determined" ? "—" : formatPlanMoney(band.balance)}
                     </td>
+                    <td className="py-2">{rtpFiscalVerdictLabel(band)}</td>
                   </tr>
                 ))}
               </tbody>

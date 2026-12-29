@@ -10,6 +10,8 @@ import { describe, expect, it } from "vitest";
 import {
   buildRtpFiscalConstraint,
   describeRtpFiscalConstraint,
+  rtpFiscalVerdictLabel,
+  rtpFiscalVerdictTone,
   escalateToYearOfExpenditure,
   RTP_FINANCIAL_ELEMENT_UNPUBLISHED,
   rtpFinancialElementIsUnpublished,
@@ -408,6 +410,27 @@ describe("year-of-expenditure dollars", () => {
 });
 
 describe("per-period results", () => {
+  it("calls out deficits and absent revenue even when the recorded total balances", () => {
+    const summary = buildRtpFiscalConstraint({
+      ...BASE,
+      bands: [BAND, { ...BAND, id: "late", label: "Later", startYear: 2036, endYear: 2045 },
+        { ...BAND, id: "last", label: "Final", startYear: 2046, endYear: 2050 }],
+      lines: [revenue(100), revenue(1, { horizonBandId: "late" })],
+      projects: [project(70), project(12.5, { horizonBandId: "late" }), project(9, { horizonBandId: "last" })],
+    });
+    expect(summary.balance).toBe(9.5);
+    expect(rtpFiscalVerdictTone(summary)).toBe("warning");
+    expect(rtpFiscalVerdictLabel(summary)).toMatch(/review periods/i);
+    for (const audience of ["public", "staff"] as const) {
+      const words = describeRtpFiscalConstraint(summary, { audience });
+      expect(words).toContain("Later falls short by $11.50");
+      expect(words).toContain("Final has no recorded revenue");
+      expect(words).toContain("$9 in costs");
+      expect(words).toContain("between periods");
+      expect(words).not.toMatch(/reasonably available|unprogrammed/i);
+    }
+  });
+
   it("reports each band separately so a planner sees which period is short", () => {
     const later: RtpHorizonBandInput = {
       id: "band-2",
