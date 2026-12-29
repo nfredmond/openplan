@@ -44,7 +44,7 @@ const fundingOpportunitiesSelectMock = vi.fn((_columns: string) => ({ eq: fundin
 
 const projectsOrderMock = vi.fn();
 const projectsEqMock = vi.fn(() => ({ order: projectsOrderMock }));
-const projectsSelectMock = vi.fn(() => ({ eq: projectsEqMock }));
+const projectsSelectMock = vi.fn((_columns: string) => ({ eq: projectsEqMock }));
 
 const programsOrderMock = vi.fn();
 const programsEqMock = vi.fn(() => ({ order: programsOrderMock }));
@@ -231,6 +231,10 @@ vi.mock("@/components/grants/grants-bca-screening-section", () => ({
       data-testid="grants-bca-screening-section"
       data-project-count={props.projects.length}
       data-can-save={String(props.canSave)}
+      data-costs={JSON.stringify(props.projects.map((project) => {
+        const { estimatedCostAmount, estimatedCostYear } = project as { estimatedCostAmount: string | null; estimatedCostYear: number | null };
+        return [estimatedCostAmount, estimatedCostYear];
+      }))}
     />
   ),
 }));
@@ -1049,6 +1053,25 @@ describe("GrantsPage", () => {
     await renderPage({ tab: "gaps" });
     expect(screen.queryAllByTestId("project-funding-profile-editor")).toHaveLength(forms);
     expect(screen.getByTestId("grants-bca-screening-section")).toBeInTheDocument();
+  });
+
+  // The funding need leaves out local match, so screening it as the cost would raise the ratio.
+  it("gives the benefit-cost screen the estimated cost in dollars, never the funding need", async () => {
+    projectsOrderMock.mockResolvedValue({
+      data: [
+        { id: "project-1", name: "Main Street Safety", estimated_cost_amount: "1840000.00", estimated_cost_currency: "USD", estimated_cost_basis_year: 2025 },
+        { id: "project-2", name: "River Trail", estimated_cost_amount: "900000.00", estimated_cost_currency: "CAD", estimated_cost_basis_year: null },
+        { id: "project-3", name: "Clean Fleet", estimated_cost_amount: null, estimated_cost_currency: null, estimated_cost_basis_year: null },
+      ],
+      error: null,
+    });
+    projectFundingProfilesEqMock.mockResolvedValue({
+      data: ["project-1", "project-2", "project-3"].map((project_id) => ({ project_id, funding_need_amount: 1472000, local_match_need_amount: 368000, notes: null })),
+      error: null,
+    });
+    await renderPage({ tab: "gaps" });
+    expect(projectsSelectMock).toHaveBeenCalledWith(expect.stringContaining("estimated_cost_amount::text, estimated_cost_currency, estimated_cost_basis_year"));
+    expect(JSON.parse(screen.getByTestId("grants-bca-screening-section").getAttribute("data-costs")!)).toEqual([["1840000.00", 2025], [null, null], [null, null]]);
   });
 
   // The form posts to a route that refuses a viewer, who used to fill it in first.

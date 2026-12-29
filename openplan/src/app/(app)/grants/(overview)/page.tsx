@@ -248,7 +248,7 @@ export default async function GrantsPage({
       .order("updated_at", { ascending: false }),
     supabase
       .from("projects")
-      .select("id, name")
+      .select("id, name, estimated_cost_amount::text, estimated_cost_currency, estimated_cost_basis_year")
       .eq("workspace_id", membership.workspace_id)
       .order("updated_at", { ascending: false }),
     supabase
@@ -488,7 +488,9 @@ export default async function GrantsPage({
     return {
       id: project.id,
       name: project.name,
-      fundingNeedAmount: projectFundingProfileByProjectId.get(project.id)?.funding_need_amount ?? null,
+      // The screen works in dollars, so an estimate in another currency is not offered.
+      estimatedCostAmount: project.estimated_cost_currency === "USD" ? project.estimated_cost_amount ?? null : null,
+      estimatedCostYear: project.estimated_cost_basis_year ?? null,
       latestScreening: latest
         ? {
             createdAt: latest.createdAt,
