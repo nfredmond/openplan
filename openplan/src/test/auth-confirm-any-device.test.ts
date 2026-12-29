@@ -64,7 +64,12 @@ describe("/auth/confirm", () => {
     const confirm = await open("signup");
     expect(confirm.querySelector("main")!.textContent).toContain("You are already signed in.");
     expect(wayOn(confirm)).toEqual(["/dashboard"]);
-    expect(wayOn(await open("recovery"))).toEqual(["/reset-password", "/dashboard"]);
+    const reset = await open("recovery");
+    expect(wayOn(reset)).toEqual(["/reset-password", "/dashboard"]);
+    // The session may be another account's, so the link's own button comes first.
+    for (const page of [confirm, reset]) {
+      expect(page.querySelector("main form + p")!.textContent).toContain("You are already signed in.");
+    }
     // A new link opened in a signed-in browser must still work.
     expect(confirm.querySelectorAll("button")).toHaveLength(1);
     expect(verifyOtpMock).not.toHaveBeenCalled();
