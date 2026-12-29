@@ -131,13 +131,13 @@ describe("the dashboard's chart reads", () => {
 
     const awards = calls.find((call) => call.table === "funding_awards");
     expect(awards?.eq).toContainEqual(["workspace_id", "workspace-1"]);
-    expect(awards?.select).toBe("id, title, awarded_amount");
+    expect(awards?.select).toBe("id, title, awarded_amount, currency_code");
 
     const invoices = calls.find((call) => call.table === "billing_invoice_records");
     expect(invoices?.eq).toContainEqual(["workspace_id", "workspace-1"]);
     // Every column the drawdown builder reads. A missing one is a runtime
     // undefined that silently becomes "not drawn".
-    expect(invoices?.select).toBe("funding_award_id, amount, status");
+    expect(invoices?.select).toBe("funding_award_id, amount, status, currency_code");
   });
 
   it("hands a failed read back as failed, not as an empty list", async () => {

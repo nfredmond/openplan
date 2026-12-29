@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   awardDrawdown,
+  awardDrawdownTotals,
+  awardedFigure,
   commentsReceivedOverTime,
   DRAWN_INVOICE_STATUSES,
   type AwardInvoiceRow,
@@ -200,6 +202,54 @@ describe("money drawn against money awarded", () => {
     );
     expect(series.points[0].detail).toMatch(/120%/);
     expect(series.points[0].detail).toMatch(/MORE than the award/);
+  });
+
+  // One USD 100 award and one CAD 100 award were a single $200 Awarded, with one share drawn.
+  describe("awards and invoices in more than one currency", () => {
+    const usd = { id: "usd", title: "Federal", awarded_amount: 100, currency_code: "USD" };
+    const cad = { id: "cad", title: "Provincial", awarded_amount: 100, currency_code: "CAD" };
+    const paid = (award: string | null, currency_code: string | null, amount = 50) => ({ funding_award_id: award, amount, status: "paid", currency_code });
+
+    it("gives the Awarded figure a subtotal for each currency, no total and no share drawn", () => {
+      const totals = awardDrawdownTotals(awardsRead([usd, cad, { ...cad, id: "cad-2", awarded_amount: 25 }]), invoicesRead([paid("usd", "USD")]))!;
+      expect(totals.byCurrency).toEqual([{ currency: "CAD", authorised: 125 }, { currency: "USD", authorised: 100 }]);
+      expect(awardedFigure(totals)).toEqual({ value: "2 currencies", qualifier: "CA$125 and $100. Not added together" });
+    });
+
+    it("keeps the award total but no share drawn when only an invoice is in another currency", () => {
+      const totals = awardDrawdownTotals(awardsRead([usd]), invoicesRead([paid("usd", "CAD")]))!;
+      expect(awardedFigure(totals)).toEqual({ value: "$100", qualifier: "Share drawn not shown: its invoices are in another currency" });
+    });
+
+    it("reads one currency exactly as before, whether stated on every record or on none", () => {
+      const stated = awardDrawdownTotals(awardsRead([usd, { ...usd, id: "usd-2" }]), invoicesRead([paid("usd", "USD")]))!;
+      const unstated = awardDrawdownTotals(
+        awardsRead([{ ...usd, currency_code: null }, { ...usd, id: "usd-2", currency_code: undefined }]),
+        invoicesRead([paid("usd", null)])
+      )!;
+      const older = awardDrawdownTotals(awardsRead([usd, { ...usd, id: "usd-2", currency_code: null }]), invoicesRead([paid("usd", null)]))!;
+      for (const totals of [stated, unstated, older]) {
+        expect(totals).toMatchObject({ authorised: 200, drawn: 50, percent: 25 });
+        expect(totals.byCurrency).toBeUndefined();
+        expect(awardedFigure(totals)).toEqual({ value: "$200", qualifier: "25% drawn" });
+      }
+      // An invoice in another currency that is in no figure does not withhold the total.
+      expect(awardDrawdownTotals(awardsRead([usd]), invoicesRead([paid(null, "CAD"), { ...paid("usd", "CAD"), status: "draft" }]))!.byCurrency).toBeUndefined();
+    });
+
+    it("writes a workspace's one other currency as that currency", () => {
+      expect(awardedFigure(awardDrawdownTotals(awardsRead([cad]), invoicesRead([paid("cad", "CAD")]))!)).toEqual({ value: "CA$100", qualifier: "50% drawn" });
+    });
+
+    it("draws no bars on one scale, and says which currencies", () => {
+      const series = awardDrawdown(awardsRead([usd, cad]), invoicesRead([]));
+      expect(series.points).toEqual([]);
+      expect(series.blockedKind).toBe("mixed");
+      expect(series.blockedReason).toContain("CAD and USD");
+      // An unlinked invoice is added up in the chart's footnote, so its currency counts there.
+      expect(awardDrawdown(awardsRead([usd]), invoicesRead([paid(null, "CAD")])).blockedKind).toBe("mixed");
+      expect(awardDrawdown(awardsRead([cad]), invoicesRead([paid("cad", "CAD")])).points[0].detail).toContain("CA$50 drawn against CA$100 authorized (50%)");
+    });
   });
 
   it("blocks when no award records an amount at all", () => {

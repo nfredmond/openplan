@@ -19,6 +19,7 @@ import { recentOverallScores, runsPerMonth } from "@/lib/dashboard/insights";
 import {
   awardDrawdown,
   awardDrawdownTotals,
+  awardedFigure,
   commentsReceivedOverTime,
   COMMENT_WINDOW_WEEKS,
 } from "@/lib/dashboard/chart-series";
@@ -294,10 +295,8 @@ export default async function DashboardPage({
     {
       key: "awarded",
       label: "Awarded",
-      value: drawdown ? formatMoney(drawdown.authorised, { precision: "whole" }) : null,
-      qualifier: drawdown
-        ? [`${drawdown.percent}% drawn`, drawdown.disclosure].filter(Boolean).join(". ")
-        : null,
+      value: drawdown ? awardedFigure(drawdown).value : null,
+      qualifier: drawdown ? awardedFigure(drawdown).qualifier : null,
       href: "/grants",
     },
     {

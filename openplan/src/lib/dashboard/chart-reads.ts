@@ -158,7 +158,7 @@ export async function loadDashboardChartRows(
     ),
     supabase
       .from("funding_awards")
-      .select("id, title, awarded_amount")
+      .select("id, title, awarded_amount, currency_code")
       .eq("workspace_id", workspaceId)
       .order("awarded_amount", { ascending: false })
       .limit(AWARD_READ_CAP),
@@ -167,7 +167,7 @@ export async function loadDashboardChartRows(
       (from, toInclusive) =>
         supabase
           .from("billing_invoice_records")
-          .select("funding_award_id, amount, status")
+          .select("funding_award_id, amount, status, currency_code")
           .eq("workspace_id", workspaceId)
           .order("id", { ascending: true })
           .range(from, toInclusive),

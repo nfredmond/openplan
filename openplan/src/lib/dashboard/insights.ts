@@ -47,10 +47,13 @@ export type InsightPoint = {
  *                     migration. A named operator move fixes it.
  *  - `truncated`    — more rows exist than were read, so any total drawn from
  *                     them would be an undercount presented as a count.
+ *  - `mixed`        — the rows state more than one currency, so they share no
+ *                     scale and have no total.
  */
 export type InsightBlockedKind =
   | "empty"
   | "insufficient"
+  | "mixed"
   | "unreadable"
   | "pending"
   | "truncated";
