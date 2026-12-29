@@ -1675,10 +1675,12 @@ export function buildWorkspaceOperationsSummary({
         awards.map((award) => ({
           ...award,
           awarded_amount: award.awardedAmount,
+          funding_opportunity_id: award.fundingOpportunityId,
         })),
         opportunities.map((opportunity) => ({
           awardRecorded: opportunity.awardRecorded,
           has_source_backed_issuance:opportunity.has_source_backed_issuance,
+          id: opportunity.id,
           expected_award_amount: opportunity.expectedAwardAmount ?? null,
           decision_state: opportunity.decisionState ?? null,
           opportunity_status: opportunity.opportunityStatus ?? null,
@@ -1714,10 +1716,12 @@ export function buildWorkspaceOperationsSummary({
         awards.map((award) => ({
           ...award,
           awarded_amount: award.awardedAmount,
+          funding_opportunity_id: award.fundingOpportunityId,
         })),
         opportunities.map((opportunity) => ({
           awardRecorded: opportunity.awardRecorded,
           has_source_backed_issuance:opportunity.has_source_backed_issuance,
+          id: opportunity.id,
           expected_award_amount: opportunity.expectedAwardAmount ?? null,
           decision_state: opportunity.decisionState ?? null,
           opportunity_status: opportunity.opportunityStatus ?? null,
@@ -1747,14 +1751,22 @@ export function buildWorkspaceOperationsSummary({
         awards.map((award) => ({
           ...award,
           awarded_amount: award.awardedAmount,
+          funding_opportunity_id: award.fundingOpportunityId,
         })),
         actionableOpportunities.map((opportunity) => ({
+          id: opportunity.id,
           expected_award_amount: opportunity.expectedAwardAmount ?? null,
           decision_state: opportunity.decisionState ?? null,
           opportunity_status: opportunity.opportunityStatus ?? null,
         }))
       );
-      if (!summary.hasTargetNeed || pending.length === 0 || summary.pursuedOpportunityCount > 0) {
+      // "Nothing marked pursue" is about the decision. The summary's pursued count is
+      // about likely money and leaves out a pursued call once an award is recorded for it.
+      const hasPursueDecision = opportunities.some(
+        (opportunity) =>
+          opportunity.decisionState === "pursue" && isCurrentFundingCall({ ...opportunity, awardRecorded: false }, now)
+      );
+      if (!summary.hasTargetNeed || pending.length === 0 || hasPursueDecision) {
         return null;
       }
       const leadOpportunity = pending.sort((left, right) => {
@@ -1834,10 +1846,12 @@ export function buildWorkspaceOperationsSummary({
         awards.map((award) => ({
           ...award,
           awarded_amount: award.awardedAmount,
+          funding_opportunity_id: award.fundingOpportunityId,
         })),
         opportunities.map((opportunity) => ({
           awardRecorded: opportunity.awardRecorded,
           has_source_backed_issuance:opportunity.has_source_backed_issuance,
+          id: opportunity.id,
           expected_award_amount: opportunity.expectedAwardAmount ?? null,
           decision_state: opportunity.decisionState ?? null,
           opportunity_status: opportunity.opportunityStatus ?? null,
@@ -1892,10 +1906,12 @@ export function buildWorkspaceOperationsSummary({
         awards.map((award) => ({
           ...award,
           awarded_amount: award.awardedAmount,
+          funding_opportunity_id: award.fundingOpportunityId,
         })),
         opportunities.map((opportunity) => ({
           awardRecorded: opportunity.awardRecorded,
           has_source_backed_issuance:opportunity.has_source_backed_issuance,
+          id: opportunity.id,
           expected_award_amount: opportunity.expectedAwardAmount ?? null,
           decision_state: opportunity.decisionState ?? null,
           opportunity_status: opportunity.opportunityStatus ?? null,

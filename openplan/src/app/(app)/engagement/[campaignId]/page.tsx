@@ -68,7 +68,7 @@ import { LocationDisplayMap } from "@/components/engagement/location-display-map
 import { EngagementContextLayersPanel } from "@/components/engagement/engagement-context-layers-panel";
 import { loadCampaignContextLayerSummaries, loadParticipantContextLayers } from "@/lib/engagement/context-layers";
 import { getPublicPortalState } from "@/lib/engagement/public-portal";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { loadPortalPlaceCandidates, publishChecklistMapArea } from "@/lib/engagement/public-portal-data";
 import { loadCampaignAccess } from "@/lib/engagement/api";
 import { EngagementSynthesisSources } from "@/components/engagement/engagement-synthesis-sources";
@@ -144,12 +144,6 @@ type ReportSectionLinkRow = {
   enabled: boolean;
   config_json: Record<string, unknown> | null;
 };
-
-function fmtDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
 
 function fmtPercent(value: number): string {
   return `${Math.round(value * 100)}%`;
@@ -568,6 +562,7 @@ export default async function EngagementCampaignDetailPage({
   // states that plainly, near the top, from the same portal-state function the
   // publish gate uses. It is withheld when the comments could not be read: a
   // failed read licenses no count, in either direction.
+  const recordCalendar = verifiedCalendar(workspaceCalendar);
   const portalStateNow = getPublicPortalState(campaign, { timeZone: workspaceCalendar.timeZone });
   const awaitingReviewCount = counts.moderationQueue.actionableCount;
   const showModerationHonestyBanner =
@@ -769,7 +764,7 @@ export default async function EngagementCampaignDetailPage({
                       <MetaItem>{Math.round(category.shareOfItems * 100)}% of campaign items</MetaItem>
                       <MetaItem>{category.pendingCount} pending</MetaItem>
                       <MetaItem>{category.approvedCount} approved</MetaItem>
-                      <MetaItem>Last activity {fmtDateTime(category.lastActivityAt)}</MetaItem>
+                      <MetaItem>Last activity {formatWorkspaceRecordTime(category.lastActivityAt, recordCalendar)}</MetaItem>
                     </MetaList>
                     {canManageContextLayers && categories?.find(row => row.id === category.categoryId) ? <EngagementCategoryEditor key={categories.find(row => row.id === category.categoryId)!.updated_at} campaignId={campaign.id} category={categories.find(row => row.id === category.categoryId)!} /> : null}
                   </div>
@@ -789,7 +784,7 @@ export default async function EngagementCampaignDetailPage({
                     <MetaList>
                       <MetaItem>{uncategorizedSummary.pendingCount} pending</MetaItem>
                       <MetaItem>{uncategorizedSummary.flaggedCount} flagged</MetaItem>
-                      <MetaItem>Last activity {fmtDateTime(uncategorizedSummary.lastActivityAt)}</MetaItem>
+                      <MetaItem>Last activity {formatWorkspaceRecordTime(uncategorizedSummary.lastActivityAt, recordCalendar)}</MetaItem>
                     </MetaList>
                   </div>
                 ) : null}
@@ -965,6 +960,7 @@ export default async function EngagementCampaignDetailPage({
 
       <PageTabPanel tabKey="responses" active={activeTab === "responses"}>
         <CampaignModerationSummary
+          calendar={recordCalendar}
           projectName={project?.name ?? null}
           projectUnreadable={projectUnreadable}
           itemsUnreadable={itemsUnreadable}
@@ -1219,7 +1215,7 @@ export default async function EngagementCampaignDetailPage({
                       <MetaItem>{source.categorizedCount} categorized</MetaItem>
                       <MetaItem>{source.nonGeolocatedCount} non-geolocated</MetaItem>
                       <MetaItem>{source.flaggedCount} flagged</MetaItem>
-                      <MetaItem>Last activity {fmtDateTime(source.lastActivityAt)}</MetaItem>
+                      <MetaItem>Last activity {formatWorkspaceRecordTime(source.lastActivityAt, recordCalendar)}</MetaItem>
                     </MetaList>
                   </div>
                 ))}

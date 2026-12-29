@@ -339,7 +339,8 @@ describe("Grants award project counts", () => {
     render(<GrantsAwardsReimbursementSection {...input} />);
     expect(screen.getByText("0 projects")).toBeInTheDocument();
     expect(screen.getByText("No recorded awards yet", { selector: "p" })).toBeInTheDocument();
-    expect(screen.getByText("Record an award to track its project's reimbursement requests, invoices and obligation dates here.")).toBeInTheDocument();
+    expect(screen.getByText("Record an award on a project's Funding tab to track its requests, invoices and obligation dates here.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Choose a project" })).toHaveAttribute("href", "/projects");
     expect(screen.queryByText("Projects unavailable")).toBeNull();
   });
 

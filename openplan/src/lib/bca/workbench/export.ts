@@ -8,6 +8,7 @@ import {
 } from "./engine";
 import { getBcaProfile } from "./profiles";
 import { BCA_PLACE_LIMIT, bcaPlaceDescription, bcaPlaceReview, bcaPlaceReviewLabel, type BcaPlaceReview } from "./project-place";
+import { escOr } from "@/lib/export/html-escape";
 
 function exportPlaceReview(doc: BcaDocument, review?: BcaPlaceReview) {
   return review ?? bcaPlaceReview(doc, { status: "unavailable", message: "No live project read accompanied this export." });
@@ -29,14 +30,7 @@ function placeLines(doc: BcaDocument, review?: BcaPlaceReview): string[] {
   ];
 }
 
-const escaped = (text: unknown) =>
-  String(text ?? "").replace(
-    /[&<>"']/g,
-    (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        c
-      ]!,
-  );
+const escaped = (text: unknown) => escOr(text, "");
 const money = (value: number | null) =>
   value === null
     ? "Not calculated"

@@ -29,6 +29,7 @@ import { resolveEstimatedDomains } from "@/lib/analysis/estimated-source";
 import { absentFigureLabel, presentRunMetrics } from "@/lib/analysis/run-evidence";
 import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { scoreValueForPresentation, scoreWithheldReason } from "@/lib/analysis/score-presentation";
+import { esc } from "@/lib/export/html-escape";
 
 const REPORT_REQUEST_MAX_BODY_BYTES = BODY_LIMITS.documentJson;
 
@@ -104,15 +105,6 @@ const reportRequestSchema = z.object({
   template: z.enum(["atp", "ss4a"]).default("atp"),
   mapViewState: mapViewStateSchema.optional(),
 });
-
-function esc(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
 
 /**
  * "Not measured", not "N/A".

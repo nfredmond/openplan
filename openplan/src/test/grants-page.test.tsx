@@ -242,7 +242,9 @@ vi.mock("@/components/projects/project-funding-award-creator", () => ({
 }));
 
 vi.mock("@/components/projects/project-funding-profile-editor", () => ({
-  ProjectFundingProfileEditor: () => <div data-testid="project-funding-profile-editor" />,
+  ProjectFundingProfileEditor: ({ initialLocalMatchNeedAmount }: { initialLocalMatchNeedAmount?: number | null }) => (
+    <div data-testid="project-funding-profile-editor" data-match={String(initialLocalMatchNeedAmount)} />
+  ),
 }));
 
 import GrantsPage from "@/app/(app)/grants/(overview)/page";
@@ -251,7 +253,7 @@ import {
   resolveReimbursementProfile,
 } from "@/lib/invoicing/reimbursement-profile-binding";
 
-async function renderPage(searchParams: { tab?: string; focusOpportunityId?: string } = {}) {
+async function renderPage(searchParams: { tab?: string; focusOpportunityId?: string; focusProjectId?: string; status?: string } = {}) {
   render(await GrantsPage({ searchParams: Promise.resolve(searchParams) }));
 }
 
@@ -719,6 +721,22 @@ describe("GrantsPage", () => {
     expect(document.getElementById("grants-awards-reimbursement")).toBeNull();
   });
 
+  it("offers the way back when the filters match no opportunity", async () => {
+    await renderPage({ status: "archived" });
+    expect(screen.getByText("No matching opportunities")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Show all opportunities" })).toHaveAttribute("href", expect.stringMatching(/^\/grants(?!.*archived)/));
+  });
+
+  it.each([[null, "null"], [0, "0"], [25000, "25000"]])(
+    "hands the funding need form a local match of %s without inventing a zero", async (saved, expected) => {
+      projectFundingProfilesEqMock.mockResolvedValue({
+        data: [{ project_id: "project-1", funding_need_amount: null, local_match_need_amount: saved, notes: null }], error: null,
+      });
+      await renderPage({ tab: "gaps", focusProjectId: "project-1" });
+      expect(screen.getByTestId("project-funding-profile-editor")).toHaveAttribute("data-match", expected);
+    }
+  );
+
   it("keeps recorded awards distinct from unavailable project summaries", async () => {
     seedComposerStackAward();
     projectsOrderMock.mockResolvedValue({ data: null, error: { message: "read denied" } });
@@ -848,7 +866,7 @@ describe("GrantsPage", () => {
       screen.getByText(/Grant modeling evidence/i)
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Within the same grant timing and decision status, opportunities with modeling support that appears decision-ready rise ahead of refresh-recommended, thin, or unsupported work/i)
+      screen.getByText(/Among opportunities with the same timing and decision, those with stronger modeling support are listed first/i)
     ).toBeInTheDocument();
     expect(screen.getAllByText("Project modeling evidence").length).toBeGreaterThan(0);
     expect(
@@ -918,8 +936,8 @@ describe("GrantsPage", () => {
         expect(pages).toBe(scenario === "first page" ? 1 : 2);
         expect(packetProjectionMock.mock.calls[0][1]).toMatchObject({ entries: [], reportsUnavailable: true });
         expect(screen.getByText(/could not read report packets/i)).toBeInTheDocument();
-        expect(screen.queryByText(/no comparison-backed packet is attached yet/i)).toBeNull();
-        expect(screen.queryByText(/Every linked project shown here has/i)).toBeNull();
+        expect(screen.queryByText(/no comparison saved yet/i)).toBeNull();
+        expect(screen.queryByText(/Every linked project has a saved comparison/i)).toBeNull();
       } else {
         expect(screen.getAllByText("Modeling-backed").length).toBeGreaterThan(0);
         expect(screen.getByText("Modeling evidence unassessed: 1")).toBeInTheDocument();
@@ -938,7 +956,7 @@ describe("GrantsPage", () => {
     packetEvidencePatch.mockImplementationOnce((db) => { db.reports = []; db.report_artifacts = []; });
     await renderPage();
     expect(packetProjectionMock.mock.calls[0][1]).toMatchObject({ entries: [], reportsUnavailable: false });
-    expect(screen.getByText(/no comparison-backed packet is attached yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/no comparison saved yet/i)).toBeInTheDocument();
     expect(screen.queryByText(/Retry the report check/)).toBeNull();
     expect(fundingOpportunityDecisionControlsMock).toHaveBeenCalledWith(expect.objectContaining({
       opportunityId: "opp-1", modelingSupport: expect.objectContaining({ recommendedNextActionTitle: "Keep monitoring or add support first" }),
@@ -987,9 +1005,9 @@ describe("GrantsPage", () => {
     expect(screen.getByTestId("grants-program-catalog-section")).toHaveAttribute("data-can-track", String(offered));
     const awardRow = document.getElementById(`award-opportunity-${row.id}`)!;
     expect(within(awardRow).queryAllByRole("link", { name: "Link a project to record this award", hidden: true })).toHaveLength(offered ? 1 : 0);
-    // The focus ring marks the row; no badge repeats it.
+    // The row a link pointed at is marked the same way as every other list on this page.
     expect(awardRow).toHaveClass("ring-2");
-    expect(within(awardRow).queryByText("Selected workspace priority")).toBeNull();
+    expect(within(awardRow).getByText("Selected")).toBeInTheDocument();
     const decision = fundingOpportunityDecisionControlsMock.mock.calls.at(-1)![0] as { awardHref: string | null };
     expect(Boolean(decision.awardHref)).toBe(offered);
   });
