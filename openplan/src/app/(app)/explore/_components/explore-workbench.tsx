@@ -335,11 +335,20 @@ export function ExploreWorkbench({
   // where the agency works, else nothing. A planner who has already stated
   // either does not re-pick it on arrival, and an unset or unreachable geography
   // preselects nothing — never a guessed place.
-  const { studyArea, loadState: homeGeographyLoadState } = useExploreStudyArea({
+  const chosenProject = analysisContext?.project?.id === selectedProjectId ? analysisContext.project : null;
+  const studyProject = openedForProject && selectedProjectId === openedForProject.id
+    ? { ...openedForProject, place: projectPlace }
+    : chosenProject
+      ? { id: chosenProject.id, name: chosenProject.name, place: chosenProject.studyArea }
+      : null;
+  const { studyArea, offeredArea, applyOfferedArea, loadState: homeGeographyLoadState } = useExploreStudyArea({
     workspaceId,
-    projectPlace,
+    project: studyProject,
+    corridorGeojson,
     setCorridorGeojson,
   });
+  // The page's own notice is about the project it was opened for, not one chosen since.
+  const onOpenedProject = !selectedProjectId || selectedProjectId === openedForProject?.id;
 
   useExploreMapLayerEffects({
     mapRef,
@@ -1023,9 +1032,12 @@ export function ExploreWorkbench({
               onCorridorChange={setCorridorGeojson}
               onPlaceResolved={setPickedPlace}
               studyArea={studyArea}
+              offeredArea={offeredArea}
+              onUseOfferedArea={applyOfferedArea}
+              projectWithoutArea={!onOpenedProject && chosenProject && !chosenProject.studyArea ? chosenProject : null}
               homeGeographyLoadState={homeGeographyLoadState}
               openedForProject={openedForProject}
-              projectAreaNotice={projectAreaNotice}
+              projectAreaNotice={onOpenedProject ? projectAreaNotice : null}
               projectAreaOperatorDetail={projectAreaOperatorDetail}
             />
 
