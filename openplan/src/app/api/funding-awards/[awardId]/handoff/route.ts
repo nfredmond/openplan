@@ -60,7 +60,7 @@ export async function GET(request: NextRequest, context: Context) {
   if (history.error) return handoffFailure(history.error);
   if (history.count !== history.data?.length) return NextResponse.json({ error: INCOMPLETE }, { status: 503 });
   const records = await readAwardRecords(client!, award!);
-  if ("response" in records) return records.response;
+  if (records.response) return records.response;
   const issuance=opportunityId ? await client!.from("funding_opportunity_issuance").select("opportunity_id, source_backed_award_count, award_ids").eq("opportunity_id",opportunityId).maybeSingle() : {data:null,error:null};
   if(issuance.error)return handoffFailure(issuance.error);
   return NextResponse.json({ award, application, history: history.data, ...records, issuance: issuance.data, sourceLimits: "Use a notice PDF uploaded to this workspace. A PDF exported from an OpenPlan application cannot be used." });
@@ -101,7 +101,7 @@ export async function POST(request: NextRequest, context: Context) {
     const result = await createServiceRoleClient().rpc("award_handoff_command", { p_actor: user!.id, p_award: awardId, p_operation: "preview", p_payload: input });
     if (result.error) return handoffFailure(result.error);
     const records = await readAwardRecords(client!, award!);
-    if ("response" in records) return records.response;
+    if (records.response) return records.response;
     const conflicts = awardTermsConflicts(input.terms, { award: award!, ...records });
     if (Object.keys(conflicts).length) return NextResponse.json({ error: refusalSentences(conflicts) }, { status: 422 });
     serializeHandoffApply(result.data); // Refuse unusable review before byte work or ready response.
