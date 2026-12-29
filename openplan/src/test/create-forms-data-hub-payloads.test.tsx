@@ -394,8 +394,7 @@ describe("Data Hub composer: the request body survived the move to guided flows"
     next();
 
     expect(fetchMock).not.toHaveBeenCalled();
-    // Once, under the control it is about. An error a planner cannot see from
-    // the field it concerns is the same as no error.
+    // Once, under the control it is about.
     expect(
       sheet("data-hub-connector").getAllByText(/give the source a name you will recognize in a list/i)
     ).toHaveLength(1);

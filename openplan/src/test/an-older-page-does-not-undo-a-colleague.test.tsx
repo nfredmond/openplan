@@ -201,12 +201,12 @@ const surveyQuestion = (
 type Case = [name: string, form: ReactElement, edit: () => void, save: string | RegExp, sent: Record<string, unknown>];
 
 const oneField: Case[] = [
-  ["a plan", plan, () => type("Title", "ATP"), /save/i, { title: "ATP" }],
+  ["a plan", plan, () => type("Title", "ATP"), /save/i, { title: "ATP", replaces: { title: "Active transportation plan" } }],
   ["a scenario set", scenarioSet, () => type("Planning question", "How fast?"), /save/i, { planningQuestion: "How fast?" }],
   ["a scenario", scenarioEntry, () => type("Label", "Existing"), "Save entry", { label: "Existing" }],
   ["a campaign", campaign, () => type("Title", "Open house"), "Save campaign", { title: "Open house" }],
   ["a campaign's contact", accessibility, () => type("Phone", "555-0100"), "Save", { accessibilityContactPhone: "555-0100" }],
-  ["a regional plan's details", planDetails, () => { press("Edit plan details"); type("Plan title", "2055 plan"); }, "Save details", { title: "2055 plan" }],
+  ["a regional plan's details", planDetails, () => { press("Edit plan details"); type("Plan title", "2055 plan"); }, "Save details", { title: "2055 plan", replaces: { title: "2050 plan" } }],
   ["a project", project, () => { press("Edit project"); type(/name/i, "Main St"); }, /^save/i, { name: "Main St" }],
   ["a funding need", fundingNeed, () => type("Funding need", "3,000,000"), "Save funding profile", { fundingNeedAmount: 3000000 }],
   ["a cost in a plan", planCost, () => { press("Edit cost"); type("Cost is in dollars of year", "2027"); }, "Save cost", { linkId: CYCLE, costBasisYear: 2027 }],
@@ -235,7 +235,7 @@ describe("a save from an older page names only what was changed", () => {
 
   // Fields one check reads together are sent together, so a pair cannot be half stale.
   const pairs: Case[] = [
-    ["a plan's horizon", planDetails, () => { press("Edit plan details"); type("Horizon end year", "2055"); }, "Save details", { horizonStartYear: 2025, horizonEndYear: 2055 }],
+    ["a plan's horizon", planDetails, () => { press("Edit plan details"); type("Horizon end year", "2055"); }, "Save details", { horizonStartYear: 2025, horizonEndYear: 2055, replaces: { horizonStartYear: 2025, horizonEndYear: 2050 } }],
     ["a scenario's evidence", scenarioEntry, () => type(/evidence|run/i, `model:${MODEL_RUN}`), "Save entry", { attachedRunId: null, attachedModelRunId: MODEL_RUN }],
   ];
   it.each(pairs)("keeps %s together", async (_name, form, edit, save, sent) => {

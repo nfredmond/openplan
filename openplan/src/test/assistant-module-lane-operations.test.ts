@@ -48,6 +48,7 @@ import {
   type WorkspaceAssistantContext,
 } from "@/lib/assistant/context";
 import { buildAssistantOperations } from "@/lib/assistant/operations";
+import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
 import { buildAssistantResponse } from "@/lib/assistant/respond";
 import { getAssistantActions, resolveAssistantWorkflowId, type AssistantQuickLink } from "@/lib/assistant/catalog";
 import { buildInvoicingHref } from "@/lib/invoicing/triage-links";
@@ -249,7 +250,7 @@ describe("grants lane operations", () => {
 
     const deadlines = link(links, "grants-lane-deadlines");
     expect(deadlines.href).toBe("/grants");
-    expect(deadlines.reason).toContain("Closing soon program");
+    expect(deadlines.reason).toContain("Overdue decision program");
     expect(deadlines.executeAction).toBeUndefined();
 
     const brief = link(links, "grants-lane-brief-agent");
@@ -306,7 +307,8 @@ describe("grants lane operations", () => {
     const text = [response.summary, ...response.findings].join("\n");
     expect(text).toContain("1 window closes within 14 days");
     expect(text).toContain("1 decision is overdue");
-    expect(text).toContain("Closing soon program");
+    expect(text).toContain("Overdue decision program");
+    expect(response.nextSteps[0]).toContain("focusOpportunityId=opp-2");
   });
 
   it.each(["internal decision", "overdue decision", "close and overdue", "two closes"])(
@@ -328,14 +330,14 @@ describe("grants lane operations", () => {
       expect(summary?.lead).toMatchObject({
         id: "lead", title: "County routes", closesAt: rows[1].closes_at,
         decisionDueAt: rows[1].decision_due_at,
-        deadlineKind: caseName === "internal decision" || caseName === "overdue decision" ? "decision" : "close",
+        deadlineKind: caseName === "two closes" ? "close" : "decision",
       });
       const action = link(buildAssistantOperations(context), "grants-lane-deadlines");
       const response = buildAssistantResponse(context, "grants-decision-queue");
       const wording = [action.reason, response.summary, ...response.findings].join(" ");
       expect(action.reason).toContain("County routes");
       expect(response.summary).toContain("County routes");
-      expect(wording).not.toContain("Later program");
+      if (caseName !== "overdue decision") expect(wording).not.toContain("Later program");
       expect(action.executeAction).toBeUndefined();
       if (caseName === "internal decision") {
         expect(summary).toMatchObject({ closingSoon: 0, decisionSoon: 1, overdueDecision: 0 });
@@ -345,8 +347,9 @@ describe("grants lane operations", () => {
       } else if (caseName === "overdue decision") {
         expect(summary).toMatchObject({ closingSoon: 0, decisionSoon: 0, overdueDecision: 1 });
         expect(wording).toContain("1 decision is overdue");
-        expect(wording).not.toMatch(/\bcloses\b/i);
+        expect(response.summary).not.toMatch(/\bcloses\b/i);
         expect(response.summary).toContain("County routes: decision was due ");
+        expect(response.findings[0]).toMatch(/^Next: Later program: closes \w+ \d{1,2}, \d{4} \(UTC\)\.$/);
       } else if (caseName === "close and overdue") {
         expect(summary).toMatchObject({ closingSoon: 1, decisionSoon: 0, overdueDecision: 1 });
         expect(response.summary).toContain("1 window closes within 14 days");
@@ -358,6 +361,37 @@ describe("grants lane operations", () => {
       }
     }
   );
+
+  it("names the next grant date beside an overdue decision, in the answer, the brief and the chat", async () => {
+    const item = { opportunity_status: "open", decision_state: "monitor", has_source_backed_issuance: false, updated_at: iso(-1) };
+    const closes = iso(20);
+    const rows = [
+      { ...item, id: "late", title: "J. J. Smith Bridge", closes_at: null, decision_due_at: iso(-3) },
+      { ...item, id: "next", title: "Safe streets", closes_at: closes, decision_due_at: null },
+    ];
+    const load = async (data: typeof rows) => {
+      const context = await loadLane("grants", createRecordingSupabase({
+        workspaceId: "ws-next", responses: { funding_opportunities: { data, count: data.length, error: null } },
+      }), "ws-next");
+      return {
+        answers: ["grants-decision-queue", "grants-brief"].map((id) => buildAssistantResponse(context, id)),
+        chat: buildAssistantChatContextLines(context, { timeZone: "UTC" }).join("\n"),
+      };
+    };
+    const both = await load(rows);
+    for (const answer of both.answers) {
+      expect(answer.summary).toContain("J. J. Smith Bridge: decision was due ");
+      expect(answer.findings[0]).toMatch(/^Next: Safe streets: closes /);
+      expect(answer.nextSteps[0]).toContain("focusOpportunityId=late");
+    }
+    expect(both.chat).toContain('Decision to review: "J. J. Smith Bridge"');
+    expect(both.chat).toContain(`Next closing opportunity: "Safe streets" (status open, decision monitor, closes ${closes.slice(0, 10)})`);
+
+    // With nothing overdue the lead is already the next date, so it is said once.
+    const upcoming = await load(rows.slice(1));
+    expect(JSON.stringify([upcoming.answers[0].summary, upcoming.answers[0].findings]).match(/Safe streets/g)).toHaveLength(1);
+    expect(upcoming.chat.match(/Next closing opportunity/g)).toHaveLength(1);
+  });
 
   it("a failed award read is spoken as unknown, never as zero awards", async () => {
     const supabase = createRecordingSupabase({

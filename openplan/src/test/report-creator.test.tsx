@@ -103,7 +103,8 @@ describe("ReportCreator", () => {
     fireEvent.change(screen.getByLabelText("Title (optional)"), { target: { value: typed } });
     fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
 
-    expect(await screen.findByText("Title: use 160 characters or fewer. It has 204 now.")).toBeInTheDocument();
+    expect(await screen.findAllByText("Title: use 160 characters or fewer. It has 204 now.")).toHaveLength(1);
+    expect(screen.getByLabelText("Title (optional)")).toHaveAccessibleDescription("Title: use 160 characters or fewer. It has 204 now.");
     expect(screen.getByLabelText("Title (optional)")).toHaveValue(typed);
     expect(screen.queryByRole("button", { name: /create report/i })).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();

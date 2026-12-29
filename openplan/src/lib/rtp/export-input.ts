@@ -65,7 +65,11 @@ import {
   type RtpExportNormalizedLinkedProject,
 } from "@/lib/rtp/export";
 import { groupByProject, readPlanCampaigns, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
-import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
+import {
+  buildRtpFiscalConstraint,
+  type RtpFinancialLineInput,
+  type RtpHorizonBandInput,
+} from "@/lib/rtp/fiscal-constraint";
 import { buildRtpProjectListCsv, rtpProjectListCsvFilename } from "@/lib/rtp/project-list-csv";
 import {
   loadRtpFinancialElement,
@@ -416,6 +420,8 @@ export type RtpExportInputContext = {
   chapters: RtpExportChapter[];
   linkedProjects: RtpExportNormalizedLinkedProject[];
   campaigns: RtpExportCampaign[];
+  horizonBands: RtpHorizonBandInput[];
+  financialLines: RtpFinancialLineInput[];
   chapterCompleteCount: number;
   chapterReadyForReviewCount: number;
   cycleLevelCampaignCount: number;
@@ -900,6 +906,8 @@ export async function buildRtpCycleExportInput(input: {
       chapters,
       linkedProjects,
       campaigns,
+      horizonBands: financialElement.bands,
+      financialLines: financialElement.lines,
       chapterCompleteCount: chapters.filter((chapter) => chapter.status === "complete").length,
       chapterReadyForReviewCount: chapters.filter((chapter) => chapter.status === "ready_for_review").length,
       cycleLevelCampaignCount,

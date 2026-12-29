@@ -737,6 +737,16 @@ describe("EngagementCampaignDetailPage", () => {
     expect(screen.getByTestId("engagement-review-files")).toHaveAttribute("data-time-zone", "Pacific/Honolulu");
   });
 
+  it("shows report and comment times on the Record tab in the workspace calendar", async () => {
+    workspaceCalendarRow = { time_zone: "Asia/Tokyo", home_country_code: "JP" };
+    await renderPage({ tab: "record" });
+    for (const label of [/^Last activity /, /^Updated .*Generated /, /^Updated (?!.*Generated)/]) {
+      const stamps = screen.getAllByText(label);
+      for (const stamp of stamps) expect(stamp).toHaveTextContent(/at \d\d:\d\d \(Asia\/Tokyo\)/);
+    }
+    expect(screen.queryByText(/\d UTC\b/)).toBeNull();
+  });
+
   it("withholds report creation and discloses unreadable coverage", async () => {
     coverageError = { message: "connection lost" };
     await renderPage({ tab: "record" });
@@ -1051,10 +1061,10 @@ describe("EngagementCampaignDetailPage", () => {
 
     it("captions a table only with what the table shows", async () => {
       await renderPage({ tab: "responses", ...address });
-      // The caption travels with a printed or copied table, to a reader with no result cards.
-      const caption = screen.getByRole("table").querySelector("caption")!;
-      expect(caption).toHaveTextContent(/Small groups are hidden\.$/);
-      expect(caption).not.toHaveTextContent(/card/i);
+      // The note travels with a printed or copied table, to a reader with no result cards.
+      const table = screen.getByRole("table");
+      expect(table).toHaveAccessibleDescription(/Small groups are hidden\.$/);
+      expect(table).not.toHaveAccessibleDescription(/card/i);
     });
 
     it("explains a link even when a third question decides both", async () => {

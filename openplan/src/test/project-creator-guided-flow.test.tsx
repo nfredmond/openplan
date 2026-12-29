@@ -122,10 +122,9 @@ describe("starting a project", () => {
     const name = screen.getByLabelText("Project name");
     expect(name).toHaveAttribute("maxlength", "120");
     expect(screen.getByText("Up to 120 characters.")).toBeInTheDocument();
-    // One problem, said once at the field. A second check on the same field
-    // made the summary read "2 answers need attention."
+    // One problem, said once, at the field.
     expect(screen.getAllByText("Project name: use 120 characters or fewer. It has 121 now.")).toHaveLength(1);
-    expect(screen.queryByText(/answers need attention/)).toBeNull();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.queryByLabelText("Project type")).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
 
@@ -143,7 +142,7 @@ describe("starting a project", () => {
     fireEvent.change(screen.getByLabelText("Project description"), { target: { value: "s".repeat(2001) } });
     fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
     expect(screen.getAllByText("Project description: use 2,000 characters or fewer. It has 2,001 now.")).toHaveLength(1);
-    expect(screen.queryByText(/answers need attention/)).toBeNull();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.queryByLabelText("Project type")).toBeNull();
   });
 

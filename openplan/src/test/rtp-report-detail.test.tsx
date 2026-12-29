@@ -21,6 +21,20 @@ vi.mock("@/components/reports/rtp-report-section-controls", () => ({
 }));
 
 import { RtpReportDetail } from "@/components/reports/rtp-report-detail";
+import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+import { compareRtpPacketWithPlan, type RtpLivePlan } from "@/lib/reports/rtp-packet-plan";
+
+const CURRENT = { label: PACKET_FRESHNESS_LABELS.CURRENT, tone: "success" as const, detail: "The chapters, costs, projects, dates and counts this packet printed have not changed." };
+const OUT_OF_DATE = { label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED, tone: "warning" as const, detail: "Changed since this packet was made: Project funding." };
+
+/** The plan as it is now, for a packet made before plan records were kept. */
+function livePlan(overrides: Partial<RtpLivePlan>): RtpLivePlan {
+  return {
+    rows: { plan: [], chapters: [], periods: [], financialLines: [], projects: [], campaigns: [] },
+    cycleUpdatedAt: null, sectionKeys: ["project_pipeline"], preset: null, readiness: null, workflow: null,
+    publicReview: null, campaignCounts: null, comments: null, funding: null, ...overrides,
+  };
+}
 
 function buildFundingSnapshot(overrides: Partial<NonNullable<Parameters<typeof RtpReportDetail>[0]["currentContext"]["fundingSnapshot"]>>) {
   return {
@@ -101,6 +115,11 @@ describe("RtpReportDetail", () => {
         ]}
         comparisonDigest={null}
         latestHtml={html}
+        packetFreshness={CURRENT}
+        planChanges={compareRtpPacketWithPlan({
+          metadata: { sourceContext: { enabledSectionKeys: ["project_pipeline"], engagementPendingCommentCount: 0 } },
+          generatedAt: "2026-03-28T18:00:00.000Z", live: livePlan({ comments: { pending: 0, approved: 2, ready: 2 }, funding: buildFundingSnapshot({}) }),
+        })}
         generationContext={{
           generatedAt: "2026-03-28T18:00:00.000Z",
           enabledSectionKeys: ["project_pipeline"],
@@ -113,7 +132,6 @@ describe("RtpReportDetail", () => {
           chapterReadyForReviewCount: 8,
           linkedProjectCount: 3,
           engagementCampaignCount: 1,
-          presetStage: null,
           presetLabel: null,
           presetStatusLabel: null,
           presetDetail: null,
@@ -121,37 +139,17 @@ describe("RtpReportDetail", () => {
           publicReviewLabel: "Approved comments ready",
           publicReviewDetail: "Earlier public review wording.",
           publicReviewTone: "success",
-          cycleLevelCampaignCount: 1,
-          chapterLevelCampaignCount: null,
-          pendingCommentCount: 0,
-          approvedCommentCount: 2,
-          readyCommentCount: 2,
         }}
         currentContext={{
           enabledSectionKeys: ["project_pipeline"],
-          readinessLabel: "Ready",
-          readinessReason: "Packet is aligned.",
-          workflowLabel: "On track",
-          workflowDetail: "All source sections are captured.",
-          chapterCount: 8,
-          chapterCompleteCount: 8,
-          chapterReadyForReviewCount: 8,
-          linkedProjectCount: 3,
-          engagementCampaignCount: 1,
           cycleUpdatedAt: "2026-03-28T17:30:00.000Z",
-          presetStage: null,
           presetLabel: null,
           presetStatusLabel: null,
           presetDetail: null,
           fundingSnapshot: null,
-          publicReviewLabel: "Approved comments ready",
-          publicReviewDetail: "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.",
-          publicReviewTone: "success",
-          cycleLevelCampaignCount: 1,
-          chapterLevelCampaignCount: 0,
-          pendingCommentCount: 0,
-          approvedCommentCount: 2,
-          readyCommentCount: 2,
+          publicReview: { label: "Approved comments ready", detail: "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.", tone: "success", actionItems: [] },
+          campaignCounts: { wholePlan: 1, oneChapter: 0 },
+          comments: { pending: 0, ready: 2 },
         }}
       />
     );
@@ -201,6 +199,22 @@ describe("RtpReportDetail", () => {
       unfundedAfterLikelyAmount: null, outstandingReimbursementAmount: null,
       comparableFunding: { state: "exact" as const, amountMeaning: "recorded_award_ceiling" as const, currency: "USD", ceiling: amount, match: "0.00", reasons: [], versions: [] },
     } : {};
+    const savedFunding = buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains.",
+            ...(changed ? { unfundedAfterLikelyAmount: 3975000 } : {}),
+            ...(possible ? { gapAtMost: true, possibleGapProjectCount: 1, gapWithoutAmountCount: 1, pursuedWithoutAmountCount: 3 } : {}), ...ceiling("100.00") });
+    const liveFunding = buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains.",
+            ...(changed ? { unfundedAfterLikelyAmount: 2500000 } : {}), ...ceiling("250.00") });
+    const planChanges = compareRtpPacketWithPlan({
+      metadata: { sourceContext: {
+        enabledSectionKeys: ["project_pipeline"], workflow: { label: "On track" },
+        engagementPendingCommentCount: changed ? 0 : 1, rtpFundingSnapshot: savedFunding,
+      } },
+      generatedAt: "2026-03-28T18:00:00.000Z",
+      live: livePlan({
+        workflow: { label: "On track", detail: "Every source section is captured.", tone: "info", actionItems: [] },
+        comments: { pending: 1, approved: 2, ready: 2 }, funding: liveFunding,
+      }),
+    });
     render(
       <RtpReportDetail
         calendar={null}
@@ -248,6 +262,8 @@ describe("RtpReportDetail", () => {
         ]}
         comparisonDigest={null}
         latestHtml={null}
+        packetFreshness={planChanges.changedLabels.length ? OUT_OF_DATE : CURRENT}
+        planChanges={planChanges}
         generationContext={{
           generatedAt: "2026-03-28T18:00:00.000Z",
           enabledSectionKeys: ["project_pipeline"],
@@ -260,48 +276,24 @@ describe("RtpReportDetail", () => {
           chapterReadyForReviewCount: 8,
           linkedProjectCount: 3,
           engagementCampaignCount: 1,
-          presetStage: null,
           presetLabel: null,
           presetStatusLabel: null,
           presetDetail: null,
-          fundingSnapshot: buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains.",
-            ...(changed ? { unfundedAfterLikelyAmount: 3975000 } : {}),
-            ...(possible ? { gapAtMost: true, possibleGapProjectCount: 1, gapWithoutAmountCount: 1, pursuedWithoutAmountCount: 3 } : {}), ...ceiling("100.00") }),
+          fundingSnapshot: savedFunding,
           publicReviewLabel: changed ? "Approved comments ready" : "Public review active",
           publicReviewDetail: "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.",
           publicReviewTone: "success",
-          cycleLevelCampaignCount: 1,
-          chapterLevelCampaignCount: changed ? 0 : 1,
-          pendingCommentCount: changed ? 0 : 1,
-          approvedCommentCount: 2,
-          readyCommentCount: 2,
         }}
         currentContext={{
           enabledSectionKeys: ["project_pipeline"],
-          readinessLabel: "Ready",
-          readinessReason: "Packet is aligned.",
-          workflowLabel: "On track",
-          workflowDetail: "Every source section is captured.",
-          chapterCount: 8,
-          chapterCompleteCount: 8,
-          chapterReadyForReviewCount: 8,
-          linkedProjectCount: 3,
-          engagementCampaignCount: 1,
           cycleUpdatedAt: "2026-03-28T17:30:00.000Z",
-          presetStage: null,
           presetLabel: null,
           presetStatusLabel: null,
           presetDetail: null,
-          fundingSnapshot: buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains.",
-            ...(changed ? { unfundedAfterLikelyAmount: 2500000 } : {}), ...ceiling("250.00") }),
-          publicReviewLabel: "Public review active",
-          publicReviewDetail: "1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff.",
-          publicReviewTone: "warning",
-          cycleLevelCampaignCount: 1,
-          chapterLevelCampaignCount: 1,
-          pendingCommentCount: 1,
-          approvedCommentCount: 2,
-          readyCommentCount: 2,
+          fundingSnapshot: liveFunding,
+          publicReview: { label: "Public review active", detail: "1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff.", tone: "warning", actionItems: [] },
+          campaignCounts: { wholePlan: 1, oneChapter: 1 },
+          comments: { pending: 1, ready: 2 },
         }}
       />
     );
@@ -329,6 +321,8 @@ describe("RtpReportDetail", () => {
       expect(gapCard).not.toHaveTextContent(/at most|no amount/i);
     }
     expect(screen.getByText("Grant actions")).toBeInTheDocument();
+    // An open grant task is not a change to the packet.
+    expect(document.body).not.toHaveTextContent(/Funding posture changed/i);
     expect(screen.getAllByText("Public review active").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/1 comment is still waiting for operator review/i).length).toBeGreaterThan(0);
     // Awards with managed terms have no assessed gap to resolve.

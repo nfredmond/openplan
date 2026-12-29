@@ -170,12 +170,24 @@ function createSupabaseDouble(store: Record<string, Row[]>, failingTables: strin
           };
           return builder;
         },
-        update: (values: Row) => ({
-          eq: async () => {
-            updates.push({ table, values });
-            return { error: null };
-          },
-        }),
+        // An update changes the rows its filters match and answers them.
+        update: (values: Row) => {
+          const filters: Array<(row: Row) => boolean> = [];
+          const builder = {
+            eq(column: string, value: unknown) {
+              filters.push((row) => row[column] === value);
+              return builder;
+            },
+            select: () => builder,
+            async maybeSingle() {
+              const rows = (store[table] ?? []).filter((row) => filters.every((keep) => keep(row)));
+              if (rows.length) updates.push({ table, values });
+              rows.forEach((row) => Object.assign(row, values));
+              return { data: rows[0] ?? null, error: null };
+            },
+          };
+          return builder;
+        },
       };
     },
   };
@@ -553,7 +565,9 @@ describe("plan links reach a planner", () => {
     submitPlanForm();
     await waitFor(() => expect(routerRefreshMock).toHaveBeenCalled());
 
-    expect(patchBodies[0]).toEqual({ title: "Countywide ATP, second draft" });
+    expect(patchBodies[0]).toMatchObject({ title: "Countywide ATP, second draft" });
+    expect(patchBodies[0]).not.toHaveProperty("addLinks");
+    expect(patchBodies[0]).not.toHaveProperty("removeLinks");
     expect(store.plan_links).toContain(colleaguesLink);
     expect(store.plan_links).toHaveLength(3);
 
@@ -566,10 +580,35 @@ describe("plan links reach a planner", () => {
     expect(patchBodies[1].removeLinks).toEqual([{ linkType: "scenario_set", linkedId: SCENARIO_ID }]);
     expect(store.plan_links).toContain(colleaguesLink);
 
-    // A third save has nothing left to change, so it sends nothing.
+    // A third save has nothing left to change, so it sends nothing and says so.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save plan record" })).toBeEnabled());
     submitPlanForm();
     expect(await screen.findByText("No changes to save.")).toBeInTheDocument();
     expect(patchBodies).toHaveLength(2);
+  });
+
+  it("leaves a detail someone else changed, and refuses one both people changed", async () => {
+    const store = baseStore();
+    createClientMock.mockResolvedValue(createSupabaseDouble(store).client);
+    await renderPlanDetailPage();
+    await waitFor(() => expect(selectFor("Linked reports")).toBeInTheDocument());
+
+    // A colleague renames the plan after this page loaded.
+    Object.assign(store.plans[0], { title: "Renamed by a colleague", updated_at: "2026-03-29T09:00:00.000Z" });
+
+    fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "New summary." } });
+    submitPlanForm();
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(patchBodies[0]).toEqual({ summary: "New summary.", replaces: { summary: "Network gaps and crossing upgrades." } });
+    expect(store.plans[0]).toMatchObject({ title: "Renamed by a colleague", summary: "New summary.", horizon_year: 2045 });
+
+    // Now this person renames it too, having never seen the colleague's title.
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "My title" } });
+    fireEvent.change(screen.getByLabelText("Horizon year"), { target: { value: "2050" } });
+    submitPlanForm();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^The title was changed after you opened this form\. Nothing was saved/);
+    expect(screen.getByLabelText("Title")).toHaveValue("My title");
+    expect(store.plans[0]).toMatchObject({ title: "Renamed by a colleague", horizon_year: 2045 });
   });
 
   it("sends no link change when the stored link set could not be read, so saving cannot delete them", async () => {
@@ -586,7 +625,7 @@ describe("plan links reach a planner", () => {
     // A failed read is not an answer: no picker claims the plan has no links.
     expect(document.querySelector("#plan-control-links-report")).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Countywide ATP, second draft" } });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "New title" } });
     submitPlanForm();
 
     await waitFor(() => expect(patchBodies).toHaveLength(1));
@@ -626,7 +665,7 @@ describe("plan links reach a planner", () => {
     expect(selectFor("Linked reports").options).toHaveLength(200);
     expect(screen.getByText(/showing the 200 most recently updated/i)).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Countywide ATP, second draft" } });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "New title" } });
     submitPlanForm();
 
     await waitFor(() => expect(routerRefreshMock).toHaveBeenCalled());
@@ -740,7 +779,7 @@ describe("plan links reach a planner", () => {
     expect(document.querySelector("#plan-control-links-report")).toBeNull();
     expect(screen.getByText(/this list could not be read/i)).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Countywide ATP, second draft" } });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "New title" } });
     submitPlanForm();
 
     await waitFor(() => expect(routerRefreshMock).toHaveBeenCalled());

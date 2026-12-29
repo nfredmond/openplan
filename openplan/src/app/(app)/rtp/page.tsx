@@ -8,7 +8,6 @@ import { buildProjectFundingStackSummary, countPossibleGaps } from "@/lib/projec
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
 import {
   getReportNavigationHref,
-  getReportPacketFreshness,
   getRtpPacketPresetAlignment,
 } from "@/lib/reports/catalog";
 import { buildProjectGrantModelingEvidenceByProjectId } from "@/lib/grants/modeling-evidence";
@@ -21,7 +20,8 @@ import {
   buildRtpCycleWorkflowSummary,
   summarizeRtpPortfolioRoles,
 } from "@/lib/rtp/catalog";
-import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+import { loadReportPacketFreshness, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
+import { isPacketFreshnessLabel, PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
   loadCurrentWorkspaceMembership,
@@ -271,6 +271,39 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     (funding.invoices.data ?? []).filter((invoice) => invoice.funding_award_id)
   );
 
+  const fundingByProjectId = new Map([...new Set(linkedProjectIds)].map((projectId) => [
+    projectId,
+    buildProjectFundingStackSummary(
+      fundingProfileByProjectId.get(projectId) ?? null,
+      fundingAwardsByProjectId.get(projectId) ?? [],
+      fundingOpportunitiesByProjectId.get(projectId) ?? [],
+      fundingInvoicesByProjectId.get(projectId) ?? []
+    ),
+  ]));
+  /** The linked projects' funding, each project once however many plans link it. */
+  const fundingTotals = (links: ProjectRtpLinkRow[]) => {
+    const summaries = [...new Set(links.map((link) => link.project_id))].flatMap((id) => fundingByProjectId.get(id) ?? []);
+    const total = (key: "unfundedAfterLikelyAmount" | "paidReimbursementAmount" | "outstandingReimbursementAmount" | "uninvoicedAwardAmount") =>
+      summaries.reduce((sum, summary) => sum + summary[key], 0);
+    const { possibleGapProjectCount } = countPossibleGaps(summaries);
+    return {
+      linkedProjectCount: summaries.length,
+      fundedProjectCount: summaries.filter((summary) => summary.status === "funded").length,
+      likelyCoveredProjectCount: summaries.filter(
+        (summary) => summary.status !== "funded" && summary.pipelineStatus === "likely_covered"
+      ).length,
+      unfundedProjectCount: summaries.filter(
+        (summary) => summary.pipelineStatus === "unfunded" || summary.pipelineStatus === "partially_covered"
+      ).length,
+      possibleGapProjectCount,
+      gapCountAtMost: possibleGapProjectCount > 0,
+      unfundedAfterLikelyAmount: total("unfundedAfterLikelyAmount"),
+      paidReimbursementAmount: total("paidReimbursementAmount"),
+      outstandingReimbursementAmount: total("outstandingReimbursementAmount"),
+      uninvoicedAwardAmount: total("uninvoicedAwardAmount"),
+    };
+  };
+
   const linksByCycleId = new Map<string, ProjectRtpLinkRow[]>();
   for (const link of projectRtpLinks) {
     const current = linksByCycleId.get(link.rtp_cycle_id) ?? [];
@@ -304,6 +337,12 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   );
 
   classifyRead(reads, "the section layout of those packets", packetSectionsResult);
+  const packetLoad = await loadReportPacketFreshness(supabase, {
+    workspaceId: membership.workspace_id,
+    reportIds: latestPacketReportIds,
+  });
+  classifyRead(reads, "the plan records those packets are compared with", { error: packetLoad.failures[0] });
+  const packetFreshnessById = new Map(packetLoad.entries.map((entry) => [entry.reportId, entry.freshness]));
   const packetSectionsByReportId = new Map<string, ReportSectionRow[]>();
   for (const section of packetSectionsResult.data ?? []) {
     const current = packetSectionsByReportId.get(section.report_id) ?? [];
@@ -324,13 +363,9 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         publicReviewOpenAt: cycle.public_review_open_at,
         publicReviewCloseAt: cycle.public_review_close_at,
       });
+      // The packet page and the reports list ask the same loader, so all three give one answer.
       const packetFreshness = packetReport
-        ? getReportPacketFreshness({
-            latestArtifactKind: packetReport.latest_artifact_kind,
-            generatedAt: packetReport.generated_at,
-            // Report row writes happen during generation; compare freshness to the upstream RTP source.
-            updatedAt: cycle.updated_at,
-          }).label
+        ? (packetFreshnessById.get(packetReport.id) ?? UNASSESSED_PACKET_FRESHNESS).label
         : null;
       // A layout that could not be read is not a changed layout. Only a layout
       // known to differ is put back to the standard one.
@@ -359,66 +394,22 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         packetReport && packetFreshness
           ? getReportNavigationHref(packetReport.id, packetFreshness)
           : `/rtp/${cycle.id}`;
-      const cycleFundingSummaries = cycleLinks.map((link) =>
-        buildProjectFundingStackSummary(
-          fundingProfileByProjectId.get(link.project_id) ?? null,
-          fundingAwardsByProjectId.get(link.project_id) ?? [],
-          fundingOpportunitiesByProjectId.get(link.project_id) ?? [],
-          fundingInvoicesByProjectId.get(link.project_id) ?? []
-        )
-      );
-      const unfundedProjectCount = cycleFundingSummaries.filter(
-        (summary) => summary.pipelineStatus === "unfunded" || summary.pipelineStatus === "partially_covered"
-      ).length;
-      const { possibleGapProjectCount } = countPossibleGaps(cycleFundingSummaries);
-      const gapCountAtMost = possibleGapProjectCount > 0;
+      const cycleTotals = fundingTotals(cycleLinks);
       const grantsFollowThrough = resolveRtpFundingFollowThrough({
-        unfundedAfterLikelyAmount: cycleFundingSummaries.reduce(
-          (sum, summary) => sum + summary.unfundedAfterLikelyAmount,
-          0
-        ),
-        outstandingReimbursementAmount: cycleFundingSummaries.reduce(
-          (sum, summary) => sum + summary.outstandingReimbursementAmount,
-          0
-        ),
-        uninvoicedAwardAmount: cycleFundingSummaries.reduce(
-          (sum, summary) => sum + summary.uninvoicedAwardAmount,
-          0
-        ),
-        likelyCoveredProjectCount: cycleFundingSummaries.filter(
-          (summary) => summary.status !== "funded" && summary.pipelineStatus === "likely_covered"
-        ).length,
-        gapProjectCount: unfundedProjectCount,
-        gapAtMost: gapCountAtMost,
-        possibleGapProjectCount,
+        ...cycleTotals,
+        gapProjectCount: cycleTotals.unfundedProjectCount,
+        gapAtMost: cycleTotals.gapCountAtMost,
       });
 
       return {
         ...cycle,
-        linkedProjectCount: cycleLinks.length,
+        ...cycleTotals,
         linkedProjectSummary: projectRtpLinksResult.error
           ? "Could not be loaded"
           : summarizeRtpPortfolioRoles(cycleLinks.map((link) => link.portfolio_role)),
-        fundedProjectCount: cycleFundingSummaries.filter((summary) => summary.status === "funded").length,
-        likelyCoveredProjectCount: cycleFundingSummaries.filter(
-          (summary) => summary.status !== "funded" && summary.pipelineStatus === "likely_covered"
-        ).length,
-        unfundedProjectCount,
-        gapCountAtMost,
-        paidReimbursementAmount: cycleFundingSummaries.reduce(
-          (sum, summary) => sum + summary.paidReimbursementAmount,
-          0
-        ),
-        outstandingReimbursementAmount: cycleFundingSummaries.reduce(
-          (sum, summary) => sum + summary.outstandingReimbursementAmount,
-          0
-        ),
-        uninvoicedAwardAmount: cycleFundingSummaries.reduce(
-          (sum, summary) => sum + summary.uninvoicedAwardAmount,
-          0
-        ),
         packetReport,
         packetAttention,
+        packetCompared: packetFreshness === null || isPacketFreshnessLabel(packetFreshness),
         packetNavigationHref,
         grantsFollowThrough,
         readiness,
@@ -449,16 +440,8 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   const publicReviewCount = typedCycles.filter((cycle) => cycle.status === "public_review").length;
   const adoptedCount = typedCycles.filter((cycle) => cycle.status === "adopted").length;
   const readyFoundationCount = typedCycles.filter((cycle) => cycle.readiness.ready).length;
-  const linkedProjectCount = typedCycles.reduce((sum, cycle) => sum + cycle.linkedProjectCount, 0);
-  const fundedProjectCount = typedCycles.reduce((sum, cycle) => sum + cycle.fundedProjectCount, 0);
-  const likelyCoveredProjectCount = typedCycles.reduce((sum, cycle) => sum + cycle.likelyCoveredProjectCount, 0);
-  const unfundedProjectCount = typedCycles.reduce((sum, cycle) => sum + cycle.unfundedProjectCount, 0);
-  const paidReimbursementTotal = typedCycles.reduce((sum, cycle) => sum + cycle.paidReimbursementAmount, 0);
-  const outstandingReimbursementTotal = typedCycles.reduce(
-    (sum, cycle) => sum + cycle.outstandingReimbursementAmount,
-    0
-  );
-  const uninvoicedAwardTotal = typedCycles.reduce((sum, cycle) => sum + cycle.uninvoicedAwardAmount, 0);
+  // Two plans can link one project, so the page's totals come from the projects and not from the rows.
+  const listedTotals = fundingTotals(typedCycles.flatMap((cycle) => linksByCycleId.get(cycle.id) ?? []));
   const noPlansYet = !rtpCyclesReadFailed && allCycles.length === 0;
 
   return (
@@ -530,14 +513,14 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         publicReviewCount={publicReviewCount}
         adoptedCount={adoptedCount}
         readyFoundationCount={readyFoundationCount}
-        linkedProjectCount={linkedProjectCount}
-        fundedProjectCount={fundedProjectCount}
-        likelyCoveredProjectCount={likelyCoveredProjectCount}
-        unfundedProjectCount={unfundedProjectCount}
-        gapCountAtMost={typedCycles.some((cycle) => cycle.gapCountAtMost)}
-        paidReimbursementTotal={paidReimbursementTotal}
-        outstandingReimbursementTotal={outstandingReimbursementTotal}
-        uninvoicedAwardTotal={uninvoicedAwardTotal}
+        linkedProjectCount={listedTotals.linkedProjectCount}
+        fundedProjectCount={listedTotals.fundedProjectCount}
+        likelyCoveredProjectCount={listedTotals.likelyCoveredProjectCount}
+        unfundedProjectCount={listedTotals.unfundedProjectCount}
+        gapCountAtMost={listedTotals.gapCountAtMost}
+        paidReimbursementTotal={listedTotals.paidReimbursementAmount}
+        outstandingReimbursementTotal={listedTotals.outstandingReimbursementAmount}
+        uninvoicedAwardTotal={listedTotals.uninvoicedAwardAmount}
       />
 
       {noPlansYet ? (

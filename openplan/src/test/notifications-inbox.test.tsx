@@ -53,7 +53,7 @@ describe("EngagementNotificationsInbox", () => {
   });
 
   it("says a time is UTC when the workspace calendar could not be read", () => {
-    render(<EngagementNotificationsInbox calendar={null} campaignId="c1" initialNotifications={[notif()]} />);
+    render(<EngagementNotificationsInbox canWrite calendar={null} campaignId="c1" initialNotifications={[notif()]} />);
     expect(screen.getByText("July 22, 2026 at 00:00 (UTC, workspace calendar unavailable)")).toBeTruthy();
   });
 
@@ -88,7 +88,7 @@ describe("EngagementNotificationsInbox", () => {
 
   it("leaves a viewer the activity, with nothing to change and no delivery record", () => {
     const fetchSpy = vi.spyOn(global, "fetch");
-    render(<EngagementNotificationsInbox canWrite={false} campaignId="c1" initialNotifications={[notif()]} />);
+    render(<EngagementNotificationsInbox canWrite={false} calendar={null} campaignId="c1" initialNotifications={[notif()]} />);
     expect(screen.getByText("New public submission on “Downtown”")).toBeTruthy();
     expect(screen.queryAllByRole("button")).toEqual([]);
     expect(screen.queryByTestId("email-delivery-panel")).toBeNull();
