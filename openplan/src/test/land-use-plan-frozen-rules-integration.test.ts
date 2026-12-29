@@ -27,7 +27,13 @@ function from(table: string) {
   const chain = {
     select(projection: string) { query.projection = projection; return chain; },
     eq(key: string, value: unknown) { query.filters.push([key, value]); return chain; },
-    order() { return chain; }, limit() { return chain; }, in() { return chain; }, is() { return chain; },
+    order(key: string) { if (table === "land_use_plan_implementation_reports") query.filters.push(["order", key]); return chain; },
+    async range(start: number, end: number) {
+      query.filters.push(["range", start, end]);
+      const page = data().slice(start, end + 1);
+      return page[0]?.id === "fail" ? { data: null, error: { message: "PRIVATE" } } : { data: page, error: null };
+    },
+    limit() { return chain; }, in() { return chain; }, is() { return chain; },
     insert(payload: Record<string, unknown>) { written = true; state.writes.push({ table, operation: "insert", payload }); return chain; },
     update(payload: Record<string, unknown>) { written = true; state.writes.push({ table, operation: "update", payload }); return chain; },
     upsert(payload: Record<string, unknown>) { written = true; state.writes.push({ table, operation: "upsert", payload }); return chain; },
@@ -93,6 +99,27 @@ beforeEach(() => {
 
 describe("frozen workbench rules and context", () => {
   const read = () => detail(new NextRequest("http://localhost"), { params: Promise.resolve({ planId }) });
+
+  it("pages all issued periods for a viewer and refuses a failed later page", async () => {
+    state.access.canWrite = false;
+    const reports = state.rows.land_use_plan_implementation_reports = Array.from({ length: 1001 }, (_, i) => ({
+      id: String(i), adopted_version_id: versionId, report_id: String(i), reporting_period_start: "2025-01-01", reporting_period_end: "2025-12-31",
+    }));
+    const result = await (await read()).json();
+    expect(result.canWrite).toBe(false);
+    expect(result.reports[1000]).toMatchObject(reports[1000]);
+    const pages = state.queries.filter(q => q.table === "land_use_plan_implementation_reports");
+    expect(pages.map(page => page.filters.at(-1)?.[1])).toEqual([0, 500, 1000, 1001]);
+    for (const page of pages) {
+      expect(page.filters.slice(0, -1)).toEqual([["plan_id", planId], ["workspace_id", workspaceId],
+        ["order", "reporting_period_end"], ["order", "generated_at"], ["order", "id"]]);
+      expect(page.projection).toContain("generated_at");
+    }
+    reports[1000].id = "fail";
+    const failed = await read();
+    expect(failed.status).toBe(500);
+    expect(await failed.json()).toEqual({ error: "Failed to load reports" });
+  });
 
   it("opens a selected historical version read-only while retaining an editable current draft", async () => {
     Object.assign(state.access.plan as object, { current_working_version_id: documentId });

@@ -68,11 +68,29 @@ describe("LandUsePlanWorkbench content editing", () => {
     }));
   });
 
+  it("lets a viewer compare two linked periods on one adoption", async () => {
+    const reports = [2026, 2025, 2024, 2023].map(year => ({
+      id: String(year), report_id: year === 2024 ? null : String(year), adopted_version_id: year === 2023 ? "prior" : "current",
+      reporting_period_start: year + "-01-01", reporting_period_end: year + "-12-31",
+    }));
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ...WORKBENCH, canWrite: false, reports })));
+    render(<LandUsePlanWorkbench planId={WORKBENCH.plan.id} />);
+    const first = await screen.findByRole("combobox", { name: "First report" });
+    expect(within(first).getAllByRole("option")).toHaveLength(3);
+    expect(screen.getByRole("link", { name: "Compare actions" })).toHaveAttribute("href", "/reports/2026?compareActions=2025");
+    fireEvent.change(first, { target: { value: "2023" } });
+    expect(screen.getByText(/Review different adopted versions separately/)).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Compare actions" })).toBeNull();
+    fireEvent.change(first, { target: { value: "2026" } });
+    expect(screen.getByText("Choose two different reports.")).toBeVisible();
+  });
+
   it("keeps neutral sections editable and lets a planner read and revise saved policy text", async () => {
     render(<LandUsePlanWorkbench planId={WORKBENCH.plan.id} />);
 
     const section = await screen.findByPlaceholderText("Author the plan text, with evidence links and policy details.");
     expect(section).not.toBeDisabled();
+    expect(screen.getByText(/Issue two reports for the same adopted version/)).toBeVisible();
     fireEvent.change(section, { target: { value: "Locally authored section" } });
     fireEvent.click(screen.getByRole("button", { name: "Save section" }));
     await waitFor(() => expect(writes).toContainEqual(expect.objectContaining({

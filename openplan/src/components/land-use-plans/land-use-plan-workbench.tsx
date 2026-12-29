@@ -41,7 +41,7 @@ type WorkbenchData = {
   actions: Array<{ id: string; title: string; responsible_party: string | null; due_on: string | null; status: string; project_id: string | null; program_id: string | null }>;
   reviews: Array<{ id: string; event_kind: string; occurred_on: string | null; decision_body: string | null; notes: string | null }>;
   decisions: Array<{ id: string; version_id: string; instrument_type: string; instrument_identifier: string; decided_on: string; effective_on: string | null }>;
-  reports: Array<{ id: string; reporting_period_start: string; reporting_period_end: string; report_id: string | null }>;
+  reports: Array<{ id: string; adopted_version_id: string; generated_at: string; reporting_period_start: string; reporting_period_end: string; report_id: string | null }>;
   consultations: Array<{ id: string; status: string; confidential_notes: string | null; contains_sensitive_locations: boolean }>;
   processRecords: Array<{ id: string; process_key: string; status: string; due_on: string | null; completed_on: string | null; evidence_document_id: string | null; notes: string | null }>;
   reviewReleases: Array<{ id: string; version_id: string; version_content_hash: string; round_number: number; share_token: string; review_method: string; review_open_on: string; review_close_on: string; engagement_campaign_id: string | null; status: string; outcome_hash: string | null; withdrawal_reason: string | null }>;
@@ -52,6 +52,33 @@ type WorkbenchData = {
   projects: Array<{ id: string; name: string }>;
   programs: Array<{ id: string; title: string }>;
 };
+
+function ImplementationReportPicker({ reports }: { reports: WorkbenchData["reports"] }) {
+  const linked = reports.filter((row): row is typeof row & { report_id: string } => Boolean(row.report_id));
+  const [firstId, setFirstId] = useState<string>();
+  const [secondId, setSecondId] = useState<string>();
+  if (linked.length < 2) return <p className="mt-4 text-sm text-muted-foreground">Issue two reports for the same adopted version to compare actions.</p>;
+
+  const second = linked.find(row => row.report_id === secondId) ?? linked[0];
+  const first = linked.find(row => row.report_id === firstId) ?? linked[1];
+  const options = linked.map(row => <option key={row.id} value={row.report_id}>
+    {row.reporting_period_start} through {row.reporting_period_end} · issued {row.generated_at}
+  </option>);
+  return <fieldset className="mt-5 min-w-0 space-y-3 border-t pt-3 text-sm">
+    <legend className="pr-2 font-semibold">Implementation changes</legend>
+    <div className="grid gap-3 md:grid-cols-2">
+      <label className="min-w-0">First report
+        <select className="module-select mt-1 w-full" value={first.report_id} onChange={event => setFirstId(event.target.value)}>{options}</select>
+      </label>
+      <label className="min-w-0">Second report
+        <select className="module-select mt-1 w-full" value={second.report_id} onChange={event => setSecondId(event.target.value)}>{options}</select>
+      </label>
+    </div>
+    {first.report_id === second.report_id ? <p role="status">Choose two different reports.</p>
+      : first.adopted_version_id !== second.adopted_version_id ? <p role="status">Review different adopted versions separately. Choose two reports for one version.</p>
+      : <Button asChild variant="outline"><Link prefetch={false} href={`/reports/${second.report_id}?compareActions=${first.report_id}`}>Compare actions</Link></Button>}
+  </fieldset>;
+}
 
 async function postJson(url: string, body: unknown) {
   const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -452,6 +479,7 @@ export function LandUsePlanWorkbench({ planId, versionId }: { planId: string; ve
           versionId={data.activeVersion.id} versionNumber={data.activeVersion.version_number} contentHash={data.activeVersion.content_hash}
           adopted={adopted && data.plan.current_adopted_version_id === data.activeVersion.id} canWrite={data.canWrite} disabled={busy}
           onRefresh={async () => { await load(); router.refresh(); }} />
+        <ImplementationReportPicker key={planId} reports={data.reports} />
         {data.reports.map((report) => <p key={report.id} className="mt-3 rounded-lg border p-3 text-sm">{report.reporting_period_start} through {report.reporting_period_end}{report.report_id ? <> · <Link className="underline" href={`/reports/${report.report_id}`}>open readable report</Link></> : " · report link unavailable"}</p>)}
       </section>
 
