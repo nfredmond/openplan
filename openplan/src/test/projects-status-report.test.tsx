@@ -126,6 +126,7 @@ async function renderReport(since?: string) {
 const bodyRows = (name: string) => within(screen.getByRole("table", { name })).getAllByRole("row").slice(1);
 
 beforeEach(() => {
+  vi.useRealTimers();
   vi.clearAllMocks();
   membershipMock.mockResolvedValue({ membership: { workspace_id: WS, role: "viewer" }, workspace: { name: "Valley Agency" } });
 });
@@ -147,20 +148,16 @@ describe("project status report", () => {
 
   it("dates the sheet with the day alone, and names UTC only when the workspace has no zone", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-25T03:00:00Z"), toFake: ["Date"] });
-    try {
-      use(sixty());
-      await renderReport();
-      // 03:00 UTC on December 25 is still the 24th in New York.
-      expect(screen.getByText("Valley Agency · December 24, 2026")).toBeInTheDocument();
-      cleanup();
+    use(sixty());
+    await renderReport();
+    // 03:00 UTC on December 25 is still the 24th in New York.
+    expect(screen.getByText("Valley Agency · December 24, 2026")).toBeInTheDocument();
+    cleanup();
 
-      use({ ...sixty(), workspaces: [{ id: WS, time_zone: null, home_country_code: null }] });
-      await renderReport();
-      expect(screen.getByText("Valley Agency · December 25, 2026 (UTC)")).toBeInTheDocument();
-      expect(document.body.textContent).not.toMatch(/time zone/i);
-    } finally {
-      vi.useRealTimers();
-    }
+    use({ ...sixty(), workspaces: [{ id: WS, time_zone: null, home_country_code: null }] });
+    await renderReport();
+    expect(screen.getByText("Valley Agency · December 25, 2026 (UTC)")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/time zone/i);
   });
 
   it("puts late work first and gives the page and the file the same figures", async () => {
