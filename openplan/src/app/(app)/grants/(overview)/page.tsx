@@ -814,7 +814,7 @@ export default async function GrantsPage({
         operationsSummary={operationsSummary}
         workspaceCommandCallout={
           leadGrantsCommand ? (
-            <GrantsQueueCallout kind="workspace" command={leadGrantsCommand} className="" />
+            <GrantsQueueCallout canAct={canWritePrograms} kind="workspace" command={leadGrantsCommand} className="" />
           ) : null
         }
       />
@@ -850,7 +850,7 @@ export default async function GrantsPage({
             recordedAwardOpportunityIds={fundingAwardOpportunityIds}
             decisionCommandCallout={
               leadDecisionCommand ? (
-                <GrantsQueueCallout kind="decision" command={leadDecisionCommand} />
+                <GrantsQueueCallout canAct={canWritePrograms} kind="decision" command={leadDecisionCommand} />
               ) : null
             }
           />
@@ -878,7 +878,7 @@ export default async function GrantsPage({
               className={activeFocusedProjectId === fundingOpportunityCreatorProject?.id ? "scroll-mt-24" : "scroll-mt-24"}
             >
               {leadSourcingCommand ? (
-                <GrantsQueueCallout kind="sourcing" command={leadSourcingCommand} className="mb-5" />
+                <GrantsQueueCallout canAct={canWritePrograms} kind="sourcing" command={leadSourcingCommand} className="mb-5" />
               ) : null}
               <GrantsOpportunityCreatorSection
                 fundingOpportunityCreatorProject={fundingOpportunityCreatorProject}
@@ -917,7 +917,7 @@ export default async function GrantsPage({
             activeFocusedOpportunityId={activeFocusedOpportunityId}
             awardCommandCallout={
               leadAwardCommand ? (
-                <GrantsQueueCallout kind="award" command={leadAwardCommand} className="mb-5" />
+                <GrantsQueueCallout canAct={canWritePrograms} kind="award" command={leadAwardCommand} className="mb-5" />
               ) : null
             }
           />
@@ -964,7 +964,7 @@ export default async function GrantsPage({
             canWriteInvoices={canWriteInvoices}
             reimbursementCommandCallout={
               leadReimbursementCommand ? (
-                <GrantsQueueCallout kind="reimbursement" command={leadReimbursementCommand} />
+                <GrantsQueueCallout canAct={canWritePrograms} kind="reimbursement" command={leadReimbursementCommand} />
               ) : null
             }
           />

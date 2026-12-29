@@ -977,6 +977,25 @@ describe("GrantsPage", () => {
     expect(Boolean(decision?.awardHref)).toBe(offered);
   });
 
+  it.each([["member", true], ["viewer", false]] as const)("tells a %s the next steps, with links to act on them: %s", async (role, offered) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "OpenPlan QA" },
+    });
+    const step = (key: string, detail: string) => ({ key, moduleKey: "grants", title: key, detail, href: "/grants", targetProjectId: "project-1", targetOpportunityId: "opp-1", tone: "warning", priority: 1, badges: [] });
+    const summary = await loadWorkspaceOperationsSummaryForWorkspaceMock();
+    loadWorkspaceOperationsSummaryForWorkspaceMock.mockResolvedValue({
+      ...summary,
+      fullCommandQueue: [step("anchor-project-funding-needs", "Set a funding need."), step("record-awarded-funding", "Record the award.")],
+    });
+    await renderPage({ tab: "awards" });
+
+    expect(screen.getByText("Set a funding need.")).toBeInTheDocument();
+    expect(screen.getByText("Record the award.")).toBeInTheDocument();
+    expect(screen.queryAllByRole("link", { name: "Open next grants action" })).toHaveLength(offered ? 1 : 0);
+    expect(screen.queryAllByRole("link", { name: "Open award conversion" })).toHaveLength(offered ? 1 : 0);
+  });
+
   it.each([["member", 1], ["viewer", 0]] as const)("offers a %s the funding need form: %s", async (role, forms) => {
     loadCurrentWorkspaceMembershipMock.mockResolvedValue({
       membership: { workspace_id: "workspace-1", role },
