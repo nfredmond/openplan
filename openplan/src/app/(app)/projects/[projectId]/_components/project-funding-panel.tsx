@@ -578,11 +578,10 @@ export function ProjectFundingPanel({
                       */}
                       {award.latest_handoff_revision_id ? <Link className="text-sm underline" href={`/grants/award-conditions?awardId=${award.id}`}>Obligation, spending and report dates</Link> : <AwardExpenditureDeadlineControl
                         awardId={award.id}
-                        updatedAt={award.updated_at}
                         expenditureDeadlineAt={award.expenditure_deadline_at}
                         canWrite={canWriteAwards}
                       />}
-                      <AwardObligatedOnControl timeZone={timeZone} awardId={award.id} updatedAt={award.updated_at} obligatedOn={award.obligated_on} canWrite={canWriteAwards} />
+                      <AwardObligatedOnControl timeZone={timeZone} awardId={award.id} obligatedOn={award.obligated_on} canWrite={canWriteAwards} />
                       {canWriteAwards ? <AwardDetailsEditor award={award} calendar={calendar} /> : null}
 
                       {/*

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadProjectAccess } from "@/lib/programs/api";
+import { columnUpdates, editRefusal, replacesSchema, type EditFields } from "@/lib/api/replaced-fields";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import {
@@ -16,6 +17,9 @@ import {
   FUNDING_AWARD_RISK_FLAG_OPTIONS,
   FUNDING_AWARD_SPENDING_STATUS_OPTIONS,
   formatFundingAwardClosureBasisLabel,
+  formatFundingAwardMatchPostureLabel,
+  formatFundingAwardRiskFlagLabel,
+  formatFundingAwardSpendingStatusLabel,
 } from "@/lib/programs/catalog";
 import { formatMoney } from "@/lib/money/format";
 import { buildAwardDrawdownLedger, DRAWDOWN_INVOICE_COLUMNS, type DrawdownInvoiceLike } from "@/lib/invoicing/drawdown-ledger";
@@ -180,8 +184,10 @@ const patchFundingAwardSchema = z
      * stay distinguishable from `null` (there is none).
      */
     expenditureDeadlineAt: z.string().datetime().nullable().optional(),
-    /** `updated_at` of the award the person was looking at. Every field edit needs it. */
-    expectedUpdatedAt: z.string().datetime({ offset: true }).optional(),
+    /** What each edited field showed when the form opened. Every field edit needs it. */
+    replaces: replacesSchema,
+    /** Sent by pages loaded before `replaces`. Read here so they are told to reload. */
+    expectedUpdatedAt: z.string().optional(),
     /** The date the award was obligated, authorized or allocated (20261117000200). */
     obligatedOn: z.string().date().nullable().optional(),
     expectedCurrentRevisionId:z.string().uuid().optional(),
@@ -212,6 +218,37 @@ const FIELD_EDIT_KEYS = [
   "riskFlag",
   "notes",
 ] as const;
+
+const savedMoney = (value: unknown) => formatMoney(Number(value ?? 0), { precision: "cents" });
+
+/**
+ * Two people can change different fields of one award, and both are kept. The
+ * money terms are one group: an amount, match or status is saved only while
+ * the rest of them, and the currency, still read as the form showed them.
+ */
+const AWARD_EDIT_FIELDS: EditFields = {
+  title: { column: "title", label: "award name", show: String },
+  awardedAmount: { column: "awarded_amount", label: "award amount", kind: "number", group: "terms", show: savedMoney },
+  matchAmount: { column: "match_amount", label: "local match", kind: "number", group: "terms", show: savedMoney },
+  matchPosture: {
+    column: "match_posture", label: "matching funds", group: "terms",
+    show: (value) => formatFundingAwardMatchPostureLabel(value as string | null),
+  },
+  spendingStatus: {
+    column: "spending_status", label: "spending status", group: "terms",
+    show: (value) => formatFundingAwardSpendingStatusLabel(value as string | null),
+  },
+  /** Checked with the terms. This route never changes it. */
+  currencyCode: { column: "currency_code", label: "currency", group: "terms" },
+  obligationDueAt: { column: "obligation_due_at", label: "obligation due date", kind: "instant" },
+  expenditureDeadlineAt: { column: "expenditure_deadline_at", label: "lapse date", kind: "instant" },
+  obligatedOn: { column: "obligated_on", label: "obligated date" },
+  riskFlag: {
+    column: "risk_flag", label: "risk flag",
+    show: (value) => formatFundingAwardRiskFlagLabel(value as string | null),
+  },
+  notes: { column: "notes", label: "note" },
+};
 
 /** The award's ceiling and match. A closed award's final figures rest on them. */
 const CLOSED_AWARD_LOCKED_KEYS = ["awardedAmount", "matchAmount", "matchPosture"] as const;
@@ -468,28 +505,6 @@ type HandlerInput = {
 };
 
 /**
- * The ordinary, non-status fields of the payload, as a database patch.
- *
- * Built by presence rather than by value so that `null` (clear this) and
- * `undefined` (leave it alone) stay different things all the way to the write.
- */
-function buildFieldPatch(payload: z.infer<typeof patchFundingAwardSchema>): Record<string, unknown> {
-  const patch: Record<string, unknown> = {};
-
-  if (payload.title !== undefined) patch.title = payload.title.trim();
-  if (payload.awardedAmount !== undefined) patch.awarded_amount = payload.awardedAmount;
-  if (payload.matchAmount !== undefined) patch.match_amount = payload.matchAmount;
-  if (payload.matchPosture !== undefined) patch.match_posture = payload.matchPosture;
-  if (payload.obligationDueAt !== undefined) patch.obligation_due_at = payload.obligationDueAt;
-  if (payload.expenditureDeadlineAt !== undefined) patch.expenditure_deadline_at = payload.expenditureDeadlineAt;
-  if (payload.obligatedOn !== undefined) patch.obligated_on = payload.obligatedOn;
-  if (payload.riskFlag !== undefined) patch.risk_flag = payload.riskFlag;
-  if (payload.notes !== undefined) patch.notes = payload.notes ? payload.notes.trim() : null;
-
-  return patch;
-}
-
-/**
  * Whether this patch moves money, and therefore whether the project's RTP
  * funding posture is now stale.
  *
@@ -507,13 +522,6 @@ function patchAffectsFundingPosture(patch: Record<string, unknown>): boolean {
     "obligation_due_at" in patch ||
     "obligated_on" in patch
   );
-}
-
-const AWARD_CHANGED_ERROR = "This award changed after the page loaded, so nothing was saved.";
-const AWARD_CHANGED_DETAILS = "Reload the page and check the award before trying again.";
-
-function awardChangedResponse() {
-  return NextResponse.json({ error: AWARD_CHANGED_ERROR, details: AWARD_CHANGED_DETAILS }, { status: 409 });
 }
 
 /** Writes only over the version this request read, so an edit or a closure that landed since is never overwritten. */
@@ -552,7 +560,13 @@ async function applyFundingAwardPatch({
     const current = await supabase.from("funding_awards").select("updated_at").eq("id", award.id).maybeSingle();
     if (current.error || current.data?.updated_at !== award.updated_at) {
       audit.warn("funding_award_changed_before_save", { awardId: award.id, message: current.error?.message ?? null });
-      return { outcome: "failed", response: awardChangedResponse() };
+      return {
+        outcome: "failed",
+        response: NextResponse.json(
+          { error: "Someone else saved this award at the same moment, so nothing was saved. Try again." },
+          { status: 409 }
+        ),
+      };
     }
     // The version still stands, so this is the database refusing a write the
     // application believed was allowed, which write-outcome.ts answers as a
@@ -822,11 +836,9 @@ async function handleFieldEdit({
   payload,
   startedAt,
 }: HandlerInput): Promise<NextResponse> {
-  const patch = buildFieldPatch(payload);
-
-  if (payload.spendingStatus !== undefined) {
-    patch.spending_status = payload.spendingStatus;
-  }
+  // `null` clears a field and `undefined` leaves it alone, all the way to the write.
+  const edit = { ...payload, ...(payload.notes === "" ? { notes: null } : {}) };
+  const patch = columnUpdates(AWARD_EDIT_FIELDS, edit);
 
   if (Object.keys(patch).length === 0) {
     return NextResponse.json(
@@ -851,11 +863,12 @@ async function handleFieldEdit({
     );
   }
 
-  // Checked before the claims and the milestone, and again by the write itself.
-  // A page loaded before versions were sent has none, and is out of date too.
-  if (payload.expectedUpdatedAt !== award.updated_at) {
+  // Checked before the claims and the milestone. The write then lands only on
+  // the row read here, so everything checked below still holds when it is saved.
+  const refused = editRefusal({ fields: AWARD_EDIT_FIELDS, edit, replaces: payload.replaces, stored: award });
+  if (refused) {
     audit.warn("funding_award_stale_edit_refused", { awardId: award.id, fields: Object.keys(patch) });
-    return awardChangedResponse();
+    return NextResponse.json({ error: refused }, { status: 409 });
   }
 
   // A later date saved before this rule stays, so the rest of the award can still be edited.

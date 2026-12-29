@@ -7,13 +7,13 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshMock }) 
 import { AwardDetailsEditor, type EditableAward } from "@/components/projects/award-details-editor";
 
 const PACIFIC = { timeZone: "America/Los_Angeles", source: "workspace_setting" as const };
-const VERSION = "2026-12-01T10:00:00.123456+00:00";
+/** The money terms as the form opened on them. Any change to one of them sends them all. */
+const TERMS = { awardedAmount: "100000.00", matchAmount: 10000, matchPosture: "partial", spendingStatus: "active", currencyCode: null };
 const fetchMock = vi.fn();
 
 function award(overrides: Partial<EditableAward> = {}): EditableAward {
   return {
     id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-    updated_at: VERSION,
     title: "Ridge Corridor",
     awarded_amount: "100000.00",
     match_amount: 10000,
@@ -57,7 +57,7 @@ describe("AwardDetailsEditor", () => {
     type("Local match", "12000");
     save();
     expect(await screen.findByRole("status")).toHaveTextContent("Award saved.");
-    expect(sent()).toEqual({ awardedAmount: 110000, matchAmount: 12000, expectedUpdatedAt: VERSION });
+    expect(sent()).toEqual({ awardedAmount: 110000, matchAmount: 12000, replaces: TERMS });
     expect(refreshMock).toHaveBeenCalled();
   });
 
@@ -68,13 +68,13 @@ describe("AwardDetailsEditor", () => {
     type(/Obligation due/, "2027-02-26T17:00");
     save();
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(sent()).toEqual({ obligationDueAt: "2027-02-27T01:00:00.000Z", expectedUpdatedAt: VERSION });
+    expect(sent()).toEqual({ obligationDueAt: "2027-02-27T01:00:00.000Z", replaces: { obligationDueAt: "2027-01-31T01:00:00.000Z" } });
 
     fireEvent.click(await screen.findByText("Edit award"));
     type(/Obligation due/, "");
     save();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(sent(1)).toEqual({ obligationDueAt: null, expectedUpdatedAt: VERSION });
+    expect(sent(1)).toEqual({ obligationDueAt: null, replaces: { obligationDueAt: "2027-01-31T01:00:00.000Z" } });
   });
 
   it("offers no date to edit when the workspace time zone could not be read", () => {
@@ -114,7 +114,7 @@ describe("AwardDetailsEditor", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     fireEvent.click(within(dialog).getByRole("button", { name: "Save lower amount" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Award saved.");
-    expect(sent(1)).toEqual({ awardedAmount: 80000, confirmedClaimedAmount: 90000, expectedUpdatedAt: VERSION });
+    expect(sent(1)).toEqual({ awardedAmount: 80000, confirmedClaimedAmount: 90000, replaces: TERMS });
   });
 
   it("sends nothing more and keeps the typed amount when the lower amount is declined", async () => {
@@ -150,21 +150,15 @@ describe("AwardDetailsEditor", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Award saved.");
   });
 
-  it("moves to a newer version only when nothing this form shows has changed", async () => {
-    const newer = "2026-12-01T11:00:00.000000+00:00";
+  it("says what each field showed when it opened, even after the page reloads", async () => {
     fetchMock.mockResolvedValue(answer(409, { error: "Changed." }));
     const { rerender } = render(<AwardDetailsEditor award={award()} calendar={PACIFIC} />);
     fireEvent.click(screen.getByText("Edit award"));
-    type("Notes", "Mine");
-    rerender(<AwardDetailsEditor award={award({ updated_at: newer })} calendar={PACIFIC} />);
+    type("Award amount", "110000");
+    rerender(<AwardDetailsEditor award={award({ match_amount: 5 })} calendar={PACIFIC} />);
     save();
     await screen.findByRole("alert");
-    expect(sent()).toEqual({ notes: "Mine", expectedUpdatedAt: newer });
-
-    rerender(<AwardDetailsEditor award={award({ updated_at: newer, match_amount: 5 })} calendar={PACIFIC} />);
-    save();
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(sent(1).expectedUpdatedAt).toBe(VERSION);
+    expect(sent()).toEqual({ awardedAmount: 110000, replaces: TERMS });
   });
 
   it("keeps what was typed when the save is refused", async () => {
@@ -188,7 +182,7 @@ describe("AwardDetailsEditor", () => {
     type("Notes", "Audit letter filed");
     save();
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(sent()).toEqual({ notes: "Audit letter filed", expectedUpdatedAt: VERSION });
+    expect(sent()).toEqual({ notes: "Audit letter filed", replaces: { notes: null } });
   });
 
   it("sends an award with saved conditions there for its money and dates", () => {
