@@ -126,7 +126,7 @@ describe("an obligated award in the daily reminders", () => {
 
 describe("reminders already waiting in My Work", () => {
   const reminder = (id: string, kind: string, table: string) => ({
-    id: `n-${id}`, recipient_user_id: ME, is_read: false, kind, title: id, body: "", due_on: "2026-07-30",
+    id: `n-${kind}-${id}`, recipient_user_id: ME, is_read: false, kind, title: id, body: "", due_on: "2026-07-30",
     subject_table: table, subject_id: id, workspace_id: WS_A, created_at: "2026-08-01T13:00:00Z",
   });
   const tables = {
@@ -139,7 +139,10 @@ describe("reminders already waiting in My Work", () => {
       reminder("m-obligated", "milestone_due", "project_milestones"),
       reminder("m-other", "milestone_due", "project_milestones"),
     ],
-    funding_awards: [{ id: "open", obligated_on: null }, { id: "obligated", obligated_on: "2026-07-28" }],
+    funding_awards: [
+      { id: "open", obligated_on: null, obligation_due_at: "2026-07-30T17:00:00Z", expenditure_deadline_at: null },
+      { id: "obligated", obligated_on: "2026-07-28", obligation_due_at: "2026-07-30T17:00:00Z", expenditure_deadline_at: "2026-07-30T00:00:00Z" },
+    ],
     project_milestones: [
       { id: "m-open", milestone_type: "obligation", status: "scheduled", funding_awards: { obligated_on: null } },
       { id: "m-obligated", milestone_type: "obligation", status: "scheduled", funding_awards: { obligated_on: "2026-07-28" } },

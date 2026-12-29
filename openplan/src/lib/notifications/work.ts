@@ -1,4 +1,3 @@
-import { fundingAwardObligationStanding } from "@/lib/programs/catalog";
 import { awardRowObligationMet, milestoneObligationMetOn, unsettledObligationFilter } from "@/lib/projects/award-obligation";
 /**
  * THE DAILY DEADLINE SWEEP — the one place OpenPlan tells a planner that
@@ -145,7 +144,7 @@ import {
 
 import { enqueueEmail } from "./engagement";
 import { describeDeadlineChange, parseDeadlineChange, withReadableTimes } from "./deadline-change-notice";
-import { loadGrantReminderFacts, loadMetObligationSubjects, wasPastWhenEntered } from "./reminder-facts";
+import { awardObligationStanding, loadAwardReminderFacts, loadGrantReminderFacts, wasPastWhenEntered } from "./reminder-facts";
 import { formatMoney } from "@/lib/money/format";
 import { REMINDER_KIND_LABELS } from "./reminder-kinds";
 import {
@@ -288,10 +287,10 @@ type Candidate = WorkNotificationRow & {
   isOverdue: boolean;
   needsReview?: boolean;
   /**
-   * The day the reminder names, when it is not `due_on`. A grant decision is
-   * said on the workspace's calendar but stored under its UTC day: `due_on` is
-   * part of the reminder's identity, and a day that moved with the workspace's
-   * time zone, or with one failed calendar read, would send it again.
+   * The day the reminder names, when it is not `due_on`. A grant decision or an
+   * award date is said on the workspace's calendar but stored under its UTC day:
+   * `due_on` is part of the reminder's identity, and a day that moved with the
+   * workspace's time zone, or with one failed calendar read, would send it again.
    */
   dueDay?: string;
   /** The record's other date, in words. The body already says it; the email line repeats it. */
@@ -761,6 +760,31 @@ const grantApplicationsSource: SweepSource = {
   }),
 };
 
+/**
+ * What an obligation reminder says, on the workspace's calendar. Like
+ * `grantDecisionReminder`, the sweep stores it and the inbox says it again from
+ * the award as it stands. Null when the award closed before its date: the date
+ * was met and there is nothing to send.
+ */
+function awardObligationReminder(row: Record<string, unknown>, now: Date, timeZone: string) {
+  const dueDay = calendarDayOf(asString(row.obligation_due_at), timeZone);
+  if (!dueDay) return null;
+  const standing = awardObligationStanding(row, now);
+  if (standing.state === "closed_before_deadline") return null;
+  const review = standing.state === "review" ? standing.sentence : null;
+  // A closed award past its date is a past-due record listed for review,
+  // not counted with the overdue deadlines (see `digestBody`).
+  const isOverdue = standing.pastDue;
+  return {
+    dueDay,
+    isOverdue,
+    needsReview: Boolean(review),
+    body: review
+      ? `Review recorded obligation deadline ${formatWorkDeadlineDate(dueDay) ?? dueDay}${isOverdue ? ", which has passed" : ""}. ${review}`
+      : `${deadlineSentence("Award funds must be obligated", null, dueDay, isOverdue)} You recorded this award; obligation deadlines carry no assignee.`,
+  };
+}
+
 const awardObligationsSource: SweepSource = {
   kind: "award_obligation_due",
   // The base table with the calendar view's own filter: the view predates
@@ -775,28 +799,15 @@ const awardObligationsSource: SweepSource = {
   staticFilters: [
     { kind: "isNull", column: "current_handoff_revision_id" },
   ],
-  toCandidates: (rows, now, _context, todayFor) =>
+  toCandidates: (rows, now, _context, todayFor, calendarFor = () => null) =>
     rows.flatMap((row) => {
       const workspaceId = asString(row.workspace_id);
       if (!workspaceId || awardRowObligationMet(row, todayFor(workspaceId))) return [];
       const dueOn = workDeadlineDueOn(asString(row.obligation_due_at));
       const recipient = asString(row.created_by);
       if (!dueOn || !recipient) return [];
-      const standing = fundingAwardObligationStanding(
-        {
-          spendingStatus: asString(row.spending_status),
-          closureBasis: asString(row.closure_basis),
-          closedAt: asString(row.closed_at),
-          obligationDueAt: asString(row.obligation_due_at),
-        },
-        now,
-      );
-      // Closed before its obligation date: the date was met, nothing to send.
-      if (standing.state === "closed_before_deadline") return [];
-      const review = standing.state === "review" ? standing.sentence : null;
-      // A closed award past its date is a past-due record listed for review,
-      // not counted with the overdue deadlines (see `digestBody`).
-      const isOverdue = standing.pastDue;
+      const reminder = awardObligationReminder(row, now, zoneOf(calendarFor(workspaceId)));
+      if (!reminder) return [];
       return [
         {
           workspace_id: workspaceId,
@@ -807,11 +818,7 @@ const awardObligationsSource: SweepSource = {
           project_id: asString(row.project_id),
           due_on: dueOn,
           title: asString(row.title) ?? "(untitled award)",
-          body: review
-            ? `Review recorded obligation deadline ${formatWorkDeadlineDate(dueOn) ?? dueOn}${isOverdue ? ", which has passed" : ""}. ${review}`
-            : `${deadlineSentence("Award funds must be obligated", null, dueOn, isOverdue)} You recorded this award; obligation deadlines carry no assignee.`,
-          isOverdue,
-          needsReview: Boolean(review),
+          ...reminder,
         },
       ];
     }),
@@ -1511,7 +1518,7 @@ function digestBody(
   const line = (item: Candidate) =>
     `  - ${REMINDER_KIND_LABELS[item.kind]}, ${formatWorkDeadlineDate(item.dueDay ?? item.due_on) ?? item.due_on}: ${item.title}${item.otherDate ? `. ${item.otherDate}` : ""}`;
   const reviewLine = (item: Candidate) =>
-    `  - ${item.title}, obligation deadline ${formatWorkDeadlineDate(item.due_on) ?? item.due_on}${item.isOverdue ? " (passed)" : ""}`;
+    `  - ${item.title}, obligation deadline ${formatWorkDeadlineDate(item.dueDay ?? item.due_on) ?? item.due_on}${item.isOverdue ? " (passed)" : ""}`;
 
   const parts: string[] = [
     workspaceName
@@ -1896,32 +1903,40 @@ export async function loadWorkNotifications(
 
     const stored = (result.data ?? []) as Array<Record<string, unknown>>;
     const now = new Date();
-    const { timeZoneFor, todayFor, calendarFor } = await loadSweepCalendars(
+    const { todayFor, calendarFor } = await loadSweepCalendars(
       supabase as WorkSweepClient,
       [...new Set(stored.map(rowWorkspaceId).filter((id): id is string => !!id))],
       now
     );
-    const [metObligations, grants] = await Promise.all([
-      loadMetObligationSubjects(supabase, stored, todayFor),
-      loadGrantReminderFacts(supabase, stored, timeZoneFor),
+    const [awards, grants] = await Promise.all([
+      loadAwardReminderFacts(supabase, stored, todayFor),
+      loadGrantReminderFacts(supabase, stored, (workspaceId) => zoneOf(calendarFor(workspaceId))),
     ]);
     const current = stored.filter(
-      (row) => !metObligations.has(`${row.kind}:${row.subject_id}`) && !grants.obsoleteIds.has(String(row.id))
+      (row) => !awards.obsoleteIds.has(String(row.id)) && !grants.obsoleteIds.has(String(row.id))
     );
     const listed = current.slice(0, limit);
     const actorName = await loadActorNames(listed, recipientUserId, options.loadRoster);
 
     const rows = listed.map((row): WorkNotificationInboxRow => {
       const kind = asString(row.kind);
-      const timeZone = timeZoneFor(rowWorkspaceId(row) ?? "");
+      const calendar = calendarFor(rowWorkspaceId(row) ?? "");
+      const timeZone = zoneOf(calendar);
       const grant = kind === "grant_decision_due" ? grants.byId.get(String(row.subject_id)) : undefined;
-      const decision = grant ? grantDecisionReminder(grant, now, timeZone) : null;
-      const dueOn = decision?.dueDay ?? asString(row.due_on);
+      const award = awards.byId.get(String(row.subject_id));
+      const said = grant
+        ? grantDecisionReminder(grant, now, timeZone)
+        : award && kind === "award_obligation_due"
+          ? awardObligationReminder(award, now, timeZone)
+          : award && kind === "award_expenditure_due"
+            ? storedSpendByReminder(row, award, now, calendar)
+            : null;
+      const dueOn = said?.dueDay ?? asString(row.due_on);
       const common = {
         id: String(row.id),
         title: asString(row.title) ?? "(untitled reminder)",
-        calendar: calendarFor(rowWorkspaceId(row) ?? ""),
-        body: decision?.body ?? reminderBody(row, timeZone, actorName),
+        calendar,
+        body: said?.body ?? reminderBody(row, timeZone, actorName),
         ...(row.subject_table === "funding_opportunities" && asString(row.subject_id) && asString(row.workspace_id)
           ? { opportunity: { id: String(row.subject_id), workspaceId: String(row.workspace_id) } } : {}),
         projectId: asString(row.project_id),
@@ -1942,6 +1957,30 @@ export async function loadWorkNotifications(
     const message = error instanceof Error ? error.message : "the reminder read threw";
     return { ok: false, pending: looksLikePendingSchema(message), message };
   }
+}
+
+/**
+ * A stored spend-by reminder with its date said again on the workspace's
+ * calendar. The amount at risk stays as it was stored: it is the ledger's figure
+ * and the inbox does not read invoices.
+ */
+function storedSpendByReminder(
+  row: Record<string, unknown>,
+  award: Record<string, unknown>,
+  now: Date,
+  calendar: WorkspaceCalendar | null
+) {
+  const due = awardSpendBy(award, now, calendar);
+  const body = asString(row.body) ?? "";
+  if (!due) return null;
+  const title = asString(row.title) ?? "";
+  const storedSentence = [String(row.due_on), due.dueDay]
+    .flatMap((day) => [spendBySentence(title, day, true), spendBySentence(title, day, false)])
+    .find((sentence) => body.startsWith(sentence));
+  return {
+    dueDay: due.dueDay,
+    body: storedSentence ? spendBySentence(title, due.dueDay, due.isOverdue) + body.slice(storedSentence.length) : body,
+  };
 }
 
 type ActorName = (workspaceId: string | null, actorUserId: string) => string;
@@ -2006,8 +2045,7 @@ async function loadSweepCalendars(
   now: Date
 ): Promise<{
   todayFor: WorkspaceToday;
-  timeZoneFor: (workspaceId: string) => string;
-  calendarFor: (workspaceId: string) => WorkspaceCalendar | null;
+  calendarFor: WorkspaceCalendarFor;
   unavailable: boolean;
 }> {
   const todays = new Map<string, string>();
@@ -2042,7 +2080,6 @@ async function loadSweepCalendars(
   const utcToday = todayIn("UTC", now);
   return {
     todayFor: (workspaceId) => todays.get(workspaceId) ?? utcToday,
-    timeZoneFor: (workspaceId) => calendars.get(workspaceId)?.timeZone ?? "UTC",
     calendarFor: (workspaceId) => calendars.get(workspaceId) ?? null,
     unavailable,
   };

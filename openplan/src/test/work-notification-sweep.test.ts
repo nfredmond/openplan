@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   expenditureAtRiskSentence,
@@ -1191,6 +1191,97 @@ describe("the reminder window on each workspace's calendar", () => {
     const body = (id: string) => String(db.notifications.find((row) => row.subject_id === id)?.body);
     expect(body("claim-tokyo")).toContain("It has been waiting 1 day.");
     expect(body("claim-pacific")).toContain("It arrived today.");
+  });
+
+  /** One award made by Alice in workspace one, and nothing else due. */
+  function awardDb(zone: string | null, award: Record<string, unknown>) {
+    const { db, all } = calendarDb({ one: zone, two: null }, []);
+    const row: Record<string, unknown> = {
+      id: "fa-day",
+      workspace_id: WORKSPACE_ONE,
+      project_id: PROJECT_TWO,
+      title: "Bridge award",
+      obligation_due_at: null,
+      expenditure_deadline_at: null,
+      spending_status: "active",
+      awarded_amount: 1000,
+      match_amount: 0,
+      match_posture: "not_required",
+      created_by: ALICE,
+      ...award,
+    };
+    all.legacy_calendar_funding_awards.push(row);
+    return { db, all, row };
+  }
+
+  it.each([
+    // 7 p.m. December 28 in Los Angeles, where UTC is already the 29th.
+    ["America/Los_Angeles", "2026-12-29T03:00:00+00:00", "Dec 28, 2026", "2026-12-29"],
+    // 1 a.m. December 29 in Tokyo, where UTC is still the 28th.
+    ["Asia/Tokyo", "2026-12-28T16:00:00+00:00", "Dec 29, 2026", "2026-12-28"],
+    [null, "2026-12-29T03:00:00+00:00", "Dec 29, 2026", "2026-12-29"],
+  ])("names an award's obligation day on the workspace's calendar (%s)", async (zone, dueAt, day, storedKey) => {
+    const { db, all, row } = awardDb(zone, { obligation_due_at: dueAt });
+    const before = new Date(Date.parse(dueAt) - 60_000);
+    await run(db, { now: before });
+    expect(db.notifications).toHaveLength(1);
+    expect(db.notifications[0].body).toContain(`, due ${day}.`);
+    expect(String(db.outbox[0].body)).toContain(day);
+    // The key that stops a second reminder is unchanged, so a deployment does not remind everyone again.
+    expect(db.notifications[0].due_on).toBe(storedKey);
+
+    // The inbox reads the same day, and says it has passed once the moment has.
+    all.funding_awards = [row];
+    all.work_notifications = [{ ...db.notifications[0], is_read: false, created_at: before.toISOString() }];
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(dueAt) });
+    try {
+      const inbox = await loadWorkNotifications(db, ALICE);
+      if (!inbox.ok) throw new Error(inbox.message);
+      expect(inbox.rows).toHaveLength(1);
+      expect(inbox.rows[0]).toMatchObject({ dueOn: day === "Dec 28, 2026" ? "2026-12-28" : "2026-12-29" });
+      expect(inbox.rows[0].body).toContain(`was due ${day} and is now overdue`);
+
+      // A date since moved is no longer what this reminder is about.
+      row.obligation_due_at = "2027-03-01T20:00:00+00:00";
+      const moved = await loadWorkNotifications(db, ALICE);
+      expect(moved.ok && moved.rows).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("puts a 7 p.m. Pacific obligation inside the week that holds its Pacific day", async () => {
+    // December 21 in Los Angeles: the week runs to the 28th, and UTC's date for the deadline is the 29th.
+    const { db } = awardDb("America/Los_Angeles", { obligation_due_at: "2026-12-29T03:00:00+00:00" });
+    await run(db, { now: new Date("2026-12-21T20:00:00Z") });
+    expect(reminded(db)).toEqual(["fa-day"]);
+  });
+
+  it.each([
+    ["America/Los_Angeles", "2026-12-29T08:00:00.000Z"],
+    ["Asia/Tokyo", "2026-12-28T15:00:00.000Z"],
+    [null, "2026-12-29T12:00:00.000Z"],
+  ])("keeps an award's spend-by day due until that day ends (%s)", async (zone, ends) => {
+    const spendBy = "2026-12-28T00:00:00+00:00";
+    const due = awardDb(zone, { expenditure_deadline_at: spendBy });
+    await run(due.db, { now: new Date(Date.parse(ends) - 1) });
+    const stored = due.db.notifications[0];
+    expect(stored.body).toContain("must be expended, due Dec 28, 2026.");
+    const late = awardDb(zone, { expenditure_deadline_at: spendBy });
+    await run(late.db, { now: new Date(ends) });
+    expect(late.db.notifications[0].body).toContain("was due Dec 28, 2026 and is now overdue");
+
+    // The inbox says the date again as it stands and keeps the stored amount.
+    due.all.funding_awards = [due.row];
+    due.all.work_notifications = [{ ...stored, is_read: false, created_at: ends }];
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(ends) });
+    try {
+      const inbox = await loadWorkNotifications(due.db, ALICE);
+      expect(inbox.ok && inbox.rows.map((row) => row.body)).toEqual([late.db.notifications[0].body]);
+      expect(inbox.ok && inbox.rows[0].body).toMatch(/USD\s1,000\.00/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reminds about today's work however long the overdue backlog is", async () => {
