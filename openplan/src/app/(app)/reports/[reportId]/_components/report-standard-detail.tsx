@@ -405,11 +405,6 @@ export function ReportStandardDetail({
             {report.latest_artifact_kind.toUpperCase()}
           </span>
         ) : null}
-        {project?.updated_at ? (
-          <span className="module-inline-item">
-            Project snapshot {formatWorkspaceRecordTime(project.updated_at, calendar)}
-          </span>
-        ) : null}
       </div>
 
       <PilotWorkflowHandoff

@@ -2103,12 +2103,14 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
       Object.values(data.projectRecordsSnapshot).some((entry) => entry.count > 0) ||
       data.stageGateSnapshot.passCount > 0 ||
       data.stageGateSnapshot.holdCount > 0;
+    // No "project last updated": the database moves that time whenever a linked record changes,
+    // this report included, so it names the last generation and not a change a person made.
     return `<div class="warning-box">
       <strong>How to read this report</strong>
       <p>${hasEvidence
         ? "The cited records document the project as of the report date."
         : "This draft has no linked evidence to support a recommendation or decision."}</p>
-      <p>Generated on ${esc(formatDateTime(data.generatedAt))}. Project last updated ${esc(formatDateTime(data.project.updated_at))}.</p>
+      <p>Generated on ${esc(formatDateTime(data.generatedAt))}.</p>
       ${data.scenarioSetLinks.length > 0 ? `<p>Scenario sets linked: ${data.scenarioSetLinks.length}. Scenario records: ${scenarioRecordsText(scenarioSpineAggregate)}.</p>` : ""}
       ${(scenarioSpineAggregate.latestAssumptionSetUpdatedAt || scenarioSpineAggregate.latestDataPackageUpdatedAt || scenarioSpineAggregate.latestIndicatorSnapshotAt) ? `<p>Latest scenario records: ${scenarioSpineAggregate.latestAssumptionSetUpdatedAt ? `assumptions ${esc(formatDateTime(scenarioSpineAggregate.latestAssumptionSetUpdatedAt))}` : "assumptions unavailable"}${scenarioSpineAggregate.latestDataPackageUpdatedAt ? ` • packages ${esc(formatDateTime(scenarioSpineAggregate.latestDataPackageUpdatedAt))}` : ""}${scenarioSpineAggregate.latestIndicatorSnapshotAt ? ` • indicators ${esc(formatDateTime(scenarioSpineAggregate.latestIndicatorSnapshotAt))}` : ""}</p>` : ""}
       ${acceptedNarrativeProvenanceMarkup(data.acceptedNarratives ?? [])}
