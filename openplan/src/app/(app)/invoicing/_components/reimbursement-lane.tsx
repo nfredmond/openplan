@@ -1,5 +1,5 @@
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
-import { withAwardObligation } from "@/lib/projects/award-obligation";
+import { MILESTONE_AWARD_SELECT, withAwardObligation } from "@/lib/projects/award-obligation";
 import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { InvoiceRegisterAmounts } from "@/components/invoicing/invoice-register-amounts";
@@ -228,8 +228,8 @@ export async function ReimbursementLane({
       substantiationAwardIds,
       (batch, from, to) =>
         supabase
-          .from("project_milestones")
-          .select("funding_award_id, milestone_type, status, funding_awards(obligated_on)")
+          .from("active_project_milestones")
+          .select(`funding_award_id, milestone_type, status, ${MILESTONE_AWARD_SELECT}`)
           .in("funding_award_id", batch)
           .order("id", { ascending: true })
           .range(from, to),
