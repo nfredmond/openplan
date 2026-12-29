@@ -554,8 +554,8 @@ vi.mock("@/components/engagement/engagement-review-files", () => ({
 }));
 
 vi.mock("@/components/engagement/engagement-report-create-button", () => ({
-  EngagementReportCreateButton: ({ existingReportGuidance, coveredProjects }: { existingReportGuidance?: { recommendedReportTitle?: string } | null; coveredProjects?: Array<{ id: string; name: string }> }) => (
-    <div data-testid="engagement-report-create-button">
+  EngagementReportCreateButton: ({ existingReportGuidance, coveredProjects, surveyWaitingCount }: { surveyWaitingCount?: number | null; existingReportGuidance?: { recommendedReportTitle?: string } | null; coveredProjects?: Array<{ id: string; name: string }> }) => (
+    <div data-testid="engagement-report-create-button" data-waiting={surveyWaitingCount}>
       {existingReportGuidance?.recommendedReportTitle ?? "no-guidance"}
       <span data-testid="report-targets">{JSON.stringify(coveredProjects)}</span>
     </div>
@@ -1249,7 +1249,9 @@ describe("EngagementCampaignDetailPage", () => {
   });
 
   it("surfaces campaign-linked packet freshness guidance and handoff readiness", async () => {
+    surveyWaitingStandIn.value = { data: null, count: 2, error: null };
     await renderPage({ tab: "record" });
+    expect(screen.getByTestId("engagement-report-create-button")).toHaveAttribute("data-waiting", "2");
 
     expect(screen.getByText(/Handoff checks/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Categories defined/)).toHaveLength(1);

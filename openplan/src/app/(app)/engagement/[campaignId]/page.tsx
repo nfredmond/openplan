@@ -1346,6 +1346,7 @@ export default async function EngagementCampaignDetailPage({
         />
         <div className="mt-6 min-w-0 space-y-6">
         <CampaignHandoffReadinessSection
+          surveyWaitingCount={surveyWaitingCount}
           calendar={workspaceCalendar}
           handoffReadiness={handoffReadiness}
           publicReviewCopyGuard={publicReviewCopyGuard}

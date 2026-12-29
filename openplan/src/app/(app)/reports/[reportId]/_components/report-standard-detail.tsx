@@ -265,7 +265,7 @@ export function ReportStandardDetail({
             </StatusBadge>
             <span className="module-record-chip">
               <span>Type</span>
-              <strong>{formatReportTypeLabel(report.report_type)}</strong>
+              <strong>{isCampaignTarget ? "Engagement report" : formatReportTypeLabel(report.report_type)}</strong>
             </span>
             {isCampaignTarget && engagementCampaign ? (
               <Link

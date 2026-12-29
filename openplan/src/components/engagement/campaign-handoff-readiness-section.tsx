@@ -38,6 +38,7 @@ import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/wo
  */
 export function CampaignHandoffReadinessSection({
   handoffReadiness,
+  surveyWaitingCount,
   publicReviewCopyGuard,
   counts,
   appendixReadiness,
@@ -60,6 +61,7 @@ export function CampaignHandoffReadinessSection({
   calendar: WorkspaceCalendar | null;
   /** reports.write, as the report create route checks. */
   canCreateReport: boolean;
+  surveyWaitingCount: number | null;
   handoffReadiness: ReturnType<typeof getEngagementHandoffReadiness>;
   publicReviewCopyGuard: ReturnType<typeof getEngagementPublicReviewCopyGuard>;
   counts: ReturnType<typeof summarizeEngagementItems>;
@@ -366,6 +368,7 @@ export function CampaignHandoffReadinessSection({
               </p>
             ) : (
               <EngagementReportCreateButton
+                surveyWaitingCount={surveyWaitingCount}
                 campaign={campaign}
                 coveredProjects={coveredProjects}
                 counts={counts}
