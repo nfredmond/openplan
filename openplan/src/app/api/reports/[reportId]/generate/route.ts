@@ -783,7 +783,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
         packetRecords: { examined: true, recordCount: 1, generatedCount: 1 },
         reportId: report.id,
         modelingCountyRunId: report.modeling_county_run_id,
-        capturedAt: report.generated_at ?? null,
       });
 
       if (!built.ok) {
