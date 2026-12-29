@@ -176,14 +176,16 @@ export function buildClientInvoiceHtml(data: ClientInvoicePdfData): string {
 
     // The client reads this. It carries the contract's billing only when every counted invoice states
     // the invoice's own currency and every figure was read; otherwise the contract's name stands alone.
-    // Drafts not sent and notes to staff belong on the contract's page, never here.
+    // Drafts not sent and notes to staff belong on the contract's page, never here. An invoice printed
+    // before it is marked sent is not in these figures, so they say they are without it.
     const billed = data.engagementBilled;
     const code = billed?.source?.state === "complete" && !billed.unavailable?.notToExceed ? billed.currencies?.currency : null;
+    const unsent = statusLabel(data.invoice.status) === "Draft";
     const figures: string[] = [];
     if (billed && billed.billedToDate !== null && code && code === currency?.trim().toUpperCase()) {
-      figures.push(`Billed to date ${formatInvoiceMoney(billed.billedToDate, code)} before retention`);
+      figures.push(`${unsent ? "Billed on other invoices" : "Billed to date"} ${formatInvoiceMoney(billed.billedToDate, code)} before retention`);
       if (billed.notToExceed !== null && billed.remaining !== null) {
-        figures.push(`Contract limit ${formatInvoiceMoney(billed.notToExceed, code)}`, `Remaining ${formatInvoiceMoney(billed.remaining, code)}`);
+        figures.push(`Contract limit ${formatInvoiceMoney(billed.notToExceed, code)}`, `${unsent ? "Remaining before this invoice" : "Remaining"} ${formatInvoiceMoney(billed.remaining, code)}`);
       }
     }
 

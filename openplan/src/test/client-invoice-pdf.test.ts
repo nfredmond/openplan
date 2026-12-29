@@ -198,6 +198,21 @@ describe("buildClientInvoiceHtml", () => {
   });
 
   it.each([
+    ["draft", "Billed on other invoices $0.00 before retention. Contract limit $50,000.00. Remaining before this invoice $50,000.00."],
+    [null, "Billed on other invoices $0.00 before retention. Contract limit $50,000.00. Remaining before this invoice $50,000.00."],
+    ["sent", "Billed to date $0.00 before retention. Contract limit $50,000.00. Remaining $50,000.00."],
+    ["paid", "Billed to date $0.00 before retention. Contract limit $50,000.00. Remaining $50,000.00."],
+  ])("says the contract figures are without this invoice until it is sent (status %s)", (status, figures) => {
+    const html = buildClientInvoiceHtml({
+      ...baseHtmlData,
+      invoice: { ...baseHtmlData.invoice, status },
+      engagement: { title: "On-call modeling", not_to_exceed_amount: 50000 },
+      engagementBilled: { billedToDate: 0, draftedUnbilled: 5000, notToExceed: 50000, remaining: 50000, isOverNte: false, source: { state: "complete" }, currencies: currencyMix(["USD"]) },
+    });
+    expect(html).toContain(`<p>${figures}</p>`);
+  });
+
+  it.each([
     ["EUR", "€5,000.00", "€3,000.00", "€90,999,999,999,999.09", "€50,000.01", "-€90,999,999,949,999.08"],
     ["CAD", "CA$5,000.00", "CA$3,000.00", "CA$90,999,999,999,999.09", "CA$50,000.01", "-CA$90,999,999,949,999.08"],
   ])("prints exact contract figures in %s and nothing about drafts or for staff", (currencyCode, invoiceTotal, lineAmount, billed, limit, remaining) => {
