@@ -195,6 +195,7 @@ describe("a candidate's own values", () => {
     // The plan does not spell "revenue" the way the database does, so the
     // verifier never matched it against the quote and the reviewer must.
     expect(byKey.entryKind.checkedAgainstQuote).toBe(false);
+    expect(byKey.entryKind.value).toBe("Revenue");
     expect(byKey.amount.checkedAgainstQuote).toBe(true);
     expect(byKey.amount.value).toBe("$412,000,000");
   });

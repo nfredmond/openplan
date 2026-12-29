@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ManualSourceIntake } from "@/app/(app)/rtp/[rtpCycleId]/extraction/_components/manual-source-intake";
-import { RTP_EXTRACTION_TARGET_KINDS } from "@/lib/rtp/extraction/contract";
+import { EXTRACTION_FIELD_LABELS } from "@/lib/rtp/extraction/display";
+import { RTP_EXTRACTION_TARGET_KINDS, RTP_EXTRACTION_TARGETS } from "@/lib/rtp/extraction/contract";
 
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
@@ -40,7 +41,21 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 // Real component and transport bodies, mocked HTTP. Blind: layout, keyboard,
 // actual server authorization/SQL, retained source fidelity and browser custody.
-describe("manual source form (source tests, not executed in this lane)", () => {
+describe("manual source form", () => {
+  it("shows staff labels and keeps extraction codes as option values", () => {
+    const { container } = show();
+    expect(screen.getByText(/Enter the year only if it appears on this page/)).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Operations and maintenance" })).toHaveValue("operations_maintenance");
+    for (const kind of RTP_EXTRACTION_TARGET_KINDS) {
+      fireEvent.change(screen.getByLabelText("Source record"), { target: { value: kind } });
+      for (const field of RTP_EXTRACTION_TARGETS[kind].fields) {
+        expect(EXTRACTION_FIELD_LABELS[field.key]).toBeTruthy();
+        expect(container.textContent).not.toContain(field.describe);
+      }
+      expect(container.textContent).not.toMatch(/ONLY if|operations_maintenance|other_cost|write 412000000|write 24000000/);
+    }
+  });
+
   it("MANUAL_UI_SIX: offers all six existing record kinds without raw JSON entry", () => {
     show();
     const kinds = screen.getByLabelText("Source record") as HTMLSelectElement;

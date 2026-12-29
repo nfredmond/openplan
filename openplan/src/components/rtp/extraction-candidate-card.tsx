@@ -44,6 +44,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RTP_PORTFOLIO_ROLE_OPTIONS } from "@/lib/rtp/catalog";
 import {
+  COST_BASIS_OPTIONS,
+  ENTRY_KIND_OPTIONS,
   RECONCILIATION_COPY,
   UNCHECKED_FIELD_NOTE,
   describeCandidateFields,
@@ -85,17 +87,6 @@ type FieldSpec = {
   money?: string;
   hint?: string;
 };
-
-const ENTRY_KIND_OPTIONS = [
-  { value: "revenue", label: "Revenue" },
-  { value: "operations_maintenance", label: "Operations & maintenance" },
-  { value: "other_cost", label: "Other cost" },
-];
-
-const COST_BASIS_OPTIONS = [
-  { value: "itemized", label: "Itemized: the sum of the projects in it" },
-  { value: "banded", label: "Banded: one lump figure for the period" },
-];
 
 /**
  * The plan's own vocabulary, from the one place that holds it. Spelling these
