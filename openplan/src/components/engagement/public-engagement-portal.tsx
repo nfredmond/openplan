@@ -37,7 +37,7 @@ import {
 // catalog for every locale, and an `import type` is erased before the client
 // bundle is built. A participant downloads their own language and nothing else.
 import type { PortalText } from "@/lib/engagement/portal-i18n/operator-text";
-import type { PortalMapFraming } from "@/lib/engagement/public-portal-data";
+import type { PortalMapFraming, PublicPortalProps } from "@/lib/engagement/public-portal-data";
 import type { ParticipantContextLayerSet } from "@/lib/engagement/context-layers";
 import { LocationDisplayMap } from "./location-display-map";
 import { PortalLanguageNotice, PortalLanguagePicker } from "./portal-language-picker";
@@ -299,7 +299,7 @@ export function PublicEngagementPortal({
     received them, and a failed close-the-loop read went on hiding the tab that
     proves an agency answered its community.
   */
-  readFailures?: { comments: boolean; categories: boolean; closeLoop: boolean; project: boolean };
+  readFailures?: PublicPortalProps["readFailures"];
   engagementType: string;
   demographicsEnabled?: boolean;
   /**
@@ -758,7 +758,7 @@ export function PublicEngagementPortal({
         why. It renders on BOTH surfaces (portal route and embed), because the
         embed is the copy most likely to be read without the agency nearby.
       */}
-      {readFailures.comments || readFailures.categories || readFailures.closeLoop || readFailures.project ? (
+      {Object.values(readFailures).some(Boolean) ? (
         <div
           role="status"
           className="rounded-lg border border-amber-300/60 bg-amber-50/60 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200"

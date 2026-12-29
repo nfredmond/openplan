@@ -7,7 +7,7 @@ import { participantDeviceHeaders } from "@/lib/engagement/participant-device";
 import type { EngagementGeometry } from "@/lib/engagement/geometry";
 import type { EngagementDrawMode } from "@/lib/engagement/draw-state";
 import type { ParticipantContextLayerSet } from "@/lib/engagement/context-layers";
-import type { PortalMapFraming } from "@/lib/engagement/public-portal-data";
+import type { PortalMapFraming, PublicPortalProps } from "@/lib/engagement/public-portal-data";
 import type { PortalText } from "@/lib/engagement/portal-i18n/operator-text";
 import type { PublicBasemapChoice, PublicBasemapId } from "@/lib/cartographic/basemaps";
 import {
@@ -99,7 +99,7 @@ export function PublicMapShell({
   categories: SidebarCategory[];
   /** Approved TOP-LEVEL items only; replies have no place on a map. */
   items: PublicMapShellItem[];
-  readFailures: { comments: boolean; categories: boolean; closeLoop: boolean; project: boolean };
+  readFailures: PublicPortalProps["readFailures"];
   demographicsEnabled?: boolean;
   /** Offer email updates after a comment is sent. False with no email transport. */
   emailUpdatesAvailable?: boolean;
@@ -371,8 +371,7 @@ export function PublicMapShell({
     [mapFraming.view]
   );
 
-  const anyReadFailed =
-    readFailures.comments || readFailures.categories || readFailures.closeLoop || readFailures.project;
+  const anyReadFailed = Object.values(readFailures).some(Boolean);
 
   /*
     THE LABEL ON THE ONE DOOR, chosen from what this campaign actually has.
