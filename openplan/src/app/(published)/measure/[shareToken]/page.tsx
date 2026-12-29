@@ -28,6 +28,7 @@ import { statementPurposes } from "@/lib/measures/statement-purposes";
 import {
   MEASURE_OVERSIGHT_COPY,
   buildMeasureOversightModel,
+  noClaimsSentence,
   type MeasureOversightModel,
   type OversightFigure,
   type OversightSection,
@@ -622,9 +623,7 @@ export default async function PublicMeasureOversightPage({
                 />
                 <Figure
                   heading={MEASURE_OVERSIGHT_COPY.divisionTakenOutHeading}
-                  figure={model.division.value.clauses.length
-                    ? model.division.value.takenOut
-                    : { ...model.division.value.takenOut, amountText: "Not recorded", isFloor: false }}
+                  figure={model.division.value.takenOut}
                 />
                 <Figure
                   heading={MEASURE_OVERSIGHT_COPY.divisionHeldBackHeading}
@@ -781,9 +780,7 @@ export default async function PublicMeasureOversightPage({
         <h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-lg font-semibold text-foreground">{MEASURE_OVERSIGHT_COPY.recipientsHeading}</h2>
         {model.recipients.ok ? (
           model.recipients.value.length === 0 ? (
-            <p className="mt-2 text-sm text-muted-foreground">
-              No city, district or other body has filed a claim against this measure yet.
-            </p>
+            <p className="mt-2 text-sm text-muted-foreground">{noClaimsSentence(fiscalYearLabel)}</p>
           ) : (
             <div className="mt-3 overflow-x-auto">
               <p className="mb-3 text-sm text-muted-foreground">{MEASURE_OVERSIGHT_COPY.recipientPaymentNote}</p>

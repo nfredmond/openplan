@@ -1,6 +1,7 @@
 import { esc } from "@/lib/invoicing/html-escape";
 import {
   MEASURE_OVERSIGHT_COPY,
+  noClaimsSentence,
   type OversightCategoryRow,
   type OversightDivision,
   type OversightFigure,
@@ -447,7 +448,7 @@ function recipientsSection(data: MeasureAnnualStatementData): string {
     ${rows.length
       ? `<p class="note">${esc(MEASURE_OVERSIGHT_COPY.recipientPaymentNote)}</p>` +
         statementTable(heading, [["Who"], ["Asked for", true], ["Paid", true], ["Awaiting decision or payment"]], rows)
-      : '<p class="empty">No city, district or other body has filed a claim against this measure.</p>'}
+      : `<p class="empty">${esc(noClaimsSentence(data.fiscalYearLabel))}</p>`}
   </section>`;
 }
 

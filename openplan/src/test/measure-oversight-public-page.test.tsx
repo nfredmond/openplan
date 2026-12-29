@@ -642,6 +642,33 @@ describe("the public measure oversight page", () => {
     expect(card.textContent).not.toContain("USD");
   });
 
+  it("does not let an empty year deny what other years recorded", async () => {
+    seedTwoDividedQuarters();
+    const periods = tableData.measure_fund_periods as Record<string, unknown>[];
+    periods.push({ ...periods[3], id: "p4", period_label: "FY27 Q1", fiscal_year_label: "FY 2027",
+      period_start: "2026-07-01", period_end: "2026-09-30" });
+    await renderPage("FY 2027");
+    expect(screen.getByText("No claims are recorded for FY 2027.")).toBeTruthy();
+    expect(screen.getByText("No local-spending commitments are recorded for FY 2027.")).toBeTruthy();
+    expect(screen.getByText(
+      "No reporting period in FY 2027 has been divided up under the ordinance, so no deductions, reserves or amounts set aside are recorded for that year."
+    )).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(
+      /filed a claim against this measure|recorded for this measure|taken out of this measure|divided up under the ordinance yet/
+    );
+    expect(document.body.textContent).not.toMatch(/FY26|FY25|Administration|Rainy-day|465,000/);
+  });
+
+  it("keeps the whole-measure wording when All years has nothing recorded", async () => {
+    tableData.measure_claims = [];
+    tableData.measure_moe_records = [];
+    tableData.measure_allocations = [];
+    await renderPage();
+    expect(screen.getByText("No city, district or other body has filed a claim against this measure yet.")).toBeTruthy();
+    expect(screen.getByText("No local-spending commitments have been recorded for this measure.")).toBeTruthy();
+    expect(screen.getByText(/No reporting period has been divided up under the ordinance yet, so nothing has been taken out of this measure/)).toBeTruthy();
+  });
+
   it("opens only on a token whose fund also has sharing switched on", async () => {
     await renderPage();
 
