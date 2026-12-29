@@ -86,7 +86,7 @@ describe("project controls, a sent submittal past its due date", () => {
     const summary = withSubmittal("revise_and_resubmit", [], { submitted_at });
     expect(summary).toMatchObject({ pendingSubmittalCount: 1, overdueSubmittalCount: 0, nextSubmittal: null, controlHealth: "active" });
     expect(summary.attentionSummary.overdueSubmittals).toMatchObject({ count: 0, targetRowId: undefined });
-    expect(summary.recommendedNextAction).toMatchObject({ label: "Returned for revision", targetRowId: "project-submittal-packet" });
+    expect(summary.recommendedNextAction).toMatchObject({ label: "Revise and send again", targetRowId: "project-submittal-packet" });
     expect(summary.recommendedNextAction.detail).toBe("Authorization packet was returned for revision. Revise it and send it again.");
     expect(summary.deadlineSummary).toMatchObject({ totalCount: 1, overdueCount: 0, nextDeadline: { title: "Design review" } });
   });
