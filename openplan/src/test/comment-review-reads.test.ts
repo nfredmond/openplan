@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PUBLIC_COMMENT_FIELDS } from "@/lib/rtp/comment-response";
 import { fetchCommentReads } from "@/lib/supabase/comment-reads";
@@ -33,7 +33,7 @@ it.each([["engagement_items", "metadata_json"], ["engagement_item_history", "rec
 );
 
 describe("every way the Supabase client names a protected field", () => {
-  type Client = ReturnType<typeof createClient>;
+  type Client = SupabaseClient;
   const read = async (query: (client: Client) => PromiseLike<unknown>, view: "present" | "missing") => {
     const send = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const missing = view === "missing" && String(input).includes("_for_review");
