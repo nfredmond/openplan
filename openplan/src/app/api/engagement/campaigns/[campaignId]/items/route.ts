@@ -117,7 +117,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         created_by: user.id,
       })
       .select(
-        "id, campaign_id, category_id, title, body, submitted_by, status, source_type, latitude, longitude, metadata_json, moderation_notes, created_at, updated_at"
+        "id, campaign_id, category_id, title, body, submitted_by, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at"
       )
       .single();
 
