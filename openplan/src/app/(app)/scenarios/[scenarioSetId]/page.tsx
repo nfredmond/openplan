@@ -31,6 +31,8 @@ import { loadGuidedComparisonEvidence } from "@/lib/models/guided-comparison-evi
 import { buildScenarioComparisonBoard } from "@/lib/scenarios/comparison-board";
 import { scenarioComparisonSourceContextFromMetadata } from "@/lib/scenarios/comparison-source-context";
 import { looksLikePendingScenarioSpineSchema } from "@/lib/scenarios/api";
+import { loadSavedRunEvidence, type SavedRunEvidence } from "@/lib/scenarios/saved-run-evidence-server";
+import { ScenarioInputComparison, type SavedInputRun } from "@/components/scenarios/scenario-input-comparison";
 import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { readRecordWorkspaceRole } from "@/lib/workspaces/membership";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
@@ -75,14 +77,6 @@ type ScenarioEntryRow = {
   sort_order: number;
   created_at: string;
   updated_at: string;
-};
-
-type ScenarioAttachedModelRunRow = {
-  id: string;
-  run_title: string;
-  engine_key: string;
-  status: string;
-  result_summary_json: Record<string, unknown> | null;
 };
 
 type ScenarioComparisonSnapshotRow = {
@@ -258,9 +252,36 @@ export default async function ScenarioSetDetailPage({
   const attachedModelRunIds = entryRows
     .map((entry) => entry.attached_model_run_id)
     .filter((value): value is string => Boolean(value));
-  const attachedRunsResult = runIds.length
-    ? await supabase.from("runs").select("id, title, summary_text, metrics, created_at").in("id", runIds)
-    : { data: [], error: null };
+  // supabase-js answers with an `error` rather than throwing, so a rejection
+  // means the transport itself failed. It is still a read that did not happen,
+  // and it may not leave the page silent.
+  const failedRead = (error: unknown) => ({
+    data: null,
+    error: { message: error instanceof Error ? error.message : String(error) },
+  });
+  // An attached analysis run keeps its launch assumptions on the model run that
+  // produced it, so both model run reads return the same row shape.
+  const readSavedRuns = async (column: "id" | "source_analysis_run_id", ids: string[]) =>
+    ids.length
+      ? supabase
+          .from("model_runs")
+          .select(
+            "id, scenario_entry_id, source_analysis_run_id, run_title, engine_key, status, result_summary_json, assumption_snapshot_json, completed_at, config_version:input_snapshot_json->>configVersion, adjustment:input_snapshot_json->scenarioAdjustment"
+          )
+          .eq("workspace_id", scenarioSet.workspace_id)
+          .in(column, ids)
+      : { data: [], error: null };
+  const [attachedRunsResult, attachedModelRunsResult, launchModelRunsResult] = await Promise.all([
+    runIds.length
+      ? supabase
+          .from("runs")
+          .select("id, title, summary_text, metrics, created_at")
+          .eq("workspace_id", scenarioSet.workspace_id)
+          .in("id", runIds)
+      : { data: [], error: null },
+    readSavedRuns("id", attachedModelRunIds).catch(failedRead),
+    readSavedRuns("source_analysis_run_id", runIds).catch(failedRead),
+  ]);
   // The attached runs ARE the evidence a comparison card cites. Losing them
   // silently turns "this alternative moved these metrics" into a blank card that
   // reads as "nothing moved".
@@ -268,37 +289,34 @@ export default async function ScenarioSetDetailPage({
 
   // See `classifyModelRunsRead` above: a missing model-runs migration is
   // classified, everything else is collected.
-  let modelRunsSchemaPending = false;
-
-  let attachedModelRuns: ScenarioAttachedModelRunRow[] = [];
-  let attachedModelRunsUnreadable = false;
-  if (attachedModelRunIds.length) {
-    try {
-      const attachedModelRunsResult = await supabase
-        .from("model_runs")
-        .select("id, run_title, engine_key, status, result_summary_json")
-        .in("id", attachedModelRunIds);
-      const attachedClassification = classifyModelRunsRead(
-        reads,
-        "the model runs attached to these entries",
-        attachedModelRunsResult
-      );
-      modelRunsSchemaPending = modelRunsSchemaPending || attachedClassification.schemaPending;
-      attachedModelRunsUnreadable = attachedClassification.unreadable;
-      attachedModelRuns = (attachedModelRunsResult.data ?? []) as ScenarioAttachedModelRunRow[];
-    } catch (error) {
-      // supabase-js answers with an `error` rather than throwing, so reaching
-      // here means the transport itself failed. It is still a read that did not
-      // happen, and it may not leave the page silent.
-      attachedModelRunsUnreadable = reads.check("the model runs attached to these entries", {
-        error: { message: error instanceof Error ? error.message : String(error) },
-      });
-      attachedModelRuns = [];
-    }
-  }
+  const attachedClassification = classifyModelRunsRead(
+    reads,
+    "the model runs attached to these entries",
+    attachedModelRunsResult
+  );
+  const launchClassification = classifyModelRunsRead(
+    reads,
+    "the assumptions saved with attached analysis runs",
+    launchModelRunsResult
+  );
+  let modelRunsSchemaPending = attachedClassification.schemaPending || launchClassification.schemaPending;
+  const attachedModelRunsUnreadable = attachedClassification.unreadable;
+  const launchModelRunsUnreadable = launchClassification.unreadable;
+  const attachedModelRuns = (attachedModelRunsResult.data ?? []) as SavedInputRun[];
+  const launchModelRuns = (launchModelRunsResult.data ?? []) as SavedInputRun[];
+  const savedRuns = new Map<string, SavedInputRun>([
+    ...attachedModelRuns.map((run) => [run.id, run] as const),
+    ...launchModelRuns.map((run) => [run.source_analysis_run_id ?? "", run] as const),
+  ]);
 
   const runMap = new Map((attachedRunsResult.data ?? []).map((run) => [run.id, run]));
-  const attachedModelRunMap = new Map(attachedModelRuns.map((run) => [run.id, run]));
+  // The entry editor runs in the browser. Launch snapshots stay on the server.
+  const attachedModelRunMap = new Map(
+    attachedModelRuns.map(({ id, run_title, engine_key, status, result_summary_json }) => [
+      id,
+      { id, run_title, engine_key, status, result_summary_json },
+    ])
+  );
   const entries = entryRows.map((entry) => ({
     ...entry,
     attachedRun: entry.attached_run_id ? runMap.get(entry.attached_run_id) ?? null : null,
@@ -319,8 +337,9 @@ export default async function ScenarioSetDetailPage({
     scenario_entry_id: string | null;
   }> = [];
   let modelRunOptionsUnreadable = false;
+  let savedRunEvidence: SavedRunEvidence = { lineItems: null, outcomes: null };
   try {
-    const [entryPointedRunsResult, workspaceModelRunsResult] = await Promise.all([
+    const [entryPointedRunsResult, workspaceModelRunsResult, runEvidence] = await Promise.all([
       entries.length
         ? supabase
             .from("model_runs")
@@ -329,6 +348,7 @@ export default async function ScenarioSetDetailPage({
               "scenario_entry_id",
               entries.map((entry) => entry.id)
             )
+            .eq("workspace_id", scenarioSet.workspace_id)
             .eq("status", "succeeded")
             .order("created_at", { ascending: false })
         : Promise.resolve({ data: [], error: null }),
@@ -339,7 +359,9 @@ export default async function ScenarioSetDetailPage({
         .eq("status", "succeeded")
         .order("created_at", { ascending: false })
         .limit(30),
+      loadSavedRunEvidence(supabase, reads, attachedModelRuns),
     ]);
+    savedRunEvidence = runEvidence;
     // An unreadable option list is not an empty option list: the attach picker
     // would offer nothing and read as "this workspace has no completed model
     // runs to attach".
@@ -402,6 +424,7 @@ export default async function ScenarioSetDetailPage({
           "scenario_entry_id",
           entries.map((entry) => entry.id)
         )
+        .eq("workspace_id", scenarioSet.workspace_id)
         .eq("engine_key", "ite_trip_generation")
         .eq("status", "succeeded")
         .order("created_at", { ascending: false });
@@ -638,6 +661,9 @@ export default async function ScenarioSetDetailPage({
         ["saved comparisons", comparisonSnapshotsUnreadable],
         ["indicator deltas", comparisonIndicatorDeltasUnreadable],
         ["trip-generation runs", tripGenRunsUnreadable],
+        ["assumptions saved with runs", launchModelRunsUnreadable],
+        ["trip generation worksheets", !savedRunEvidence.lineItems],
+        ["validation results", !savedRunEvidence.outcomes],
         ["guided comparison evidence", guidedEvidence.unreadable],
         ["reports", reportsUnreadable],
         ["report-to-run links", reportRunsUnreadable],
@@ -954,9 +980,20 @@ export default async function ScenarioSetDetailPage({
             <div className="module-section-heading">
               <h2 className="module-section-title">Baseline and alternative comparisons</h2>
               <p className="module-section-description">
-                Attached runs now roll up into a decision-useful comparison surface so planners can see where each alternative actually moves the scorecard before opening Studio.
+                See what changed from the baseline, then compare scorecards.
               </p>
             </div>
+
+            {!entriesUnreadable ? (
+              <ScenarioInputComparison
+                baseline={baselineEntry}
+                alternatives={alternativeEntries}
+                runs={savedRuns}
+                evidence={savedRunEvidence}
+                unreadable={attachedModelRunsUnreadable || launchModelRunsUnreadable || attachedRunsUnreadable}
+                canWrite={canWrite}
+              />
+            ) : null}
 
             {comparisonEvidenceUnreadable ? (
               <div className="module-empty-state mt-5 text-sm">
@@ -965,7 +1002,7 @@ export default async function ScenarioSetDetailPage({
               </div>
             ) : comparisonBoard.length === 0 ? (
               <div className="module-empty-state mt-5 text-sm">
-                No comparison cards yet. Attach distinct runs to the baseline and at least one alternative to light up the board.
+                No comparison cards yet. Scorecards need distinct runs with comparable results.
               </div>
             ) : (
               <div className="mt-5 module-record-list">
@@ -1008,8 +1045,6 @@ export default async function ScenarioSetDetailPage({
                       <h4 className="mt-2 text-sm font-semibold text-foreground">{card.sourceContext.pairingLabel}</h4>
                       <div className="mt-2 space-y-1.5 text-sm text-muted-foreground">
                         <p>{card.sourceContext.sourceSummary}</p>
-                        <p>{card.sourceContext.baselineAssumptions}</p>
-                        <p>{card.sourceContext.alternativeAssumptions}</p>
                         <p>{card.sourceContext.caveatSummary}</p>
                         <p>{card.sourceContext.exportReadiness}</p>
                       </div>
@@ -1050,7 +1085,7 @@ export default async function ScenarioSetDetailPage({
             )}
           </article>
 
-          <article className="module-section-surface">
+          <article id="scenario-sources" className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Assumptions, data, and measured indicators</h2>

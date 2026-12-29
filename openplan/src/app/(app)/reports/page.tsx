@@ -88,9 +88,14 @@ type ReportsPageSearchParams = Promise<{
   projectId?: string | string[];
 }>;
 
+/** How many runs the new-report lists read. The form says when a list is full. */
+const RUN_LIST_LIMIT = 30;
+const COUNTY_RUN_LIST_LIMIT = 20;
+
 type CountyRunModelingOptionRow = CountyRunScientificBasisRow & {
   id: string;
   workspace_id: string;
+  project_id: string | null;
   run_name: string;
   geography_label: string | null;
   stage: string | null;
@@ -187,20 +192,20 @@ export default async function ReportsPage({
     choices.order("updated_at", { ascending: false }),
     supabase
       .from("runs")
-      .select("id, workspace_id, title, created_at")
+      .select("id, workspace_id, project_id, title, created_at")
       .eq("workspace_id", membership.workspace_id)
       .order("created_at", { ascending: false })
-      .limit(30),
+      .limit(RUN_LIST_LIMIT),
     supabase
       .from("county_runs")
       // The basis columns let a stored claim tier be shown only as far as
       // the run's rules-v4 outcome supports it (countyRunDisplayableClaim).
       .select(
-        "id, workspace_id, run_name, geography_label, stage, updated_at, basis_rules_version:validation_summary_json->validation_rules_version, basis_outcome:validation_summary_json->model_validation_assessment->>scientific_outcome, basis_evidence_write:validation_summary_json->model_validation_assessment->>validation_evidence_write, basis_reasons:validation_summary_json->model_validation_assessment->reasons"
+        "id, workspace_id, run_name, project_id, geography_label, stage, updated_at, basis_rules_version:validation_summary_json->validation_rules_version, basis_outcome:validation_summary_json->model_validation_assessment->>scientific_outcome, basis_evidence_write:validation_summary_json->model_validation_assessment->>validation_evidence_write, basis_reasons:validation_summary_json->model_validation_assessment->reasons"
       )
       .eq("workspace_id", membership.workspace_id)
       .order("updated_at", { ascending: false })
-      .limit(20),
+      .limit(COUNTY_RUN_LIST_LIMIT),
     supabase
       .from("modeling_claim_decisions")
       .select("county_run_id, claim_status, status_reason, validation_summary_json, decided_at")
@@ -286,6 +291,7 @@ export default async function ReportsPage({
       return {
         id: run.id,
         workspace_id: run.workspace_id,
+        project_id: run.project_id ?? null,
         runName: run.run_name,
         geographyLabel: run.geography_label,
         stage: run.stage,
@@ -722,6 +728,8 @@ export default async function ReportsPage({
                   initialProjectId={planningContext.status === "active" ? planningContext.project.id : null}
                   runs={runsData ?? []}
                   modelingCountyRuns={modelingCountyRuns}
+                  runListLimit={RUN_LIST_LIMIT}
+                  countyRunListLimit={COUNTY_RUN_LIST_LIMIT}
                   reportGuidanceByProject={reportGuidanceByProject}
                   safetyIngestOptionsByProject={safetyEvidenceRead.data ?? {}}
                 />

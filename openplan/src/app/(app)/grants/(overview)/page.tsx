@@ -875,7 +875,7 @@ export default async function GrantsPage({
             workspaceJurisdiction={workspaceJurisdiction}
             focusedProjectId={activeFocusedProjectId}
           />
-          <GrantsGovLiveSection trackedTitles={trackedOpportunityTitles} canTrack={canWritePrograms} />
+          <GrantsGovLiveSection trackedTitles={trackedOpportunityTitles} canTrack={canWritePrograms} calendar={workspaceCalendar} />
       </PageTabPanel>
 
       <PageTabPanel tabKey="gaps" active={activeTab === "gaps"} className="grid gap-6">

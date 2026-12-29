@@ -38,6 +38,7 @@ import { ifApplicableAttachmentKeys } from "@/lib/grants/application-templates";
 import { SafetyPlanSeedPanel } from "@/components/grants/safety-plan-seed-panel";
 import { readSafetySeedOrigin } from "@/lib/grants/safety-seed-origin";
 import { AtpScoringPacketPanel } from "@/components/grants/atp-scoring-packet-panel";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { evidenceAppendixProgramFor } from "@/lib/grants/evidence-appendix-keys";
 import {
   applicationDraftStamps,
@@ -171,13 +172,6 @@ function parseDraftView(value: unknown): ApplicationSectionDraftView | null {
   };
 }
 
-function formatDate(value: string | null): string {
-  if (!value) return "";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-}
-
 export type FundingOpportunityApplicationBodyProps = {
   opportunityId: string;
   /** Drives the per-kind copy; the server decides seeding independently. */
@@ -188,6 +182,8 @@ export type FundingOpportunityApplicationBodyProps = {
   trackedCatalogKey?: string | null;
   /** May write grants (programs.write). A read-only member reads the saved text and checklist. */
   canWrite: boolean;
+  /** The workspace's calendar. Draft, run and artifact times are shown on its clock with the zone named. */
+  calendar?: WorkspaceCalendar | null;
   /** Typed section text, held by the wrapper so a closed workspace keeps it. */
   keptText: ReturnType<typeof useKeptSectionText>;
 };
@@ -199,6 +195,7 @@ export function FundingOpportunityApplicationBody({
   trackedCatalogKey = null,
   keptText,
   canWrite,
+  calendar = null,
 }: FundingOpportunityApplicationBodyProps) {
   const { confirm, confirmDialog } = useConfirmDialog();
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -694,7 +691,7 @@ export function FundingOpportunityApplicationBody({
             </p>
           ) : null}
 
-          {showAtpPacket ? <AtpScoringPacketPanel key={linkedProjectId ?? "unlinked"} opportunityId={opportunityId} /> : null}
+          {showAtpPacket ? <AtpScoringPacketPanel key={linkedProjectId ?? "unlinked"} opportunityId={opportunityId} calendar={calendar} /> : null}
           {canWrite && isSs4aApplication ? (
             <SafetyPlanSeedPanel opportunityId={opportunityId} onApplied={loadApplication} />
           ) : null}
@@ -731,6 +728,7 @@ export function FundingOpportunityApplicationBody({
                 }
                 opportunityId={opportunityId}
                 canWrite={canWrite}
+                calendar={calendar}
               />
             ))}
 
@@ -799,6 +797,7 @@ export function FundingOpportunityApplicationBody({
                 artifactOptions={artifactOptions}
                 onPatch={(body) => void patchAttachment(attachment.id, body)}
                 canWrite={canWrite}
+                calendar={calendar}
               />
             ))}
 
@@ -960,6 +959,7 @@ function SectionRowView({
   onDraftStored,
   opportunityId,
   canWrite,
+  calendar,
 }: {
   section: ApplicationSectionRow;
   index: number;
@@ -981,6 +981,7 @@ function SectionRowView({
   onDraftStored: (draft: ApplicationSectionDraftView) => void;
   opportunityId: string;
   canWrite: boolean;
+  calendar: WorkspaceCalendar | null;
 }) {
   const unverified = section.status === "final" ? countUnverifiedItems(section.final_markdown) : null;
   return (
@@ -1051,6 +1052,7 @@ function SectionRowView({
           onDraftStored={onDraftStored}
           opportunityId={opportunityId}
           canWrite={canWrite}
+          calendar={calendar}
         />
       ) : null}
     </div>
@@ -1069,6 +1071,7 @@ function SectionDetailView({
   onDraftStored,
   opportunityId,
   canWrite,
+  calendar,
 }: {
   section: ApplicationSectionRow;
   latestDraft: ApplicationSectionDraftView | null;
@@ -1085,6 +1088,7 @@ function SectionDetailView({
   onDraftStored: (draft: ApplicationSectionDraftView) => void;
   opportunityId: string;
   canWrite: boolean;
+  calendar: WorkspaceCalendar | null;
 }) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [isAiOffline, setIsAiOffline] = useState(false);
@@ -1282,7 +1286,7 @@ function SectionDetailView({
       ) : null}
       {safetySeed ? (
         <div className="space-y-2" data-testid="safety-seed-working-draft">
-          <p className="font-semibold">Safety plan draft (no AI) · {formatDate(latestDraft!.created_at)} · review before use</p>
+          <p className="font-semibold">Safety plan draft (no AI) · {formatWorkspaceRecordTime(latestDraft!.created_at, calendar)} · review before use</p>
           <p>{safetySeed!.caveat}</p>
           <pre className="whitespace-pre-wrap break-words rounded-xl border p-3">{latestDraft!.draft_markdown}</pre>
         </div>
@@ -1293,7 +1297,7 @@ function SectionDetailView({
             <div className="space-y-2">
               <p className="text-label font-semibold text-foreground/70">
                 AI draft{latestDraft.model ? ` · ${latestDraft.model}` : ""} ·{" "}
-                {formatDate(latestDraft.created_at)}. Review before use
+                {formatWorkspaceRecordTime(latestDraft.created_at, calendar)}. Review before use
               </p>
               <NarrativeGroundingSummaryLine
                 groundingJson={latestDraft.grounding_json}
@@ -1585,6 +1589,7 @@ function AttachmentRowView({
   artifactOptions,
   onPatch,
   canWrite,
+  calendar,
 }: {
   attachment: ApplicationAttachmentRow;
   /** "Required", "Required if applicable" or "Optional". */
@@ -1593,6 +1598,7 @@ function AttachmentRowView({
   artifactOptions: ReportArtifactAttachOption[];
   onPatch: (body: Record<string, unknown>) => void;
   canWrite: boolean;
+  calendar: WorkspaceCalendar | null;
 }) {
   const [selectedKbId, setSelectedKbId] = useState("");
   const [selectedArtifactId, setSelectedArtifactId] = useState("");
@@ -1692,7 +1698,7 @@ function AttachmentRowView({
             <option key={option.id} value={option.id}>
               {option.reportTitle}
               {option.artifactKind ? ` · ${option.artifactKind.toUpperCase()}` : ""}
-              {option.generatedAt ? ` (${formatDate(option.generatedAt)})` : ""}
+              {option.generatedAt ? ` · ${formatWorkspaceRecordTime(option.generatedAt, calendar)}` : ""}
             </option>
           ))}
         </select>

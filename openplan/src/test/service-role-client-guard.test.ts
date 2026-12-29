@@ -114,7 +114,7 @@ type Category = keyof typeof CATEGORIES;
  * to use the session client instead, not a reason to be here.
  */
 const SERVICE_ROLE_USERS: Record<string, Category> = {
-  // AFTER_MEMBERSHIP_CHECK (116)
+  // AFTER_MEMBERSHIP_CHECK (117)
   "src/app/(app)/aerial/missions/[missionId]/page.tsx": "AFTER_MEMBERSHIP_CHECK",
   "src/app/(app)/engagement/[campaignId]/page.tsx": "AFTER_MEMBERSHIP_CHECK",
   "src/app/(app)/my-work/page.tsx": "AFTER_MEMBERSHIP_CHECK",
@@ -222,6 +222,8 @@ const SERVICE_ROLE_USERS: Record<string, Category> = {
   "src/app/api/workspaces/provider-api-connections/route.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/app/api/workspaces/roster/route.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/app/api/workspaces/stage-gate-template/route.ts": "AFTER_MEMBERSHIP_CHECK",
+  // Names recorded approvers through the roster helper, which checks the caller's own membership first.
+  "src/lib/assistant/activity-summary.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/lib/engagement/review-export-download.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/lib/gtfs/managed-human-route.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/lib/invoicing/contracts/jobs-server.ts": "AFTER_MEMBERSHIP_CHECK",

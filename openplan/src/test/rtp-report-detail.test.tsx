@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import type { AnchorHTMLAttributes } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -294,6 +294,8 @@ describe("RtpReportDetail", () => {
       />
     );
 
+    // The "refresh this report" links name the change list.
+    expect(within(document.getElementById("drift-since-generation")!).getByRole("heading", { name: "Changes since packet generation" })).toBeInTheDocument();
     expect(screen.getByText("Grant actions")).toBeInTheDocument();
     expect(screen.getAllByText("Public review active").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Comments still under review").length).toBeGreaterThan(0);

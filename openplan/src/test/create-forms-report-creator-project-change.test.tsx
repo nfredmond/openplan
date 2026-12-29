@@ -56,14 +56,15 @@ const PROJECTS = [
 ];
 
 const RUNS = [
-  { id: "run-a", workspace_id: WS_A, title: "Riverside base year", created_at: "2026-04-01T00:00:00.000Z" },
-  { id: "run-b", workspace_id: WS_B, title: "Hilltown base year", created_at: "2026-04-02T00:00:00.000Z" },
+  { id: "run-a", workspace_id: WS_A, project_id: "project-a", title: "Riverside base year", created_at: "2026-04-01T00:00:00.000Z" },
+  { id: "run-b", workspace_id: WS_B, project_id: "project-b", title: "Hilltown base year", created_at: "2026-04-02T00:00:00.000Z" },
 ];
 
 const COUNTY_RUNS = [
   {
     id: "county-a",
     workspace_id: WS_A,
+    project_id: "project-a",
     runName: "Riverside assignment",
     geographyLabel: "Riverside County, CA",
     stage: "validated-screening",
@@ -76,6 +77,7 @@ const COUNTY_RUNS = [
   {
     id: "county-b",
     workspace_id: WS_B,
+    project_id: "project-b",
     runName: "Hilltown assignment",
     geographyLabel: "Hilltown County, CA",
     stage: "validated-screening",
@@ -302,5 +304,99 @@ describe("ReportCreator: moving the project moves the workspace", () => {
     expect(body.projectId).toBe("project-b");
     expect(body.runIds).toEqual([]);
     expect(body.modelingCountyRunId).toBe("county-b");
+  });
+
+  /**
+   * TWO PROJECTS IN ONE WORKSPACE. The workspace filter alone listed every
+   * project's runs under the chosen project and preselected the workspace's
+   * newest county run, so a report for one project saved another project's
+   * run as its modeling evidence without anyone choosing it.
+   */
+  describe("two projects in one workspace", () => {
+    const SHARED = PROJECTS.map((project) => ({ ...project, workspace_id: WS_A }));
+    const SHARED_RUNS = [
+      ...RUNS.map((run) => ({ ...run, workspace_id: WS_A })),
+      { id: "run-free", workspace_id: WS_A, project_id: null, title: "Unattached screening", created_at: "2026-04-03T00:00:00.000Z" },
+    ];
+    // Newest first, as the page reads them: the other project's run leads.
+    const SHARED_COUNTY_RUNS = [
+      { ...COUNTY_RUNS[1], workspace_id: WS_A },
+      { ...COUNTY_RUNS[0], workspace_id: WS_A },
+      { ...COUNTY_RUNS[0], id: "county-free", project_id: null, runName: "Unattached assignment" },
+    ];
+
+    /** The run list and the county-run select each have a group by this name. */
+    function group(name: string, tag: "DIV" | "OPTGROUP") {
+      return within(sheet().getAllByRole("group", { name }).find((element) => element.tagName === tag)!);
+    }
+
+    function openEvidenceFor(projectId: string) {
+      render(<ReportCreator projects={SHARED} runs={SHARED_RUNS} modelingCountyRuns={SHARED_COUNTY_RUNS} initialProjectId={projectId} />);
+      open(); next(); next();
+    }
+
+    it("lists only the chosen project's runs, with unassigned runs under their own label", () => {
+      openEvidenceFor("project-a");
+      expect(sheet().getByText("Riverside base year")).toBeInTheDocument();
+      expect(sheet().queryByText("Hilltown base year")).not.toBeInTheDocument();
+      const unassigned = group("Not assigned to a project", "DIV");
+      expect(unassigned.getByText("Unattached screening")).toBeInTheDocument();
+      expect(unassigned.queryByText("Riverside base year")).not.toBeInTheDocument();
+
+      expect(sheet().queryByRole("option", { name: /Hilltown assignment/ })).not.toBeInTheDocument();
+      expect(group("This project", "OPTGROUP").getByRole("option", { name: /Riverside assignment/ })).toBeInTheDocument();
+      expect(group("Not assigned to a project", "OPTGROUP").getByRole("option", { name: /Unattached assignment/ })).toBeInTheDocument();
+    });
+
+    it("preselects the chosen project's county run, never the workspace's newest", () => {
+      openEvidenceFor("project-a");
+      expect(sheet().getByLabelText("Modeling evidence")).toHaveValue("county-a");
+    });
+
+    it("preselects no county run for a project that has none, and says it has no runs", async () => {
+      render(<ReportCreator projects={SHARED} runs={SHARED_RUNS.slice(0, 1)} modelingCountyRuns={SHARED_COUNTY_RUNS.slice(1)} initialProjectId="project-b" />);
+      open(); next(); next();
+      expect(sheet().getByLabelText("Modeling evidence")).toHaveValue("");
+      expect(sheet().getByText("This project has no analysis runs.")).toBeInTheDocument();
+      expect(sheet().queryByText("Riverside base year")).not.toBeInTheDocument();
+
+      fireEvent.click(sheet().getByRole("button", { name: /create report/i }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      const body = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
+      expect(body).toMatchObject({ projectId: "project-b", runIds: [] });
+      expect(body).not.toHaveProperty("modelingCountyRunId");
+    });
+
+    it("drops the old project's run on a move and keeps an unassigned one", async () => {
+      openEvidenceFor("project-a");
+      fireEvent.click(sheet().getByText("Riverside base year"));
+      fireEvent.click(sheet().getByText("Unattached screening"));
+      expect(sheet().getByText("2 selected")).toBeInTheDocument();
+
+      back(); back();
+      fireEvent.change(sheet().getByLabelText(/^project$/i), { target: { value: "project-b" } });
+      next(); next();
+      expect(sheet().getByText("1 selected")).toBeInTheDocument();
+      expect(sheet().getByLabelText("Modeling evidence")).toHaveValue("county-b");
+
+      fireEvent.click(sheet().getByRole("button", { name: /create report/i }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      const body = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
+      expect(body).toMatchObject({ projectId: "project-b", runIds: ["run-free"], modelingCountyRunId: "county-b" });
+    });
+
+    it("says older runs are left out when a list was read to its limit", () => {
+      render(<ReportCreator projects={SHARED} runs={SHARED_RUNS} modelingCountyRuns={SHARED_COUNTY_RUNS} runListLimit={3} countyRunListLimit={3} initialProjectId="project-a" />);
+      open(); next(); next();
+      expect(sheet().getByText("Only the workspace's newest 3 runs are offered.")).toBeInTheDocument();
+      expect(sheet().getByText("Only the workspace's newest 3 county runs are offered.")).toBeInTheDocument();
+    });
+
+    it("does not say a project has no runs when the list was full of other projects' runs", () => {
+      render(<ReportCreator projects={SHARED} runs={SHARED_RUNS.slice(0, 1)} runListLimit={1} initialProjectId="project-b" />);
+      open(); next(); next();
+      expect(sheet().getByText("This project has none of the workspace's newest 1 runs.")).toBeInTheDocument();
+      expect(sheet().queryByText("This project has no analysis runs.")).not.toBeInTheDocument();
+    });
   });
 });

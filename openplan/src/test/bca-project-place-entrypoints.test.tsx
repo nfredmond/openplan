@@ -100,3 +100,21 @@ it("hands the workbench the project's own latest saved version, and a failed rea
   }
   expect((await render({ data: null, error: { message: "timeout" } })).page.props.latestSaved).toEqual({ status: "failed" });
 });
+
+// Review of walk defects 260 and 263: a saved version's time was on each reader's own clock.
+it("hands the workbench the workspace calendar, and none when it cannot be read", async () => {
+  const render = async (workspace: { data: unknown; error: unknown }) => {
+    const project = query({ data: bcaProjectRow(), error: null });
+    const membership = query({ data: { role: "viewer" }, error: null });
+    const workspaces = query(workspace);
+    mocks.from.mockImplementation(table => table === "projects" ? project : table === "workspace_members" ? membership
+      : table === "workspaces" ? workspaces : query({ data: [], error: null }));
+    const page = await BcaPage({ params: Promise.resolve({ projectId: bcaProjectId }) }) as ReactElement<{ calendar: unknown }>;
+    expect(workspaces.eq).toHaveBeenCalledWith("id", bcaProjectRow().workspace_id);
+    return page.props.calendar;
+  };
+  expect(await render({ data: { time_zone: "America/Denver", home_country_code: "US" }, error: null }))
+    .toEqual({ timeZone: "America/Denver", source: "workspace_setting" });
+  expect(await render({ data: { time_zone: null, home_country_code: null }, error: null })).toEqual({ timeZone: "UTC", source: "utc_fallback" });
+  expect(await render({ data: null, error: { message: "timeout" } })).toBeNull();
+});

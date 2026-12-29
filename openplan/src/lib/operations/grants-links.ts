@@ -77,7 +77,7 @@ function buildFocusedOpportunityHref(opportunityId: string | null | undefined) {
   return `/grants?${params.toString()}#funding-opportunity-${opportunityId}`;
 }
 
-function buildFocusedInvoiceHref(invoiceId: string | null | undefined) {
+export function buildFocusedInvoiceHref(invoiceId: string | null | undefined) {
   if (!invoiceId) return "/grants#grants-reimbursement-triage";
   const params = new URLSearchParams({ focusInvoiceId: invoiceId });
   return `/grants?${params.toString()}#grants-reimbursement-triage`;

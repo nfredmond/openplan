@@ -191,13 +191,7 @@ export type AnalysisContextResponse = {
     meetings: number;
     linkedDatasets: number;
     overlayReadyDatasets: number;
-    recentRuns: number;
   };
-  recentRuns: Array<{
-    id: string;
-    title: string;
-    created_at: string;
-  }>;
   operationsSummary: WorkspaceOperationsSummary;
 };
 

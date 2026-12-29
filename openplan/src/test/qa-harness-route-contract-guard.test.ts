@@ -495,17 +495,9 @@ const RUNTIME_COMPOSED_SELECTORS: ReadonlyArray<{ needle: string; reason: string
       "composed as `${getReimbursementActionLabel(…)} in billing triage` (grants-awards-reimbursement-section.tsx:298)",
   },
   {
-    needle: "Move into the right module lane",
-    reason: "workspace command board CTA assembled at runtime (lib/operations/workspace-summary.ts)",
-  },
-  {
     needle: "Invoice moved to internal review.",
     reason:
       "composed as `Invoice moved to ${nextStatus.replace(…)}.` (invoice-status-advance-button.tsx:81)",
-  },
-  {
-    needle: "1 RTP funding review",
-    reason: "count-composed workspace pressure copy (lib/assistant/respond.ts, lib/operations)",
   },
 ];
 

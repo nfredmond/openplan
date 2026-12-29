@@ -6,7 +6,7 @@ import { FolderKanban, Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState, ErrorState } from "@/components/ui/state-block";
-import { PROGRAM_PROJECTS_PER_REQUEST } from "@/lib/programs/links";
+import { PROGRAM_PROJECTS_PER_REQUEST } from "@/lib/programs/catalog";
 
 type ProjectOption = { id: string; name: string };
 

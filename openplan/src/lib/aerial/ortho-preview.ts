@@ -24,6 +24,7 @@
  * feed it to a Mapbox image source. It is never persisted and never logged.
  */
 
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   AERIAL_ARTIFACT_BUCKET,
@@ -83,30 +84,11 @@ export type AerialOrthoPreviewResult =
 
 const REFUSAL_DETAIL: Record<OrthoPreviewRefusalReason, string> = {
   no_preview_artifact:
-    "No map-displayable preview exists for this mission. The processing worker did not report an ortho_preview artifact. The full orthomosaic, when one is held, remains available as a download from the processing jobs list.",
+    "No map preview is available. Check Processing for downloadable imagery.",
   preview_not_held:
     "A preview was reported for this mission, but its bytes are not in OpenPlan's custody, so there is nothing to draw. The processing jobs list shows what happened to it and whether a custody retry can still take it.",
   no_georeference:
     "An orthomosaic preview is held, but its georeferencing was not reported by the processing worker, so the map cannot place it. The preview and the full orthomosaic are still available as downloads from the processing jobs list.",
-};
-
-type QueryResult = { data: unknown[] | null; error: { message?: string; code?: string } | null };
-
-/** The narrow read seam, so tests can prove the projection and the ordering. */
-export type OrthoPreviewSupabaseLike = {
-  from: (table: string) => {
-    select: (columns: string) => {
-      eq: (
-        column: string,
-        value: string
-      ) => {
-        eq: (
-          column: string,
-          value: string
-        ) => { order: (column: string, options: { ascending: boolean }) => PromiseLike<QueryResult> };
-      };
-    };
-  };
 };
 
 /** The narrow signing seam — the only thing the service-role client is used for here. */
@@ -135,26 +117,30 @@ export async function loadAerialOrthoPreview(input: {
   signer: Pick<SupabaseClient, "storage">;
   missionId: string;
 }): Promise<AerialOrthoPreviewResult> {
-  const supabase = input.supabase as unknown as OrthoPreviewSupabaseLike;
+  const { supabase } = input;
   const signer = input.signer as unknown as OrthoPreviewSignerLike;
 
-  let result = await supabase
-    .from("aerial_artifact_custody")
-    .select(AERIAL_ARTIFACT_CUSTODY_COLUMNS)
-    .eq("mission_id", input.missionId)
-    .eq("kind", AERIAL_ORTHO_PREVIEW_KIND)
-    .order("created_at", { ascending: false });
+  const readPreviews = (columns: string) => readEveryPageAsResult(
+    (from, to) => supabase
+      .from("aerial_artifact_custody")
+      .select(columns)
+      .eq("mission_id", input.missionId)
+      .eq("kind", AERIAL_ORTHO_PREVIEW_KIND)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+    "Could not read all map previews."
+  );
+  let result = await readPreviews(AERIAL_ARTIFACT_CUSTODY_COLUMNS);
 
   // Deploy-window degrade (database predates 20260811000003): the ledger can
   // still answer whether a preview exists; placement reads back as undefined,
   // which lands on the honest no_georeference refusal below.
-  if (isMissingCustodyGeorefColumnError(result.error)) {
-    result = await supabase
-      .from("aerial_artifact_custody")
-      .select(AERIAL_ARTIFACT_CUSTODY_COLUMNS_WITHOUT_GEOREF)
-      .eq("mission_id", input.missionId)
-      .eq("kind", AERIAL_ORTHO_PREVIEW_KIND)
-      .order("created_at", { ascending: false });
+  if (isMissingCustodyGeorefColumnError({
+    code: result.error?.code ?? undefined,
+    message: result.error?.message,
+  })) {
+    result = await readPreviews(AERIAL_ARTIFACT_CUSTODY_COLUMNS_WITHOUT_GEOREF);
   }
 
   if (result.error) {

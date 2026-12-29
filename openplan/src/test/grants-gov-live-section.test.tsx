@@ -78,6 +78,18 @@ describe("GrantsGovLiveSection", () => {
     expect(screen.getByText("Maritime Administration", { exact: false })).toBeTruthy();
   });
 
+  // Review of walk defects 260 and 263: the fetch time was a bare "2:00:00 PM" on each reader's own clock.
+  it("shows when the list was fetched on the workspace clock with the zone named", async () => {
+    fetchMock.mockResolvedValue(loadedPayload());
+    const view = render(<GrantsGovLiveSection canTrack trackedTitles={[]} calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }} />);
+    fireEvent.click(screen.getByTestId("grants-gov-load"));
+    expect(await screen.findByText(/fetched July 18, 2026 at 14:00 \(America\/Chicago\) \(live\)$/)).toBeTruthy();
+    view.unmount();
+    render(<GrantsGovLiveSection canTrack trackedTitles={[]} />);
+    fireEvent.click(screen.getByTestId("grants-gov-load"));
+    expect(await screen.findByText(/fetched July 18, 2026 at 19:00 \(UTC, workspace calendar unavailable\) \(live\)$/)).toBeTruthy();
+  });
+
   it("shows facet selects only after a load that returned facets, labeled with counts", async () => {
     fetchMock.mockResolvedValue(loadedPayload([OPPORTUNITY], FACETS));
     render(<GrantsGovLiveSection canTrack trackedTitles={[]} />);

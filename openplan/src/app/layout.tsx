@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { ThemeProvider } from "@/components/theme-provider";
+import { FocusKeeper } from "@/components/ui/focus-keeper";
 import { DEFAULT_PALETTE } from "@/lib/theme/palettes";
 import { OPENPLAN_OG_IMAGE_PATH, OPENPLAN_SITE_NAME, resolveSiteOrigin } from "@/lib/public-page-metadata";
 import { APPEARANCE_SCRIPT, DEFAULT_CORNERS } from "@/lib/theme/appearance";
@@ -132,6 +133,7 @@ export default function RootLayout({
           Skip to main content
         </a>
         <ThemeProvider defaultTheme="system">{children}</ThemeProvider>
+        <FocusKeeper />
       </body>
     </html>
   );

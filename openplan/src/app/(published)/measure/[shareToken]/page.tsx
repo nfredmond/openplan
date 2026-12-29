@@ -28,6 +28,7 @@ import { statementPurposes } from "@/lib/measures/statement-purposes";
 import {
   MEASURE_OVERSIGHT_COPY,
   buildMeasureOversightModel,
+  noClaimsSentence,
   type MeasureOversightModel,
   type OversightFigure,
   type OversightSection,
@@ -175,7 +176,9 @@ function FigureSection({
 
 export default async function PublicMeasureOversightPage({
   params,
+  searchParams,
 }: {
+  searchParams?: Promise<{ fiscalYearLabel?: string | string[] }>;
   params: Promise<{ shareToken: string }>;
 }) {
   const { shareToken } = await params;
@@ -261,7 +264,7 @@ export default async function PublicMeasureOversightPage({
 
   const [
     programResult,
-    periodsResult,
+    periodHistory,
     recipientsResult,
     rulesResult,
     allocationsResult,
@@ -303,6 +306,42 @@ export default async function PublicMeasureOversightPage({
         .select("id, recipient_id, fiscal_year_label, required_amount, reported_amount, basis_note, stated_on", { count: "exact" })
         .eq("measure_fund_id", fund.id).order("id").range(from, to)),
   ]);
+
+  // A year exists for the statement when the fund has opened a reporting
+  // period. Validate against this published fund before calculating any total.
+  const requested = (await searchParams)?.fiscalYearLabel;
+  const years = [...new Set((periodHistory.data ?? []).flatMap((period) =>
+    period.fiscal_year_label ? [period.fiscal_year_label] : []
+  ))].reverse();
+  if (requested !== undefined && (typeof requested !== "string" || !years.includes(requested))) {
+    return (
+      <main className="mx-auto w-full max-w-3xl px-4 py-10">
+        <h1 className="text-2xl font-semibold">Fiscal year unavailable</h1>
+        <p className="my-3" role="status">
+          {periodHistory.error
+            ? "The reporting periods could not be loaded. Please try again."
+            : "Choose a fiscal year from this measure’s reporting periods."}
+        </p>
+        <a className="underline" href="?">All years</a>
+      </main>
+    );
+  }
+
+  // Filter each complete public read before either ledger sees it. Retain
+  // failed reads as failures and keep rule history for amendment checks.
+  const fiscalYearLabel = requested ?? null;
+  const periodsResult = fiscalYearLabel && periodHistory.data
+    ? { ...periodHistory, data: periodHistory.data.filter((period) => period.fiscal_year_label === fiscalYearLabel) }
+    : periodHistory;
+  if (fiscalYearLabel) {
+    const ids = new Set(periodsResult.data?.map((period) => period.id));
+    const inYear = (row: { period_id?: string | null }) => ids.has(row.period_id ?? "");
+    if (allocationsResult.data) allocationsResult.data = allocationsResult.data.filter(inYear);
+    if (takesResult.data) takesResult.data = takesResult.data.filter(inYear);
+    if (reservesResult.data) reservesResult.data = reservesResult.data.filter(inYear);
+    if (claimsResult.data) claimsResult.data = claimsResult.data.filter((row) => row.fiscal_year_label === fiscalYearLabel);
+    if (moeResult.data) moeResult.data = moeResult.data.filter((row) => row.fiscal_year_label === fiscalYearLabel);
+  }
 
   // The measure's own name. Checked like everything else: a failed read here
   // would fall back to "This measure", which reads as an agency that never
@@ -438,9 +477,7 @@ export default async function PublicMeasureOversightPage({
       reservesResult as unknown as Parameters<typeof toMeasureReserveRead>[0]
     ),
     allocations: allocationsResult.data ?? [],
-    // Null: this page spans the fund's whole history. The annual statement,
-    // which scopes every read to one year, passes the year.
-    fiscalYearLabel: null,
+    fiscalYearLabel,
     recipients: ((recipientsResult.data as Array<{ id: string; name: string; recipient_kind: string }> | null) ?? []).map(
       (recipient) => ({
         id: recipient.id,
@@ -461,6 +498,23 @@ export default async function PublicMeasureOversightPage({
           {MEASURE_OVERSIGHT_COPY.pageEyebrow}
         </p>
         <h1 className="min-w-0 break-words [overflow-wrap:anywhere] mt-2 text-2xl font-semibold text-foreground sm:text-3xl">{model.title}</h1>
+        <p className="mt-2 font-semibold [overflow-wrap:anywhere]">
+          {fiscalYearLabel ? `Fiscal year · ${fiscalYearLabel}` : "All fiscal years"}
+        </p>
+        {years.length > 0 ? (
+          <nav aria-label="Fiscal year" className="mt-2 flex flex-wrap gap-x-4 print:hidden">
+            {[null, ...years].map((year) => (
+              <a
+                key={year ?? ""}
+                href={year ? `?fiscalYearLabel=${encodeURIComponent(year)}` : "?"}
+                aria-current={year === fiscalYearLabel ? "page" : undefined}
+                className="py-2 underline underline-offset-4 [overflow-wrap:anywhere] aria-[current=page]:font-bold"
+              >
+                {year ?? "All years"}
+              </a>
+            ))}
+          </nav>
+        ) : null}
         {model.subtitleParts.length > 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">{model.subtitleParts.join(" · ")}</p>
         ) : null}
@@ -726,9 +780,7 @@ export default async function PublicMeasureOversightPage({
         <h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-lg font-semibold text-foreground">{MEASURE_OVERSIGHT_COPY.recipientsHeading}</h2>
         {model.recipients.ok ? (
           model.recipients.value.length === 0 ? (
-            <p className="mt-2 text-sm text-muted-foreground">
-              No city, district or other body has filed a claim against this measure yet.
-            </p>
+            <p className="mt-2 text-sm text-muted-foreground">{noClaimsSentence(fiscalYearLabel)}</p>
           ) : (
             <div className="mt-3 overflow-x-auto">
               <p className="mb-3 text-sm text-muted-foreground">{MEASURE_OVERSIGHT_COPY.recipientPaymentNote}</p>
