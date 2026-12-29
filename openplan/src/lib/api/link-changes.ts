@@ -19,6 +19,20 @@ export const LINK_OWNERS = {
 
 export type LinkOwner = { kind: keyof typeof LINK_OWNERS; id: string };
 
+export function dedupeLinks<T extends { linkType: string; linkedId: string }>(links: T[]): T[] {
+  const seen = new Set<string>();
+  const deduped: T[] = [];
+
+  for (const link of links) {
+    const key = `${link.linkType}:${link.linkedId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(link);
+  }
+
+  return deduped;
+}
+
 type LinksByType = Record<string, readonly string[]>;
 
 const linksOnlyIn = (left: LinksByType, right: LinksByType) =>

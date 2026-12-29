@@ -1,10 +1,12 @@
+import type { LinkTargetRow } from "@/lib/api/validate-links";
+import { LINK_TARGET_CONFIG, validatePlanLinks } from "@/lib/plans/validate-links";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadPlanAccess } from "@/lib/plans/api";
 import { columnUpdates, type EditFields, replacesSchema, saveOverSeenValues } from "@/lib/api/replaced-fields";
-import { addLinks, LINK_OWNERS, removeLinks, type LinkOwner } from "@/lib/api/link-changes";
+import { addLinks, dedupeLinks, LINK_OWNERS, removeLinks, type LinkOwner } from "@/lib/api/link-changes";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import {
@@ -65,21 +67,6 @@ type RouteContext = {
   params: Promise<{ planId: string }>;
 };
 
-type LinkInput = z.infer<typeof planLinkInputSchema>;
-
-type LinkTargetRow = {
-  id: string;
-  workspace_id: string;
-  title?: string | null;
-  name?: string | null;
-};
-
-type PreparedPlanLink = {
-  link_type: PlanLinkType;
-  linked_id: string;
-  label: string | null;
-};
-
 type PlanLinkRow = {
   id: string;
   plan_id: string;
@@ -127,32 +114,6 @@ type ReportArtifactBase = LinkedArtifactBase & {
   artifactCount: number;
 };
 
-const LINK_TARGET_CONFIG: Record<
-  PlanLinkType,
-  { table: string; select: string; labelField: "title" | "name" }
-> = {
-  scenario_set: {
-    table: "scenario_sets",
-    select: "id, workspace_id, title",
-    labelField: "title",
-  },
-  engagement_campaign: {
-    table: "engagement_campaigns",
-    select: "id, workspace_id, title",
-    labelField: "title",
-  },
-  report: {
-    table: "reports",
-    select: "id, workspace_id, title",
-    labelField: "title",
-  },
-  project_record: {
-    table: "projects",
-    select: "id, workspace_id, name",
-    labelField: "name",
-  },
-};
-
 /**
  * How many candidate records per link type the picker is given.
  *
@@ -197,7 +158,7 @@ async function loadPlanLinkOptions(
 
       const { data, error } = await supabase
         .from(config.table)
-        .select(`${config.select}, updated_at`)
+        .select(`${config.identitySelect}, updated_at`)
         .eq("workspace_id", workspaceId)
         .order("updated_at", { ascending: false })
         .limit(PLAN_LINK_OPTION_LIMIT + 1);
@@ -224,69 +185,6 @@ async function loadPlanLinkOptions(
   );
 
   return Object.fromEntries(entries) as PlanLinkOptionsByType;
-}
-
-function dedupeLinks(links: LinkInput[]): LinkInput[] {
-  const seen = new Set<string>();
-  const deduped: LinkInput[] = [];
-
-  for (const link of links) {
-    const key = `${link.linkType}:${link.linkedId}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    deduped.push(link);
-  }
-
-  return deduped;
-}
-
-async function validatePlanLinks(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  workspaceId: string,
-  links: LinkInput[]
-) {
-  const dedupedLinks = dedupeLinks(links);
-
-  if (dedupedLinks.length === 0) {
-    return { preparedLinks: [] as PreparedPlanLink[] };
-  }
-
-  const labels = new Map<string, string | null>();
-
-  for (const linkType of PLAN_LINK_TYPES) {
-    const linksForType = dedupedLinks.filter((link) => link.linkType === linkType);
-    if (linksForType.length === 0) continue;
-
-    const config = LINK_TARGET_CONFIG[linkType as PlanLinkType];
-    const ids = linksForType.map((link) => link.linkedId);
-
-    const { data, error } = await supabase
-      .from(config.table)
-      .select(config.select)
-      .eq("workspace_id", workspaceId)
-      .in("id", ids);
-
-    if (error) {
-      return { error, preparedLinks: null };
-    }
-
-    const rows = (data ?? []) as unknown as LinkTargetRow[];
-    if (rows.length !== new Set(ids).size) {
-      return { invalid: true, preparedLinks: null as PreparedPlanLink[] | null };
-    }
-
-    for (const row of rows) {
-      labels.set(`${linkType}:${row.id}`, row[config.labelField] ?? null);
-    }
-  }
-
-  return {
-    preparedLinks: dedupedLinks.map((link) => ({
-      link_type: link.linkType as PlanLinkType,
-      linked_id: link.linkedId,
-      label: labels.get(`${link.linkType}:${link.linkedId}`) || null,
-    })),
-  };
 }
 
 function mergeArtifacts<T extends { id: string }>(
@@ -945,7 +843,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
     }
 
-    const linkValidation = await validatePlanLinks(supabase, access.plan.workspace_id, parsed.data.addLinks ?? []);
+    const linkValidation = await validatePlanLinks(supabase, access.plan.workspace_id, parsed.data.addLinks ?? [], "update");
 
     if ("error" in linkValidation && linkValidation.error) {
       audit.error("plan_links_validation_failed", {

@@ -1,3 +1,4 @@
+import { validateModelLinks } from "@/lib/models/validate-links";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -6,7 +7,6 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
-import { MODEL_LINK_TARGETS, type ModelLinkIdentityRow } from "@/lib/models/link-targets";
 import {
   buildModelReadiness,
   buildModelWorkflowSummary,
@@ -57,14 +57,6 @@ const createModelSchema = z
     path: ["projectId"],
   });
 
-type LinkInput = z.infer<typeof modelLinkInputSchema>;
-
-type PreparedModelLink = {
-  link_type: ModelLinkType;
-  linked_id: string;
-  label: string | null;
-};
-
 type ModelLinkRow = {
   model_id: string;
   link_type: ModelLinkType;
@@ -79,22 +71,6 @@ type WorkspaceContextResult = {
   allowed: boolean;
   missing?: "project" | "scenario_set";
 };
-
-function dedupeLinks(links: LinkInput[] | undefined): LinkInput[] {
-  if (!links?.length) return [];
-
-  const seen = new Set<string>();
-  const deduped: LinkInput[] = [];
-
-  for (const link of links) {
-    const key = `${link.linkType}:${link.linkedId}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    deduped.push(link);
-  }
-
-  return deduped;
-}
 
 async function resolveWorkspaceContext(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -206,55 +182,6 @@ async function resolveWorkspaceContext(
     scenarioSetId: null,
     error: null,
     allowed: canAccessWorkspaceAction("models.write", membership.role),
-  };
-}
-
-async function validateModelLinks(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  workspaceId: string,
-  links: LinkInput[]
-) {
-  const dedupedLinks = dedupeLinks(links);
-
-  if (dedupedLinks.length === 0) {
-    return { preparedLinks: [] as PreparedModelLink[] };
-  }
-
-  const labels = new Map<string, string | null>();
-
-  for (const linkType of MODEL_LINK_TYPES) {
-    const linksForType = dedupedLinks.filter((link) => link.linkType === linkType);
-    if (linksForType.length === 0) continue;
-
-    const config = MODEL_LINK_TARGETS[linkType as ModelLinkType];
-    const ids = linksForType.map((link) => link.linkedId);
-
-    const { data, error } = await supabase
-      .from(config.table)
-      .select(config.identitySelect)
-      .eq("workspace_id", workspaceId)
-      .in("id", ids);
-
-    if (error) {
-      return { error, preparedLinks: null };
-    }
-
-    const rows = (data ?? []) as unknown as ModelLinkIdentityRow[];
-    if (rows.length !== new Set(ids).size) {
-      return { invalid: true, preparedLinks: null as PreparedModelLink[] | null };
-    }
-
-    for (const row of rows) {
-      labels.set(`${linkType}:${row.id}`, row[config.labelField] ?? null);
-    }
-  }
-
-  return {
-    preparedLinks: dedupedLinks.map((link) => ({
-      link_type: link.linkType as ModelLinkType,
-      linked_id: link.linkedId,
-      label: link.label?.trim() || labels.get(`${link.linkType}:${link.linkedId}`) || null,
-    })),
   };
 }
 
@@ -448,7 +375,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
     }
 
-    const validatedLinks = await validateModelLinks(supabase, workspaceContext.workspaceId, parsed.data.links ?? []);
+    const validatedLinks = await validateModelLinks(supabase, workspaceContext.workspaceId, parsed.data.links ?? [], "create");
 
     if ("error" in validatedLinks && validatedLinks.error) {
       audit.error("model_link_validation_failed", {
