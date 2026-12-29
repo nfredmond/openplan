@@ -1,4 +1,5 @@
 "use client";
+import { errorText } from "@/lib/ui/error-text";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { downloadText } from "@/lib/export/download";
@@ -14,7 +15,7 @@ export function CloseoutReview({ reports, history }: { reports: PeriodReport[]; 
   let review: ReturnType<typeof reviewWorkProgramCloseout> | null = null;
   let error = "";
   try { if (report && history) review = reviewWorkProgramCloseout(report, history); }
-  catch (cause) { error = cause instanceof Error ? cause.message : "Closeout records could not reconcile"; }
+  catch (cause) { error = errorText(cause, "The closeout could not be checked."); }
   return <section id="closeout-review" className="min-w-0 space-y-4 rounded-xl border p-4">
     <h3 className="text-xl font-semibold">Closeout review</h3>
     <p className="text-sm">Review a retained reporting baseline, unresolved claims and unfinished work before preparing the next cycle. This review creates no closure or carryover approval.</p>

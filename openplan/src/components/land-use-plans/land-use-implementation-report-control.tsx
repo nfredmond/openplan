@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText, schemaRefusals } from "@/lib/ui/error-text";
 import { useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -29,6 +30,7 @@ export function LandUseImplementationReportControl(props: Props) {
   const [refreshRequired, setRefreshRequired] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reportId, setReportId] = useState<string | null>(null);
+  const [datesReversed, setDatesReversed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const controller = useRef<AbortController | null>(null);
   const active = useRef(false);
@@ -52,18 +54,22 @@ export function LandUseImplementationReportControl(props: Props) {
 
   async function send(value?: PendingImplementationReport, formElement?: HTMLFormElement) {
     if (active.current || !props.canWrite || (!value && (props.disabled || refreshRequired))) return;
-    active.current = true; setBusy(true); setError(null); setNotice(null);
     const form = formElement ? new FormData(formElement) : null;
+    const reversed = Boolean(form && String(form.get("end")) < String(form.get("start")));
+    setDatesReversed(reversed); setError(null); setNotice(null);
+    if (reversed) { formElement?.querySelector<HTMLInputElement>('[name="end"]')?.focus(); return; }
+    active.current = true; setBusy(true);
     const current = generation.current, abort = new AbortController(); controller.current = abort;
     try {
       let request = value;
       if (!request) {
         if (!props.adopted || !form || !props.contentHash || !ready || readImplementationReportRecovery(localStorage, scope).some(record => !record.archived)) throw new Error("Review the pending report request before starting another.");
-        const command = implementationReportCommandSchema.parse({ operation: "generate", commandId: crypto.randomUUID(), versionId: props.versionId,
+        const command = implementationReportCommandSchema.safeParse({ operation: "generate", commandId: crypto.randomUUID(), versionId: props.versionId,
           expectedVersionHash: props.contentHash, reportingPeriodStart: String(form.get("start")), reportingPeriodEnd: String(form.get("end")),
           title: String(form.get("title")).trim(), summary: String(form.get("summary")) || null });
+        if (!command.success) throw new Error(schemaRefusals(command.error.issues, { title: "Implementation report title" }).join(" "));
         request = retainImplementationReport(localStorage, { ...scope, schemaVersion: 1, versionNumber: props.versionNumber,
-          savedAt: new Date().toISOString(), commandText: JSON.stringify(command) });
+          savedAt: new Date().toISOString(), commandText: JSON.stringify(command.data) });
         read();
       }
       const result = await sendImplementationReport(localStorage, request, fetch, abort.signal);
@@ -76,7 +82,7 @@ export function LandUseImplementationReportControl(props: Props) {
       try { await props.onRefresh(); if (current === generation.current) setRefreshRequired(false); }
       catch { if (current === generation.current) setError("The report is confirmed, but the plan view could not refresh. Reload the plan before editing."); }
     } catch (caught) {
-      if (current === generation.current && !abort.signal.aborted) setError(caught instanceof Error ? caught.message : "The report is unconfirmed. Keep the saved request.");
+      if (current === generation.current && !abort.signal.aborted) setError(errorText(caught, "The report is unconfirmed. Keep the saved request."));
     } finally {
       if (current === generation.current) { active.current = false; setBusy(false); read(); }
     }
@@ -92,7 +98,7 @@ export function LandUseImplementationReportControl(props: Props) {
       setRefreshRequired(true);
       await props.onRefresh();
       if (current === generation.current) setRefreshRequired(false);
-    } catch (caught) { if (current === generation.current) setError(caught instanceof Error ? caught.message : "The request copy or current plan could not be read. Reload before editing."); }
+    } catch (caught) { if (current === generation.current) setError(errorText(caught, "The request copy or current plan could not be read. Reload before editing.")); }
     finally { if (current === generation.current) { active.current = false; setBusy(false); } }
   }
   async function refreshCurrentPlan() {
@@ -111,9 +117,10 @@ export function LandUseImplementationReportControl(props: Props) {
   return <div className="mt-3 space-y-3">
     {props.adopted ? <form className="grid gap-3 md:grid-cols-2" onSubmit={event => { event.preventDefault(); void send(undefined, event.currentTarget); }}>
       <p className="text-sm text-muted-foreground md:col-span-2">Capture the saved implementation statuses for adopted edition {props.versionNumber}. This does not certify completion of agency work.</p>
-      <p className="break-all text-xs text-muted-foreground md:col-span-2">Adopted content hash: {props.contentHash}</p>
-      <label className="block text-sm">Reporting period start<Input className="mt-1" name="start" required type="date" /></label>
-      <label className="block text-sm">Reporting period end<Input className="mt-1" name="end" required type="date" /></label>
+      <label className="block text-sm">Reporting period start<Input className="mt-1" name="start" required type="date" onChange={() => setDatesReversed(false)} /></label>
+      <label className="block text-sm">Reporting period end<Input className="mt-1" name="end" required type="date" onChange={() => setDatesReversed(false)}
+        aria-invalid={datesReversed || undefined} aria-describedby={datesReversed ? "implementation-report-dates-refusal" : undefined} /></label>
+      {datesReversed ? <p id="implementation-report-dates-refusal" role="alert" className="text-sm text-destructive md:col-span-2">The end date must be on or after the start date.</p> : null}
       <label className="block text-sm md:col-span-2">Implementation report title<Input className="mt-1" name="title" required maxLength={180} /></label>
       <label className="block text-sm md:col-span-2">Summary<Textarea className="mt-1" name="summary" maxLength={20000} /></label>
       <Button className="h-auto min-h-10 max-w-full whitespace-normal md:col-span-2" disabled={busy || refreshRequired || !ready || !props.canWrite || props.disabled || pending.length > 0}>Generate frozen implementation report</Button>

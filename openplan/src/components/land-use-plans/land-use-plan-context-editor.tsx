@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { canonicalizeActionPayload } from "@/lib/runtime/action-metadata";
@@ -29,7 +30,7 @@ function download(raw: string, name: string) {
   const link = document.createElement("a"); link.href = url; link.download = name; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-const message = (error: unknown) => error instanceof Error && error.name !== "ZodError" ? error.message : "Review the plan area, responsible bodies and assessment fields. Keep your draft.";
+const message = (error: unknown) => errorText(error, "Review the plan area, responsible bodies and assessment fields. Keep your draft.");
 
 /** Context editing retains its own scope and original base independently of content-node forms. */
 export function LandUsePlanContextEditor(props: Props) {

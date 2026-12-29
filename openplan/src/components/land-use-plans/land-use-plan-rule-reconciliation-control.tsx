@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ruleReconciliationCommandSchema } from "@/lib/land-use-plans/rule-reconciliation-command";
@@ -94,7 +95,7 @@ export function LandUsePlanRuleReconciliationControl(props: Props) {
       acknowledgeRuleReconciliation(localStorage, request); read();
       await refreshCurrentPlan(current);
     } catch (caught) {
-      if (current === generation.current && !abort.signal.aborted) setError(caught instanceof Error ? caught.message : "The checklist change is unconfirmed. Keep the saved request.");
+      if (current === generation.current && !abort.signal.aborted) setError(errorText(caught, "The checklist change is unconfirmed. Keep the saved request."));
     } finally {
       if (current === generation.current) { active.current = false; setBusy(false); read(); }
     }
@@ -108,7 +109,7 @@ export function LandUsePlanRuleReconciliationControl(props: Props) {
       preserveRuleReconciliation(localStorage, scope, record); read(); setReviewed(null);
       setNotice("The original request is preserved. This does not cancel or undo a checklist change. Review the current draft before starting another request.");
       await refreshCurrentPlan(current);
-    } catch (caught) { if (current === generation.current) setError(caught instanceof Error ? caught.message : "The request could not be preserved. Keep the original copy."); }
+    } catch (caught) { if (current === generation.current) setError(errorText(caught, "The request could not be preserved. Keep the original copy.")); }
     finally { if (current === generation.current) { active.current = false; setBusy(false); } }
   }
   async function refresh() {

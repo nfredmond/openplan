@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import Link from "next/link";
 import { inWords } from "@/lib/text/words";
 import { DecisionSynthesisEvidence } from "./decision-synthesis-evidence";
@@ -130,7 +131,7 @@ function DecisionEditor(props: Props) {
       if (payload.actorId !== actorId) throw new Error("The signed-in account changed. Reload this campaign.");
       const value = await readDecisionContext(payload.packet, { campaignId, workspaceId, responseId, decisionId });
       if (mounted.current) setPreview(value);
-    } catch (error) { if (mounted.current) setMessage(error instanceof Error ? error.message : "Source review failed."); }
+    } catch (error) { if (mounted.current) setMessage(errorText(error, "Source review failed.")); }
     finally { locked.current = false; if (mounted.current) setBusy(false); }
   }
 
@@ -142,7 +143,7 @@ function DecisionEditor(props: Props) {
       const result = await sendPendingDecision(localStorage, request);
       if (result.confirmed) heldRequests.current.delete(pendingDecisionKey(request));
       if (mounted.current) { setMessage(result.message); if (result.confirmed) { setReason(current => current === request.intent.reason ? "" : current); setPreview(null); } }
-    } catch (error) { if (mounted.current) setMessage(error instanceof Error ? error.message : "Recovery storage is unavailable. No request was sent."); }
+    } catch (error) { if (mounted.current) setMessage(errorText(error, "Recovery storage is unavailable. No request was sent.")); }
     finally { locked.current = false; if (mounted.current) { setBusy(false); setAttempt(value => value + 1); } }
   }
 
@@ -159,7 +160,7 @@ function DecisionEditor(props: Props) {
       const result = await sendPendingDecision(localStorage, request);
       if (result.confirmed) heldRequests.current.delete(pendingDecisionKey(request));
       if (mounted.current) { setMessage(result.message); if (result.confirmed) { setReason(""); setPreview(null); } }
-    } catch (error) { if (mounted.current) setMessage(error instanceof Error ? error.message : "The request could not be retained. No new request was sent."); }
+    } catch (error) { if (mounted.current) setMessage(errorText(error, "The request could not be retained. No new request was sent.")); }
     finally { locked.current = false; if (mounted.current) { setBusy(false); setAttempt(value => value + 1); } }
   }
 

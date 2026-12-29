@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SynthesisContextOutputReader } from "./synthesis-context-output-reader";
@@ -17,7 +18,7 @@ type Preview = Awaited<ReturnType<typeof inspectSynthesisThematicChoicePreview>>
 type Entry = SynthesisRequestHistoryPage["entries"][number];
 type Props = ThematicInputScope & { userId: string; targetRecordId: string; label: string; thematicSha256: string;
   saved: Awaited<ReturnType<typeof inspectThematicContributionPage>>["choices"][number]; onAccessLost: () => void; onSaved: (receipt: Receipt) => void };
-const message = (cause: unknown) => cause instanceof Error ? cause.message : "The context choice could not be confirmed. Keep the original request and refresh access.";
+const message = (cause: unknown) => errorText(cause, "The context choice could not be confirmed. Keep the original request and refresh access.");
 
 export function SynthesisThematicContextChoice(props: Props) {
   return <Choice key={`${props.userId}:${props.workspaceId}:${props.campaignId}:${props.sourceId}:${props.sourceSha256}:${props.requestId}:${props.requestIntentSha256}:${props.actorId}:${props.targetRecordId}:${props.thematicSha256}`} {...props} />;

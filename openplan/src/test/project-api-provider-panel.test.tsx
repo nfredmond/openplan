@@ -136,7 +136,8 @@ describe("saved API selection in the project provider panel", () => {
       if (changed === "auth") saved.api_configuration_canonical = JSON.stringify({ ...config, authMode: "none" });
       return response({ turn: saved }, 201); };
     await open(); await fill(); consent(); send(); await screen.findByRole("button", { name: "Retry same request" });
-    expect(screen.getByRole("alert")).toHaveTextContent("retained API configuration could not be read");
+    // The schema's raw refusal stays off the screen.
+    expect(screen.getByRole("alert")).toHaveTextContent(/^The request could not be confirmed\.$/);
     expect(screen.queryByText(/Request saved/)).not.toBeInTheDocument();
   });
   it("retains the old destination and draft without executing it after configuration changes", async () => {

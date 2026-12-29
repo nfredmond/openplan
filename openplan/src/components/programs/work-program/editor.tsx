@@ -1,4 +1,5 @@
 "use client";
+import { schemaRefusals } from "@/lib/ui/error-text";
 import { WorkProgramWorkflow } from "./workflow";
 import { WorkProgramComparison } from "./comparison";
 import { WorkProgramExports } from "./exports";
@@ -79,7 +80,7 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
   async function save() {
     if (!amountsReady()) return;
     const parsed = workProgramDraftSchema.safeParse(upgradeWorkProgramDraft(draft));
-    if (!parsed.success) { setMessage(parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join(" · ")); return; }
+    if (!parsed.success) { setMessage(schemaRefusals(parsed.error.issues, { agency: "Responsible agency", responsibleAuthority: "Responsible authority or adopting body", currency: "Currency code", elements: "Work element" }).join(" ")); return; }
     setBusy(true); setMessage("");
     if (!pending.current || JSON.stringify(pending.current.draft) !== JSON.stringify(parsed.data) || pending.current.expectedRevision !== baseRevision) pending.current = { expectedRevision: baseRevision, requestId: crypto.randomUUID(), draft: parsed.data };
     try {
