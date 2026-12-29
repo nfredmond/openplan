@@ -104,7 +104,11 @@ describe("financial routes bind the complete agent write to the registered actio
     expect(f.consumed).toBe(true); expect(f.writes).toHaveLength(1);
     expect(f.audits).toMatchObject([{ actor_kind: "planner_agent", outcome: "succeeded", approval_id: approvalId }]);
     expect(f.selects.find(s => s.table === "assistant_action_approvals")?.columns).toBe("id, workspace_id, user_id, action_kind, input_hash, expires_at, consumed_at, created_at");
-    if (lane === "profile") expect(f.writes[0]).toMatchObject({ operation: "insert", value: { notes: "Approved note", funding_need_amount: null, local_match_need_amount: null } });
+    if (lane === "profile") {
+      expect(f.writes[0]).toMatchObject({ operation: "insert", value: { notes: "Approved note" } });
+      expect(f.writes[0].value).not.toHaveProperty("funding_need_amount");
+      expect(f.writes[0].value).not.toHaveProperty("local_match_need_amount");
+    }
     if (lane === "invoice") {
       expect(f.writes[0].value).toEqual({ project_id: projectId, funding_award_id: fundingAwardId, status: undefined });
       expect(f.filters).toEqual([
@@ -127,7 +131,7 @@ describe("financial routes bind the complete agent write to the registered actio
       return route("profile", new NextRequest("http://localhost/api/synthetic", init));
     });
     await executeAction(action, { onCompleted() {} }, { approvalEvidence: { approvalId, inputHash: f.inputHash, executionSource: "planner_agent_quick_link" } });
-    expect(f.writes[0].value.notes).toBeNull(); expect(f.consumed).toBe(true);
+    expect(f.writes[0].value).not.toHaveProperty("notes"); expect(f.consumed).toBe(true);
   });
   it("writes the closing date the planner approved, and refuses a different one", async () => {
     // The Planner Agent could not carry a due date before 2026-10-11; a planner

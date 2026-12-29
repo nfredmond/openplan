@@ -112,4 +112,19 @@ describe("/api/projects/[projectId]/funding-profile", () => {
       profile: expect.objectContaining({ project_id: PROJECT_ID }),
     });
   });
+
+  it("leaves a field the request does not name as stored, and still clears one sent empty", async () => {
+    await patchProjectFundingProfile(
+      new NextRequest(`http://localhost/api/projects/${PROJECT_ID}/funding-profile`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ localMatchNeedAmount: null, notes: "Match confirmed." }),
+      }),
+      { params: Promise.resolve({ projectId: PROJECT_ID }) }
+    );
+
+    const [written] = profileUpsertMock.mock.calls[0] as unknown as [Record<string, unknown>];
+    expect(written).toMatchObject({ local_match_need_amount: null, notes: "Match confirmed." });
+    expect(written).not.toHaveProperty("funding_need_amount");
+  });
 });

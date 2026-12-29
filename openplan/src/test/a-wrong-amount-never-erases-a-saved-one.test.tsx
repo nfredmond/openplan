@@ -168,7 +168,7 @@ describe("the likely award amount on a funding decision", () => {
     expect(mount()).not.toHaveAttribute("type", "number");
   });
 
-  it("saves a corrected amount, and sends the saved one untouched when only notes change", async () => {
+  it("saves a corrected amount, and leaves it alone when only notes change", async () => {
     const box = mount();
     fireEvent.change(box, { target: { value: "-5000" } });
     save();
@@ -181,7 +181,7 @@ describe("the likely award amount on a funding decision", () => {
     fireEvent.change(screen.getByLabelText("Fit notes"), { target: { value: "Matches the corridor plan." } });
     save();
     await waitFor(() => expect(transport).toHaveBeenCalledTimes(2));
-    expect(sent(1)).toMatchObject({ expectedAwardAmount: 300000, fitNotes: "Matches the corridor plan." });
+    expect(sent(1)).toEqual({ fitNotes: "Matches the corridor plan." });
   });
 
   it("still clears the amount when the planner empties the box", async () => {

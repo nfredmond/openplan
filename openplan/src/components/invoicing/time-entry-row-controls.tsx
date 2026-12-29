@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { changedFields } from "@/lib/api/changed-fields";
 import { Input } from "@/components/ui/input";
 import { describeRequestFailure } from "@/lib/http/request-failure";
 
@@ -53,6 +54,8 @@ export function TimeEntryRowControls({
   const [dateDraft, setDateDraft] = useState(entryDate ?? "");
   const [hoursDraft, setHoursDraft] = useState(String(hours));
   const [billableDraft, setBillableDraft] = useState(billable);
+  const typed = { entryDate: dateDraft, hours: Number(hoursDraft), billable: billableDraft };
+  const [saved, setSaved] = useState(typed);
   const [busy, setBusy] = useState<"save" | "delete" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,8 +65,23 @@ export function TimeEntryRowControls({
   }
   if (billed) return null;
 
+  /** The entry as the register shows it now. */
+  function resetToEntry() {
+    setError(null);
+    setDateDraft(entryDate ?? "");
+    setHoursDraft(String(hours));
+    setBillableDraft(billable);
+    setSaved({ entryDate: entryDate ?? "", hours, billable });
+  }
+
   async function save() {
     setError(null);
+    // Only what was changed here, so an older page does not undo a colleague's edit.
+    const changes = changedFields(saved, typed);
+    if (Object.keys(changes).length === 0) {
+      setOpen(false);
+      return;
+    }
     setBusy("save");
     try {
       const response = await fetch(`/api/invoicing/time-entries/${timeEntryId}`, {
@@ -71,9 +89,7 @@ export function TimeEntryRowControls({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           workspaceId,
-          entryDate: dateDraft,
-          hours: Number(hoursDraft),
-          billable: billableDraft,
+          ...changes,
         }),
       });
       const payload = (await response.json().catch(() => null)) as
@@ -114,7 +130,7 @@ export function TimeEntryRowControls({
   if (!open) {
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="openplan-inline-label" onClick={() => setOpen(true)}>
+        <button type="button" className="openplan-inline-label" onClick={() => { resetToEntry(); setOpen(true); }}>
           Correct
         </button>
         <button
@@ -175,10 +191,7 @@ export function TimeEntryRowControls({
           className="openplan-inline-label openplan-inline-label-muted"
           onClick={() => {
             setOpen(false);
-            setError(null);
-            setDateDraft(entryDate ?? "");
-            setHoursDraft(String(hours));
-            setBillableDraft(billable);
+            resetToEntry();
           }}
         >
           Cancel
