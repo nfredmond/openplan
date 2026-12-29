@@ -87,7 +87,7 @@ export function AerialProcessingFreshness({
         number, and it is the one a reader has no way to check.
       */}
       <span>
-        Read from the database at {stamp(renderedAt)}.{" "}
+        Read from the database at {stamp(renderedAt, { seconds: true })}.{" "}
         {isAutoRefreshing
           ? `It re-reads itself every ${autoRefreshSeconds} seconds while a job is open, and pauses while this tab is hidden.`
           : "This page does not update on its own."}

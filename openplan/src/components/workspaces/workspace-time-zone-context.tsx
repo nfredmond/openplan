@@ -19,9 +19,9 @@ export function WorkspaceTimeZoneProvider({ timeZone, children }: { timeZone: st
 }
 
 /** Prints a saved time in the workspace's zone, named: "Dec 24, 2026, 5:10 PM PST". */
-export function useRecordStamp(): (value: string | null | undefined) => string {
+export function useRecordStamp(): (value: string | null | undefined, options?: { seconds?: boolean }) => string {
   const timeZone = useContext(WorkspaceTimeZoneContext);
-  return useCallback((value) => formatRecordStamp(value, timeZone), [timeZone]);
+  return useCallback((value, options) => formatRecordStamp(value, timeZone, options), [timeZone]);
 }
 
 /** Prints only the day a saved time fell on in the workspace: "Dec 24, 2026". */
