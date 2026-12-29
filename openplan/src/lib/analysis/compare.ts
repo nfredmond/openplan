@@ -26,7 +26,7 @@ export type MetricDelta = {
    * nothing, because a reader has no way to tell the two apart.
    */
   incomparable: boolean;
-  /** Why, in one sentence a planner can act on. Null when comparable. */
+  /** One sentence per reason. Null when comparable. */
   incomparableReason: string | null;
 };
 
@@ -181,34 +181,36 @@ function crashCoverage(metrics: MetricsRecord) {
   const label = typeof snapshot?.label === "string" && snapshot.label.trim() ? snapshot.label : source;
   // A completed extract says what was read, never that every crash was reported.
   const status = estimated ? "estimated from area" : readGap ?? severityGap ?? (unrecorded ? "coverage unknown" : "complete read");
+  const gaps = [readGap, unrecorded].filter((gap): gap is string => Boolean(gap));
+  const allGaps = severityGap ? [...gaps, severityGap] : gaps;
   return {
-    source, severity, years: years.join(", "), estimated, gap: readGap ?? severityGap ?? unrecorded,
+    source, severity: scope, years: years.join(", "), estimated, gap: allGaps,
     // A crash with no severity still leaves the fatal count whole when the source says nobody died in it.
-    fatalGap: readGap ?? (possiblyFatal === 0 ? null : severityGap) ?? unrecorded,
+    fatalGap: possiblyFatal === 0 ? gaps : allGaps,
     description: [label || "Source unknown", years.join(", ") || "years unknown", scope, status].filter(Boolean).join(" · "),
   };
-}
-
-/** One short line saying which run falls short, and how. */
-function crashGapReason(what: string, current: string | null, baseline: string | null): string | null {
-  if (current === baseline) return current && `${what} not compared. Both runs: ${current}.`;
-  return `${what} not compared. ${[current && `This run: ${current}.`, baseline && `Baseline: ${baseline}.`].filter(Boolean).join(" ")}`;
 }
 
 export function compareCrashCoverage(currentMetrics: MetricsRecord, baselineMetrics: MetricsRecord) {
   const current = crashCoverage(currentMetrics);
   const baseline = crashCoverage(baselineMetrics);
-  const refusal = (what: string, currentGap: string | null, baselineGap: string | null) => current.estimated || baseline.estimated
-    ? "Crash figures not compared: " + (current.estimated && baseline.estimated ? "both runs estimated them from area."
-      : (current.estimated ? "this run" : "the baseline") + " estimated its crash figures from area and the other run does not say it did.")
-    : currentGap || baselineGap ? crashGapReason(what, currentGap, baselineGap)
-    : current.source !== baseline.source ? "The runs use different crash sources."
-    : current.years !== baseline.years ? "The runs cover different crash years."
-    : current.severity !== baseline.severity ? "The crash sources cover different severities." : null;
-  const fatalReason = refusal("Crash counts", current.fatalGap, baseline.fatalGap);
+  const differences = [
+    current.source && baseline.source && current.source !== baseline.source && "The runs use different crash sources.",
+    current.years && baseline.years && current.years !== baseline.years && "The runs cover different crash years.",
+    current.severity && baseline.severity && current.severity !== baseline.severity && "The crash sources cover different severities.",
+    current.estimated && baseline.estimated ? "Both runs estimated crashes from area."
+      : current.estimated ? "This run estimated crashes from area."
+      : baseline.estimated ? "The baseline estimated its crash figures from area." : null,
+  ];
+  const refusal = (a: string[], b: string[]) => [
+    ...differences,
+    ...a.map(gap => `${b.includes(gap) ? "Both runs" : "This run"}: ${gap}.`),
+    ...b.filter(gap => !a.includes(gap)).map(gap => `Baseline: ${gap}.`),
+  ].filter(Boolean).join(" ") || null;
   return {
-    current: current.description, baseline: baseline.description, fatalReason,
-    reason: refusal(fatalReason ? "Crash counts" : "Safety score", current.gap, baseline.gap),
+    current: current.description, baseline: baseline.description,
+    fatalReason: refusal(current.fatalGap, baseline.fatalGap),
+    reason: refusal(current.gap, baseline.gap),
   };
 }
 

@@ -347,7 +347,7 @@ describe("buildAssistantChatContextLines", () => {
 
     expect(joined).toContain('Analysis run: "Elm St corridor scan" (created 2026-07-02)');
     expect(joined).toContain("query: Elm Street between 1st and 9th");
-    expect(joined).toContain("Crash counts not compared. Both runs: no crash source recorded.");
+    expect(joined).toContain("Both runs: no crash source recorded.");
     expect(joined).not.toContain('"crashes":14');
     expect(joined).toContain('Run metrics: {"population":5000,"jobs":1200}');
     expect(joined).toContain('Baseline run: "Baseline corridor scan", metrics {"population":4800,"jobs":1100}');
@@ -370,7 +370,7 @@ describe("buildAssistantChatContextLines", () => {
     context.run.metrics = { totalFatalCrashes: 5, safetyScore: 70, sourceSnapshots };
     context.baselineRun!.metrics = { totalFatalCrashes: 4, safetyScore: 60, sourceSnapshots };
     const joined = buildAssistantChatContextLines(context).join("\n");
-    expect(joined).toContain("Safety score not compared. Both runs: 6 crashes have no severity.");
+    expect(joined).toContain("Both runs: 6 crashes have no severity.");
     expect(joined).toContain("Fatal Crashes 1");
     expect(joined).toContain('Run metrics: {"totalFatalCrashes":5}');
   });

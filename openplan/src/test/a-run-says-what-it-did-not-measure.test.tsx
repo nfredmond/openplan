@@ -402,10 +402,10 @@ describe("a run says what it did not measure", () => {
     const estimated = { ...measuredMetrics, totalFatalCrashes: 4, sourceSnapshots: { ...measuredMetrics.sourceSnapshots, crashes: { source: "fars-estimate" } } };
     const fatal = buildMetricDeltas(measuredMetrics, estimated).find((delta) => delta.key === "totalFatalCrashes");
     expect(fatal).toMatchObject({ delta: null, incomparable: true });
-    expect(fatal?.incomparableReason).toContain("the baseline estimated its crash figures");
+    expect(fatal?.incomparableReason).toContain("The baseline estimated its crash figures");
     // A run that never said is not said to have counted them.
     const silent = buildMetricDeltas(estimated, { totalFatalCrashes: 2 }).find((delta) => delta.key === "totalFatalCrashes");
-    expect(silent?.incomparableReason).toContain("the other run does not say it did");
+    expect(silent?.incomparableReason).toContain("Baseline: no crash source recorded.");
   });
 
   it("does not print a withheld score in a model run's line", () => {
