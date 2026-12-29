@@ -94,7 +94,7 @@ BEGIN
 END $$;
 
 CREATE OR REPLACE FUNCTION public.read_engagement_response_snapshot(p_campaign uuid, p_published_only boolean DEFAULT false)
-RETURNS jsonb LANGUAGE sql STABLE STRICT SECURITY INVOKER SET search_path = '' AS $$
+RETURNS jsonb LANGUAGE sql STABLE STRICT SECURITY INVOKER SET search_path = pg_catalog, public, pg_temp AS $$
  SELECT jsonb_build_object('campaignId',p_campaign,'publishedOnly',p_published_only,'count',count(*),
   'entries',COALESCE(jsonb_agg(to_jsonb(entry) ORDER BY entry.sort_order,entry.created_at,entry.id),'[]'::jsonb))
  FROM (
