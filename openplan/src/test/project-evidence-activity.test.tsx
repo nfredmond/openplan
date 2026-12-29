@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProjectEvidenceAndActivity } from "@/app/(app)/projects/[projectId]/_components/project-evidence-activity";
+import { ProjectPostureUnified } from "@/app/(app)/projects/[projectId]/_components/project-posture-unified";
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: ComponentPropsWithoutRef<"a"> & { href: string }) => (
@@ -54,6 +55,30 @@ function baseProps(projectId: string) {
  * /explore reads `?projectId=` and inherits the project's study area, so the
  * first run created from this prompt must start scoped to this project.
  */
+describe("a project with one planned mission and no evidence packages", () => {
+  const posture = { ...baseProps("proj-a").aerialProjectPosture, missionCount: 1 };
+
+  it("does not say No missions above the mission count", () => {
+    const { container } = render(
+      <ProjectPostureUnified timeZone="UTC" rtpPosture={null} rtpPostureUpdatedAt={null}
+        aerialPosture={posture} aerialPostureUpdatedAt="2026-12-29T01:18:00Z" />
+    );
+    expect(container.textContent).toContain("No packages yet");
+    expect(container.textContent).toContain("1 mission · 0 active");
+    expect(container.textContent).not.toContain("No missions");
+  });
+
+  it("does not call the verification readiness Unknown", () => {
+    const { container } = render(
+      <ProjectEvidenceAndActivity timeZone="UTC" {...baseProps("proj-a")} aerialProjectPosture={posture}
+        aerialMissions={[{ id: "m1", title: "New visit", status: "planned", mission_type: "general",
+          geography_label: null, collected_at: null, updated_at: "2026-12-29T01:18:00Z" }]} />
+    );
+    expect(container.textContent).toContain("Verification readinessNo packages yet");
+    expect(container.textContent).not.toContain("Unknown");
+  });
+});
+
 describe("ProjectEvidenceAndActivity", () => {
   it("sends the first-run prompt to Corridor analysis carrying this project", () => {
     render(<ProjectEvidenceAndActivity timeZone="UTC" {...baseProps("proj-a")} />);

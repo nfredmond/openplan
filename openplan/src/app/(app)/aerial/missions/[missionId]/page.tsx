@@ -272,7 +272,7 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
     ? null
     : orthoPreview.status === "refused" && orthoPreview.reason === "no_preview_artifact" &&
         !processingJobsUnreadable && processingJobs.length === 0 && !packagesUnreadable && packages.length === 0
-      ? "No imagery processed yet. Add photos to start."
+      ? "No imagery processed yet."
       : orthoPreview.detail;
   const processingJobSummaries = processingJobs.map((job) =>
     summarizeAerialProcessingJob(job, { now: renderedAt, silenceMinutes })
@@ -351,9 +351,7 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
                 posture.verificationReadiness === "none" ? "pending" : posture.verificationReadiness
               )}
             >
-              {posture.verificationReadiness === "none"
-                ? "No packages yet"
-                : formatAerialVerificationReadinessLabel(posture.verificationReadiness)}
+              {formatAerialVerificationReadinessLabel(posture.verificationReadiness)}
             </StatusBadge>
           }
         />
@@ -474,9 +472,7 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
                         : projectAerialPosture.verificationReadiness
                     )}
                   >
-                    {projectAerialPosture.verificationReadiness === "none"
-                      ? "No packages yet"
-                      : formatAerialVerificationReadinessLabel(projectAerialPosture.verificationReadiness)}
+                    {formatAerialVerificationReadinessLabel(projectAerialPosture.verificationReadiness)}
                   </StatusBadge>
                 }
               />

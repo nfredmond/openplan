@@ -294,7 +294,10 @@ describe("aerial mission processing jobs are visible", () => {
     });
     jobsLimitMock.mockResolvedValue({ data: [], error: null });
     const text = (await renderMissionPage("map")).textContent;
-    expect(text).toContain("No imagery processed yet");
+    expect(text).toContain("No imagery processed yet.");
+    // Photos may already be uploaded, and a viewer cannot add any.
+    expect(text).not.toContain("Add photos");
+    expect(text).toContain("No packages yet");
     expect(text).not.toContain("ortho_preview");
     expect(text).toContain("0 ready · 1 mission");
     expect(text).not.toContain("No missions yet");

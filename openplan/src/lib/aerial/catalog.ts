@@ -135,6 +135,9 @@ export function aerialPackageStatusTone(status: string): "neutral" | "info" | "s
 
 export function formatAerialVerificationReadinessLabel(readiness: string): string {
   switch (readiness) {
+    // A project or mission summary with no evidence packages at all.
+    case "none":
+      return "No packages yet";
     case "pending":
       return "Verification pending";
     case "partial":
