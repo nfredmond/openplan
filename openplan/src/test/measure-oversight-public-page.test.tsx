@@ -1023,6 +1023,24 @@ describe("the public measure oversight page", () => {
     }
   });
 
+  it("stacks every table on a phone, with each value beside its column's name", async () => {
+    seedTwoDividedQuarters();
+    await renderPage();
+    const tables = screen.getAllByRole("table");
+    expect(tables).toHaveLength(6);
+    for (const table of tables) {
+      // A least width is what pushed the money columns past the edge of a phone.
+      expect(table.className).not.toMatch(/min-w-/);
+      expect(table.className).toMatch(/\bblock\b/);
+      const headings = [...table.querySelectorAll("thead th")].map((cell) => cell.textContent);
+      for (const row of table.querySelectorAll("tbody tr")) {
+        const cells = [...row.querySelectorAll("td")];
+        expect(cells).toHaveLength(headings.length);
+        expect(cells.slice(1).map((cell) => cell.dataset.label)).toEqual(headings.slice(1));
+      }
+    }
+  });
+
   it("names an unreported period as unreported rather than as zero", async () => {
     await renderPage();
 
