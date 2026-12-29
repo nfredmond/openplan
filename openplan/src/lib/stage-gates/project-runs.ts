@@ -5,9 +5,9 @@ type ReadError = { message: string; code?: string };
 
 /** The three run tables a gate decision may cite, and where each one lives. */
 export const RUN_CITATION_TABLES = {
-  runId: { table: "runs", column: "run_id", label: "analysis run", titleColumn: "title" },
-  modelRunId: { table: "model_runs", column: "model_run_id", label: "model run", titleColumn: "run_title" },
-  countyRunId: { table: "county_runs", column: "county_run_id", label: "county run", titleColumn: "run_name" },
+  runId: { table: "runs", column: "run_id", label: "analysis run" },
+  modelRunId: { table: "model_runs", column: "model_run_id", label: "model run" },
+  countyRunId: { table: "county_runs", column: "county_run_id", label: "county run" },
 } as const;
 
 export type RunCitationKey = keyof typeof RUN_CITATION_TABLES;
@@ -102,13 +102,13 @@ export async function readCitableProjectRuns(
 ): Promise<{ data: CitableProjectRun[] | null; error: ReadError | null }> {
   const { filter, error: linkError } = await projectRunFilter(supabase, project.id, kind);
   if (linkError) return { data: null, error: linkError };
-  const { table, titleColumn } = RUN_CITATION_TABLES[kind];
-  const runs = supabase
-    .from(table)
-    .select(`id, title:${titleColumn}, ${kind === "modelRunId" ? "status, " : ""}created_at`)
+  const runs =
+    kind === "modelRunId"
+      ? supabase.from("model_runs").select("id, title:run_title, status, created_at").eq("status", "succeeded")
+      : supabase.from("runs").select("id, title, created_at");
+  const { data, error } = await runs
     .eq("workspace_id", project.workspace_id)
-    .or(filter);
-  const { data, error } = await (kind === "modelRunId" ? runs.eq("status", "succeeded") : runs)
+    .or(filter)
     .order("created_at", { ascending: false })
     .limit(50);
   return { data: data as CitableProjectRun[] | null, error };

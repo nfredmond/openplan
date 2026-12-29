@@ -375,7 +375,7 @@ describe("POST /api/stage-gates/decisions records a human gate decision", () => 
    * A gate decision is the verdict a funder relies on, so the columns the lookup
    * filters on are asserted here rather than simulated.
    */
-  it("looks the cited run up by id, by workspace and by project, not by id alone", async () => {
+  it("looks the cited run up by id AND by workspace, not by id alone", async () => {
     const response = await postDecision(
       jsonRequest(validDecisionBody({ modelRunId: MODEL_RUN_ID }))
     );
