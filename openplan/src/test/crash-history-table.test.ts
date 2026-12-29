@@ -12,6 +12,10 @@ const WORKSPACE_ID = "11111111-1111-4111-8111-111111111111";
 const INGEST_ID = "22222222-2222-4222-8222-222222222222";
 
 const state = vi.hoisted(() => ({
+  size: 12,
+  scope: [] as [string, unknown][],
+  cutoff: "2023-06-30" as string | null,
+  severity: "kabco_full",
   matched: 12 as number | null,
   reported: 12,
   truncated: false,
@@ -24,7 +28,7 @@ vi.mock("@/lib/observability/audit", () => ({
   createApiAuditLogger: () => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }),
 }));
 vi.mock("@/lib/workspaces/membership", () => ({
-  checkWorkspaceMembership: async () => ({ ok: true, role: "owner" }),
+  checkWorkspaceMembership: async () => ({ ok: true, role: "viewer" }),
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -36,22 +40,23 @@ vi.mock("@/lib/supabase/server", () => ({
         const result = () => {
           if (table === "safety_crash_ingests") {
             const ingest = {
-              id: INGEST_ID, project_id: null, status: "ready", source_id: "odot-or", severity_completeness: "kabco_full",
-              crash_count: state.reported, geocoded_count: 12, stored_count: 12, truncated: state.truncated, years_requested: [2021, 2022, 2023],
-              dimension_coverage: null, involvement_basis: null, published_through: "2023-06-30", published_through_provenance: null,
+              id: INGEST_ID, project_id: null, status: "ready", source_id: "odot-or", severity_completeness: state.severity,
+              min_lon: -101, max_lon: -99, min_lat: 39, max_lat: 41, created_at: "2025-04-01T00:00:00Z",
+              crash_count: state.reported, geocoded_count: state.size, stored_count: state.size, truncated: state.truncated, years_requested: [2018, 2019, 2020, 2021, 2022, 2023],
+              dimension_coverage: null, involvement_basis: "crash_flags", published_through: state.cutoff, published_through_provenance: null,
             };
-            return { data: state.hasIngest ? [ingest] : [], error: null };
+            return { data: state.hasIngest && state.scope.some(([key, value]) => key === "workspace_id" && value === WORKSPACE_ID) ? [ingest] : [], error: null };
           }
           if (options?.head) {
             // Only workspace and acquisition: the custody count. More: the filtered count.
             const custody = filters.every((column) => ["workspace_id", "ingest_id"].includes(column));
             if (!custody && state.matched === null) return { count: null, error: { message: "timeout" } };
-            return { count: custody ? 12 : state.matched, error: null };
+            return { count: custody ? state.size : state.matched, error: null };
           }
           state.pageReads += 1;
           return { data: range ? state.rows.slice(range[0], range[1] + 1) : [], error: null };
         };
-        const filter = (column: string) => { filters.push(column); return chain; };
+        const filter = (column: string, value: unknown) => { state.scope.push([column, value]); filters.push(column); return chain; };
         const chain = {
           eq: filter, is: filter, gte: filter, lte: filter, in: filter,
           or: () => chain, order: () => chain, limit: () => chain,
@@ -236,6 +241,10 @@ describe("the route", () => {
   ));
 
   beforeEach(() => {
+    state.scope = [];
+    state.severity = "kabco_full";
+    state.cutoff = "2023-06-30";
+    state.size = 12;
     state.matched = 12;
     state.reported = 12;
     state.truncated = false;
@@ -247,6 +256,96 @@ describe("the route", () => {
       pedestrian_involved: properties.pedestrianInvolved, bicyclist_involved: properties.bicyclistInvolved, motorcyclist_involved: false,
       longitude: -100, latitude: 40,
     }));
+  });
+
+  const periods = (changes: Record<string, string> = {}) => GET(new NextRequest(
+    "http://localhost/api/safety/crashes/export?" + new URLSearchParams({
+      workspaceId: WORKSPACE_ID, ingestId: INGEST_ID, minLon: "-101", minLat: "39", maxLon: "-99", maxLat: "41",
+      format: "periods", beforeStart: "2018-01-01", beforeEnd: "2019-12-31", afterStart: "2021-01-01",
+      afterEnd: "2022-12-31", involvement: "pedestrian", severity: "fatal", ...changes,
+    })
+  ));
+
+  function completePeriods() {
+    state.rows = Array.from({ length: 1003 }, (_, i) => ({
+      ...state.rows[0], id: String(i), collision_year: [2018, 2019, 2020, 2021, 2022][i % 5],
+      pedestrian_involved: i === 0 || i === 1 || i === 3 || i === 1002,
+      severity: i === 1 ? "injury" : "fatal",
+    }));
+    state.matched = state.size = state.reported = state.rows.length;
+  }
+
+  it("lets a viewer compare two windows on the same full read and download the same counts", async () => {
+    completePeriods();
+    state.rows[1001].pedestrian_involved = true;
+    const response = await periods();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).toMatchObject({ before: 2, after: 1, difference: -1, annual: false });
+    expect(body.csv).toContain("2020-01-01 to 2020-12-31");
+    expect(body.csv).toContain("Before,2018-01-01 to 2019-12-31,2");
+    expect(body.csv).toContain("After,2021-01-01 to 2022-12-31,1");
+    expect(body.csv).toContain("Who was involved: Pedestrian");
+    expect(body.csv).toContain("Severity: Fatal");
+    expect(body.csv).toContain("Counts alone cannot show");
+    expect(state.scope).toContainEqual(["ingest_id", [INGEST_ID]]);
+    expect(state.pageReads).toBeGreaterThan(1);
+    expect(await (await periods({ involvement: "bicyclist" })).json()).toMatchObject({ before: 0, after: 0, difference: 0 });
+  });
+
+  it("refuses overlap, a different workspace or extent, a short page and an uncounted read", async () => {
+    completePeriods();
+    expect((await periods({ beforeEnd: "2021-01-01" })).status).toBe(400);
+    expect((await periods({ workspaceId: "33333333-3333-4333-8333-333333333333" })).status).toBe(409);
+    expect((await periods({ minLon: "-100" })).status).toBe(409);
+    state.rows.pop();
+    expect((await periods()).status).toBe(409);
+    state.matched = null;
+    expect((await periods()).status).toBe(409);
+  });
+
+  it("does not combine repeated rows, mixed sources or a truncated read", async () => {
+    completePeriods();
+    state.rows[1002].id = state.rows[0].id;
+    expect((await periods()).status).toBe(409);
+    completePeriods();
+    state.rows[1002].source_id = "another";
+    expect((await periods()).status).toBe(409);
+    completePeriods();
+    state.truncated = true;
+    expect((await periods()).status).toBe(409);
+  });
+
+  it("includes the end dates, excludes construction and refuses an unequal partial period", async () => {
+    completePeriods();
+    state.rows.forEach(row => { row.collision_date = row.collision_year + "-01-31"; });
+    const dates = { beforeEnd: "2018-01-31", afterEnd: "2021-01-31" };
+    expect(await (await periods(dates)).json()).toMatchObject({
+      before: 1, after: 1, difference: 0, omitted: "2018-02-01 to 2020-12-31",
+    });
+    expect(await (await periods({ ...dates, afterEnd: "2021-01-30" })).json()).toMatchObject({
+      before: 1, after: 0, difference: null, annual: false,
+    });
+  });
+
+  it("withholds gaps, partial years, unsupported severity and fatal-only differences", async () => {
+    completePeriods();
+    const annual = await (await periods({ beforeEnd: "2018-12-31" })).json();
+    expect(annual).toMatchObject({ before: 1, after: 1, difference: -0.5, annual: true });
+    expect(annual.csv).toContain("per year");
+    expect(annual).toMatchObject({ beforeRate: 1, afterRate: 0.5 });
+    state.cutoff = null;
+    expect(await (await periods({ beforeEnd: "2018-12-31" })).json()).toMatchObject({ difference: null });
+    state.cutoff = "2023-06-30";
+    expect(await (await periods({ afterEnd: "2022-10-01" })).json()).toMatchObject({ difference: null });
+    expect(await (await periods({ afterEnd: "2023-12-31" })).json()).toMatchObject({ difference: null, after: null });
+    state.severity = "fatal_only";
+    expect(await (await periods()).json()).toMatchObject({ difference: null, before: 1, after: 1 });
+    state.severity = "fatal_injury_only";
+    expect(await (await periods({ severity: "severe_injury" })).json()).toMatchObject({ difference: null, before: null });
+    state.severity = "kabco_full";
+    state.rows.forEach(row => { if (row.collision_year === 2019) row.collision_year = 2018; });
+    expect(await (await periods()).json()).toMatchObject({ difference: null, before: null, after: 1 });
   });
 
   it("returns the table as a named CSV", async () => {
