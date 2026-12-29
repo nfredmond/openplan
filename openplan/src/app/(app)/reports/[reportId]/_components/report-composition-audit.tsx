@@ -143,11 +143,11 @@ export function ReportCompositionAudit({
                   </div>
                   {/*
                    * The SHARED disclosure line, not a second one assembled here.
-                   * This panel used to render `engine Â· status`, which is the
+                   * This panel used to render `engine · status`, which is the
                    * same run described two ways: with a claim tier on the public
                    * plan page and without one on the page a planner uses to
                    * decide what the packet may say. `disclosureLine` is built by
-                   * `formatRtpEvidenceRunDisclosureLine` â€” one definition, and
+                   * `formatRtpEvidenceRunDisclosureLine` — one definition, and
                    * it already distinguishes "no tier recorded" from "the tier
                    * could not be read".
                    */}
@@ -229,7 +229,7 @@ export function ReportCompositionAudit({
                       </a>
                     </div>
                   </div>
-                  {canWrite && <FileDeliveries artifactId={artifact.id} />}
+                  {canWrite && <FileDeliveries artifact={artifact} />}
                 </div>
               ))}
             </DeliveryHistory>

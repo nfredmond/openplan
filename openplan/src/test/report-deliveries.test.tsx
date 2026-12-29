@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReportCompositionAudit } from "@/app/(app)/reports/[reportId]/_components/report-composition-audit";
 
 const files = ["new", "html", "old"].map(id => ({
-  id, artifact_kind: id === "html" ? "html" : "pdf", generated_at: "2025-01-01T14:00:00Z", storage_path: null, metadata_json: null,
+  id, artifact_kind: id === "html" ? "html" : "pdf", generated_at: `2025-01-01T${id === "old" ? 13 : 14}:00:00Z`, storage_path: null, metadata_json: null,
 }));
 function panel(canWrite = true, all = false) {
   return render(<ReportCompositionAudit reportId="report" calendar={null} canWrite={canWrite}
@@ -53,6 +53,11 @@ describe("delivery records in Generated files", () => {
     expect(flags.map(flag => flag.parentElement?.querySelector("strong")?.textContent)).toEqual(["Other Board", "Transit-Board"]);
     expect(flags.every(flag => flag.closest("[id]")?.id === "artifact-old")).toBe(true);
     expect(fetch).toHaveBeenCalledTimes(1);
+    const names = screen.getAllByRole("button").map(button => button.getAttribute("aria-label"));
+    expect(names).toContain("Record delivery of HTML generated Jan 1, 2025, 2:00 PM UTC");
+    expect(names).toContain("Correct delivery for Transit-Board · March 2, 2025, HTML generated Jan 1, 2025, 2:00 PM UTC");
+    expect(names).toContain("Withdraw delivery for Transit-Board · March 2, 2025, HTML generated Jan 1, 2025, 2:00 PM UTC");
+    expect(new Set(names).size).toBe(names.length);
     expect(screen.getAllByText("Record delivery")).toHaveLength(3);
     expect(screen.getByText("Delivery history").parentElement).toHaveTextContent("Withdrawn · Duplicate");
   });
@@ -65,6 +70,7 @@ describe("delivery records in Generated files", () => {
     vi.stubGlobal("fetch", fetch);
     const page = panel();
     fireEvent.click(await screen.findByText("Record delivery"));
+    expect(screen.getByRole("group", { name: "Record delivery of PDF generated Jan 1, 2025, 2:00 PM UTC" })).toBeInTheDocument();
     type("Organization", board.organization);
     type("Date received", board.day);
     type("Note (optional)", "Office copy");
@@ -116,7 +122,7 @@ describe("delivery records in Generated files", () => {
     press("Save record");
     await screen.findByText("Transit District");
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toMatchObject({ corrects: board.id, reason: "Spelling", organization: updated.organization });
-    press("Withdraw");
+    fireEvent.click(screen.getByText("Withdraw"));
     type("Reason", "Duplicate");
     press("Withdraw record");
     const dialog = await screen.findByRole("alertdialog");

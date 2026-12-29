@@ -8,13 +8,14 @@ import { Input } from "@/components/ui/input";
 import { RetrySave } from "@/components/ui/retry-save";
 import { Textarea } from "@/components/ui/textarea";
 import { sendRecoverableSave } from "@/lib/http/recoverable-save";
-import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkspaceRecordTime, formatWorkspaceTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type Delivery = {
   id: string; artifact_id: string; day: string; organization: string; note: string | null;
   corrects: string | null; reason: string | null; withdrawn: boolean; recorded_at: string;
 };
 type FileRef = { id: string; artifact_kind: string };
+type GeneratedFile = FileRef & { generated_at: string | null };
 type Command = {
   artifactId: string; requestId: string; organization?: string; day?: string; note?: string;
   corrects?: string; reason?: string; withdrawn?: true;
@@ -84,16 +85,17 @@ export function DeliveryHistory({ reportId, files, calendar, children }: {
   </Deliveries.Provider>;
 }
 
-export function FileDeliveries({ artifactId }: { artifactId: string }) {
+export function FileDeliveries({ artifact }: { artifact: GeneratedFile }) {
   const context = useContext(Deliveries);
-  const history = context?.data?.byFile.get(artifactId);
+  const history = context?.data?.byFile.get(artifact.id);
   if (!history || !context?.data) return null;
-  return <DeliveryEditor key={context.data.userId} {...context} userId={context.data.userId} artifactId={artifactId} history={history} />;
+  return <DeliveryEditor key={context.data.userId} {...context} userId={context.data.userId} artifact={artifact} history={history} />;
 }
 
-function DeliveryEditor({ url, reload, calendar, history, artifactId, userId }: Context & {
-  history: History; artifactId: string; userId: string;
+function DeliveryEditor({ url, reload, calendar, history, artifact, userId }: Context & {
+  history: History; artifact: GeneratedFile; userId: string;
 }) {
+  const artifactId = artifact.id;
   const key = `report-delivery:${userId}:${artifactId}`;
   const [form, setForm] = useState<{ row?: Delivery; withdraw?: boolean } | null>(null);
   const [pending, setPending] = useState<Command | null>(null);
@@ -138,6 +140,11 @@ function DeliveryEditor({ url, reload, calendar, history, artifactId, userId }: 
 
   const date = (day: string) => formatWorkspaceRecordTime(day, calendar);
   const row = form?.row;
+  const action = form?.withdraw ? "Withdraw" : row ? "Correct" : "Record";
+  // Several files and organizations share a page, so each control names its own.
+  const file = `${artifact.artifact_kind.toUpperCase()} generated ${formatWorkspaceTime(artifact.generated_at, calendar)}`;
+  const title = (action: string, entry: Delivery) => `${action} delivery for ${entry.organization} · ${date(entry.day)}`;
+  const label = (action: string, entry?: Delivery) => entry ? `${title(action, entry)}, ${file}` : `${action} delivery of ${file}`;
   function describe(entry: Delivery) {
     return <>
       <strong>{entry.organization}</strong> · {date(entry.day)}
@@ -152,8 +159,8 @@ function DeliveryEditor({ url, reload, calendar, history, artifactId, userId }: 
       {describe(entry)}
       {history.earlier.has(entry.id) && <p className="font-medium text-amber-800 dark:text-amber-300">Has an earlier version</p>}
       {canStart && <div className="flex flex-wrap gap-2">
-        <Button variant="link" size="sm" onClick={() => { setNotice(""); setForm({ row: entry }); }}>Correct</Button>
-        <Button variant="link" size="sm" onClick={() => { setNotice(""); setForm({ row: entry, withdraw: true }); }}>Withdraw</Button>
+        <Button variant="link" size="sm" aria-label={label("Correct", entry)} onClick={() => { setNotice(""); setForm({ row: entry }); }}>Correct</Button>
+        <Button variant="link" size="sm" aria-label={label("Withdraw", entry)} onClick={() => { setNotice(""); setForm({ row: entry, withdraw: true }); }}>Withdraw</Button>
       </div>}
     </div>)}
     {history.past.length > 0 && <details>
@@ -165,7 +172,7 @@ function DeliveryEditor({ url, reload, calendar, history, artifactId, userId }: 
     </details>}
     {notice && <p role="status">{notice}</p>}
     {pending && <RetrySave what={pending.organization ?? pending.reason} busy={busy} onRetry={() => void save(pending)} />}
-    {canStart && <Button variant="outline" size="sm" onClick={() => { setNotice(""); setForm({}); }}>Record delivery</Button>}
+    {canStart && <Button variant="outline" size="sm" aria-label={label("Record")} onClick={() => { setNotice(""); setForm({}); }}>Record delivery</Button>}
     {form && <form onSubmit={async event => {
       event.preventDefault();
       const values = new FormData(event.currentTarget);
@@ -180,8 +187,8 @@ function DeliveryEditor({ url, reload, calendar, history, artifactId, userId }: 
         ...(form.withdraw ? { withdrawn: true } : { organization: value("organization"), day: value("day"), note: value("note") }),
       });
     }}>
-      <fieldset disabled={busy || !!pending} className="grid min-w-0 gap-2">
-        <legend className="font-medium">{row ? `${form.withdraw ? "Withdraw" : "Correct"} delivery for ${row.organization} · ${date(row.day)}` : "Record delivery"}</legend>
+      <fieldset disabled={busy || !!pending} aria-label={label(action, row)} className="grid min-w-0 gap-2">
+        <legend className="font-medium">{row ? title(action, row) : "Record delivery"}</legend>
         {!form.withdraw && <>
           <label>Organization<Input name="organization" defaultValue={row?.organization} required maxLength={200} /></label>
           <label>Date received<Input name="day" type="date" defaultValue={row?.day} required /></label>

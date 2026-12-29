@@ -139,7 +139,7 @@ export function RtpReportDetail({
   };
   currentContext: {
     /**
-     * `null` means the live section list could not be READ â€” a different fact
+     * `null` means the live section list could not be READ — a different fact
      * from an empty list, and the two must not render the same sentence.
      */
     enabledSectionKeys: string[] | null;
@@ -538,7 +538,7 @@ export function RtpReportDetail({
                 {sections.map((section) => (
                   <div key={`${section.id}-descriptor`} className="text-xs text-muted-foreground">
                     <span className="font-semibold text-foreground">{sectionTitle(section.section_key)}</span>
-                    {" Â· "}{section.enabled ? "Included" : "Excluded"}
+                    {" · "}{section.enabled ? "Included" : "Excluded"}
                   </div>
                 ))}
               </div>
@@ -577,7 +577,7 @@ export function RtpReportDetail({
                       >
                         Download {artifact.artifact_kind.toUpperCase()}
                       </a>
-                      {canWrite && <FileDeliveries artifactId={artifact.id} />}
+                      {canWrite && <FileDeliveries artifact={artifact} />}
                     </div>
                   ))}
                 </DeliveryHistory>
@@ -607,7 +607,7 @@ export function RtpReportDetail({
                     <p className="module-metric-label">Horizon</p>
                     <p className="module-metric-value text-sm">
                       {typeof cycle.horizon_start_year === "number" && typeof cycle.horizon_end_year === "number"
-                        ? `${cycle.horizon_start_year}â€“${cycle.horizon_end_year}`
+                        ? `${cycle.horizon_start_year}–${cycle.horizon_end_year}`
                         : "Not set"}
                     </p>
                   </div>

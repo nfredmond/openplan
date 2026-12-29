@@ -428,7 +428,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     await renderPage();
     expectRtpMembershipQuery();
     expect(screen.getByRole("button", { name: "Save details" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Record delivery" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Record delivery of HTML generated / })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^(Re)?generate (HTML|PDF) packet$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Save.*section/i })).toBeInTheDocument();
     // The button and the card beside it name the same thing.

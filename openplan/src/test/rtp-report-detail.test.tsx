@@ -233,12 +233,13 @@ describe("RtpReportDetail", () => {
       expect(screen.queryByTestId("rtp-report-section-controls")).not.toBeInTheDocument();
       expect(screen.getByLabelText("Read-only report details")).toBeInTheDocument();
       expect(document.getElementById("detail-title")).toHaveTextContent("Nevada County RTP Packet");
-      expect(screen.getByText("Project pipeline", { selector: "span" }).parentElement).toHaveTextContent(/Included$/);
+      expect(screen.getByText("Project pipeline", { selector: "span" }).parentElement).toHaveTextContent(/^Project pipeline · Included$/);
       // A standard section takes the name the document prints, whatever an older report saved.
-      expect(screen.getByText("Appendix", { selector: "span" }).parentElement).toHaveTextContent(/Excluded$/);
+      expect(screen.getByText("Appendix", { selector: "span" }).parentElement).toHaveTextContent(/^Appendix · Excluded$/);
       expect(screen.queryByText("Saved appendix")).toBeNull();
     }
     deliveries.mockRestore();
+    expect(screen.getByText("2027–2050")).toBeInTheDocument();
     const frame = screen.getByTitle("Latest report preview");
     expect(frame).toHaveAttribute("srcdoc", html);
     expect(frame).toHaveAttribute("sandbox", "allow-same-origin");
