@@ -1041,6 +1041,16 @@ describe("EngagementCampaignDetailPage", () => {
       expect(loadSurveyComparisonMock).not.toHaveBeenCalled();
     });
 
+    it("says why two linked questions get no table, and that hidden totals are on the cards", async () => {
+      await renderPage({ tab: "responses", ...address });
+      expect(screen.getByText(/Small groups are hidden so this table can be shared\. Each answer's own count is on its result card\./)).toBeInTheDocument();
+      cleanup();
+      loadSurveyComparisonMock.mockResolvedValue({ error: null, comparison: { state: "linked" } });
+      await renderPage({ tab: "responses", ...address });
+      expect(screen.getByText(/linked by a rule that shows one only after a certain answer/)).toBeInTheDocument();
+      expect(screen.queryByRole("table")).toBeNull();
+    });
+
     it("names a failed comparison read", async () => {
       loadSurveyComparisonMock.mockResolvedValue({ comparison: null, error: { message: "timeout" } });
       await renderPage({ tab: "responses", ...address });

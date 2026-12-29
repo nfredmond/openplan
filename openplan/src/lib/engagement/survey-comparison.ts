@@ -7,9 +7,23 @@ export type SurveyComparisonVersion = { id: string; created_at?: string | null; 
 
 export type SurveyComparisonResponse = { answers: { question_id: string | null; answer_json: unknown }[] };
 
-/** Counts only. `null` is a number the table hides, and it never leaves the server. */
+/**
+ * Counts only. `null` is a number the table hides, and it never leaves the server.
+ *
+ * WHO THE HIDING IS FOR. This table and the result cards sit on one staff page,
+ * and staff there can open every response, so nothing on it is hidden from
+ * them. The cards keep each answer's exact count because reviewing responses
+ * needs it, and a count for one question ties no two answers of one person
+ * together. This table does: it is the piece that gets printed, shared or
+ * copied into a report, so it hides every number under the minimum, totals
+ * included, for a reader who has only the table. The cells where two answers
+ * meet must also hold for a reader who has the cards beside it. `hideSmallCells`
+ * proves that for questions every response could answer freely. It cannot for
+ * a pair tied by a show-when rule (`linked`), so no table is made for one.
+ */
 export type SurveyComparison =
   | { state: "withheld" }
+  | { state: "linked" }
   | {
       state: "shown";
       responses: number;
@@ -62,6 +76,21 @@ export function comparisonQuestionIds(version: SurveyComparisonVersion, pair: Sa
   };
   pair.forEach(add);
   return [...needed];
+}
+
+/**
+ * Whether a show-when rule ties the two questions together: one decides whether
+ * the other is asked, or one earlier answer decides both.
+ *
+ * Such a pair has cells no response can be in. Of 20 people, 10 say yes and
+ * only they get the follow-up; if one of them picks X, the X count on its card
+ * is the hidden "yes and X" cell, because nobody who said no could pick X.
+ * Hiding more cells does not help: the hiding rests on a hidden count being
+ * able to sit in another cell, and here the reader knows it cannot.
+ */
+export function comparisonIsLinked(version: SurveyComparisonVersion, row: SavedSurveyQuestion, column: SavedSurveyQuestion): boolean {
+  const deciders = new Set(comparisonQuestionIds(version, [row]));
+  return comparisonQuestionIds(version, [column]).some((id) => deciders.has(id));
 }
 
 const OTHER = "other";
@@ -190,6 +219,7 @@ export function compareSurveyQuestions(
   column: SavedSurveyQuestion,
   responses: SurveyComparisonResponse[]
 ): SurveyComparison {
+  if (comparisonIsLinked(version, row, column)) return { state: "linked" };
   const turned = version.questions.indexOf(row) > version.questions.indexOf(column);
   const pair = turned ? [column, row] : [row, column];
   const places = responses.map((response) => pair.map(placeResponse(version, response)));

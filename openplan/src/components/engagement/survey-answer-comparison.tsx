@@ -67,7 +67,7 @@ export function SurveyAnswerComparison({
       </form>
       {choice.problem ? <p role="alert" className="text-sm">Choose two different questions from the same survey version.</p> : null}
       {result && !table ? <p className="text-sm">The answers could not be read. Reload to try again.</p> : null}
-      {table ? (
+      {table && table.state !== "linked" ? (
         <p className="text-sm text-muted-foreground">
           {isOpen ? "The survey is still open. " : ""}
           {waitingForReviewCount === null
@@ -76,6 +76,9 @@ export function SurveyAnswerComparison({
         </p>
       ) : null}
       {table?.state === "withheld" ? <p className="text-sm">This table would reveal small groups, so it is not shown.</p> : null}
+      {table?.state === "linked" ? (
+        <p className="text-sm">These questions are linked by a rule that shows one only after a certain answer, so this table could reveal small groups. It is not shown.</p>
+      ) : null}
       {table?.state === "shown" ? (
         <div className="min-w-0 overflow-x-auto" tabIndex={0} role="region" aria-label="Answer comparison">
           <table className="w-full text-right text-sm">
@@ -83,7 +86,7 @@ export function SurveyAnswerComparison({
               <strong>{row.prompt} × {column.prompt}</strong>
               <span className="block">
                 {table.responses} approved responses to the survey saved {saved(version)}. Percentages are shares of each row.
-                {table.hidden ? " Small groups are hidden." : ""}
+                {table.hidden ? " Small groups are hidden so this table can be shared. Each answer's own count is on its result card." : ""}
               </span>
             </caption>
             <thead>
