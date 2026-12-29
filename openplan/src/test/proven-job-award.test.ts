@@ -133,6 +133,16 @@ describe("the fourth proven job's example", () => {
     }
   });
 
+  it("recognizes the archived cost heading but refuses a worksheet with both headings", () => {
+    const record = proven();
+    const current = "ALL PROJECT COSTS RECORDED IN THIS PERIOD, NOT A CLAIM";
+    const archived = "RECORDED PROJECT COSTS IN THIS PERIOD";
+    editPdf(record, "county", "worksheet-open", text => swap(text, current, archived));
+    expect(() => check(record)).not.toThrow();
+    editPdf(record, "county", "worksheet-open", text => swap(text, archived, `${archived}\n${current}`));
+    refused(record, /exactly once as a line of its own, found 2/);
+  });
+
   it("accepts wrapping in the spending and closeout notes", () => {
     const record = proven();
     editPdf(record, "county", "worksheet-open", (text) => swap(text, "Check the award terms for spending authority.", "Check the award terms\n    for spending authority."));

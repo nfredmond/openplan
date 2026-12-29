@@ -346,6 +346,7 @@ describe("/api/projects/[projectId]/spend-entries", () => {
 
   describe("an entry another record already relies on", () => {
     const REFUSALS = [
+      ["23514", "This cost is on a reimbursement request. Reduce the claim first", "This cost is on a reimbursement request. Reduce or remove the claim there first."],
       ["42501", "Mapped actuals require a recorded correction", "This entry is already part of a contract or work program. Correct it there."],
       ["42501", "Contract source requires a traceable correction", "This entry is already part of a contract or work program. Correct it there."],
       ["23514", "Reopen the contract before changing its financial source", "This entry belongs to a closed contract. Reopen the contract to change it."],

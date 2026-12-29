@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { BILLING_INVOICE_STATUSES } from "@/lib/invoicing/invoice-records";
+import { readRequestCosts } from "@/lib/invoicing/request-costs-server";
 import { requestDate } from "@/lib/invoicing/request-date-schema";
 import { requestsBeforeObligationNotice } from "@/lib/invoicing/request-dates";
 import {
@@ -192,7 +193,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const readInvoices = (columns: string) =>
       supabase
         .from("billing_invoice_records")
-        .select(`${columns}, workspace_id, project_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id`,{count:"exact"})
+        .select(`${columns}, updated_at, workspace_id, project_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id`,{count:"exact"})
         .eq("funding_award_id", award.id)
         .eq("workspace_id", award.workspace_id)
         // Include older award-linked invoices without a project. Check conflicts below.
@@ -412,6 +413,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
       },
       period: periodStart || periodEnd ? { start: periodStart ?? null, end: periodEnd ?? null } : null,
       ledger: ledgerResult.ledger,
+      requestCosts: ledgerResult.ledger.managed ? undefined : await readRequestCosts(
+        supabase, invoiceResult.data as { id: string; updated_at: string }[], false,
+      ),
       profile: profileResolution.binding,
       currencyCode: award.currency_code,
       interimDefaultRationale: INTERIM_DEFAULT_RATIONALE,

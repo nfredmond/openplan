@@ -29,6 +29,7 @@ Install these database changes in this order, then deploy. They change no saved 
 - `20261230000300_report_deliveries.sql`
 - `20261230000400_measure_retention_payments.sql`
 - `20261230000500_measure_observations.sql`
+- `20261230000600_request_cost_links.sql`
 
 **Projects**
 - Open **Review history** on a project submittal to see when it went out, came back or was accepted, with the agency, reference and reason for a return.
@@ -51,6 +52,9 @@ Install these database changes in this order, then deploy. They change no saved 
 - Record later retention payments on a paid local measure claim, with a history of corrections and withdrawals.
 - Claims, published oversight pages and annual statements show how much was withheld, paid later and still held.
 - Percentage retention on measure claims, reimbursement requests and client invoices rounds an exact half cent up, so a few figures change by one cent. Saved client invoice totals are not rewritten.
+- Divide a project cost among reimbursement requests and see how much is left to claim. A cost that cannot be listed shows why.
+- Release costs from a rejected request and keep its original list and reason.
+- Each drawdown worksheet separates the costs listed on a request from all spending recorded during the period.
 
 ### Named roads, faster crash maps and clearer comparisons (December 29, 2026)
 

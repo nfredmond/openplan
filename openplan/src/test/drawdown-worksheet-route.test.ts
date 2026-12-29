@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { htmlToPdfBlocks } from "@/lib/reports/pdf-text";
+import { writeTextPdf } from "@/lib/reports/pdf-writer";
 import { NextRequest } from "next/server";
 import { awardTermsFixture, handoffId } from "./fixtures/grants/award-handoff";
 import type { AwardTerms } from "@/lib/grants/award-handoff";
@@ -28,6 +30,8 @@ import type { AwardTerms } from "@/lib/grants/award-handoff";
  */
 
 const createClientMock = vi.fn();
+const costRead = vi.fn();
+const seen = "2026-01-15T00:00:00.123456+00:00";
 const createApiAuditLoggerMock = vi.fn();
 const auditWarnMock = vi.fn();
 const renderReportPdfMock = vi.fn();
@@ -116,6 +120,7 @@ function setDefaults() {
         {
           id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
           funding_award_id: AWARD_ID, workspace_id: WORKSPACE_ID, project_id: PROJECT_ID,
+          updated_at: seen,
           invoice_number: "RB-2026-001",
           status: "paid",
           amount: "80000.00",
@@ -199,9 +204,11 @@ beforeEach(() => {
   selectOptions = {};
   filters = {};
   setDefaults();
+  costRead.mockResolvedValue({ data: null, error: { message: "schema unavailable" } });
 
   authGetUserMock.mockResolvedValue({ data: { user: { id: USER_ID } } });
   createClientMock.mockResolvedValue({
+    rpc: costRead,
     auth: { getUser: authGetUserMock },
     from: (table: string) => ({
       select: (columns: string, options?: { count?: string }) => {
@@ -225,6 +232,45 @@ beforeEach(() => {
 });
 
 describe("GET the reimbursement worksheet", () => {
+  const costs = {
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", seen, gross: "80000.00", status: "paid",
+    canEdit: false, canRelease: false, readOnly: null, costs: [], history: [],
+  };
+
+  it("separates listed costs and the unlisted balance from all period spending", async () => {
+    const row = { id: handoffId(21), description: "Survey <A>", day: "2025-12-15", vendor: "R & D" };
+    costRead.mockResolvedValue({ data: [{ ...costs,
+      history: [{ ...row, amount: "60.01", cost: "100", at: seen, kind: "link" }],
+      costs: [{ ...row, amount: "59", held: "60.01", contract: false, unavailable: null }],
+    }] });
+    await GET(request(), context());
+    expect(costRead).toHaveBeenCalledWith("read_request_costs", { p_invoices: [costs.id], p_picker: false });
+    const [requests, period] = renderedHtml().split("All project costs recorded in this period, not a claim");
+    expect(requests).toContain("Costs in request RB-2026-001");
+    expect(requests).toContain("Survey &lt;A&gt;");
+    expect(requests).toContain("Claimed more than the recorded cost");
+    expect(requests).toContain("Not linked to a cost: $79,939.99");
+    expect(period).toContain("$4,210.75");
+    expect(period).not.toContain("$4,270.76");
+    const { bytes } = writeTextPdf({ title: "Cost worksheet", generatedAt: null, blocks: htmlToPdfBlocks(renderedHtml()) });
+    const printed = new TextDecoder().decode(bytes);
+    expect(printed).toContain("$79,939.99");
+    expect(printed).toContain("$60.01");
+    expect(printed).toContain("$4,210.75");
+  });
+
+  it("leaves a request with no listed costs alone", async () => {
+    costRead.mockResolvedValue({ data: [costs] });
+    await GET(request(), context());
+    expect(renderedHtml()).not.toMatch(/Costs in request|Not linked to a cost|could not be loaded/);
+  });
+
+  it.each([null, [], [{ ...costs, seen: "changed" }]])("discloses an unavailable or stale request list", async data => {
+    costRead.mockResolvedValue({ data });
+    await GET(request(), context());
+    expect(renderedHtml()).toContain("Costs listed on requests could not be loaded.");
+  });
+
   it("returns the packet as a PDF attachment", async () => {
     const response = await GET(request(), context());
 
