@@ -1650,6 +1650,12 @@ describe("staff are told when an open review has nowhere to comment", () => {
     );
   });
 
+  it("does not warn that public review is open for a draft", async () => {
+    tableResults.rtp_cycles = { data: { ...openReview, status: "draft" }, error: null };
+    await renderDetail();
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+
   it("says nothing when a campaign is taking comments", async () => {
     tableResults.rtp_cycles = { data: openReview, error: null };
     tableResults.engagement_campaigns = { data: [liveCampaign], error: null };

@@ -253,6 +253,10 @@ describe("buildRtpPublicReviewSummary", () => {
     expect(reviewWith([open], { approved: 1 }, status).release.nextActionLabel).toBe("Sort the approved comments by topic");
   });
 
+  it("does not call a draft open when its review dates have started", () => {
+    expect(reviewWith([live], {}, "draft").release.label).toBe("Draft plan");
+  });
+
   it("offers to start public review on a draft plan only", () => {
     const comments = { approved: 5, ready: 5 };
     expect(reviewWith([{ status: "closed" }], comments, "draft").release.nextActionLabel).toBe("Start public review when you are ready to take comments");

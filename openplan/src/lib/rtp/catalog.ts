@@ -605,6 +605,7 @@ export function planReviewNow(plan: {
     : early ? "Open a campaign for comments when review opens."
     : "Open a campaign for comments or change the review dates.";
   if (early) return summary(`Public review opens ${formatWorkspaceTime(openAt, calendar)}`, campaign, "info", task);
+  if (status === "draft") return summary("Draft plan", "Public review has not started.", "info", "Start public review when you are ready to take comments.");
   if (!campaigns) return summary("Review dates are open", campaign, "warning");
   const label = accepting ? "Public review open"
     : !campaigns.length ? "No campaign linked" : allDraft ? "Campaign in draft" : "No campaign taking comments";
