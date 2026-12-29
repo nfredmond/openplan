@@ -26,7 +26,8 @@ describe("documented invoice summary",()=>{
    const html=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details}));
    expect(html).toContain("$4,832.40 open balance</p><p class=\"font-semibold\">$9,548.11 overpaid, to be returned</p>");
    expect(html).not.toMatch(/-\$|4,715.71|no known amount due yet/);
-   if(details)expect(agingCells(html)).toEqual(["4,832.40","0.00","0.00","0.00","0.00","0.00"]);
+   // Nothing is still held back on an invoice paid beyond its total, so the holds never exceed the open balance.
+   if(details){expect(html).toContain("Retention: $0.00. Disputed: $0.00.");expect(agingCells(html)).toEqual(["4,832.40","0.00","0.00","0.00","0.00","0.00"]);}
   }
  });
  it("does not claim a complete balance for inaccessible invoices or failed later pages",async()=>{mocks.range.mockImplementation(async(start:number)=>({data:start===0?[{id:"1",engagement_id:"private"}]:[],error:null}));mocks.read.mockResolvedValue(null);

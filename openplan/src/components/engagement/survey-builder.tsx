@@ -101,8 +101,8 @@ function ConfigEditor({ type, config, onChange }: { type: SurveyQuestionType; co
     case "multiple_choice":
       return (
         <div className="grid gap-3 sm:grid-cols-2">
-          {numField("min_select", "Min selections")}
-          {numField("max_select", "Max selections")}
+          {numField("min_select", "Fewest selections")}
+          {numField("max_select", "Most selections")}
           <div className="sm:col-span-2">{bool("allow_other", "Allow an “other” answer")}</div>
         </div>
       );
