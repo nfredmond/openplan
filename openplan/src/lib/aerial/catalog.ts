@@ -381,6 +381,9 @@ export function describeAerialProjectPosture(posture: AerialProjectPosture): str
   if (posture.missionCount === 0) {
     return null;
   }
+  if (posture.verificationReadiness === "none") {
+    return "No evidence packages recorded yet.";
+  }
   if (posture.verificationReadiness === "ready") {
     return `${posture.readyPackageCount} evidence package${posture.readyPackageCount === 1 ? "" : "s"} ready for field verification support.`;
   }

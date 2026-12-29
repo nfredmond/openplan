@@ -79,7 +79,15 @@ function missionChain(): Record<string, unknown> {
 }
 
 function packagesChain(): Record<string, unknown> {
-  const chain = { select: () => chain, eq: () => chain, order: packagesOrderMock };
+  const chain = {
+    select: () => chain,
+    eq: () => chain,
+    order: () => chain,
+    range: async (from: number, to: number) => {
+      const result = await packagesOrderMock();
+      return { ...result, data: result.data?.slice(from, to + 1) ?? null };
+    },
+  };
   return chain;
 }
 
@@ -99,7 +107,11 @@ function custodyChain(): Record<string, unknown> {
       return chain;
     },
     eq: () => chain,
-    order: custodyOrderMock,
+    order: (field: string) => field === "kind" ? custodyOrderMock() : chain,
+    range: async (from: number, to: number) => {
+      const result = await custodyOrderMock();
+      return { ...result, data: result.data?.slice(from, to + 1) ?? null };
+    },
   };
   return chain;
 }
@@ -121,6 +133,13 @@ function jobsChain(): Record<string, unknown> {
 }
 
 const fromMock = vi.fn((table: string) => {
+  if (table === "workspaces") {
+    const chain = {
+      select: () => chain, eq: () => chain,
+      maybeSingle: async () => ({ data: { time_zone: "America/Denver" }, error: null }),
+    };
+    return chain;
+  }
   if (table === "aerial_missions") return missionChain();
   if (table === "aerial_evidence_packages") return packagesChain();
   if (table === "aerial_project_posture") return postureChain();
@@ -148,6 +167,7 @@ vi.mock("next/link", () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: (...args: unknown[]) => createClientMock(...args),
+  createServiceRoleClient: () => ({}),
 }));
 
 vi.mock("@/lib/workspaces/current", () => ({
@@ -258,6 +278,47 @@ function restoreEnv() {
 describe("aerial mission processing jobs are visible", () => {
   beforeEach(installMissionPageMocks);
   afterEach(restoreEnv);
+
+  it("shows a planned mission without a processing failure and dates the project summary on its clock", async () => {
+    const projectId = "44444444-4444-4444-8444-444444444444";
+    missionMaybeSingleMock.mockResolvedValue({
+      data: { id: MISSION_ID, workspace_id: WORKSPACE_ID, status: "planned", title: "New visit",
+        mission_type: "general", project_id: projectId, projects: { id: projectId, name: "Park" },
+        created_at: "2026-12-29T01:18:00Z", updated_at: "2026-12-29T01:18:00Z" },
+      error: null,
+    });
+    postureMaybeSingleMock.mockResolvedValue({
+      data: { posture: { missionCount: 1, readyPackageCount: 0, verificationReadiness: "none",
+        activeMissionCount: 0, completeMissionCount: 0 }, updated_at: "2026-12-29T01:18:00Z" },
+      error: null,
+    });
+    jobsLimitMock.mockResolvedValue({ data: [], error: null });
+    const text = (await renderMissionPage("map")).textContent;
+    expect(text).toContain("No imagery processed yet");
+    expect(text).not.toContain("ortho_preview");
+    expect(text).toContain("0 ready · 1 mission");
+    expect(text).not.toContain("No missions yet");
+    expect(text).toContain("December 28, 2026 at 18:18 (America/Denver)");
+  });
+
+  it("counts every package even when a mission has more than 1,000", async () => {
+    packagesOrderMock.mockResolvedValue({
+      data: Array.from({ length: 1001 }, (_, i) => ({
+        id: String(i), status: "ready", title: "Output", verification_readiness: "ready",
+        package_type: "orthomosaic", updated_at: "2026-08-11T09:00:00Z",
+      })),
+      error: null,
+    });
+    const text = (await renderMissionPage("map")).textContent;
+    expect(text).toContain("1001 ready · 1001 total");
+  });
+
+  it("does not claim no imagery was processed if the job history is unreadable", async () => {
+    jobsLimitMock.mockResolvedValue({ data: null, error: { message: "offline" } });
+    const text = (await renderMissionPage("map")).textContent;
+    expect(text).not.toContain("No imagery processed yet");
+    expect(text).toContain("No map preview is available");
+  });
 
   it("asks the database for the columns it renders", async () => {
     await renderMissionPage();

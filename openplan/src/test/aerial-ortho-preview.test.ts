@@ -76,14 +76,13 @@ function fakes(input: {
               return {
                 eq: (column2: string, value2: string) => {
                   filters.push([column2, value2]);
-                  return {
-                    order: () =>
-                      Promise.resolve(
-                        input.readError
-                          ? { data: null, error: input.readError }
-                          : { data: input.rows ?? [], error: null }
-                      ),
+                  const page = {
+                    order: () => page,
+                    range: async (from: number, to: number) => input.readError
+                      ? { data: null, error: input.readError }
+                      : { data: (input.rows ?? []).slice(from, Math.min(to + 1, from + 1000)), error: null },
                   };
+                  return page;
                 },
               };
             },
@@ -139,10 +138,19 @@ describe("loadAerialOrthoPreview", () => {
     ]);
   });
 
+  it("finds a held preview after more than 1,000 unplaced records", async () => {
+    const rows = Array.from({ length: 1001 }, () => heldPreviewRow({ bounds_west: null }));
+    const f = fakes({ rows: [...rows, heldPreviewRow()] });
+    const result = await loadAerialOrthoPreview({ supabase: f.supabase, signer: f.signer, missionId: MISSION_ID });
+    expect(result.status).toBe("ready");
+    expect(f.signCalls).toHaveLength(1);
+  });
+
   it("refuses no_preview_artifact when the worker never reported one", async () => {
     const f = fakes({ rows: [] });
     const result = await loadAerialOrthoPreview({ supabase: f.supabase, signer: f.signer, missionId: MISSION_ID });
     expect(result).toMatchObject({ status: "refused", reason: "no_preview_artifact" });
+    expect(result).toMatchObject({ detail: expect.stringContaining("No map preview is available") });
     expect(f.signCalls).toEqual([]);
   });
 

@@ -1,3 +1,6 @@
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import type * as React from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -70,30 +73,6 @@ type PackageRow = {
   created_at: string;
   updated_at: string;
 };
-
-function formatDate(value: string | null): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
-
-function formatDateTime(value: string | null): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
 
 type AerialMissionDetailPageProps = {
   params: Promise<{ missionId: string }>;
@@ -169,6 +148,8 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
     notFound();
   }
 
+  const calendar = await loadWorkspaceCalendar(supabase, workspaceId);
+  const formatDate = (value: string | null) => formatWorkDeadlineDate(value, calendar.timeZone) ?? "Not recorded";
   const project = Array.isArray(mission.projects) ? mission.projects[0] : mission.projects;
   const planningContext = resolvePlanningContext(query.projectId, project);
   // Cached project posture now lives in the aerial-owned aerial_project_posture
@@ -188,28 +169,20 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
   // failed may not be rendered as an answer. See src/lib/ui/read-failures.ts.
   const reads = new ReadFailureLog();
 
-  const packagesResult = await supabase
-    .from("aerial_evidence_packages")
-    .select(
-      "id, title, package_type, status, verification_readiness, notes, created_at, updated_at"
-    )
-    .eq("workspace_id", workspaceId)
-    .eq("mission_id", missionId)
-    .order("created_at", { ascending: false });
+  const packagesResult = await readEveryPageAsResult<PackageRow>(
+    (from, to) => supabase
+      .from("aerial_evidence_packages")
+      .select("id, title, package_type, status, verification_readiness, notes, updated_at, created_at")
+      .eq("workspace_id", workspaceId)
+      .eq("mission_id", missionId)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+    "Could not read all evidence packages for this mission."
+  );
 
   const packagesUnreadable = reads.check("evidence packages for this mission", packagesResult);
-  const pkgRows = packagesResult.data;
-
-  const packages: PackageRow[] = (pkgRows ?? []).map((row) => ({
-    id: row.id,
-    title: row.title,
-    package_type: row.package_type,
-    status: row.status as AerialPackageStatus,
-    verification_readiness: row.verification_readiness as AerialVerificationReadiness,
-    notes: row.notes,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-  }));
+  const packages = packagesResult.data ?? [];
 
   const posture = buildAerialProjectPosture(
     [{ status: mission.status }],
@@ -295,6 +268,12 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
         "The Supabase service-role key is not configured on this deployment, so signed display links cannot be minted.",
     };
   }
+  const previewNotice = orthoPreview.status === "ready"
+    ? null
+    : orthoPreview.status === "refused" && orthoPreview.reason === "no_preview_artifact" &&
+        !processingJobsUnreadable && processingJobs.length === 0 && !packagesUnreadable && packages.length === 0
+      ? "No imagery processed yet. Add photos to start."
+      : orthoPreview.detail;
   const processingJobSummaries = processingJobs.map((job) =>
     summarizeAerialProcessingJob(job, { now: renderedAt, silenceMinutes })
   );
@@ -496,14 +475,14 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
                     )}
                   >
                     {projectAerialPosture.verificationReadiness === "none"
-                      ? "No missions yet"
+                      ? "No packages yet"
                       : formatAerialVerificationReadinessLabel(projectAerialPosture.verificationReadiness)}
                   </StatusBadge>
                 }
               />
               <InspectorField
-                label="Posture cached"
-                value={formatDateTime(projectAerialPostureUpdatedAt)}
+                label="Summary updated"
+                value={formatWorkspaceRecordTime(projectAerialPostureUpdatedAt, calendar.readError ? null : calendar)}
                 hint="Saved on the project and refreshed when a mission is logged, a mission's status changes, or an evidence package changes."
               />
             </>
@@ -603,7 +582,7 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
                     }
                   : null
               }
-              previewNotice={orthoPreview.status === "ready" ? null : orthoPreview.detail}
+              previewNotice={previewNotice}
               previewNoticeDetail={
                 orthoPreview.status === "unreadable" ? (orthoPreview.operatorDetail ?? null) : null
               }
