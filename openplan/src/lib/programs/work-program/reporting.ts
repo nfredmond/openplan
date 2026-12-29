@@ -34,6 +34,13 @@ export type ReportingPeriod = { id: string; name: string; starts_on: string; end
 export type ReportSnapshot = { reimbursement?: import("./reimbursement").ReimbursementSnapshot; schemaVersion: 1; workingPreview?: true; period: ReportingPeriod; baseline: { id: string; revision: number; content_sha256: string; content_json: WorkProgramDraft; source_ids: string[] }; actuals: ActualVersion[]; valuationHistory: ActualVersion[]; reviewNote: string; issueNote?: string };
 export type PeriodReport = { id: string; period_id: string; version: number; snapshot: ReportSnapshot; snapshot_hash: string; issued_at: string; corrects_report_id: string | null };
 
+/** Resolve corrections before filtering by date. A later version may move an entry out of the period. */
+export function latestActuals(versions: readonly ActualVersion[]) {
+ const current = new Map<string, ActualVersion>();
+ for (const v of versions) if ((current.get(v.entry_id)?.version ?? 0) < v.version) current.set(v.entry_id, v);
+ return [...current.values()];
+}
+
 /**
  * An unsaved period. Given the last one, it starts the day after and carries what is still open: the
  * elements and tasks, their outstanding work and their issues. Completed work and estimates are new
