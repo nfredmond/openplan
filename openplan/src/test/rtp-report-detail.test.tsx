@@ -190,7 +190,13 @@ describe("RtpReportDetail", () => {
     expect(screen.getByText("Approved categorized items ready for packet handoff.")).toBeInTheDocument();
   });
 
-  it.each([true, false])("keeps grant actions available with changed review counts: %s", (changed) => {
+  it.each([true, false, "ceiling"] as const)("keeps grant actions available with changed review counts: %s", (variant) => {
+    const changed = variant === true;
+    // Awards with managed terms carry a recorded ceiling and no assessed dollars.
+    const ceiling = (amount: string) => variant === "ceiling" ? {
+      unfundedAfterLikelyAmount: null, outstandingReimbursementAmount: null,
+      comparableFunding: { state: "exact" as const, amountMeaning: "recorded_award_ceiling" as const, currency: "USD", ceiling: amount, match: "0.00", reasons: [], versions: [] },
+    } : {};
     render(
       <RtpReportDetail
         report={{
@@ -253,7 +259,8 @@ describe("RtpReportDetail", () => {
           presetLabel: null,
           presetStatusLabel: null,
           presetDetail: null,
-          fundingSnapshot: buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains." }),
+          fundingSnapshot: buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains.",
+            ...(changed ? { unfundedAfterLikelyAmount: 3975000 } : {}), ...ceiling("100.00") }),
           publicReviewLabel: changed ? "Comment-response foundation ready" : "Public review active",
           publicReviewDetail: "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.",
           publicReviewTone: "success",
@@ -279,7 +286,8 @@ describe("RtpReportDetail", () => {
           presetLabel: null,
           presetStatusLabel: null,
           presetDetail: null,
-          fundingSnapshot: buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains." }),
+          fundingSnapshot: buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains.",
+            ...(changed ? { unfundedAfterLikelyAmount: 2500000 } : {}), ...ceiling("250.00") }),
           publicReviewLabel: "Public review active",
           publicReviewDetail: "1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff.",
           publicReviewTone: "warning",
@@ -292,10 +300,14 @@ describe("RtpReportDetail", () => {
       />
     );
 
-    if (changed) {
+    if (variant !== false) {
       expect(screen.queryByText("Packet current")).not.toBeInTheDocument();
       expect(screen.getAllByText("Refresh recommended").length).toBeGreaterThan(0);
       expect(screen.getByText(/Next operator move: Refresh packet\./i)).toBeInTheDocument();
+      // Changed amounts read as money, and a changed award ceiling is a change.
+      expect(document.body).toHaveTextContent(changed
+        ? "Uncovered: $3,975,000 to $2,500,000."
+        : "Recorded award ceilings: 100.00 USD to 250.00 USD.");
     } else {
       expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
       expect(screen.getAllByText("Review loop still open").length).toBeGreaterThan(0);
@@ -304,6 +316,8 @@ describe("RtpReportDetail", () => {
     expect(screen.getByText("Grant actions")).toBeInTheDocument();
     expect(screen.getAllByText("Public review active").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/1 comment is still waiting for operator review/i).length).toBeGreaterThan(0);
+    // Awards with managed terms have no assessed gap to resolve.
+    if (variant === "ceiling") return;
     const link = screen.getByRole("link", { name: /Open gap resolution/i });
     expect(link).toHaveAttribute("href", "/grants#grants-gap-resolution-lane");
   });

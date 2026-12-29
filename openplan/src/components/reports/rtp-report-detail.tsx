@@ -1,5 +1,5 @@
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
-import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
+import { comparableFundingDisclosure, comparableFundingText } from "@/lib/grants/award-handoff";
 import { artifactGenerationWritebackIsCurrent, resolveTrackedReportSourceUpdatedAt } from "@/lib/reports/report-registry-freshness";
 import Link from "next/link";
 import { ReportArtifactPreview } from "@/app/(app)/reports/[reportId]/_components/report-artifact-preview";
@@ -60,13 +60,21 @@ function compareStatus(label: string, generated: string | null, current: string 
 function compareFunding(saved: PortfolioFundingSnapshot | null, live: PortfolioFundingSnapshot | null) {
   if (!saved || !live) return null;
   const label = "Funding posture";
+  // Amounts print as money. An amount that is not assessed is the same unknown on both sides.
+  const money = (value: number | null | undefined) =>
+    typeof value === "number" && Number.isFinite(value) ? formatMoney(value, { precision: "auto" }) : null;
+  // Awards with managed terms carry their ceiling here and no assessed dollars above.
+  const recorded = (snapshot: PortfolioFundingSnapshot, field: "ceiling" | "match") =>
+    snapshot.comparableFunding ? comparableFundingText(snapshot.comparableFunding, field) : "none";
   const fields = [
     ["Linked projects", saved.linkedProjectCount, live.linkedProjectCount],
     ["Funded projects", saved.fundedProjectCount, live.fundedProjectCount],
     ["Likely covered", saved.likelyCoveredProjectCount, live.likelyCoveredProjectCount],
     ["Reimbursement", saved.reimbursementLabel, live.reimbursementLabel],
-    ["Uncovered dollars", saved.unfundedAfterLikelyAmount, live.unfundedAfterLikelyAmount],
-    ["Outstanding reimbursement in dollars", saved.outstandingReimbursementAmount, live.outstandingReimbursementAmount],
+    ["Uncovered", money(saved.unfundedAfterLikelyAmount), money(live.unfundedAfterLikelyAmount)],
+    ["Outstanding reimbursement", money(saved.outstandingReimbursementAmount), money(live.outstandingReimbursementAmount)],
+    ["Recorded award ceilings", recorded(saved, "ceiling"), recorded(live, "ceiling")],
+    ["Recorded match", recorded(saved, "match"), recorded(live, "match")],
   ] as const;
   const differences = fields.filter(([, before, after]) => before !== after)
     .map(([name, before, after]) => `${name}: ${before ?? "unknown"} to ${after ?? "unknown"}.`).join(" ");
