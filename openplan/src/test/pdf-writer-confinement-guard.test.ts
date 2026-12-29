@@ -21,8 +21,15 @@ import { describe, expect, it } from "vitest";
 
 const SRC = path.join(process.cwd(), "src");
 const WRITER = path.join(SRC, "lib", "reports", "pdf-writer.ts");
-const NOTICE_READER = path.join(SRC, "lib", "grants", "award-handoff-server.ts");
-const NOTICE_HEADER_CHECK = 'bytes.subarray(0, 5).equals(Buffer.from("%PDF-"))';
+const READ_CHECKS = new Map<string, string[]>([
+  [path.join(SRC, "lib", "grants", "award-handoff-server.ts"), [
+    'bytes.subarray(0, 5).equals(Buffer.from("%PDF-"))',
+  ]],
+  [path.join(SRC, "lib", "knowledge-base", "document-intake.ts"), [
+    String.raw`/^%PDF-\d\.\d[\r\n]/.test(header)`,
+    String.raw`/startxref\s+(\d+)\s+%%EOF\s*$/.exec(tail)`,
+  ]],
+]);
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((entry) => {
@@ -50,9 +57,10 @@ function codeOf(file: string): string {
   return stripSourceComments(readFileSync(file, "utf8"));
 }
 
-/** Exclude one exact read-only comparison, while scanning the rest of its module. */
+/** Remove one occurrence of each exact read, leaving the rest of the module in scope. */
 function assemblyCode(file: string, source: string): string {
-  return file === NOTICE_READER ? source.replace(NOTICE_HEADER_CHECK, "verifiedNoticeHeader") : source;
+  for (const check of READ_CHECKS.get(file) ?? []) source = source.replace(check, "verifiedPdfRead");
+  return source;
 }
 
 /** Structural markers only a PDF assembler emits. */
@@ -79,14 +87,20 @@ describe("PDF writer confinement", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("allows the notice header reader but still rejects a writer beside it", () => {
-    const source = codeOf(NOTICE_READER);
-    expect(source.split(NOTICE_HEADER_CHECK)).toHaveLength(2);
-    expect(PDF_STRUCTURE_MARKERS.some((marker) => marker.test(assemblyCode(NOTICE_READER, NOTICE_HEADER_CHECK)))).toBe(false);
-    for (const writer of ['Buffer.from("%PDF-1.4")', '"<< /Type /Pages >>"', '"startxref"']) {
-      expect(PDF_STRUCTURE_MARKERS.some((marker) => marker.test(assemblyCode(NOTICE_READER, `${NOTICE_HEADER_CHECK}; ${writer}`)))).toBe(true);
+  it.each([...READ_CHECKS])("keeps writer checks active beside the PDF reader in %s", (file, checks) => {
+    const reads = checks.join("; ");
+    const flagged = (path: string, code: string) =>
+      PDF_STRUCTURE_MARKERS.some((marker) => marker.test(assemblyCode(path, code)));
+    expect(flagged(file, reads)).toBe(false);
+    const source = codeOf(file);
+    for (const check of checks) {
+      expect(source.split(check)).toHaveLength(2);
+      expect(flagged("another-reader.ts", check)).toBe(true);
+      expect(flagged(file, reads + "; " + check)).toBe(true);
     }
-    expect(PDF_STRUCTURE_MARKERS.some((marker) => marker.test(assemblyCode("another-reader.ts", NOTICE_HEADER_CHECK)))).toBe(true);
+    for (const writer of ['Buffer.from("%PDF-1.4")', '"<< /Type /Pages >>"', '"startxref"']) {
+      expect(flagged(file, reads + "; " + writer)).toBe(true);
+    }
   });
 
   it("carries no truncation of its own content", () => {
