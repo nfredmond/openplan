@@ -7,24 +7,16 @@
  * the form did not change are never sent, so another person's save stays.
  */
 import { z } from "zod";
+import { sameAnswer, type FieldKind } from "@/lib/api/changed-fields";
 import { isWriteFailure, writeMatchedNoRows, type WriteResultLike } from "@/lib/http/write-outcome";
 
 /** Keyed by the same field names as the edit itself. */
 export const replacesSchema = z.record(z.string(), z.union([z.string(), z.number(), z.null()])).optional();
 
-/** Each field an edit can send: the column that stores it and what a planner calls it. */
-export type EditFields = Record<string, { column: string; label: string }>;
+/** Each field an edit can send: the column that stores it, what a planner calls it and, when it is not text, how it reads. */
+export type EditFields = Record<string, { column: string; label: string; kind?: FieldKind }>;
 
 type Stored = Record<string, unknown> & { updated_at?: string | null };
-
-/** An empty text and a missing one are the same answer, and spaces at the ends are not a change. */
-function sameValue(left: unknown, right: unknown): boolean {
-  const plain = (value: unknown) => (typeof value === "string" ? value.trim() || null : value ?? null);
-  if (plain(left) === plain(right)) return true;
-  const instants = [left, right].map((value) =>
-    typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value) ? Date.parse(value) : Number.NaN);
-  return instants[0] === instants[1];
-}
 
 /** The columns an edit sets. A field it did not send stays as stored. */
 export function columnUpdates(fields: EditFields, edit: Record<string, unknown>): Record<string, unknown> {
@@ -34,8 +26,8 @@ export function columnUpdates(fields: EditFields, edit: Record<string, unknown>)
 
 /** A field that already holds what is being saved is not a conflict: it may be this person's own earlier save. */
 function changedByAnotherSave(fields: EditFields, edit: Record<string, unknown>, replaces: Record<string, unknown>, stored: Stored) {
-  return Object.entries(fields).flatMap(([field, { column, label }]) =>
-    edit[field] !== undefined && field in replaces && !sameValue(stored[column], replaces[field]) && !sameValue(stored[column], edit[field])
+  return Object.entries(fields).flatMap(([field, { column, label, kind }]) =>
+    edit[field] !== undefined && !sameAnswer(stored[column], replaces[field], kind) && !sameAnswer(stored[column], edit[field], kind)
       ? [label] : []);
 }
 
@@ -59,6 +51,11 @@ export async function saveOverSeenValues<Result extends WriteResultLike<unknown>
 }): Promise<{ refused: string } | { refused: null; result: Result }> {
   const { fields, edit, replaces, write } = input;
   if (!replaces) return { refused: null, result: await write() };
+
+  // A field the save does not say it replaces cannot be checked, so none of it is saved.
+  if (Object.keys(fields).some((field) => edit[field] !== undefined && !Object.hasOwn(replaces, field))) {
+    return { refused: "This form is out of date, so nothing was saved. Copy what you need, then reload the page." };
+  }
 
   let { stored } = input;
   for (let attempt = 1; ; attempt += 1) {
