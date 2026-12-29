@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText, schemaRefusals } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { z } from "zod";
@@ -62,7 +63,7 @@ export function SafetyCandidateComparisonEditor({ reportId, ingestId }: { report
     const retained = sessionStorage.getItem(`openplan:safety-comparison:${next.actorId}:${reportId}`);
     if (retained) { const parsed = z.object({ body: z.string(), target: z.enum(["save", "generate"]) }).strict().safeParse(JSON.parse(retained)); if (parsed.success) setPending(parsed.data); else throw new Error("Retained request is unreadable. No fresh write is allowed."); }
     setReady(true);
-  }).catch(caught => { if (live) setError(caught instanceof Error ? caught.message : "Source unavailable"); }); return () => { live = false; controller.abort(); }; }, [load, reportId, url]);
+  }).catch(caught => { if (live) setError(errorText(caught, "Source unavailable")); }); return () => { live = false; controller.abort(); }; }, [load, reportId, url]);
   if (!context || !inputs) return <div className="space-y-3 p-4"><h1>Safety evidence comparison</h1>{error ? <p role="alert">{error}</p> : <p>Loading retained sources.</p>}<Link className="underline" href="/reports">Back to Reports</Link></div>;
   const selected = [...context.acquisitions, ...(context.selectedAcquisition ? [context.selectedAcquisition] : [])].find(a => a.id === inputs.acquisitionId);
   const pointer = safetyComparisonPointerSchema.safeParse(context.report.metadata_json?.safetyComparisonV2);
@@ -95,7 +96,7 @@ export function SafetyCandidateComparisonEditor({ reportId, ingestId }: { report
       }
       sessionStorage.removeItem(storageKey); setPending(null);
       await load(true); setMessage(retained.target === "save" ? `Request resolved to immutable revision ${result.receipt.revisionId}. The current report may point to a later revision, shown above.` : `Request resolved to file ${result.receipt.artifactId}. Its current or historical source state appears below.`);
-    } catch (caught) { setError(caught instanceof Error ? caught.message : "Outcome unknown. Retry the retained request."); }
+    } catch (caught) { setError(errorText(caught, "Outcome unknown. Retry the retained request.")); }
     finally { setBusy(false); }
   }
   function save() {
@@ -119,10 +120,11 @@ export function SafetyCandidateComparisonEditor({ reportId, ingestId }: { report
         if (!/^\d{4}$/.test(value.trim())) throw new Error("Enter each requested year in full, separated by commas.");
         return Number(value.trim());
       });
-      const validated = safetyComparisonInputsSchema.parse({ ...proposed, selectedYears });
-      const command = { operation: context!.comparison ? "refresh" : "save", requestId: crypto.randomUUID(), expectedReportRevision: context!.report.updated_at, expectedProjectRevision: context!.project.updated_at, expectedAcquisitionRevision: selected.evidence_revision, expectedComparison: pointer.success ? { revisionId: pointer.data.revisionId, hash: pointer.data.hash } : null, inputs: validated };
+      const validated = safetyComparisonInputsSchema.safeParse({ ...proposed, selectedYears });
+      if (!validated.success) throw new Error(schemaRefusals(validated.error.issues).slice(0, 5).join(" "));
+      const command = { operation: context!.comparison ? "refresh" : "save", requestId: crypto.randomUUID(), expectedReportRevision: context!.report.updated_at, expectedProjectRevision: context!.project.updated_at, expectedAcquisitionRevision: selected.evidence_revision, expectedComparison: pointer.success ? { revisionId: pointer.data.revisionId, hash: pointer.data.hash } : null, inputs: validated.data };
       void send({ target: "save", body: JSON.stringify({ safetyComparison: command }) });
-    } catch (caught) { setError(caught instanceof Error ? caught.message : "Review the required inputs."); }
+    } catch (caught) { setError(errorText(caught, "Review the required inputs.")); }
   }
   function generate(format: "html" | "pdf") {
     if (!pointer.success) return;

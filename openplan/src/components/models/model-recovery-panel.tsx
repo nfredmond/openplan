@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { inWords } from "@/lib/text/words";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -60,7 +61,7 @@ export function ModelRecoveryPanel({ userId, workspaceId, modelId, runId, permis
       const restored = restoreRecoveryCopy(localStorage, reviewedCopy.text, scope, damagedCopy);
       setImported(null); setPreserveDamaged(false); refresh();
       setMessage(restored.phase === "confirmed" ? "The matching decision and receipt are already retained." : "The decision copy is retained. No request was sent. Use Retry saved decision to ask the server to confirm its outcome.");
-    } catch (error) { refresh(); setMessage(error instanceof Error ? error.message : "The copy could not be restored. Existing bytes were kept."); }
+    } catch (error) { refresh(); setMessage(errorText(error, "The copy could not be restored. Existing bytes were kept.")); }
   }
 
   async function inspect() {
@@ -102,7 +103,7 @@ export function ModelRecoveryPanel({ userId, workspaceId, modelId, runId, permis
         : result.phase === "conflict" ? "The reviewed state changed or this request was refused. The original decision is kept below. Review current state before another decision."
         : "The decision is unconfirmed. Its exact request is saved below. Retry that request to recover its receipt.");
       if (result.phase === "confirmed") { setInspection(null); setAcknowledged(false); setRetryAcknowledged(false); onConfirmed?.(); }
-    } catch (error) { setMessage(error instanceof Error ? error.message : "The request could not be confirmed. Its saved copy was kept."); }
+    } catch (error) { setMessage(errorText(error, "The request could not be confirmed. Its saved copy was kept.")); }
     finally { refresh(); busyRef.current = false; setBusy(false); }
   }
 

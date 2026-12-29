@@ -173,7 +173,7 @@ export function formatAerialMissionTypeLabel(type: string): string {
     case "site_inspection":
       return "Site inspection";
     case "aoi_capture":
-      return "AOI capture";
+      return "Area capture";
     case "general":
       return "General";
     default:
@@ -338,7 +338,7 @@ export function summarizeAerialEvidenceAttachmentReadiness(input: {
     blockers.push("Add package notes or source-context text so reviewers can cite what the aerial evidence actually supports.");
   }
   if (input.hasAoi === false) {
-    blockers.push("Draw or attach an AOI before using the package as a map exhibit.");
+    blockers.push("Draw or attach an area before using the package as a map exhibit.");
   }
 
   const hasStructuralBlocker = !input.hasProjectLink || !hasAttachmentReadyPackage || input.hasAoi === false;

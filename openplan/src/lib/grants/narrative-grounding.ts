@@ -155,6 +155,37 @@ export function stripFactCitationTokens(markdown: string): string {
     .trim();
 }
 
+/** Whether two texts differ only in spacing or citation marks, which is not an edit. */
+export function hasSameWords(left: string, right: string): boolean {
+  const words = (text: string) => stripFactCitationTokens(text).replace(/\s+/g, " ");
+  return words(left) === words(right);
+}
+
+/**
+ * `typed` with its own paragraphs and spacing and `draft`'s citations, each after the word it follows in the
+ * draft. The two texts must have the same words: the draft's citations are the checked ones, whatever marks
+ * were removed or changed in the typed text.
+ */
+export function withDraftCitations(typed: string, draft: string): string {
+  const mark = CITATION_TOKEN_PATTERN.source;
+  const words = typed.replace(new RegExp(`[ \\t]*${mark}`, "g"), "");
+  let result = "";
+  let at = 0;
+  draft.split(new RegExp(`(${mark})`)).forEach((piece, index) => {
+    if (index % 2 === 1) {
+      result += result ? ` ${piece}` : piece;
+      return;
+    }
+    // Take as many characters of the typed text as this stretch of the draft has, not counting spaces.
+    const from = at;
+    for (let left = piece.replace(/\s/g, "").length; left > 0 && at < words.length; at += 1) {
+      if (/\S/.test(words[at])) left -= 1;
+    }
+    result += words.slice(from, at);
+  });
+  return (result + words.slice(at)).trim();
+}
+
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
 }

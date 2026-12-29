@@ -56,6 +56,13 @@ export const APPLICATION_ATTACHMENT_STATUSES = [
 ] as const;
 export type ApplicationAttachmentStatus = (typeof APPLICATION_ATTACHMENT_STATUSES)[number];
 
+export const APPLICATION_ATTACHMENT_STATUS_LABELS: Record<ApplicationAttachmentStatus, string> = {
+  missing: "Missing",
+  in_progress: "In progress",
+  attached: "Attached",
+  not_applicable: "Not applicable",
+};
+
 // ---------------------------------------------------------------------------
 // Pending-schema tolerance (routes answer 503 + the migration to apply)
 // ---------------------------------------------------------------------------

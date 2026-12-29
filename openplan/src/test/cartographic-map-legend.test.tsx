@@ -81,7 +81,7 @@ describe("CartographicMapLegend", () => {
     expect(screen.getByText("Projects")).toBeInTheDocument();
     expect(screen.getByText("Project areas")).toBeInTheDocument();
     expect(screen.getByText("Community input")).toBeInTheDocument();
-    expect(screen.getByText("Aerial AOIs")).toBeInTheDocument();
+    expect(screen.getByText("Aerial mission areas")).toBeInTheDocument();
     expect(screen.getByText("Corridors by LOS")).toBeInTheDocument();
     expect(screen.getByText("RTP cycles")).toBeInTheDocument();
     expect(screen.queryByText("Zero-vehicle households")).not.toBeInTheDocument();
@@ -221,7 +221,7 @@ describe("CartographicMapLegend", () => {
     expect(screen.queryByText("Projects")).not.toBeInTheDocument();
     expect(screen.queryByText("Corridors by LOS")).not.toBeInTheDocument();
     expect(screen.getByText("Community input")).toBeInTheDocument();
-    expect(screen.getByText("Aerial AOIs")).toBeInTheDocument();
+    expect(screen.getByText("Aerial mission areas")).toBeInTheDocument();
     expect(screen.getByText("RTP cycles")).toBeInTheDocument();
   });
 

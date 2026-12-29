@@ -1,4 +1,4 @@
-import { checkedFundingRead } from "@/lib/grants/award-handoff";
+import { CURRENT_TERMS_SELECT, checkedFundingRead } from "@/lib/grants/award-handoff";
 import { buildAerialProjectPosture, type AerialProjectPosture } from "@/lib/aerial/public";
 import { loadWorkspaceAerialPostureInputs } from "@/lib/aerial/queries";
 import { computeNetInvoiceAmount, resolveExactBillingInvoiceAwardMatch } from "@/lib/invoicing/invoice-records";
@@ -1022,7 +1022,8 @@ export function buildWorkspaceOperationsSummaryFromSourceRows({
 
 export async function loadWorkspaceOperationsSummaryForWorkspace(
   supabase: WorkspaceOperationsSupabaseLike,
-  workspaceId: string
+  workspaceId: string,
+  readPackets?: (id: string) => Promise<import("@/lib/reports/packet-freshness-loader").ReportPacketFreshnessLoad>
 ): Promise<WorkspaceOperationsSummary> {
   // Only the live loader needs the server-side jurisdiction and receipt readers.
   const { loadReportPacketFreshness, packetEvidenceUnavailable, UNASSESSED_PACKET_FRESHNESS } =
@@ -1073,7 +1074,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false })
       .limit(WORKSPACE_MODULE_ROW_CAP),
-    loadReportPacketFreshness(supabase, { workspaceId }),
+    readPackets ? readPackets(workspaceId) : loadReportPacketFreshness(supabase, { workspaceId }),
     supabase
       .from("funding_opportunities")
       .select("id, title, has_source_backed_issuance, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, program_id, project_id, updated_at", { count: "exact" })
@@ -1082,7 +1083,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
       .limit(WORKSPACE_MODULE_ROW_CAP),
     supabase
       .from("funding_awards")
-      .select("id, project_id, funding_opportunity_id, title, awarded_amount, match_amount, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, updated_at, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", { count: "exact" })
+      .select(`id, project_id, funding_opportunity_id, title, awarded_amount, match_amount, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, updated_at, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, ${CURRENT_TERMS_SELECT}`, { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false })
       .limit(WORKSPACE_MODULE_ROW_CAP),
@@ -1213,7 +1214,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
       generated_at: entry.latestArtifact?.generated_at ?? entry.report.generated_at,
       updated_at: entry.updatedAt,
       metadata_json: entry.latestArtifact?.metadata_json ?? null,
-      packet_freshness: unavailable ? UNASSESSED_PACKET_FRESHNESS : entry.freshness,
+      packet_freshness: unavailable && entry.standing.state !== "stale" ? UNASSESSED_PACKET_FRESHNESS : entry.freshness,
       packet_evidence_unavailable: unavailable,
     };
   });
@@ -2118,7 +2119,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Resolve overdue funding decisions",
-      detail: `${overdueCount} decision${overdueCount === 1 ? " is" : "s are"} overdue.${firstOverdueDecisionOpportunity?.title ? ` Start with ${firstOverdueDecisionOpportunity.title}: decide whether to pursue or skip it.` : ""}`,
+      detail: `${overdueCount} decision${overdueCount === 1 ? " is" : "s are"} overdue.${firstOverdueDecisionOpportunity?.title ? ` Start with ${firstOverdueDecisionOpportunity.title}: ${firstOverdueDecisionOpportunity.decisionState === "under_review" ? "record the funder's decision" : "decide whether to pursue or skip it"}.` : ""}`,
       href: firstOverdueDecisionOpportunity?.id
         ? `/grants?focusOpportunityId=${firstOverdueDecisionOpportunity.id}#funding-opportunity-${firstOverdueDecisionOpportunity.id}`
         : "/grants",

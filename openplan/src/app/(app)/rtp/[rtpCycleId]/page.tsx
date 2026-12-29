@@ -801,6 +801,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
 
         <RtpProgrammeLists
           cycleId={cycle.id}
+          plan={cycle}
           entries={projectLinksWithFunding.map((link) => ({
             id: link.id,
             portfolioRole: link.portfolio_role,
@@ -949,10 +950,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
       <PageTabPanel tabKey="financial" active={activeTab === "financial"} className="mt-6 space-y-4">
         <RtpFinancialElementSection
           rtpCycleId={cycle.id}
-          cycleHorizonStartYear={cycle.horizon_start_year}
-          cycleHorizonEndYear={cycle.horizon_end_year}
-          cycleFinancialBasisYear={cycle.financial_basis_year}
-          annualInflationRate={cycle.annual_inflation_rate}
+          plan={cycle}
           projects={projectLinks.map((link) => ({
             linkId: link.id,
             projectId: link.project_id,

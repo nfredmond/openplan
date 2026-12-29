@@ -1,3 +1,4 @@
+import { formatRecordStamp, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { loadReportAdoption } from "@/lib/land-use-plans/report-adoption";
 
 type Props = Parameters<typeof loadReportAdoption>[0];
@@ -21,8 +22,8 @@ export async function LandUsePlanReportAdoption({ supabase, metadata, planId, ve
       <div><dt className="text-sm text-muted-foreground">Decision body</dt><dd className="mt-1 whitespace-pre-wrap">{decision.body}</dd></div>
       <div><dt className="text-sm text-muted-foreground">Decision type</dt><dd className="mt-1 capitalize">{decision.kind}</dd></div>
       <div><dt className="text-sm text-muted-foreground">Instrument</dt><dd className="mt-1">{decision.instrumentType} {decision.instrumentIdentifier}</dd></div>
-      <div><dt className="text-sm text-muted-foreground">Decision date</dt><dd className="mt-1">{decision.decidedOn}</dd></div>
-      <div><dt className="text-sm text-muted-foreground">Effective date</dt><dd className="mt-1">{decision.effectiveOn ?? "Not recorded"}</dd></div>
+      <div><dt className="text-sm text-muted-foreground">Decision date</dt><dd className="mt-1">{formatRecordStamp(decision.decidedOn, UTC_TIME_ZONE)}</dd></div>
+      <div><dt className="text-sm text-muted-foreground">Effective date</dt><dd className="mt-1">{decision.effectiveOn ? formatRecordStamp(decision.effectiveOn, UTC_TIME_ZONE) : "Not recorded"}</dd></div>
       <div><dt className="text-sm text-muted-foreground">Vote</dt><dd className="mt-1 whitespace-pre-wrap">{decision.vote || "Not recorded"}</dd></div>
     </dl>
   </section>;

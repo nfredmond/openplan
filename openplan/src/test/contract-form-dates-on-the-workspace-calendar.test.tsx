@@ -59,7 +59,7 @@ describe("the contract page hands every form the workspace calendar", () => {
     fixture.delivery.scheduleVersions = [];
     fixture.state.delivery = fixture.delivery;
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => [] }));
-    render(<ContractManagement initial={fixture.state} timeZone={timeZone} />);
+    render(<ContractManagement userId="planner" initial={fixture.state} timeZone={timeZone} />);
   }
 
   const section = (name: string) =>

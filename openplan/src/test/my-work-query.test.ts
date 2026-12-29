@@ -327,7 +327,7 @@ describe("my work — the union read", () => {
 
   it.each([
     ["earned_coverage", "Closed out on invoice coverage"],
-    ["recorded_on_import", "Recorded as closed on import"],
+    ["recorded_on_import", "Recorded as already closed"],
     ["unrecorded_legacy", "Closure basis not recorded"],
     [null, "Closure basis not loaded"],
   ])("keeps %s closure review visible beside a mirrored milestone", async (basis, label) => {

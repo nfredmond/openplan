@@ -21,5 +21,5 @@ export default async function ContractPage({params}:{params:Promise<{engagementI
  // consultant with contract access may not be a workspace member; it is scoped to the workspace the
  // authorized contract read returned and reads only the zone columns. A failed read answers UTC.
  const calendar=await loadWorkspaceCalendar(access.service,state.engagement.workspace_id);
- return <ContractManagement initial={state} timeZone={calendar.timeZone}/>;
+ return <ContractManagement key={access.user.id} userId={access.user.id} initial={state} timeZone={calendar.timeZone}/>;
 }

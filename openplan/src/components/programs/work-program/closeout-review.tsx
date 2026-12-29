@@ -1,4 +1,5 @@
 "use client";
+import { errorText } from "@/lib/ui/error-text";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { downloadText } from "@/lib/export/download";
@@ -15,7 +16,7 @@ export function CloseoutReview({ reports, history }: { reports: PeriodReport[]; 
   let review: ReturnType<typeof reviewWorkProgramCloseout> | null = null;
   let error = "";
   try { if (report && history) review = reviewWorkProgramCloseout(report, history); }
-  catch (cause) { error = cause instanceof Error ? cause.message : "the figures do not add up"; }
+  catch (cause) { error = errorText(cause, "the figures do not add up"); }
   const money = (amount: string | null) => formatMoney(amount, { precision: "cents", currency: review?.currency, absent: "not known" });
   return <section id="closeout-review" className="min-w-0 space-y-4 rounded-xl border p-4">
     <h3 className="text-xl font-semibold">Closeout review</h3>

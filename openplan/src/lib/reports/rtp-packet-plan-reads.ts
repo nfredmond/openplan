@@ -1,158 +1,307 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { CAMPAIGN_ITEM_SUMMARY_COLUMNS } from "@/lib/engagement/campaign-item-reads";
-import { summarizeEngagementItems } from "@/lib/engagement/summary";
 import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { getRtpPacketPresetAlignment } from "@/lib/reports/catalog";
-import { buildRtpPlanRows, type RtpLivePlan } from "@/lib/reports/rtp-packet-plan";
+import { buildRtpPacketPlanRecord, commentRevision, readPacketRecord, reportFacts, savedSections, type PacketKey, type RtpLivePlan } from "./rtp-packet-plan";
 import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, buildRtpPublicReviewSummary } from "@/lib/rtp/catalog";
 import {
-  normalizeRtpLinkedProjects,
-  type RtpExportCampaign,
-  type RtpExportChapter,
-  type RtpExportLinkedProject,
+  modelingEvidenceMarkup, normalizeRtpLinkedProjects, resolveEnabledSectionKeys,
+  type RtpExportCampaign, type RtpExportChapter, type RtpExportLinkedProject, type RtpExportSectionKey,
 } from "@/lib/rtp/export";
 import {
-  RTP_EXPORT_CAMPAIGN_COLUMNS,
-  RTP_EXPORT_CHAPTER_COLUMNS,
-  RTP_EXPORT_CYCLE_COLUMNS,
-  RTP_EXPORT_LINKED_PROJECT_COLUMNS,
-  type RtpExportInputCycleRow,
+  loadReportModelingEvidence, packetCitations, packetFiscalConstraint,
+  RTP_EXPORT_CAMPAIGN_COLUMNS, RTP_EXPORT_LINKED_PROJECT_COLUMNS, RTP_EXPORT_PORTFOLIO_COLUMNS, type RtpExportInputCycleRow,
 } from "@/lib/rtp/export-input";
 import {
-  RTP_FINANCIAL_ASSUMPTION_COLUMNS,
-  RTP_HORIZON_BAND_COLUMNS,
-  toRtpFinancialLine,
-  toRtpHorizonBand,
-  type RtpFinancialAssumptionRow,
-  type RtpHorizonBandRow,
+  RTP_FINANCIAL_ASSUMPTION_COLUMNS, RTP_HORIZON_BAND_COLUMNS, toRtpFinancialLine, toRtpHorizonBand,
+  type RtpFinancialAssumptionRow, type RtpHorizonBandRow,
 } from "@/lib/rtp/financial-element-queries";
-import { groupByProject, readPlanFunding, readPlanProjectLinks, type PlanReadError } from "@/lib/rtp/plan-reads";
+import {
+  buildRtpCommentResponseRecord, toPublicComment, toPublicResponse, type CommentRow, type ResponseRow,
+} from "@/lib/rtp/comment-response";
+import { loadedTranscriptions, TRANSCRIPTION_CANDIDATE_COLUMNS, TRANSCRIPTION_RUN_COLUMNS, type JoinedCandidate } from "@/lib/rtp/extraction/provenance-queries";
+import { groupByProject, readPlanFunding, readPlanProjectLinks, type PlanFundingAwardRow, type PlanFundingProfileRow, type PlanFundingReads, type PlanReadError } from "@/lib/rtp/plan-reads";
+import { resolveRtpPriorityFrameworkForWorkspace } from "@/lib/rtp/priority-framework-binding";
+import { parseWorkspaceHomeGeography } from "@/lib/workspaces/home-geography";
+import { resolveWorkspaceTimeZone } from "@/lib/time/workspace-calendar";
 import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 
 type OfPlan = { rtp_cycle_id: string; updated_at: string | null };
+type CountedComment = Pick<CommentRow, "id" | "campaign_id" | "category_id" | "status" | "source_type" | "created_at" | "updated_at"> & {
+  visibility: string | null; private_note: string | null; internal_note: string | null;
+};
+const PUBLIC_COMMENT_FIELDS = "id, campaign_id, category_id, status, source_type, created_at, updated_at, " +
+  "visibility:metadata_json->>visibility, private_note:metadata_json->>private_note, internal_note:metadata_json->>internal_note";
+type CommentBody = Pick<CommentRow, "id" | "campaign_id" | "updated_at" | "body">;
 type SectionRow = { report_id: string; section_key: string; enabled: boolean; sort_order: number };
-type CommentRow = Parameters<typeof summarizeEngagementItems>[1][number] & { campaign_id: string };
+export type RegionalFunding = { funding: PlanFundingReads; projectIds: ReadonlySet<string> };
+type Cycle = RtpExportInputCycleRow & { workspaces?: Record<string, unknown> | null };
+export type RtpPacketTarget = {
+  reportId: string; cycle: Cycle; generated: boolean; title: string | null;
+  modelId: string | null; source: Record<string, unknown> | null;
+};
 
-/** One board packet and the plan it belongs to. */
-export type RtpPacketTarget = { reportId: string; rtpCycleId: string; generated: boolean };
+const counted = { exactCount: true };
+const count = { count: "exact" } as const;
+const incomplete = "This plan has more records than could be read.";
+const financial = ["financial_element", "project_lists"] as const;
+const engagement = ["engagement_posture", "comment_response"] as const;
 
-/**
- * Read what these packets' plans say now, in one batch for every packet on a
- * page. A read that failed leaves its part null and is named, so no page takes
- * an unread list for an empty one.
- */
+/** The registry already reads each report's cycle. A shared cycle needs one set of section inputs. */
 export async function loadRtpLivePlans(
-  supabase: unknown,
-  workspaceId: string,
-  targets: readonly RtpPacketTarget[]
-): Promise<{ plans: Map<string, RtpLivePlan>; failures: Array<{ label: string; error: PlanReadError }> }> {
-  if (targets.length === 0) return { plans: new Map(), failures: [] };
+  supabase: unknown, workspaceId: string, targets: readonly RtpPacketTarget[], detail = false, regionalFunding?: RegionalFunding
+) {
+  const plans = new Map<string, RtpLivePlan>();
+  const failures: Array<{ label: string; error: PlanReadError }> = [];
+  if (!targets.length) return { plans, failures };
   const client = supabase as Pick<SupabaseClient, "from">;
-  const cycleIds = targets.map((target) => target.rtpCycleId);
-  const incomplete = "this plan has more records than could be read";
-  const readChildren = <Row>(table: string, columns: string) =>
-    readEveryPageByIds<Row & OfPlan>(cycleIds, (ids, from, to) => client.from(table)
-      .select(`${columns}, rtp_cycle_id, updated_at`).in("rtp_cycle_id", ids).order("id", { ascending: true }).range(from, to), incomplete);
-
-  const [cycles, chapters, links, campaigns, bands, lines, sections] = await Promise.all([
-    readEveryPageByIds<RtpExportInputCycleRow>(cycleIds, (ids, from, to) => client.from("rtp_cycles")
-      .select(RTP_EXPORT_CYCLE_COLUMNS).eq("workspace_id", workspaceId).in("id", ids).order("id", { ascending: true }).range(from, to), incomplete),
-    readChildren<RtpExportChapter>("rtp_cycle_chapters", RTP_EXPORT_CHAPTER_COLUMNS),
-    readPlanProjectLinks<RtpExportLinkedProject & OfPlan>(client, cycleIds, `${RTP_EXPORT_LINKED_PROJECT_COLUMNS}, rtp_cycle_id, updated_at`),
-    readChildren<RtpExportCampaign>("engagement_campaigns", RTP_EXPORT_CAMPAIGN_COLUMNS),
-    readChildren<RtpHorizonBandRow>("rtp_horizon_bands", RTP_HORIZON_BAND_COLUMNS),
-    readChildren<RtpFinancialAssumptionRow>("rtp_financial_assumptions", RTP_FINANCIAL_ASSUMPTION_COLUMNS),
-    readEveryPageByIds<SectionRow>(targets.map((target) => target.reportId), (ids, from, to) => client.from("report_sections")
-      .select("id, report_id, section_key, enabled, sort_order").in("report_id", ids).order("id", { ascending: true }).range(from, to), incomplete),
+  const cycles = new Map(targets.map(({ cycle }) => [cycle.id, cycle]));
+  const all = [...cycles.keys()];
+  const wanted = new Map(all.map((id) => [id, new Set<RtpExportSectionKey>()]));
+  const cached: ReturnType<typeof buildRtpPacketPlanRecord>["chapters"] = Object.create(null);
+  const records = new Set<string>();
+  // Each plan's comment text, by the revisions it was digested at. A plan with those revisions needs no text read.
+  const commentTexts = new Map<string, string>();
+  for (const target of targets) {
+    const keys = savedSections(target.source);
+    const saved = readPacketRecord(target.source);
+    if (saved) records.add(target.cycle.id);
+    if (saved?.commentRevision && saved.commentText && target.source?.rtpCycleId === target.cycle.id) {
+      commentTexts.set(target.cycle.id + saved.commentRevision, saved.commentText);
+    }
+    if (keys) for (const key of resolveEnabledSectionKeys(keys)) wanted.get(target.cycle.id)!.add(key);
+    if (detail) for (const key of ["portfolio_posture", "engagement_posture"] as const) wanted.get(target.cycle.id)!.add(key);
+    // Only accept a witness from the same cycle. Match the full database timestamp, including microseconds.
+    if (saved && target.source?.rtpCycleId === target.cycle.id && !saved.unavailable.includes("chapter_digest")) {
+      for (const [id, value] of Object.entries(saved.chapters)) {
+        if (value.revision && Number.isFinite(Date.parse(value.revision)) && (!cached[id]?.revision || value.revision > cached[id].revision!)) cached[id] = value;
+      }
+    }
+  }
+  const needs = (...keys: RtpExportSectionKey[]) => all.filter((id) => keys.some((key) => wanted.get(id)!.has(key)));
+  const printed = (...keys: RtpExportSectionKey[]) => needs(...keys).filter((id) => records.has(id));
+  const costed = needs(...financial);
+  const hasPortfolio = needs("portfolio_posture").length > 0;
+  const hasResponse = printed("comment_response").length > 0;
+  const projects = hasPortfolio
+    ? regionalFunding ? RTP_EXPORT_LINKED_PROJECT_COLUMNS : RTP_EXPORT_PORTFOLIO_COLUMNS
+    : costed.length ? "id, project_id, portfolio_role, horizon_band_id, estimated_cost, cost_basis_year, projects(id, name, updated_at)"
+    : "id, project_id";
+  const children = <Row>(ids: string[], table: string, columns: string, sort?: string) =>
+    readEveryPageByIds<Row & OfPlan>(ids, (batch, from, to) => {
+      let query = client.from(table).select(columns + ", rtp_cycle_id, updated_at", count).in("rtp_cycle_id", batch);
+      if (table === "engagement_campaigns") query = query.eq("workspace_id", workspaceId);
+      if (sort) query = query.order(sort, { ascending: sort !== "updated_at" });
+      if (table === "rtp_horizon_bands") query = query.order("start_year", { ascending: true });
+      return query.order("id", { ascending: true }).range(from, to);
+    }, incomplete, counted);
+  const [chapters, links, campaigns, bands, lines, sections, citations] = await Promise.all([
+    children<RtpExportChapter>(all, "rtp_cycle_chapters", needs("chapter_digest", "adoption_readiness").length
+      ? "id, title, section_type, status, sort_order" : "id, status, sort_order", "sort_order"),
+    readPlanProjectLinks<RtpExportLinkedProject & OfPlan>(client, all, projects + ", rtp_cycle_id, updated_at"),
+    children<RtpExportCampaign>(all, "engagement_campaigns", needs("engagement_posture").length
+      ? RTP_EXPORT_CAMPAIGN_COLUMNS : "id, rtp_cycle_chapter_id", "updated_at"),
+    children<RtpHorizonBandRow>(costed, "rtp_horizon_bands", RTP_HORIZON_BAND_COLUMNS, "sort_order"),
+    children<RtpFinancialAssumptionRow>(needs("financial_element"), "rtp_financial_assumptions", RTP_FINANCIAL_ASSUMPTION_COLUMNS, "created_at"),
+    readEveryPageByIds<SectionRow>(targets.map((t) => t.reportId), (ids, from, to) => client.from("report_sections")
+      .select("id, report_id, section_key, enabled, sort_order", count).in("report_id", ids)
+      .order("sort_order", { ascending: true }).order("id", { ascending: true }).range(from, to), incomplete, counted),
+    readEveryPageByIds<JoinedCandidate & OfPlan>(printed(...financial), (ids, from, to) => client.from("rtp_extraction_candidates")
+      .select("rtp_cycle_id, " + TRANSCRIPTION_CANDIDATE_COLUMNS + ", rtp_extraction_runs!run_id(" + TRANSCRIPTION_RUN_COLUMNS + ")", count)
+      .in("rtp_cycle_id", ids).eq("status", "accepted").order("id", { ascending: true }).range(from, to), incomplete, counted),
   ]);
-  const [comments, funding] = await Promise.all([
-    readEveryPageByIds<CommentRow>((campaigns.data ?? []).map((campaign) => campaign.id), (ids, from, to) => client.from("engagement_items")
-      .select(CAMPAIGN_ITEM_SUMMARY_COLUMNS).in("campaign_id", ids).order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, to), incomplete),
-    readPlanFunding(client, (links.data ?? []).map((link) => link.project_id)),
+
+  const campaignIds = (ids: string[]) => (campaigns.data ?? []).filter((c) => ids.includes(c.rtp_cycle_id)).map((c) => c.id);
+  const funded = needs("portfolio_posture");
+  const portfolio = normalizeRtpLinkedProjects((links.data ?? []).filter((link) => funded.includes(link.rtp_cycle_id)));
+  const profiles = portfolio.flatMap(({ project }) => {
+    const joined = (project as { project_funding_profiles?: PlanFundingProfileRow | PlanFundingProfileRow[] } | null)?.project_funding_profiles;
+    return joined ?? [];
+  });
+  // trg_rtp_cycle_chapters_updated_at runs before every UPDATE (20260409000037).
+  // The id is read on every pass so inserts, removals and changed revisions cannot disappear.
+  const digests = printed("chapter_digest");
+  const changed = (chapters.data ?? []).filter((c) => digests.includes(c.rtp_cycle_id) &&
+    (!c.updated_at || cached[c.id]?.revision !== c.updated_at));
+  const models = new Map<string, Awaited<ReturnType<typeof loadReportModelingEvidence>>>();
+  const modelIds = [...new Set(targets.flatMap((t) => t.modelId && records.has(t.cycle.id) ? [t.modelId] : []))];
+  const [comments, responses, funding, texts] = await Promise.all([
+    readEveryPageByIds<CountedComment>(campaignIds(needs(...engagement)), (ids, from, to) => client.from("engagement_items")
+      .select(hasResponse ? PUBLIC_COMMENT_FIELDS : "campaign_id, category_id, status", count)
+      .in("campaign_id", ids).order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, to), incomplete, counted),
+    readEveryPageByIds<ResponseRow>(campaignIds(printed("comment_response")), (ids, from, to) => client.from("engagement_closeloop_entries")
+      .select("id, campaign_id, you_said, we_did, status, source_item_ids, sort_order, published_at, created_at", count)
+      .in("campaign_id", ids).order("id", { ascending: true }).range(from, to), incomplete, counted),
+    regionalFunding && portfolio.length && portfolio.every((link) => regionalFunding.projectIds.has(link.project_id))
+      ? regionalFunding.funding
+      : readPlanFunding(client, portfolio.map((l) => l.project_id), regionalFunding ? undefined : profiles),
+    readEveryPageByIds<RtpExportChapter & OfPlan>(changed.map((c) => c.id), (ids, from, to) => client.from("rtp_cycle_chapters")
+      .select("id, rtp_cycle_id, updated_at, summary, content_markdown", count).in("id", ids)
+      .order("id", { ascending: true }).range(from, to), incomplete, counted),
+    Promise.all(modelIds.map(async (id) => {
+      models.set(id, await loadReportModelingEvidence({
+        supabase: client, audit: { warn() {} }, workspaceId, reportId: targets.find((t) => t.modelId === id)!.reportId,
+        modelingCountyRunId: id, auditEventPrefix: "rtp_modeling",
+      }));
+    })),
   ]);
 
-  const failures = ([
-    ["the RTP cycle this packet reports on", cycles.error],
-    ["the chapters of this RTP cycle", chapters.error],
+  // A vote or a translation moves a comment's revision and leaves its text alone, so the text decides.
+  const responseOf = (id: string, bodies?: ReadonlyMap<string, CommentBody>) => {
+    const linked = (campaigns.data ?? []).filter((c) => c.rtp_cycle_id === id);
+    const own = new Set(linked.map((c) => c.id));
+    return buildRtpCommentResponseRecord({
+      campaigns: linked.map((c) => ({ id: c.id, title: c.title, summary: c.summary, status: c.status,
+        engagementType: c.engagement_type, chapterId: c.rtp_cycle_chapter_id, updatedAt: c.updated_at })),
+      comments: (comments.data ?? []).filter((c) => own.has(c.campaign_id) && c.status === "approved").map((c) => toPublicComment({
+        ...c, body: bodies?.get(c.id)?.body ?? null, submitted_by: null, title: null, parent_item_id: null,
+        metadata_json: { visibility: c.visibility, private_note: c.private_note, internal_note: c.internal_note },
+      })),
+      responses: (responses.data ?? []).filter((r) => own.has(r.campaign_id)).map(toPublicResponse),
+      unreadable: { campaigns: !!campaigns.error, comments: !!comments.error, responses: !!responses.error },
+    });
+  };
+  const moved = printed("comment_response").flatMap((id) => {
+    const { entries } = responseOf(id);
+    return entries.length && !commentTexts.has(id + commentRevision(entries)) ? [{ id, entries }] : [];
+  });
+  const bodies = await readEveryPageByIds<CommentBody>(moved.flatMap(({ entries }) => entries.map(({ comment }) => comment.id)), (ids, from, to) =>
+    client.from("engagement_items").select("id, campaign_id, updated_at, body", count).in("id", ids)
+      .order("id", { ascending: true }).range(from, to), incomplete, counted);
+  const bodyById = new Map(bodies.data?.map((c) => [c.id, c]));
+
+  for (const [label, error] of [
+    ["the chapters of this RTP cycle", chapters.error ?? texts.error],
     ["the projects linked to this RTP cycle", links.error],
     ["the engagement campaigns on this RTP cycle", campaigns.error],
     ["the plan periods of this RTP cycle", bands.error],
     ["the financial lines of this RTP cycle", lines.error],
     ["this report's sections", sections.error],
-    ["the public comments on this RTP cycle", comments.error],
-    ["the funding needs of the projects in this RTP cycle", funding.profiles.error],
+    ["the public comments on this RTP cycle", comments.error ?? bodies.error],
+    ["the published responses", responses.error],
+    ["the sources of project costs", citations.error],
+    ["the funding records of the linked projects", funding.profiles.error],
     ["the funding awards on the projects in this RTP cycle", funding.awards.error],
     ["the funding opportunities on the projects in this RTP cycle", funding.opportunities.error],
     ["the reimbursement invoices on the projects in this RTP cycle", funding.invoices.error],
-  ] as const).flatMap(([label, error]) => (error ? [{ label, error }] : []));
-  const fundingUnread = links.error || funding.profiles.error || funding.awards.error || funding.opportunities.error || funding.invoices.error;
-  const profileByProject = new Map((funding.profiles.data ?? []).map((profile) => [profile.project_id, profile]));
+    ...[...models.values()].map((m) => ["the model evidence", m.error] as const),
+  ] as const) if (error) failures.push({ label, error });
+  const textById = new Map(texts.data?.map((t) => [t.id, t]));
+  const profileById = new Map(funding.profiles.data?.map((p) => [p.project_id, p]));
   const awards = groupByProject(funding.awards.data);
   const opportunities = groupByProject(funding.opportunities.data);
   const invoices = groupByProject(funding.invoices.data);
+  const fundingUnread = links.error || funding.profiles.error || funding.awards.error || funding.opportunities.error || funding.invoices.error;
+  /** Null when the text could not be read, or was saved again while it was being read. */
+  const readText = (id: string, entries: ReturnType<typeof responseOf>["entries"]) => {
+    if (!entries.length) return undefined;
+    const known = commentTexts.get(id + commentRevision(entries));
+    if (known) return known;
+    return entries.every(({ comment }) => {
+      const read = bodyById.get(comment.id);
+      return read && read.updated_at === comment.updatedAt && read.campaign_id === comment.campaignId;
+    }) ? undefined : null;
+  };
+  const workspace = targets[0].cycle.workspaces;
+  const calendar = workspace ? resolveWorkspaceTimeZone(workspace) : null;
+  const priorityCriteria = resolveRtpPriorityFrameworkForWorkspace(parseWorkspaceHomeGeography(workspace)).criteria;
 
-  const plans = new Map<string, RtpLivePlan>();
-  for (const { reportId, rtpCycleId, generated } of targets) {
-    const ofPlan = <Row extends OfPlan>(rows: Row[] | null) => rows && rows.filter((entry) => entry.rtp_cycle_id === rtpCycleId);
-    const cycle = cycles.data?.find((entry) => entry.id === rtpCycleId) ?? null;
-    const planLinks = ofPlan(links.data);
-    const planCampaigns = ofPlan(campaigns.data);
-    const campaignIds = new Set(planCampaigns?.map((campaign) => campaign.id));
-    const planSections = sections.data && sections.data.filter((section) => section.report_id === reportId)
-      .sort((left, right) => left.sort_order - right.sort_order);
-    const counts = planCampaigns && comments.data
-      ? summarizeEngagementItems([], comments.data.filter((item) => campaignIds.has(item.campaign_id))).moderationQueue
-      : null;
-    const oneChapter = planCampaigns?.filter((campaign) => campaign.rtp_cycle_chapter_id).length ?? 0;
-    const wholePlan = (planCampaigns?.length ?? 0) - oneChapter;
-    const readiness = cycle && buildRtpCycleReadiness({
-      geographyLabel: cycle.geography_label,
-      horizonStartYear: cycle.horizon_start_year,
-      horizonEndYear: cycle.horizon_end_year,
-      adoptionTargetDate: cycle.adoption_target_date,
-      publicReviewOpenAt: cycle.public_review_open_at,
-      publicReviewCloseAt: cycle.public_review_close_at,
+  for (const [id, cycle] of cycles) {
+    const ofPlan = <Row extends { rtp_cycle_id: string }>(rows: Row[] | null) => rows?.filter((r) => r.rtp_cycle_id === id) ?? [];
+    const keys = wanted.get(id)!;
+    const contents = ofPlan(chapters.data);
+    let textMissing = false;
+    for (const c of contents) {
+      if (!digests.includes(id) || (c.updated_at && cached[c.id]?.revision === c.updated_at)) continue;
+      const full = textById.get(c.id);
+      if (!full || full.rtp_cycle_id !== id || full.updated_at !== c.updated_at) textMissing = true;
+      else Object.assign(c, full);
+    }
+    const projects = normalizeRtpLinkedProjects(ofPlan(links.data));
+    const periodRows = ofPlan(bands.data);
+    const lineRows = ofPlan(lines.data);
+    const periods = periodRows.map(toRtpHorizonBand);
+    const ledger = lineRows.map(toRtpFinancialLine);
+    const copied = ofPlan(citations.data);
+    const linked = ofPlan(campaigns.data);
+    const ids = new Set(linked.map((c) => c.id));
+    const items = comments.data?.filter((c) => ids.has(c.campaign_id)) ?? [];
+    const oneChapter = linked.filter((c) => c.rtp_cycle_chapter_id).length;
+    const wholePlan = linked.length - oneChapter;
+    const counts = !campaigns.error && !comments.error && (keys.has("engagement_posture") || keys.has("comment_response")) ? {
+      pending: items.filter((c) => c.status === "pending").length,
+      approved: items.filter((c) => c.status === "approved").length,
+      ready: items.filter((c) => c.status === "approved" && c.category_id).length,
+    } : null;
+    const readiness = buildRtpCycleReadiness({
+      geographyLabel: cycle.geography_label, horizonStartYear: cycle.horizon_start_year, horizonEndYear: cycle.horizon_end_year,
+      adoptionTargetDate: cycle.adoption_target_date, publicReviewOpenAt: cycle.public_review_open_at, publicReviewCloseAt: cycle.public_review_close_at,
     });
-    plans.set(reportId, {
-      rows: buildRtpPlanRows({
-        cycle,
-        chapters: ofPlan(chapters.data)?.sort((left, right) => left.sort_order - right.sort_order) ?? null,
-        horizonBands: ofPlan(bands.data)?.map((band) => ({ ...toRtpHorizonBand(band), updated_at: band.updated_at })) ?? null,
-        financialLines: ofPlan(lines.data)?.map((line) => ({ ...toRtpFinancialLine(line), updated_at: line.updated_at })) ?? null,
-        linkedProjects: planLinks && normalizeRtpLinkedProjects(planLinks),
-        campaigns: planCampaigns,
-      }),
-      cycleUpdatedAt: cycle?.updated_at ?? null,
-      sectionKeys: planSections && planSections.filter((section) => section.enabled).map((section) => section.section_key),
-      preset: planSections && cycle && getRtpPacketPresetAlignment({
-        cycleStatus: cycle.status,
-        sections: planSections.map((section) => ({ sectionKey: section.section_key, enabled: section.enabled, sortOrder: section.sort_order })),
-      }),
-      readiness,
-      workflow: cycle && readiness && buildRtpCycleWorkflowSummary({ status: cycle.status, readiness }),
-      publicReview: cycle && counts && buildRtpPublicReviewSummary({
-        status: cycle.status,
-        publicReviewOpenAt: cycle.public_review_open_at,
-        publicReviewCloseAt: cycle.public_review_close_at,
-        cycleLevelCampaignCount: wholePlan,
-        chapterCampaignCount: oneChapter,
-        packets: { examined: true, recordCount: 1, generatedCount: generated ? 1 : 0 },
-        pendingCommentCount: counts.pendingCount,
-        approvedCommentCount: counts.approvedCount,
-        readyCommentCount: counts.readyForHandoffCount,
-      }),
-      campaignCounts: planCampaigns && { wholePlan, oneChapter },
-      comments: counts && { pending: counts.pendingCount, approved: counts.approvedCount, ready: counts.readyForHandoffCount },
-      funding: fundingUnread || !planLinks ? null : buildPortfolioFundingSnapshot({
-        projects: planLinks.map(({ project_id: projectId }) => ({
-          profile: profileByProject.get(projectId) ?? null,
-          awards: awards.get(projectId) ?? [],
-          opportunities: opportunities.get(projectId) ?? [],
-          invoices: invoices.get(projectId) ?? [],
-        })),
-        capturedAt: null,
-      }),
+    const publicReview = counts && buildRtpPublicReviewSummary({
+      status: cycle.status, publicReviewOpenAt: cycle.public_review_open_at, publicReviewCloseAt: cycle.public_review_close_at,
+      cycleLevelCampaignCount: wholePlan, chapterCampaignCount: oneChapter,
+      packets: { examined: true, recordCount: 1, generatedCount: targets.some((t) => t.cycle.id === id && t.generated) ? 1 : 0 },
+      pendingCommentCount: counts.pending, approvedCommentCount: counts.approved, readyCommentCount: counts.ready,
     });
+    const fund = (awardsOf: (id: string) => PlanFundingAwardRow[]) => fundingUnread || !keys.has("portfolio_posture") ? null : buildPortfolioFundingSnapshot({
+      projects: projects.flatMap(({ project }) => project ? [{
+        profile: profileById.get(project.id), awards: awardsOf(project.id),
+        opportunities: opportunities.get(project.id) ?? [], invoices: invoices.get(project.id) ?? [],
+      }] : []), capturedAt: null,
+    });
+    const snapshot = fund((project) => awards.get(project) ?? []);
+    const firstCounted = targets.some((t) => t.cycle.id === id && t.source && t.source.planRecord === undefined)
+      ? fund((project) => (awards.get(project) ?? []).map((award) => ({ ...award, funding_opportunity_id: null }))) : null;
+    const unavailable: PacketKey[] = [];
+    if (!workspace) unavailable.push("cycle_overview", "adoption_readiness", "appendix_references", "portfolio_posture", "traffic_modeling");
+    if (chapters.error || links.error || campaigns.error) unavailable.push("counts");
+    if (chapters.error) unavailable.push("chapter_digest", "adoption_readiness");
+    if (textMissing) unavailable.push("chapter_digest");
+    if (links.error || campaigns.error) unavailable.push("cycle_overview");
+    if (links.error || bands.error || citations.error) unavailable.push(...financial);
+    if (lines.error) unavailable.push("financial_element");
+    if (!snapshot) unavailable.push("portfolio_posture");
+    if (campaigns.error) unavailable.push("chapter_digest");
+    if (!counts) unavailable.push(...engagement);
+    if (responses.error) unavailable.push("comment_response");
+    const commentResponse = records.has(id) && keys.has("comment_response") ? responseOf(id, bodyById) : null;
+    const facts = records.has(id) ? buildRtpPacketPlanRecord({
+      cycle, chapters: contents, linkedProjects: projects, campaigns: linked, priorityCriteria,
+      options: {
+        sectionKeys: [...keys], calendar, fundingSnapshot: snapshot, financialLines: ledger, horizonBands: periods,
+        publicReviewSummary: publicReview && counts && { ...publicReview, pendingCommentCount: counts.pending, readyCommentCount: counts.ready },
+        fiscalConstraint: keys.has("financial_element") ? packetFiscalConstraint(cycle, projects, periods, ledger) : null,
+        transcriptions: packetCitations(loadedTranscriptions(copied, copied.flatMap((c) => c.rtp_extraction_runs ?? [])), cycle, projects, periods, ledger),
+        commentResponse,
+      },
+    }, unavailable, { chapters: cached, commentText: commentResponse ? readText(id, commentResponse.entries) : null }) : undefined;
+    const rows: RtpLivePlan["rows"] = {
+      plan: [{ name: cycle.title, changedAt: cycle.updated_at }],
+      chapters: chapters.error ? null : contents.map((c) => ({ name: c.title, changedAt: c.updated_at, status: c.status })),
+      periods: bands.error ? null : periodRows.map((b) => ({ name: b.label, changedAt: b.updated_at })),
+      financialLines: lines.error ? null : lineRows.map((l) => ({ name: l.source_name, changedAt: l.updated_at })),
+      campaigns: campaigns.error ? null : linked.map((c) => ({ name: c.title, changedAt: c.updated_at })),
+      projects: links.error ? null : ofPlan(links.data).map((link, i) => {
+        const project = projects[i].project;
+        const edited = project?.updated_at;
+        return { name: project?.name ?? "Linked project", changedAt: edited && (!link.updated_at ||
+          Date.parse(edited) > Date.parse(link.updated_at)) ? edited : link.updated_at };
+      }),
+    };
+    for (const target of targets.filter((t) => t.cycle.id === id)) {
+      const reportSections = sections.data?.filter((s) => s.report_id === target.reportId);
+      const sectionKeys = reportSections?.filter((s) => s.enabled).map((s) => s.section_key) ?? null;
+      const model = target.modelId ? models.get(target.modelId) : null;
+      plans.set(target.reportId, {
+        rows, sectionKeys,
+        facts: facts && reportFacts(facts, cycle, target.title,
+          model && !model.error ? modelingEvidenceMarkup(model.items, calendar) : null,
+          model?.error ? [...unavailable, "traffic_modeling"] : unavailable),
+        preset: reportSections ? getRtpPacketPresetAlignment({ cycleStatus: cycle.status,
+          sections: reportSections.map((s) => ({ sectionKey: s.section_key, enabled: s.enabled, sortOrder: s.sort_order })) }) : null,
+        readiness, workflow: buildRtpCycleWorkflowSummary({ status: cycle.status, readiness }),
+        publicReview, campaignCounts: campaigns.error ? null : { wholePlan, oneChapter }, comments: counts, funding: snapshot, fundingAsFirstCounted: firstCounted,
+      });
+    }
   }
   return { plans, failures };
 }

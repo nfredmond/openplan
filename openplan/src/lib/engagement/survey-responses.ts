@@ -391,12 +391,6 @@ export type SurveyBuilderQuestion = {
 
 export type SurveyQuestionStatus = "draft" | "published";
 
-/** A question the public is being asked, as opposed to one merely written. */
-export function isPublishedSurveyQuestion(question: { status: string | null }): boolean {
-  // Null is the pre-migration shape, where every stored question is live.
-  return question.status === null || question.status === "published";
-}
-
 /** Full survey definition for the operator builder: every question (active and
  * archived) with all builder columns + all options. Definition tables only.
  *

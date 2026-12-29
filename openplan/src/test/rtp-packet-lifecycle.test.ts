@@ -173,11 +173,7 @@ function buildTableMock(table: string) {
   if (table === "report_sections") {
     return {
       insert: async () => ({ error: null }),
-      select: () => ({
-        eq: () => ({
-          order: async () => ({ data: [], error: null }),
-        }),
-      }),
+      select: () => pagingFake(() => ({ data: [], error: null }), { serverCap: 1000 }).chain,
     };
   }
 
@@ -188,11 +184,7 @@ function buildTableMock(table: string) {
 
   if (table === "rtp_cycle_chapters") {
     return {
-      select: () => ({
-        eq: () => ({
-          order: async () => ({ data: [], error: null }),
-        }),
-      }),
+      select: () => pagingFake(() => ({ data: [], error: null }), { serverCap: 1000 }).chain,
     };
   }
 

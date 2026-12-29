@@ -358,7 +358,7 @@ describe("InvoiceRecordComposer", () => {
     const acknowledgement = await screen.findByLabelText(/I reviewed this exact current terms version/);
     expect(screen.getByText(`Current version: ${handoffId(11)}. Currency: USD.`)).toBeInTheDocument();
     for (const text of [
-      "Recorded award ceiling: 100.01 USD. Required match: 0.00 USD.",
+      "Recorded award ceiling: $100.01. Required match: $0.00.",
       "Scope: Source-entered scope", "Award applicability: Unresolved, no geographic default",
       "Submission and receipt evidence: External receipt not recorded", "Spending authorization: not recorded.",
       "Authorization amount not recorded.", "Authorization amount basis and limits: Authorization amount not recorded",

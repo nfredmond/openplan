@@ -2,6 +2,9 @@ import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import type { ReportPacketFreshness } from "@/lib/reports/catalog";
 import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
+import { awardsLeftOutText, comparableFundingTotals, isRescindedAward, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
+import { formatCurrency, formatCurrencyTotals } from "@/lib/grants/award-currency";
+import { formatMoney } from "@/lib/money/format";
 import { ManagedAwardLedgerFacts } from "@/components/grants/managed-award-ledger-facts";
 import Link from "next/link";
 import { CalendarClock } from "lucide-react";
@@ -250,10 +253,11 @@ export function ProjectFundingPanel({
     && !awardInvoiceTotalsWithheldReason && !projectInvoiceTotalsWithheldReason && !unlinkedProjectInvoices.length
     && !comparisonBackedFundingReport && !reportEvidenceUnavailable && !comparableFunding;
   const allObligated = obligationMetCount > 0 && obligationMetCount === awardCount;
-  const obligationTitle = comparableFunding ? "Review award conditions"
-    : nextObligationAward?.title ?? (allObligated ? "Obligated" : obligationMetCount > 0 ? "Date missing" : "No obligation date recorded");
-  const obligationDetail = comparableFunding ? "Check the obligation dates for each award version."
-    : nextObligationAward ? `Obligation due ${fmtDateTime(nextObligationAward.obligation_due_at, timeZone)}.`
+  const obligationTitle = nextObligationAward?.title ?? (comparableFunding ? "Review award conditions" : allObligated ? "Obligated" : obligationMetCount > 0 ? "Date missing" : "No obligation date recorded");
+  const obligationDetail = nextObligationAward
+    ? `Obligation due ${fmtDateTime(nextObligationAward.obligation_due_at, timeZone)}.${comparableFunding ? " Check the award conditions for other dates." : ""}`
+    : comparableFunding ? "Check the obligation dates for each award version."
+    : allObligated && !latestObligationMetOn ? "No obligation deadline is ahead."
     : allObligated ? `${awardCount === 1 ? "Obligated" : "All obligated, latest"} on ${formatWorkDeadlineDate(latestObligationMetOn)}. No obligation deadline is ahead.`
     : obligationMetCount > 0 ? `${obligationMetCount} of ${awardCount} awards obligated. Check the missing obligation date.`
     : "Add obligation dates to your awards and this will warn you before a deadline passes.";
@@ -346,15 +350,16 @@ export function ProjectFundingPanel({
             <div className="module-summary-card">
               <p className="module-summary-label">Funding need</p>
               {/* A need nobody entered is not a zero need (lane 84). */}
-              <p className="module-summary-value text-base leading-tight">{fundingStackSummary.comparableFunding || projectFundingProfile?.funding_need_amount != null ? fmtCurrency(fundingNeedAmount) : "Not recorded"}</p>
+              <p className="module-summary-value text-base leading-tight">{projectFundingProfile?.funding_need_amount == null ? "Not recorded" : fmtCurrency(comparableFunding ? projectFundingProfile.funding_need_amount : fundingNeedAmount)}</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Committed awards</p>
-              <p className="module-summary-value text-base leading-tight">{fmtCurrency(committedFundingAmount)}</p>
+              <p className="module-summary-value text-base leading-tight">{comparableFunding ? formatCurrencyTotals(comparableFundingTotals(comparableFunding, "ceiling")) : fmtCurrency(committedFundingAmount)}</p>
+              {comparableFunding?.leftOut?.map((item) => <p key={item.reason} className="module-summary-detail">{awardsLeftOutText(item)}</p>)}
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Likely pursued</p>
-              <p className="module-summary-value text-base leading-tight">{likelyUnread ? "Unknown" : pursuedDollars.amount === null ? "Not recorded" : fmtCurrency(likelyFundingAmount)}</p>
+              <p className="module-summary-value text-base leading-tight">{likelyUnread ? "Unknown" : pursuedDollars.amount === null ? "Not recorded" : fmtCurrency(comparableFunding ? pursuedDollars.amount : likelyFundingAmount)}</p>
               <p className="module-summary-detail">{likelyUnread ?? pursuedDollars.note}</p>
             </div>
             <div className="module-summary-card">
@@ -364,7 +369,8 @@ export function ProjectFundingPanel({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Match tracked</p>
-              <p className="module-summary-value text-base leading-tight">{fmtCurrency(committedMatchAmount)}</p>
+              <p className="module-summary-value text-base leading-tight">{comparableFunding ? formatCurrencyTotals(comparableFundingTotals(comparableFunding, "match")) : formatCurrency(statedMatchTotal(fundingAwards, committedMatchAmount))}</p>
+              {matchLeftOutText(fundingAwards) ? <p className="module-summary-detail">{matchLeftOutText(fundingAwards)}</p> : null}
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Award risk</p>
@@ -379,11 +385,11 @@ export function ProjectFundingPanel({
               <div className="mt-2">
                 <StatusBadge className={WRAPPING_BADGE} tone={projectFundingStackTone(fundingStackSummary.pipelineStatus)}>{fundingStackSummary.pipelineLabel}</StatusBadge>
               </div>
-              <p className="mt-2 text-sm text-muted-foreground">
+              {comparableFunding && projectFundingProfile?.funding_need_amount != null ? null : <p className="mt-2 text-sm text-muted-foreground">
                 {fundingStackSummary.hasTargetNeed
                   ? `${gapAtMost ? "At least " : ""}${Math.round((fundingStackSummary.pipelineCoverageRatio ?? 0) * 100)}% covered by committed + likely funding`
                   : "Funding target not set yet"}
-              </p>
+              </p>}
               <p className="mt-2 text-sm text-muted-foreground">
                 {fundingStackSummary.hasTargetNeed
                   ? `${fmtCurrency(committedFundingAmount)} committed, ${likelyPhrase}, leaving ${gapAtMost ? "at most " : ""}${fmtCurrency(remainingFundingGap)} still unfunded, ${GAP_LEAVES_OUT}, against a ${fmtCurrency(fundingNeedAmount)} target need.`
@@ -510,11 +516,13 @@ export function ProjectFundingPanel({
                 const awardInvoices = invoiceRecordsByFundingAwardId.get(award.id) ?? [];
                 const drawdownLedger = awardDrawdownLedgers.get(award.id) ?? null;
                 const isClosedOut = award.spending_status === FUNDING_AWARD_CLOSED_SPENDING_STATUS;
+                const rescinded = isRescindedAward(award);
 
                 return (
                   <div key={award.id} className="module-record-row">
                     <div className="module-record-main">
                       <div className="module-record-kicker">
+                        {rescinded ? <StatusBadge tone="danger">Rescinded by the funder</StatusBadge> : null}
                         <StatusBadge tone={fundingAwardMatchPostureTone(award.match_posture)}>
                           {formatFundingAwardMatchPostureLabel(award.match_posture)}
                         </StatusBadge>
@@ -552,7 +560,9 @@ export function ProjectFundingPanel({
                         <p className="module-record-summary">{award.notes || "No award notes recorded yet."}</p>
                       </div>
 
-                      {award.latest_handoff_revision_id ? <AwardFundingFacts awards={[award]}/> : <p className="mt-1.5 text-label text-muted-foreground">
+                      {rescinded ? <p className="mt-1.5 text-label text-muted-foreground">
+                        Ceiling before it was rescinded: {formatMoney(award.awarded_amount, { precision: "cents", currency: award.currency_code })}. Not counted in the totals.
+                      </p> : award.latest_handoff_revision_id ? <AwardFundingFacts awards={[award]}/> : <p className="mt-1.5 text-label text-muted-foreground">
                         Awarded {fmtCurrency(award.awarded_amount)} · Match {awardMatchText(award.match_amount, award.match_posture)} · {awardInvoiceTotalsWithheldReason ? "Reimbursed and outstanding withheld" : `Reimbursed ${fmtCurrency(awardInvoiceSummary?.paidNetAmount ?? 0)} · Outstanding ${fmtCurrency(awardInvoiceSummary?.outstandingNetAmount ?? 0)}`}
                         {award.obligation_due_at ? ` · Obligation deadline ${fmtDateTime(award.obligation_due_at, timeZone)}` : ""}
                         {award.opportunity?.title ? ` · ${award.opportunity.title}` : ""}
@@ -585,7 +595,7 @@ export function ProjectFundingPanel({
                         reader to subtract two figures that are not on the same
                         basis.
                       */}
-                      {drawdownLedger?.managed ? <ManagedAwardLedgerFacts ledger={drawdownLedger.managed} /> : drawdownLedger ? (
+                      {drawdownLedger?.managed ? <ManagedAwardLedgerFacts ledger={drawdownLedger.managed} rescinded={rescinded} /> : drawdownLedger ? (
                         <p className="mt-1 text-label text-muted-foreground">
                           Claim progress: recorded award ceiling {drawdownLedger.recordedAwardCeiling !== null ? fmtCurrency(drawdownLedger.recordedAwardCeiling) : "not entered"} · claimed {fmtCurrency(drawdownLedger.claimedGrossToDate)} gross · paid {fmtCurrency(drawdownLedger.paidToDate)} net
                           {drawdownLedger.remainingAgainstCeiling !== null

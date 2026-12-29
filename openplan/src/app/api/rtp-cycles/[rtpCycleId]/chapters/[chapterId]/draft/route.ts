@@ -37,7 +37,7 @@ import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary } from "@/lib/rtp/
 import { buildRtpChapterFacts } from "@/lib/rtp/narrative-facts";
 import { loadRtpFinancialElement } from "@/lib/rtp/financial-element-queries";
 import { groupByProject, readPlanCampaigns, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
-import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
+import { buildRtpPlanFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 
 /**
  * RTP chapter draft assist.
@@ -533,23 +533,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
       const fiscalConstraint =
         financialElement && financialReadOk
-          ? buildRtpFiscalConstraint({
-              cycleHorizonStartYear: cycle.horizon_start_year,
-              cycleHorizonEndYear: cycle.horizon_end_year,
-              cycleFinancialBasisYear: cycle.financial_basis_year ?? null,
-              annualInflationRate: cycle.annual_inflation_rate ?? null,
-              bands: financialElement.bands,
-              lines: financialElement.lines,
-              projects: linkedProjects.map((link) => ({
-                linkId: link.linkId,
-                projectId: link.projectId,
-                projectName: link.name,
-                portfolioRole: link.portfolioRole,
-                horizonBandId: link.horizonBandId,
-                estimatedCost: link.estimatedCost,
-                costBasisYear: link.costBasisYear,
-              })),
-            })
+          ? buildRtpPlanFiscalConstraint(cycle, financialElement, linkedProjects.map((link) => ({
+              linkId: link.linkId,
+              projectId: link.projectId,
+              projectName: link.name,
+              portfolioRole: link.portfolioRole,
+              horizonBandId: link.horizonBandId,
+              estimatedCost: link.estimatedCost,
+              costBasisYear: link.costBasisYear,
+            })))
           : null;
 
       const facts = buildRtpChapterFacts({

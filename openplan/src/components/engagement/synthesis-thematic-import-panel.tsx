@@ -1,6 +1,7 @@
 "use client";
 
 import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
+import { errorText } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readSynthesisHistory } from "@/lib/engagement/synthesis-history-read";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ type Props = { scope: ThematicImportScope; snapshot: SynthesisSourceSnapshot;
   revision: { id: string; sha256: string; number: number; current: boolean; title: string; groupCount: number };
   disabled: boolean; memory: ThematicImportMemory;
   onAccessLost: () => void; onSaved: (revisionId: string) => void; onPendingChange: (pending: boolean) => void };
-const message = (error: unknown) => error instanceof Error ? error.message : "The proposal is unavailable. Keep its saved selection and retry.";
+const message = (error: unknown) => errorText(error, "The proposal is unavailable. Keep its saved selection and retry.");
 const statusText = { inputs_not_sealed: "The complete input set is not sealed.", not_prepared: "Thematic tasks have not been prepared.",
   staging: "Thematic task preparation is unfinished.", incomplete: "The selected outputs do not form a complete proposal.", proposal_complete: "Complete original proposal available for inspection." };
 

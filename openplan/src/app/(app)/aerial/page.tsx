@@ -1,3 +1,4 @@
+import { singleParam } from "@/lib/http/search-params";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -47,12 +48,6 @@ export const metadata = moduleMetadata("Aerial imagery");
  * register, and says that is what it is showing.
  */
 type AerialIndexSearchParams = Promise<{ projectId?: string | string[] }>;
-
-/** First value of a repeatable query parameter, trimmed, or null. */
-function singleParam(value: string | string[] | undefined): string | null {
-  const first = Array.isArray(value) ? value[0] : value;
-  return first?.trim() || null;
-}
 
 type AerialMissionRow = {
   id: string;

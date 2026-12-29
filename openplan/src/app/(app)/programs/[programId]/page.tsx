@@ -1,3 +1,4 @@
+import { mergeRecords } from "@/lib/api/merge-linked-records";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
@@ -62,28 +63,6 @@ import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 import { isUuid } from "@/lib/uuid";
 import { loadProgramRowForRequest } from "./_components/program-row-for-request";
-
-function mergeRecords<T extends { id: string }>(
-  projectItems: T[],
-  explicitItems: T[]
-): Array<T & { linkBasis: "project" | "program_link" | "both" }> {
-  const merged = new Map<string, T & { linkBasis: "project" | "program_link" | "both" }>();
-
-  for (const item of projectItems) {
-    merged.set(item.id, { ...item, linkBasis: "project" });
-  }
-
-  for (const item of explicitItems) {
-    const current = merged.get(item.id);
-    if (current) {
-      merged.set(item.id, { ...current, ...item, linkBasis: "both" });
-      continue;
-    }
-    merged.set(item.id, { ...item, linkBasis: "program_link" });
-  }
-
-  return [...merged.values()];
-}
 
 function linkBasisLabel(value: "project" | "program_link" | "both"): string {
   if (value === "both") return "Project + program link";

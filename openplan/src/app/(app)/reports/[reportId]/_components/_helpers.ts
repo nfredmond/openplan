@@ -1,6 +1,6 @@
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import type { createClient } from "@/lib/supabase/server";
-import { assertCompleteFundingRead } from "@/lib/grants/award-handoff";
+import { CURRENT_TERMS_SELECT, assertCompleteFundingRead } from "@/lib/grants/award-handoff";
 import type { ReportNarrativeDraftRow } from "@/components/reports/report-narrative-draft-panel";
 import { sectionSupportsAiNarrative } from "@/lib/reports/catalog";
 import type { ReportScenarioSetLink } from "@/lib/reports/scenario-provenance";
@@ -384,7 +384,7 @@ export async function loadProjectFundingSourceRows(
       .maybeSingle(),
     client
       .from("funding_awards")
-      .select("id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id",{count:"exact"})
+      .select(`id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id, ${CURRENT_TERMS_SELECT}`,{count:"exact"})
       .eq("project_id", projectId)
       .order("updated_at", { ascending: false }),
     client
@@ -559,7 +559,8 @@ export async function loadReportArtifacts(
     .from("report_artifacts")
     .select("id, artifact_kind, generated_at, storage_path")
     .eq("report_id", reportId)
-    .order("generated_at", { ascending: false });
+    .order("generated_at", { ascending: false })
+    .order("id", { ascending: false });
   if (list.error) return { data: null, error: list.error };
   const newest = list.data?.[0];
   if (!newest) return { data: [], error: null };

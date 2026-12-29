@@ -12,7 +12,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
-import { likelyFundingOpportunities } from "@/lib/projects/funding";
+import { isActiveFundingCall, isOpenFundingCall } from "@/lib/operations/funding-decision-status";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { createClient } from "@/lib/supabase/server";
 import { formatDeadline, fundingOpening } from "@/lib/grants/deadline-edit";
@@ -179,7 +179,7 @@ export default async function ProgramsPage({
   // or funding opportunities. Record the outcome of each read.
   const reads = new ReadFailureLog();
 
-  const [programsResult, projectsResult, fundingOpportunitiesResult, calendar] = await Promise.all([
+  const [programsResult, projectsResult, fundingOpportunitiesResult, awardLinksResult, calendar] = await Promise.all([
     // Scoped to the active workspace — RLS grants ALL memberships, so without
     // the filter a multi-workspace member saw every workspace's programs,
     // opportunities, and projects mixed (2026-08-03 review).
@@ -209,6 +209,17 @@ export default async function ProgramsPage({
           .range(from, to),
       "The funding call read stopped before its last page."
     ),
+    readEveryPageAsResult<{ funding_opportunity_id: string }>(
+      (from, to) =>
+        supabase
+          .from("funding_awards")
+          .select("funding_opportunity_id")
+          .eq("workspace_id", membership.workspace_id)
+          .not("funding_opportunity_id", "is", null)
+          .order("id", { ascending: true })
+          .range(from, to),
+      "The award read stopped before its last page."
+    ),
     // An opportunity's dates are shown on the workspace's clock, as on Grants.
     loadWorkspaceCalendar(supabase, membership.workspace_id),
   ]);
@@ -218,15 +229,20 @@ export default async function ProgramsPage({
   const programsUnreadable = reads.check("the programming-cycle catalog", programsResult);
   reads.check("selectable projects", projectsResult);
   const fundingOpportunitiesUnreadable = reads.check("the funding-opportunity catalog", fundingOpportunitiesResult);
+  const awardLinksUnreadable = reads.check("awards recorded for funding calls", awardLinksResult);
 
   const programsData = programsResult.data;
   const projectsData = projectsResult.data;
   const fundingOpportunitiesData = fundingOpportunitiesResult.data;
 
   const programs = (programsData ?? []) as ProgramRow[];
+  // A call with a recorded award is no longer open and is committed money, not
+  // likely money, the same as on Grants and the project page.
+  const awardedCallIds = new Set((awardLinksResult.data ?? []).map((award) => award.funding_opportunity_id));
   const fundingOpportunities = (fundingOpportunitiesData ?? [])
     .map((opportunity) => ({
       ...opportunity,
+      awardRecorded: awardedCallIds.has(opportunity.id),
       program: Array.isArray(opportunity.programs) ? (opportunity.programs[0] ?? null) : opportunity.programs ?? null,
       project: Array.isArray(opportunity.projects) ? (opportunity.projects[0] ?? null) : opportunity.projects ?? null,
     }))
@@ -665,24 +681,17 @@ export default async function ProgramsPage({
         ],
       };
     });
-  const openOpportunityCount = fundingOpportunities.filter((opportunity) => opportunity.opportunity_status === "open").length;
-  const upcomingOpportunityCount = fundingOpportunities.filter((opportunity) => opportunity.opportunity_status === "upcoming").length;
-  // A pursued call with a recorded award is committed money, not likely money, the
-  // same as on the project page. Only awards naming a pursued call can change the total.
-  const pursuedCallIds = likelyFundingOpportunities(fundingOpportunities, []).map((opportunity) => opportunity.id);
-  const awardLinksResult =
-    pursuedCallIds.length > 0 && !fundingOpportunitiesUnreadable
-      ? await supabase
-          .from("funding_awards")
-          .select("funding_opportunity_id", { count: "exact" })
-          .eq("workspace_id", membership.workspace_id)
-          .in("funding_opportunity_id", pursuedCallIds)
-      : { data: [], error: null, count: 0 };
-  // A failed or cut-short read cannot say which calls have an award.
-  const awardLinksUnreadable =
-    reads.check("awards recorded for funding calls", awardLinksResult) ||
-    awardLinksResult.count !== (awardLinksResult.data ?? []).length;
+  const openOpportunityCount = fundingOpportunities.filter(isOpenFundingCall).length;
+  const upcomingOpportunityCount = fundingOpportunities.filter(
+    (opportunity) => opportunity.opportunity_status === "upcoming" && isActiveFundingCall(opportunity)
+  ).length;
   const pursuedDollars = summarizePursuedDollars(fundingOpportunities, awardLinksResult.data ?? []);
+  // Which calls are still open depends on both reads.
+  const callFiguresUnavailable = fundingOpportunitiesUnreadable
+    ? "Unavailable while funding calls cannot be read."
+    : awardLinksUnreadable
+      ? "Unavailable while awards cannot be read."
+      : null;
 
   return (
     <section className="module-page">
@@ -979,25 +988,21 @@ export default async function ProgramsPage({
               figures={[
                 {
                   label: "Open now",
-                  value: fundingOpportunitiesUnreadable ? "—" : openOpportunityCount,
-                  note: fundingOpportunitiesUnreadable ? "Unavailable while funding calls cannot be read." : null,
+                  value: callFiguresUnavailable ? "—" : openOpportunityCount,
+                  note: callFiguresUnavailable,
                 },
                 {
                   label: "Upcoming",
-                  value: fundingOpportunitiesUnreadable ? "—" : upcomingOpportunityCount,
-                  note: fundingOpportunitiesUnreadable ? "Unavailable while funding calls cannot be read." : null,
+                  value: callFiguresUnavailable ? "—" : upcomingOpportunityCount,
+                  note: callFiguresUnavailable,
                 },
                 {
                   // A failed read used to print $0 here, which reads as a finding.
                   label: "Likely dollars",
-                  value: fundingOpportunitiesUnreadable || awardLinksUnreadable
+                  value: callFiguresUnavailable
                     ? "—"
                     : formatMoney(pursuedDollars.amount, { precision: "whole", absent: "Not recorded" }),
-                  note: fundingOpportunitiesUnreadable
-                    ? "Unavailable while funding calls cannot be read."
-                    : awardLinksUnreadable
-                      ? "Unavailable while awards cannot be read."
-                      : `${pursuedDollars.note} ${ROUNDED_MONEY_NOTE}`,
+                  note: callFiguresUnavailable ?? `${pursuedDollars.note} ${ROUNDED_MONEY_NOTE}`,
                 },
                 {
                   label: "Missing a report",

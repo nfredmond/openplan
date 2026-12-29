@@ -82,11 +82,6 @@ export function placeHasResolvableIdentity(place: PlaceOfRecord | null | undefin
   return Boolean(place.ref);
 }
 
-/** Whether this place can seed a study area at all — i.e. it carries a boundary. */
-export function placeCanSeedStudyArea(place: PlaceOfRecord | null | undefined): boolean {
-  return Boolean(place?.geometry);
-}
-
 function visitCoordinates(coordinates: unknown, visit: (lon: number, lat: number) => void): void {
   if (!Array.isArray(coordinates)) return;
   if (
