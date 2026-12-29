@@ -53,8 +53,8 @@ describe("the project review tells an unread log apart from an empty one", () =>
     renderBoard({
       decisions: [decision, older],
       citedRuns: {
-        "county-1": { title: "County check", href: "/county-runs/county-1" },
-        "county-0": { title: "Older check", href: "/county-runs/county-0" },
+        "countyRunId:county-1": { title: "County check", href: "/county-runs/county-1" },
+        "countyRunId:county-0": { title: "Older check", href: "/county-runs/county-0" },
       },
     });
     const links = screen.getAllByText("County check");
@@ -68,7 +68,10 @@ describe("the project review tells an unread log apart from an empty one", () =>
       gate_id: "G01_INITIATION_AUTHORIZATION", decision: "HOLD", rationale: "Waiting.",
       decided_at: "2026-12-29T00:00:00Z", project_id: PROJECT_ID, model_run_id: "secret-run",
     };
-    const { container, unmount } = renderBoard({ decisions: [decision] });
+    const { container, unmount } = renderBoard({
+      decisions: [decision],
+      citedRuns: { "runId:secret-run": { title: "Other run with the same id", href: "/explore" } },
+    });
     expect(screen.getAllByText("Cited run unavailable")).toHaveLength(2);
     expect(container.innerHTML).not.toContain("secret-run");
     unmount();

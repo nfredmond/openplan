@@ -387,7 +387,7 @@ describe("project record lists", () => {
     render(<ProjectActivityTimeline
       timeZone="UTC"
       timelineItems={buildProjectTimelineItems({ ...none, recentGateDecisions: [gate] })}
-      citedRuns={{ c1: { title: "County check", href: "/county-runs/c1" } }}
+      citedRuns={{ "countyRunId:c1": { title: "County check", href: "/county-runs/c1" } }}
     />);
     expect(screen.getByRole("link", { name: "County check" })).toHaveAttribute("href", "/county-runs/c1");
   });

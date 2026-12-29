@@ -132,9 +132,9 @@ describe("the runs recorded decisions cite", () => {
   it("names and links each one, and leaves out a run from another workspace", async () => {
     expect(await readCitedRuns(client(), "ws", [...cited])).toEqual({
       data: {
-        attached: { title: "attached", href: "/models/model-none#model-run-attached" },
-        study: { title: "study", href: "/explore?runId=study#analysis-run-result" },
-        "county-wide": { title: "County check", href: "/county-runs/county-wide" },
+        "modelRunId:attached": { title: "attached", href: "/models/model-none?citedRunId=attached#model-run-attached" },
+        "runId:study": { title: "study", href: "/explore?runId=study#analysis-run-result" },
+        "countyRunId:county-wide": { title: "County check", href: "/county-runs/county-wide" },
       },
       error: null,
     });
@@ -143,6 +143,6 @@ describe("the runs recorded decisions cite", () => {
   it("reports a failed read and keeps the names it did get", async () => {
     const { data, error } = await readCitedRuns(client({ model_runs: "permission denied" }), "ws", [...cited]);
     expect(error).toMatchObject({ message: "permission denied" });
-    expect(Object.keys(data)).toEqual(["study", "county-wide"]);
+    expect(Object.keys(data)).toEqual(["runId:study", "countyRunId:county-wide"]);
   });
 });

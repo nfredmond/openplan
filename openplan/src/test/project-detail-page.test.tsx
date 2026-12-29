@@ -654,7 +654,7 @@ vi.mock("@/lib/stage-gates/project-runs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/stage-gates/project-runs")>()),
   readCitableProjectRuns: (...args: Parameters<typeof citableRunsMock>) => citableRunsMock(...args),
   readCitedRuns: async (_client: unknown, workspaceId: string, cited: Array<{ kind: string; id: string } | null>) => ({
-    data: Object.fromEntries(cited.flatMap((run) => (run ? [[run.id, { title: `${workspaceId} ${run.kind}`, href: "/run" }]] : []))),
+    data: Object.fromEntries(cited.flatMap((run) => (run ? [[`${run.kind}:${run.id}`, { title: `${workspaceId} ${run.kind}`, href: "/run" }]] : []))),
     error: null,
   }),
 }));
@@ -1552,7 +1552,7 @@ describe("ProjectDetailPage", () => {
     };
     stageGateLimitMock.mockResolvedValue({ data: [decision], error: null, count: 1 });
     const page = await ProjectDetailPage({ params: Promise.resolve({ projectId: decision.project_id }) });
-    const citedRuns = { "county-1": { title: "workspace-1 countyRunId", href: "/run" } };
+    const citedRuns = { "countyRunId:county-1": { title: "workspace-1 countyRunId", href: "/run" } };
     expect(pagePropsFor(page, ProjectOverviewTab).citedRuns).toEqual(citedRuns);
     expect(pagePropsFor(page, ProjectActivityTimeline).citedRuns).toEqual(citedRuns);
   });

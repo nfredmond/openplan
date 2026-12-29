@@ -127,11 +127,11 @@ export async function readCitableProjectRuns(
 
 const RUN_HREFS: Record<RunCitationKey, (run: CitableProjectRun) => string> = {
   runId: (run) => analysisRunHref(run.id),
-  modelRunId: (run) => `/models/${run.model_id}#model-run-${run.id}`,
+  modelRunId: (run) => `/models/${run.model_id}?citedRunId=${run.id}#model-run-${run.id}`,
   countyRunId: (run) => `/county-runs/${run.id}`,
 };
 
-/** The name and page of each cited run, by run id. */
+/** The name and page of each cited run, by kind and id. The three tables have independent keys. */
 export type CitedRuns = Record<string, { title: string; href: string }>;
 
 /**
@@ -154,7 +154,7 @@ export async function readCitedRuns(
         .eq("workspace_id", workspaceId)
         .in("id", ids);
       const rows = (error ? [] : data ?? []) as unknown as CitableProjectRun[];
-      return { runs: rows.map((run) => [run.id, { title: run.title, href: RUN_HREFS[kind](run) }] as const), error };
+      return { runs: rows.map((run) => [`${kind}:${run.id}`, { title: run.title, href: RUN_HREFS[kind](run) }] as const), error };
     })
   );
   return {

@@ -205,6 +205,8 @@ type ModelRunManagerProps = {
   scenarioEntries: ScenarioEntryOption[];
   /** The newest runs. The page loads a limited number of them. */
   modelRuns: ManagedModelRun[];
+  /** An older result opened from a citation, separate from recent launch history. */
+  linkedRun?: ManagedModelRun;
   /** Every run this model has. Null when the count could not be read. */
   runTotal?: number | null;
   schemaPending: boolean;
@@ -469,6 +471,7 @@ export function ModelRunManager({
   studyAreaOriginLabel = null,
   scenarioEntries,
   modelRuns,
+  linkedRun,
   runTotal = modelRuns.length,
   schemaPending,
   modelingWorkerDeclaration = "undeclared",
@@ -709,6 +712,7 @@ export function ModelRunManager({
     }
   }
 
+  const history = linkedRun ? [...modelRuns, linkedRun] : modelRuns;
   const latestRun = modelRuns[0] ?? null;
   const latestRunStatus = latestRun ? managedRunStatusPresentation(latestRun) : null;
   const trafficRuns = modelRuns.filter((run) => run.status === "succeeded" && run.engine_key === "aequilibrae");
@@ -1387,9 +1391,11 @@ export function ModelRunManager({
             <div>
               <h3 className="text-sm font-semibold text-foreground">Run history</h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                {runTotal !== null && runTotal > modelRuns.length
-                  ? `The latest ${modelRuns.length} of ${runTotal} runs.`
-                  : "The latest runs launched from this model."}
+                {linkedRun
+                  ? "Recent runs plus the linked run."
+                  : runTotal !== null && runTotal > modelRuns.length
+                    ? `The latest ${modelRuns.length} of ${runTotal} runs.`
+                    : "The latest runs launched from this model."}
               </p>
             </div>
             <StatusBadge tone={runTotal ? "info" : "neutral"}>{runTotal === null ? "Count unavailable" : `${runTotal} stored`}</StatusBadge>
@@ -1417,7 +1423,7 @@ export function ModelRunManager({
             </div>
           ) : null}
 
-          {modelRuns.length === 0 ? (
+          {history.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">
               {runTotal === null
                 ? "The runs could not be read. Reload the page to try again."
@@ -1425,7 +1431,7 @@ export function ModelRunManager({
             </div>
           ) : (
             <div className="mt-5 module-record-list">
-              {modelRuns.map((run) => {
+              {history.map((run) => {
                 const resultSummary = run.result_summary_json ?? {};
                 // Through the shared presentation rule, so a composite whose inputs
                 // were missing is withheld here as it is everywhere else.
