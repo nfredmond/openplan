@@ -15,7 +15,7 @@ Avoid 13:00 UTC, when the daily check runs.
 
 | File here | Use |
 | --- | --- |
-| [prechecks/10-first-run.sql](prechecks/10-first-run.sql) | Read only. Counts the reminders and emails the first daily check could add. |
+| [prechecks/10-first-run.sql](prechecks/10-first-run.sql) | Read only. Counts the reminders and emails the first daily check could add. Run it within 24 hours before that check. |
 | [postchecks.sql](postchecks.sql) | Run in the installation transaction. |
 | [undo.sql](undo.sql) | Turns the reminders off again as a new migration. Stored reminders stay. |
 
