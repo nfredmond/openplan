@@ -156,6 +156,7 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 
 **Getting around**
 
+- The first letter typed or choice made after a save is kept. Some invoicing, contract and work program forms dropped it.
 - The header shows as much of the workspace name as fits, and the workspace menu works fully from the keyboard. The side menu shows when there is more to scroll to.
 - A link to a contract, or to a grant's opportunity or invoice, in another of your workspaces offers to switch to it.
 - Times are written one way on screens, in notices and in plan documents, such as Dec 28, 2026, 8:39 PM HST.
@@ -219,7 +220,6 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Contract, work program, measure and public sharing controls say in plain words when a request gets no answer.
 - Saving a contract entry, or retrying a save, no longer clears a newer entry you have started, including one started in another tab.
 - A contract save is refused, and kept for the person who made it, when someone else has since signed in on the same browser.
-- The first letter typed or choice made after a save is kept. Some invoicing, contract and work program forms dropped it.
 
 **View-only access**
 
