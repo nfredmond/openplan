@@ -309,6 +309,10 @@ describe("what differs from the saved version", () => {
       { label: "Task 2", saved: "not there", mine: "Survey" },
     ]);
   });
+  it("leaves out what the form sends with a save", () => {
+    const sentWith = (n: number, version: number) => ({ requestId: id(n), entryId: id(n), expectedVersion: version, draftVersion: version });
+    expect(changes({ ...sentWith(1, 1), hours: "2" }, { ...sentWith(2, 2), hours: "3" }, names)).toEqual([{ label: "Hours", saved: "2", mine: "3" }]);
+  });
 });
 
 describe("a save sent after someone else signs in", () => {
