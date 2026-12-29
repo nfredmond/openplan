@@ -217,6 +217,20 @@ it("names the price year to use only when the plan has one", () => {
   expect(year().getAttribute("placeholder")).toContain("2025");
 });
 
+it("marks the base year and keeps the line on an invalid year", () => {
+  render(moneyLine);
+  press("Add a line");
+  type("Source or cost name", "Local tax");
+  type("Amount (US dollars)", "12.34");
+  const year = screen.getByLabelText(/^Base year of this amount/);
+  fireEvent.change(year, { target: { value: "1200" } });
+  press("Add line");
+  expect(year).toHaveFocus();
+  expect(year).toHaveAttribute("aria-invalid", "true");
+  expect(year).toHaveAccessibleDescription(/1900.*2200/);
+  expect(screen.getByDisplayValue("Local tax")).toBeInTheDocument();
+});
+
 it("marks a bad amount beside the field and returns focus on add and edit", () => {
   for (const adding of [true, false]) {
     const view = render(moneyLine);

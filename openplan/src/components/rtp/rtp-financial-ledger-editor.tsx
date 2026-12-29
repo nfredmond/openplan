@@ -313,7 +313,7 @@ function validateDraft(draft: LineDraft): DraftValidation {
   if (rawYear) {
     const year = Number(rawYear);
     if (!Number.isInteger(year) || year < 1900 || year > 2200) {
-      return { ok: false, field: "basis-year", message: "Enter the base year as a four-digit year, or leave it blank to use the plan's base year." };
+      return { ok: false, field: "basis-year", message: "Enter a base year between 1900 and 2200." };
     }
     amountBasisYear = year;
   }
