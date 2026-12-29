@@ -128,18 +128,8 @@ async function resolveWorkspaceContext(
         return { workspaceId: null, projectId: null, scenarioSetId: null, error: scenarioSetError, allowed: false };
       }
 
-      if (!scenarioSet) {
+      if (!scenarioSet || scenarioSet.workspace_id !== project.workspace_id) {
         return { workspaceId: null, projectId: project.id, scenarioSetId: null, error: null, allowed: false, missing: "scenario_set" };
-      }
-
-      if (scenarioSet.workspace_id !== project.workspace_id) {
-        return {
-          workspaceId: null,
-          projectId: project.id,
-          scenarioSetId: scenarioSet.id,
-          error: { message: "Scenario set belongs to a different workspace" },
-          allowed: false,
-        };
       }
     }
 

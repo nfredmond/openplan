@@ -75,6 +75,7 @@ import {
   type RtpTranscriptionSupabaseLike,
 } from "@/lib/rtp/extraction/provenance-queries";
 import { ExtractionProvenanceCitation } from "@/components/rtp/extraction-provenance-chip";
+import { RtpFinancialTable } from "@/components/rtp/rtp-financial-table";
 import { formatMoney } from "@/lib/money/format";
 import { keepLinksInsideWorkspace } from "@/lib/rtp/link-workspace-scope";
 import {
@@ -807,7 +808,8 @@ export default async function PublicRtpDocumentPage({
       ? `${cycle.horizon_start_year}–${cycle.horizon_end_year}`
       : null;
 
-  const anyAssumedExpenditureYear = fiscal?.bands.some((band) => band.expenditureYearAssumed) ?? false;
+  const anyAssumedExpenditureYear =
+    fiscal?.dollarBasis === "year_of_expenditure" && fiscal.bands.some((band) => band.expenditureYearAssumed);
 
   return (
     <article className={PAGE_COLUMN}>
@@ -949,8 +951,8 @@ export default async function PublicRtpDocumentPage({
           <div className="mt-3">
             <Notice tone="warning" headingLevel={3} title="Financial summary unavailable">
               <p>
-                Part of the financial record could not be read, so no funding total and no fiscal
-                verdict is shown. A total calculated from a partial read could report this plan as
+                Part of the financial record could not be read, so no funding total or comparison of
+                costs and revenue is shown. A total calculated from a partial read could report this plan as
                 affordable when it is not, which is worse than showing nothing.
               </p>
               <p>This is not a finding that the plan has no revenue, no costs, or no funding periods.</p>
@@ -964,7 +966,7 @@ export default async function PublicRtpDocumentPage({
           <>
             <div className="mt-3 rounded-lg border border-border bg-background/60 p-4">
               <p className={`${NOTICE_HEADING} text-foreground`}>
-                {rtpFiscalVerdictLabel(fiscal.verdict)}
+                {rtpFiscalVerdictLabel(fiscal)}
               </p>
               {/*
                 The engine's own sentence, not a re-worded one. It carries the
@@ -979,8 +981,8 @@ export default async function PublicRtpDocumentPage({
               </p>
               <p className={`mt-3 text-[0.95rem] leading-[1.6] text-muted-foreground`}>
                 {fiscal.constrainedProjectCount === 1
-                  ? "1 project is in the fiscally constrained program"
-                  : `${fiscal.constrainedProjectCount} projects are in the fiscally constrained program`}
+                  ? "1 project is in the constrained program"
+                  : `${fiscal.constrainedProjectCount} projects are in the constrained program`}
                 {fiscal.illustrativeProjectCount > 0
                   ? `, and ${fiscal.illustrativeProjectCount} ${
                       fiscal.illustrativeProjectCount === 1 ? "is" : "are"
@@ -990,47 +992,7 @@ export default async function PublicRtpDocumentPage({
               </p>
             </div>
 
-            {fiscal.bands.length > 0 ? (
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[34rem] border-collapse text-sm">
-                  <caption className="sr-only">
-                    Revenue, cost, and balance for each period of this plan
-                  </caption>
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                      <th scope="col" className="py-2 pr-3 font-medium">Period</th>
-                      <th scope="col" className="py-2 pr-3 font-medium">Revenue</th>
-                      <th scope="col" className="py-2 pr-3 font-medium">Cost</th>
-                      <th scope="col" className="py-2 pr-3 font-medium">Balance</th>
-                      <th scope="col" className="py-2 font-medium">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {fiscal.bands.map((band) => (
-                      <tr key={band.bandId} className="border-b border-border/50 align-top">
-                        <td className="py-2 pr-3">
-                          <span className="font-medium text-foreground">{band.label}</span>
-                          <span className="block text-xs text-muted-foreground">
-                            {band.startYear}–{band.endYear}
-                          </span>
-                        </td>
-                        <td className="py-2 pr-3 tabular-nums">{formatMoney(band.revenue, { precision: "whole" })}</td>
-                        <td className="py-2 pr-3 tabular-nums">{formatMoney(band.totalCost, { precision: "whole" })}</td>
-                        <td className="py-2 pr-3 tabular-nums">{formatMoney(band.balance, { precision: "whole" })}</td>
-                        <td className="py-2 text-xs text-muted-foreground">
-                          {rtpFiscalVerdictLabel(band.verdict)}
-                          {band.blockers.map((blocker) => (
-                            <span key={blocker.code} className="block">
-                              {blocker.publicDetail}
-                            </span>
-                          ))}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : null}
+            <RtpFinancialTable bands={fiscal.bands} audience="public" />
 
             {anyAssumedExpenditureYear ? (
               <p className="mt-2 text-xs text-muted-foreground">

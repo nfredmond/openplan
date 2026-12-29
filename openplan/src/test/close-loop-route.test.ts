@@ -40,10 +40,34 @@ const fakeSupabase = {
       };
     }
     if (table === "engagement_items") {
-      return { select: () => ({ eq: () => ({ eq: () => ({ order: () => ({ limit: itemsResolve }) }) }) }) };
+      const query = {
+        select(columns: string) {
+          expect(columns).toBe("id, body, title, category_id, latitude, longitude");
+          return query;
+        },
+        eq(key: string, value: string) {
+          expect(value).toBe(key === "campaign_id" ? CAMPAIGN_ID : "approved");
+          return query;
+        },
+        order(key: string, options: { ascending: boolean }) {
+          expect(["created_at", "id"]).toContain(key);
+          expect(options.ascending).toBe(false);
+          return query;
+        },
+        async range(start: number, end: number) {
+          const result = await itemsResolve(start);
+          return { count: result.count ?? result.data?.length, ...result, data: result.data?.slice(start, Math.min(start + 200, end + 1)) ?? null };
+        },
+      };
+      return query;
     }
     if (table === "engagement_categories") {
-      return { select: () => ({ eq: categoriesResolve }) };
+      return { select: () => ({ eq: () => ({
+        order: () => ({ range: async (start: number) => {
+          const result = await categoriesResolve();
+          return { ...result, data: result.data?.slice(start) ?? null };
+        } }),
+      }) }) };
     }
     throw new Error(`Unexpected table: ${table}`);
   }),
@@ -53,8 +77,9 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => fakeSupabase),
   createServiceRoleClient: createServiceRoleClientMock,
 }));
+const auditWarn = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/observability/audit", () => ({
-  createApiAuditLogger: () => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }),
+  createApiAuditLogger: () => ({ warn: auditWarn, error: vi.fn(), info: vi.fn() }),
 }));
 // On publish the route fires best-effort notifications/subscriber emails — no-op
 // them, but keep handles: a publish that silently notifies nobody must fail here.
@@ -152,6 +177,34 @@ describe("close-loop operator routes", () => {
 });
 
 describe("close-loop draft route", () => {
+  it("reads past short pages and gives the model count alongside the complete approved count", async () => {
+    itemsResolve.mockResolvedValue({ data: Array.from({ length: 301 }, (_, id) => ({ id: String(id), category_id: "t" })), error: null });
+    categoriesResolve.mockResolvedValue({ data: [{ id: "t", label: "Transit" }], error: null });
+    generateEngagementSynthesis.mockResolvedValue({ source: "ai", item_count: 301, analyzed_item_count: 300, themes: [] });
+    const res = await DRAFT_POST(new NextRequest("http://localhost/x", { method: "POST" }), listCtx);
+    expect(await res.json()).toMatchObject({ totalApproved: 301, analyzedItemCount: 300 });
+    expect(generateEngagementSynthesis.mock.calls[0][0][300]).toMatchObject({ id: "300", category_label: "Transit" });
+  });
+
+  it("stops when moderation changes the count between pages", async () => {
+    itemsResolve.mockResolvedValue({ count: 2, data: [{ id: "1" }], error: null });
+    categoriesResolve.mockResolvedValue({ data: [], error: null });
+    const res = await DRAFT_POST(new NextRequest("http://localhost/x", { method: "POST" }), listCtx);
+    expect(res.status).toBe(503);
+    expect(generateEngagementSynthesis).not.toHaveBeenCalled();
+  });
+
+  it.each(["comments", "topics"])("refuses a failed read of %s before drafting", async (which) => {
+    const failure = { data: null, error: { message: "failed read", code: "42501" } };
+    itemsResolve.mockResolvedValueOnce({ data: [{ id: "1" }], error: null })
+      .mockResolvedValue(which === "comments" ? failure : { data: [], error: null });
+    categoriesResolve.mockResolvedValue(which === "topics" ? failure : { data: [], error: null });
+    const res = await DRAFT_POST(new NextRequest("http://localhost/x", { method: "POST" }), listCtx);
+    expect(res.status).toBe(503);
+    expect(auditWarn).toHaveBeenCalledWith("closeloop_draft_read_failed", expect.objectContaining({ message: "failed read", code: "42501" }));
+    expect(generateEngagementSynthesis).not.toHaveBeenCalled();
+  });
+
   it("maps synthesis themes into drafts and surfaces the honest source", async () => {
     itemsResolve.mockResolvedValue({ data: [{ id: "a1", body: "x", title: null, category_id: null, latitude: null, longitude: null }], error: null });
     categoriesResolve.mockResolvedValue({ data: [], error: null });
@@ -218,7 +271,7 @@ describe("close-loop draft route", () => {
         bucketKey: "engagement_synthesis",
         eventKey: "engagement_closeloop_draft",
         sourceRoute: "/api/engagement/campaigns/[campaignId]/closeloop/draft",
-        metadataJson: { model: "SYNTHETIC-model", analyzedItemCount: 1 },
+        metadataJson: { model: "SYNTHETIC-model", totalApproved: 1, analyzedItemCount: 1 },
       });
       expect(meter.insert).toHaveBeenCalledTimes(1);
       expect(meter.insert.mock.invocationCallOrder[0]).toBeLessThan(modelCall.mock.invocationCallOrder[0]);

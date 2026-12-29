@@ -325,7 +325,8 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
       ...link, id: `link-${index}`, horizon_band_id,
     }));
     const html = await (await callExport()).text();
-    const headings = [...html.matchAll(/<h3>([^<]+)<\/h3>/g)].map(match => match[1].split(" · ")[0]);
+    // Project lists name a role after the period. The financial sources above them do not.
+    const headings = [...html.matchAll(/<h3>([^<]+ · [^<]+)<\/h3>/g)].map(match => match[1].split(" · ")[0]);
     expect(headings.filter(title => /term \(|No period/.test(title))).toEqual([
       "Near term (2027–2035)", "Middle term (2036–2040)", "Long term (2041–2050)", "No period assigned",
     ]);

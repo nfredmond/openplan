@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  *     one and the page has stopped distinguishing anything;
  *   - a failed CHAPTER read must not render as a plan with no text in it;
  *   - a failed PROJECT-LINK read must not let the fiscal engine compute
- *     "Fiscally constrained" out of an empty array — the engine cannot tell a
+ *     "Recorded revenue covers total costs" out of an empty array — the engine cannot tell a
  *     failed read from a plan that programmes nothing, so the page must;
  *   - the review window must be stated in every one of its four states, because
  *     a resident who cannot tell whether their comment counts has been failed by
@@ -584,8 +584,10 @@ describe("public RTP document page — links stay inside the plan's workspace", 
     expect(screen.queryByText(/Another agency's rationale/)).toBeNull();
     // Counted, its $900,000 would push capital plus O&M past the $1,000,000 of
     // revenue and change the published verdict.
-    expect(screen.getAllByText("Fiscally constrained").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Recorded revenue covers total costs").length).toBeGreaterThan(0);
     expect(screen.getByText("Main Street complete street")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Other costs" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Total cost" })).toBeTruthy();
   });
 });
 
@@ -1146,7 +1148,7 @@ describe("public RTP document page: a resident can send a comment while review i
     expect(screen.getByText("Example Region RTP 2050")).toBeTruthy();
     expect(screen.getByText("Vision, goals, and policy framework")).toBeTruthy();
     // A failed campaign read costs the link and nothing else.
-    expect(screen.getAllByText("Fiscally constrained").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Recorded revenue covers total costs").length).toBeGreaterThan(0);
     expect(screen.queryByText("Send a comment")).toBeNull();
     expect(container.innerHTML).not.toContain("/engage/");
     expect(screen.getByText(/could not read the comment page for this plan/)).toBeTruthy();
@@ -1214,7 +1216,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
     // The verdict rides on the summary AND on each period's row, so more than
     // one match is expected — a single-match query here would start failing the
     // day a second period was added, which is not a defect.
-    expect(screen.getAllByText("Fiscally constrained").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Recorded revenue covers total costs").length).toBeGreaterThan(0);
     // The engine's own sentence, which carries the basis with the number.
     expect(screen.getByText(/in constant 2026 dollars/)).toBeTruthy();
     expect(screen.getByText(/not year-of-expenditure figures/)).toBeTruthy();
@@ -1226,9 +1228,9 @@ describe("public RTP document page — the fiscal verdict is never computed from
     await renderPage();
 
     // Without the guard the engine sees zero constrained projects against
-    // $1,000,000 of revenue and publishes "Fiscally constrained" on a public
+    // $1,000,000 of revenue and publishes "Recorded revenue covers total costs" on a public
     // page, on the strength of a broken query.
-    expect(screen.queryAllByText("Fiscally constrained")).toEqual([]);
+    expect(screen.queryAllByText("Recorded revenue covers total costs")).toEqual([]);
     expect(screen.getByText(/Financial summary unavailable/)).toBeTruthy();
     expect(screen.getByText(/could report this plan as affordable when it is not/)).toBeTruthy();
     // And the project list says the same thing in its own terms.
@@ -1241,7 +1243,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
 
     await renderPage();
 
-    expect(screen.queryAllByText("Fiscally constrained")).toEqual([]);
+    expect(screen.queryAllByText("Recorded revenue covers total costs")).toEqual([]);
     expect(screen.getByText(/Financial summary unavailable/)).toBeTruthy();
   });
 
@@ -1250,7 +1252,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
 
     await renderPage();
 
-    expect(screen.queryAllByText("Fiscally constrained")).toEqual([]);
+    expect(screen.queryAllByText("Recorded revenue covers total costs")).toEqual([]);
     expect(screen.getByText(/Financial summary unavailable/)).toBeTruthy();
   });
 
@@ -1291,7 +1293,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
     expect(screen.getAllByText(/has no published cost/).length).toBeGreaterThan(0);
     // The period row uses the resident sentence too, not the planner's.
     expect(screen.getByText("1 project in this period has no published cost.")).toBeTruthy();
-    expect(screen.queryAllByText("Fiscally constrained")).toEqual([]);
+    expect(screen.queryAllByText("Recorded revenue covers total costs")).toEqual([]);
   });
 
   /*
@@ -1311,7 +1313,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
     expect(screen.getByText("The agency has not published costs and revenue for this plan yet.")).toBeTruthy();
     expect(screen.getByText("No projects have been published for this plan yet.")).toBeTruthy();
     const text = container.textContent ?? "";
-    expect(text).not.toMatch(/Add the periods|Zero revenue|horizon bands|has not been determined/);
+    expect(text).not.toMatch(/Add the periods|Zero revenue|horizon bands|could not be compared/);
     expect(screen.queryByText("Not determined")).toBeNull();
   });
 
@@ -1332,7 +1334,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
     expect(screen.getByText("Not determined")).toBeTruthy();
     expect(text).toContain("The agency has not published the periods this plan's money is planned across");
     expect(text).toContain("1 project in the constrained program is not assigned to a funding period, so its cost is not counted.");
-    expect(text).toContain("1 project is in the fiscally constrained program, and 1 is on the illustrative list");
+    expect(text).toContain("1 project is in the constrained program, and 1 is on the illustrative list");
     expect(text).not.toMatch(/Add the periods|Zero revenue|horizon bands/);
   });
 
@@ -1351,7 +1353,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
     const { container } = await renderPage();
 
     expect(container.textContent ?? "").not.toMatch(/programmes?\b|colour|recognis|neighbour/i);
-    expect(container.textContent ?? "").toContain("in the fiscally constrained program");
+    expect(container.textContent ?? "").toContain("in the constrained program");
   });
 
   it("shows an unpriced project as unpriced, never as $0", async () => {
@@ -1359,7 +1361,8 @@ describe("public RTP document page — the fiscal verdict is never computed from
 
     // The illustrative project in the fixture has no cost recorded.
     expect(screen.getByText("No cost recorded")).toBeTruthy();
-    expect(screen.queryByText("$0")).toBeNull();
+    // The new Other costs column is legitimately zero. No project may show $0.
+    expect(screen.getByText("$0").closest("tr")).toHaveTextContent("First ten years");
   });
 
   it("renders a measured zero as zero and a negative target as negative, never as absent", async () => {

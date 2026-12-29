@@ -53,7 +53,7 @@ function Harness({
 
 const BASE: ConfirmRequest = {
   headline: "Remove “STBG apportionment” ($4,200,000) from this plan's financial element?",
-  consequence: "This cannot be undone, and the fiscal-constraint check will be recomputed without it.",
+  consequence: "This cannot be undone, and the comparison of costs and revenue will be recomputed without it.",
   confirmLabel: "Remove this line",
 };
 
@@ -74,7 +74,7 @@ describe("the shared confirmation dialog", () => {
     // The headline names the record and the consequence names the loss; a
     // planner should be able to answer without reading anything else.
     expect(dialog.textContent).toContain("STBG apportionment");
-    expect(dialog.textContent).toContain("the fiscal-constraint check will be recomputed without it");
+    expect(dialog.textContent).toContain("the comparison of costs and revenue will be recomputed without it");
     // Labelled BY the headline and described BY the consequence, so a screen
     // reader announces both on open rather than reading "dialog".
     const labelledBy = dialog.getAttribute("aria-labelledby");

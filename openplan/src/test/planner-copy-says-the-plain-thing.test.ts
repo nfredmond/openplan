@@ -227,9 +227,9 @@ const BASELINE: Readonly<Record<string, number>> = {
   migration: 0,
   mode: 9,
   "moderation queue": 1,
-  operator: 17,
+  operator: 16,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
-  packet: 50,
+  packet: 48,
   payload: 2,
   populate: 0,
   posture: 7,
@@ -243,18 +243,18 @@ const BASELINE: Readonly<Record<string, number>> = {
   record: 185,
   registry: 5,
   resolve: 2,
-  scaffold: 3,
+  scaffold: 2,
   schema: 1,
   signal: 2,
   spine: 2,
   "study area": 19,
   submission: 3,
-  surface: 4,
+  surface: 3,
   trace: 0,
   upstream: 0,
   // The cross-workspace package notice uses the real membership object three
   // times: where work waits, what is active, and what the caller can switch.
-  workspace: 91,
+  workspace: 93,
 };
 
 describe("planner copy says the plain thing", () => {

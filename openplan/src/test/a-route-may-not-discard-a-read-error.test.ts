@@ -176,7 +176,6 @@ const KNOWN_UNCHECKED_RESULT: ReadonlyArray<readonly [string, number]> = [];
  * results and hand each to `classifyRouteReadFailure`.
  */
 const KNOWN_ARRAY_DISCARDED: ReadonlyArray<readonly [string, number]> = [
-  ["src/app/api/engagement/campaigns/[campaignId]/closeloop/draft/route.ts", 2],
   ["src/app/api/engagement/campaigns/[campaignId]/export/route.ts", 1],
   ["src/app/api/models/[modelId]/runs/[modelRunId]/engagement/route.ts", 2],
 ];

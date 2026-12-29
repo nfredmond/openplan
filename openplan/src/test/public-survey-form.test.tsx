@@ -281,6 +281,38 @@ describe("PublicSurveyForm", () => {
     vi.restoreAllMocks();
   });
 
+  it("sends only the resized bytes for an oversized survey photo and explains unreadable files", async () => {
+    const file = new File([new Uint8Array(6_000_000)], "phone.png", { type: "image/png" });
+    const question = SOURCE_QUESTIONS.find((q) => q.questionType === "file_upload")!;
+    const decode = vi.fn().mockRejectedValueOnce(new Error("corrupt"))
+      .mockResolvedValue({ width: 3200, height: 1600, close: vi.fn() });
+    vi.stubGlobal("createImageBitmap", decode);
+    try {
+      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn(), fillRect: vi.fn() } as unknown as CanvasRenderingContext2D);
+      vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done, type) => done(new Blob(["pixels"], { type })));
+      const upload = vi.spyOn(global, "fetch").mockResolvedValue(new Response("Too large", { status: 413 }));
+      const view = render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions([question])} messages={EN_BUNDLE} />);
+      const select = () => fireEvent.change(view.container.querySelector('input[type="file"]')!, { target: { files: [file] } });
+      select();
+      await screen.findByText(/could not read this photo/i);
+      expect(upload).not.toHaveBeenCalled();
+      select();
+      await screen.findByText(/Photo is too large/);
+      expect(upload.mock.calls[0][1]?.body).toMatchObject({ size: 6, type: "image/jpeg" });
+      upload.mockResolvedValueOnce(new Response(JSON.stringify({ photoPath: "test/photo.jpg" }))).mockResolvedValueOnce(mockOkResponse());
+      select();
+      expect(screen.getByRole("button", { name: /submit survey/i })).toBeDisabled();
+      await screen.findByText("phone.png");
+      fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
+      await screen.findByText("Thank you. Your survey response has been received.");
+      expect(JSON.parse(String(upload.mock.calls[2][1]?.body)).answers[0].answer.files).toEqual([
+        { path: "test/photo.jpg", mime: "image/jpeg", size: 6, original_name: "phone.png" },
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("renders a widget for every question type", async () => {
     render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions()} messages={EN_BUNDLE} />);
     expect(screen.getByText("Top priority?")).toBeTruthy();
