@@ -149,15 +149,15 @@ describe("my work, award spend-by dates", () => {
     expect(await read(LA, { dueBefore: "2026-08-11" })).toEqual(["a-lapsed"]);
   });
 
-  it("appears once in Coming up, on the Pacific day, as an award deadline", async () => {
+  it("appears once in Coming up, on the Pacific day, as a spend-by date", async () => {
     const { result } = await load({ db: seededDb(), timeZone: LA });
     const coming = comingUpFromMyWork(result.items, LA).filter((entry) => entry.key.startsWith("award_expenditures:"));
 
     expect(coming.map((entry) => [entry.key, entry.kind, entry.dueOn, entry.overdue])).toEqual([
-      ["award_expenditures:a-lapsed", "award", "2026-08-01", true],
-      ["award_expenditures:a-evening", "award", "2026-09-30", false],
-      ["award_expenditures:a-date-field", "award", "2026-12-31", false],
+      ["award_expenditures:a-lapsed", "award-spend-by", "2026-08-01", true],
+      ["award_expenditures:a-evening", "award-spend-by", "2026-09-30", false],
+      ["award_expenditures:a-date-field", "award-spend-by", "2026-12-31", false],
     ]);
-    expect(COMING_UP_KIND_LABELS.award).toBe("Award deadline");
+    expect(COMING_UP_KIND_LABELS["award-spend-by"]).toBe("Award spend-by date");
   });
 });

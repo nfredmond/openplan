@@ -62,10 +62,23 @@ describe("the deadline calendar file", () => {
     expect(title.length).toBeGreaterThan(200);
     const { events } = readCalendarFile(build([event({ title, projectName: "Rue de l'Église, phase 2; east" })]));
     expect(events).toHaveLength(1);
-    expect(readCalendarText(events[0].SUMMARY)).toBe(title);
-    expect(readCalendarText(events[0].DESCRIPTION)).toBe(
-      `Milestone\nProject: Rue de l'Église, phase 2; east\n${ORIGIN}/projects/p1#milestone-m1`
+    expect(readCalendarText(events[0].SUMMARY)).toBe(`Milestone: ${title} (Rue de l'Église, phase 2; east)`);
+    expect(readCalendarText(events[0].DESCRIPTION)).toBe(`${ORIGIN}/projects/p1#milestone-m1`);
+  });
+
+  it("names the kind of deadline, and the project or plan where the record has one", () => {
+    const { events } = readCalendarFile(
+      build([
+        event({ key: "land_use_plan_review_closing:r2", kind: "plan-review", title: "Close review round 2", projectName: "River plan" }),
+        event({ key: "award_obligations:a1", kind: "award-obligation", title: "Trail grant", projectName: null }),
+        event({ key: "award_expenditures:a1", kind: "award-spend-by", title: "Trail grant", projectName: null }),
+      ])
     );
+    expect(events.map((entry) => readCalendarText(entry.SUMMARY))).toEqual([
+      "Plan review closes: Close review round 2 (River plan)",
+      "Award obligation due: Trail grant",
+      "Award spend-by date: Trail grant",
+    ]);
   });
 
   it("never splits a character across a fold", () => {

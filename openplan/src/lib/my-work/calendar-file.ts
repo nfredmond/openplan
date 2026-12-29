@@ -1,4 +1,5 @@
 import { addDays, COMING_UP_KIND_LABELS, type ComingUpItem } from "@/lib/dashboard/coming-up";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 /**
  * A calendar file (RFC 5545) of dated work, for Outlook, Google Calendar or
@@ -22,7 +23,7 @@ const LINE_OCTETS = 75;
 const encoder = new TextEncoder();
 
 /** Escape a TEXT value: backslash, semicolon, comma and line breaks. Other control characters are dropped. */
-export function escapeCalendarText(value: string): string {
+function escapeCalendarText(value: string): string {
   return value
     .replace(/\\/g, "\\\\")
     .replace(/;/g, "\\;")
@@ -65,10 +66,12 @@ export type DeadlineCalendarInput = {
   /** The address the app is served from, for record links and identifiers. */
   origin: string;
   generatedAt: Date;
+  /** Says which calendar the days are on when it is not the workspace's own (`calendarDayNote`). */
+  dayNote?: string;
 };
 
 /** Build the file. Throws on a day that is not `YYYY-MM-DD`, so a bad date never becomes a wrong event. */
-export function buildDeadlineCalendar({ events, origin, generatedAt }: DeadlineCalendarInput): string {
+export function buildDeadlineCalendar({ events, origin, generatedAt, dayNote }: DeadlineCalendarInput): string {
   const host = new URL(origin).host;
   const stamp = utcStamp(generatedAt);
   const lines = [
@@ -82,11 +85,9 @@ export function buildDeadlineCalendar({ events, origin, generatedAt }: DeadlineC
   for (const event of events) {
     if (!CALENDAR_DAY.test(event.dueOn)) throw new Error("A deadline has no calendar day");
     const link = new URL(event.href, origin).toString();
-    const description = [
-      COMING_UP_KIND_LABELS[event.kind],
-      event.projectName ? `Project: ${event.projectName}` : null,
-      link,
-    ].filter(Boolean).join("\n");
+    // One record can have two deadlines, so the name says which one this is.
+    const name = `${COMING_UP_KIND_LABELS[event.kind]}: ${event.title}${event.projectName ? ` (${event.projectName})` : ""}`;
+    const description = dayNote ? `${formatWorkDeadlineDate(event.dueOn)}${dayNote}\n${link}` : link;
     lines.push(
       "BEGIN:VEVENT",
       `UID:${escapeCalendarText(`${event.key}@${host}`)}`,
@@ -94,7 +95,7 @@ export function buildDeadlineCalendar({ events, origin, generatedAt }: DeadlineC
       `DTSTART;VALUE=DATE:${compactDay(event.dueOn)}`,
       // An all-day event ends at the start of the next day.
       `DTEND;VALUE=DATE:${compactDay(addDays(event.dueOn, 1))}`,
-      `SUMMARY:${escapeCalendarText(event.title)}`,
+      `SUMMARY:${escapeCalendarText(name)}`,
       `DESCRIPTION:${escapeCalendarText(description)}`,
       `URL:${link}`,
       // A deadline does not block the day as busy.

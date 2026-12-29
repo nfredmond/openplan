@@ -1,10 +1,10 @@
 import { describeRecordAssignee, type ProjectAssigneeRoster } from "@/components/projects/record-assignee";
-import { addDays, cappedSourcesSentence } from "@/lib/dashboard/coming-up";
+import { addDays } from "@/lib/dashboard/coming-up";
 import { calendarDayNote, calendarDayOf, type LoadedWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 import { cappedSourceLabels } from "./query";
-import type { MyWorkItem, MyWorkResult } from "./types";
+import { MY_WORK_DATED_BLOCKS, type MyWorkItem, type MyWorkResult } from "./types";
 
 /**
  * The printed week-ahead sheet, built from the queue My Work already read.
@@ -15,8 +15,8 @@ import type { MyWorkItem, MyWorkResult } from "./types";
  *
  * The queue reads a capped number of rows from each source, earliest first, so
  * a long overdue backlog can hold back work due soon. When a source returned
- * its full cap the sheet says more may be due. It never reads as complete
- * when it may not be.
+ * its full cap the sheet says there may be more. My Work stops at the same cap,
+ * so the sheet does not send the reader back there.
  */
 
 /** "Due soon" is today and this many days after it. */
@@ -41,16 +41,16 @@ export type WeekAheadSheet = {
   dueSoon: WeekAheadRow[];
   blocked: WeekAheadRow[];
   reviews: WeekAheadRow[];
-  /** Says more may be due than is listed, or null when every source was read in full. */
+  /** Says there may be more than is listed, or null when every source was read in full. */
   mayBeMissing: string | null;
   /** True when a source is not set up in this installation, so its work is not listed. */
   sourceUnavailable: boolean;
+  /** True when the Unassigned view could not include work left by people who have left the team. */
+  departedWorkLeftOut: boolean;
 };
 
-const DATED_BLOCKS: readonly string[] = ["deadlines", "workspace_deadlines"];
-
 export function buildWeekAhead(
-  work: Pick<MyWorkResult, "items" | "rowsRead" | "perSource" | "limitPerSource">,
+  work: Pick<MyWorkResult, "items" | "rowsRead" | "perSource" | "limitPerSource" | "departedIncludedInUnassigned">,
   options: { today: string; calendar: LoadedWorkspaceCalendar; roster: ProjectAssigneeRoster }
 ): WeekAheadSheet {
   const { today, calendar, roster } = options;
@@ -69,7 +69,7 @@ export function buildWeekAhead(
   });
 
   const dated = work.items.flatMap((item) => {
-    const day = DATED_BLOCKS.includes(item.block) ? calendarDayOf(item.dueOn, timeZone) : null;
+    const day = MY_WORK_DATED_BLOCKS.includes(item.block) ? calendarDayOf(item.dueOn, timeZone) : null;
     return day ? [{ item, day }] : [];
   });
   // The sheet has no undated list, so sources that feed only that one are left out.
@@ -82,7 +82,11 @@ export function buildWeekAhead(
     dueSoon: dated.filter(({ day }) => day >= today && day <= until).map(({ item }) => row(item)),
     blocked: work.items.filter((item) => item.block === "blocked_projects").map(row),
     reviews: work.items.filter((item) => item.block === "needs_review").map(row),
-    mayBeMissing: cappedSourcesSentence(capped.map((label) => ({ label, shown: work.limitPerSource }))),
+    mayBeMissing:
+      capped.length > 0
+        ? `There may be more than this sheet lists. It stops at ${work.limitPerSource} of each of these: ${capped.join(", ")}.`
+        : null,
     sourceUnavailable: Object.values(work.perSource).some((outcome) => outcome?.pending),
+    departedWorkLeftOut: !work.departedIncludedInUnassigned,
   };
 }

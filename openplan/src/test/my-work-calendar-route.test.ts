@@ -78,6 +78,9 @@ function serve(db: Db, options: { workspaceId?: string; anonymous?: boolean; fai
   });
 }
 
+/** What the reader sees as the event's name, without the kind before it or the project after it. */
+const recordTitle = (name: string) => name.replace(/^[^:]*: /, "").replace(/ \([^()]*\)$/, "");
+
 const request = (query = "") => new NextRequest(`https://plan.example.org/api/my-work/calendar${query}`);
 
 async function eventsOf(response: Response) {
@@ -86,7 +89,9 @@ async function eventsOf(response: Response) {
   expect(response.headers.get("Content-Disposition")).toBe('attachment; filename="openplan-deadlines.ics"');
   expect(response.headers.get("Cache-Control")).toBe("private, no-store");
   return readCalendarFile(await response.text()).events.map((event) => ({
-    title: readCalendarText(event.SUMMARY),
+    name: readCalendarText(event.SUMMARY),
+    title: recordTitle(readCalendarText(event.SUMMARY)),
+    description: readCalendarText(event.DESCRIPTION),
     day: event["DTSTART;VALUE=DATE"],
     url: event.URL,
     uid: event.UID,
@@ -124,8 +129,14 @@ describe("GET /api/my-work/calendar", () => {
     expect(byTitle("Draft alternatives")).toEqual(["20260901"]);
     expect(byTitle("Evening call, phase 2; north")).toEqual(["20261014"]);
     expect(byTitle("Transit survey")).toEqual(["20260919"]);
-    // The review close and the adoption target are two dates on one cycle.
-    expect(byTitle("2027 regional plan").sort()).toEqual(["20261101", "20270301"]);
+    // Two dates on one cycle, told apart by name.
+    expect(events.filter((event) => event.title === "2027 regional plan").map((event) => [event.name, event.day])).toEqual([
+      ["Public review closes: 2027 regional plan", "20261101"],
+      ["Adoption target: 2027 regional plan", "20270301"],
+    ]);
+    expect(events.map((event) => event.name)).toContain("Deliverable: Draft alternatives (Corridor Rehabilitation)");
+    // The workspace has its own calendar, so nothing is said about which one was used.
+    expect(events.filter((event) => event.description.includes("UTC"))).toEqual([]);
 
     expect(events.every((event) => event.url.startsWith("https://plan.example.org/"))).toBe(true);
     expect(events.find((event) => event.title === "Transit survey")?.url).toBe(
@@ -221,6 +232,52 @@ describe("GET /api/my-work/calendar", () => {
     db.project_deliverables.pop();
     serve(db);
     expect((await eventsOf(await GET(request()))).filter((event) => event.title.startsWith("Report "))).toHaveLength(98);
+  });
+
+  it("does not name the smaller view when a full source is the same in every view", async () => {
+    const db = seeded();
+    for (let index = 0; index < 100; index += 1) {
+      db.billing_invoice_records.push({
+        id: `i-many-${index}`,
+        workspace_id: WS_A,
+        project_id: P1,
+        invoice_number: `N-${index}`,
+        status: "submitted",
+        due_date: "2026-09-02",
+        submitted_to: null,
+      });
+    }
+    serve(db);
+    const invoices = await refusal(await GET(request("?scope=all_projects")), 409);
+    expect(invoices).toContain("invoices");
+    expect(invoices).not.toContain("Assigned to me");
+
+    const periods = seeded();
+    for (let index = 0; index < 100; index += 1) {
+      periods.engagement_campaigns.push({
+        id: `campaign-many-${index}`,
+        workspace_id: WS_A,
+        title: `Survey ${index}`,
+        status: "active",
+        project_id: null,
+        participation_ends_at: "2026-09-20T06:59:00+00:00",
+      });
+    }
+    serve(periods);
+    const comments = await refusal(await GET(request("?scope=all_projects")), 409);
+    expect(comments).toContain("comment periods");
+    expect(comments).not.toContain("Assigned to me");
+  });
+
+  it("says on each event that the days are UTC when the workspace has no time zone", async () => {
+    const db = seeded();
+    db.workspaces = [{ id: WS_A, time_zone: null, home_country_code: null }];
+    serve(db);
+    const survey = (await eventsOf(await GET(request()))).find((event) => event.title === "Transit survey");
+    expect(survey?.day).toBe("20260920");
+    expect(survey?.description).toBe(
+      "Sep 20, 2026 (UTC, no workspace time zone set)\nhttps://plan.example.org/engagement/campaign-dated"
+    );
   });
 
   it("makes no file when the workspace's time zone could not be read", async () => {

@@ -12,6 +12,7 @@ import { MyWorkScopeToggles } from "@/components/my-work/my-work-scope-toggles";
 import {
   describeMyWorkOrdering,
   groupMyWorkItemsByBlock,
+  MY_WORK_BLOCK_HEADINGS,
   MY_WORK_SCOPE_LABELS,
   type MyWorkBlockId,
   type MyWorkItem,
@@ -75,14 +76,6 @@ export type MyWorkBoardProps = {
   weekAhead?: WeekAheadSheet;
   /** Printed at the top of the sheet. */
   workspaceName?: string | null;
-};
-
-const BLOCK_HEADINGS: Record<MyWorkBlockId, string> = {
-  deadlines: "Work with due dates",
-  undated: "Work without a due date",
-  blocked_projects: "Blocked projects",
-  needs_review: "Pending reviews and decisions",
-  workspace_deadlines: "Shared deadlines",
 };
 
 const BLOCK_NOTES: Record<MyWorkBlockId, string> = {
@@ -277,7 +270,7 @@ export function MyWorkBoard({
       <MyWorkScopeToggles scope={scope} />
 
       <article className="module-section-surface">
-        <h2 className="module-section-title">{BLOCK_HEADINGS.deadlines}</h2>
+        <h2 className="module-section-title">{MY_WORK_BLOCK_HEADINGS.deadlines}</h2>
         <p className="module-section-description">{BLOCK_NOTES.deadlines}</p>
         {blocks.deadlines.length > 0 ? (
           <div className="module-record-list">
@@ -317,7 +310,7 @@ export function MyWorkBoard({
       */}
       {blocks.undated.length > 0 || blockHasUnreadableSource("undated") ? (
         <article className="module-section-surface">
-          <h2 className="module-section-title">{BLOCK_HEADINGS.undated}</h2>
+          <h2 className="module-section-title">{MY_WORK_BLOCK_HEADINGS.undated}</h2>
           <p className="module-section-description">{BLOCK_NOTES.undated}</p>
           {blocks.undated.length > 0 ? (
             <div className="module-record-list">
@@ -337,7 +330,7 @@ export function MyWorkBoard({
       ) : null}
 
       <article className="module-section-surface">
-        <h2 className="module-section-title">{BLOCK_HEADINGS.blocked_projects}</h2>
+        <h2 className="module-section-title">{MY_WORK_BLOCK_HEADINGS.blocked_projects}</h2>
         <p className="module-section-description">{BLOCK_NOTES.blocked_projects}</p>
         {blocks.blocked_projects.length > 0 ? (
           <div className="module-record-list">
@@ -357,7 +350,7 @@ export function MyWorkBoard({
       </article>
 
       <article className="module-section-surface" data-testid="my-work-needs-review">
-        <h2 className="module-section-title">{BLOCK_HEADINGS.needs_review}</h2>
+        <h2 className="module-section-title">{MY_WORK_BLOCK_HEADINGS.needs_review}</h2>
         <p className="module-section-description">{BLOCK_NOTES.needs_review}</p>
         {blocks.needs_review.length > 0 ? (
           <div className="module-record-list">
@@ -383,7 +376,7 @@ export function MyWorkBoard({
       </article>
 
       <article className="module-section-surface">
-        <h2 className="module-section-title">{BLOCK_HEADINGS.workspace_deadlines}</h2>
+        <h2 className="module-section-title">{MY_WORK_BLOCK_HEADINGS.workspace_deadlines}</h2>
         <p className="module-section-description">{BLOCK_NOTES.workspace_deadlines}</p>
         {blocks.workspace_deadlines.length > 0 ? (
           <div className="module-record-list">

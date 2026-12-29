@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
 import { PrintButton } from "@/components/ui/print-button";
+import { MY_WORK_BLOCK_HEADINGS } from "@/lib/my-work/types";
 // Types only: the module reads through server code.
 import type { WeekAheadRow, WeekAheadSheet } from "@/lib/my-work/week-ahead";
 
@@ -78,8 +79,9 @@ export function MyWorkPrintSheet({
               <p>{[workspaceName, sheet.today, scopeLabel].filter(Boolean).join(" · ")}</p>
               <SheetTable heading="Overdue" rows={sheet.overdue} dated />
               <SheetTable heading={`Due in the next ${sheet.days} days`} rows={sheet.dueSoon} dated />
-              <SheetTable heading="Blocked projects" rows={sheet.blocked} dated={false} />
-              <SheetTable heading="Pending reviews and decisions" rows={sheet.reviews} dated={false} />
+              <SheetTable heading={MY_WORK_BLOCK_HEADINGS.blocked_projects} rows={sheet.blocked} dated={false} />
+              <SheetTable heading={MY_WORK_BLOCK_HEADINGS.needs_review} rows={sheet.reviews} dated={false} />
+              {sheet.departedWorkLeftOut ? <p>Work left by people who have left the team is not listed.</p> : null}
               {sheet.mayBeMissing ? <p>{sheet.mayBeMissing}</p> : null}
               {sheet.sourceUnavailable ? <p>Some work is not set up in this copy of OpenPlan and is not listed.</p> : null}
               {readFailureSummary ? <p>{readFailureSummary}</p> : null}

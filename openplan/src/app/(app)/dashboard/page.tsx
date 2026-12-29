@@ -48,7 +48,7 @@ import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-ke
 import { formatMoney } from "@/lib/money/format";
 import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { cappedSourceLabels, loadMyWork, MY_WORK_SOURCES_BY_ID } from "@/lib/my-work/query";
-import type { MyWorkResult } from "@/lib/my-work/types";
+import { MY_WORK_DATED_BLOCKS, type MyWorkResult } from "@/lib/my-work/types";
 import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import {
@@ -70,7 +70,7 @@ const UPCOMING_CAP_PER_SOURCE = 10;
 const BACKLOG_CAP_PER_SOURCE = 20;
 const DATED_READ_LABELS = new Set(
   Object.values(MY_WORK_SOURCES_BY_ID)
-    .filter((source) => source.block === "deadlines" || source.block === "workspace_deadlines")
+    .filter((source) => MY_WORK_DATED_BLOCKS.includes(source.block))
     .map((source) => source.readLabel)
 );
 

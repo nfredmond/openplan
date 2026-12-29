@@ -8,17 +8,16 @@ import {
   DEADLINE_CALENDAR_FILENAME,
 } from "@/lib/my-work/calendar-file";
 import { cappedSourceLabels, loadMyWork, MY_WORK_MAX_LIMIT_PER_SOURCE, MY_WORK_SOURCES_BY_ID } from "@/lib/my-work/query";
-import type { MyWorkSourceId } from "@/lib/my-work/types";
+import { MY_WORK_DATED_BLOCKS, type MyWorkSourceId } from "@/lib/my-work/types";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
+import { calendarDayNote, loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 
 export const runtime = "nodejs";
 
 /** How far ahead the file looks. */
 const CALENDAR_DAYS_AHEAD = 365;
-const DATED_BLOCKS: readonly string[] = ["deadlines", "workspace_deadlines"];
 const NOT_MADE = "No calendar file was made, because it would be missing dates.";
 
 const named = (labels: readonly string[]) => [...new Set(labels)].join(", ");
@@ -120,10 +119,15 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const capped = [...cappedSourceLabels(work), ...dates.capped];
     if (capped.length > 0) {
       audit.warn("my_work_calendar_row_limit", { workspaceId, sources: capped.length });
+      // A smaller view helps only when every full source is one a person is assigned to.
+      const sharedCapped = [
+        ...cappedSourceLabels(work, (source) => !("assigneeColumn" in source && source.assigneeColumn)),
+        ...dates.capped,
+      ];
       return NextResponse.json(
         {
           error: `The next 12 months hold ${work.limitPerSource} or more ${named(capped)}. ${NOT_MADE}${
-            scope === "all_projects" ? " Try the Assigned to me view." : ""
+            scope === "all_projects" && sharedCapped.length === 0 ? " Try the Assigned to me view." : ""
           }`,
           code: "row_limit",
         },
@@ -131,7 +135,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const datedWork = work.items.filter((item) => DATED_BLOCKS.includes(item.block));
+    const datedWork = work.items.filter((item) => MY_WORK_DATED_BLOCKS.includes(item.block));
     const fromWork = comingUpFromMyWork(datedWork, timeZone);
     // Every dated row must land on a day. One that does not is a missing date.
     if (fromWork.length !== datedWork.length) {
@@ -149,7 +153,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: "Nothing is due in the next 12 months.", code: "no_dates" }, { status: 404 });
     }
 
-    const body = buildDeadlineCalendar({ events, origin: request.nextUrl.origin, generatedAt: now });
+    const body = buildDeadlineCalendar({
+      events,
+      origin: request.nextUrl.origin,
+      generatedAt: now,
+      dayNote: calendarDayNote(calendar),
+    });
     audit.info("my_work_calendar_exported", { workspaceId, userId: user.id, scope, events: events.length });
     return new NextResponse(body, {
       status: 200,

@@ -19,6 +19,7 @@ import { MyWorkBoard } from "@/components/my-work/my-work-board";
 import { MyWorkPrintSheet } from "@/components/my-work/my-work-print-sheet";
 import { buildWeekAhead } from "@/lib/my-work/week-ahead";
 import type { MyWorkScope } from "@/lib/my-work/types";
+import type { ProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import type { LoadedWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { DEPARTED_ASSIGNEE_SENTENCE } from "@/lib/workspaces/roster";
 
@@ -54,7 +55,7 @@ function withWindowRows(): Db {
   return db;
 }
 
-async function sheetFor(options: { db?: Db; scope?: MyWorkScope; limitPerSource?: number; today?: string; timeZone?: string; calendar?: Partial<LoadedWorkspaceCalendar>; failures?: Record<string, string> } = {}) {
+async function sheetFor(options: { db?: Db; scope?: MyWorkScope; limitPerSource?: number; today?: string; timeZone?: string; calendar?: Partial<LoadedWorkspaceCalendar>; roster?: ProjectAssigneeRoster; failures?: Record<string, string> } = {}) {
   const timeZone = options.timeZone ?? "UTC";
   const { result } = await loadSeededMyWork({ ...options, timeZone });
   return { result, sheet: buildWeekAhead(result, {
@@ -67,7 +68,7 @@ async function sheetFor(options: { db?: Db; scope?: MyWorkScope; limitPerSource?
       readError: null,
       ...options.calendar,
     },
-    roster: ROSTER,
+    roster: options.roster ?? ROSTER,
   }) };
 }
 
@@ -136,9 +137,11 @@ describe("the week-ahead sheet's lists", () => {
     expect(sheet.overdue.find((row) => row.title === "Existing conditions memo")?.project).toBe("Corridor Rehabilitation");
   });
 
-  it("says more may be due when a source returned its full cap, and only then", async () => {
+  it("says there may be more when a source returned its full cap, and only then", async () => {
     const capped = await sheetFor({ db: withWindowRows(), limitPerSource: 2 });
-    expect(capped.sheet.mayBeMissing).toMatch(/^More .*deliverables.* may be due than are shown here\./);
+    expect(capped.sheet.mayBeMissing).toMatch(/^There may be more than this sheet lists\. It stops at 2 of each of these: .*deliverables.*\.$/);
+    // My Work stops at the same number, so the paper does not send the reader back to it.
+    expect(capped.sheet.mayBeMissing).not.toContain("My Work");
     // The cap really did hold back work due soon: the overdue rows came first.
     expect(titles(capped.sheet.dueSoon)).not.toContain("Due in ten days");
 
@@ -196,7 +199,7 @@ describe("the printed sheet", () => {
       "Aug 21, 2026",
     ]);
     expect(within(dueSoon).queryByText("Due in thirty days")).toBeNull();
-    expect(paper.textContent).not.toContain("may be due than are shown");
+    expect(paper.textContent).not.toContain("There may be more");
   });
 
   it("says beside the date when the workspace's calendar was not the one used", async () => {
@@ -208,8 +211,18 @@ describe("the printed sheet", () => {
 
   it("prints the cap sentence and the read-failure sentence, so the paper never reads as complete", async () => {
     const { paper } = await renderSheet({ db: withWindowRows(), limitPerSource: 2, failures: { funding_opportunities: "connection reset" } });
-    expect(paper.textContent).toMatch(/More .*deliverables.* may be due than are shown here\. Check My Work for additional items\./);
+    expect(paper.textContent).toMatch(/There may be more than this sheet lists\. It stops at 2 of each of these: .*deliverables/);
     expect(paper.textContent).toContain("grant opportunities");
+  });
+
+  it("says when the Unassigned view leaves out work left by people who have gone", async () => {
+    const sentence = "Work left by people who have left the team is not listed.";
+    const noRoster: ProjectAssigneeRoster = { ok: false };
+    expect((await renderSheet({ scope: "unassigned", roster: noRoster })).paper.textContent).toContain(sentence);
+    cleanup();
+    expect((await renderSheet({ scope: "unassigned" })).paper.textContent).not.toContain(sentence);
+    cleanup();
+    expect((await renderSheet({ scope: "assigned", roster: noRoster })).paper.textContent).not.toContain(sentence);
   });
 
   it("says None listed under an empty heading", async () => {

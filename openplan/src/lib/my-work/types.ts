@@ -91,6 +91,18 @@ export const MY_WORK_BLOCK_IDS = [
 
 export type MyWorkBlockId = (typeof MY_WORK_BLOCK_IDS)[number];
 
+/** The blocks of dated work: ordered by due date, and bounded by one. */
+export const MY_WORK_DATED_BLOCKS: readonly MyWorkBlockId[] = ["deadlines", "workspace_deadlines"];
+
+/** Each block's heading, on the page and on the printed sheet. */
+export const MY_WORK_BLOCK_HEADINGS: Record<MyWorkBlockId, string> = {
+  deadlines: "Work with due dates",
+  undated: "Work without a due date",
+  blocked_projects: "Blocked projects",
+  needs_review: "Pending reviews and decisions",
+  workspace_deadlines: "Shared deadlines",
+};
+
 /**
  * Who the queue is filtered to.
  *
