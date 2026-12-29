@@ -1,3 +1,5 @@
+import { titleize } from "@/lib/ui/value-label";
+
 export const MODEL_FAMILY_OPTIONS = [
   { value: "travel_demand", label: "Travel Demand Model" },
   { value: "activity_based_model", label: "Activity-Based Model" },
@@ -82,27 +84,16 @@ export type ModelWorkspaceSummary = {
   linkageCounts: ModelLinkageCounts;
 };
 
-export function titleizeModelValue(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
 export function formatModelFamilyLabel(value: string | null | undefined): string {
-  return MODEL_FAMILY_OPTIONS.find((option) => option.value === value)?.label ?? titleizeModelValue(value);
+  return MODEL_FAMILY_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatModelStatusLabel(value: string | null | undefined): string {
-  return MODEL_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleizeModelValue(value);
+  return MODEL_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatModelLinkTypeLabel(value: string | null | undefined): string {
-  return MODEL_LINK_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleizeModelValue(value);
+  return MODEL_LINK_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function modelStatusTone(

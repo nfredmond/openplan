@@ -1,9 +1,9 @@
 import { csvCellForValue, escapeCsvField } from "@/lib/export/csv";
 import { formatMoney } from "@/lib/money/format";
 import { sumMoney } from "@/lib/money/optional-amount";
-import { titleizeProgramValue } from "@/lib/programs/catalog";
 import { formatProjectEstimate, INVALID_RECORDED_ESTIMATE } from "@/lib/projects/estimated-cost";
 import { formatRtpPortfolioRoleLabel } from "@/lib/rtp/catalog";
+import { titleize } from "@/lib/ui/value-label";
 
 /**
  * A program's projects as the table and the file show them. Both are built from
@@ -66,8 +66,8 @@ export function buildProgramProjectRows(input: {
         id,
         found: Boolean(project),
         name: project ? project.name?.trim() || "Untitled project" : "Project not found",
-        status: titleizeProgramValue(project?.status),
-        phase: titleizeProgramValue(project?.delivery_phase),
+        status: titleize(project?.status),
+        phase: titleize(project?.delivery_phase),
         cost: project?.estimated_cost_amount ?? null,
         currency: project?.estimated_cost_currency ?? null,
         priceYear: project?.estimated_cost_basis_year ?? null,

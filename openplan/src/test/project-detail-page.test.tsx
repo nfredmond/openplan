@@ -5,6 +5,8 @@ import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdicti
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
 import { pagingFake } from "./helpers/paging-fake";
 import { projectBudgetSnapshotFixture, type BudgetAnswer } from "./helpers/project-budget-snapshot";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { isValidElement, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1532,6 +1534,23 @@ describe("ProjectDetailPage", () => {
     expect(
       screen.getByText(/template registered for this workspace's own jurisdiction/)
     ).toBeInTheDocument();
+  });
+
+  it("prints its times on the workspace clock", async () => {
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null });
+    await renderPage();
+    // Saved at 21:10 UTC.
+    expect(document.body).toHaveTextContent("Updated Mar 28, 2026, 2:10 PM PDT");
+  });
+
+  it("hands the workspace zone to every section that prints a time", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/app/(app)/projects/[projectId]/page.tsx"), "utf8");
+    for (const section of ["ProjectFundingPanel", "ProjectEvidenceAndActivity", "ProjectDocumentsPanel", "ProjectActivityTimeline"]) {
+      expect(source, section).toMatch(new RegExp(`<${section}\\s+timeZone=\\{timeZone\\}`));
+    }
+    // The record log reads and types its days on the whole calendar.
+    const recordLog = source.slice(source.indexOf("<ProjectRiskAndDecisionLog"));
+    expect(recordLog.slice(0, recordLog.indexOf("/>"))).toContain("calendar={workspaceCalendar}");
   });
 
   it("names the workspace's home geography when the project has no study area", async () => {

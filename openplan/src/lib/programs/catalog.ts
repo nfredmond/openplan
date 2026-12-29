@@ -1,5 +1,6 @@
 import { formatMoney } from "@/lib/money/format";
 import { isDeadlinePast } from "@/lib/work/deadlines";
+import { titleize } from "@/lib/ui/value-label";
 
 export const PROGRAM_TYPE_OPTIONS = [
   { value: "rtip", label: "RTIP" },
@@ -191,41 +192,30 @@ export type ProgramWorkflowSummary = {
   reviewNotes: string[];
 };
 
-export function titleizeProgramValue(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
 export function formatProgramTypeLabel(value: string | null | undefined): string {
-  return PROGRAM_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return PROGRAM_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatProgramStatusLabel(value: string | null | undefined): string {
-  return PROGRAM_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return PROGRAM_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatProgramLinkTypeLabel(value: string | null | undefined): string {
-  return PROGRAM_LINK_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return PROGRAM_LINK_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatProgramFundingClassificationLabel(value: string | null | undefined): string {
   return (
-    PROGRAM_FUNDING_CLASSIFICATION_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value)
+    PROGRAM_FUNDING_CLASSIFICATION_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value)
   );
 }
 
 export function formatFundingOpportunityStatusLabel(value: string | null | undefined): string {
-  return FUNDING_OPPORTUNITY_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return FUNDING_OPPORTUNITY_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatFundingOpportunityDecisionLabel(value: string | null | undefined): string {
-  return FUNDING_OPPORTUNITY_DECISION_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return FUNDING_OPPORTUNITY_DECISION_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 /**
@@ -267,15 +257,15 @@ export function summarizePursuedDollars(
 }
 
 export function formatFundingAwardMatchPostureLabel(value: string | null | undefined): string {
-  return FUNDING_AWARD_MATCH_POSTURE_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return FUNDING_AWARD_MATCH_POSTURE_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatFundingAwardSpendingStatusLabel(value: string | null | undefined): string {
-  return FUNDING_AWARD_SPENDING_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return FUNDING_AWARD_SPENDING_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatFundingAwardRiskFlagLabel(value: string | null | undefined): string {
-  return FUNDING_AWARD_RISK_FLAG_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return FUNDING_AWARD_RISK_FLAG_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 /**
@@ -291,7 +281,7 @@ export function formatFundingAwardClosureBasisLabel(value: string | null | undef
   if (!value) return "Closure basis not loaded";
   return (
     FUNDING_AWARD_CLOSURE_BASIS_OPTIONS.find((option) => option.value === value)?.label ??
-    titleizeProgramValue(value)
+    titleize(value)
   );
 }
 

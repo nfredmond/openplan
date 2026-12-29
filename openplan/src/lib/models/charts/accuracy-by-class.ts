@@ -19,6 +19,7 @@
  * a reader see pass and fail without being told a verdict.
  */
 import { CHART_PALETTE, type ChartMode } from "./palette";
+import { escapeXml } from "@/lib/export/html-escape";
 
 export type RoadClassAccuracy = {
   roadClass: string;
@@ -38,12 +39,6 @@ export type AccuracyByClassOptions = {
   /** Below this a class is drawn but marked as too few stations to rely on. */
   thinStationCount?: number;
 };
-
-function escapeXml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) =>
-    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[char] ?? char
-  );
-}
 
 const PADDING = { top: 64, right: 150, bottom: 36, left: 104 };
 

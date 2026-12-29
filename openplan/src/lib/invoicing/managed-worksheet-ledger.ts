@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { ReimbursementWorksheetData } from "@/lib/invoicing/reimbursement-worksheet";
-import { esc } from "@/lib/invoicing/html-escape";
+import { esc } from "@/lib/export/html-escape";
 import { formatMoney } from "@/lib/money/format";
 import { moneyCents, subtractMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { storageMoney } from "@/lib/grants/award-handoff";
