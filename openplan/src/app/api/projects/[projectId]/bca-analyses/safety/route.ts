@@ -21,12 +21,15 @@ export async function GET(
     projectId,
     ingestId,
   });
+  const about = { projectId, ingestId, workspaceId: access.project.workspace_id, userId: access.user.id };
   if (read.status === "failed") {
-    audit.error("bca_safety_counts_read_failed", { projectId, ingestId });
+    audit.error("bca_safety_counts_read_failed", about);
     return NextResponse.json({ error: "Saved safety plans could not be read. Try again." }, { status: 503 });
   }
-  const unavailable = read.plans.filter((plan) => plan.status === "unavailable").length;
-  if (unavailable > 0) audit.warn("bca_safety_counts_unavailable", { projectId, ingestId, unavailable });
-  else audit.info("bca_safety_counts_read", { projectId, ingestId });
+  const asked = read.plans.filter((plan) => plan.ingestId === ingestId);
+  const unavailable = asked.filter((plan) => plan.status === "unavailable").length;
+  if (asked.length === 0) audit.info("bca_safety_counts_no_plan", about);
+  else if (unavailable > 0) audit.warn("bca_safety_counts_unavailable", { ...about, unavailable });
+  else audit.info("bca_safety_counts_read", { ...about, plans: asked.length });
   return NextResponse.json(read);
 }

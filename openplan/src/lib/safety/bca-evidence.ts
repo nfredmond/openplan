@@ -211,12 +211,19 @@ export const BCA_SEGMENT_NEW_EDITION_REASON =
  */
 export type BcaSeriousInjuryCoverage = "counted" | "not_in_source" | "not_separated";
 
-export type BcaSafetyPlanOffer =
+export type BcaSafetyPlanOffer = {
+  reportId: string;
+  reportTitle: string;
+  ingestId: string;
+  /** Another value means the plan's crashes, segments or countermeasures changed. */
+  planRevision: string;
+} & (
   | {
       status: "ready";
-      reportId: string;
-      reportTitle: string;
-      ingestId: string;
+      /** When these crashes were counted. The count is a copy from then. */
+      countedAt: string;
+      /** The Census road edition the crashes were placed on, or null when no roads were used. */
+      roadEdition: string | null;
       sourceId: string | null;
       sourceLabel: string;
       /** The acquisition's severity coverage sentence. */
@@ -229,9 +236,10 @@ export type BcaSafetyPlanOffer =
       crashesNotLookedUp: number;
       segments: BcaTreatedSegment[];
     }
-  | { status: "unavailable"; reportId: string; reportTitle: string; ingestId: string; reason: string }
+  | { status: "unavailable"; reason: string }
   /** Listed only. Its crashes are read when the planner asks for them. */
-  | { status: "not_counted"; reportId: string; reportTitle: string; ingestId: string };
+  | { status: "not_counted" }
+);
 
 export type BcaSafetyEvidenceRead =
   /** `plansNotShown`: saved plans beyond the newest ones listed. */

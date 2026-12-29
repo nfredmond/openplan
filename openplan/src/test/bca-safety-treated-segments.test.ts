@@ -6,9 +6,10 @@ import {
   type BcaSafetySupabaseLike,
 } from "@/lib/safety/bca-evidence-loader";
 import { SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION } from "@/lib/safety/crash-evidence";
+import { HIGH_INJURY_NETWORK_PIECE_METERS } from "@/lib/safety/high-injury-network";
 import { roadCell } from "@/lib/safety/road-cell-grid";
 import { SAFETY_COUNTERMEASURES } from "@/lib/safety/countermeasures";
-import { addBcaSafetyStream } from "@/lib/bca/workbench/safety-evidence";
+import { addBcaSafetyStream, reviewBcaSafetySources } from "@/lib/bca/workbench/safety-evidence";
 import {
   BCA_SEGMENT_NEW_EDITION_REASON,
   BCA_SEGMENT_NO_ROADS_REASON,
@@ -16,6 +17,7 @@ import {
   BCA_UNRESOLVED_SEGMENT_REASON,
   summarizeBcaTreatedSegments,
   type BcaCountedSegment,
+  type BcaSafetyPlanOffer,
   type BcaSegmentCrash,
   type BcaTreatedSegment,
 } from "@/lib/safety/bca-evidence";
@@ -86,7 +88,6 @@ function fakeClient(tables: Record<string, Array<Record<string, unknown>>>, fail
           let rows = [...(tables[table] ?? [])];
           const orders: Array<[string, boolean]> = [];
           let range: [number, number] | null = null;
-          let limit: number | null = null;
           const builder = {
             eq(c: string, v: unknown) { call.filters.push(["eq", c, v]); rows = rows.filter((r) => r[c] === v); return builder; },
             in(c: string, vs: readonly unknown[]) { call.filters.push(["in", c, vs]); rows = rows.filter((r) => vs.map(String).includes(String(r[c]))); return builder; },
@@ -94,7 +95,6 @@ function fakeClient(tables: Record<string, Array<Record<string, unknown>>>, fail
             lte(c: string, v: unknown) { call.filters.push(["lte", c, v]); rows = rows.filter((r) => (r[c] as number) <= (v as number)); return builder; },
             order(c: string, o: { ascending: boolean }) { call.filters.push(["order", c, o]); orders.push([c, o.ascending]); return builder; },
             range(from: number, to: number) { range = [from, to]; return builder; },
-            limit(count: number) { limit = count; return builder; },
             then(resolve: (value: { data: unknown; error: unknown; count?: number | null }) => unknown) {
               const count = rows.length;
               rows.sort((a, b) => {
@@ -105,7 +105,6 @@ function fakeClient(tables: Record<string, Array<Record<string, unknown>>>, fail
                 return 0;
               });
               let out = range ? rows.slice(range[0], range[1] + 1) : rows;
-              if (limit !== null) out = out.slice(0, limit);
               out = out.slice(0, ROW_CAP);
               const head = (options as { head?: boolean } | undefined)?.head === true;
               if (table === "safety_crashes" && range && failCrashRangeFrom !== null && range[0] >= failCrashRangeFrom)
@@ -290,7 +289,7 @@ describe("crashes offered on a saved safety plan's treated segments", () => {
     };
     const read = await loadBcaSafetyPlanOffers(client, { workspaceId: WS, projectId: PROJECT, ingestId: INGEST });
     if (read.status !== "read" || read.plans[0].status !== "ready") throw new Error("plan not ready");
-    expect(read.plans[0].caveats).toContain("Road names are not set up on this site yet. These counts are not final.");
+    expect(read.plans[0].caveats).toContain("The roads near 2,509 of 2,509 crashes are not looked up yet, so these counts are not final. Road names are not set up on this site yet.");
     expect(read.plans[0].segments[0]).toMatchObject({ status: "unresolved", reason: BCA_SEGMENT_NO_ROADS_REASON });
     expect(JSON.stringify(read)).not.toContain("Open Safety");
   });
@@ -319,6 +318,41 @@ describe("crashes offered on a saved safety plan's treated segments", () => {
     expect(await reasons()).toEqual(["counted", BCA_UNRESOLVED_SEGMENT_REASON, BCA_UNRESOLVED_SEGMENT_REASON]);
     tables.safety_road_cells = [...roadCells, { ...roadCells[0], source_vintage: "2027-01-01", roads: [piece(newer, "Treated Road", 39.5)], confirmed_count: 1 }];
     expect(await reasons()).toEqual(["counted", BCA_SEGMENT_NEW_EDITION_REASON, BCA_UNRESOLVED_SEGMENT_REASON]);
+  });
+
+  it("dates a count and names its plan revision and road edition, each of which moves only with its own cause", async () => {
+    const tables = tablesFor(ccrsCrashes(), "kabco_full", "ccrs-ca");
+    const count = async () => {
+      const read = await loadBcaSafetyPlanOffers(fakeClient(tables).client, { workspaceId: WS, projectId: PROJECT, ingestId: INGEST });
+      if (read.status !== "read" || read.plans[0].status !== "ready") throw new Error("plan not ready");
+      return read.plans[0];
+    };
+    const first = await count();
+    expect(first.roadEdition).toBe("2026-01-01");
+    expect(Math.abs(Date.parse(first.countedAt) - Date.now())).toBeLessThan(60_000);
+    tables.reports[0].title = "Renamed";
+    expect((await count()).planRevision).toBe(first.planRevision);
+    tables.safety_road_cells = roadCells.map((row) => ({ ...row, source_vintage: "2027-01-01" }));
+    expect(await count()).toMatchObject({ planRevision: first.planRevision, roadEdition: "2027-01-01" });
+    tables.reports[0].metadata_json.safetyActionPlan.attachments[0].countermeasureIds.push(SAFETY_COUNTERMEASURES[1].id);
+    expect((await count()).planRevision).not.toBe(first.planRevision);
+  });
+
+  // The square at 180 degrees now holds both sides. A plan saved for one side must not take the other's crashes.
+  it("counts nothing for a treated square saved for one side of 180 degrees", async () => {
+    const latStep = (HIGH_INJURY_NETWORK_PIECE_METERS / 6_371_008.8) * (180 / Math.PI);
+    const both = [179.9998, -179.9998].map((longitude) => ({ ...crash(52, "fatal", 2021, 1), longitude }));
+    const row = Math.floor(52 / latStep);
+    const lonStep = latStep / Math.cos(((row + 0.5) * latStep * Math.PI) / 180);
+    const tables = tablesFor(both, "fatal_only", "ccrs-ca");
+    Object.assign(tables.safety_crash_ingests[0], { min_lon: -180, max_lon: 180, max_lat: 53 });
+    const attachments = tables.reports[0].metadata_json.safetyActionPlan.attachments;
+    const square = (column: number) => ({ ...attachments[0], segmentId: `grid:${column}:${row}` });
+    attachments.splice(0, 1, square(Math.floor(179.9998 / lonStep)), square(Math.floor(-179.9998 / lonStep)), square(999_999_999));
+    tables.safety_road_cells = [];
+    const read = await loadBcaSafetyPlanOffers(fakeClient(tables).client, { workspaceId: WS, projectId: PROJECT, ingestId: INGEST });
+    if (read.status !== "read" || read.plans[0].status !== "ready") throw new Error("plan not ready");
+    expect(read.plans[0].segments.map((segment) => segment.status === "counted" ? segment.fatalCrashes : segment.status)).toEqual(["unresolved", "unresolved", 2]);
   });
 
   it("reads the crashes and roads of an acquisition once for all its plans", async () => {
@@ -422,5 +456,34 @@ describe("a safety stream enters the analysis only when the planner adds it", ()
     expect(next.evidence.map((e) => e.reference)).toEqual([`/reports/${REPORT}`, "https://cmfclearinghouse.fhwa.dot.gov/detail.php?facid=123"]);
     expect(doc.flows).toHaveLength(0);
     expect(() => addBcaSafetyStream(next, plan, a, { outcome: "fatality", persons: null, cmf: 0.75, cmfId: 123 })).toThrow("already in the analysis");
+  });
+
+  it("replaces a stream's count and factor only when asked, and keeps the planner's other entries", async () => {
+    const { plan } = await load(ccrsCrashes(), "kabco_full", "ccrs-ca");
+    const a = counted(plan.segments[0]);
+    const added = addBcaSafetyStream(newBcaDocument(PROJECT), plan, a, { outcome: "fatality", persons: null, cmf: 0.75, cmfId: 123 });
+    const doc = { ...added, flows: added.flows.map((flow) => ({ ...flow, unitValue: 13_200_000 })), evidence: added.evidence.map((source) => ({ ...source, owner: "Analyst" })) };
+    const why = (...plans: BcaSafetyPlanOffer[]) => reviewBcaSafetySources(doc, { status: "read", plans, plansNotShown: 0 }).map((entry) => entry.changed);
+    // A second count that says the same is no change, whenever it was made.
+    expect(why({ ...plan, countedAt: "2030-01-01T00:00:00.000Z" })).toEqual([null]);
+    expect(why({ ...plan, roadEdition: "2027-01-01" })).toEqual(["The new count is different."]);
+    expect(why({ ...plan, segments: [{ ...a, fatalities: 9 }] })).toEqual(["The new count is different."]);
+    expect(why({ ...plan, planRevision: "000000000000" })).toEqual(["Its safety plan changed after this count."]);
+    expect(why({ ...plan, segments: [] })).toEqual(["Its segment can no longer be counted."]);
+    expect(why()).toEqual(["Its safety plan is no longer on this project."]);
+
+    const newer = { ...plan, roadEdition: "2027-01-01" };
+    const input = { outcome: "fatality" as const, persons: null, cmf: 0.5, cmfId: 456 };
+    // A stream whose crash source was removed is still the planner's stream.
+    for (const held of [doc, { ...doc, evidence: [] }]) expect(() => addBcaSafetyStream(held, newer, a, input)).toThrow("already in the analysis");
+    const next = addBcaSafetyStream(doc, newer, { ...a, fatalities: 9 }, { ...input, replace: true });
+    expect(next.flows).toHaveLength(1);
+    expect(next.flows[0]).toMatchObject({ noBuild: 3, build: 1.5, unitValue: 13_200_000 });
+    expect(next.evidence).toHaveLength(2);
+    expect(next.evidence[0]).toMatchObject({ owner: "Analyst", locator: expect.stringContaining("road edition 2027-01-01") });
+    expect(next.evidence[1].title).toBe("CMF Clearinghouse ID 456");
+    // A value for one year would hide the new count.
+    const overridden = { ...doc, flows: doc.flows.map((flow) => ({ ...flow, annualOverrides: [{ year: 2030 } as never] })) };
+    expect(() => addBcaSafetyStream(overridden, newer, a, { ...input, replace: true })).toThrow("values for single years");
   });
 });

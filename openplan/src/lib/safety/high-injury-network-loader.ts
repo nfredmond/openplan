@@ -14,7 +14,7 @@ import type { SafetyRoadContextFeature } from "./road-context";
 /** The PostgREST row cap. A page can never be larger than this. */
 const PAGE_SIZE = 1000;
 /** Above this many severe crashes the ranking is refused rather than partial. */
-export const HIGH_INJURY_NETWORK_MAX_CRASHES = 20_000;
+const HIGH_INJURY_NETWORK_MAX_CRASHES = 20_000;
 
 type PageResult = { data: unknown[] | null; error: unknown; count?: number | null };
 
@@ -48,12 +48,12 @@ export type HighInjuryNetworkScope = {
   yearTo?: number;
 };
 
-export type HighInjuryNetworkCrashRead =
-  | { status: "read"; crashes: HighInjuryNetworkCrash[]; count: number }
+type CrashRead<Crash> =
+  | { status: "read"; crashes: Crash[]; count: number }
   | { status: "failed" }
   | { status: "too_many"; count: number };
 
-function readRow(row: unknown, includePatterns = false): HighInjuryNetworkCrash | null {
+export function readNetworkCrash(row: unknown, includePatterns = false): HighInjuryNetworkCrash | null {
   if (!row || typeof row !== "object" || Array.isArray(row)) return null;
   const record = row as Record<string, unknown>;
   const longitude = Number(record.longitude);
@@ -82,25 +82,39 @@ function selectedYears(years: readonly number[], yearFrom?: number, yearTo?: num
   return selected.length > 0 ? selected : null;
 }
 
+/** The severe crashes the network ranks. */
+export function loadHighInjuryNetworkCrashes(
+  supabase: HighInjuryNetworkSupabaseLike,
+  scope: HighInjuryNetworkScope,
+  maxCrashes?: number,
+): Promise<CrashRead<HighInjuryNetworkCrash>> {
+  return readScopedCrashes(
+    () => scope.includePatterns
+      ? supabase.from("safety_crashes").select(SEGMENT_PATTERN_COLUMNS, { count: "exact" })
+      : supabase.from("safety_crashes").select(HIGH_INJURY_NETWORK_CRASH_PROJECTION, { count: "exact" }),
+    (row) => readNetworkCrash(row, scope.includePatterns),
+    scope,
+    maxCrashes,
+  );
+}
+
 /**
  * Read every severe crash in scope, page by page under the row cap, and check
  * the pages add up to the database's exact count. A short read is a failure,
- * never a smaller network.
+ * never fewer crashes. `select` starts a counted read of the caller's columns.
  */
-export async function loadHighInjuryNetworkCrashes(
-  supabase: HighInjuryNetworkSupabaseLike,
+export async function readScopedCrashes<Crash extends { id: string }>(
+  select: () => HighInjuryNetworkCrashQuery,
+  parse: (row: unknown) => Crash | null,
   scope: HighInjuryNetworkScope,
   maxCrashes: number = HIGH_INJURY_NETWORK_MAX_CRASHES,
-): Promise<HighInjuryNetworkCrashRead> {
+): Promise<CrashRead<Crash>> {
   // Omitted years preserve the low-level loader's existing range-only callers.
   // An explicit missing/invalid set must never become an unfiltered read.
   const years = scope.years === undefined ? undefined : selectedYears(scope.years, scope.yearFrom, scope.yearTo);
   if (years === null) return { status: "failed" };
   const page = (from: number) => {
-    const rows = scope.includePatterns
-      ? supabase.from("safety_crashes").select(SEGMENT_PATTERN_COLUMNS, { count: "exact" })
-      : supabase.from("safety_crashes").select(HIGH_INJURY_NETWORK_CRASH_PROJECTION, { count: "exact" });
-    let query = rows
+    let query = select()
       .eq("workspace_id", scope.workspaceId)
       .eq("ingest_id", scope.ingestId)
       .gte("longitude", scope.bbox.minLon)
@@ -139,7 +153,7 @@ export async function loadHighInjuryNetworkCrashes(
     if (rows.length !== total) return { status: "failed" };
 
     const crashes = rows.flatMap((row) => {
-      const crash = readRow(row, scope.includePatterns);
+      const crash = parse(row);
       return crash ? [crash] : [];
     });
     if (crashes.length !== total || new Set(crashes.map(crash => crash.id)).size !== total) return { status: "failed" };

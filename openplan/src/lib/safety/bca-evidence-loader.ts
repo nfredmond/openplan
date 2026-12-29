@@ -10,9 +10,9 @@
  * failure is an unavailable plan with its reason, never zero crashes.
  */
 
+import { createHash } from "node:crypto";
 import { readEveryPage } from "@/lib/supabase/paged-read";
-import { readReportSafetyActionPlan } from "@/lib/reports/safety-action-plan";
-import { counted } from "@/lib/text/words";
+import { readReportSafetyActionPlan, type ReportSafetyActionPlan } from "@/lib/reports/safety-action-plan";
 import {
   SAFETY_ACQUISITION_CUSTODY_UNAVAILABLE,
   SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION,
@@ -21,16 +21,16 @@ import {
 } from "./crash-evidence";
 import {
   describeHighInjuryNetworkUnavailable,
+  describeRoadsNotLookedUp,
   highInjuryNetworkBasis,
   highInjuryNetworkSeverities,
   placeHighInjuryNetworkCrashes,
 } from "./high-injury-network";
-import { HIGH_INJURY_NETWORK_MAX_CRASHES } from "./high-injury-network-loader";
+import { readNetworkCrash, readScopedCrashes, type HighInjuryNetworkCrashQuery } from "./high-injury-network-loader";
 import { loadRoadView } from "./road-cells";
 import { ROAD_NAMES_NOT_SET_UP } from "./road-context";
 import { retainedCrashRoadProvider } from "./road-provider";
 import { seriousInjuryAvailabilityForRecord } from "./serious-injury-availability";
-import { isCrashSeverity } from "./vocabulary";
 import {
   summarizeBcaTreatedSegments,
   type BcaSafetyEvidenceRead,
@@ -47,12 +47,8 @@ type Result = { data: unknown; error: unknown; count?: number | null };
 /** The query chain this loader uses. Narrow so tests can type their fakes. */
 type BcaSafetyQuery = PromiseLike<Result> & {
   eq(column: string, value: unknown): BcaSafetyQuery;
-  in(column: string, values: readonly unknown[]): BcaSafetyQuery;
-  gte(column: string, value: unknown): BcaSafetyQuery;
-  lte(column: string, value: unknown): BcaSafetyQuery;
   order(column: string, options: { ascending: boolean }): BcaSafetyQuery;
   range(from: number, to: number): BcaSafetyQuery;
-  limit(count: number): BcaSafetyQuery;
 };
 export type BcaSafetySupabaseLike = {
   from(table: string): { select(columns: string, options?: { count: "exact"; head?: boolean }): BcaSafetyQuery };
@@ -63,44 +59,18 @@ function record(value: unknown): Record<string, unknown> | null {
 }
 
 function readCrash(row: unknown): BcaSegmentCrash | null {
-  const r = record(row);
-  if (!r || typeof r.id !== "string" || !isCrashSeverity(r.severity)) return null;
-  const longitude = Number(r.longitude);
-  const latitude = Number(r.latitude);
-  if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return null;
-  const year = typeof r.collision_year === "number" && Number.isInteger(r.collision_year) ? r.collision_year : null;
-  const killed = typeof r.killed_count === "number" && Number.isInteger(r.killed_count) && r.killed_count >= 0 ? r.killed_count : null;
-  return { id: r.id, longitude, latitude, severity: r.severity, collisionYear: year, killedCount: killed };
+  const crash = readNetworkCrash(row);
+  if (!crash) return null;
+  const { collision_year: year, killed_count: killed } = row as Record<string, unknown>;
+  return {
+    ...crash,
+    collisionYear: Number.isInteger(year) ? year as number : null,
+    killedCount: Number.isInteger(killed) && (killed as number) >= 0 ? killed as number : null,
+  };
 }
 
-/** Every crash of the given severities and years inside the acquisition's bounds, or null when the read is incomplete. */
-async function readSegmentCrashes(
-  supabase: BcaSafetySupabaseLike,
-  scope: { workspaceId: string; ingestId: string; bbox: { minLon: number; minLat: number; maxLon: number; maxLat: number }; severities: readonly string[]; years: readonly number[] },
-): Promise<{ status: "read"; crashes: BcaSegmentCrash[] } | { status: "failed" } | { status: "too_many" }> {
-  const scoped = (columns: string, options?: { count: "exact"; head?: boolean }) =>
-    supabase.from("safety_crashes").select(columns, options)
-      .eq("workspace_id", scope.workspaceId)
-      .eq("ingest_id", scope.ingestId)
-      .gte("longitude", scope.bbox.minLon)
-      .lte("longitude", scope.bbox.maxLon)
-      .gte("latitude", scope.bbox.minLat)
-      .lte("latitude", scope.bbox.maxLat)
-      .in("severity", [...scope.severities])
-      .in("collision_year", [...scope.years]);
-  const counted = await scoped("id", { count: "exact", head: true });
-  if (counted.error || typeof counted.count !== "number" || !Number.isInteger(counted.count)) return { status: "failed" };
-  if (counted.count > HIGH_INJURY_NETWORK_MAX_CRASHES) return { status: "too_many" };
-  const read = await readEveryPage<unknown, unknown>(
-    (from, to) => scoped(BCA_SEGMENT_CRASH_PROJECTION).order("id", { ascending: true }).range(from, to) as PromiseLike<{ data: unknown[] | null; error: unknown }>,
-    { pageSize: 1000 },
-  );
-  // A short read is a failure, never fewer crashes.
-  if (!read.complete || read.rows.length !== counted.count) return { status: "failed" };
-  const crashes = read.rows.map(readCrash);
-  if (crashes.some((crash) => crash === null)) return { status: "failed" };
-  return { status: "read", crashes: crashes as BcaSegmentCrash[] };
-}
+/** Changes when the plan's acquisition, segments or countermeasures do, and not when only its report does. */
+const planRevision = (plan: ReportSafetyActionPlan) => createHash("sha256").update(JSON.stringify(plan)).digest("hex").slice(0, 12);
 
 /** What every plan on one crash acquisition shares, or the reason none of them can be counted. */
 async function readAcquisition(
@@ -111,9 +81,9 @@ async function readAcquisition(
   const ingests = await supabase.from("safety_crash_ingests").select(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION)
     .eq("workspace_id", input.workspaceId)
     .eq("project_id", input.projectId)
-    .in("id", [ingestId]);
+    .eq("id", ingestId);
   if (ingests.error || !Array.isArray(ingests.data)) return "The crash acquisition could not be read. That is a failed read, not zero crashes.";
-  const row = ingests.data.map(record).find((item) => item?.id === ingestId) ?? null;
+  const row = record(ingests.data[0]);
   const ingest = row ? readSafetyCrashEvidenceIngest(row) : null;
   if (!ingest) return "This plan's crash acquisition is no longer on the project.";
   if (ingest.status !== "ready") return "This plan's crash acquisition has not finished.";
@@ -127,10 +97,11 @@ async function readAcquisition(
     .eq("workspace_id", input.workspaceId).eq("ingest_id", ingest.id);
   if (!hasCompleteCrashCustody(ingest, stored.error ? null : stored.count ?? null)) return SAFETY_ACQUISITION_CUSTODY_UNAVAILABLE;
 
-  const read = await readSegmentCrashes(supabase, {
-    workspaceId: input.workspaceId, ingestId: ingest.id, bbox: ingest.scopeBounds,
-    severities: highInjuryNetworkSeverities(basis), years,
-  });
+  const read = await readScopedCrashes(
+    () => supabase.from("safety_crashes").select(BCA_SEGMENT_CRASH_PROJECTION, { count: "exact" }) as unknown as HighInjuryNetworkCrashQuery,
+    readCrash,
+    { workspaceId: input.workspaceId, ingestId: ingest.id, bbox: ingest.scopeBounds, severities: highInjuryNetworkSeverities(basis), years },
+  );
   if (read.status === "failed") return describeHighInjuryNetworkUnavailable("crash_read_failed");
   if (read.status === "too_many") return describeHighInjuryNetworkUnavailable("too_many_crashes");
   const { crashes } = read;
@@ -139,7 +110,7 @@ async function readAcquisition(
   const usesUsRoads = retainedCrashRoadProvider([ingest], [ingest.id]) === "us-census-tiger-line";
   const view = usesUsRoads
     ? await loadRoadView(supabase, input.projectId, { crashes })
-    : { roads: [], isPending: undefined, lookUpBlocked: undefined, newerEditionStarted: false };
+    : { edition: null, roads: [], isPending: undefined, lookUpBlocked: undefined, newerEditionStarted: false };
   const placements = placeHighInjuryNetworkCrashes({ crashes, basis, roads: view?.roads ?? null, isPending: view?.isPending });
   if (!view || !placements) return describeHighInjuryNetworkUnavailable("road_read_failed");
   const { lookUpBlocked, newerEditionStarted } = view;
@@ -147,13 +118,13 @@ async function readAcquisition(
   const caveats: string[] = [];
   if (ingest.truncated) caveats.push("Retrieval stopped at the record cap, so these counts are a floor.");
   if (crashesNotLookedUp > 0) {
-    caveats.push(lookUpBlocked
-      ? `${ROAD_NAMES_NOT_SET_UP} These counts are not final.`
-      : `The roads near ${crashesNotLookedUp.toLocaleString("en-US")} of ${counted(crashes.length, "crash", "crashes")} are not looked up yet, so these counts are not final. Open Safety to look up more.`);
+    caveats.push(`${describeRoadsNotLookedUp(crashesNotLookedUp, crashes.length)}, so these counts are not final. ${lookUpBlocked ? ROAD_NAMES_NOT_SET_UP : "Open Safety to look up more."}`);
   }
   if (view.roads.length === 0) caveats.push("These crashes are grouped by half-mile square, as on the Safety page.");
   return {
     offer: {
+      countedAt: new Date().toISOString(),
+      roadEdition: view.edition,
       sourceId: ingest.sourceId ?? null,
       sourceLabel: ingest.sourceLabel ?? "Crash source not recorded",
       coverage: seriousInjuryAvailabilityForRecord({ sourceId: ingest.sourceId, severityCompleteness: ingest.severityCompleteness }).statement,
@@ -207,7 +178,7 @@ export async function loadBcaSafetyPlanOffers(
       ? await readAcquisition(supabase, input, ingestId)
       : null;
     const plans = saved.map(({ reportId, reportTitle, plan }): BcaSafetyPlanOffer => {
-      const base = { reportId, reportTitle, ingestId: plan.ingestId };
+      const base = { reportId, reportTitle, ingestId: plan.ingestId, planRevision: planRevision(plan) };
       if (!acquisition || plan.ingestId !== ingestId) return { status: "not_counted", ...base };
       if (typeof acquisition === "string") return { status: "unavailable", ...base, reason: acquisition };
       return { status: "ready", ...base, ...acquisition.offer, segments: acquisition.countSegments(plan.attachments) };
