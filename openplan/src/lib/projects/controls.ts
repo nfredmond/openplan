@@ -17,7 +17,10 @@ import type { StatusTone } from "@/lib/ui/status";
  * own tests pass untouched, which is the proof.
  */
 import {
+  invoiceRecipient,
   isDeadlinePast,
+  isDraftInvoice,
+  isInvoiceOverdue,
   sortByEarliestDate,
   sortDeadlineItems,
   submittalDeadline,
@@ -190,7 +193,7 @@ export function buildProjectControlsSummary(
   )[0] ?? null;
   const invoiceSummary = summarizeBillingInvoiceRecords(invoices, now, calendar);
   const firstOverdueInvoice = sortByEarliestDate(
-    activeInvoices.filter((item) => isPast(item.due_date) && Boolean(item.due_date)) as Array<ProjectInvoiceControlRecordLike & { due_date: string }>
+    activeInvoices.filter((item) => isInvoiceOverdue(item.status, item.due_date, now, calendar)) as Array<ProjectInvoiceControlRecordLike & { due_date: string }>
   )[0] ?? null;
   const ourDeadlineItems = sortDeadlineItems([
     ...openMilestones
@@ -220,13 +223,15 @@ export function buildProjectControlsSummary(
         targetRowId: buildProjectControlRowTargetId("submittal", item.id),
       })),
     ...activeInvoices
-      .filter((item): item is ProjectInvoiceControlRecordLike & { due_date: string } => Boolean(item.due_date))
+      // A draft past its date owes no payment. It stays in the invoice register.
+      .filter((item): item is ProjectInvoiceControlRecordLike & { due_date: string } =>
+        Boolean(item.due_date) && !(isDraftInvoice(item.status) && isPast(item.due_date)))
       .map((item) => ({
         kind: "invoice" as const,
         title: item.invoice_number ? `Invoice ${item.invoice_number}` : "Invoice record",
         deadlineAt: item.due_date,
         label: isPast(item.due_date) ? "Invoice overdue" : "Invoice due",
-        detail: item.submitted_to ? `Submitted to ${item.submitted_to}` : "",
+        detail: invoiceRecipient(item.status, item.submitted_to) ?? "",
         tone: isPast(item.due_date) ? ("danger" as const) : ("warning" as const),
         isOverdue: isPast(item.due_date),
         targetId: PROJECT_CONTROL_TARGET_IDS.invoice,

@@ -170,6 +170,16 @@ describe("reminders already waiting in My Work", () => {
     } })).keys).toEqual(["submittal_due:draft"]);
   });
 
+  it("leaves out an invoice that is settled, or a draft past its date", async () => {
+    const statuses = ["draft", "submitted", "paid", "rejected"];
+    const waiting = (due_on: string) => ({ tables: {
+      work_notifications: statuses.map((status) => ({ ...reminder(status, "invoice_due", "billing_invoice_records"), due_on })),
+      billing_invoice_records: statuses.map((status) => ({ id: status, status })),
+    } });
+    expect((await shown(waiting("2020-01-01"))).keys).toEqual(["invoice_due:submitted"]);
+    expect((await shown(waiting("2090-01-01"))).keys.sort()).toEqual(["invoice_due:draft", "invoice_due:submitted"]);
+  });
+
   it("keeps every reminder when the awards cannot be checked", async () => {
     const errors = { funding_awards: { message: "connection reset" }, project_milestones: { message: "connection reset" } };
     expect((await shown({ tables, errors })).keys).toHaveLength(6);

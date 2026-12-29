@@ -179,6 +179,33 @@ describe("project controls, what a deadline row says", () => {
 });
 
 describe("project controls summary", () => {
+  it("says who a draft invoice is for, and never calls it overdue", () => {
+    const invoice = (id: string, status: string, due_date: string) =>
+      ({ id, invoice_number: id, status, due_date, submitted_to: "State DOT", amount: 100, net_amount: 100 });
+    const summary = buildProjectControlsSummary([], [], [
+      invoice("old-draft", "draft", "2026-03-01"),
+      invoice("next-draft", "draft", "2026-04-01"),
+      invoice("review", "internal_review", "2026-04-02"),
+      invoice("sent", "submitted", "2026-04-03"),
+    ], undefined, "2026-03-10T12:00:00.000Z");
+
+    expect(summary.deadlineSummary.items.map((item) => [item.title, item.label, item.detail])).toEqual([
+      ["Invoice next-draft", "Invoice due", "For State DOT"],
+      ["Invoice review", "Invoice due", "For State DOT"],
+      ["Invoice sent", "Invoice due", "Submitted to State DOT"],
+    ]);
+    expect(summary.deadlineSummary.overdueCount).toBe(0);
+    expect(summary.invoiceSummary.overdueCount).toBe(0);
+    expect(summary.attentionSummary.overdueInvoices.count).toBe(0);
+    expect(summary.controlHealth).toBe("active");
+
+    const late = buildProjectControlsSummary([], [], [
+      invoice("old-draft", "draft", "2026-03-01"), invoice("late", "submitted", "2026-03-02"),
+    ], undefined, "2026-03-10T12:00:00.000Z");
+    expect(late.attentionSummary.overdueInvoices).toMatchObject({ count: 1, targetRowId: "project-invoice-late" });
+    expect(late.deadlineSummary.items.map((item) => item.label)).toEqual(["Invoice overdue"]);
+  });
+
   it("flags attention when milestones, submittals, or invoices are overdue", () => {
     const summary = buildProjectControlsSummary(
       [

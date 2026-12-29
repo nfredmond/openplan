@@ -397,6 +397,25 @@ describe("my work — the union read", () => {
     expect(idsOf(result.items)).not.toContain("inv-paid");
   });
 
+  it("lists a draft invoice as open work for its agency, not a late payment", async () => {
+    const db = buildDb();
+    const invoice = db.billing_invoice_records.find((row) => row.id === "inv-open")!;
+    const read = async () => (await load({ db })).result.items.find((item) => item.id === "inv-open");
+
+    expect(await read()).toMatchObject({ isOverdue: true, detail: "Submitted to Grant administrator · Submitted · due Aug 8, 2026" });
+    invoice.status = "draft";
+    expect(await read()).toMatchObject({
+      block: "undated", dueOn: null, isOverdue: false,
+      badge: { label: "Draft invoice", tone: "neutral" },
+      detail: "For Grant administrator · due date Aug 8, 2026",
+    });
+    invoice.due_date = "2026-08-20";
+    expect(await read()).toMatchObject({
+      block: "workspace_deadlines", dueOn: "2026-08-20", isOverdue: false,
+      detail: "For Grant administrator · Draft · due Aug 20, 2026",
+    });
+  });
+
   it("renders the columns it asks the database for", async () => {
     const { result, selects } = await load();
     const blocks = groupMyWorkItemsByBlock(result.items);

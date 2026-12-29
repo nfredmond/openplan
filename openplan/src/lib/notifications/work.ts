@@ -116,6 +116,7 @@ import {
   CLOSED_MILESTONE_STATUS,
   formatWorkDeadlineDate,
   isDeadlinePast,
+  isDraftInvoice,
   isInvoiceOverdue,
   SETTLED_INVOICE_STATUSES,
   SUBMITTAL_STATUSES_NOT_OURS,
@@ -1100,7 +1101,10 @@ const invoiceWindowsSource: SweepSource = {
       const dueOn = workDeadlineDueOn(asString(row.due_date));
       const recipient = asString(row.created_by);
       if (!workspaceId || !dueOn || !recipient) return [];
-      const isOverdue = isInvoiceOverdue(asString(row.status), asString(row.due_date), now, calendarFor(workspaceId));
+      const calendar = calendarFor(workspaceId);
+      // A draft past its date is not a late payment, so nobody is reminded of it.
+      if (isDraftInvoice(asString(row.status)) && isDeadlinePast(asString(row.due_date), now, calendar)) return [];
+      const isOverdue = isInvoiceOverdue(asString(row.status), asString(row.due_date), now, calendar);
       const submittedTo = asString(row.submitted_to);
       return [
         {

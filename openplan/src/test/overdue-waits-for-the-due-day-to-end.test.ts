@@ -152,6 +152,13 @@ describe("the invoice flag on Grants and Invoicing", () => {
   it("leaves settled, undated and instant due dates as they were", () => {
     expect(isInvoiceOverdue("paid", "2026-10-01", THE_13TH_HAS_ENDED, null)).toBe(false);
     expect(isInvoiceOverdue("rejected", "2026-10-01", THE_13TH_HAS_ENDED, null)).toBe(false);
+    // A request not yet sent owes no payment. The register counts none of it as outstanding either.
+    for (const unsent of ["draft", null, undefined, ""]) {
+      expect(isInvoiceOverdue(unsent, "2026-10-01", THE_13TH_HAS_ENDED, null), String(unsent)).toBe(false);
+    }
+    expect(isInvoiceOverdue("internal_review", "2026-10-01", THE_13TH_HAS_ENDED, null)).toBe(true);
+    expect(isInvoiceOverdue("approved_for_payment", "2026-10-01", THE_13TH_HAS_ENDED, null)).toBe(true);
+    expect(invoicePriority({ status: "draft", due_date: "2026-10-01" }, THE_13TH_HAS_ENDED, null)).toBe(2);
     expect(isInvoiceOverdue("submitted", null, THE_13TH_HAS_ENDED, null)).toBe(false);
     expect(isInvoiceOverdue("submitted", "not a date", THE_13TH_HAS_ENDED, null)).toBe(false);
     expect(isInvoiceOverdue("submitted", "2026-10-14T00:30:00Z", EVENING_BEFORE, null)).toBe(true);

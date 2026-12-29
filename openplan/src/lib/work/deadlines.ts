@@ -266,14 +266,30 @@ export function submittalPriority(
   return 2;
 }
 
-/** Unsettled and past its due date, by the shared {@link isDeadlinePast} rule. */
+/** Not sent, so no payment is late. A request with no status counts as a draft, as in the register's totals. */
+export function isDraftInvoice(status: string | null | undefined): boolean {
+  return (status || "draft") === "draft";
+}
+
+/** Who a request goes to: "Submitted to" only once it has gone to the agency. Null when no agency is recorded. */
+export function invoiceRecipient(status: string | null | undefined, agency: string | null | undefined): string | null {
+  const name = agency?.trim();
+  if (!name) return null;
+  return isDraftInvoice(status) || status === "internal_review" ? `For ${name}` : `Submitted to ${name}`;
+}
+
+/**
+ * Past its due date and still owed, by the shared {@link isDeadlinePast} rule.
+ * A draft is never overdue. Its money is not outstanding in the register
+ * either. A request in internal review is, so it can be.
+ */
 export function isInvoiceOverdue(
   status: string | null | undefined,
   dueDate: string | null | undefined,
   now: Date,
   calendar: WorkspaceCalendar | null
 ): boolean {
-  return !SETTLED_INVOICE_STATUSES.includes(status ?? "") && isDeadlinePast(dueDate, now, calendar);
+  return !isDraftInvoice(status) && !SETTLED_INVOICE_STATUSES.includes(status ?? "") && isDeadlinePast(dueDate, now, calendar);
 }
 
 /**

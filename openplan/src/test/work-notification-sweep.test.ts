@@ -1083,6 +1083,17 @@ describe("the reminder window on each workspace's calendar", () => {
     expect(reminded(db)).toEqual(["draft-late"]);
   });
 
+  it("reminds about a draft invoice before its date and never calls it late", async () => {
+    const { db, all } = calendarDb({ one: "America/Los_Angeles", two: null }, []);
+    for (const [id, status, due_date] of [["draft-past", "draft", "2026-10-10"], ["draft-ahead", "draft", "2026-10-16"], ["sent-past", "submitted", "2026-10-10"]]) {
+      all.billing_invoice_records.push({
+        id, workspace_id: WORKSPACE_ONE, project_id: PROJECT_ONE, invoice_number: id, due_date, status, submitted_to: null, created_by: ALICE,
+      });
+    }
+    await run(db, { now: new Date("2026-10-14T20:00:00Z") });
+    expect(reminded(db)).toEqual(["draft-ahead", "sent-past"]);
+  });
+
   it("counts the window on the night daylight saving time ends, and in Honolulu", async () => {
     // 07:30 UTC Nov 2 is 11:30 p.m. PST Nov 1 (Nov 1 is 25 hours long) and 9:30 p.m. Nov 1 in Honolulu.
     // Both weeks run to Nov 8. In UTC, Nov 2 plus 7 is Nov 9.
