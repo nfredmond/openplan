@@ -97,7 +97,7 @@ export const EN_PORTAL_MESSAGES = {
   "language.current": "Currently showing {language}",
   "language.switchTo": "Show this page in {language}",
   "language.partialNotice":
-    "This page is only partly available in {language}. Anything not yet translated is shown in English.",
+    "This page is only partly available in {language}. Anything not yet translated is shown in its original language.",
   "language.unsupportedNotice":
     "This page was opened with a language ({requested}) that is not available here, so it is showing {language}.",
   "language.shareHint": "The language is part of this page's web address, so a link you share opens in it too.",
@@ -517,6 +517,7 @@ export const EN_PORTAL_MESSAGES = {
   "survey.rankHint": "Number the options from most to least important.",
   "survey.budgetRemaining": "{amount} left to allocate",
   "survey.mapHint": "Tap the map to place your answer.",
+  "survey.receiptPlace": "Latitude {latitude}, longitude {longitude}",
   "survey.requiredMissing": "Please answer the required questions before submitting.",
   // Field labels a screen reader announces. A placeholder is not a label: it
   // disappears on the first keystroke and many screen readers never read it.
@@ -614,7 +615,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "language.current": "Mostrando actualmente en {language}",
   "language.switchTo": "Ver esta página en {language}",
   "language.partialNotice":
-    "Esta página solo está disponible parcialmente en {language}. Lo que aún no está traducido se muestra en inglés.",
+    "Esta página solo está disponible parcialmente en {language}. Lo que aún no está traducido se muestra en su idioma original.",
   "language.unsupportedNotice":
     "Esta página se abrió con un idioma ({requested}) que no está disponible aquí, por lo que se muestra en {language}.",
   "language.shareHint":
@@ -901,6 +902,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.rankHint": "Ordene las opciones de más a menos importante.",
   "survey.budgetRemaining": "Queda {amount} por asignar",
   "survey.mapHint": "Toque el mapa para situar su respuesta.",
+  "survey.receiptPlace": "Latitud {latitude}, longitud {longitude}",
   "survey.requiredMissing": "Responda las preguntas obligatorias antes de enviar.",
   "survey.otherAnswerLabel": "Su otra respuesta",
   "survey.mapNoteLabel": "Nota sobre este lugar (opcional)",

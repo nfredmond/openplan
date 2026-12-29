@@ -1046,6 +1046,34 @@ describe("a survey kept and sent as the resident gave it", () => {
       expect(document.activeElement).not.toBe(document.body);
     });
 
+    it.each(["at once", "after a reload that kept only a name"])("does not say answers are back while the older ones are still on their way, %s", async (when) => {
+      const { arrive } = site();
+      const first = await saveTrees();
+      await arrive();
+      first.unmount();
+      const view = await open();
+      expect(await screen.findByText(broughtBack)).toBeInTheDocument();
+      if (when !== "at once") fireEvent.change(document.getElementById("survey-submitted-by")!, { target: { value: "Pat" } });
+      type("");
+      await waitFor(() => expect(localCopy().answers).toEqual({}));
+      if (when !== "at once") {
+        view.unmount();
+        await open();
+        await waitFor(() => expect(document.getElementById("survey-submitted-by")).toHaveValue("Pat"));
+        expect(screen.queryByText(/brought back/)).toBeNull();
+        // The name may be somebody else's.
+        expect(screen.getByRole("button", { name: "Start a new draft" })).toBeEnabled();
+      }
+      let finish!: (response: Response) => void;
+      vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+      press(openSaved);
+      await waitFor(() => expect(screen.getByRole("button", { name: openSaved })).toBeDisabled());
+      expect(screen.queryByText(/brought back/)).toBeNull();
+      finish(reply({ answers: [{ questionId: Q_WISH, answer: { text: "Trees" } }], savedAt: "2026-12-29T00:00:00.000Z" }));
+      expect(await screen.findByText(/brought back the answers/)).toBeInTheDocument();
+      expect(wishBox()).toHaveValue("Trees");
+    });
+
     it("keeps an answer erased when the save of it arrives after the form was closed", async () => {
       const { arrive } = site();
       (await saveTrees()).unmount();

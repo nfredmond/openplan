@@ -1017,6 +1017,21 @@ describe("operator-authored content on the portal", () => {
     expect(heading.getAttribute("dir")).toBe("rtl");
   });
 
+  it("labels untranslated topics once beneath the menu", async () => {
+    const index = await indexFor({ locale: "es", sourceLocale: "en" });
+    renderPortal({
+      categories: [
+        categoryFrom(index, { label: "Safety" }),
+        categoryFrom(index, { id: "bbbbbbb1-0000-4000-8000-000000000002", label: "Transit" }),
+      ],
+      ...localeFor("es"),
+    });
+    writeComment("Hace falta un paso de peatones en la calle Main.");
+    openStep("extras");
+    const field = screen.getByLabelText(/Temas de comentarios/).parentElement!;
+    expect(within(field).getAllByText("Sin traducir")).toHaveLength(1);
+  });
+
   it("puts the topic caveat once beneath the select, because an option cannot carry a badge", async () => {
     const index = await indexFor({
       locale: "es",

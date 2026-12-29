@@ -35,7 +35,7 @@ const ENGLISH_OF_2026_10_10: PortalCatalogSources = {
   "language.pickerHint": "ca74dc3b",
   "language.current": "90afe874",
   "language.switchTo": "14cadb5c",
-  "language.partialNotice": "61ace40f",
+  "language.partialNotice": "ae3db38c",
   "language.unsupportedNotice": "9ef0c72f",
   "language.shareHint": "ff02d975",
   "language.machineNotice": "0ce12986",
@@ -337,6 +337,8 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   "survey.draftDeviceOnly": "8a3c3362",
   // 2026-12-29: survey changes and ranking instructions use unreviewed machine translations.
   "survey.changed": "f2b4573a",
+  // 2026-12-29: a marked place on the saved receipt, and the page notice reworded for campaigns not written in English; unreviewed machine translations
+  "survey.receiptPlace": "b481ba0d",
   "survey.answersRestored": "e3325724",
   "survey.sharedComputer": "d23e9d00",
   // Agent translation of the line that says an uploaded photo is still attached after a reload.

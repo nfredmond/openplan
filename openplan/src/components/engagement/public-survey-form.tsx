@@ -1451,7 +1451,16 @@ function surveyReceipt(
 ): string {
   const parts = [translator.t("recovery.receipt")];
   if (name) parts.push(`${translator.t("portal.nameLabel")}\n${name}`);
-  for (const [id, raw] of Object.entries(answers)) {
+  // In the survey's order, whatever order they were answered in.
+  const place = (id: string) => {
+    const at = questions.findIndex((entry) => entry.id === id);
+    return at < 0 ? questions.length : at;
+  };
+  const position = ([longitude, latitude]: [number, number]) => translator.t("survey.receiptPlace", {
+    latitude: String(Number(latitude.toFixed(6))),
+    longitude: String(Number(longitude.toFixed(6))),
+  });
+  for (const [id, raw] of Object.entries(answers).sort(([a], [b]) => place(a) - place(b))) {
     const answer = asAnswerRecord(raw);
     if (!answer) continue;
     // A receipt made before wording was kept must never borrow a newer question or choice.
@@ -1481,7 +1490,10 @@ function surveyReceipt(
     }
     for (const text of [answer.text, answer.other_text, answer.note]) if (typeof text === "string") lines.push(text);
     const geometry = readStoredEngagementGeometry(answer.geometry);
-    if (geometry) lines.push(JSON.stringify(geometry.coordinates));
+    if (geometry?.type === "Point") lines.push(position(geometry.coordinates));
+    else if (geometry?.type === "LineString") lines.push(...geometry.coordinates.map(position));
+    // An area ends where it began, which is said once.
+    else if (geometry) lines.push(...geometry.coordinates[0].slice(0, -1).map(position));
     if (Array.isArray(answer.files)) {
       for (const file of answer.files) {
         const filename = asAnswerRecord(file)?.original_name;
@@ -1670,7 +1682,8 @@ type DraftNotice =
   | { kind: "notKept" }
   | { kind: "restored"; savedAt: string | null }
   | { kind: "gone" }
-  | { kind: "changed" }
+  /** `answersBack`: some of the answers still fit, and are in the form. */
+  | { kind: "changed"; answersBack: boolean }
   | { kind: "checkFailed" }
   | { kind: "saveFailed"; serverSentence: string | null }
   | { kind: "discarded" }
@@ -1881,10 +1894,11 @@ export function PublicSurveyForm({
       questionId, answer, asked: askedAs[questionId],
     })));
     setRejectedQuestions(null);
-    setAnswers(resolveSurveyVisibility(visibilityQuestions, kept.answers).answers);
+    const still = resolveSurveyVisibility(visibilityQuestions, kept.answers).answers;
+    setAnswers(still);
     setAskedAs({ ...askedAs, ...kept.askedAs });
     setFormNonce(formNonce + 1);
-    setDraftNotice({ kind: "changed" });
+    setDraftNotice({ kind: "changed", answersBack: Object.keys(still).length > 0 });
     setFocusTitle(true);
   }
 
@@ -1898,8 +1912,10 @@ export function PublicSurveyForm({
     setBroughtBack(true);
     // Remount the widgets so each one seeds itself from the restored answer.
     setFormNonce((nonce) => nonce + 1);
+    const answersBack = Object.keys(answers).length > 0;
     const asksAgain = changed || Object.keys(answers).some((id) => askedAs[id] !== fingerprints.get(id));
-    setDraftNotice(asksAgain ? { kind: "changed" } : { kind: "restored", savedAt });
+    // A kept name alone is not an answer, so nothing says answers are back.
+    setDraftNotice(asksAgain ? { kind: "changed", answersBack } : answersBack ? { kind: "restored", savedAt } : null);
     return { answers, askedAs };
   }
 
@@ -2184,6 +2200,8 @@ export function PublicSurveyForm({
   /** The site's older answers, for a resident who cleared the ones here. */
   async function openCleared(token: string) {
     setOpeningCleared(true);
+    // An earlier "we brought back" would be on a blank form until these arrive.
+    setDraftNotice(null);
     setAskedAs({});
     setSiteDraftUnread(true);
     try {
@@ -2367,7 +2385,7 @@ export function PublicSurveyForm({
       case "gone":
         return portalMessageView(translator, "survey.draftGone");
       case "changed":
-        return portalMessageView(translator, "survey.changed");
+        return portalMessageView(translator, notice.answersBack ? "survey.changed" : "recovery.changed");
       case "checkFailed":
         return portalMessageView(translator, "survey.draftCheckFailed");
       case "discarded":
@@ -2386,33 +2404,36 @@ export function PublicSurveyForm({
   const saveNotice = draftNotice !== null && (["saved", "notKept", "saveFailed"].includes(draftNotice.kind) || (draftNotice.kind === "discardFailed" && !draftNotice.above));
   const offerNewDraft = broughtBack && !saveNotice;
   const draftBusy = held || localProblem !== null || pendingUploads > 0 || previewMode;
-  const draftNoticeBox = draftNotice ? (
+  // What came back may be somebody else's name, so the way to start over stays without a notice.
+  const draftNoticeBox = draftNotice || offerNewDraft ? (
     <div
       className={cn(
         "rounded-lg border px-3 py-2 text-xs",
         // What a button just did is said beside that button. News about an
         // earlier visit, or an emptied form, is said above the questions.
         saveNotice ? "basis-full" : "mb-4",
-        draftNotice.kind === "notKept" || draftNotice.kind === "saveFailed" || draftNotice.kind === "checkFailed" || draftNotice.kind === "discardFailed"
+        draftNotice && ["notKept", "saveFailed", "checkFailed", "discardFailed"].includes(draftNotice.kind)
           ? "border-red-300/80 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
           : "border-border/70 bg-muted/40 text-muted-foreground"
       )}
     >
-      <p role="status">
-        <Copy of={draftNoticeView(draftNotice)} />
-        {draftNotice.kind === "saved" && draftNotice.filesNotSaved ? (
-          <>
-            {" "}
-            <Copy of={portalMessageView(translator, "survey.draftFilesNotSaved")} />
-          </>
-        ) : null}
-        {offerNewDraft && draftNotice.kind !== "discardFailed" ? (
-          <>
-            {" "}
-            <Copy of={portalMessageView(translator, "survey.notYours")} />
-          </>
-        ) : null}
-      </p>
+      {draftNotice ? (
+        <p role="status">
+          <Copy of={draftNoticeView(draftNotice)} />
+          {draftNotice.kind === "saved" && draftNotice.filesNotSaved ? (
+            <>
+              {" "}
+              <Copy of={portalMessageView(translator, "survey.draftFilesNotSaved")} />
+            </>
+          ) : null}
+          {offerNewDraft && draftNotice.kind !== "discardFailed" ? (
+            <>
+              {" "}
+              <Copy of={portalMessageView(translator, "survey.notYours")} />
+            </>
+          ) : null}
+        </p>
+      ) : null}
       {offerNewDraft ? (
         <button
           type="button"
