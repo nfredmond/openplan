@@ -10,7 +10,9 @@ import { MAP_PACKAGE_DELIVERABLE_LABELS, type MapPackageDeliverable } from "@/li
 import { mapPackageStateLabel, mapPackageStateTone } from "@/lib/map-packages/presentation";
 import { createClient } from "@/lib/supabase/server";
 import { moduleMetadata } from "@/lib/ui/page-title";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 
 export const metadata = moduleMetadata("Maps");
@@ -69,6 +71,7 @@ export default async function MapsPage({ searchParams }: { searchParams?: Search
   const requestedProjectId = singleParam(params.projectId);
   const requestedOpportunityId = singleParam(params.opportunityId);
   const reads = new ReadFailureLog();
+  const calendarRead = loadWorkspaceCalendar(supabase, workspaceId);
 
   const [projectsRead, opportunitiesRead, connectionsRead] = await Promise.all([
     supabase.from("projects").select("id, name").eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(200),
@@ -76,6 +79,7 @@ export default async function MapsPage({ searchParams }: { searchParams?: Search
     supabase.from("assistant_provider_connections").select("id, project_id, device_label, provider, last_status, revoked_at, expires_at")
       .eq("user_id", user.id).eq("workspace_id", workspaceId).eq("provider", "claude").is("revoked_at", null).limit(200),
   ]);
+  const { timeZone } = await calendarRead;
   reads.check("this workspace's projects", projectsRead);
   reads.check("this workspace's grant applications", opportunitiesRead);
   reads.check("your connected computers", connectionsRead);
@@ -139,7 +143,7 @@ export default async function MapsPage({ searchParams }: { searchParams?: Search
                 <p className="text-xs leading-5 text-muted-foreground">
                   {project ? <Link href={`/projects/${project.id}`} className="underline underline-offset-2 hover:text-foreground">{project.name}</Link> : "Project"}
                   {" · "}{MAP_PACKAGE_DELIVERABLE_LABELS[row.deliverable as MapPackageDeliverable] ?? row.deliverable}
-                  {" · "}{new Date(row.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                  {" · "}{formatWorkDeadlineDate(row.created_at, timeZone)}
                   {row.state === "ready" && figures ? ` · ${figures} figures` : ""}
                   {row.state === "running" && row.progress?.message ? ` · ${row.progress.message}` : ""}
                 </p>

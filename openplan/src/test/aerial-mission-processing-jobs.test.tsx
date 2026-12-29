@@ -71,6 +71,7 @@ const postureMaybeSingleMock = vi.fn();
 /** Captures what the jobs loader actually projected. */
 const jobsSelectSpy = vi.fn();
 const jobsLimitMock = vi.fn();
+const workspaceCalendarMock = vi.fn();
 const jobsEqSpy = vi.fn();
 
 function missionChain(): Record<string, unknown> {
@@ -133,18 +134,12 @@ function jobsChain(): Record<string, unknown> {
 }
 
 const fromMock = vi.fn((table: string) => {
-  if (table === "workspaces") {
-    const chain = {
-      select: () => chain, eq: () => chain,
-      maybeSingle: async () => ({ data: { time_zone: "America/Denver" }, error: null }),
-    };
-    return chain;
-  }
   if (table === "aerial_missions") return missionChain();
   if (table === "aerial_evidence_packages") return packagesChain();
   if (table === "aerial_project_posture") return postureChain();
   if (table === "aerial_processing_jobs") return jobsChain();
   if (table === "aerial_artifact_custody") return custodyChain();
+  if (table === "workspaces") return { select: () => ({ eq: () => ({ maybeSingle: workspaceCalendarMock }) }) };
   throw new Error(`Unexpected table: ${table}`);
 });
 
@@ -259,6 +254,7 @@ function installMissionPageMocks() {
     packagesOrderMock.mockResolvedValue({ data: [], error: null });
     postureMaybeSingleMock.mockResolvedValue({ data: null, error: null });
   jobsLimitMock.mockResolvedValue({ data: [jobRow()], error: null });
+  workspaceCalendarMock.mockResolvedValue({ data: { time_zone: null, home_country_code: null }, error: null });
 }
 
 /** The env this file rewrites, captured once so every describe can restore it. */
@@ -280,6 +276,7 @@ describe("aerial mission processing jobs are visible", () => {
   afterEach(restoreEnv);
 
   it("shows a planned mission without a processing failure and dates the project summary on its clock", async () => {
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Denver", home_country_code: "US" }, error: null });
     const projectId = "44444444-4444-4444-8444-444444444444";
     missionMaybeSingleMock.mockResolvedValue({
       data: { id: MISSION_ID, workspace_id: WORKSPACE_ID, status: "planned", title: "New visit",
@@ -359,6 +356,21 @@ describe("aerial mission processing jobs are visible", () => {
 
     expect(jobsEqSpy).toHaveBeenCalledWith("workspace_id", WORKSPACE_ID);
     expect(jobsEqSpy).toHaveBeenCalledWith("mission_id", MISSION_ID);
+  });
+
+  // Noon UTC on the 24th is already the 25th in Kiritimati and nowhere west of it.
+  it("prints the mission's days on the workspace calendar, not the server's", async () => {
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "Pacific/Kiritimati", home_country_code: "KI" }, error: null });
+    const mission = (await missionMaybeSingleMock()).data;
+    missionMaybeSingleMock.mockResolvedValue({
+      data: { ...mission, collected_at: "2026-12-20", created_at: "2026-12-24T12:00:00Z", updated_at: "2026-12-24T12:00:00Z" },
+      error: null,
+    });
+    const text = (await renderMissionPage("map")).textContent ?? "";
+
+    expect(text).toContain("CollectedDec 20, 2026");
+    expect(text).toContain("CreatedDec 25, 2026");
+    expect(text).toContain("UpdatedDec 25, 2026");
   });
 
   it("shows a live job's status and its reported progress", async () => {

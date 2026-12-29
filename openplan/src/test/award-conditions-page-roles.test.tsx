@@ -51,7 +51,7 @@ describe("the award conditions page offers the award form only to roles that can
   it("shows a member the form and where to add the missing award", async () => {
     await renderFor({ data: { role: "member" }, error: null });
     expect(screen.getByTestId("award-form")).toBeInTheDocument();
-    expect(screen.getByText("No matching award exists yet. Add it below, then select the returned award here.")).toBeInTheDocument();
+    expect(screen.getByText("No award is recorded for this grant yet. Record it below.")).toBeInTheDocument();
   });
 
   it.each([
@@ -61,7 +61,7 @@ describe("the award conditions page offers the award form only to roles that can
   ])("shows %s neither the form nor the hint to add one", async (_who, member) => {
     await renderFor(member);
     expect(screen.queryByTestId("award-form")).toBeNull();
-    expect(screen.getByText("No matching award exists yet.")).toBeInTheDocument();
+    expect(screen.getByText("No award is recorded for this grant yet.")).toBeInTheDocument();
     expect(screen.queryByText(/Add it below/)).toBeNull();
     // The page itself still reads.
     expect(screen.getByText("Safe Routes 2027")).toBeInTheDocument();

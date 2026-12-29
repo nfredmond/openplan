@@ -20,7 +20,7 @@
  */
 
 import { DRAWN_PLACE_SOURCE, UPLOADED_PLACE_SOURCE, placeHasResolvableIdentity } from "@/lib/geographies/place-of-record";
-import { esc } from "@/lib/invoicing/html-escape";
+import { esc } from "@/lib/export/html-escape";
 import { formatProjectEstimateForReading, INVALID_RECORDED_ESTIMATE } from "@/lib/projects/estimated-cost";
 import {
   PROJECT_DELIVERY_PHASE_LABELS,

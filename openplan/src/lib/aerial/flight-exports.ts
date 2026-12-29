@@ -41,6 +41,7 @@
  */
 
 import type { SurveyGridSuccess } from "@/lib/aerial/survey-grid";
+import { escapeXml } from "@/lib/export/html-escape";
 
 /**
  * Version tag written into aerial_flight_plans.generated_plan by the editor
@@ -260,15 +261,6 @@ export function returnHomeNote(returnHomeM: number | string | null, where: "this
       ? "No return-to-home altitude is recorded. Set one on the controller."
       : `Set the return-to-home altitude to ${Number(returnHomeM)} m on the controller.`;
   return `${instruction} It is not in ${where}.`;
-}
-
-function escapeXml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
 }
 
 // ---------------------------------------------------------------------------
