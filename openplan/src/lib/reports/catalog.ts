@@ -593,6 +593,9 @@ export function getRtpPacketPresetAlignment(input: {
 
 export const RTP_PACKET_NEEDS_SECTION = "Turn on at least one section to make this packet.";
 
+/** Trying again cannot help until a planner turns a section on. */
+export const needsRtpPacketSection = (error: unknown) => error instanceof Error && error.message === RTP_PACKET_NEEDS_SECTION;
+
 /**
  * The plan sections a board packet prints, in order. A report that never saved
  * a choice of them prints the whole plan. Null when every one is turned off.
