@@ -1344,7 +1344,7 @@ const PROJECTS_FUNDING_METRICS = [
 ] as const;
 const PROJECT_FUNDING_BADGES = [
   "Funded", "Likely covered", "Gap remains", "Unfunded", "Funding pipeline logged", "Funding pipeline unknown",
-  "Pipeline comparison unassessed",
+  "Expected funding not compared",
 ] as const;
 
 function expectProjectsFundingUnavailable() {
