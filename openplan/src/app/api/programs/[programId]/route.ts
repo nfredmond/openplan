@@ -11,6 +11,7 @@ import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import {
   buildProgramReadiness,
   buildProgramWorkflowSummary,
+  PROGRAM_FUNDING_CLASSIFICATION_OPTIONS,
   PROGRAM_LINK_TYPE_OPTIONS,
   PROGRAM_STATUS_OPTIONS,
   PROGRAM_TYPE_OPTIONS,
@@ -21,6 +22,7 @@ import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engag
 
 const PROGRAM_TYPES = PROGRAM_TYPE_OPTIONS.map((option) => option.value) as [string, ...string[]];
 const PROGRAM_STATUSES = PROGRAM_STATUS_OPTIONS.map((option) => option.value) as [string, ...string[]];
+const PROGRAM_FUNDING_CLASSIFICATIONS = PROGRAM_FUNDING_CLASSIFICATION_OPTIONS.map((option) => option.value) as [string, ...string[]];
 const PROGRAM_LINK_TYPES = PROGRAM_LINK_TYPE_OPTIONS.map((option) => option.value) as [string, ...string[]];
 
 const paramsSchema = z.object({
@@ -43,7 +45,10 @@ const patchProgramSchema = z
     programType: z.enum(PROGRAM_TYPES).optional(),
     status: z.enum(PROGRAM_STATUSES).optional(),
     cycleName: z.string().trim().min(1).max(160).optional(),
+    fundingClassification: z.enum(PROGRAM_FUNDING_CLASSIFICATIONS).optional(),
     sponsorAgency: optionalText(160),
+    ownerLabel: optionalText(160),
+    cadenceLabel: optionalText(160),
     fiscalYearStart: z.union([z.number().int().min(2000).max(2300), z.null()]).optional(),
     fiscalYearEnd: z.union([z.number().int().min(2000).max(2300), z.null()]).optional(),
     nominationDueAt: z.union([z.string().datetime(), z.null()]).optional(),
@@ -65,7 +70,10 @@ const PROGRAM_FIELDS = {
   programType: { column: "program_type", label: "program type" },
   status: { column: "status", label: "status" },
   cycleName: { column: "cycle_name", label: "cycle label" },
+  fundingClassification: { column: "funding_classification", label: "funding type" },
   sponsorAgency: { column: "sponsor_agency", label: "sponsor agency" },
+  ownerLabel: { column: "owner_label", label: "program lead" },
+  cadenceLabel: { column: "cadence_label", label: "program frequency" },
   fiscalYearStart: { column: "fiscal_year_start", label: "fiscal year start", kind: "number" },
   fiscalYearEnd: { column: "fiscal_year_end", label: "fiscal year end", kind: "number" },
   nominationDueAt: { column: "nomination_due_at", label: "nomination deadline", kind: "minute" },
