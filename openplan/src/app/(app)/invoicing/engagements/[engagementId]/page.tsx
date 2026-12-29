@@ -1,5 +1,5 @@
-import { RecordWorkspaceGate } from "@/components/workspaces/record-workspace-gate";
 import { ContractManagement } from "@/components/invoicing/contracts/contract-management";
+import { RecordWorkspaceGate } from "@/components/workspaces/record-workspace-gate";
 import { contractAccess } from "@/lib/invoicing/contracts/server";
 import type { ContractState } from "@/lib/invoicing/contracts/schema";
 import { notFound } from "next/navigation";

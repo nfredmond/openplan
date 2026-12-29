@@ -265,6 +265,7 @@ export function ConfirmDialog({
             ref={cancelRef}
             type="button"
             variant="outline"
+            className="h-auto min-h-10 max-w-full whitespace-normal"
             onClick={() => onSettle(false)}
           >
             {request.cancelLabel ?? "Keep it"}
@@ -287,6 +288,7 @@ export function ConfirmDialog({
             // The tone reaches the button, not just the icon. If everything
             // irreversible were red, red would stop meaning anything.
             variant={tone === "destructive" ? "destructive" : "default"}
+            className="h-auto min-h-10 max-w-full whitespace-normal"
             onClick={() => onSettle(true)}
           >
             {request.confirmLabel}

@@ -82,6 +82,9 @@ Install the database changes before you deploy, in this order. They add tables a
 - The Planner Agent says plainly when nothing needs attention.
 - Create a project links open the form from any page.
 - The mission area editor uses plain words for points and shapes and gives its directions once. Viewers see whether an area has been drawn.
+- If you switch workspace in one browser tab, your other tabs move with it, so the header, your role and the records always match. If a tab may hold unsaved work, such as typed text, project ratings or a shape drawn on a map, OpenPlan names both workspaces and asks whether to stay or go.
+- A new record is always saved in the workspace its page names. If you no longer have access to that workspace, the save is refused and says so.
+- Closing or reloading a page now warns about unsaved project ratings, report section changes, model edits and shapes drawn on a map.
 
 ### Working faster and with fewer dead ends (December 24 to 29, 2026)
 

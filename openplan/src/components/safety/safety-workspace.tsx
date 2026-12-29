@@ -1610,6 +1610,7 @@ export function SafetyWorkspace({
                   <label className="flex min-w-0 flex-col gap-1 text-xs">
                   <span className="text-muted-foreground">Project context (optional)</span>
                   <select
+                    data-nothing-to-save
                     name="projectId"
                     value={projectId}
                     onChange={(event) => {

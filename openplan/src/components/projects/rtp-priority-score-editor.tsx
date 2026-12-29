@@ -36,6 +36,7 @@ import {
 } from "@/lib/rtp/safety-evidence";
 import type { ModelingClaimStatus } from "@/lib/models/evidence-backbone";
 import { describeRequestFailure } from "@/lib/http/request-failure";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
 /** A rating for every criterion, 0 where there is none, so clearing one is a change that can be sent. */
 function everyRating(scores: RtpPriorityScores): RtpPriorityScores {
@@ -136,6 +137,7 @@ export function RtpPriorityScoreEditor({
   const partial = rationale.summary.scoredCriteria > 0 && rationale.summary.scoredCriteria < RTP_PRIORITY_CRITERIA.length;
   const changedScores = changedFields(everyRating(savedScores), everyRating(scores));
   const dirty = Object.keys(changedScores).length > 0;
+  useLeaveWarning(dirty);
 
   function setRating(key: string, value: number) {
     if (!canWrite) return;
@@ -219,6 +221,7 @@ export function RtpPriorityScoreEditor({
                   Representative model run (VMT/GHG evidence)
                 </label>
                 <select
+                  data-nothing-to-save
                   id={`evidence-run-${linkId}`}
                   value={evidenceRunId}
                   onChange={(event) => {

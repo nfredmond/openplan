@@ -143,7 +143,7 @@ export async function POST(request: NextRequest) {
     const membership = membershipResult.membership;
 
     if (!membership || !canAccessWorkspaceAction("plans.write", membership.role)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      return NextResponse.json({ error: membershipResult.refusal ?? "Forbidden" }, { status: 403 });
     }
 
     const insertPayload = {

@@ -62,7 +62,7 @@ function HistoryRecords({ campaignId, revision, calendar }: { campaignId: string
   return <div className="space-y-4" aria-busy={refreshing}>
     {refreshing && <p role="status">Refreshing response history. Showing the last verified copy.</p>}
     <label htmlFor={selectId} className="block text-sm font-medium">Response, including removed entries</label>
-    <select id={selectId} value={selected} onChange={event => setSelected(event.target.value)} className="w-full min-w-0 rounded-lg border border-input bg-background p-2 text-sm">
+    <select data-nothing-to-save id={selectId} value={selected} onChange={event => setSelected(event.target.value)} className="w-full min-w-0 rounded-lg border border-input bg-background p-2 text-sm">
       {[...latest.values()].map(row => <option key={row.response_id} value={row.response_id}>
         {row.record.theme_title || "Untitled response"}{row.event === "removed" ? " (removed)" : ""} · {row.response_id}
       </option>)}

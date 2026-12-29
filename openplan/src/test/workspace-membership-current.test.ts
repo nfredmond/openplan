@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const readActiveWorkspaceIdMock = vi.fn(async (): Promise<string | null> => null);
 vi.mock("@/lib/workspaces/active-workspace", () => ({
   readActiveWorkspaceId: () => readActiveWorkspaceIdMock(),
+  readPageWorkspaceId: async () => null,
   writeActiveWorkspaceId: vi.fn(),
-  ACTIVE_WORKSPACE_COOKIE: "openplan_active_workspace",
 }));
 
 import {
@@ -173,6 +173,7 @@ describe("workspace membership helpers", () => {
     expect(selectMock).toHaveBeenCalledWith(CURRENT_WORKSPACE_MEMBERSHIP_SELECT);
     expect(eqMock).toHaveBeenCalledWith("user_id", "user-1");
     expect(result).toEqual({
+      refusal: null,
       membership: {
         workspace_id: "workspace-1",
         role: "owner",

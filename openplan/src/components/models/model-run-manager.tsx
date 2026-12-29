@@ -417,6 +417,7 @@ function TrafficRunMap({ modelId, runs }: { modelId: string; runs: ManagedModelR
           <div className="min-w-0 flex-1 basis-full space-y-1.5 sm:max-w-md sm:basis-64">
             <label htmlFor="traffic-map-run" className="text-compact font-semibold">Run on the map</label>
             <select
+              data-nothing-to-save
               id="traffic-map-run"
               className="module-select"
               value={run.id}

@@ -10,7 +10,7 @@ import { PROJECT_JURISDICTION_COLUMNS } from "@/lib/projects/project-jurisdictio
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readActiveWorkspaceId } from "@/lib/workspaces/active-workspace";
-vi.mock("@/lib/workspaces/active-workspace", () => ({ readActiveWorkspaceId: vi.fn() }));
+vi.mock("@/lib/workspaces/active-workspace", () => ({ readActiveWorkspaceId: vi.fn(), readPageWorkspaceId: async () => null }));
 import { guidedReportSelectionFixture, reportId } from "@/test/fixtures/guided-report-evidence";
 import { guidedReportDigest } from "@/lib/reports/guided-comparison-binding";
 import { readAgreementCorridorSelections } from "@/lib/reports/dual-demand-agreement";

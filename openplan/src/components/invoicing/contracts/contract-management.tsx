@@ -97,7 +97,7 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  {unowned&&<div role="alert" className="flex flex-wrap items-center gap-3 rounded border p-3"><p className="text-sm">This browser kept an earlier save and we cannot tell whose it is. Check below whether it was saved before you enter it again.</p><Button variant="outline" onClick={()=>{localStorage.removeItem(unownedKey);setUnowned(false);}}>I checked, dismiss it</Button></div>}
  </div>
  {admin&&<CalculationJobs engagementId={state.engagement.id} onCompleted={async()=>{await reload();setMessage("The calculation is done. Its result is below.");}}/>}
- <div className="sm:hidden"><Field label="Contract section"><select className={inputClass} value={tab} onChange={e=>setTab(e.target.value as typeof tab)}>{visibleTabs.map(t=><option key={t} value={t}>{t}</option>)}</select></Field></div>
+ <div className="sm:hidden"><Field label="Contract section"><select data-nothing-to-save className={inputClass} value={tab} onChange={e=>setTab(e.target.value as typeof tab)}>{visibleTabs.map(t=><option key={t} value={t}>{t}</option>)}</select></Field></div>
  <nav aria-label="Contract management" className="hidden flex-wrap gap-2 sm:flex">{visibleTabs.map(t=><Button key={t} variant={tab===t?"default":"outline"} onClick={()=>setTab(t)}>{t}</Button>)}</nav>
  {tab==="Settlement"&&admin&&<SettlementManagement state={state} send={send} busy={busy} timeZone={timeZone}/>}
  {tab==="Acceptance"&&admin&&<AcceptanceManagement state={state} send={send} busy={blocked} timeZone={timeZone}/>}

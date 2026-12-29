@@ -18,6 +18,7 @@ import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-en
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
 import { whenStyleAccepts } from "@/lib/maps/when-style-accepts";
 import { counted } from "@/lib/text/words";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
 /** Mapbox with a public key, else MapLibre with the operator's open style. */
 const MAP_ENGINE = deploymentMapEngine();
@@ -78,6 +79,9 @@ export function MissionAoiEditor({
       ? dropClosingVertex(initialPolygon.coordinates[0])
       : []
   );
+  // The boundary as it was opened or last saved.
+  const [keptVertices, setKeptVertices] = useState(vertices);
+  useLeaveWarning(JSON.stringify(vertices) !== JSON.stringify(keptVertices));
   const [status, setStatus] = useState<EditorStatus>(() =>
     initialPolygon && initialPolygon.coordinates[0] ? "closed" : "idle"
   );
@@ -418,6 +422,7 @@ export function MissionAoiEditor({
         const body = await response.json().catch(() => ({}));
         throw new Error(body?.error ?? `Save failed (${response.status})`);
       }
+      setKeptVertices(vertices);
       setSavedMessage(polygon ? "Area saved." : "Area cleared.");
       onSaved?.(polygon);
     } catch (err) {

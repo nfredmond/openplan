@@ -133,6 +133,7 @@ export function ExploreWorkspaceLayersPanel({
                     onBlur={() => onEmphasize?.(null)}
                   >
                     <input
+                      data-nothing-to-save
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggleWorkspaceLayer(layer.id)}

@@ -96,9 +96,9 @@ export async function POST(request: NextRequest) {
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { membership } = await loadCurrentWorkspaceMembership(supabase, user.id);
+    const { membership, refusal } = await loadCurrentWorkspaceMembership(supabase, user.id);
     if (!membership) {
-      return NextResponse.json({ error: "No workspace membership" }, { status: 403 });
+      return NextResponse.json({ error: refusal ?? "No workspace membership" }, { status: 403 });
     }
     if (isReadOnlyWorkspaceRole(membership.role)) {
       return NextResponse.json(

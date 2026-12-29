@@ -120,6 +120,7 @@ export function SafetyWorkspaceLayersPanel() {
                     of JavaScript. */}
                 <label className="flex items-center gap-2 text-sm">
                   <input
+                    data-nothing-to-save
                     type="checkbox"
                     checked={checked}
                     onChange={() => toggleWorkspaceLayer(layer.id)}

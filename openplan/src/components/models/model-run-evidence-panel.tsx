@@ -1639,6 +1639,7 @@ export function ModelRunEvidencePanel({
                         ) : null}
                         <div className="mt-3 flex flex-col gap-3 md:flex-row md:items-center">
                           <select
+                            data-nothing-to-save
                             aria-label="Baseline run"
                             className="module-select md:max-w-sm"
                             value={selectedBaselineRunId}

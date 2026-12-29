@@ -59,10 +59,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { membership } = await loadCurrentWorkspaceMembership(supabase, user.id);
+    const { membership, refusal } = await loadCurrentWorkspaceMembership(supabase, user.id);
     if (!membership || isReadOnlyWorkspaceRole(membership.role)) {
       return NextResponse.json(
-        { error: "Your role in this workspace can read map layers but not upload them." },
+        { error: refusal ?? "Your role in this workspace can read map layers but not upload them." },
         { status: 403 }
       );
     }

@@ -573,6 +573,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage, time
                       <span className="flex items-center gap-2">
                         {canEditTarget ? (
                           <select
+                            data-nothing-to-save
                             aria-label={`Role for ${member.email ?? member.userId}`}
                             value={member.role}
                             disabled={busy}

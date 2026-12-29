@@ -41,6 +41,14 @@ vi.mock("mapbox-gl", () => ({
   NavigationControl: mapboxMocks.NavigationControl,
 }));
 
+const refresh = vi.fn();
+const router = { refresh };
+vi.mock("next/navigation", () => ({
+  useRouter: () => router,
+  usePathname: () => "/aerial",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 const ORIGINAL_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN;
 
 const CLOSED_TRIANGLE: AoiPolygon = {
@@ -107,6 +115,42 @@ describe("MissionAoiEditor keyboard accessibility (WCAG 2.1.1)", () => {
       expect(apply).toHaveBeenCalledWith({ type: "Polygon", coordinates: [[...points, points[0]]] });
       expect(original).toEqual(CLOSED_TRIANGLE);
       expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps a drawn boundary and asks when another tab switches workspace, until it is saved", async () => {
+    vi.resetModules();
+    const { MissionAoiEditor } = await import("@/components/aerial/mission-aoi-editor");
+    const { WorkspaceFollower } = await import("@/components/workspaces/workspace-follower");
+    const [cedar, willow] = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"];
+    const choose = (id: string) => { document.cookie = `openplan_active_workspace=${id}; path=/`; };
+    const showTab = () => act(() => { window.dispatchEvent(new Event("focus")); });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}")));
+    refresh.mockClear();
+    choose(cedar);
+    try {
+      const { getByRole, queryByRole, findByText } = render(
+        <WorkspaceFollower currentWorkspaceId={cedar} workspaces={[{ id: cedar, name: "Cedar Bend" }, { id: willow, name: "Willow Prairie" }]}>
+          <MissionAoiEditor missionId="mission-1" initialPolygon={null} />
+        </WorkspaceFollower>,
+      );
+      const map = getByRole("application");
+      for (const key of ["Enter", "Enter", "Enter", "c"]) fireEvent.keyDown(map, { key });
+      choose(willow);
+      showTab();
+      expect(getByRole("alertdialog", { name: "You switched to Willow Prairie in another tab" })).toBeInTheDocument();
+      expect(refresh).not.toHaveBeenCalled();
+
+      choose(cedar);
+      showTab();
+      expect(queryByRole("alertdialog")).toBeNull();
+      fireEvent.click(getByRole("button", { name: "Save area" }));
+      await findByText("Area saved.");
+      choose(willow);
+      showTab();
+      expect(refresh).toHaveBeenCalledTimes(1);
     } finally {
       vi.unstubAllGlobals();
     }

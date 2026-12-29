@@ -54,6 +54,7 @@ export function AerialOrthoLayersPanel({ compact = false }: { compact?: boolean 
             <li key={layer.custodyId}>
               <label className={compact ? "flex items-start gap-2 text-sm" : "op-cart-layer-item"}>
                 <input
+                  data-nothing-to-save
                   type="checkbox"
                   checked={selected[layer.custodyId] === true}
                   onChange={() => toggleSelected(layer.custodyId)}

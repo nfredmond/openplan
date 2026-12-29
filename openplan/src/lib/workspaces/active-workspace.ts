@@ -10,15 +10,14 @@
  * caller falls back to the workspace they joined last, so a new browser or a
  * bad cookie is never a dead end.
  *
- * The cookie is httpOnly: only server code needs it (page loaders read it to
- * resolve the workspace), and the switcher UI is handed its selection through
- * server-rendered props, so the browser never needs to read the value.
+ * The cookie is not httpOnly: an open tab reads it to notice that another tab
+ * changed it (`page-workspace.ts`). It is an id the page already shows, and it
+ * grants nothing.
  */
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { isUuid } from "@/lib/uuid";
-
-export const ACTIVE_WORKSPACE_COOKIE = "openplan_active_workspace";
+import { ACTIVE_WORKSPACE_COOKIE, PAGE_WORKSPACE_HEADER } from "./page-workspace";
 
 /** One year — a selection should survive well beyond a session. */
 const ACTIVE_WORKSPACE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
@@ -42,6 +41,20 @@ export async function readActiveWorkspaceId(): Promise<string | null> {
 }
 
 /**
+ * The workspace the open tab behind this request is showing, or null when the
+ * request does not say: a full page load, an integration, or a page opened
+ * before this was sent. It is the client's word, so only a membership may act
+ * on it.
+ */
+export async function readPageWorkspaceId(): Promise<string | null> {
+  try {
+    return (await headers()).get(PAGE_WORKSPACE_HEADER);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Persist the selected workspace. Callable only from a route handler or server
  * action (where the cookie store is writable); in a server component the store
  * is read-only and this throws — deliberately, because a page render must not
@@ -50,7 +63,7 @@ export async function readActiveWorkspaceId(): Promise<string | null> {
 export async function writeActiveWorkspaceId(workspaceId: string): Promise<void> {
   const store = await cookies();
   store.set(ACTIVE_WORKSPACE_COOKIE, workspaceId, {
-    httpOnly: true,
+    httpOnly: false,
     sameSite: "lax",
     path: "/",
     maxAge: ACTIVE_WORKSPACE_MAX_AGE_SECONDS,

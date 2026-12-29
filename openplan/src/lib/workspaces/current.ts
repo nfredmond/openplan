@@ -1,5 +1,6 @@
 import { type SupabaseClient } from "@supabase/supabase-js";
-import { readActiveWorkspaceId } from "./active-workspace";
+import { readActiveWorkspaceId, readPageWorkspaceId } from "./active-workspace";
+import { LEFT_PAGE_WORKSPACE } from "./page-workspace";
 
 export type WorkspaceRecord = {
   name?: string | null;
@@ -99,7 +100,7 @@ export function resolveWorkspaceMembershipSelection(
       workspace: null,
       hasMultipleMemberships: false,
       requiresExplicitSelection: false,
-      invalidWorkspaceId: false,
+      invalidWorkspaceId: requestedWorkspaceId !== null,
     };
   }
 
@@ -149,8 +150,17 @@ export function workspaceOptionsFromMemberships(
   }));
 }
 
-/** Apply the header selection to this user's already checked memberships. */
+/**
+ * Apply the selection to this user's already checked memberships. A request
+ * from an open tab says which workspace it is showing, and that one is used
+ * or nothing is: another tab may have changed the shared choice since.
+ */
 export async function selectActiveWorkspace(memberships: WorkspaceMembershipRow[]) {
+  const pageWorkspaceId = await readPageWorkspaceId();
+  if (pageWorkspaceId) {
+    return resolveWorkspaceMembershipSelection(memberships, { requestedWorkspaceId: pageWorkspaceId });
+  }
+
   const activeWorkspaceId = await readActiveWorkspaceId();
   // Only honor the cookie when it is still a real membership; a deleted or
   // revoked workspace resolves to the default rather than to nothing.
@@ -171,6 +181,9 @@ export async function selectActiveWorkspace(memberships: WorkspaceMembershipRow[
  * otherwise it falls back to the workspace the user joined last, so a stale
  * cookie never strands the user. This is the one place that reads the selection, so every
  * caller of loadCurrentWorkspaceMembership inherits it for free.
+ *
+ * `refusal` says why there is no membership when the person has left the
+ * workspace their page was showing. A write must answer with it.
  */
 export async function loadWorkspaceContext(
   supabase: WorkspaceMembershipClient,
@@ -179,6 +192,7 @@ export async function loadWorkspaceContext(
   membership: WorkspaceMembershipRow | undefined;
   workspace: WorkspaceRecord | null;
   options: WorkspaceOption[];
+  refusal: string | null;
 }> {
   const { data, error } = await supabase
     .from("workspace_members")
@@ -192,20 +206,20 @@ export async function loadWorkspaceContext(
   const memberships = (data as WorkspaceMembershipRow[] | null | undefined) ?? [];
   const selection = await selectActiveWorkspace(memberships);
 
-
   return {
     membership: selection.membership,
     workspace: selection.workspace,
     options: workspaceOptionsFromMemberships(memberships),
+    refusal: selection.invalidWorkspaceId ? LEFT_PAGE_WORKSPACE : null,
   };
 }
 
 export async function loadCurrentWorkspaceMembership(
   supabase: WorkspaceMembershipClient,
   userId: string
-): Promise<{ membership: WorkspaceMembershipRow | undefined; workspace: WorkspaceRecord | null }> {
-  const { membership, workspace } = await loadWorkspaceContext(supabase, userId);
-  return { membership, workspace };
+): Promise<{ membership: WorkspaceMembershipRow | undefined; workspace: WorkspaceRecord | null; refusal: string | null }> {
+  const { membership, workspace, refusal } = await loadWorkspaceContext(supabase, userId);
+  return { membership, workspace, refusal };
 }
 
 export function resolveWorkspaceShellState({

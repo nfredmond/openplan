@@ -344,6 +344,7 @@ export function HighInjuryNetworkPanel({
         <h2 id="safety-hin-heading" className="text-sm font-semibold">High-injury network</h2>
         <label className="flex items-center gap-1 text-xs">
           <input
+            data-nothing-to-save
             type="checkbox"
             checked={showOnMap}
             onChange={(event) => onShowOnMapChange(event.target.checked)}
