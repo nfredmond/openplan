@@ -13,7 +13,7 @@ function Bar({ label, value, pct, muted }: { label: string; value: string; pct: 
   return <ChartShareBar label={label} valueText={value} fraction={pct} tone={muted ? "reference" : "series"} />;
 }
 
-function pctText(pct: number): string {
+export function pctText(pct: number): string {
   return `${(pct * 100).toFixed(0)}%`;
 }
 

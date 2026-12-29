@@ -402,6 +402,23 @@ liveDescribe("award and request custody, live", () => {
     expect((await move(paid, { funding_award_id: null })).error).toBeNull();
   });
 
+  it("deletes a draft only through the server, so the award can close, and nothing behind a closure", async () => {
+    const cap = await award("Stray draft", 100);
+    const paid = await request(cap, `SD-${suffix}-1`, 100);
+    await pay(paid);
+    const draft = await request(cap, `SD-${suffix}-2`, 5);
+    const removeAs = (client: SupabaseClient, id: string) => client.from("billing_invoice_records").delete().eq("id", id).select("id");
+
+    expect((await removeAs(owner, draft)).data ?? []).toHaveLength(0);
+    expect((await command(cap, "earned_coverage", null)).error?.message).toContain("still open");
+    expect((await removeAs(service, draft)).data).toEqual([{ id: draft }]);
+    expect((await command(cap, "earned_coverage", null)).error).toBeNull();
+
+    const closed = await removeAs(service, paid);
+    expect(closed.error?.code).toBe("23514");
+    expect(closed.error?.message).toContain("Reopen");
+  });
+
   it("records an imported closure only with a written basis, and files no milestone", async () => {
     const imported = await award("Imported", 1000);
     expect((await command(imported, "recorded_on_import", "  ")).error?.code).toBe("22023");

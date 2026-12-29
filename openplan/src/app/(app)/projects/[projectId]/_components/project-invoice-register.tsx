@@ -5,6 +5,7 @@ import { postureLabel } from "@/lib/invoicing/reimbursement-profile-binding";
 import { reimbursementProfileRegistry } from "@/lib/invoicing/reimbursement-profiles";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { fmtCurrency, recordCodeLabel, toneForInvoiceStatus } from "./_helpers";
+import { RecordRows } from "./record-rows";
 import type { BillingInvoice } from "./_types";
 
 /**
@@ -81,8 +82,8 @@ export function ProjectInvoiceRegister({
             : "No invoice records linked to this project yet."}
         </div>
       ) : (
-        <div className="mt-5 module-record-list">
-          {prioritizedProjectInvoices.map((invoice) => (
+        <RecordRows rows={prioritizedProjectInvoices} visible={6} truncated={Boolean(totalsWithheldReason)} countsWithheld>
+          {(invoice) => (
             <div key={invoice.id} id={`project-invoice-${invoice.id}`} className="module-record-row scroll-mt-24">
               <div className="module-record-main [overflow-wrap:anywhere]">
                 <div className="module-record-kicker">
@@ -110,8 +111,8 @@ export function ProjectInvoiceRegister({
                 </p>
               </div>
             </div>
-          ))}
-        </div>
+          )}
+        </RecordRows>
       )}
     </article>
   );

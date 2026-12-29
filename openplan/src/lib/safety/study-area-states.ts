@@ -13,6 +13,8 @@
 import { normalizePlaceGeoid, type PlaceKind } from "@/lib/api/place-geographies";
 import { stateFipsFromUsps } from "@/lib/geographies/state-fips";
 import { subdivisionCodeFromTigerwebGeoid, TIGERWEB_GEOGRAPHY_SOURCE } from "@/lib/workspaces/home-geography";
+import type { CorridorGeojson } from "@/lib/models/run-launch";
+import { TIGERWEB_STATE_QUERY } from "@/lib/geographies/tigerweb-services";
 import { resolvePlaceBoundary } from "@/lib/geographies/place-resolver";
 import { studyAreaBboxesMatch, type StudyAreaBbox } from "@/lib/models/study-area";
 
@@ -86,7 +88,65 @@ export function crashStatesFromTribalAreaStates(
 export type CrashTribalAreaStates = {
   /** Every state the Census Bureau lists for the area. Null when its record could not be read. */
   censusStateFips: string[] | null;
+  /** State interiors intersected by the resolved polygon, when checked. */
+  boundaryStateFips?: string[] | null;
 };
+
+/** ArcGIS outer rings run clockwise and holes counterclockwise. */
+function arcgisRings(geometry: CorridorGeojson) {
+  const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+  return polygons.flatMap((polygon) => polygon.map((ring, index) => {
+    const area = ring.slice(1).reduce((sum, [x, y], i) => sum + ring[i][0] * y - x * ring[i][1], 0);
+    if (!area || ring[0][0] !== ring.at(-1)?.[0] || ring[0][1] !== ring.at(-1)?.[1]) throw new Error("Invalid boundary");
+    return (area < 0) === (index === 0) ? ring : [...ring].reverse();
+  }));
+}
+
+/** Intersect interiors only. A shared state border alone does not count. */
+async function boundaryStates(geometry: CorridorGeojson): Promise<string[] | null> {
+  try {
+    const response = await fetch(TIGERWEB_STATE_QUERY, {
+      method: "POST", signal: AbortSignal.timeout(4000), cache: "no-store",
+      body: new URLSearchParams({
+        f: "json", where: "1=1", outFields: "STATE", returnGeometry: "false",
+        geometryType: "esriGeometryPolygon", inSR: "4326",
+        geometry: JSON.stringify({ rings: arcgisRings(geometry) }),
+        spatialRel: "esriSpatialRelRelation", relationParam: "T********",
+      }),
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    if (data?.error || data?.exceededTransferLimit || !Array.isArray(data?.features)) return null;
+    const states: string[] = [];
+    for (const row of data.features) {
+      const code = row?.attributes?.STATE;
+      if (typeof code !== "string" || !/^\d{2}$/.test(code) || states.includes(code)) return null;
+      states.push(code);
+    }
+    return states;
+  } catch {
+    return null;
+  }
+}
+
+async function tribalStates(
+  boundary: { tribalAreaStateFips?: string[]; geojson: CorridorGeojson },
+  studyGeometry: unknown,
+): Promise<CrashTribalAreaStates> {
+  const censusStateFips = boundary.tribalAreaStateFips ?? null;
+  // A saved polygon or run can differ from today's official boundary, even
+  // with the same bounding box. Do not narrow the file for another shape.
+  if (!censusStateFips || censusStateFips.length < 2 || !boundary.geojson || !studyGeometry) return { censusStateFips };
+  const shape = studyGeometry as Partial<CorridorGeojson>;
+  if (shape.type !== boundary.geojson.type ||
+      JSON.stringify(shape.coordinates) !== JSON.stringify(boundary.geojson.coordinates)) return { censusStateFips };
+  return { censusStateFips, boundaryStateFips: await boundaryStates(boundary.geojson) };
+}
+
+export function crashStatesForTribalBoundary({ censusStateFips, boundaryStateFips }: CrashTribalAreaStates) {
+  return boundaryStateFips?.length === 1 && censusStateFips?.includes(boundaryStateFips[0])
+    ? boundaryStateFips : crashStatesFromTribalAreaStates(censusStateFips);
+}
 
 /** What a confirmed place tells the crash source resolver. */
 export type ConfirmedCrashStudyPlace = {
@@ -105,7 +165,8 @@ export type ConfirmedCrashStudyPlace = {
  */
 export async function confirmCrashStudyPlace(
   place: { kind: PlaceKind; geoid: string },
-  studyAreaBbox: StudyAreaBbox
+  studyAreaBbox: StudyAreaBbox,
+  studyGeometry?: unknown,
 ): Promise<ConfirmedCrashStudyPlace> {
   // The study area is not this place: nothing about the place applies to it.
   const notThisPlace: ConfirmedCrashStudyPlace = { stateFips: null, geometry: null, tribalArea: null };
@@ -121,11 +182,11 @@ export async function confirmCrashStudyPlace(
     if (!boundary || boundary.kind !== place.kind || boundary.geoid !== place.geoid) return unanswered;
     if (!studyAreaBboxesMatch(studyAreaBbox, boundary.bbox)) return notThisPlace;
     if (place.kind === "aiannh") {
-      const censusStateFips = boundary.tribalAreaStateFips ?? null;
+      const tribalArea = await tribalStates(boundary, studyGeometry ?? boundary.geojson);
       return {
-        stateFips: crashStatesFromTribalAreaStates(censusStateFips),
+        stateFips: crashStatesForTribalBoundary(tribalArea),
         geometry: boundary.geojson ?? null,
-        tribalArea: { censusStateFips },
+        tribalArea,
       };
     }
     return {
@@ -156,14 +217,14 @@ export async function crashStatesOfSavedTribalArea(place: {
   source: string | null | undefined;
   kind: string | null | undefined;
   ref: string | null | undefined;
-}): Promise<CrashTribalAreaStates | null> {
+}, studyGeometry?: unknown): Promise<CrashTribalAreaStates | null> {
   if (place.source !== TIGERWEB_GEOGRAPHY_SOURCE || place.kind !== "aiannh") return null;
   const geoid = normalizePlaceGeoid("aiannh", place.ref);
   if (!geoid) return { censusStateFips: null };
   try {
     const boundary = await resolvePlaceBoundary("aiannh", geoid);
     if (!boundary || boundary.kind !== "aiannh" || boundary.geoid !== geoid) return { censusStateFips: null };
-    return { censusStateFips: boundary.tribalAreaStateFips ?? null };
+    return await tribalStates(boundary, studyGeometry);
   } catch {
     return { censusStateFips: null };
   }

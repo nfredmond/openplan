@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   COMMENT_READ_CAP,
+  INVOICE_READ_CAP,
   loadDashboardChartRows,
   RUN_READ_CAP,
   RUN_READ_COLUMNS,
@@ -218,6 +219,18 @@ describe("the dashboard's chart reads", () => {
 
     expect(rows.comments.failed).toBe(true);
     expect(rows.comments.rows).toEqual([]);
+  });
+
+  it.each([
+    [1200, false],
+    [INVOICE_READ_CAP, true],
+  ])("reads %i reimbursement requests in full, or says the read was cut off", async (length, truncated) => {
+    const data = Array.from({ length }, (_, i) => ({ funding_award_id: "award-1", amount: i, status: "paid" }));
+    const { client, calls } = fakeClient({ billing_invoice_records: { data, error: null } });
+    const rows = await loadDashboardChartRows(client, "workspace-1", SINCE);
+
+    expect(rows.invoices).toEqual({ rows: data, failed: false, pending: false, truncated });
+    expect(calls.find((call) => call.table === "billing_invoice_records")?.order).toEqual([["id", true]]);
   });
 
   /**

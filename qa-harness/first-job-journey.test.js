@@ -472,6 +472,9 @@ test('the journey counts markers with the export\'s own patterns', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'openplan', 'src', 'lib', 'grants', 'application-draft-stamps.ts'), 'utf8');
   assert.ok(source.includes('const VERIFY_MARKER = /\\[VERIFY(?:\\]|:[^\\]\\n]*\\])/g;'));
   assert.ok(source.includes('const PLACEHOLDER_MARKER = /\\[OPERATOR:[^\\]\\n]*\\]/g;'));
+  const seed = fs.readFileSync(path.join(__dirname, '..', 'openplan', 'src', 'lib', 'grants', 'safety-seed-origin.ts'), 'utf8');
+  assert.ok(seed.includes('const SAFETY_SEED_HEADING = "Working draft for ";'));
+  assert.deepEqual(lib.countMarkers('Working draft for Main Street.\r\n  Working draft for Elm Street.\nRead the Working draft for Oak Street.'), { verify: 0, placeholders: 2 });
   assert.deepEqual(lib.countMarkers('a [VERIFY] b [VERIFY: x] c [OPERATOR: y] [verify] [VERIFIED]'), { verify: 2, placeholders: 1 });
 });
 

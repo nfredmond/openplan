@@ -425,10 +425,11 @@ const PLACEHOLDER_MARKER = /\[OPERATOR:[^\]\n]*\]/g;
 const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/;
 const INPUT_FIELDS = ['projectSummary', 'planType', 'countermeasures', 'treatedSegments', 'bca', 'campaign', 'comments', 'reviewReason', 'staffReview', 'budgetTitle', 'facts', 'sections'];
 
-/** `[VERIFY]` markers and `[OPERATOR: ...]` placeholders in a text, counted as the export counts them. */
+/** Count the same markers and leftover Safety seed headings as the export. */
 function countMarkers(text) {
   const value = String(text || '');
-  return { verify: (value.match(VERIFY_MARKER) || []).length, placeholders: (value.match(PLACEHOLDER_MARKER) || []).length };
+  const headings = value.split(/\r\n?|\n/).filter((line) => line.trimStart().startsWith('Working draft for '));
+  return { verify: (value.match(VERIFY_MARKER) || []).length, placeholders: (value.match(PLACEHOLDER_MARKER) || []).length + headings.length };
 }
 
 /**

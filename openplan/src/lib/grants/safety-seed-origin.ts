@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+export const SAFETY_SEED_HEADING = "Working draft for ";
 export const SAFETY_SEED_CAVEAT = "Code-built working draft from a frozen Safety report. It does not establish adoption, eligibility, current-notice compliance, engineering effectiveness or submission readiness. Review source caveats and complete the manual gaps. Seeding does not complete attachments.";
 export const safetySeedProvenanceSchema = z.object({
   kind: z.literal("openplan.ss4a-safety-seed.v1"),

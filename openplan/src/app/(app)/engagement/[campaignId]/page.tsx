@@ -17,6 +17,7 @@ import { SetupAdvancedGroup } from "@/components/engagement/setup-advanced-group
 import { EngagementCategoryCreator } from "@/components/engagement/engagement-category-creator";
 import { EngagementItemRegistry, type ItemRecord } from "@/components/engagement/engagement-item-registry";
 import { EngagementSurveyResults } from "@/components/engagement/survey-results-panel";
+import { SurveyAnswerComparison } from "@/components/engagement/survey-answer-comparison";
 import { EngagementNotificationsInbox } from "@/components/engagement/notifications-inbox";
 import { EngagementPublicLinkCompact } from "@/components/engagement/engagement-public-link-compact";
 import { EngagementCampaignCreatedNotice } from "@/components/engagement/campaign-created-notice";
@@ -56,7 +57,8 @@ import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { buildEngagementCommentMatrixPreview } from "@/lib/engagement/comment-matrix";
 import { getEngagementHandoffReadiness, getEngagementPublicReviewCopyGuard } from "@/lib/engagement/readiness";
-import { loadSurveyBuilderDefinition, aggregateCampaignSurvey, countWaitingSurveyResponses } from "@/lib/engagement/survey-responses";
+import { loadSurveyBuilderDefinition, aggregateCampaignSurvey, countWaitingSurveyResponses, loadSurveyComparison } from "@/lib/engagement/survey-responses";
+import { readComparisonChoice } from "@/lib/engagement/survey-comparison";
 import { loadCloseLoopEntries } from "@/lib/engagement/close-loop";
 import { loadOperatorNotifications } from "@/lib/notifications/engagement";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
@@ -506,6 +508,15 @@ export default async function EngagementCampaignDetailPage({
 
   reads.check("your role in this workspace", layerAccess);
   const canManageContextLayers = "allowed" in layerAccess && Boolean(layerAccess.allowed);
+
+  // The check the answers export makes. Only the counted table reaches the browser.
+  const comparisonChoice = !surveyResultsUnreadable && canAccessWorkspaceAction("engagement.read", layerAccess.membership?.role)
+    ? readComparisonChoice(surveyResults.comparable, query)
+    : null;
+  const surveyComparison = comparisonChoice?.chosen
+    ? await loadSurveyComparison(surveyReader, campaign.id, comparisonChoice)
+    : null;
+  if (surveyComparison) reads.check("the survey comparison", surveyComparison);
 
   // Participation insights (E3): the heatmap, the intake trend, and the
   // screening-grade spatial hotspot test.
@@ -1127,6 +1138,19 @@ export default async function EngagementCampaignDetailPage({
               />
             </div>
           </article>
+        ) : null}
+
+        {comparisonChoice ? (
+          <SurveyAnswerComparison
+            action={`/engagement/${campaign.id}#compare-answers`}
+            query={{ ...query, [PAGE_TAB_QUERY_KEY]: "responses" }}
+            versions={surveyResults.comparable}
+            choice={comparisonChoice}
+            result={surveyComparison}
+            waitingForReviewCount={surveyWaitingCount}
+            isOpen={portalStateNow.isAcceptingSubmissions}
+            calendar={workspaceCalendar}
+          />
         ) : null}
 
         {/*

@@ -55,6 +55,20 @@ function fakeClient(
 }
 
 describe("project evidence candidate inventory", () => {
+  it("passes saved grant hashes to the bundle checksum check and leaves older exports unverified", async () => {
+    const table = "funding_opportunity_application_exports";
+    const row = { opportunity_id: "opportunity", funding_opportunities: { project_id: PROJECT.id, title: "Safety" } };
+    const fake = fakeClient({ [table]: [
+      { ...row, id: "recent", sha256: "a".repeat(64) },
+      { ...row, id: "legacy", sha256: null },
+    ] });
+    const inventory = await loadProjectEvidenceCandidateInventory(fake.client, PROJECT);
+    const grants = inventory.candidates.filter((entry) => entry.sourceId === "grant_application_exports");
+    expect(grants.find((entry) => entry.recordId === "recent")?.recordedChecksumSha256).toBe("a".repeat(64));
+    expect(grants.find((entry) => entry.recordId === "legacy")?.recordedChecksumSha256).toBeNull();
+    expect(fake.calls.find((call) => call.table === table)?.select.split(", ")).toContain("sha256");
+  });
+
   it("discovers a campaign-targeted report through project coverage without inventing a second target",async()=>{
     const campaign={id:"campaign",workspace_id:PROJECT.workspace_id,project_id:PROJECT.id};
     const fake=fakeClient({engagement_campaigns:[campaign],engagement_campaign_projects:[{engagement_campaigns:campaign}],report_artifacts:[{
