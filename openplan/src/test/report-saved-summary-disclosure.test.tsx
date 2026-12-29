@@ -17,6 +17,13 @@ describe("saved report summary disclosure", () => {
     expect(screen.queryByText(/Overall: 32\/100/)).not.toBeInTheDocument();
   });
 
+  it("names each packet section once", () => {
+    render(<ReportCompositionAudit calendar={null} reportId="report-1" enabledSectionsCount={1} artifactList={[]} runs={[]}
+      sectionList={[{ id: "s-1", section_key: "status_snapshot", title: "Current status", enabled: true }]} />);
+    const heading = screen.getByRole("heading", { name: "Current status" });
+    expect(heading.parentElement).toHaveTextContent(/^Current status$/);
+  });
+
   it("keeps unconflicted source-limited narrative unchanged", () => {
     const summary = "Observed fatal crashes only. Injury coverage is unavailable.";
     expect(presentRunSummary(summary, { sourceSnapshots: { crashes: { source: "fars" } } }))

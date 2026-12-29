@@ -288,7 +288,9 @@ describe("buildReportHtml accepted-narrative rendering", () => {
     const html = buildReportHtml(baseData({ acceptedNarratives: [narrative({ stale: true })] }));
 
     expect(html).toContain("AI-assisted narrative blocks");
-    expect(html).toContain("Executive Summary");
+    // The section's own title, not its internal key in capitals.
+    expect(html).toContain("<strong>Executive summary</strong>");
+    expect(html).not.toContain("Executive Summary");
     expect(html).toContain("UNDERLYING DATA CHANGED SINCE ACCEPTANCE");
   });
 

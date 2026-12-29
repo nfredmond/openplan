@@ -1942,7 +1942,10 @@ function acceptedNarrativeMarkup(narrative: AcceptedSectionNarrative): string {
  * packet with its grounding stats — reviewers see at a glance which sections
  * carry accepted narrative and how grounded each draft was.
  */
-function acceptedNarrativeProvenanceMarkup(narratives: AcceptedSectionNarrative[]): string {
+function acceptedNarrativeProvenanceMarkup(
+  narratives: AcceptedSectionNarrative[],
+  sections: ReportGenerationData["sections"]
+): string {
   if (narratives.length === 0) {
     return "";
   }
@@ -1953,7 +1956,7 @@ function acceptedNarrativeProvenanceMarkup(narratives: AcceptedSectionNarrative[
     <ul class="record-list">${narratives
       .map(
         (narrative) => `<li>
-          <strong>${esc(titleize(narrative.sectionKey))}</strong>
+          <strong>${esc(sections.find((section) => section.section_key === narrative.sectionKey)?.title ?? titleize(narrative.sectionKey))}</strong>
           <p>${esc(acceptedNarrativeStatsLine(narrative))}${narrative.stale ? " • UNDERLYING DATA CHANGED SINCE ACCEPTANCE" : ""}</p>
         </li>`
       )
@@ -2113,7 +2116,7 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
       <p>Generated on ${esc(formatDateTime(data.generatedAt))}.</p>
       ${data.scenarioSetLinks.length > 0 ? `<p>Scenario sets linked: ${data.scenarioSetLinks.length}. Scenario records: ${scenarioRecordsText(scenarioSpineAggregate)}.</p>` : ""}
       ${(scenarioSpineAggregate.latestAssumptionSetUpdatedAt || scenarioSpineAggregate.latestDataPackageUpdatedAt || scenarioSpineAggregate.latestIndicatorSnapshotAt) ? `<p>Latest scenario records: ${scenarioSpineAggregate.latestAssumptionSetUpdatedAt ? `assumptions ${esc(formatDateTime(scenarioSpineAggregate.latestAssumptionSetUpdatedAt))}` : "assumptions unavailable"}${scenarioSpineAggregate.latestDataPackageUpdatedAt ? ` • packages ${esc(formatDateTime(scenarioSpineAggregate.latestDataPackageUpdatedAt))}` : ""}${scenarioSpineAggregate.latestIndicatorSnapshotAt ? ` • indicators ${esc(formatDateTime(scenarioSpineAggregate.latestIndicatorSnapshotAt))}` : ""}</p>` : ""}
-      ${acceptedNarrativeProvenanceMarkup(data.acceptedNarratives ?? [])}
+      ${acceptedNarrativeProvenanceMarkup(data.acceptedNarratives ?? [], data.sections)}
     </div>`;
   }
 
