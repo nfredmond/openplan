@@ -24,6 +24,8 @@ const snapshotSchema = z.object({
   }).strict()),
 }).strict().refine(value => value.reportingPeriodEnd >= value.reportingPeriodStart);
 
+export type ImplementationSnapshot = z.infer<typeof snapshotSchema>;
+
 /** Bind saved statuses to the append-only register and the original adopted identity. */
 export async function loadImplementationReportSnapshot(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -77,6 +79,6 @@ export async function loadImplementationReportSnapshot(
         || !isDeepStrictEqual(JSON.parse(record.snapshot_text), snapshot)) return null;
     } catch { return null; }
   }
-  return { identity, frozen: version.frozen_snapshot as Record<string, unknown>, snapshot,
+  return { identity, frozen: version.frozen_snapshot as Record<string, unknown>, snapshot: snapshot as ImplementationSnapshot,
     summary: native.summary ?? `Implementation status for ${native.reporting_period_start} through ${native.reporting_period_end}.` };
 }
