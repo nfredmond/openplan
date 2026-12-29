@@ -927,10 +927,10 @@ describe("the daily deadline sweep", () => {
     expect(lapse?.due_on).toBe("2026-08-15");
     expect(lapse?.title).toBe("Corridor construction award");
     expect(lapse?.body).toBe(
-      "Funds on Corridor construction award must be expended, due Aug 15, 2026. " +
+      "The spend-by deadline is Aug 15, 2026. " +
         // The ISO code, not "$": this line is the whole reminder, and a bare
         // dollar sign is the same glyph for a dozen different currencies.
-        "USD\u00a0136,666.67 of this award is authorized and not yet claimed. " +
+        "USD\u00a0136,666.67 of this award remains unclaimed. " +
         "You recorded this award; expenditure deadlines carry no assignee."
     );
     expect(result.perSource.award_expenditure_due.candidates).toBe(1);
@@ -940,7 +940,7 @@ describe("the daily deadline sweep", () => {
     // a planner told the wrong one of the two acts on the wrong deadline.
     const obligation = db.notifications.find((row) => row.subject_id === "fa-1");
     expect(obligation?.kind).toBe("award_obligation_due");
-    expect(String(obligation?.body)).toContain("must be obligated");
+    expect(String(obligation?.body)).toContain("Obligation deadline");
     expect(String(lapse?.body)).not.toContain("obligated");
   });
 
@@ -957,7 +957,7 @@ describe("the daily deadline sweep", () => {
     const lapse = db.notifications.find((row) => row.subject_id === "fa-lapse");
     expect(lapse, "the reminder is worth more than its figure").toBeDefined();
     expect(lapse?.body).toBe(
-      "Funds on Corridor construction award must be expended, due Aug 15, 2026. " +
+      "The spend-by deadline is Aug 15, 2026. " +
         "OpenPlan could not read this award's invoices, so the amount at risk is not stated here. " +
         "You recorded this award; expenditure deadlines carry no assignee."
     );
@@ -1406,19 +1406,19 @@ describe("the reminder window on each workspace's calendar", () => {
     const due = awardDb(zone, { expenditure_deadline_at: spendBy });
     await run(due.db, { now: new Date(Date.parse(ends) - 1) });
     const stored = due.db.notifications[0];
-    expect(stored.body).toContain("must be expended, due Dec 28, 2026.");
+    expect(stored.body).toContain("The spend-by deadline is Dec 28, 2026.");
     const late = awardDb(zone, { expenditure_deadline_at: spendBy });
     await run(late.db, { now: new Date(ends) });
-    expect(late.db.notifications[0].body).toContain("was due Dec 28, 2026 and is now overdue");
+    expect(late.db.notifications[0].body).toContain("The spend-by deadline was Dec 28, 2026. It is overdue.");
 
-    // The inbox says the date again as it stands and keeps the stored amount.
+    // The inbox states the current date without repeating an old balance.
     due.all.funding_awards = [due.row];
     due.all.work_notifications = [{ ...stored, is_read: false, created_at: ends }];
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(ends) });
     try {
       const inbox = await loadWorkNotifications(due.db, ALICE);
-      expect(inbox.ok && inbox.rows.map((row) => row.body)).toEqual([late.db.notifications[0].body]);
-      expect(inbox.ok && inbox.rows[0].body).toMatch(/USD\s1,000\.00/);
+      expect(inbox.ok && inbox.rows.map((row) => row.body)).toEqual(["The spend-by deadline was Dec 28, 2026. It is overdue."]);
+      expect(inbox.ok && inbox.rows[0].body).not.toMatch(/USD|authorized|claimed/);
 
       // My Work leaves these awards out, so the inbox must not call them overdue.
       for (const done of [{ spending_status: "fully_spent" }, { current_handoff_revision_id: "notice-1" }]) {
@@ -1442,24 +1442,24 @@ describe("the reminder window on each workspace's calendar", () => {
     const first = awardDb(from, { title, expenditure_deadline_at: dueAt });
     await run(first.db, { now: new Date("2026-12-27T20:00:00Z") });
     const stored = first.db.notifications[0];
-    const early = `Funds on ${title} must be expended, due ${sent}.`;
+    const early = `The spend-by deadline is ${sent}.`;
     expect(stored.body).toContain(early);
     const kept = String(stored.body).slice(early.length);
     expect(kept).toMatch(/USD\s1,000\.00/);
     // Every wording the sweep has stored, on time and late.
-    const sentences = [early, `Funds on ${title} must be expended was due ${sent} and is now overdue.`,
+    const sentences = [early, `Funds on ${title} must be expended, due ${sent}.`, `Funds on ${title} must be expended was due ${sent} and is now overdue.`,
       `Funds on ${title} must be expended \u2014 due ${sent}.`, `Funds on ${title} must be expended \u2014 was due ${sent} and is now overdue.`];
-    for (const [time, says] of [["2026-12-29T02:59:00Z", `, due ${now}.`], ["2026-12-29T03:00:00Z", ` was due ${now} and is now overdue.`]]) {
+    for (const [time, says] of [["2026-12-29T02:59:00Z", `The spend-by deadline is ${now}.`], ["2026-12-29T03:00:00Z", `The spend-by deadline was ${now}. It is overdue.`]]) {
       const swept = awardDb(to, { title, expenditure_deadline_at: dueAt });
       await run(swept.db, { now: new Date(time) });
-      const live = `Funds on ${title} must be expended${says}${kept}`;
+      const live = says + kept;
       expect(swept.db.notifications[0]).toMatchObject({ due_on: stored.due_on, body: live });
       vi.useFakeTimers({ toFake: ["Date"], now: new Date(time) });
       try {
         for (const sentence of sentences) {
           swept.db.notifications.splice(0, Infinity, { ...stored, body: sentence + kept, is_read: false, created_at: time });
           const inbox = await loadWorkNotifications(swept.db, ALICE);
-          expect(inbox.ok && inbox.rows.map((row) => [row.dueOn, row.body])).toEqual([[now === "Dec 28, 2026" ? "2026-12-28" : "2026-12-29", live]]);
+          expect(inbox.ok && inbox.rows.map((row) => [row.dueOn, row.body])).toEqual([[now === "Dec 28, 2026" ? "2026-12-28" : "2026-12-29", says]]);
         }
       } finally {
         vi.useRealTimers();
@@ -1626,7 +1626,7 @@ describe("what the lapse reminder says is at risk", () => {
 
   it("states the amount still claimable, naming the currency", () => {
     expect(expenditureAtRiskSentence(ledgerWithRemaining(136666.67), false, "USD")).toBe(
-      "USD 136,666.67 of this award is authorized and not yet claimed."
+      "USD 136,666.67 of this award remains unclaimed."
     );
   });
 
@@ -1654,7 +1654,7 @@ describe("what the lapse reminder says is at risk", () => {
     // the amount, and the unit it is in.
     const sentence = expenditureAtRiskSentence(ledgerWithRemaining(1000), false, "NOTACODE");
     expect(sentence.replace(/\s/g, " ")).toContain("NOTACODE 1,000.00");
-    expect(sentence).toContain("authorized and not yet claimed");
+    expect(sentence).toContain("remains unclaimed");
   });
 
   /** BRANCH 1 — the invoice register could not be read. */
@@ -1693,7 +1693,7 @@ describe("what the lapse reminder says is at risk", () => {
   it("distinguishes a genuine zero from an unknown one", () => {
     const claimedOut = expenditureAtRiskSentence(ledgerWithRemaining(0), false);
 
-    expect(claimedOut).toBe("Every authorized dollar on this award has already been claimed.");
+    expect(claimedOut).toBe("The full award amount has been claimed.");
     // The whole point of the branch: this is a FINDING, and it must not read
     // like either of the two "we could not tell" sentences above.
     expect(claimedOut).not.toContain("could not read");

@@ -798,7 +798,7 @@ function awardObligationReminder(row: Record<string, unknown>, now: Date, timeZo
     needsReview: Boolean(review),
     body: review
       ? `Review recorded obligation deadline ${formatWorkDeadlineDate(dueDay) ?? dueDay}${isOverdue ? ", which has passed" : ""}. ${review}`
-      : `${deadlineSentence("Award funds must be obligated", null, dueDay, isOverdue)} You recorded this award; obligation deadlines carry no assignee.`,
+      : `${deadlineSentence("Obligation deadline", null, dueDay, isOverdue)} You recorded this award; obligation deadlines carry no assignee.`,
   };
 }
 
@@ -1043,10 +1043,10 @@ export function expenditureAtRiskSentence(
     return "No awarded amount is recorded on this award, so OpenPlan cannot say how much is at risk.";
   }
   if (remaining > 0) {
-    return `${reminderMoney(remaining, currencyCode)} of this award is authorized and not yet claimed.`;
+    return `${reminderMoney(remaining, currencyCode)} of this award remains unclaimed.`;
   }
   if (remaining === 0) {
-    return "Every authorized dollar on this award has already been claimed.";
+    return "The full award amount has been claimed.";
   }
   return `Claims against this award already exceed the recorded award ceiling by ${reminderMoney(
     Math.abs(remaining),
@@ -1054,11 +1054,10 @@ export function expenditureAtRiskSentence(
   )}.`;
 }
 
-const spendByNoun = (title: string) => `Funds on ${title} must be expended`;
-const spendBySentence = (title: string, day: string, isOverdue: boolean) =>
-  deadlineSentence(spendByNoun(title), null, day, isOverdue);
-/** Every way `deadlineSentence` has said a date. Until November 2026 a long dash came first. */
-const STORED_DATE = /^(?: \u2014|,)? (?:was )?due [A-Z][a-z]{2} \d{1,2}, \d{4}(?: and is now overdue)?\./;
+function spendBySentence(day: string, isOverdue: boolean) {
+  const when = formatWorkDeadlineDate(day) ?? day;
+  return isOverdue ? `The spend-by deadline was ${when}. It is overdue.` : `The spend-by deadline is ${when}.`;
+}
 
 /** The day an award's money lapses and whether it has passed, as My Work reads the same column. */
 function awardSpendBy(row: Record<string, unknown>, now: Date, calendar: WorkspaceCalendar | null) {
@@ -1104,7 +1103,7 @@ const awardExpendituresSource: SweepSource = {
           project_id: asString(row.project_id),
           due_on: dueOn,
           title,
-          body: `${spendBySentence(title, due.dueDay, due.isOverdue)} ${atRisk} You recorded this award; expenditure deadlines carry no assignee.`,
+          body: `${spendBySentence(due.dueDay, due.isOverdue)} ${atRisk} You recorded this award; expenditure deadlines carry no assignee.`,
           ...due,
         },
       ];
@@ -2026,11 +2025,13 @@ export async function loadWorkNotifications(
         ? grantApplicationReminder(grant, now, calendar)
         : award && kind === "award_obligation_due"
           ? awardObligationReminder(award, now, timeZone)
-          : award && kind === "award_expenditure_due"
-            ? storedSpendByReminder(row, award, now, calendar)
-            : null;
-      const dueOn = said?.dueDay ?? asString(row.due_on);
-      let body = said?.body ?? reminderBody(row, timeZone, actorName);
+          : null;
+      // The stored balance described the sweep. Later claims can change it without changing the deadline.
+      const spendBy = award && kind === "award_expenditure_due" ? awardSpendBy(award, now, calendar) : null;
+      const dueOn = said?.dueDay ?? spendBy?.dueDay ?? asString(row.due_on);
+      let body = kind === "award_expenditure_due"
+        ? spendBy ? spendBySentence(spendBy.dueDay, spendBy.isOverdue) : "Check the award for the current spend-by date."
+        : said?.body ?? reminderBody(row, timeZone, actorName);
       if (kind === "submittal_due" && report) {
         if (body.endsWith(RESCISSION_NOTICE)) body = body.slice(0, -RESCISSION_NOTICE.length);
         if (submittalAwardRescinded(report)) body += RESCISSION_NOTICE;
@@ -2060,30 +2061,6 @@ export async function loadWorkNotifications(
     const message = error instanceof Error ? error.message : "the reminder read threw";
     return { ok: false, pending: looksLikePendingSchema(message), message };
   }
-}
-
-/**
- * A stored spend-by reminder with its date said again on the workspace's
- * calendar. The amount at risk stays as it was stored: it is the ledger's figure
- * and the inbox does not read invoices.
- */
-function storedSpendByReminder(
-  row: Record<string, unknown>,
-  award: Record<string, unknown>,
-  now: Date,
-  calendar: WorkspaceCalendar | null
-) {
-  const due = awardSpendBy(award, now, calendar);
-  const body = asString(row.body) ?? "";
-  if (!due) return null;
-  const title = asString(row.title) ?? "";
-  const noun = spendByNoun(title);
-  return {
-    dueDay: due.dueDay,
-    body: body.startsWith(noun)
-      ? noun + body.slice(noun.length).replace(STORED_DATE, () => spendBySentence(title, due.dueDay, due.isOverdue).slice(noun.length))
-      : body,
-  };
 }
 
 type ActorName = (workspaceId: string | null, actorUserId: string) => string;
