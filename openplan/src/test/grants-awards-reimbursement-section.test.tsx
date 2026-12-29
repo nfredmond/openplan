@@ -184,6 +184,12 @@ describe("Grants reimbursement closure presentation", () => {
     view.rerender(<GrantsAwardsReimbursementSection {...props(stack())} />);
     expect(inline("1 financially closed")).toBeInTheDocument();
     expect(screen.queryByText("not assessed", { exact: false, selector: ".module-inline-item" })).toBeNull();
+    // Counted under the label its row shows, though its open award is active too.
+    const unverified = stack([award({ closure_basis: null }), award({ id: "open-award", spending_status: "active", closure_basis: null, closed_at: null })],
+      [invoice({ id: "open-request", funding_award_id: "open-award", status: "submitted", amount: 3000 })]);
+    view.rerender(<GrantsAwardsReimbursementSection {...props(unverified)} />);
+    expect(inline("1 closure needs verification")).toBeInTheDocument();
+    expect(inline("0 active reimbursement")).toBeInTheDocument();
   });
 
   it("does not count money paid on closed awards as progress against an untouched open award", () => {

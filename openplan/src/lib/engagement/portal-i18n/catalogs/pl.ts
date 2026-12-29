@@ -267,6 +267,7 @@ export const PL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftCheckFailed": "Nie udało się teraz sprawdzić zapisanych odpowiedzi. Jeśli zostały zapisane, nie przepadły. Aby spróbować ponownie, proszę odświeżyć stronę.",
   "survey.draftSaveFailed": "Nie udało się teraz zapisać odpowiedzi. Nic z wpisanego tekstu nie zostało utracone. Można spróbować ponownie.",
   "survey.draftFilesNotSaved": "Dołączone pliki nie są zapisywane razem z odpowiedziami. Trzeba będzie dołączyć je ponownie.",
+  "survey.draftOpen": "Otwórz zapisane odpowiedzi",
   "survey.draftDiscard": "Usuń zapisane odpowiedzi",
   "survey.draftDiscarded": "Zapisane odpowiedzi zostały usunięte.",
   "survey.draftDiscardFailed": "Nie udało się usunąć zapisanych odpowiedzi. Można spróbować ponownie.",

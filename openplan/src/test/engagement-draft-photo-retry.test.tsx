@@ -1,4 +1,4 @@
-import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {submitPortalInput} from '@/lib/engagement/submit-portal-input';
 import {PORTAL_PHOTO_BYTES,uploadPortalPhoto} from '@/lib/engagement/portal-photo';
@@ -225,8 +225,8 @@ describe("a comment kept in the browser of a shared phone", () => {
     expect(document.querySelector("#portal-body")).toHaveValue("");
   });
 
-  it("says nothing about a draft that holds nothing", async () => {
-    localStorage.setItem(KEY, JSON.stringify({ ...base, body: "" }));
+  it.each([undefined, "an-earlier-version"])("says nothing about a draft that holds nothing, kept under version %s", async (configurationVersionId) => {
+    localStorage.setItem(KEY, JSON.stringify({ ...base, body: "", configurationVersionId }));
     setup();
     await waitFor(() => expect(kept()).toHaveProperty("whereWords", ""));
     expect(screen.queryByRole("status")).toBeNull();
@@ -239,6 +239,49 @@ describe("a comment kept in the browser of a shared phone", () => {
     fireEvent.click(screen.getByRole("button", { name: "Share another response" }));
     await waitFor(() => expect(kept().body).toBe(""));
     expect(localStorage.getItem(KEY)).not.toContain("First resident");
+  });
+
+  describe("when it is sent", () => {
+    const sending = async () => {
+      localStorage.setItem(KEY, JSON.stringify({ ...base, body: "A crossing" }));
+      let arrive!: (response: Response) => void;
+      vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { arrive = resolve; })));
+      setup();
+      await screen.findByText(/We brought back a comment/);
+      next(); next(); next(); next();
+      fireEvent.click(screen.getByRole("button", { name: "Send what I wrote" }));
+      return () => act(async () => arrive(new Response(JSON.stringify({ success: true, submissionId: "sent-id" }), { status: 201 })));
+    };
+
+    it("keeps the receipt when the reply arrives after the form was closed", async () => {
+      const arrive = await sending();
+      cleanup();
+      await arrive();
+      expect(kept()).toMatchObject({ body: "A crossing", receipt: { submissionId: "sent-id" } });
+      setup();
+      expect(await screen.findByTestId("portal-sidebar-received")).toBeInTheDocument();
+    });
+
+    it("leaves newer words from another tab unsent, and opens them next", async () => {
+      const arrive = await sending();
+      const newer = JSON.stringify({ ...base, body: "A crossing and a bench" });
+      localStorage.setItem(KEY, newer);
+      await arrive();
+      await screen.findByTestId("portal-sidebar-received");
+      expect(localStorage.getItem(KEY)).toBe(newer);
+      fireEvent.click(screen.getByRole("button", { name: "Share another response" }));
+      expect(await screen.findByText(/We brought back a comment/)).toBeInTheDocument();
+      next();
+      expect(document.querySelector("#portal-body")).toHaveValue("A crossing and a bench");
+    });
+
+    it("does not leave a sent comment behind as unsent when the receipt cannot be kept", async () => {
+      const arrive = await sending();
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+      await arrive();
+      await screen.findByTestId("portal-sidebar-received");
+      expect(localStorage.getItem(KEY)).toBeNull();
+    });
   });
 
   describe("while replying to somebody", () => {
@@ -324,6 +367,31 @@ describe("a comment kept in the browser of a shared phone", () => {
       next();
       expect(document.querySelector("#portal-body")).toHaveValue("");
       expect(JSON.stringify(localStorage)).not.toContain("Private reply");
+    });
+
+    it("keeps a longer reply another tab wrote when this one is cancelled", async () => {
+      await openReply();
+      next();
+      fireEvent.change(document.querySelector("#portal-body")!, { target: { value: "Add a crossing" } });
+      const here = JSON.parse(localStorage.getItem(REPLY_KEY)!);
+      expect(here.body).toBe("Add a crossing");
+      const longer = JSON.stringify({ ...here, body: "Add a crossing by the school" });
+      localStorage.setItem(REPLY_KEY, longer);
+      cancelReply();
+      await settled("Add a crossing");
+      expect(localStorage.getItem(REPLY_KEY)).toBe(longer);
+    });
+
+    it("writes nothing over another tab's draft until something is typed here", async () => {
+      const view = render(rail("parent-1", () => {}));
+      await waitFor(() => expect(JSON.parse(localStorage.getItem(REPLY_KEY)!)).toHaveProperty("whereWords"));
+      const theirs = JSON.stringify({ ...base, body: "From the other tab" });
+      localStorage.setItem(REPLY_KEY, theirs);
+      view.rerender(rail("parent-1", () => {}));
+      expect(localStorage.getItem(REPLY_KEY)).toBe(theirs);
+      next();
+      fireEvent.change(document.querySelector("#portal-body")!, { target: { value: "Typed here last" } });
+      expect(JSON.parse(localStorage.getItem(REPLY_KEY)!).body).toBe("Typed here last");
     });
 
     it("holds still while a reply is sent, and gives the receipt to the reply", async () => {

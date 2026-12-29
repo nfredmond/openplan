@@ -267,6 +267,7 @@ export const SO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftCheckFailed": "Hadda ma hubin karin in jawaabo la kaydiyay jiraan. Haddii aad wax kaydisay, ma lumin. Dib u soo rar boggan si aad mar kale isku daydo.",
   "survey.draftSaveFailed": "Jawaabahaaga hadda lama kaydin karin. Waxa aad qortay waxba ma lumin. Mar kale waad isku dayi kartaa.",
   "survey.draftFilesNotSaved": "Faylasha aad lifaaqday laguma kaydin jawaabahaaga. Waa inaad mar kale lifaaqdo.",
+  "survey.draftOpen": "Fur jawaabaha la kaydiyay",
   "survey.draftDiscard": "Tirtir jawaabaha la kaydiyay",
   "survey.draftDiscarded": "Jawaabihii aad kaydisay waa la tirtiray.",
   "survey.draftDiscardFailed": "Jawaabihii aad kaydisay lama tirtiri karin. Mar kale waad isku dayi kartaa.",

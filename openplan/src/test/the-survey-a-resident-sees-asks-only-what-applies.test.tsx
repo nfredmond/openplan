@@ -483,9 +483,8 @@ describe("the copy this browser keeps without being asked", () => {
     await waitFor(() => expect(localCopy()).not.toBeNull());
     view.unmount();
     await openSurveyTab();
-    // The kept copy has been read by the time the form writes it again.
-    window.localStorage.removeItem(LOCAL_KEY);
-    await waitFor(() => expect(localCopy()).not.toBeNull());
+    // The kept copy is read just after the form opens.
+    await act(async () => {});
     expect(screen.queryByRole("status")).toBeNull();
   });
 
@@ -900,6 +899,222 @@ describe("a survey kept and sent as the resident gave it", () => {
     });
   });
 
+  describe("when the browser's copy changed since", () => {
+    const OTHER_TOKEN = "o".repeat(43);
+    const broughtBack = EN.messages.messages["survey.answersRestored"];
+    const openSaved = EN.messages.messages["survey.draftOpen"];
+    const trees = { [Q_WISH]: { text: "Trees" } };
+    const buses = { [Q_WISH]: { text: "Buses" } };
+    /** Another tab on the same page writes its own copy. */
+    const otherTabTypes = (answers: object = buses) =>
+      window.localStorage.setItem(LOCAL_KEY, JSON.stringify({ version: 1, answers, askedAs: {}, submittedBy: "", siteDraft: null }));
+    /** A site that keeps drafts by key. A save or a send waits for `arrive`. */
+    const site = () => {
+      const drafts: Record<string, { questionId: string; answer: unknown }[]> = {};
+      const waiting: (() => void)[] = [];
+      const send = vi.fn((url: string, init: RequestInit) => {
+        const body = JSON.parse(init.body as string);
+        if (url.endsWith("/resume")) return Promise.resolve(drafts[body.resumeToken] ? reply({ answers: drafts[body.resumeToken], savedAt: "2026-12-29T00:00:00.000Z" }) : reply({ code: "DRAFT_NOT_FOUND" }, 404));
+        if (init.method === "DELETE") { delete drafts[body.resumeToken]; return Promise.resolve(reply({ discarded: true })); }
+        return new Promise<Response>((resolve) => waiting.push(() => {
+          if (url.endsWith("/submit")) { delete drafts[body.resumeToken]; return resolve(reply({ success: true, sessionId: "session-1" }, 201)); }
+          drafts[body.resumeToken ?? token] = body.answers;
+          resolve(reply({ saved: true, ...(body.resumeToken ? {} : { resumeToken: token }), expiresAt: "2027-01-28T00:00:00.000Z" }));
+        }));
+      });
+      vi.stubGlobal("fetch", send);
+      const arrive = async () => {
+        await waitFor(() => expect(waiting).not.toHaveLength(0));
+        await act(async () => waiting.shift()!());
+      };
+      const to = (end: string) => send.mock.calls.filter(([url]) => url.endsWith(end));
+      return { drafts, send, arrive, to };
+    };
+    const saveTrees = async () => {
+      const view = await open();
+      type("Trees");
+      press("Save and finish later");
+      return view;
+    };
+
+    it("keeps newer text typed after the form was closed and opened again, when the first save arrives late", async () => {
+      const { arrive, drafts } = site();
+      (await saveTrees()).unmount();
+      const view = await open();
+      await waitFor(() => expect(wishBox()).toHaveValue("Trees"));
+      type("Buses");
+      await waitFor(() => expect(localCopy().answers).toEqual(buses));
+      await arrive();
+      expect(localCopy().answers).toEqual(buses);
+      expect(window.localStorage.getItem(TOKEN_KEY)).toBe(token);
+
+      view.unmount();
+      await open();
+      await waitFor(() => expect(localCopy().siteDraft).toEqual(expect.any(String)));
+      expect(wishBox()).toHaveValue("Buses");
+      // The next save goes to that same draft.
+      press("Save and finish later");
+      await arrive();
+      expect(Object.keys(drafts)).toEqual([token]);
+      expect(drafts[token][0].answer).toEqual({ text: "Buses" });
+    });
+
+    it("adds a late save's draft to a form already open, instead of leaving it behind", async () => {
+      const { arrive, drafts, to } = site();
+      (await saveTrees()).unmount();
+      await open();
+      await waitFor(() => expect(wishBox()).toHaveValue("Trees"));
+      type("");
+      fireEvent.click(screen.getByRole("radio", { name: /Bus/ }));
+      await arrive();
+      press("Save and finish later");
+      await arrive();
+      expect(await screen.findByText(/You can come back/)).toBeInTheDocument();
+      expect(sent(to("/draft").at(-1)!).resumeToken).toBe(token);
+      // The cleared answer does not come back with it.
+      expect(drafts[token].map(({ questionId }) => questionId)).toEqual([Q_MODE]);
+      expect(wishBox()).toHaveValue("");
+    });
+
+    it("leaves another tab's newer answers and its key to the site alone", async () => {
+      const { arrive, drafts } = site();
+      await saveTrees();
+      otherTabTypes();
+      const theirs = window.localStorage.getItem(LOCAL_KEY);
+      window.localStorage.setItem(TOKEN_KEY, OTHER_TOKEN);
+      drafts[OTHER_TOKEN] = [];
+      await arrive();
+      expect(window.localStorage.getItem(LOCAL_KEY)).toBe(theirs);
+      expect(window.localStorage.getItem(TOKEN_KEY)).toBe(OTHER_TOKEN);
+      expect(await screen.findByText(EN.messages.messages["survey.draftNotKept"])).toBeInTheDocument();
+      // Nobody could open the draft this tab just made.
+      await waitFor(() => expect(Object.keys(drafts)).toEqual([OTHER_TOKEN]));
+      // What is typed here next is the newest, and is kept.
+      type("Benches");
+      await waitFor(() => expect(localCopy().answers).toEqual({ [Q_WISH]: { text: "Benches" } }));
+    });
+
+    it("holds the other tabs of the page while a save is on its way", async () => {
+      const { arrive } = site();
+      await saveTrees();
+      await waitFor(() => expect(screen.getByRole("button", { name: /Comments/ })).toBeDisabled());
+      await arrive();
+      expect(screen.getByRole("button", { name: /Comments/ })).toBeEnabled();
+    });
+
+    it("keeps an erased last answer erased, and offers the site's older one separately", async () => {
+      const { arrive, to } = site();
+      const view = await saveTrees();
+      await arrive();
+      expect(screen.queryByRole("button", { name: openSaved })).toBeNull();
+      type("");
+      await waitFor(() => expect(localCopy().answers).toEqual({}));
+      view.unmount();
+      await open();
+      const offer = await screen.findByRole("button", { name: openSaved });
+      expect(wishBox()).toHaveValue("");
+      expect(to("/resume")).toHaveLength(0);
+      fireEvent.click(offer);
+      await waitFor(() => expect(wishBox()).toHaveValue("Trees"));
+      expect(screen.queryByRole("button", { name: openSaved })).toBeNull();
+      expect(document.activeElement).not.toBe(document.body);
+    });
+
+    it("keeps an answer erased when the save of it arrives after the form was closed", async () => {
+      const { arrive } = site();
+      (await saveTrees()).unmount();
+      const view = await open();
+      await waitFor(() => expect(wishBox()).toHaveValue("Trees"));
+      type("");
+      await waitFor(() => expect(localCopy().answers).toEqual({}));
+      await arrive();
+      view.unmount();
+      await open();
+      expect(await screen.findByRole("button", { name: openSaved })).toBeInTheDocument();
+      expect(wishBox()).toHaveValue("");
+      expect(screen.queryByText(/brought back/)).toBeNull();
+    });
+
+    it("offers nothing once the blank form itself was saved", async () => {
+      const { arrive } = site();
+      await saveTrees();
+      await arrive();
+      type("");
+      expect(screen.getByRole("button", { name: openSaved })).toBeInTheDocument();
+      press("Save and finish later");
+      await arrive();
+      await waitFor(() => expect(screen.queryByRole("button", { name: openSaved })).toBeNull());
+    });
+
+    it("does not put a receipt over another tab's newer answers, and opens those next", async () => {
+      const { arrive } = site();
+      await open();
+      type("Trees");
+      press("Submit survey");
+      otherTabTypes();
+      await arrive();
+      await screen.findByRole("link", { name: "Save receipt" });
+      expect(localCopy().answers).toEqual(buses);
+      press("Submit another response");
+      expect(await screen.findByText(broughtBack)).toBeInTheDocument();
+      expect(wishBox()).toHaveValue("Buses");
+    });
+
+    it("keeps the receipt when the reply arrives after the form was closed", async () => {
+      const { arrive } = site();
+      const view = await open();
+      type("Trees");
+      press("Submit survey");
+      view.unmount();
+      await arrive();
+      expect(localCopy()).toMatchObject({ receiptId: "session-1", answers: trees });
+      await open();
+      expect(await screen.findByRole("link", { name: "Save receipt" })).toBeInTheDocument();
+    });
+
+    it("does not leave sent answers behind as unsent when the receipt cannot be kept", async () => {
+      const { arrive } = site();
+      await open();
+      type("Trees");
+      await waitFor(() => expect(localCopy().answers).toEqual(trees));
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+      press("Submit survey");
+      await arrive();
+      await screen.findByRole("link", { name: "Save receipt" });
+      expect(localCopy()).toBeNull();
+    });
+  });
+
+  it("shows the answers the next request sends after an earlier version was received", async () => {
+    const REWORDED = "What should we take away?";
+    window.localStorage.setItem(LOCAL_KEY, JSON.stringify({
+      version: 1, configurationVersionId: "version-a", submittedBy: "",
+      answers: { [Q_WISH]: { text: "Trees" }, [Q_MODE]: { option_id: OPT_BUS }, [Q_BUS_WHY]: { text: "More buses" } },
+    }));
+    const send = vi.fn(async (_url: string, _init: RequestInit) => send.mock.calls.length === 1
+      ? reply({ error: "Already received", previousReceipt: { submissionId: "earlier-id", receivedAt: "2026-09-01" } }, 409)
+      : reply({ success: true, sessionId: "session-2" }, 201));
+    vi.stubGlobal("fetch", send);
+    await open([...CONDITIONAL_SURVEY, wish(REWORDED)], "version-b");
+    fireEvent.click((await screen.findAllByRole("button", { name: "Keep this answer" }))[0]);
+    fireEvent.change(wishBox(REWORDED), { target: { value: "Buses" } });
+    fireEvent.change(wishBox(CONDITIONAL_SURVEY[1].prompt), { target: { value: "" } });
+    press("Submit survey");
+    fireEvent.click(await screen.findByRole("button", { name: "Keep this edited draft as a new contribution" }));
+
+    expect(wishBox(REWORDED)).toHaveValue("Buses");
+    expect(wishBox(CONDITIONAL_SURVEY[1].prompt)).toHaveValue("");
+    expect(screen.getByRole("radio", { name: /Bus/ })).toBeChecked();
+    // Each answer is still known to answer the question as it is asked now.
+    expect(screen.queryByRole("button", { name: "Keep this answer" })).toBeNull();
+    press("Submit survey");
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    const [first, second] = send.mock.calls.map(sent);
+    expect(second.answers).toEqual([{ questionId: Q_WISH, answer: { text: "Buses" } }, { questionId: Q_MODE, answer: { option_id: OPT_BUS } }]);
+    expect(second.answers).toEqual(first.answers);
+    expect(second.requestId).not.toBe(first.requestId);
+  });
+
   describe("when the saved answers cannot be opened", () => {
     const failed = EN.messages.messages["survey.draftCheckFailed"];
     const savedOnSite = { answers: [{ questionId: Q_MODE, answer: { option_id: OPT_BUS } }], savedAt: "2026-12-28T00:00:00.000Z" };
@@ -921,11 +1136,11 @@ describe("a survey kept and sent as the resident gave it", () => {
       window.localStorage.setItem(TOKEN_KEY, token);
     });
 
-    it("keeps nothing blank and tries again on the next visit", async () => {
+    it("does not let a blank copy stand in for them, and tries again on the next visit", async () => {
       const send = calls();
       const view = await open();
       expect(await screen.findByText(failed)).toBeInTheDocument();
-      expect(localCopy()).toBeNull();
+      expect(localCopy()).toMatchObject({ answers: {}, siteDraft: null });
       view.unmount();
       siteWorks = true;
       await open();

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContractManagement } from "@/components/invoicing/contracts/contract-management";
 import { emptyActual } from "@/components/invoicing/contracts/actual-form";
+import { changes } from "@/components/invoicing/contracts/changed-since";
 import { deliveryFixture } from "./fixtures/contract-delivery";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
@@ -120,27 +121,193 @@ describe("an unfinished entry beside a save", () => {
   });
 });
 
+type State = ReturnType<typeof page>["state"];
+type Actual = State["actuals"][number];
+const actual = (version: number, hours: string, more: Partial<Actual["command"]> = {}): Actual => ({ id: id(50 + version), entry_id: id(4), version, command: { ...emptyActual(null), requestId: id(60 + version), entryId: id(4), expectedVersion: version - 1, sourceKey: "T-1", sourceReference: "Timesheet", description: "Saved entry", hours, ...more }, amount: null, hours, allocations: [], time_entry_id: null, spend_entry_id: null, created_at: "2026-09-08T00:00:00Z" });
+const COPY = `contract-draft:planner:contract-actual:${id(1)}:${id(4)}`, OLD_COPY = `contract-draft:planner:contract-actual:${id(1)}:${id(51)}`;
+async function correct() { fireEvent.click(screen.getByRole("button", { name: /^Correct / })); await settle(); }
+const HOURS = "Hours, empty if unknown", MOVED = /A newer version was saved after you started this/;
+
 describe("a correction", () => {
   it("closes its form and clears its own copy once saved, by the form or by a retry", async () => {
     for (const answers of [[], [lost]]) {
       const { state, sent, open } = page(...answers);
-      state.actuals = [{ id: id(5), entry_id: id(4), version: 1, command: { ...emptyActual(null), requestId: id(3), entryId: id(4), sourceKey: "T-1", sourceReference: "Timesheet", description: "Saved entry", hours: "2" }, amount: null, hours: "2", allocations: [], time_entry_id: null, spend_entry_id: null, created_at: "2026-09-08T00:00:00Z" }];
+      state.actuals = [actual(1, "2")];
       const view = open();
       await openActuals();
-      fireEvent.click(screen.getByRole("button", { name: /^Correct / }));
-      await settle();
-      type("Hours, empty if unknown", "3");
+      await correct();
+      type(HOURS, "3");
       type("Correction reason", "Typing error");
-      const copy = `contract-draft:planner:contract-actual:${id(1)}:${id(5)}`;
-      expect(localStorage.getItem(copy)).not.toBeNull();
+      expect(localStorage.getItem(COPY)).not.toBeNull();
       save();
       if (answers.length) fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
       await screen.findByText("Saved.");
       expect(sent.at(-1)).toMatchObject({ entryId: id(4), expectedVersion: 1, hours: "3" });
       expect(screen.getByRole("button", { name: "Save entry" })).toBeInTheDocument();
-      expect(localStorage.getItem(copy)).toBeNull();
+      expect(localStorage.getItem(COPY)).toBeNull();
       view.unmount();
     }
+  });
+
+  /** Corrects 2 hours to 3, loses the reply, types 4, then retries the 3 hours. */
+  async function typedPastARetry() {
+    const { state, sent, open } = page(lost, () => { state.actuals = [...state.actuals, actual(2, "3", { correctionNote: "Typing error" })]; return Response.json({ entryId: id(4) }); });
+    state.actuals = [actual(1, "2")];
+    const view = open();
+    await openActuals();
+    await correct();
+    type(HOURS, "3");
+    type("Correction reason", "Typing error");
+    save();
+    await screen.findByText(/may have gone through/);
+    type(HOURS, "4");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByText("Saved.");
+    expect(sent.map((command) => command.hours)).toEqual(["3", "3"]);
+    return { sent, open, view };
+  }
+
+  it("shows figures typed after the retried save against the version it made, and saves them over that one", async () => {
+    const { sent } = await typedPastARetry();
+    expect(screen.getByText(MOVED).parentElement).toHaveTextContent("Hours: saved 3, yours 4");
+    expect(box(HOURS)).toHaveValue("4");
+    save();
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[2]).toMatchObject({ entryId: id(4), expectedVersion: 2, hours: "4" });
+  });
+
+  it("still offers them after the page is reopened, until they are discarded", async () => {
+    const { open, view } = await typedPastARetry();
+    view.unmount();
+    open();
+    await openActuals();
+    await correct();
+    expect(screen.getByText(MOVED).parentElement).toHaveTextContent("Hours: saved 3, yours 4");
+    expect(box(HOURS)).toHaveValue("4");
+    fireEvent.click(screen.getByRole("button", { name: "Discard mine" }));
+    expect(screen.queryByText(MOVED)).toBeNull();
+    expect(box(HOURS)).toHaveValue("3");
+    expect(localStorage.getItem(COPY)).toBeNull();
+  });
+
+  it("finds a copy kept under the name of an earlier version once, and not one that was saved", async () => {
+    for (const [hours, note, found] of [["4", "Typing error", true], ["3", "Typing error", false]] as const) {
+      localStorage.setItem(OLD_COPY, JSON.stringify({ ...actual(1, "2").command, expectedVersion: 1, hours, correctionNote: note }));
+      const { state, open } = page();
+      state.actuals = [actual(1, "2"), actual(2, "3", { correctionNote: "Typing error" })];
+      const view = open();
+      await openActuals();
+      await correct();
+      expect(box(HOURS)).toHaveValue(found ? "4" : "3");
+      expect(!!screen.queryByText(MOVED)).toBe(found);
+      expect(localStorage.getItem(OLD_COPY)).toBeNull();
+      expect(localStorage.getItem(COPY) !== null).toBe(found);
+      view.unmount();
+      localStorage.clear();
+    }
+  });
+
+  it("does not save from a page older than what was typed", async () => {
+    localStorage.setItem(COPY, JSON.stringify({ ...actual(2, "3").command, hours: "4", draftVersion: 2 }));
+    const { state, open } = page();
+    state.actuals = [actual(1, "2")];
+    open();
+    await openActuals();
+    await correct();
+    expect(screen.getByText(/This page is older than what you typed/)).toBeInTheDocument();
+    expect(box(HOURS)).toHaveValue("4");
+    expect(screen.getByRole("button", { name: "Save correction" })).toBeDisabled();
+  });
+
+  it("corrects a settlement entry against the version a retry saved", async () => {
+    const { state, sent, open } = page(lost, () => { state.closeout!.settlements.push({ ...first, id: id(72), version: 2, content: { ...first.content, amount: "30.00" } }); return Response.json({}); });
+    const first = { id: id(71), version: 1, content: { eventId: id(70), sourceKey: "P-1", direction: "outgoing" as const, invoiceId: id(2), invoiceVersion: "v", date: "2026-09-08", kind: "payment" as const, amount: "20.00", currency: "USD", state: "recorded" as const, documentId: id(6), sourceReference: "Ledger", correctionEvidence: "", legacyActualId: null }, source_receipt: { id: id(6), checksum: "a", storageRef: "", bytes: null }, created_at: "2026-09-08T00:00:00Z" };
+    state.documents = [{ id: id(6), title: "Receipt", checksum: null }];
+    state.invoices = [{ id: id(2), invoice_number: "INV-1", status: "sent", subtotal_amount: "100.00", retention_amount: "0.00", currency_code: "USD", invoice_date: "2026-09-01", sent_date: "2026-09-01", updated_at: "v" }];
+    state.closeout = { settlements: [first], deliverableEvents: [], versions: [], inputHash: "c".repeat(64) };
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Settlement" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Correct payment/ }));
+    type("Amount", "30.00");
+    type("Reason for the correction", "Typing error");
+    type("Supporting document", id(6));
+    const submit = () => fireEvent.submit(box("Amount").form!);
+    submit();
+    await screen.findByText(/may have gone through/);
+    type("Amount", "40.00");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(MOVED)).toHaveTextContent("Payment, $30.00, 2026-09-08");
+    submit();
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[2]).toMatchObject({ expectedVersion: 2, content: { eventId: id(70), amount: "40.00" } });
+  });
+});
+
+describe("an unfinished baseline or schedule", () => {
+  const kinds = {
+    baseline: { copy: `contract-draft:planner:contract-baseline:${id(1)}`, label: "Agreed scope", difference: "Scope: saved Scope A, yours Scope B",
+      async show() { fireEvent.click(screen.getByRole("button", { name: "Baselines" })); await settle(); },
+      add: (state: State, scope: string) => { const last = state.baselines.at(-1)!; state.baselines = [...state.baselines, { ...last, id: id(80), version: 2, state: "proposed", content: { ...last.content, scope } }]; } },
+    schedule: { copy: `contract-draft:planner:contract-schedule:${id(1)}`, label: "Assumptions behind this schedule", difference: "Assumptions: saved Scope A, yours Scope B",
+      async show() { fireEvent.click(screen.getByRole("button", { name: "Remaining work" })); fireEvent.click(screen.getByRole("button", { name: "Schedule" })); await settle(); },
+      add: (state: State, assumptions: string) => { const delivery = state.delivery!, last = delivery.scheduleVersions.at(-1)!; state.delivery = { ...delivery, scheduleVersions: [...delivery.scheduleVersions, { ...last, id: id(80), version: 2, content: { ...last.content, assumptions } }] }; } },
+  };
+  it.each(["baseline", "schedule"] as const)("keeps what is typed in a %s while an earlier try is saved, and saves it over that version", async (kind) => {
+    const { copy, label, difference, show, add } = kinds[kind];
+    const { state, sent, open } = page(lost, () => { add(state, "Scope A"); return Response.json({}); });
+    state.delivery = deliveryFixture().delivery;
+    const submit = () => fireEvent.submit(box(label).form!);
+    const first = open();
+    await show();
+    type(label, "Scope A");
+    submit();
+    await screen.findByText(/may have gone through/);
+    type(label, "Scope B");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByText("Saved.");
+    first.unmount();
+    open();
+    await show();
+    expect(box(label)).toHaveValue("Scope B");
+    expect(screen.getByText(MOVED).parentElement).toHaveTextContent(difference);
+    submit();
+    await screen.findByText("Saved.");
+    expect(sent[2]).toMatchObject({ kind, expectedVersion: 2 });
+    expect(localStorage.getItem(copy)).toBeNull();
+  });
+
+  it.each(["baseline", "schedule"] as const)("finds a %s copy kept under a version once, and lets go of one that was saved", async (kind) => {
+    const { copy, label, show, add } = kinds[kind];
+    for (const [typedText, found] of [["Scope B", true], ["Scope A", false]] as const) {
+      const { state, open } = page();
+      state.delivery = deliveryFixture().delivery;
+      const before = kind === "baseline" ? state.baselines[0].content : state.delivery.scheduleVersions[0].content;
+      localStorage.setItem(`${copy}:1`, JSON.stringify({ ...before, [kind === "baseline" ? "scope" : "assumptions"]: typedText }));
+      add(state, "Scope A");
+      const view = open();
+      await show();
+      expect(box(label)).toHaveValue(typedText);
+      expect(!!screen.queryByText(MOVED)).toBe(found);
+      expect(localStorage.getItem(`${copy}:1`)).toBeNull();
+      expect(localStorage.getItem(copy) !== null).toBe(found);
+      view.unmount();
+      localStorage.clear();
+    }
+  });
+});
+
+describe("what differs from the saved version", () => {
+  const names = new Map([[id(1), "Ana"], [id(2), "Ben"]]);
+  it("names each box that differs once, by its label and in words", () => {
+    const task = { id: id(9), title: "Report", fee: "10.00", staff: [{ staffId: id(1), hours: "2" }] };
+    expect(changes({ sourceKey: "7", billable: true, status: "draft", amount: "3.00", description: "Same", tasks: [task] }, { sourceKey: "007", billable: false, status: "approved", amount: "3", description: "Same ", tasks: [{ ...task, fee: null, staff: [{ staffId: id(2), hours: "2.0" }] }, { id: id(8), title: "Survey" }] }, names)).toEqual([
+      { label: "ID in your own books", saved: "7", mine: "007" },
+      { label: "Bill to the client", saved: "yes", mine: "no" },
+      { label: "Review status", saved: "Draft", mine: "Approved" },
+      { label: "Task 1, fee", saved: "10.00", mine: "empty" },
+      { label: "Task 1, person 1, staff", saved: "Ana", mine: "Ben" },
+      { label: "Task 2", saved: "not there", mine: "Survey" },
+    ]);
   });
 });
 

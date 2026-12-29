@@ -51,10 +51,31 @@ describe("a payment over the balance",()=>{
   expect(overpaymentFrom(f.state,command(f,"100.02"))).toEqual({number:"SYNTH-01",currency:"USD",open:"100.01",overpaid:"0.01",creditBalance:null});
   f.add("payment","60.00");expect(overpaymentFrom(f.state,command(f,"100.01"))).toMatchObject({open:"40.01",overpaid:"60.00"});
  });
- it("compares a correction with the balance before the entry it replaces, and leaves refunds alone",()=>{
+ it("compares a correction with the balance today, with the entry it replaces still counted, and leaves refunds alone",()=>{
   const f=fixture(),saved=f.add("payment","90.00"),corrected=(amount:string)=>({kind:"settlement" as const,requestId:randomUUID(),expectedVersion:1,content:{...saved.content,amount}});
-  expect(overpaymentFrom(f.state,corrected("100.01"))).toBeNull();expect(overpaymentFrom(f.state,corrected("110.01"))).toMatchObject({open:"100.01",overpaid:"10.00"});
+  expect(overpaymentFrom(f.state,corrected("100.01"))).toBeNull();expect(overpaymentFrom(f.state,corrected("110.01"))).toMatchObject({open:"10.01",overpaid:"10.00"});
   f.add("payment","100.00");const refund=command(f,"5.00");refund.content.kind="refund";expect(overpaymentFrom(f.state,refund)).toBeNull();
+ });
+ it("states today's open balance for a correction of every kind, and asks nothing when it lowers what is overpaid",()=>{
+  // On an invoice of $100.01: what is saved, the entry corrected, its new amount, then the balance today and what the correction leaves.
+  for(const [saved,to,open,overpaid,creditBalance] of [
+   [[["payment","90.00"]],"110.00","10.01","9.99",null],
+   [[["credit","90.00"]],"110.00","10.01",null,"9.99"],
+   [[["adjustment_credit","90.00"]],"110.00","10.01",null,"9.99"],
+   [[["payment","150.00"],["refund","49.99"]],"20.00","0.00","29.99",null],
+  ] as const){
+   const f=fixture(),entry=saved.map(([kind,amount])=>f.add(kind,amount)).at(-1)!;
+   expect(overpaymentFrom(f.state,{kind:"settlement",requestId:randomUUID(),expectedVersion:1,content:{...entry.content,amount:to}}),entry.content.kind).toEqual({number:"SYNTH-01",currency:"USD",open,overpaid,creditBalance});
+  }
+  const f=fixture(),over=f.add("payment","150.00");
+  expect(overpaymentFrom(f.state,{kind:"settlement",requestId:randomUUID(),expectedVersion:1,content:{...over.content,amount:"120.00"}})).toBeNull();
+ });
+ it("does the same for a correction under Actuals",()=>{
+  const f=fixture(),entryId=randomUUID(),command=(amount:string,expectedVersion:number,category:string)=>({kind:"actual",requestId:randomUUID(),entryId,expectedVersion,category,status:"approved",entryDate:"2026-09-08",invoiceId:f.invoice,amount}) as unknown as Extract<Parameters<typeof overpaymentFrom>[1],{kind:"actual"}>;
+  for(const category of ["payment","credit"]){
+   f.state.actuals=[{id:randomUUID(),entry_id:entryId,version:1,command:command("90.00",0,category),amount:"90.00",hours:null,allocations:[],time_entry_id:null,spend_entry_id:null,created_at:""}];
+   expect(overpaymentFrom(f.state,command("110.00",1,category))).toMatchObject({open:"10.01",[category==="payment"?"overpaid":"creditBalance"]:"9.99"});
+  }
  });
  it("asks about an approved payment entry under Actuals too, and leaves a refused amount to the server",()=>{
   const f=fixture(),actual=(amount:string,status:string)=>({kind:"actual",requestId:randomUUID(),entryId:randomUUID(),expectedVersion:0,category:"payment",status,entryDate:"2026-09-08",invoiceId:f.invoice,amount}) as unknown as Parameters<typeof overpaymentFrom>[1];

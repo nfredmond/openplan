@@ -267,6 +267,7 @@ export const AM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftCheckFailed": "የተቀመጡ መልሶች መኖራቸውን አሁን ማረጋገጥ አልቻልንም። አስቀምጠው ከሆነ አልጠፉም። እንደገና ለመሞከር ይህን ገጽ እንደገና ይጫኑ።",
   "survey.draftSaveFailed": "መልሶችዎ አሁን ሊቀመጡ አልቻሉም። የጻፉት ምንም ነገር አልጠፋም። እንደገና መሞከር ይችላሉ።",
   "survey.draftFilesNotSaved": "ያያያዟቸው ፋይሎች ከመልሶችዎ ጋር አልተቀመጡም። እንደገና ማያያዝ ያስፈልግዎታል።",
+  "survey.draftOpen": "የተቀመጡ መልሶችን ክፈት",
   "survey.draftDiscard": "የተቀመጡ መልሶችን ሰርዝ",
   "survey.draftDiscarded": "የተቀመጡ መልሶችዎ ተሰርዘዋል።",
   "survey.draftDiscardFailed": "የተቀመጡ መልሶችዎ ሊሰረዙ አልቻሉም። እንደገና መሞከር ይችላሉ።",

@@ -267,6 +267,7 @@ export const VI_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftCheckFailed": "Hiện chúng tôi không thể kiểm tra câu trả lời đã lưu. Nếu quý vị đã lưu, chúng không bị mất. Hãy tải lại trang này để thử lại.",
   "survey.draftSaveFailed": "Hiện không thể lưu câu trả lời của quý vị. Những gì quý vị đã nhập không bị mất, quý vị có thể thử lại.",
   "survey.draftFilesNotSaved": "Các tệp quý vị đính kèm không được lưu cùng câu trả lời. Quý vị sẽ cần đính kèm lại.",
+  "survey.draftOpen": "Mở câu trả lời đã lưu",
   "survey.draftDiscard": "Hủy câu trả lời đã lưu",
   "survey.draftDiscarded": "Câu trả lời đã lưu của quý vị đã được hủy.",
   "survey.draftDiscardFailed": "Không thể hủy câu trả lời đã lưu của quý vị. Quý vị có thể thử lại.",

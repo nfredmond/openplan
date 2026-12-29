@@ -3,7 +3,7 @@ import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rul
 import type { ReportPacketFreshness } from "@/lib/reports/catalog";
 import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
 import { awardsLeftOutText, comparableFundingTotals, isRescindedAward, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
-import { formatCurrency, formatCurrencyTotals, REQUEST_AMOUNT_NOT_KNOWN, requestAmount } from "@/lib/grants/award-currency";
+import { formatCurrency, formatCurrencyTotals, REQUEST_AMOUNT_NOT_KNOWN, requestAmount, requestRetention } from "@/lib/grants/award-currency";
 import { formatMoney } from "@/lib/money/format";
 import { ManagedAwardLedgerFacts } from "@/components/grants/managed-award-ledger-facts";
 import Link from "next/link";
@@ -661,7 +661,7 @@ export function ProjectFundingPanel({
                                   </div>
                                   {requestAmount(invoice, award) ? <p className="text-xs text-muted-foreground">
                                     Gross {requestAmount(invoice, award, invoice.amount)}
-                                    {Number(invoice.retention_amount ?? 0) > 0 ? ` · Retention ${requestAmount(invoice, award, invoice.retention_amount)}` : ""}
+                                    {Number(requestRetention(invoice)) > 0 ? ` · Retention ${requestAmount(invoice, award, requestRetention(invoice))}` : ""}
                                   </p> : null}
                                 </div>
                               </div>

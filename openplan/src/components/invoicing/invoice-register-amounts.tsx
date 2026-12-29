@@ -1,9 +1,10 @@
-import { storageMoney, type ComparableAward, type ManagedInvoice } from "@/lib/grants/award-handoff";
-import { requestCurrency } from "@/lib/grants/award-currency";
+import { storageMoney, type ComparableAward } from "@/lib/grants/award-handoff";
+import { requestAmount, requestCurrency, requestRetention } from "@/lib/grants/award-currency";
+import type { BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import { formatMoney } from "@/lib/money/format";
 import { revisionLabel } from "./invoice-award-terms";
 
-type RegisterInvoice = ManagedInvoice & {
+type RegisterInvoice = BillingInvoiceRecordLike & {
   original_terms?: { sequence: number } | null;
   applicable_terms?: { sequence: number } | null;
 };
@@ -12,9 +13,10 @@ type RegisterInvoice = ManagedInvoice & {
 export function InvoiceRegisterAmounts({ invoice, award }: { invoice: RegisterInvoice; award?: ComparableAward }) {
   const managed = Boolean(invoice.award_handoff_revision_id || invoice.handoff_applicable_revision_id || invoice.currency_code || award?.latest_handoff_revision_id || award?.current_handoff_revision_id);
   if (!managed && (!invoice.funding_award_id || award)) {
+    const retention = requestRetention(invoice);
     return <>
-      <p className="text-sm font-semibold text-foreground">{formatMoney(Number(invoice.net_amount ?? 0), { precision: "cents" })}</p>
-      <p className="text-xs text-muted-foreground">Gross {formatMoney(Number(invoice.amount ?? 0), { precision: "cents" })}{Number(invoice.retention_amount ?? 0) > 0 ? ` · Retention ${formatMoney(Number(invoice.retention_amount), { precision: "cents" })}` : ""}</p>
+      <p className="text-sm font-semibold text-foreground">{requestAmount(invoice, award)}</p>
+      <p className="text-xs text-muted-foreground">Gross {formatMoney(Number(invoice.amount ?? 0), { precision: "cents" })}{Number(retention) > 0 ? ` · Retention ${formatMoney(retention, { precision: "cents" })}` : ""}</p>
     </>;
   }
   const currency = invoice.currency_code;

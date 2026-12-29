@@ -486,7 +486,7 @@ describe("module lane loaders", () => {
     const context = await loadLane("invoicing", supabase, "ws-many-invoices");
     if (context.moduleLane?.module !== "invoicing") throw new Error("wrong lane");
     expect(context.moduleLane.reimbursements).toMatchObject({ invoiceCount: 250, outstandingNet: { totals: [{ amount: 225000, currency: "USD" }], leftOut: [] } });
-    expect(context.moduleLane.receivables).toMatchObject({ invoiceCount: 250, outstanding: [{ amount: 2500, currency: "USD" }] });
+    expect(context.moduleLane.receivables).toMatchObject({ invoiceCount: 250, sentBilled: [{ amount: 2500, currency: "USD" }] });
   });
 
   it("grants: names each decision due soon, by the rule the Grants page badge uses", async () => {
@@ -547,9 +547,9 @@ describe("module lane loaders", () => {
     const answer = ["invoicing-reimbursements", "invoicing-receivables"].map((workflow) => buildAssistantResponse(context, workflow).summary).join(" ");
     const model = buildAssistantChatContextLines(context).join("\n");
     expect(answer).toContain("CA$300.00 and $40.00 in grant reimbursements is waiting for payment, on 2 invoices. 2 requests left out: no award terms or currency to add it under.");
-    expect(answer).toContain("CA$500.00, $20.00 and 6.00 (no currency stated) in client invoices is sent and unpaid, on 3 invoices.");
+    expect(answer).toContain("3 client invoices are marked sent. They bill CA$500.00, $20.00 and 6.00 (no currency stated), before any payment recorded on a contract.");
     expect(model).toContain("CA$300.00 and $40.00 net outstanding (2 requests left out: no award terms or currency to add it under)");
-    expect(model).toContain("CA$500.00, $20.00 and 6.00 (no currency stated) sent and unpaid");
+    expect(model).toContain("CA$500.00, $20.00 and 6.00 (no currency stated) billed on sent invoices, before any payment recorded on a contract");
     for (const text of [answer, model]) expect(text).not.toMatch(/\$410|\$340|\$526|\$1,\d{3}/);
   });
 
@@ -591,7 +591,7 @@ describe("module lane loaders", () => {
       })
     );
     expect(context.moduleLane.receivables).toEqual(
-      expect.objectContaining({ invoiceCount: 3, sent: 1, paid: 1, voided: 1, outstanding: [{ amount: 12000, currency: "USD" }] })
+      expect.objectContaining({ invoiceCount: 3, sent: 1, paid: 1, voided: 1, sentBilled: [{ amount: 12000, currency: "USD" }] })
     );
 
     const reimbursementQuery = findQuery(supabase, "billing_invoice_records");
@@ -1164,13 +1164,13 @@ describe("module lane chat serialization", () => {
         invoiceCount: 3, linkedToAwardCount: 2, awardsWithInvoices: 1, draft: 1, internalReview: 0,
         submitted: 1, approvedForPayment: 0, paid: 1, rejected: 0, outstandingNet: { totals: [{ amount: 950, currency: "USD" }], leftOut: [] },
       },
-      receivables: { invoiceCount: 3, draft: 0, sent: 1, paid: 1, voided: 1, outstanding: [{ amount: 12000, currency: "USD" }] },
+      receivables: { invoiceCount: 3, draft: 0, sent: 1, paid: 1, voided: 1, sentBilled: [{ amount: 12000, currency: "USD" }] },
     };
     const invoicingText = buildAssistantChatContextLines(invoicing).join("\n");
     expect(invoicingText).toContain("Funder reimbursements: 3 invoices across 1 funding awards");
     expect(invoicingText).toContain("$950.00 net outstanding");
     expect(invoicingText).toContain("Client receivables: 3 invoices");
-    expect(invoicingText).toContain("$12,000.00 sent and unpaid");
+    expect(invoicingText).toContain("$12,000.00 billed on sent invoices");
 
     const aerial = baseContext("aerial");
     aerial.moduleLane = {

@@ -205,9 +205,9 @@ function moduleLaneLines(context: WorkspaceAssistantContext, day: DayFormatter):
         lines.push(laneUnreadableLine("Client invoices"));
       } else {
         const c = lane.receivables;
-        const outstanding = c.outstanding?.length ? formatInvoiceTotals(c.outstanding) : null;
+        const billed = c.sentBilled?.length ? formatInvoiceTotals(c.sentBilled) : null;
         lines.push(
-          `Client receivables: ${c.invoiceCount} invoices (${c.draft} draft, ${c.sent} sent, ${c.paid} paid, ${c.voided} void)${outstanding ? ` · ${outstanding} sent and unpaid` : ""}`
+          `Client receivables: ${c.invoiceCount} invoices (${c.draft} draft, ${c.sent} sent, ${c.paid} paid, ${c.voided} void)${billed ? ` · ${billed} billed on sent invoices, before any payment recorded on a contract` : ""}`
         );
       }
       break;

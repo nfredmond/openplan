@@ -570,8 +570,9 @@ html.dark .op-cart-rail__btn.is-active:hover {
 }
 
 .op-cart-layers {
-  /* Positioned by the dock now. It shrinks first and scrolls internally, so a
-     long coverage disclosure can never push the legend off screen. */
+  /* Positioned by the dock now. It gives up nearly all the height first and
+     scrolls internally, so open coverage notes cannot squeeze the legend. */
+  flex-shrink: 100;
   min-height: 0;
   overflow-y: auto;
   width: 100%;
@@ -688,8 +689,8 @@ html.dark .op-cart-layer-item__swatch {
 
 .op-cart-legend {
   /* No hardcoded top: the dock stacks it under the layers panel at whatever
-     height that panel turns out to be. On a short window it gives up height
-     too and scrolls, down to its heading, so the layer switches stay usable. */
+     height that panel turns out to be. Once the layer switches are at their
+     smallest it gives up height too and scrolls, down to its heading. */
   flex-shrink: 1;
   min-height: 44px;
   overflow-y: auto;
