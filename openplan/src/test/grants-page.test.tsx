@@ -1289,6 +1289,25 @@ describe("GrantsPage", () => {
     expect(screen.queryByText(/^Next obligation Award A/)).toBeNull();
   });
 
+  it("does not total a blank match as a confirmed zero", async () => {
+    seedComposerStackAward();
+    const [award] = (await fundingAwardsOrderMock()).data;
+    const revision = "11111111-1111-4111-8111-111111111111";
+    fundingAwardsOrderMock.mockResolvedValue({
+      data: [
+        { ...award, title: "Blank match", match_posture: "partial" },
+        { ...award, id: "award-terms", title: "Zero match in its terms", match_posture: "partial", currency_code: "USD",
+          current_handoff_revision_id: revision, latest_handoff_revision_id: revision, current_terms: { state: "source_confirmed" } },
+      ],
+      error: null,
+    });
+    await renderPage({ tab: "awards" });
+    expect(fundingAwardsSelectMock.mock.calls[0][0].split(/,\s*/)).toContain("match_posture");
+    const card = screen.getByText("Match tracked", { selector: "p.module-summary-label" }).parentElement!;
+    expect(card).toHaveTextContent("1 award left out of match: zero or not entered.");
+    expect(card).toHaveTextContent("$0.00");
+  });
+
   it("shows completion when an obligated award has no due date", async () => {
     seedComposerStackAward();
     const [award] = (await fundingAwardsOrderMock()).data;

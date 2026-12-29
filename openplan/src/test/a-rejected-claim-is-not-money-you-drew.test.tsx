@@ -267,6 +267,7 @@ describe("finding B — a rejected claim is excluded from every 'requested' figu
         fundingProjectStacks={[]}
         committedAwardAmount={250000}
         trackedMatchAmount={0}
+        matchLeftOut={null}
         uninvoicedCommittedAmount={uninvoicedCommittedAmount}
         awardWatchCount={0}
         linkedInvoiceSummary={linkedInvoiceSummary}

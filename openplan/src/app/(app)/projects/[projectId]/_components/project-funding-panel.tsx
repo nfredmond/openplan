@@ -2,8 +2,8 @@ import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import type { ReportPacketFreshness } from "@/lib/reports/catalog";
 import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
-import { awardsLeftOutText, comparableFundingTotals, isRescindedAward } from "@/lib/grants/award-handoff";
-import { formatCurrencyTotals } from "@/lib/grants/award-currency";
+import { awardsLeftOutText, comparableFundingTotals, isRescindedAward, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
+import { formatCurrency, formatCurrencyTotals } from "@/lib/grants/award-currency";
 import { formatMoney } from "@/lib/money/format";
 import { ManagedAwardLedgerFacts } from "@/components/grants/managed-award-ledger-facts";
 import Link from "next/link";
@@ -369,7 +369,8 @@ export function ProjectFundingPanel({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Match tracked</p>
-              <p className="module-summary-value text-base leading-tight">{comparableFunding ? formatCurrencyTotals(comparableFundingTotals(comparableFunding, "match")) : fmtCurrency(committedMatchAmount)}</p>
+              <p className="module-summary-value text-base leading-tight">{comparableFunding ? formatCurrencyTotals(comparableFundingTotals(comparableFunding, "match")) : formatCurrency(statedMatchTotal(fundingAwards, committedMatchAmount))}</p>
+              {matchLeftOutText(fundingAwards) ? <p className="module-summary-detail">{matchLeftOutText(fundingAwards)}</p> : null}
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Award risk</p>

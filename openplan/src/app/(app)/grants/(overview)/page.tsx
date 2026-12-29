@@ -113,7 +113,7 @@ import { fundingAwardEndsWork, isActiveFundingCall, isAwardedFundingOpportunity,
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { PlanningContextStrip } from "@/components/projects/planning-context-strip";
 import { resolvePlanningContext } from "@/lib/projects/planning-context";
-import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
+import { CURRENT_TERMS_SELECT, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
 
 export const metadata = moduleMetadata("Grants");
 
@@ -140,7 +140,7 @@ function looksLikePendingColumn(message: string | null | undefined): boolean {
  * about every closed award forever.
  */
 const FUNDING_AWARD_SELECT_LEGACY =
-  `id, funding_opportunity_id, project_id, program_id, title, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, awarded_amount, match_amount, obligation_due_at, spending_status, risk_flag, notes, updated_at, created_at, funding_opportunities(id, title), programs(id, title), projects(id, name), ${CURRENT_TERMS_SELECT}`;
+  `id, funding_opportunity_id, project_id, program_id, title, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, awarded_amount, match_amount, match_posture, obligation_due_at, spending_status, risk_flag, notes, updated_at, created_at, funding_opportunities(id, title), programs(id, title), projects(id, name), ${CURRENT_TERMS_SELECT}`;
 const FUNDING_AWARD_SELECT = FUNDING_AWARD_SELECT_LEGACY.replace(
   "spending_status,",
   "spending_status, obligated_on, closure_basis, closed_at, closure_note, closure_released_amount, reopened_at,"
@@ -599,7 +599,8 @@ export default async function GrantsPage({
   const invoiceById = new Map(fundingInvoices.map((invoice) => [invoice.id, invoice]));
   const hasManagedAwards = fundingAwards.some((a) => a.latest_handoff_revision_id || a.current_handoff_revision_id);
   const committedAwardAmount = hasManagedAwards ? Number.NaN : fundingAwards.reduce((sum, award) => sum + Number(award.awarded_amount ?? 0), 0);
-  const trackedMatchAmount = hasManagedAwards ? Number.NaN : fundingAwards.reduce((sum, award) => sum + Number(award.match_amount ?? 0), 0);
+  const trackedMatchAmount = hasManagedAwards ? Number.NaN
+    : statedMatchTotal(fundingAwards, fundingAwards.reduce((sum, award) => sum + Number(award.match_amount ?? 0), 0));
   const awardLinkedInvoices = fundingInvoices.filter((invoice) => Boolean(invoice.funding_award_id));
   const linkedInvoiceSummary = summarizeBillingInvoiceRecords(awardLinkedInvoices);
   // Per award, never netted across awards (KI-2026-11-16-133): one award's
@@ -1029,6 +1030,7 @@ export default async function GrantsPage({
             fundingProjectStacks={fundingProjectStacks}
             committedAwardAmount={committedAwardAmount}
             trackedMatchAmount={trackedMatchAmount}
+            matchLeftOut={matchLeftOutText(fundingAwards)}
             uninvoicedCommittedAmount={uninvoicedCommittedAmount}
             overClaimedAwardAmount={awardBalances?.overClaimedAmount ?? 0}
             overClaimedAwardCount={awardBalances?.overClaimedAwardCount ?? 0}
