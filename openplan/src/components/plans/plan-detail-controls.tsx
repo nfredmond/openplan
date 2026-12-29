@@ -460,9 +460,8 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
               </div>
 
               <p className="text-xs text-muted-foreground">
-                Multi-select uses platform-native controls. Hold Command/Ctrl to keep multiple linked records selected,
-                and deselect one to detach it when you save. Up to {PLAN_LINKS_MAX} linked records can be saved on
-                one plan.
+                Hold Ctrl or Command to select several records. Deselect a record to unlink it when you save.
+                Each plan can have up to {PLAN_LINKS_MAX} links.
               </p>
 
               {savedLinks.gone > 0 ? (
