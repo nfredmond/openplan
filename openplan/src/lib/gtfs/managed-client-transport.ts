@@ -38,6 +38,9 @@ export async function fetchGtfsClientJson(fetcher: typeof fetch, path: string, i
  if (!path.startsWith("/api/gtfs/") || target.origin !== "http://openplan.invalid" || !target.pathname.startsWith("/api/gtfs/")) throw new Error("Transit transport path differs");
  if (!Number.isInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > 60000) throw new Error("Transit transport deadline differs");
  signal.throwIfAborted();
+ // A full comparison holds one line per route, direction and service day.
+ // Leave every status and command acknowledgement at the smaller bound.
+ const limit = target.pathname.endsWith("/review") && target.searchParams.has("compareTo") ? 8 * 1024 * 1024 : 65536;
  const ending = new AbortController(), bounded = AbortSignal.any([signal, ending.signal]);
  const timer = setTimeout(() => ending.abort(new Error("Transit acknowledgement is unavailable. Retain the same request or command.")), deadlineMs);
  let abort = () => {}, reader: ReadableStreamDefaultReader<Uint8Array> | undefined, finished = false;
@@ -51,7 +54,7 @@ export async function fetchGtfsClientJson(fetcher: typeof fetch, path: string, i
   if (reader) while (true) {
    const next = await Promise.race([reader.read(), cancelled]); bounded.throwIfAborted();
    if (next.done) { finished = true; break; }
-   length += next.value.byteLength; if (length > 65536) throw new Error("Transit response exceeds the browser bound"); chunks.push(next.value);
+   length += next.value.byteLength; if (length > limit) throw new Error("Transit response exceeds the browser bound"); chunks.push(next.value);
   }
   const bytes = new Uint8Array(length); let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }

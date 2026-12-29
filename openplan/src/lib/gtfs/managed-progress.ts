@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GTFS_SERVICE_DAY_NAMES } from "./types";
 import type { GtfsMemberStatus } from "./managed-worker-service";
 import type { GtfsAdoptionReview } from "./managed-human-command";
 import type { GtfsRequestCancellation } from "./managed-request-cancellation";
@@ -51,4 +52,27 @@ export function readGtfsClientReview(raw: unknown, scope: { feedId: string; vers
  const material = basis.previousVersionId !== null && ((basis.previousRouteCount! > 0 && basis.routeCount < basis.previousRouteCount! * 0.8) || (basis.previousStopCount! > 0 && basis.stopCount < basis.previousStopCount! * 0.8));
  requireMatch(material === review.materialShrinkage && (!review.isCurrent || basis.previousVersionId === basis.versionId), "Transit review shrinkage or current version differs");
  return review;
+}
+
+const serviceWindow = z.object({ start: z.iso.date().nullable(), end: z.iso.date().nullable() });
+const measures = z.object({
+ date: z.iso.date().nullable(), trips: count.positive(), frequency: count, span: count.nullable(),
+ peak: count.nullable(), minimum: z.boolean(), hour: count.nullable(),
+});
+const comparisonSchema = z.object({
+ current: serviceWindow, proposed: serviceWindow, notes: z.array(z.string()), caveats: z.array(z.string()).min(1),
+ lines: z.array(z.object({
+  routeId: z.string(), name: z.string().nullable(), direction: count.nullable(), day: z.enum(GTFS_SERVICE_DAY_NAMES),
+  current: measures.nullable(), proposed: measures.nullable(), reason: z.string().min(1).nullable(), difference: z.number().int().nullable(),
+ }).refine(row => row.reason ? row.difference === null : row.current?.date && row.proposed?.date === row.current.date &&
+   row.difference === row.proposed.trips - row.current.trips)).min(1),
+});
+export type GtfsScheduleComparison = z.infer<typeof comparisonSchema>;
+
+export function readGtfsClientComparison(raw: unknown, expected: GtfsAdoptionReview) {
+ const { comparison, ...body } = reviewSchema.extend({ comparison: comparisonSchema }).parse(raw);
+ const actual = readGtfsClientReview(body, { feedId: expected.basis.feedId, versionId: expected.basis.versionId });
+ requireMatch(!actual.isCurrent && !!actual.basis.previousVersionId &&
+  JSON.stringify(actual.basis) === JSON.stringify(basisSchema.parse(expected.basis)), "Transit comparison versions differ");
+ return comparison;
 }

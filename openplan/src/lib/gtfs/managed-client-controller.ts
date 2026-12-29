@@ -1,7 +1,7 @@
 import { gtfsClientSubmission, readGtfsClientRequests, retainGtfsClientRequest, dismissGtfsClientRequest,
  type GtfsClientIntent, type GtfsClientRequest, type GtfsClientScope } from "./managed-client";
 import { gtfsClientDecisionRequest, readGtfsClientDecisions, retainGtfsClientDecision, dismissGtfsClientDecision, type GtfsClientDecision } from "./managed-client-decision";
-import { readGtfsClientProgress, readGtfsClientReview } from "./managed-progress";
+import { readGtfsClientComparison, readGtfsClientProgress, readGtfsClientReview } from "./managed-progress";
 import { fetchGtfsClientJson, readGtfsClientDecisionReceipt } from "./managed-client-transport";
 import type { GtfsAdoptionReview } from "./managed-human-command";
 import { z } from "zod";
@@ -120,6 +120,13 @@ export class GtfsClientController {
   const reply = await this.json(`/api/gtfs/versions/${versionId}/review?workspaceId=${this.options.scope.workspaceId}`);
   if (!reply.ok) throw new Error(`Completed transit review is unavailable (${reply.status}).`);
   return readGtfsClientReview(reply.body, { feedId, versionId });
+ }
+ async compare(review: GtfsAdoptionReview) {
+  const { versionId, previousVersionId } = review.basis;
+  const path = `/api/gtfs/versions/${versionId}/review?workspaceId=${this.options.scope.workspaceId}&compareTo=${previousVersionId}`;
+  const reply = await fetchGtfsClientJson(this.options.fetcher, path, {}, this.ending.signal, this.options.deadlineMs ?? 60000);
+  if (!reply.ok) throw new Error("Transit comparison unavailable");
+  return readGtfsClientComparison(reply.body, review);
  }
  async inspect(feedId: string, versionId: string): Promise<Progress> {
   feedId = z.string().uuid().parse(feedId); versionId = z.string().uuid().parse(versionId);
