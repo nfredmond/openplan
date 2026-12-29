@@ -8,7 +8,8 @@
  *   1. A constrained project with no cost. NULL means unpriced, never zero.
  *   2. A constrained project in no horizon band — its cost belongs to no
  *      period, so no period's balance can include it.
- *   3. No revenue recorded at all. A recorded zero is different from no entry.
+ *   3. No revenue recorded, or missing revenue that could erase a shortfall.
+ *      A recorded zero is different from no entry.
  *   4. Amounts in different base years with no inflation rate to reconcile
  *      them. Adding 2026 dollars to 2040 dollars produces a number that means
  *      nothing.
@@ -248,6 +249,7 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+const missesRevenue = (blocker: RtpFiscalBlocker) => blocker.code === "no_revenue_recorded";
 const missesOperationsCost = (blocker: RtpFiscalBlocker) => blocker.code === "no_operations_cost_recorded";
 
 /**
@@ -480,9 +482,9 @@ export function buildRtpFiscalConstraint(
     summaryBlockers.push({
       code: "no_revenue_recorded",
       detail:
-        "No revenue assumptions have been recorded, so there is nothing to compare the program against. Record the revenue for each period.",
+        "No revenue assumptions have been recorded. Record the revenue for each period.",
       publicDetail:
-        "The agency has not published expected revenue for this plan yet, so there is nothing to compare costs against.",
+        "The agency has not published expected revenue for this plan yet.",
     });
   }
 
@@ -596,6 +598,13 @@ export function buildRtpFiscalConstraint(
   const otherCost = bandResults.reduce((sum, band) => sum + band.otherCost, 0);
   const totalCost = capitalCost + operationsMaintenanceCost + otherCost;
   const balance = round2(revenue - totalCost);
+
+  // Missing revenue can erase a deficit. A total already covered by recorded
+  // revenue still carries the warning for each period without an estimate.
+  if (balance < 0 && anyRevenueRecorded && bandResults.some((band) => band.blockers.some(missesRevenue))) {
+    const detail = "The plan balance is undetermined until each period has a revenue estimate.";
+    summaryBlockers.push({ code: "no_revenue_recorded", detail, publicDetail: detail });
+  }
 
   return {
     dollarBasis,
@@ -754,15 +763,15 @@ export function describeRtpFiscalConstraint(
         : "in constant dollars of an unstated base year (no inflation rate recorded, so these are not year-of-expenditure figures)";
 
   const money = (value: number) => formatMoney(value, { precision: "auto" });
-  // A cost nobody recorded can only add to a shortfall. Revenue nobody recorded can
-  // shrink the plan's, so a plan with a period that has none states no minimum.
-  const missesRevenue = summary.bands.some((band) => band.blockers.some((blocker) => blocker.code === "no_revenue_recorded"));
   const short = (result: RtpFiscalConstraintSummary | RtpFiscalBandResult) =>
-    `${result.blockers.some(missesOperationsCost) && !(result === summary && missesRevenue) ? "at least " : ""}${money(-result.balance)}`;
+    `${result.blockers.some(missesOperationsCost) ? "at least " : ""}${money(-result.balance)}`;
   const shortfall = (band: RtpFiscalBandResult) => `${band.label} falls short by ${short(band)}.`;
   const reasons = summary.blockers.map((blocker) => (audience === "public" ? blocker.publicDetail : blocker.detail));
 
-  if (summary.verdict === "not_determined") {
+  // Only missing ledger entries allow a comparison of the figures on hand.
+  const recordedDifference = summary.balance < 0 && summary.blockers.some(missesRevenue) &&
+    summary.blockers.every((blocker) => missesRevenue(blocker) || missesOperationsCost(blocker));
+  if (summary.verdict === "not_determined" && !recordedDifference) {
     if (audience === "public" && rtpFinancialElementIsUnpublished(summary)) {
       return RTP_FINANCIAL_ELEMENT_UNPUBLISHED;
     }
@@ -775,11 +784,18 @@ export function describeRtpFiscalConstraint(
 
   const periods = summary.bands.flatMap((band) => {
     if (band.verdict === "over_committed") return [shortfall(band)];
-    if (band.blockers.some((blocker) => blocker.code === "no_revenue_recorded")) {
+    if (band.blockers.some(missesRevenue)) {
       return [`${band.label} has no recorded revenue and ${money(band.totalCost)} in costs. Its balance is undetermined.`];
     }
     return [];
   });
+  if (recordedDifference) {
+    return [
+      `Recorded costs exceed recorded revenue by ${money(-summary.balance)} ${basisPhrase}.`,
+      ...reasons,
+      ...periods,
+    ].join(" ");
+  }
   const other = summary.otherCost ? `${money(summary.otherCost)} in other costs` : "";
   const scope = summary.bands.every((band) => band.blockers.some(missesOperationsCost))
     ? `projects${other && ` and ${other}`}`

@@ -193,7 +193,7 @@ describe("operations and maintenance is part of what the plan must pay for", () 
     expect(describeRtpFiscalConstraint(later)).toContain("Later has no operations and maintenance costs recorded");
     expect(describeRtpFiscalConstraint(later)).not.toContain("no recorded revenue");
 
-    // Revenue missing from a period could shrink the plan's shortfall, so no minimum is stated for the plan.
+    // Missing revenue can erase a shortfall even when costs are incomplete.
     const noRevenue = buildRtpFiscalConstraint({
       ...BASE, bands: [BAND, { ...BAND, id: "mid", label: "Middle" }, { ...BAND, id: "late", label: "Later" }],
       lines: [revenue(100), revenue(10, { horizonBandId: "mid" })],
@@ -201,13 +201,40 @@ describe("operations and maintenance is part of what the plan must pay for", () 
     });
     for (const audience of ["public", "staff"] as const) {
       const gap = describeRtpFiscalConstraint(noRevenue, { audience });
-      expect(gap).toContain("The total shortfall is $470.");
+      expect(noRevenue.verdict).toBe("not_determined");
+      expect(gap).toContain("Recorded costs exceed recorded revenue by $470");
+      expect(gap).not.toContain("total shortfall");
       expect(gap).toContain("Middle falls short by at least $20.");
       expect(gap).toContain("Later has no recorded revenue and $500 in costs. Its balance is undetermined.");
     }
 
     // A project with no cost leaves the plan undetermined, as before.
     expect(buildRtpFiscalConstraint({ ...BASE, lines: [revenue(100)], projects: [project(150), project(null)] }).verdict).toBe("not_determined");
+  });
+
+  it("distinguishes missing revenue from zero and from revenue that covers the costs", () => {
+    const later = { ...BAND, id: "late", label: "Later", startYear: 2036, endYear: 2045 };
+    const plan = (amount: number | null) => buildRtpFiscalConstraint({
+      ...BASE, bands: [BAND, later], projects: [],
+      lines: [revenue(100), operations(), operations(200, { horizonBandId: later.id }), revenue(amount, { horizonBandId: later.id })],
+    });
+    const missing = plan(null);
+    expect(rtpFiscalVerdictLabel(missing)).toBe("Not determined");
+    expect(missing.blockers.map(({ code }) => code)).toEqual(["no_revenue_recorded"]);
+    for (const audience of ["staff", "public"] as const) {
+      const words = describeRtpFiscalConstraint(missing, { audience });
+      expect(words).toContain("Recorded costs exceed recorded revenue by $100");
+      expect(words).toContain("Later has no recorded revenue");
+      expect(words).not.toMatch(/shortfall|at least/);
+    }
+    expect(plan(0).verdict).toBe("over_committed");
+    expect(describeRtpFiscalConstraint(plan(0))).toContain("The total shortfall is $100.");
+    expect(plan(200)).toMatchObject({ verdict: "constrained", balance: 100 });
+
+    const none = buildRtpFiscalConstraint({ ...BASE, lines: [operations(200)], projects: [] });
+    expect(none.verdict).toBe("not_determined");
+    expect(describeRtpFiscalConstraint(none)).toContain("Recorded costs exceed recorded revenue by $200");
+    expect(describeRtpFiscalConstraint(none)).toContain("First ten years has no recorded revenue");
   });
 
   it("keeps capital, O&M and other costs separately visible so a planner sees which binds", () => {
