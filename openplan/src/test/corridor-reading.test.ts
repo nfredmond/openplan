@@ -12,3 +12,8 @@ it("sizes run controls by the width of their own panel", () => {
 it("gives the Safety project selector its own row", () => {
   expect(source("components/safety/safety-workspace.tsx")).toMatch(/action="\/safety" method="get" className="[^"]*basis-full/);
 });
+
+it("counts the individual assumptions on the model form as on a scenario card", () => {
+  expect(source("app/(app)/models/[modelId]/page.tsx")).toContain("countPlanningFields(planningFields(entry.assumptions_json");
+  expect(source("components/scenarios/recorded-fields.tsx")).toContain("countPlanningFields(");
+});

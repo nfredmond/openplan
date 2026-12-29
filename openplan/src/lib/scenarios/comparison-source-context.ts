@@ -198,6 +198,10 @@ export type PlanningFields = {
   other: Map<string, string>;
 };
 
+export function countPlanningFields(fields: PlanningFields) {
+  return fields.listed.size + fields.other.size;
+}
+
 /** A name a planner typed ("Toll per mile", "2045 population"), not a key a program wrote (tollPerMile, toll_per_mile). */
 export const isTypedName = (key: string) => /\s/.test(key) || !/_|^[a-z][\w.]*$/.test(key);
 

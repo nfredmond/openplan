@@ -11,7 +11,7 @@ import { changedFields } from "@/lib/api/changed-fields";
 import { RecordedFields } from "@/components/scenarios/recorded-fields";
 import { ScenarioAssumptionFields } from "@/components/scenarios/scenario-assumption-fields";
 import { applyAssumptionDraft, assumptionDraft } from "@/lib/scenarios/assumption-draft";
-import { planningFields } from "@/lib/scenarios/comparison-source-context";
+import { countPlanningFields, planningFields } from "@/lib/scenarios/comparison-source-context";
 import { Textarea } from "@/components/ui/textarea";
 import {
   MANAGED_RUN_MODE_DEFINITIONS,
@@ -385,7 +385,7 @@ function ScenarioEntryCard({
   const [message, setMessage] = useState<string | null>(null);
 
   const recorded = planningFields(entry.assumptions_json);
-  const recordedCount = recorded.listed.size + recorded.other.size;
+  const recordedCount = countPlanningFields(recorded);
   const hasAttachedEvidence = Boolean(entry.attached_run_id || entry.attached_model_run_id);
   const attachedModelRunAsOption: ModelRunOption | null = entry.attachedModelRun
     ? {
@@ -901,7 +901,7 @@ export function ScenarioEntryRegistry({
               {unreadable.entries
                 ? "This set's entries could not be read, so readiness cannot be counted. This is not a count of zero."
                 : comparisonSummary.totalAlternatives > 0
-                  ? `${comparisonSummary.readyAlternatives} of ${comparisonSummary.totalAlternatives} alternatives can be compared.`
+                  ? `${comparisonSummary.readyAlternatives} of ${comparisonSummary.totalAlternatives} alternative${comparisonSummary.totalAlternatives === 1 ? "" : "s"} can be compared.`
                   : "No alternatives are registered yet."}
             </p>
           </div>

@@ -1086,7 +1086,7 @@ export function ModelRunManager({
               <option value="">Not attached to a scenario entry</option>
               {scenarioEntries.map((entry) => (
                 <option key={entry.id} value={entry.id}>
-                  {entry.label} · {entry.entryType} · {entry.assumptionCount} assumptions
+                  {entry.label} · {entry.entryType} · {entry.assumptionCount} assumption{entry.assumptionCount === 1 ? "" : "s"}
                 </option>
               ))}
             </select>

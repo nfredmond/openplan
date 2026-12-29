@@ -1,3 +1,4 @@
+import { countPlanningFields, planningFields } from "@/lib/scenarios/comparison-source-context";
 import { loadModelRowForRequest } from "./_components/model-row-for-request";
 import { readModelAttemptOutputs, currentCompletedModelOutputs, filterCompletedAttemptRows } from "@/lib/models/attempt-output-read";
 import { inWords } from "@/lib/text/words";
@@ -748,7 +749,7 @@ export default async function ModelDetailPage({
     label: entry.label,
     entryType: entry.entry_type,
     status: entry.status,
-    assumptionCount: Object.keys(entry.assumptions_json ?? {}).length,
+    assumptionCount: countPlanningFields(planningFields(entry.assumptions_json)),
   }));
   /**
    * Which study area this model's run form opens with.

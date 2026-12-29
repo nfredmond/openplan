@@ -727,7 +727,7 @@ export default async function ScenarioSetDetailPage({
           <p className="text-label text-muted-foreground">
             {entriesUnreadable
               ? "Alternative readiness is unavailable: this set's entries could not be read."
-              : `${comparisonSummary.readyAlternatives}/${comparisonSummary.totalAlternatives} alternatives ready`}
+              : `${comparisonSummary.readyAlternatives}/${comparisonSummary.totalAlternatives} alternative${comparisonSummary.totalAlternatives === 1 ? "" : "s"} ready`}
           </p>
           <div className="module-summary-grid cols-4">
             <div className="module-summary-card">
