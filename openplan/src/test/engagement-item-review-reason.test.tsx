@@ -88,6 +88,8 @@ describe("record details", () => {
     fireEvent.click(screen.getByText("Show the original and earlier copies"));
     expect(inDetails(await screen.findByText("Removed a phone number"))).toBe(true);
     expect(screen.getByLabelText("Earlier comment, readable text").textContent).toBe("Call me at home.");
+    // The category's name then, or that it was not a choice then.
+    expect(screen.getByText("Category name when it arrived: Not in the list then")).toBeTruthy();
     expect(screen.getByText("Instructions when it arrived: Mark a crossing.")).toBeTruthy();
   });
 

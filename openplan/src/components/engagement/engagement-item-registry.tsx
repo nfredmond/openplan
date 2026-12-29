@@ -81,7 +81,7 @@ function CommentHistory({ item, definition, history }: { item: ItemRecord; defin
     <div className="space-y-3">
       {definition ? (
         <>
-          <p>Category when it arrived: {definition.categories.find((category) => category.id === item.category_id)?.label ?? "Not in the list then"}</p>
+          <p>Category name when it arrived: {definition.categories.find((category) => category.id === item.category_id)?.label ?? "Not in the list then"}</p>
           <p>Instructions when it arrived: {definition.campaign.instructions ?? "None"}</p>
           <p className="break-all text-xs">Campaign version {definition.id}</p>
         </>
@@ -124,6 +124,7 @@ function ItemRow({
   const [longitude, setLongitude] = useState(item.longitude?.toString() ?? "");
   const [definition, setDefinition] = useState<CampaignDefinition | null>(null);
   const [history, setHistory] = useState<EarlierCopy[] | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [removeGeometry, setRemoveGeometry] = useState(false);
   const [removePhoto, setRemovePhoto] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -136,15 +137,15 @@ function ItemRow({
   );
 
   async function loadHistory() {
-    setError(null);
+    setHistoryError(null);
     try {
       const response = await fetch(`/api/engagement/campaigns/${item.campaign_id}/items/${item.id}/history`);
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error);
       setHistory(payload.history);
       setDefinition(payload.definition);
-    } catch (historyError) {
-      setError((historyError instanceof Error && historyError.message) || "History could not be loaded. Try again.");
+    } catch (cause) {
+      setHistoryError((cause instanceof Error && cause.message) || "History could not be loaded. Try again.");
     }
   }
 
@@ -260,6 +261,7 @@ function ItemRow({
                 ) : (
                   <Button type="button" variant="outline" size="sm" onClick={() => void loadHistory()}>Show the original and earlier copies</Button>
                 )}
+                {historyError ? <p role="alert" className="text-destructive">{historyError}</p> : null}
               </div>
             </details>
           </div>
