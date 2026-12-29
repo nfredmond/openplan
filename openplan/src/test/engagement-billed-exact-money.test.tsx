@@ -142,9 +142,9 @@ describe("engagement exact money", () => {
     expect(currencyMix(["USD", "CAD"])).toEqual({ addable: false, currency: null, stated: ["CAD", "USD"] });
     expect(currencyMix(["USD", null, "CAD"]).addable).toBe(false);
     expect(currencyMix(["USD", "local-unit"]).addable).toBe(false);
-    // Unknown currencies cannot establish a comparable total.
-    expect(currencyMix(["USD", null])).toEqual({ addable: false, currency: null, stated: ["USD"] });
-    expect(currencyMix([null, undefined, " "])).toEqual({ addable: false, currency: null, stated: [] });
+    // Older records state none. They still add, and the total then names no currency.
+    expect(currencyMix(["USD", null])).toEqual({ addable: true, currency: null, stated: ["USD"] });
+    expect(currencyMix([null, undefined, " "])).toEqual({ addable: true, currency: null, stated: [] });
     expect(currencyMix([])).toEqual({ addable: true, currency: null, stated: [] });
     expect(groupByCurrency([["a", "usd"], ["b", null], ["c", "CAD"], ["d", "USD"]], ([, code]) => code).map((group) => [group.currency, group.rows.map(([id]) => id)]))
       .toEqual([["CAD", ["c"]], ["USD", ["a", "d"]], [null, ["b"]]]);

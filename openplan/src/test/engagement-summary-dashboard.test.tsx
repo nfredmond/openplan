@@ -136,7 +136,7 @@ describe("ESComplete dashboard caller", () => {
     };
     expect(await lane([invoice("a", "USD"), invoice("b", "USD", "draft"), invoice("c", "CAD", "void")])).toEqual([{ addable: true, currency: "USD", stated: ["USD"] }]);
     expect(await lane([invoice("a", "USD"), invoice("b", "CAD")])).toEqual([{ addable: false, currency: null, stated: ["CAD", "USD"] }]);
-    expect(await lane([invoice("a", "USD"), invoice("b", null)])).toEqual([{ addable: false, currency: null, stated: ["USD"] }]);
+    expect(await lane([invoice("a", "USD"), invoice("b", null)])).toEqual([{ addable: true, currency: null, stated: ["USD"] }]);
     // The register the page lists stops at 500 rows. The currencies are read past it.
     expect(await lane(Array.from({ length: 500 }, (_, i) => invoice(`i-${i}`, "USD")))).toEqual([{ addable: true, currency: "USD", stated: ["USD"] }]);
     expect(await lane([...Array.from({ length: 700 }, (_, i) => invoice(`i-${i}`, "USD")), invoice("late", "CAD")])).toEqual([{ addable: false, currency: null, stated: ["CAD", "USD"] }]);

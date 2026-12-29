@@ -342,14 +342,16 @@ export async function POST(request: NextRequest) {
       const summary = engagementSummaryFor(positionRead, engagement);
       // This invoice joins the sum only if it states no other currency than the invoices already counted.
       const projected = currencyMix([...(summary.currencies?.stated ?? []), parsed.data.currencyCode]);
-      if (positionRead.state === "complete" && (!summary.currencies?.addable || !projected.addable) && !summary.unavailable) {
-        nteNotCompared = { currencies: projected.stated };
-        audit.warn("nte_not_compared_mixed_currency", {
-          workspaceId: parsed.data.workspaceId, engagementId: engagement.id, currencies: projected.stated,
-        });
-      } else if (positionRead.state === "complete") {
-        priorBilledToDate = projected.addable && summary.currencies?.addable ? summary.billedToDate : null;
-        notToExceed = summary.notToExceed;
+      if (positionRead.state === "complete") {
+        if (projected.addable) {
+          priorBilledToDate = summary.billedToDate;
+          notToExceed = summary.notToExceed;
+        } else if (summary.notToExceed !== null) {
+          nteNotCompared = { currencies: projected.stated };
+          audit.warn("nte_not_compared_mixed_currency", {
+            workspaceId: parsed.data.workspaceId, engagementId: engagement.id, currencies: projected.stated,
+          });
+        }
         if (summary.unavailable) {
           audit.warn("nte_position_unavailable", {
             workspaceId: parsed.data.workspaceId,

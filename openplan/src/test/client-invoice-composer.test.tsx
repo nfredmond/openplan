@@ -460,11 +460,8 @@ describe("ClientInvoiceComposer", () => {
     expect(refreshMock).toHaveBeenCalled();
   });
 
-  it.each([
-    { currencies: ["CAD", "USD"], notice: "Client invoice saved. Invoices on this engagement state more than one currency (CAD, USD), so this one was not compared with the not-to-exceed." },
-    { currencies: ["CAD"], notice: "Client invoice saved. An invoice has no verified currency, so the not-to-exceed could not be checked." },
-  ])("explains a skipped not-to-exceed comparison for $currencies", async ({ currencies, notice }) => {
-    stubFetch({ nteNotCompared: { currencies } });
+  it("says a saved invoice was not compared with the not-to-exceed across currencies", async () => {
+    stubFetch({ nteNotCompared: { currencies: ["CAD", "USD"] } });
     render(<ClientInvoiceComposer {...baseProps} />);
     fillRequiredHeader();
     fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: ENGAGEMENT_ID } });
@@ -473,7 +470,7 @@ describe("ClientInvoiceComposer", () => {
     fireEvent.change(screen.getByLabelText("Unit rate"), { target: { value: "1.01" } });
     fireEvent.click(screen.getByRole("button", { name: "Save client invoice" }));
     await waitFor(() => expect(screen.getByText("Client invoice saved as draft.")).toBeInTheDocument());
-    expect(screen.getByText(notice)).toBeInTheDocument();
+    expect(screen.getByText("Client invoice saved. Invoices on this engagement state more than one currency (CAD, USD), so this one was not compared with the not-to-exceed.")).toBeInTheDocument();
     expect(screen.queryByText(/This invoice takes the engagement to/)).not.toBeInTheDocument();
   });
 });

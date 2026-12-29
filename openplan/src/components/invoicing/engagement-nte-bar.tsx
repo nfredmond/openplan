@@ -30,9 +30,6 @@ export function EngagementNteBar({ summary }: { summary: EngagementBilledSummary
       {billed ? `${billed} gross billed before retention.` : "Nothing billed yet."}{draft ? ` ${draft} gross remains in draft.` : ""} Different currencies are not added. {ceiling}
     </p>;
   }
-  if (summary.currencies && !summary.currencies.addable) {
-    return <p className="text-xs text-muted-foreground">An invoice has no verified currency. Billed and draft totals are unavailable. {ceiling}</p>;
-  }
   const billed = summary.billedToDate === null
     ? sourceUnavailable
       ? `Engagement invoice summary ${summary.source?.state === "pending" ? "pending schema upgrade" : "source unavailable"}. Gross billed and draft positions are unknown.`

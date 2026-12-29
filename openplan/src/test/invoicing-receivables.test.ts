@@ -123,6 +123,11 @@ describe("summarizeReceivables", () => {
     expect(summarizeReceivables(invoices, NOW, null)).toMatchObject({ sentCount: 2, totalAmount: null, outstandingAmount: null });
     expect(buildEngagementBilledSummary({ id: "eng-1" }, invoices)).toMatchObject({ billedToDate: null, remaining: null });
     expect(summarizeReceivables([invoices[0], { ...invoices[1], status: "void" }], NOW, null).totalAmount).toBe(100);
+    for (const currency_code of ["CAD", null]) {
+      const older = [{ ...invoices[0], currency_code }, { ...invoices[1], currency_code: null }];
+      expect(summarizeReceivables(older, NOW, null)).toMatchObject({ totalAmount: 200, outstandingAmount: 200 });
+      expect(buildEngagementBilledSummary({ id: "eng-1", not_to_exceed_amount: 150 }, older)).toMatchObject({ billedToDate: 200, remaining: -50, isOverNte: true });
+    }
   });
 
   it("produces headline counts and amounts with void excluded from every amount", () => {

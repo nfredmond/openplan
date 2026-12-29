@@ -406,10 +406,7 @@ export function ClientInvoiceComposer({
       if (payload.ntePositionSource && payload.ntePositionSource.state !== "complete") {
         setNteNotice(`Client invoice saved. Engagement invoice summary ${payload.ntePositionSource.state === "pending" ? "pending schema upgrade" : "source unavailable"}. Prior and projected gross billing are unknown; no ceiling comparison is available.`);
       } else if (payload.nteNotCompared) {
-        const codes = payload.nteNotCompared.currencies;
-        setNteNotice(codes.length > 1
-          ? `Client invoice saved. Invoices on this engagement state more than one currency (${codes.join(", ")}), so this one was not compared with the not-to-exceed.`
-          : "Client invoice saved. An invoice has no verified currency, so the not-to-exceed could not be checked.");
+        setNteNotice(`Client invoice saved. Invoices on this engagement state more than one currency (${payload.nteNotCompared.currencies.join(", ")}), so this one was not compared with the not-to-exceed.`);
       } else if (payload.nteWarning) {
         setNteNotice(
           `This invoice takes the engagement to ${formatInvoiceFigure(payload.nteWarning.projectedBilledToDate)} projected gross billing against its ${formatInvoiceFigure(payload.nteWarning.notToExceed)} not-to-exceed, ${formatInvoiceFigure(payload.nteWarning.overBy)} over. ${ENGAGEMENT_CURRENCY_DISCLOSURE} Recorded as a warning; nothing was blocked.`

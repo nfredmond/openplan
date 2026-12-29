@@ -100,7 +100,7 @@ export type EngagementBilledSummary = {
   byCurrency?: Array<{ currency: string | null; billedToDate: ExactMoneyAmount | null; draftedUnbilled: ExactMoneyAmount | null }>;
 };
 
-/** Stated codes when a mixed or unknown currency prevents an over-limit comparison. */
+/** Why a new invoice was not compared with the not-to-exceed: adding it would mix these currencies. */
 export type EngagementNteNotCompared = { currencies: string[] };
 
 export type EngagementNteWarning = {
@@ -202,11 +202,8 @@ export function isReceivableOverdue(
   return isReceivableOutstanding(status) && isDeadlinePast(dueDate, now, calendar);
 }
 
-// Older arithmetic callers supply only figures with no currency field. A projected
-// database row with a missing currency, by contrast, cannot verify a money total.
 function amountsComparable(invoices: ClientInvoiceRecordLike[]) {
-  const counted = invoices.filter((row) => row.status !== "void");
-  return counted.every((row) => !("currency_code" in row)) || currencyMix(counted.map((row) => row.currency_code)).addable;
+  return currencyMix(invoices.filter((row) => row.status !== "void").map((row) => row.currency_code)).addable;
 }
 
 export function summarizeReceivables(

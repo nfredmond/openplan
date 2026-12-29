@@ -383,6 +383,20 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
     expect(engagementSelectMock).toHaveBeenCalledWith("id, title, reference_code, not_to_exceed_amount");
   });
 
+  it.each([[null], ["USD"]])("prints billed, remaining and draft figures when older invoices state no currency (other states %s)", async (currency_code) => {
+    engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, title: "Older invoices", not_to_exceed_amount: "10000" }, error: null });
+    summaryRpcMock.mockResolvedValueOnce(summarySnapshot("10000", "8000", "30"));
+    countedInvoices = [
+      { id: "a", engagement_id: ENGAGEMENT, status: "sent", currency_code: null, subtotal_amount: "5000.00" },
+      { id: "b", engagement_id: ENGAGEMENT, status: "paid", currency_code, subtotal_amount: "3000.00" },
+      { id: "c", engagement_id: ENGAGEMENT, status: "draft", currency_code: null, subtotal_amount: "30.00" },
+    ];
+    await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`), context);
+    const html = renderReportPdfMock.mock.calls[0][0] as string;
+    for (const text of ["Not-to-exceed 10,000.00.", "8,000.00", "remaining 2,000.00", "30.00", "These figures state no currency"]) expect(html).toContain(text);
+    expect(html).not.toContain("unavailable");
+  });
+
   it("prints a subtotal for each currency and no total or remaining amount", async () => {
     engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, title: "Two currencies", not_to_exceed_amount: "500" }, error: null });
     summaryRpcMock.mockResolvedValueOnce(summarySnapshot("500", "200", "30"));

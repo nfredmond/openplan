@@ -91,13 +91,20 @@ describe("ESComplete snapshot reader", () => {
       expect(renderToStaticMarkup(<EngagementNteBar summary={summary} />)).toContain("$200.00 gross billed before retention.");
     });
 
-    it("withholds a total when an invoice has no verifiable currency", async () => {
-      counted = [invoice("a", "USD", "100.00"), invoice("b", null, "100.00")];
-      const summary = await summaryOf("200");
-      expect(summary).toMatchObject({ billedToDate: null, remaining: null, isOverNte: null });
-      const html = renderToStaticMarkup(<EngagementNteBar summary={summary} />);
-      expect(html).not.toContain("200.00");
-      expect(html).toContain("currency");
+    // Older invoices never recorded a currency, and no screen can add one to them.
+    it.each([["no invoice states a currency", null], ["only some do", "USD"]])("keeps every figure when %s", async (_case, code) => {
+      counted = [invoice("a", code, "100.00"), invoice("b", null, "100.00"), invoice("c", null, "7.00", "draft")];
+      const summary = await summaryOf("200", "7");
+      expect(summary).toMatchObject({ billedToDate: 200, draftedUnbilled: 7, remaining: -50, isOverNte: true });
+      expect(summary.byCurrency).toBeUndefined();
+      expect(renderToStaticMarkup(<EngagementNteBar summary={summary} />)).toBe('<p class="text-xs text-muted-foreground">200.00 gross billed before retention. Not-to-exceed 150.00. Check it against the agreement in contract management. 7.00 gross remains in draft. No currency stated.</p>');
+    });
+
+    it("lists the amounts that state no currency beside two that differ", async () => {
+      counted = [invoice("a", "USD", "100.00"), invoice("b", "CAD", "60.00"), invoice("c", null, "40.00")];
+      const html = renderToStaticMarkup(<EngagementNteBar summary={await summaryOf("200")} />);
+      expect(html).toContain("CA$60.00, $100.00 and 40.00 (no currency stated) gross billed before retention.");
+      expect(html).not.toContain("200");
     });
 
     it("withholds a stale aggregate when the invoices changed between the reads", async () => {

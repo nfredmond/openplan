@@ -193,8 +193,6 @@ export function buildClientInvoiceHtml(data: ClientInvoicePdfData): string {
         billedPart ? `Billed to date ${billedPart} gross before retention` : "Nothing billed to date",
         ...(draftPart ? [`gross draft ${draftPart}`] : []),
       ].join("; "))}. Different currencies are not added, so there is no total or remaining amount.</p>`;
-    } else if (billed?.currencies && !billed.currencies.addable) {
-      ntePart += "<p>An invoice has no verified currency. Billed, remaining and draft amounts are unavailable.</p>";
     } else if (billed) {
       const billedPart = billed.billedToDate === null
         ? `Gross billed calculation unavailable (${esc(billed.unavailable?.billedToDate ?? "unavailable")} amount)`

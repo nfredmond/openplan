@@ -1,6 +1,11 @@
-import { isSupportedCurrency } from "./format";
-
-/** Only verified amounts in one currency can share a total. An empty set contributes zero. */
+/**
+ * The one rule for adding money from several records.
+ *
+ * Amounts add unless two different currencies are stated. A record that states
+ * none does not stop the total, because older records state none, but the total
+ * then carries no currency. When currencies differ, the caller shows a subtotal
+ * for each. No exchange rate is applied anywhere.
+ */
 export type CurrencyMix = {
   addable: boolean;
   /** The currency every record states. Null when any record states none, or when they differ. */
@@ -14,11 +19,11 @@ export function currencyMix(codes: Iterable<string | null | undefined>): Currenc
   let unstated = false;
   for (const raw of codes) {
     const code = raw?.trim().toUpperCase();
-    if (code && isSupportedCurrency(code)) stated.add(code);
+    if (code) stated.add(code);
     else unstated = true;
   }
   const sorted = [...stated].sort();
-  return { addable: !unstated && sorted.length <= 1, currency: sorted.length === 1 && !unstated ? sorted[0] : null, stated: sorted };
+  return { addable: sorted.length <= 1, currency: sorted.length === 1 && !unstated ? sorted[0] : null, stated: sorted };
 }
 
 /** Rows grouped by the currency each states, in code order, with the rows that state none last. */

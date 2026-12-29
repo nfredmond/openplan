@@ -65,15 +65,10 @@ function withCurrencies(summary: EngagementBilledSummary, engagementId: string, 
     return { ...summary, currencies };
   }
   const { unavailable, ...rest } = summary;
-  const withheld: EngagementBilledSummary = {
+  return {
     ...rest, billedToDate: null, draftedUnbilled: null, remaining: null, isOverNte: null, currencies,
     ...(unavailable?.notToExceed ? { unavailable: { notToExceed: unavailable.notToExceed } } : {}),
-  };
-  const groups = groupByCurrency(invoices, (invoice) => invoice.currency_code);
-  if (groups.length !== currencies.stated.length) return withheld;
-  return {
-    ...withheld,
-    byCurrency: groups.map(({ currency, rows }) => {
+    byCurrency: groupByCurrency(invoices, (invoice) => invoice.currency_code).map(({ currency, rows }) => {
       const subtotal = buildEngagementBilledSummary({ id: engagementId }, rows);
       return { currency, billedToDate: subtotal.billedToDate, draftedUnbilled: subtotal.draftedUnbilled };
     }),

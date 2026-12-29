@@ -923,11 +923,11 @@ describe("POST /api/invoicing/client-invoices", () => {
       error: null,
     });
     summaryRpcMock.mockReturnValueOnce(summarySnapshot("10000", "8000"));
-    countedInvoices = [{ engagement_id: ENGAGEMENT, status: "paid", subtotal_amount: 8000, currency_code: "USD" }];
+    countedInvoices = [{ engagement_id: ENGAGEMENT, status: "paid", subtotal_amount: 8000, currency_code: null }];
 
     const response = await postClientInvoice(
       jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", {
-        ...invoicePayload, currencyCode: "USD",
+        ...invoicePayload,
         lineItems: [{ description: "Model calibration", quantity: 10, unitAmount: 500 }],
       })
     );
@@ -1004,21 +1004,23 @@ describe("POST /api/invoicing/client-invoices", () => {
     expect(mockAudit.warn).toHaveBeenCalledWith("nte_not_compared_mixed_currency", expect.objectContaining({ currencies: ["CAD", "USD"] }));
   });
 
-  it("does not project a known currency against an unstated one", async () => {
-    engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, workspace_id: WORKSPACE, client_id: CLIENT, project_id: null, not_to_exceed_amount: 10 }, error: null });
-    summaryRpcMock.mockReturnValueOnce(summarySnapshot("10", "8"));
-    countedInvoices = [{ engagement_id: ENGAGEMENT, status: "paid", subtotal_amount: 8, currency_code: null }];
-    const response = await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", { ...invoicePayload, currencyCode: "CAD" }));
-    const body = await response.json();
+  it("does not mention a comparison when the engagement has no not-to-exceed", async () => {
+    engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, workspace_id: WORKSPACE, client_id: CLIENT, project_id: null, not_to_exceed_amount: null }, error: null });
+    summaryRpcMock.mockReturnValueOnce(summarySnapshot(null, "8"));
+    countedInvoices = [{ engagement_id: ENGAGEMENT, status: "paid", subtotal_amount: 8, currency_code: "USD" }];
+    const body = await (await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", { ...invoicePayload, currencyCode: "CAD" }))).json();
     expect(body.nteWarning).toBeUndefined();
-    expect(body.nteNotCompared).toEqual({ currencies: ["CAD"] });
+    expect(body.nteNotCompared).toBeUndefined();
   });
 
-  it("still warns when the invoice states the one currency already billed", async () => {
+  it.each([
+    ["the one currency already billed", "USD", "USD"], ["a currency the older invoices do not", null, "USD"],
+    ["no currency", "USD", undefined],
+  ])("still warns when the invoice states %s", async (_case, currency_code, currencyCode) => {
     engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, workspace_id: WORKSPACE, client_id: CLIENT, project_id: null, not_to_exceed_amount: 10000 }, error: null });
     summaryRpcMock.mockReturnValueOnce(summarySnapshot("10000", "8000"));
-    countedInvoices = [{ id: "a", engagement_id: ENGAGEMENT, status: "sent", currency_code: "USD", subtotal_amount: "8000" }];
-    const response = await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", { ...invoicePayload, currencyCode: "USD", lineItems: [{ description: "Model calibration", quantity: 10, unitAmount: 500 }] }));
+    countedInvoices = [{ id: "a", engagement_id: ENGAGEMENT, status: "sent", currency_code, subtotal_amount: "8000" }];
+    const response = await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", { ...invoicePayload, currencyCode, lineItems: [{ description: "Model calibration", quantity: 10, unitAmount: 500 }] }));
     const body = await response.json();
     expect(body.nteWarning).toMatchObject({ projectedBilledToDate: 13000, overBy: 3000 });
     expect(body.nteNotCompared).toBeUndefined();
