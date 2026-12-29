@@ -1,6 +1,7 @@
 import { analysisRunHref } from "@/lib/analysis/run-link";
 import { REQUEST_AMOUNT_NOT_KNOWN, requestAmount } from "@/lib/grants/award-currency";
 import { submittalAwardTitle } from "@/lib/projects/submittal-award";
+import { runCitationOf } from "@/lib/stage-gates/summary";
 import {
   withdrawnLabel,
   recordCodeLabel,
@@ -36,6 +37,9 @@ type StageGateDecisionRow = {
   decision: string;
   rationale: string | null;
   decided_at: string | null;
+  run_id?: string | null;
+  model_run_id?: string | null;
+  county_run_id?: string | null;
 };
 
 type CitedModelRunItem = {
@@ -59,6 +63,7 @@ type CitedCountyRunItem = {
  */
 const DATED_LANE_WINDOW = 8;
 const LANE_WINDOW = 6;
+export const TIMELINE_LIMIT = 12;
 
 /**
  * Assembles the project activity timeline from every record lane, newest
@@ -79,7 +84,7 @@ export function buildProjectTimelineItems({
   citedCountyRuns,
   recentGateDecisions,
   gates,
-  limit = 12,
+  limit = TIMELINE_LIMIT,
 }: {
   milestones: MilestoneRow[];
   submittals: SubmittalRow[];
@@ -209,6 +214,7 @@ export function buildProjectTimelineItems({
       // The gate's name from the review process, never its stored id.
       title: gates?.find((gate) => gate.gateId === item.gate_id)?.name ?? "Gate decision",
       description: item.rationale ?? "",
+      citedRun: runCitationOf(item),
       at: item.decided_at,
       badge: `Stage gate · ${item.decision}`,
       tone: toneForDecision(item.decision),

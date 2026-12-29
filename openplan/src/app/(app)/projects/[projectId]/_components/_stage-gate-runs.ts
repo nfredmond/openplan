@@ -2,10 +2,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { StageGateRunOptions } from "@/components/projects/stage-gate-decision-recorder";
 import { countyRunStageLabelFor } from "@/lib/models/county-onramp";
-import { readCitableProjectRuns, type CitableProjectRun } from "@/lib/stage-gates/project-runs";
+import type { ProjectStageGateBoardData } from "@/lib/stage-gates/decision-queries";
+import { readCitableProjectRuns, readCitedRuns, type CitableProjectRun } from "@/lib/stage-gates/project-runs";
+import { runCitationOf } from "@/lib/stage-gates/summary";
 import { calendarDayOf } from "@/lib/time/workspace-calendar";
 import type { ReadFailureLog } from "@/lib/ui/read-failures";
 import { laneRows } from "./_read-lanes";
+import { TIMELINE_LIMIT } from "./_timeline";
 
 type Reads = Awaited<ReturnType<typeof readStageGateRuns>>;
 
@@ -16,6 +19,19 @@ export function readStageGateRuns(supabase: Pick<SupabaseClient, "from">, projec
     readCitableProjectRuns(supabase, project, "runId"),
     readCitableProjectRuns(supabase, project, "countyRunId"),
   ]);
+}
+
+/** The board, with the runs cited by each gate's latest decision and by the activity feed. */
+export async function withCitedRuns(
+  supabase: Pick<SupabaseClient, "from">,
+  workspaceId: string,
+  board: ProjectStageGateBoardData
+) {
+  const citedRuns = await readCitedRuns(supabase, workspaceId, [
+    ...board.summary.gates.map((gate) => gate.citedRun),
+    ...board.decisions.slice(0, TIMELINE_LIMIT).map(runCitationOf),
+  ]);
+  return { ...board, citedRuns };
 }
 
 /**

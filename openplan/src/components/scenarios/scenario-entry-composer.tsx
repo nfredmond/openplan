@@ -10,8 +10,8 @@ import { GitCompareArrows, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { ScenarioAssumptionFields } from "@/components/scenarios/scenario-assumption-fields";
-import { applyAssumptionDraft, assumptionDraft } from "@/lib/scenarios/assumption-draft";
+import { ScenarioAssumptionFields, useTripFields } from "@/components/scenarios/scenario-assumption-fields";
+import { applyAssumptionDraft, assumptionDraft, TripFieldError } from "@/lib/scenarios/assumption-draft";
 import { SCENARIO_ENTRY_STATUSES, SCENARIO_ENTRY_TYPES, type ScenarioEntryStatus, type ScenarioEntryType } from "@/lib/scenarios/catalog";
 
 type RunOption = {
@@ -33,6 +33,8 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
   const [summary, setSummary] = useState("");
   const [status, setStatus] = useState<ScenarioEntryStatus>("draft");
   const [attachedRunId, setAttachedRunId] = useState("");
+  const fields = useTripFields();
+  const assumptionId = "scenario-entry-assumptions";
   const [assumptions, setAssumptions] = useState(() => assumptionDraft({}));
   const [isSubmitting, setIsSubmitting] = useState(false);
   useLeaveWarning(Boolean(label.trim() || summary.trim() || attachedRunId) || !sameAnswer(assumptions, assumptionDraft({})));
@@ -81,6 +83,10 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
       setAttachedRunId("");
       setAssumptions(assumptionDraft({}));
     } catch (submitError) {
+      if (submitError instanceof TripFieldError) {
+        fields.refuse(`${assumptionId}-trips-${submitError.field}`, submitError.message);
+        return;
+      }
       setError(submitError instanceof Error ? submitError.message : "Failed to create scenario entry");
     } finally {
       setIsSubmitting(false);
@@ -184,7 +190,7 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
           </p>
         </div>
 
-        <ScenarioAssumptionFields idPrefix="scenario-entry-assumptions" draft={assumptions} onChange={(draft) => { setError(null); setSaved(false); setAssumptions(draft); }} />
+        <ScenarioAssumptionFields fields={fields} idPrefix={assumptionId} draft={assumptions} onChange={(draft) => { setError(null); setSaved(false); setAssumptions(draft); }} />
 
         <InlineFormError role="alert" error={error} />
         {saved ? <p role="status" className="text-sm text-muted-foreground">Saved.</p> : null}

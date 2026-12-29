@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { FileClock } from "lucide-react";
+import { CitedRunLine } from "@/components/projects/cited-run-line";
 import { StatusBadge } from "@/components/ui/status-badge";
+import type { CitedRuns } from "@/lib/stage-gates/project-runs";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { fmtDateTime } from "./_helpers";
 import type { TimelineItem } from "./_types";
@@ -13,8 +15,9 @@ import type { TimelineItem } from "./_types";
  * The feed itself is unchanged: same ordering (the page still builds it with
  * `buildProjectTimelineItems`), same empty sentence, same two-column grid.
  */
-export function ProjectActivityTimeline({ timelineItems, timeZone, deliverableReadState = "readable" }: {
+export function ProjectActivityTimeline({ timelineItems, citedRuns, timeZone, deliverableReadState = "readable" }: {
   timelineItems: TimelineItem[];
+  citedRuns?: CitedRuns;
   /** The workspace's time zone. Every time here is printed on its clock. */
   timeZone: string;
   deliverableReadState?: "readable" | "pending" | "unreadable";
@@ -53,6 +56,7 @@ export function ProjectActivityTimeline({ timelineItems, timeZone, deliverableRe
                   </div>
                   <p className={item.runHref ? "module-record-summary line-clamp-3 whitespace-pre-line" : "module-record-summary"}>{item.description}</p>
                   {item.notMeasured ? <p className="module-record-summary">{item.notMeasured}</p> : null}
+                  <CitedRunLine citation={item.citedRun} runs={citedRuns} />
                   {item.runHref ? <Link href={item.runHref} className="text-sm font-semibold underline">Open full run</Link> : null}
                 </div>
               </div>

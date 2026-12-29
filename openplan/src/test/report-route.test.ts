@@ -811,6 +811,13 @@ describe("POST /api/report", () => {
       return { source, drawn: pdfDrawnText(bytes) };
     }
 
+    it("labels one readable generation time separately from the analysis time", async () => {
+      const { drawn } = await pdfText();
+      expect(drawn.match(/Generated(?::| \d{4}-)/g)).toHaveLength(1);
+      expect(drawn).toMatch(/Generated: [A-Z][a-z]{2} \d{1,2}, \d{4}/);
+      expect(drawn).toContain("Analysis run:");
+    });
+
     it("carries the run's figures and strips the grounding tokens", async () => {
       const { drawn } = await pdfText();
       expect(drawn).toContain("12345 residents");

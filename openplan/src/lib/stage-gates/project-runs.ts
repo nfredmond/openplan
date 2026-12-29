@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { analysisRunHref } from "@/lib/analysis/run-link";
+import type { RunCitation } from "@/lib/stage-gates/summary";
 import { readEveryPageAsResult, type PagedReadPage } from "@/lib/supabase/paged-read";
 
 type Client = Pick<SupabaseClient, "from">;
@@ -14,7 +16,7 @@ export const RUN_CITATION_TABLES = {
 
 export type RunCitationKey = keyof typeof RUN_CITATION_TABLES;
 
-export type CitableProjectRun = { id: string; title: string; status?: string | null; created_at?: string | null };
+export type CitableProjectRun = { id: string; title: string; status?: string | null; created_at?: string | null; model_id?: string | null };
 
 /**
  * The PostgREST `or` filter that keeps only the runs one project may cite: runs
@@ -98,7 +100,7 @@ export async function projectMayCiteRun(
 
 const CITABLE_RUN_COLUMNS: Record<RunCitationKey, string> = {
   runId: "id, title, created_at",
-  modelRunId: "id, title:run_title, status, created_at",
+  modelRunId: "id, title:run_title, status, created_at, model_id",
   countyRunId: "id, title:run_name, status:stage, created_at",
 };
 
@@ -121,4 +123,42 @@ export async function readCitableProjectRuns(
     // The columns are chosen by kind, so the client cannot type the rows.
     return page as PromiseLike<PagedReadPage<CitableProjectRun, ReadError>>;
   }, "This project has more runs than could be read.", { exactCount: true });
+}
+
+const RUN_HREFS: Record<RunCitationKey, (run: CitableProjectRun) => string> = {
+  runId: (run) => analysisRunHref(run.id),
+  modelRunId: (run) => `/models/${run.model_id}?citedRunId=${run.id}#model-run-${run.id}`,
+  countyRunId: (run) => `/county-runs/${run.id}`,
+};
+
+/** The name and page of each cited run, by kind and id. The three tables have independent keys. */
+export type CitedRuns = Record<string, { title: string; href: string }>;
+
+/**
+ * The runs these decisions cite, read as the signed-in person. One they may not
+ * open is left out, and so is one from another workspace.
+ */
+export async function readCitedRuns(
+  supabase: Client,
+  workspaceId: string,
+  citations: Array<RunCitation | null>
+): Promise<{ data: CitedRuns; error: ReadError | null }> {
+  const kinds = Object.keys(RUN_CITATION_TABLES) as RunCitationKey[];
+  const reads = await Promise.all(
+    kinds.map(async (kind) => {
+      const ids = [...new Set(citations.flatMap((cited) => (cited?.kind === kind ? [cited.id] : [])))];
+      if (ids.length === 0) return { runs: [], error: null };
+      const { data, error } = await supabase
+        .from(RUN_CITATION_TABLES[kind].table)
+        .select(CITABLE_RUN_COLUMNS[kind])
+        .eq("workspace_id", workspaceId)
+        .in("id", ids);
+      const rows = (error ? [] : data ?? []) as unknown as CitableProjectRun[];
+      return { runs: rows.map((run) => [`${kind}:${run.id}`, { title: run.title, href: RUN_HREFS[kind](run) }] as const), error };
+    })
+  );
+  return {
+    data: Object.fromEntries(reads.flatMap((read) => read.runs)),
+    error: reads.find((read) => read.error)?.error ?? null,
+  };
 }

@@ -764,7 +764,8 @@ export async function POST(request: NextRequest) {
         buildHtml(run, template, timeZone, resolvedMapViewState),
         {
           title: typeof run.title === "string" && run.title.trim() ? run.title.trim() : "Corridor Analysis Report",
-          generatedAt: typeof run.created_at === "string" ? run.created_at : null,
+          // The HTML already labels both generation and analysis times in the workspace calendar.
+          generatedAt: null,
           footerLabel: "OpenPlan corridor report",
         }
       );

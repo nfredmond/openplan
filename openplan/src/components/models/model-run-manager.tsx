@@ -23,12 +23,13 @@ import { ModelRunCeqaVmtScreen } from "@/components/models/model-run-ceqa-vmt-sc
 import { ModelRunTripGenScreen } from "@/components/models/model-run-trip-gen-screen";
 import { ModelRunEmissionsPanel } from "@/components/models/model-run-emissions-panel";
 import { ModelRunZoneResolutionPanel } from "@/components/models/model-run-zone-resolution-panel";
+import { useFieldRefusal } from "@/components/projects/use-field-refusal";
 import { ModelRunEquityPanel } from "@/components/models/model-run-equity-panel";
 import { ModelRunEngagementPanel } from "@/components/models/model-run-engagement-panel";
 import { ModelRunScreeningGradeNote } from "@/components/models/model-run-screening-grade-note";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
 import { formatDurationSeconds, formatFileSize, labelForArtifactType, labelForEngineKey } from "@/lib/models/evidence-packet";
-import { MANAGED_RUN_MODE_DEFINITIONS, getManagedRunModeDefinition, isWorkerExecutedRunMode, type ManagedRunModeKey } from "@/lib/models/run-modes";
+import { MANAGED_RUN_MODE_DEFINITIONS, getManagedRunModeDefinition, isWorkerExecutedRunMode, launchAttachesToScenarioEntry, type ManagedRunModeKey } from "@/lib/models/run-modes";
 import { resolveVmtDeterminationRunEligibility } from "@/lib/planner-pack/vmt-determination-inputs";
 import {
   IN_PROCESS_ENGINE_KEYS,
@@ -83,6 +84,8 @@ type ScenarioEntryOption = {
   entryType: string;
   status: string;
   assumptionCount: number;
+  /** Whether the entry has the land uses Trip Generation runs on. */
+  hasTripGeneration?: boolean;
 };
 
 /**
@@ -202,6 +205,8 @@ type ModelRunManagerProps = {
   scenarioEntries: ScenarioEntryOption[];
   /** The newest runs. The page loads a limited number of them. */
   modelRuns: ManagedModelRun[];
+  /** An older result opened from a citation, separate from recent launch history. */
+  linkedRun?: ManagedModelRun;
   /** Every run this model has. Null when the count could not be read. */
   runTotal?: number | null;
   schemaPending: boolean;
@@ -243,6 +248,8 @@ type ModelRunManagerProps = {
    * default.
    */
   initialEngineKey?: ManagedRunModeKey;
+  /** The model's primary scenario set, where its scenario entries are kept. */
+  scenarioSetId?: string | null;
   /** The scenario this model opens ready to run; normally the saved baseline. */
   initialScenarioEntryId?: string;
 };
@@ -464,6 +471,7 @@ export function ModelRunManager({
   studyAreaOriginLabel = null,
   scenarioEntries,
   modelRuns,
+  linkedRun,
   runTotal = modelRuns.length,
   schemaPending,
   modelingWorkerDeclaration = "undeclared",
@@ -471,6 +479,7 @@ export function ModelRunManager({
   workspaceId = null,
   transitFeeds = [],
   initialEngineKey = "deterministic_corridor_v1",
+  scenarioSetId = null,
   initialScenarioEntryId = "",
 }: ModelRunManagerProps) {
   const router = useRouter();
@@ -539,7 +548,10 @@ export function ModelRunManager({
   // The transit skim runs in the AequilibraE worker, so only the two engines
   // that reach it may name a feed. Offering the control on an engine whose run
   // never skims transit would be a setting with no effect.
-  const usesStudyArea = engineKey !== "ite_trip_generation";
+  const isTripGeneration = engineKey === "ite_trip_generation";
+  const usesStudyArea = !isTripGeneration;
+  const attachesResults = launchAttachesToScenarioEntry(engineKey);
+  const fields = useFieldRefusal<"scenario">(() => "managed-run-scenario");
   const supportsTransitFeed = engineKey === "aequilibrae" || engineKey === "behavioral_demand";
   const selectedTransitFeed = useMemo(
     () => transitFeeds.find((feed) => feed.id === transitFeedId) ?? null,
@@ -622,6 +634,16 @@ export function ModelRunManager({
     setError(null);
     setLaunchNotice(null);
     setExecutionOutlook(null);
+    fields.clear();
+    if (isTripGeneration && !selectedScenarioEntry?.hasTripGeneration) {
+      fields.refuse(
+        "scenario",
+        selectedScenarioEntry
+          ? "This entry has no trip generation land uses. Add them on its scenario page, or choose another entry."
+          : "Choose the scenario entry whose land uses this run should use."
+      );
+      return;
+    }
     setIsLaunching(true);
 
     try {
@@ -640,7 +662,7 @@ export function ModelRunManager({
           queryText: usesStudyArea ? queryText.trim() || undefined : undefined,
           corridorGeojson: parsedCorridorGeojson || undefined,
           scenarioEntryId: scenarioEntryId || undefined,
-          attachToScenarioEntry: attachToScenarioEntry && Boolean(scenarioEntryId),
+          attachToScenarioEntry: attachesResults && attachToScenarioEntry && Boolean(scenarioEntryId),
           engineKey,
           zoneGeography: engineKey === "aequilibrae" ? zoneGeography : undefined,
           // Sent for the worker-backed engines that can calibrate; other engines
@@ -690,6 +712,7 @@ export function ModelRunManager({
     }
   }
 
+  const history = linkedRun ? [...modelRuns, linkedRun] : modelRuns;
   const latestRun = modelRuns[0] ?? null;
   const latestRunStatus = latestRun ? managedRunStatusPresentation(latestRun) : null;
   const trafficRuns = modelRuns.filter((run) => run.status === "succeeded" && run.engine_key === "aequilibrae");
@@ -860,7 +883,7 @@ export function ModelRunManager({
           <div>
             <h3 className="text-sm font-semibold text-foreground">Run setup</h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              Use the model&apos;s defaults, then optionally attach the results to a specific scenario entry.
+              Starts from the model&apos;s defaults.
             </p>
           </div>
 
@@ -872,7 +895,10 @@ export function ModelRunManager({
               id="managed-run-engine"
               className="module-select"
               value={engineKey}
-              onChange={(event) => setEngineKey(event.target.value as ManagedRunModeKey)}
+              onChange={(event) => {
+                fields.clear();
+                setEngineKey(event.target.value as ManagedRunModeKey);
+              }}
             >
               {MANAGED_RUN_MODE_DEFINITIONS.map((mode) => (
                 <option key={mode.key} value={mode.key}>
@@ -1075,38 +1101,47 @@ export function ModelRunManager({
 
           <div className="space-y-1.5">
             <label htmlFor="managed-run-scenario" className="text-compact font-semibold">
-              Scenario entry (optional)
+              {isTripGeneration ? "Scenario entry (required)" : "Scenario entry (optional)"}
             </label>
             <select
               id="managed-run-scenario"
               className="module-select"
               value={scenarioEntryId}
               onChange={(event) => setScenarioEntryId(event.target.value)}
+              aria-required={isTripGeneration}
+              {...fields.propsFor("scenario")}
             >
-              <option value="">Not attached to a scenario entry</option>
+              <option value="">{isTripGeneration ? "Choose a scenario entry" : "Not attached to a scenario entry"}</option>
               {scenarioEntries.map((entry) => (
                 <option key={entry.id} value={entry.id}>
                   {entry.label} · {entry.entryType} · {entry.assumptionCount} assumption{entry.assumptionCount === 1 ? "" : "s"}
                 </option>
               ))}
             </select>
-            {selectedScenarioEntry ? (
+            {fields.noteFor("scenario")}
+            {isTripGeneration && scenarioEntries.length === 0 ? (
               <p className="text-xs text-muted-foreground">
-                Selected entry is currently {selectedScenarioEntry.status}. If attach is enabled, the completed run will become its attached evidence.
+                {scenarioSetId ? (
+                  <Link href={`/scenarios/${scenarioSetId}`} className="underline underline-offset-2">Open the scenario set to add an entry</Link>
+                ) : (
+                  <Link href={`/models/${modelId}?tab=edit`} className="underline underline-offset-2">Choose a scenario set under Edit model</Link>
+                )}
               </p>
             ) : null}
           </div>
 
-          <label className="module-note flex items-center gap-3 text-sm text-foreground">
-            <input
-              type="checkbox"
-              className="h-4 w-4 rounded border-border"
-              checked={attachToScenarioEntry}
-              onChange={(event) => setAttachToScenarioEntry(event.target.checked)}
-              disabled={!scenarioEntryId}
-            />
-            Attach completed run to selected scenario entry
-          </label>
+          {attachesResults ? (
+            <label className="module-note flex items-center gap-3 text-sm text-foreground">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-border"
+                checked={attachToScenarioEntry}
+                onChange={(event) => setAttachToScenarioEntry(event.target.checked)}
+                disabled={!scenarioEntryId}
+              />
+              Attach completed run to selected scenario entry
+            </label>
+          ) : null}
 
           {usesStudyArea ? (
             <>
@@ -1356,9 +1391,11 @@ export function ModelRunManager({
             <div>
               <h3 className="text-sm font-semibold text-foreground">Run history</h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                {runTotal !== null && runTotal > modelRuns.length
-                  ? `The latest ${modelRuns.length} of ${runTotal} runs.`
-                  : "The latest runs launched from this model."}
+                {linkedRun
+                  ? "Recent runs plus the linked run."
+                  : runTotal !== null && runTotal > modelRuns.length
+                    ? `The latest ${modelRuns.length} of ${runTotal} runs.`
+                    : "The latest runs launched from this model."}
               </p>
             </div>
             <StatusBadge tone={runTotal ? "info" : "neutral"}>{runTotal === null ? "Count unavailable" : `${runTotal} stored`}</StatusBadge>
@@ -1386,7 +1423,7 @@ export function ModelRunManager({
             </div>
           ) : null}
 
-          {modelRuns.length === 0 ? (
+          {history.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">
               {runTotal === null
                 ? "The runs could not be read. Reload the page to try again."
@@ -1394,7 +1431,7 @@ export function ModelRunManager({
             </div>
           ) : (
             <div className="mt-5 module-record-list">
-              {modelRuns.map((run) => {
+              {history.map((run) => {
                 const resultSummary = run.result_summary_json ?? {};
                 // Through the shared presentation rule, so a composite whose inputs
                 // were missing is withheld here as it is everywhere else.

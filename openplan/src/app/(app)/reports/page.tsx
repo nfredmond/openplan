@@ -888,9 +888,9 @@ export default async function ReportsPage({
               title={reportsReadFailed ? "Report list unavailable" : "No reports yet"}
               description={reportsReadFailed
                 ? "Your reports could not be read, so none are listed. This does not mean there are none. Reload the page before making a new one."
-                : !canCreate ? "No reports are available to view here yet."
+                : !canCreate || !projectsData?.length ? "No reports are available to view here yet."
                 : "Reports turns work from across OpenPlan into a shareable document, with every number traceable back to its source. Create your first report to assemble findings for a board, a funder, or the public."}
-              action={reportsReadFailed || !canCreate ? undefined : (
+              action={reportsReadFailed || !canCreate || projectsReadFailed || !projectsData?.length ? undefined : (
                 <a href="#create-report" className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40">Create a report</a>
               )}
             />
@@ -936,7 +936,7 @@ export default async function ReportsPage({
                     ...(report.engagementCampaign
                       ? [{ label: "campaign", value: report.engagementCampaign.title }]
                       : []),
-                    { label: "next", value: actionLabel },
+                    { label: "next", value: actionLabel.replace(/^Next action: /i, "") },
                   ],
                 }}
               >
@@ -974,7 +974,7 @@ export default async function ReportsPage({
                     {report.targetLabel}
                   </span>
                   <span className="module-record-chip">Next step {releaseReviewSummary?.label ?? packetWorkStatus.label}</span>
-                  <span className="module-record-chip">Action {actionLabel}</span>
+                  <span className="module-record-chip">{actionLabel}</span>
                   {report.evidenceChainSummary && report.evidenceChainSummary.scenarioSetLinkCount > 0 ? (
                     <span className="module-record-chip">
                       {report.evidenceChainSummary.scenarioSetLinkCount} scenario set{report.evidenceChainSummary.scenarioSetLinkCount === 1 ? "" : "s"}

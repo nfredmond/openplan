@@ -118,6 +118,22 @@ describe("WorkspaceSwitcher", () => {
     await waitFor(() => expect(refreshMock).toHaveBeenCalled());
   });
 
+  it("returns focus to the replacement workspace button after the frame remounts", async () => {
+    mockFetch({ body: { workspaceId: "ws-2" } });
+    const frame = (index: number) => (
+      <WorkspaceSwitcher key={TWO[index].id} workspaces={TWO} currentWorkspaceId={TWO[index].id} currentWorkspaceName={TWO[index].name} />
+    );
+    const { rerender } = render(frame(0));
+    expect(screen.getByRole("button", { name: TWO[0].name })).not.toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: TWO[0].name }));
+    fireEvent.click(screen.getByRole("button", { name: TWO[1].name }));
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledOnce());
+    rerender(frame(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: TWO[1].name })).toHaveFocus());
+    rerender(frame(0));
+    expect(screen.getByRole("button", { name: TWO[0].name })).not.toHaveFocus();
+  });
+
   it("surfaces a switch failure instead of silently refreshing", async () => {
     mockFetch({ ok: false, status: 404, body: { error: "Workspace not found" } });
 

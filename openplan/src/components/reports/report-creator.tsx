@@ -710,10 +710,7 @@ export function ReportCreator({
     return (
       <div className="max-w-sm text-sm leading-6" role="status">
         <p className="font-semibold text-foreground">No projects available</p>
-        <p className="text-muted-foreground">
-          Create a project before opening a report packet. Reports stay tied to project records and workspace audit
-          history.
-        </p>
+        <Link href="/projects#create-project" className="underline">Create a project before opening a report packet.</Link>
       </div>
     );
   }

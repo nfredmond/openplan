@@ -1,6 +1,7 @@
 import type { ProjectRtpPosture } from "@/lib/projects/rtp-posture-writeback";
 import type { RtpEvidenceRunDisclosure, RtpModelingEvidence } from "@/lib/rtp/modeling-evidence";
 import type { ModelingClaimStatus } from "@/lib/models/evidence-backbone";
+import type { RunCitation } from "@/lib/stage-gates/summary";
 
 export type AvailableModelRun = {
   id: string;
@@ -70,6 +71,8 @@ export type TimelineItem = {
   description: string;
   /** Where the whole run is, when the description is a short form of its summary. */
   runHref?: string;
+  /** The run a gate decision cites. */
+  citedRun?: RunCitation | null;
   /** The figures the run did not measure, in words. */
   notMeasured?: string | null;
   at: string | null;

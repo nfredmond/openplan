@@ -1,3 +1,4 @@
+import { projectScenarioSets, projectScenarioReadiness } from "./_components/_scenario-readiness";
 import { currentModelResultRows } from "@/lib/models/attempt-output-read";
 import { loadReportPacketFreshness, packetEvidenceUnavailable, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
 import { presentedSummaryText, shortRunSummary } from "@/lib/analysis/run-summary-presentation";
@@ -11,7 +12,7 @@ import { ProjectRecordComposer } from "@/components/projects/project-record-comp
 import { isBudgetClear, readBudgetClear } from "@/lib/projects/budget-history";
 import { ProjectBudgetEditor } from "@/components/projects/project-budget-editor";
 import { ProjectEstimatedCostEditor } from "@/components/projects/project-estimated-cost-editor";
-import { buildStageGateRunOptions, readStageGateRuns } from "./_components/_stage-gate-runs";
+import { buildStageGateRunOptions, readStageGateRuns, withCitedRuns } from "./_components/_stage-gate-runs";
 import { summarizeBillingInvoiceRecords } from "@/lib/invoicing/invoice-records";
 import { buildGrantDecisionModelingSupport, describeProjectGrantModelingReadiness } from "@/lib/grants/modeling-evidence";
 import { buildAerialProjectPosture, describeAerialProjectPosture } from "@/lib/aerial/public";
@@ -264,12 +265,7 @@ export default async function ProjectDetailPage({
       .limit(5),
     projectModelRunsResult: () => supabase.from("model_runs").select("id").eq("project_id", project.id).limit(50),
     projectReportResult: () => recentProjectReports(supabase, project),
-    scenarioSetsResult: () => supabase
-      .from("scenario_sets")
-      .select("id, title, status, planning_question, updated_at")
-      .eq("project_id", project.id)
-      .order("updated_at", { ascending: false })
-      .limit(8),
+    scenarioSetsResult: () => projectScenarioSets(supabase, project.id),
     scheduleLaneRead: () => withOwnReadLog((own) => loadProjectScheduleLanes(supabase as unknown as ProjectRecordLaneSupabaseLike, project.id, own)),
     // Read every budget source from one caller-scoped snapshot. The server
     // retains the deliverable schema fallbacks and classifies each source error.
@@ -411,21 +407,13 @@ export default async function ProjectDetailPage({
       supabase as unknown as Parameters<typeof loadRtpHorizonBandsByCycle>[0],
       linkedRtpCycleIds
     ),
-    scenarioEntriesResult: () => {
-      const scenarioSetIds = idsOf(scenarioSetsResult, "id");
-      return scenarioSetIds.length
-        ? supabase
-            .from("scenario_entries")
-            .select("id, scenario_set_id, entry_type, status, attached_run_id")
-            .in("scenario_set_id", scenarioSetIds)
-        : { data: [], error: null };
-    },
-    stageGateBoard: () => stageGateBinding
-      ? loadProjectStageGateBoard(supabase as unknown as StageGateDecisionQuerySupabaseLike, {
+    scenarioEntriesResult: () => projectScenarioReadiness(supabase, project.workspace_id, scenarioSetsResult.data ?? []),
+    stageGateBoard: async () => stageGateBinding
+      ? withCitedRuns(supabase, project.workspace_id, await loadProjectStageGateBoard(supabase as unknown as StageGateDecisionQuerySupabaseLike, {
           workspaceId: project.workspace_id,
           projectId: project.id,
           templateId: stageGateBinding.templateId,
-        })
+        }))
       : null,
     engagementItemsResult: () => {
       const engagementCampaignIds = idsOf(engagementCampaignRead.result, "id");
@@ -545,26 +533,16 @@ export default async function ProjectDetailPage({
   const projectReportCount = projectReportsPending ? 0 : projectReportResult.count;
 
   const scenarioSetLane = laneOutcome(reads, "this project's scenario sets", scenarioSetsResult);
-  const scenarioSets = scenarioSetLane.rows as Array<{
-        id: string;
-        title: string;
-        status: string;
-        planning_question: string | null;
-        updated_at: string;
-      }>;
+  const scenarioSets = scenarioSetsResult.data ?? [];
   const scenarioSetsPending = scenarioSetLane.pending;
-  const scenarioEntryLane = laneOutcome(reads, "this project's scenario entries", scenarioEntriesResult);
-  const scenarioEntries = scenarioEntryLane.rows as Array<{
-        id: string;
-        scenario_set_id: string;
-        entry_type: string;
-        status: string;
-        attached_run_id: string | null;
-      }>;
+  const scenarioEntryLane = laneOutcome(reads, "this project's scenario entries and attached runs", scenarioEntriesResult);
+  const comparisons = scenarioEntriesResult.data ?? [];
   const scenarioEntriesPending = scenarioEntryLane.pending;
 
   const recentGateDecisions = stageGateBoard?.decisions ?? [];
   const stageGateSummary = stageGateBoard?.summary ?? null;
+  const citedRuns = stageGateBoard?.citedRuns.data;
+  reads.check("the runs gate decisions cite", stageGateBoard?.citedRuns);
 
   // The two dated control lanes. Projections, caps and the pending-vs-failed
   // distinction all live in the loader — see _record-lanes.ts.
@@ -1004,11 +982,9 @@ export default async function ProjectDetailPage({
     scenarios: {
       scenarioSetCount: scenarioSets.length,
       activeScenarioSetCount: scenarioSets.filter((set) => set.status === "active").length,
-      baselineCount: scenarioEntries.filter((entry) => entry.entry_type === "baseline").length,
-      readyAlternativeCount: scenarioEntries.filter(
-        (entry) => entry.entry_type === "alternative" && entry.status === "ready"
-      ).length,
-      attachedRunCount: scenarioEntries.filter((entry) => Boolean(entry.attached_run_id)).length,
+      baselineCount: comparisons.filter(summary => summary.baselineEntryPresent).length,
+      readyAlternativeCount: comparisons.reduce((count, summary) => count + summary.readyAlternatives, 0),
+      attachedRunCount: scenarioEntriesResult.attachedRunCount ?? 0,
     },
     funding: {
       hasTargetNeed: fundingStackSummary.hasTargetNeed,
@@ -1269,6 +1245,7 @@ export default async function ProjectDetailPage({
           stageGateSummary={stageGateSummary}
           reviewUnavailableReason={reviewUnavailableReason}
           stageGateRunOptions={stageGateRunOptions}
+          citedRuns={citedRuns}
           canRecordDecision={Boolean(stageGateBinding) && canAccessWorkspaceAction("stage_gates.decisions.write", projectRole)}
           identity={{
             id: project.id,
@@ -1439,7 +1416,7 @@ export default async function ProjectDetailPage({
             assigneeRoster={assigneeRoster}
           />
 
-          <ProjectActivityTimeline timeZone={timeZone} timelineItems={timelineItems} deliverableReadState={deliverableReadState} />
+          <ProjectActivityTimeline timeZone={timeZone} timelineItems={timelineItems} citedRuns={citedRuns} deliverableReadState={deliverableReadState} />
       </PageTabPanel>
     </section>
   );

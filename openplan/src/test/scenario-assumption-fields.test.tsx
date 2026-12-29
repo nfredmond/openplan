@@ -29,7 +29,7 @@ const SAVED = {
   tripGenProgram: { lineItems: [{ rateKey: "hotel", quantity: 10, phase: 2 }, "odd"], peakHourNote: "x", avgTripLengthMiles: 5, comparisonBasis: "no_build_zero" },
 };
 
-function renderEntry(assumptions: Record<string, unknown>, options: { canWrite?: boolean; type?: string; run?: string | null } = {}) {
+function renderEntry(assumptions: Record<string, unknown>, options: { canWrite?: boolean; type?: string; run?: string | null; models?: Array<{ id: string; title: string }> } = {}) {
   render(
     <ScenarioEntryRegistry
       calendar={null}
@@ -43,7 +43,7 @@ function renderEntry(assumptions: Record<string, unknown>, options: { canWrite?:
         attachedRun: options.run ? { id: options.run, title: "Counts" } : null,
       }]}
       runs={[]}
-      models={[]}
+      models={options.models ?? []}
       baselineEntryId="entry"
       linkedReports={[]}
       canWrite={options.canWrite ?? true}
@@ -57,6 +57,34 @@ const add = (name: string, value: string) => {
   fireEvent.change(screen.getAllByLabelText("Name").at(-1)!, { target: { value: name } });
   fireEvent.change(screen.getAllByLabelText("Value").at(-1)!, { target: { value } });
 };
+
+describe("a run launched from a scenario entry", () => {
+  const models = [{ id: "model", title: "Travel model" }];
+  const engine = (value: string) => fireEvent.change(screen.getByLabelText("Run engine"), { target: { value } });
+  const launch = () => fireEvent.click(screen.getByRole("button", { name: "Launch managed run" }));
+
+  it("promises an attached run only for the method that attaches one", () => {
+    renderEntry({}, { models });
+    expect(screen.getByText("A completed run is attached to this entry.")).toBeInTheDocument();
+    engine("aequilibrae");
+    expect(screen.getByText("The run is saved with the model, not attached to this entry.")).toBeInTheDocument();
+  });
+
+  it("does not start Trip Generation on an entry with no land uses", async () => {
+    renderEntry({ lanes: 2 }, { models });
+    engine("ite_trip_generation");
+    launch();
+    expect(screen.getByText(/Add trip generation land uses/)).toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+  });
+
+  it("starts it on an entry that has them", async () => {
+    renderEntry(SAVED, { models });
+    engine("ite_trip_generation");
+    launch();
+    await waitFor(() => expect(bodies[0]).toMatchObject({ engineKey: "ite_trip_generation", scenarioEntryId: "entry", attachToScenarioEntry: false }));
+  });
+});
 
 describe("the scenario entry form edits assumptions line by line", () => {
   it("changes only the line that was edited and keeps every other key and value as stored", async () => {
@@ -174,6 +202,16 @@ describe("the scenario entry form edits assumptions line by line", () => {
     expect(hotel.getByLabelText(/Pass-by share.*0 to 1/)).toHaveAttribute("max", "1");
   });
 
+  it("marks the first invalid share on a changed trip program", () => {
+    renderEntry({ tripGenProgram: { ...SAVED.tripGenProgram, lineItems: [SAVED.tripGenProgram.lineItems[0]] } });
+    const share = screen.getByLabelText(/Pass-by share/);
+    fireEvent.change(share, { target: { value: "1.5" } });
+    fireEvent.submit(share.closest("form")!);
+    expect(share).toHaveFocus();
+    expect(share).toHaveAccessibleDescription("Enter a share from 0 to 1.");
+    expect(bodies).toEqual([]);
+  });
+
   it("groups thousands in a recorded value", () => {
     renderEntry({ population: 41200 });
     expect(screen.getByText("41,200")).toBeInTheDocument();
@@ -184,7 +222,8 @@ describe("the scenario entry form edits assumptions line by line", () => {
     type("Quantity (rooms)", "12");
     save();
     // "odd" is not a land use, so the changed program could not run and is refused.
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Trip generation needs/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Remove this land use/);
+    expect(within(screen.getByRole("group", { name: "Land use 2" })).getByLabelText("Quantity")).toHaveFocus();
     expect(bodies).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Remove Land use 2" }));
     save();
@@ -210,13 +249,28 @@ describe("the scenario entry form edits assumptions line by line", () => {
     render(<ScenarioEntryComposer scenarioSetId="set" hasBaseline={false} runs={[]} />);
     type("Label", "Build");
     fireEvent.click(screen.getByRole("button", { name: "Add trip generation" }));
+    const submitEntry = () => fireEvent.click(screen.getByRole("button", { name: "Add scenario entry" }));
+    submitEntry();
+    expect(screen.getByLabelText("Add a land use")).toHaveFocus();
+    expect(screen.getByLabelText("Add a land use")).toHaveAccessibleDescription(/Add at least one land use/);
     type("Add a land use", "single_family_detached");
     expect(screen.queryByRole("group", { name: "Single-family detached home" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Add land use" }));
-    fireEvent.change(within(screen.getByRole("group", { name: "Single-family detached home" })).getByLabelText(/^Quantity/), { target: { value: "40" } });
+    const quantity = within(screen.getByRole("group", { name: "Single-family detached home" })).getByLabelText(/^Quantity/);
+    submitEntry();
+    expect(quantity).toHaveFocus();
+    expect(quantity).toHaveAccessibleDescription(/Enter a quantity/);
+    fireEvent.change(quantity, { target: { value: "40" } });
     fireEvent.click(screen.getByRole("button", { name: "Add scenario entry" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/trip length above zero/);
+    const length = screen.getByLabelText("Average trip length (miles)");
+    expect(length).toHaveFocus();
+    expect(length).toHaveAccessibleDescription(/trip length above zero/);
     type("Average trip length (miles)", "6");
+    submitEntry();
+    expect(screen.getByLabelText("Comparison basis")).toHaveFocus();
+    expect(screen.getByLabelText("Comparison basis")).toHaveAccessibleDescription("Choose a comparison basis.");
+    expect(bodies).toHaveLength(0);
     type("Comparison basis", "no_build_zero");
     fireEvent.click(screen.getByRole("button", { name: "Add scenario entry" }));
     await waitFor(() => expect(bodies).toHaveLength(1));

@@ -11,13 +11,14 @@ import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { changedFields } from "@/lib/api/changed-fields";
 import { RecordedFields } from "@/components/scenarios/recorded-fields";
-import { ScenarioAssumptionFields } from "@/components/scenarios/scenario-assumption-fields";
-import { applyAssumptionDraft, assumptionDraft } from "@/lib/scenarios/assumption-draft";
+import { ScenarioAssumptionFields, useTripFields } from "@/components/scenarios/scenario-assumption-fields";
+import { applyAssumptionDraft, assumptionDraft, TripFieldError } from "@/lib/scenarios/assumption-draft";
 import { countPlanningFields, planningFields } from "@/lib/scenarios/comparison-source-context";
 import { Textarea } from "@/components/ui/textarea";
 import {
   MANAGED_RUN_MODE_DEFINITIONS,
   getManagedRunModeDefinition,
+  launchAttachesToScenarioEntry,
   type ManagedRunModeKey,
 } from "@/lib/models/run-modes";
 import {
@@ -93,11 +94,6 @@ type ModelOption = {
 const LAUNCHABLE_RUN_MODES = MANAGED_RUN_MODE_DEFINITIONS.filter(
   (definition) => definition.availability === "launchable"
 );
-
-/** In-process engines record the run only — they deliberately do NOT attach it
- * as scenario-entry evidence (the sketch/trip-gen branches are recorded-only).
- * The launch card must say so instead of implying promotion. */
-const RECORDED_ONLY_ENGINE_KEYS: ReadonlySet<string> = new Set(["sketch_abm", "ite_trip_generation"]);
 
 /**
  * WHICH OF THIS PANEL'S INPUTS COULD NOT BE READ.
@@ -224,6 +220,10 @@ function ScenarioEntryLaunchButton({
       setError("Select a model before launching.");
       return;
     }
+    if (selectedEngineKey === "ite_trip_generation" && !entry.assumptions_json?.tripGenProgram) {
+      setError("Add trip generation land uses to this entry first.");
+      return;
+    }
 
     setError(null);
     setIsLaunching(true);
@@ -235,7 +235,7 @@ function ScenarioEntryLaunchButton({
         body: JSON.stringify({
           scenarioEntryId: entry.id,
           title: `${entry.label} managed run`,
-          attachToScenarioEntry: true,
+          attachToScenarioEntry: launchAttachesToScenarioEntry(selectedEngineKey),
           engineKey: selectedEngineKey,
         }),
       });
@@ -303,9 +303,9 @@ function ScenarioEntryLaunchButton({
         ))}
       </select>
       <p className="text-xs text-muted-foreground">
-        {RECORDED_ONLY_ENGINE_KEYS.has(selectedEngineKey)
-          ? "The run is saved with the model, not attached to this entry."
-          : "A completed run is attached to this entry."}
+        {launchAttachesToScenarioEntry(selectedEngineKey)
+          ? "A completed run is attached to this entry."
+          : "The run is saved with the model, not attached to this entry."}
         {selectedEngineKey === "ite_trip_generation" ? " It uses the trip generation land uses saved with this entry." : ""}
       </p>
       <Button type="button" variant="outline" size="sm" onClick={() => void handleLaunch()} disabled={isLaunching || !selectedModelId}>
@@ -375,6 +375,8 @@ function ScenarioEntryCard({
   );
   const [sortOrder, setSortOrder] = useState(String(entry.sort_order));
   const [savedAssumptions, setSavedAssumptions] = useState(entry.assumptions_json ?? {});
+  const fields = useTripFields();
+  const assumptionId = `entry-assumptions-${entry.id}`;
   const [assumptions, setAssumptions] = useState(() => assumptionDraft(savedAssumptions));
   const details = { entryType, label, summary: summary || null, status, attachedEvidence, sortOrder, assumptions };
   const [savedDetails, setSavedDetails] = useState(details);
@@ -490,6 +492,10 @@ function ScenarioEntryCard({
       setMessage("Saved.");
       router.refresh();
     } catch (submitError) {
+      if (submitError instanceof TripFieldError) {
+        fields.refuse(`${assumptionId}-trips-${submitError.field}`, submitError.message);
+        return;
+      }
       setError(submitError instanceof Error ? submitError.message : "Failed to update scenario entry");
     } finally {
       setIsSaving(false);
@@ -754,7 +760,7 @@ function ScenarioEntryCard({
           </div>
 
           <ScenarioAssumptionFields
-            idPrefix={`entry-assumptions-${entry.id}`}
+            fields={fields} idPrefix={assumptionId}
             draft={assumptions}
             onChange={(draft) => { setError(null); setAssumptions(draft); }}
           />

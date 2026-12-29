@@ -15,7 +15,7 @@ const SCOPE = { workspaceId: WORKSPACE_ID, projectId: PROJECT_ID };
 const BOARD = { ...SCOPE, templateId: "ca_stage_gates_v0_1" };
 const FIRST_GATE = "G01_INITIATION_AUTHORIZATION";
 const SECOND_GATE = "G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS";
-const SELECTED_COLUMNS = "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts";
+const SELECTED_COLUMNS = "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts, run_id, model_run_id, county_run_id";
 
 type Page = { data: unknown; count: unknown; error: { message: string; code?: string } | null };
 

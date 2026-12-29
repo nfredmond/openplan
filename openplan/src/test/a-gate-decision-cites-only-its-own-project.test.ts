@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildStageGateRunOptions, readStageGateRuns } from "@/app/(app)/projects/[projectId]/_components/_stage-gate-runs";
 import { countyRunStageLabelFor } from "@/lib/models/county-onramp";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
-import { projectMayCiteRun, readCitableProjectRuns } from "@/lib/stage-gates/project-runs";
+import { projectMayCiteRun, readCitableProjectRuns, readCitedRuns } from "@/lib/stage-gates/project-runs";
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 
 /** Two projects in one workspace. A gate decision on one may not rest on the other's runs. */
@@ -117,5 +117,32 @@ describe("the runs a gate decision may cite", () => {
       allowed: false, error: { message: "permission denied" },
     });
     expect((await readCitableProjectRuns(failing, project, "modelRunId")).data).toBeNull();
+  });
+});
+
+describe("the runs recorded decisions cite", () => {
+  const cited = [
+    { kind: "modelRunId", id: "attached" },
+    { kind: "modelRunId", id: "another-agency" },
+    { kind: "runId", id: "study" },
+    null,
+    { kind: "countyRunId", id: "county-wide" },
+  ] as const;
+
+  it("names and links each one, and leaves out a run from another workspace", async () => {
+    expect(await readCitedRuns(client(), "ws", [...cited])).toEqual({
+      data: {
+        "modelRunId:attached": { title: "attached", href: "/models/model-none?citedRunId=attached#model-run-attached" },
+        "runId:study": { title: "study", href: "/explore?runId=study#analysis-run-result" },
+        "countyRunId:county-wide": { title: "County check", href: "/county-runs/county-wide" },
+      },
+      error: null,
+    });
+  });
+
+  it("reports a failed read and keeps the names it did get", async () => {
+    const { data, error } = await readCitedRuns(client({ model_runs: "permission denied" }), "ws", [...cited]);
+    expect(error).toMatchObject({ message: "permission denied" });
+    expect(Object.keys(data)).toEqual(["runId:study", "countyRunId:county-wide"]);
   });
 });

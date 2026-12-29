@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 
@@ -200,9 +201,7 @@ export function ScenarioSetCreator({
     return (
       <div className="max-w-sm text-sm leading-6" role="status">
         <p className="font-semibold text-foreground">No projects available</p>
-        <p className="text-muted-foreground">
-          Create a project before opening a scenario set. Scenario sets stay anchored to a real project container.
-        </p>
+        <Link href="/projects#create-project" className="underline">Create a project before opening a scenario set.</Link>
       </div>
     );
   }

@@ -29,7 +29,7 @@ import { getManagedRunModeDefinition } from "@/lib/models/run-modes";
 import { hasGuidedProjectComparisonIntent } from "@/lib/models/project-comparison";
 import { buildGuidedComparisonResults } from "@/lib/models/guided-comparison-results";
 import { loadGuidedComparisonEvidence } from "@/lib/models/guided-comparison-evidence-server";
-import { buildScenarioComparisonBoard } from "@/lib/scenarios/comparison-board";
+import { scenarioComparisons } from "@/lib/scenarios/comparisons";
 import { scenarioComparisonSourceContextFromMetadata } from "@/lib/scenarios/comparison-source-context";
 import { looksLikePendingScenarioSpineSchema } from "@/lib/scenarios/api";
 import { loadSavedRunEvidence, type SavedRunEvidence } from "@/lib/scenarios/saved-run-evidence-server";
@@ -40,7 +40,6 @@ import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-not
 import { createClient } from "@/lib/supabase/server";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
-  buildScenarioComparisonSummary, comparisonRefusalFor,
   buildScenarioLinkedReports,
   buildScenarioStudioHref,
   scenarioStatusTone,
@@ -396,16 +395,6 @@ export default async function ScenarioSetDetailPage({
     modelRunOptionRows = [];
   }
 
-  const baselineEntry =
-    entries.find((entry) => entry.id === scenarioSet.baseline_entry_id) ??
-    entries.find((entry) => entry.entry_type === "baseline") ??
-    null;
-  const alternativeEntries = entries.filter((entry) => entry.entry_type === "alternative");
-  const comparisonBoard = buildScenarioComparisonBoard({
-    scenarioSetId: scenarioSet.id,
-    baselineEntry,
-    alternativeEntries,
-  });
   // Narrow model_runs lookup for the trip-gen comparison save affordance: the
   // newest succeeded ite_trip_generation run per entry. Degrades to "no
   // affordance" on any lookup failure (e.g. the model_runs module migration is
@@ -446,19 +435,11 @@ export default async function ScenarioSetDetailPage({
       latestTripGenRunByEntryId.set(run.scenario_entry_id, run);
     }
   }
-  // The spine route only accepts a baseline-typed baselineEntryId and a
-  // non-baseline candidateEntryId, so the affordance follows the same pairing:
-  // the set's baseline entry vs the first non-baseline entry with a succeeded
-  // trip-generation run.
+  const {
+    baselineEntry, alternativeEntries, comparisonBoard, tripGenCandidateEntry,
+    isTripGenPair, refusalFor, comparisonSummary,
+  } = scenarioComparisons(scenarioSet.id, scenarioSet.baseline_entry_id, entries, latestTripGenRunByEntryId);
   const tripGenBaselineRun = baselineEntry ? latestTripGenRunByEntryId.get(baselineEntry.id) ?? null : null;
-  const tripGenCandidateEntry = tripGenBaselineRun
-    ? entries.find(
-        (entry) =>
-          entry.id !== baselineEntry?.id &&
-          entry.entry_type !== "baseline" &&
-          latestTripGenRunByEntryId.has(entry.id)
-      ) ?? null
-    : null;
   const tripGenCandidateRun = tripGenCandidateEntry
     ? latestTripGenRunByEntryId.get(tripGenCandidateEntry.id) ?? null
     : null;
@@ -491,24 +472,16 @@ export default async function ScenarioSetDetailPage({
   // are compared on the Comparisons tab.
   const canSaveComparison = canWrite && !comparisonSnapshotsSchemaPending;
   const tripGenReadyReason = (entry: (typeof entries)[number]) =>
-    entry.id === tripGenCandidateEntry?.id &&
-    [entry, baselineEntry].every((side) => side?.attachedModelRun?.engine_key === "ite_trip_generation")
+    isTripGenPair(entry)
       ? `Both have a completed trip generation run.${canSaveComparison ? " Compare them under Comparisons and reports." : ""}`
       : null;
-  const corridorRefusal = comparisonRefusalFor(comparisonBoard);
   const comparisonRefusal = (entry: (typeof entries)[number]) => {
-    if (tripGenReadyReason(entry)) return null;
-    const refusal = corridorRefusal(entry);
+    const refusal = refusalFor(entry);
+    if (!refusal) return null;
     const fourRun = canSaveComparison && guidedProjectComparison && entry.id === guidedCandidateEntry?.id &&
       !comparisonBoard.some((card) => card.entryId === entry.id);
     return fourRun ? `${refusal} Use the four-run comparison under Comparisons and reports.` : refusal;
   };
-  const comparisonSummary = buildScenarioComparisonSummary({
-    baselineEntryId: baselineEntry?.id,
-    baselineRunId: baselineEntry?.attached_run_id ?? baselineEntry?.attached_model_run_id ?? null,
-    refusals: alternativeEntries.map(comparisonRefusal),
-    candidateRunIds: alternativeEntries.map((entry) => entry.attached_run_id ?? entry.attached_model_run_id ?? null),
-  });
   const comparisonSnapshotIds = comparisonSnapshots.map((snapshot) => snapshot.id);
   const comparisonIndicatorDeltasResult = comparisonSnapshotIds.length
     ? await supabase

@@ -78,12 +78,42 @@ function removeAt(record: Assumptions, [key, ...rest]: string[]) {
   if (!rest.length || (group && !Object.keys(group).length)) delete record[key];
 }
 
-function programIsComplete(program: Assumptions): boolean {
+export class TripFieldError extends Error {
+  constructor(readonly field: string, message: string) {
+    super(message);
+  }
+}
+
+/** Check the editable inputs in screen order, then let the engine check the full program. */
+function checkProgram(program: Assumptions) {
+  if (!Array.isArray(program.lineItems) || !program.lineItems.length) {
+    throw new TripFieldError("add-use", "Add at least one land use.");
+  }
+  for (const [index, value] of program.lineItems.entries()) {
+    const item = asRecord(value);
+    if (!item || (!item.rateKey && !item.rate)) {
+      throw new TripFieldError(`use-${index}`, "Remove this land use and add it again to choose a rate.");
+    }
+    if (typeof item.quantity !== "number" || !Number.isFinite(item.quantity) || item.quantity < 0) {
+      throw new TripFieldError(`use-${index}`, "Enter a quantity of zero or more.");
+    }
+    for (const [field, share] of [["internal", item.internalCaptureShare], ["passby", item.passByShare]] as const) {
+      if (share != null && (typeof share !== "number" || !Number.isFinite(share) || share < 0 || share > 1)) {
+        throw new TripFieldError(`${field}-${index}`, "Enter a share from 0 to 1.");
+      }
+    }
+  }
+  const length = program.avgTripLengthMiles;
+  if (typeof length !== "number" || !Number.isFinite(length) || length <= 0) {
+    throw new TripFieldError("trip-length", "Enter an average trip length above zero.");
+  }
+  if (!(TRIP_GEN_COMPARISON_BASES as readonly unknown[]).includes(program.comparisonBasis)) {
+    throw new TripFieldError("trip-basis", "Choose a comparison basis.");
+  }
   try {
     computeTripGeneration(program as unknown as TripGenProgramInput);
-    return (TRIP_GEN_COMPARISON_BASES as readonly unknown[]).includes(program.comparisonBasis);
   } catch {
-    return false;
+    throw new Error("Check the land use rates and quantities. The trip totals could not be calculated.");
   }
 }
 
@@ -123,8 +153,10 @@ export function applyAssumptionDraft(saved: Assumptions, draft: AssumptionDraft)
 
   if (draft.program !== asRecord(saved.tripGenProgram)) {
     if (!draft.program) delete next.tripGenProgram;
-    else if (programIsComplete(draft.program)) next.tripGenProgram = draft.program;
-    else throw new Error("Trip generation needs a trip length above zero, a comparison basis and a quantity for each land use. Shares run from 0 to 1.");
+    else {
+      checkProgram(draft.program);
+      next.tripGenProgram = draft.program;
+    }
   }
   return next;
 }

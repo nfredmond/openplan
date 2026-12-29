@@ -136,6 +136,31 @@ describe("authorized model recovery page join", () => {
     expect(managerProps(await load())?.modelRuns[0].recovery).toEqual({ state: "unavailable" });
     expect(mocks.reap).toHaveBeenCalledExactlyOnceWith([]);
   });
+  it("loads an older citation separately, within the signed-in workspace and model", async () => {
+    const older = "30000000-0000-4000-8000-000000000002";
+    const oldRun = { id: older, model_id: model, status: "succeeded", run_title: "Older check", stages: [], artifacts: [] };
+    results.set("model_runs", { ...results.get("model_runs")!, count: 15 });
+    let runReads = 0;
+    mocks.from.mockImplementation((table: string) => {
+      const query = builder(table);
+      if (table === "model_runs" && ++runReads === 2) {
+        query.then = (done: (result: Result) => unknown) => done({ data: oldRun, error: null });
+      }
+      return query;
+    });
+    const page = await Page({ params: Promise.resolve({ modelId: model }), searchParams: Promise.resolve({ citedRunId: older }) });
+    const props = managerProps(page);
+    expect(props?.linkedRun).toMatchObject({ id: older, run_title: "Older check" });
+    expect(props?.modelRuns.map(row => row.id)).toEqual([run]);
+    expect(props?.runTotal).toBe(15);
+    const reads = queries.filter(query => query.table === "model_runs");
+    const select = reads.filter(query => query.method === "select");
+    expect(select[1].args[0]).toEqual(select[0].args[0]);
+    const filters = reads.slice(reads.indexOf(select[1])).filter(query => query.method === "eq").map(query => query.args);
+    expect(filters).toEqual(expect.arrayContaining([["workspace_id", workspace], ["model_id", model], ["id", older], ["status", "succeeded"]]));
+    expect(mocks.reap).toHaveBeenCalledExactlyOnceWith([]);
+  });
+
   it("hands over the exact number of runs, not the number it loaded", async () => {
     results.set("model_runs", { ...results.get("model_runs")!, count: 15 });
     expect(managerProps(await load())?.runTotal).toBe(15);

@@ -184,6 +184,14 @@ export default async function ModelDetailPage({
     notFound();
   }
 
+  const runsForModel = () => supabase
+    .from("model_runs")
+    .select(
+      "id, attempt_managed, model_id, scenario_entry_id, source_analysis_run_id, engine_key, status, run_title, result_summary_json, error_message, failure_count, last_failure_message, corridor_geojson, started_at, completed_at, created_at, updated_at, stages:model_run_stages(id, stage_name, status, sort_order, started_at, completed_at, updated_at, error_message, log_tail), artifacts:model_run_artifacts(id, run_id, attempt_id, stage_id, artifact_type, file_url, file_size_bytes, content_hash, metadata_json)",
+      { count: "exact" }
+    )
+    .eq("model_id", model.id);
+
   const [projectsResult, scenarioOptionsResult, primaryProjectResult, primaryScenarioResult, plansResult, reportsResult, datasetsResult, runsResult, linksResult, scenarioEntriesResult, modelRunsResult, scenarioAssumptionSetsResult, scenarioDataPackagesResult, scenarioIndicatorSnapshotsResult, workspaceResult, recoveryMembershipResult] =
     await Promise.all([
       supabase.from("projects").select("id, name").eq("workspace_id", model.workspace_id).order("updated_at", { ascending: false }),
@@ -227,13 +235,7 @@ export default async function ModelDetailPage({
             .order("sort_order", { ascending: true })
             .order("created_at", { ascending: true })
         : Promise.resolve({ data: [], error: null }),
-      supabase
-        .from("model_runs")
-        .select(
-          "id, attempt_managed, model_id, scenario_entry_id, source_analysis_run_id, engine_key, status, run_title, result_summary_json, error_message, failure_count, last_failure_message, corridor_geojson, started_at, completed_at, created_at, updated_at, stages:model_run_stages(id, stage_name, status, sort_order, started_at, completed_at, updated_at, error_message, log_tail), artifacts:model_run_artifacts(id, run_id, attempt_id, stage_id, artifact_type, file_url, file_size_bytes, content_hash, metadata_json)",
-          { count: "exact" }
-        )
-        .eq("model_id", model.id)
+      runsForModel()
         .order("created_at", { ascending: false })
         .limit(12),
       model.scenario_set_id
@@ -659,9 +661,21 @@ export default async function ModelDetailPage({
 
   const modelRunsUnreadable = modelRunsSchemaPending ? false : reads.check("this model's runs", modelRunsResult);
 
+  // A gate can cite a result older than the recent history. Use the same access
+  // and output checks, but keep it out of the active queue and launch defaults.
+  const recentRuns = modelRunsResult.data ?? [];
+  const citedId = query.citedRunId;
+  const citation = !modelRunsSchemaPending && !modelRunsUnreadable && isUuid(citedId) &&
+    !recentRuns.some(run => run.id === citedId)
+    ? await runsForModel().eq("workspace_id", model.workspace_id).eq("id", citedId).eq("status", "succeeded").maybeSingle()
+    : null;
+  const linkedRun = citation && !citation.error ? citation.data : null;
+  if (citation && !linkedRun) reads.check("the linked model run", { error: citation.error ?? { message: "Unavailable" } });
+  const displayedRuns = linkedRun ? [...recentRuns, linkedRun] : recentRuns;
+
   const modelRecoveryStatuses = modelRunsSchemaPending || modelRunsUnreadable
     ? new Map<string, ModelRecoveryStatus>()
-    : await loadModelRecoveryStatuses(model.workspace_id, modelRunsResult.data ?? []);
+    : await loadModelRecoveryStatuses(model.workspace_id, displayedRuns);
 
   // Reconcile-on-read: reap runs whose worker crashed or never picked them up
   // so the UI never shows a run stuck "running"/"queued" forever. The client
@@ -682,14 +696,14 @@ export default async function ModelDetailPage({
     ? new Map<string, ModelRunClaimDecision>()
     : await loadModelRunClaimStatuses({
         supabase,
-        modelRunIds: ((modelRunsResult.data ?? []) as Array<{ id: string }>).map((r) => r.id),
+        modelRunIds: (displayedRuns as Array<{ id: string }>).map((r) => r.id),
       });
 
   const outputCustody = new Map<string, Awaited<ReturnType<typeof readModelAttemptOutputs>>>();
-  if (!modelRunsSchemaPending && !modelRunsUnreadable) for (const run of modelRunsResult.data ?? []) {
+  if (!modelRunsSchemaPending && !modelRunsUnreadable) for (const run of displayedRuns) {
     if (run.attempt_managed === true) outputCustody.set(run.id, await readModelAttemptOutputs(model.workspace_id, run.id));
   }
-  const modelRuns = modelRunsSchemaPending ? [] : ((modelRunsResult.data ?? []) as unknown as Array<{
+  const modelRuns = modelRunsSchemaPending ? [] : (displayedRuns as unknown as Array<{
     id: string;
     status: string;
     run_title: string;
@@ -750,6 +764,7 @@ export default async function ModelDetailPage({
     entryType: entry.entry_type,
     status: entry.status,
     assumptionCount: countPlanningFields(planningFields(entry.assumptions_json)),
+    hasTripGeneration: Boolean(entry.assumptions_json?.tripGenProgram),
   }));
   /**
    * Which study area this model's run form opens with.
@@ -938,7 +953,9 @@ export default async function ModelDetailPage({
               defaultCorridorText={defaultCorridorText}
               studyAreaOriginLabel={studyArea.originLabel}
               scenarioEntries={scenarioEntryOptions}
-              modelRuns={modelRuns}
+              scenarioSetId={model.scenario_set_id}
+              modelRuns={linkedRun ? modelRuns.slice(0, -1) : modelRuns}
+              linkedRun={linkedRun ? modelRuns.at(-1) : undefined}
               runTotal={modelRunsUnreadable ? null : modelRunsResult.count ?? modelRuns.length}
               schemaPending={modelRunsSchemaPending}
               modelingWorkerDeclaration={modelingWorkerDeclaration}
