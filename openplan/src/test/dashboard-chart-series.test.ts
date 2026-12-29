@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 import {
   awardDrawdown,
@@ -11,6 +13,7 @@ import {
   type EngagementCommentRow,
   type FundingAwardRow,
 } from "@/lib/dashboard/chart-series";
+import { ChartBlockedNote } from "@/components/ui/chart-primitives";
 import {
   DASHBOARD_CHART_IDS,
   DASHBOARD_CHARTS,
@@ -237,16 +240,18 @@ describe("money drawn against money awarded", () => {
       expect(awardDrawdownTotals(awardsRead([usd]), invoicesRead([paid(null, "CAD"), { ...paid("usd", "CAD"), status: "draft" }]))!.byCurrency).toBeUndefined();
     });
 
-    it("checks the invoice against the current award terms before computing a share", () => {
+    it("keeps an all-dollar workspace's figures when an invoice predates the award's current terms, and says so", () => {
       const prior = { ...paid("usd", "USD"), award_handoff_revision_id: "prior" };
-      for (const invoice of [prior, { ...prior, award_handoff_revision_id: null }, paid("usd", null)]) {
+      const ordinary = { funding_award_id: "usd", amount: 50, status: "paid" };
+      for (const invoice of [prior, ordinary]) {
         const totals = awardDrawdownTotals(awardsRead([usd]), invoicesRead([invoice]))!;
-        expect(totals.percent).toBeNull();
-        expect(awardedFigure(totals).qualifier).toMatch(/terms|currency/);
-        expect(awardDrawdown(awardsRead([usd]), invoicesRead([invoice])).points).toEqual([]);
+        expect(awardedFigure(totals)).toEqual({ value: "$100", qualifier: "50% drawn. 1 invoice not matched to current award terms" });
+        const series = awardDrawdown(awardsRead([usd]), invoicesRead([invoice]));
+        expect(series.points[0].detail).toBe("$50 drawn against $100 authorized (50%)");
+        expect(series.footnote).toContain("1 invoice not matched to current award terms.");
       }
       const accepted = { ...prior, handoff_applicable_revision_id: "current" };
-      expect(awardDrawdownTotals(awardsRead([usd]), invoicesRead([accepted]))?.percent).toBe(50);
+      expect(awardDrawdownTotals(awardsRead([usd]), invoicesRead([accepted]))).toMatchObject({ percent: 50, disclosure: null });
       expect(awardDrawdown(awardsRead([usd]), invoicesRead([accepted])).points[0].value).toBe(50);
     });
 
@@ -254,9 +259,32 @@ describe("money drawn against money awarded", () => {
       for (const incomplete of [{ ...cad, currency_code: null }, { ...cad, current_handoff_revision_id: null }]) {
         const totals = awardDrawdownTotals(awardsRead([usd, incomplete]), invoicesRead([]))!;
         expect(totals.authorised).toBeNull();
-        expect(awardedFigure(totals).qualifier).toMatch(/terms|currency/);
-        expect(awardDrawdown(awardsRead([usd, incomplete]), invoicesRead([])).points).toEqual([]);
+        expect(awardedFigure(totals).qualifier).toBe("An award is missing its currency or current terms");
+        const series = awardDrawdown(awardsRead([usd, incomplete]), invoicesRead([]));
+        expect(series).toMatchObject({ points: [], blockedKind: "terms" });
       }
+    });
+
+    it("withholds the share, not the total, when an invoice does not state its award's currency", () => {
+      for (const [award, invoice] of [[usd, paid("usd", null)], [cad, { funding_award_id: "cad", amount: 50, status: "paid" }]] as const) {
+        const totals = awardDrawdownTotals(awardsRead([award]), invoicesRead([invoice, { ...paid(null, "USD") }]))!;
+        expect(totals).toMatchObject({ authorised: 100, percent: null });
+        expect(awardedFigure(totals).qualifier).toMatch(/^An invoice does not state the currency of its award\. 1 invoice not/);
+        const series = awardDrawdown(awardsRead([award]), invoicesRead([invoice]));
+        expect(series.blockedKind).toBe("terms");
+        expect(series.blockedReason).toBe("An invoice does not state the currency of its award. Open Grants for each award's own figures.");
+        const html = renderToStaticMarkup(createElement(ChartBlockedNote, { reason: series.blockedReason!, kind: series.blockedKind }));
+        expect(html).toContain("Check the award terms.");
+        expect(html).not.toContain("More than one currency");
+      }
+    });
+
+    it("keeps the total and share when a saved notice is not yet effective", () => {
+      const waiting = { id: "waiting", title: "Notice saved", awarded_amount: 100, latest_handoff_revision_id: "draft", current_handoff_revision_id: null, currency_code: null };
+      const rows = invoicesRead([{ funding_award_id: "waiting", amount: 50, status: "paid" }]);
+      const ordinary = { id: "ordinary", title: "Ordinary", awarded_amount: 100 };
+      expect(awardedFigure(awardDrawdownTotals(awardsRead([ordinary, waiting]), rows)!)).toEqual({ value: "$200", qualifier: "25% drawn" });
+      expect(awardDrawdown(awardsRead([ordinary, waiting]), rows).points).toHaveLength(2);
     });
 
     it("writes a workspace's one other currency as that currency", () => {
