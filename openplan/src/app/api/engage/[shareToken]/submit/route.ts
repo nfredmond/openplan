@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
@@ -352,7 +352,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     */
     const sinceMinutes = (minutes: number) => new Date(Date.now() - minutes * 60 * 1000).toISOString();
     const recentMatching = (
-      filters: Array<[key: "source_fingerprint" | "body_fingerprint" | "device_fingerprint", value: string]>,
+      filters: Array<[key: "source_fingerprint" | "body_fingerprint" | "device_fingerprint", value: string | string[]]>,
       windowMinutes: number,
       limit: number
     ) => {
@@ -361,17 +361,24 @@ export async function POST(request: NextRequest, context: RouteContext) {
         .select("id, title, body, created_at, metadata_json")
         .eq("campaign_id", campaign.id)
         .eq("source_type", "public");
-      for (const [key, value] of filters) query = query.eq(`metadata_json->>${key}`, value);
+      for (const [key, value] of filters) query = Array.isArray(value)
+        ? query.in(`metadata_json->>${key}`, value)
+        : query.eq(`metadata_json->>${key}`, value);
       return query
         .gte("created_at", sinceMinutes(windowMinutes))
         .order("created_at", { ascending: false })
         .limit(limit);
     };
-    const connectionFingerprint = buildPublicSubmissionClientFingerprint(request);
+    // The service client above already requires this key. Keep the previous
+    // code in both lookups until older submissions age out of their windows.
+    const legacy = buildPublicSubmissionClientFingerprint(request);
+    const current = createHmac("sha256", process.env.SUPABASE_SERVICE_ROLE_KEY!.trim())
+      .update(`openplan:public-comment:v1:${campaign.id}:${legacy}`).digest("hex");
+    const connectionCodes = [current, legacy];
     const deviceFingerprint = buildPublicParticipantDeviceFingerprint(request, campaign.id);
     const [fromClient, sameText] = await Promise.all([
       recentMatching(
-        [["source_fingerprint", connectionFingerprint]],
+        [["source_fingerprint", connectionCodes]],
         PUBLIC_SUBMISSION_RATE_WINDOW_MINUTES,
         PUBLIC_SUBMISSION_MAX_PER_WINDOW
       ),
@@ -380,7 +387,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       recentMatching(
         [
           ["body_fingerprint", buildPublicSubmissionBodyFingerprint({ title: parsed.data.title, body: parsed.data.body })],
-          deviceFingerprint ? ["device_fingerprint", deviceFingerprint] : ["source_fingerprint", connectionFingerprint],
+          deviceFingerprint ? ["device_fingerprint", deviceFingerprint] : ["source_fingerprint", connectionCodes],
         ],
         PUBLIC_SUBMISSION_DUPLICATE_WINDOW_MINUTES,
         1
@@ -406,6 +413,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       campaignId: campaign.id,
       title: parsed.data.title,
       body: parsed.data.body,
+      connectionCodes,
       recentItems: (recentItemsData ?? []) as RecentPublicSubmissionRecord[],
     });
     const autoFlagReason = honeypotTriggered
@@ -436,6 +444,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     const receivedAt = new Date().toISOString();
     const metadata = buildPublicSubmissionSupportMetadata(request, {
+      connectionCode: current,
       campaignId: campaign.id,
       title: parsed.data.title,
       body: parsed.data.body,

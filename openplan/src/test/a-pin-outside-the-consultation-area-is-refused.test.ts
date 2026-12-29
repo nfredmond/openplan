@@ -71,7 +71,7 @@ const itemsFrom = () => ({
     // campaign, source type, then however many fingerprints a safety check filters on.
     eq: function filtered(): unknown {
       return {
-        eq: filtered,
+        eq: filtered, in: filtered,
         gte: () => ({ order: () => ({ limit: async () => ({ data: [], error: null }) }) }),
       };
     },
@@ -140,6 +140,8 @@ function submit(payload: unknown) {
 const INSIDE = { latitude: 1, longitude: 1 };
 /** Another hemisphere entirely. */
 const FAR_AWAY = { latitude: -33.87, longitude: 151.2 };
+
+beforeEach(() => { vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "synthetic-comment-key"); });
 
 describe("a campaign that never asked for a location rule is untouched", () => {
   beforeEach(() => {

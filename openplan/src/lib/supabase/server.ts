@@ -1,3 +1,4 @@
+import { fetchCommentReads } from './comment-reads'
 import { createServerClient } from '@supabase/ssr'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
@@ -28,6 +29,7 @@ export async function createClient() {
     requireEnv('NEXT_PUBLIC_SUPABASE_URL'),
     requireEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY'),
     {
+      global: { fetch: fetchCommentReads },
       cookies: {
         getAll() { return cookieStore.getAll() },
         setAll(cookiesToSet) {
