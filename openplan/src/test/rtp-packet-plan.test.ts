@@ -50,6 +50,13 @@ function planDb() {
   for (const table of ["project_funding_profiles", "funding_awards", "funding_opportunities", "billing_invoice_records"]) db[table] = [];
 }
 
+/** One award, invoiced and paid to its full amount. */
+function paidAward() {
+  db.funding_awards = [{ id: "award-1", project_id: FRESH_P1, awarded_amount: 100, match_amount: 0, risk_flag: "none", spending_status: "active", updated_at: EARLIER, created_at: EARLIER }];
+  db.billing_invoice_records = [{ id: "invoice-1", project_id: FRESH_P1, funding_award_id: "award-1", status: "paid", amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100, due_date: null, invoice_date: "2026-04-02", created_at: EARLIER }];
+}
+const CLOSED = { spending_status: "fully_spent", closure_basis: "earned_coverage", closure_released_amount: 0, closed_at: LATER };
+
 async function renderPacket(sectionKeys: string[], index = 0) {
   const built = await buildRtpCycleExportInput({
     supabase: createFakeSupabase(db).client as never, audit: { warn: vi.fn() }, cycle: db.rtp_cycles[index] as never,
@@ -339,6 +346,15 @@ describe("the packet and the rendered facts agree", () => {
     await compareHtml(false);
   });
 
+  it("reports an award closed after it was paid in full, though no amount moved", async () => {
+    paidAward();
+    await makePacket(["portfolio_posture"]);
+    expect(html).toContain("Reimbursement paid");
+    await compareHtml(false);
+    Object.assign(db.funding_awards[0], CLOSED);
+    expect((await compareHtml(true)).changes).toEqual(["Project priorities and funding"]);
+  });
+
   it.each([
     ["rtp_cycle_chapters", "the chapters of this RTP cycle"],
     ["rtp_financial_assumptions", "the financial lines of this RTP cycle"],
@@ -473,6 +489,25 @@ describe("a packet made before plan records were kept", () => {
     expect((await judge()).changes).toEqual([]);
     db.project_funding_profiles[0].funding_need_amount = 250000;
     expect((await judge()).changes).toEqual(["Project funding"]);
+  });
+
+  it("compares the reimbursement status it printed, including closed awards and exceptions", async () => {
+    paidAward();
+    const saved = (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries[0].livePlan!.funding!;
+    source.rtpFundingSnapshot = saved;
+    const funding = async () => (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] }))
+      .entries[0].evaluation.planComparison?.items.find((item) => item.label === "Project funding")?.detail;
+    expect(await funding()).toBeUndefined();
+    Object.assign(db.funding_awards[0], CLOSED);
+    expect(await funding()).toBe("Reimbursement status: Reimbursement paid to Financially closed.");
+    source.rtpFundingSnapshot = { ...saved, reimbursementLabel: undefined };
+    expect(await funding()).toBeUndefined();
+    source.rtpFundingSnapshot = saved;
+    db.funding_awards[0] = { ...db.funding_awards[0], spending_status: "active", closure_basis: null, closure_released_amount: null, closed_at: null };
+    Object.assign(db.billing_invoice_records[0], { retention_percent: 10, retention_amount: 10, net_amount: 90 });
+    expect(await funding()).toContain("Reimbursement status: Reimbursement paid to Review reimbursement exceptions.");
+    source.rtpFundingSnapshot = { ...saved, reimbursementLabel: "Review reimbursement exceptions", reimbursementReason: "Another printed reason." };
+    expect(await funding()).toContain("The reason for the reimbursement status changed.");
   });
 
   it("does not manufacture drift from partial history or malformed saved rows", async () => {

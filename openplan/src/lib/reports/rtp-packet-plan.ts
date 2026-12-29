@@ -328,6 +328,12 @@ function compareFunding(stored: Record<string, unknown> | null, plan: RtpLivePla
       if (before !== after) changes.push((field === "ceiling" ? "Recorded award ceilings: " : "Recorded match: ") + before + " to " + after + ".");
     }
   }
+  const reimbursement = text(stored.reimbursementLabel);
+  if (reimbursement && reimbursement !== live.reimbursementLabel) {
+    changes.push("Reimbursement status: " + reimbursement + " to " + live.reimbursementLabel + ".");
+  } else if (reimbursement && text(stored.reimbursementReason) && stored.reimbursementReason !== live.reimbursementReason) {
+    changes.push("The reason for the reimbursement status changed.");
+  }
   if (!sameGap && savedNumber(stored.gapProjectCount) !== null && (saved.gapProjectCount !== live.gapProjectCount || limit(saved) !== limit(live))) {
     const describe = (v: PortfolioFundingSnapshot) =>
       v.label + " with " + limit(v) + v.gapProjectCount + " gap project" + (v.gapProjectCount === 1 ? "" : "s");
