@@ -489,8 +489,10 @@ describe("write policy coverage", () => {
     // replaces a public link, whose `table` is typed as rtp_cycles or
     // measure_funds. Both tables take the same update, by literal name, from the
     // public-share route beside each share-token route, so their policies are
-    // checked there.
+    // checked there. The amendment copies plan sections and actions, which the
+    // content and implementation routes insert by literal name.
     expect([...new Set(writeSites.filter((site) => site.table === null).map((site) => site.file))].sort()).toEqual([
+      "src/app/api/land-use-plans/[planId]/versions/route.ts",
       "src/lib/api/link-changes.ts",
       "src/lib/api/public-share-token.ts",
       "src/lib/models/evidence-backbone.ts",
