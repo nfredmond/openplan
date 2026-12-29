@@ -2,7 +2,7 @@ import { MetaItem, MetaList } from "@/components/ui/meta-item";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { titleizeEngagementValue } from "@/lib/engagement/catalog";
 import type { EngagementCommentMatrixPreview } from "@/lib/engagement/comment-matrix";
-import { formatDateTime } from "@/lib/reports/catalog";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import type { summarizeEngagementItems } from "@/lib/engagement/summary";
 
 /**
@@ -16,18 +16,17 @@ import type { summarizeEngagementItems } from "@/lib/engagement/summary";
  * of its own. Behaviour is unchanged — the markup and the copy are the same
  * markup and the same copy.
  *
- * `formatDateTime` from the reports catalog replaces the page's own private
- * `fmtDateTime`, which was byte-identical to it. One formatter, not two.
- *
  * A SERVER COMPONENT on purpose: nothing here is interactive, so nothing here
  * needs to cross into a bundle.
  */
 export function EngagementAppendixReadinessNote({
   appendixReadiness,
   commentMatrixPreview,
+  calendar,
 }: {
   appendixReadiness: ReturnType<typeof summarizeEngagementItems>["appendixReadiness"];
   commentMatrixPreview: EngagementCommentMatrixPreview;
+  calendar: WorkspaceCalendar | null;
 }) {
   return (
     <div className="module-note border-amber-300/40 bg-amber-50/70 dark:border-amber-900 dark:bg-amber-950/20">
@@ -84,7 +83,7 @@ export function EngagementAppendixReadinessNote({
                 </div>
                 <MetaList>
                   <MetaItem>{row.submittedBy ? `Submitted by ${row.submittedBy}` : "Submitter not recorded"}</MetaItem>
-                  <MetaItem>Updated {formatDateTime(row.updatedAt)}</MetaItem>
+                  <MetaItem>Updated {formatWorkspaceRecordTime(row.updatedAt, calendar)}</MetaItem>
                 </MetaList>
               </div>
             );

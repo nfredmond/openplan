@@ -737,6 +737,16 @@ describe("EngagementCampaignDetailPage", () => {
     expect(screen.getByTestId("engagement-review-files")).toHaveAttribute("data-time-zone", "Pacific/Honolulu");
   });
 
+  it("shows report and comment times on the Record tab in the workspace calendar", async () => {
+    workspaceCalendarRow = { time_zone: "Asia/Tokyo", home_country_code: "JP" };
+    await renderPage({ tab: "record" });
+    for (const label of [/^Last activity /, /^Updated .*Generated /, /^Updated (?!.*Generated)/]) {
+      const stamps = screen.getAllByText(label);
+      for (const stamp of stamps) expect(stamp).toHaveTextContent(/at \d\d:\d\d \(Asia\/Tokyo\)/);
+    }
+    expect(screen.queryByText(/\d UTC\b/)).toBeNull();
+  });
+
   it("withholds report creation and discloses unreadable coverage", async () => {
     coverageError = { message: "connection lost" };
     await renderPage({ tab: "record" });
