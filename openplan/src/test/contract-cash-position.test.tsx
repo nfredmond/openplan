@@ -130,7 +130,7 @@ it("keeps known balances but labels aging incomplete for unassessed hold allocat
   const html=await ageOneInvoice("2026-10-14","America/Los_Angeles","2026-10-15T01:00:00Z");
   expect(html).not.toContain("<table");
   expect(html).toMatch(/<p>USD currently due amounts by days after due date, as of 2026-10-14<\/p><dl class="grid grid-cols-\[repeat\(auto-fit,/);
-  expect([...html.matchAll(/<dt[^>]*>([^<]*)<\/dt>/g)].map(m=>m[1])).toEqual(["Not yet due","1–30 days","31–60 days","61–90 days","Over 90 days","Due date missing"]);
+  expect([...html.matchAll(/<dt[^>]*>([^<]*)<\/dt>/g)].map(m=>m[1])).toEqual(["Not yet due","1–30 days","31–60 days","61–90 days","Over 90 days","No due date"]);
  });
  it("puts an undated invoice in its own column and moves an old one at Pacific midnight",async()=>{
   expect(agingCells(await ageOneInvoice(null,"America/Los_Angeles","2026-10-15T01:00:00Z"))).toEqual(["0.00","0.00","0.00","0.00","0.00","20.00"]);

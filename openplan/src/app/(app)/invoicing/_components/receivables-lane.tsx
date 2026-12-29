@@ -461,7 +461,7 @@ export async function ReceivablesLane({
                           </div>
                           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                             {invoice.invoice_date ? <span>Invoice date {formatWorkDeadlineDate(invoice.invoice_date)}</span> : null}
-                            {invoice.due_date ? <span>Due {formatWorkDeadlineDate(invoice.due_date)}</span> : null}
+                            {invoice.due_date ? <span>Due {formatWorkDeadlineDate(invoice.due_date)}</span> : <span>No due date</span>}
                             {invoice.sent_date ? <span>Sent {formatWorkDeadlineDate(invoice.sent_date)}</span> : null}
                             {invoice.paid_date ? <span>Paid {formatWorkDeadlineDate(invoice.paid_date)}</span> : null}
                             {invoice.payment_terms ? <span>{invoice.payment_terms}</span> : null}
