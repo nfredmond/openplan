@@ -122,7 +122,14 @@ describe("final section text with unverified items stamps the export DRAFT", () 
 
   it("does not count text of a section that is not final, which never prints as prose", () => {
     const html = packet([section(1, { status: "operator_review", final_markdown: "Draft claim [VERIFY]." }), section(2)]);
-    expect(stamps(html)).toEqual([]);
+    expect(stamps(html)).toEqual(["DRAFT: 1 of 2 sections is not finalized"]);
+  });
+
+  it("counts every unfinished section with the required attachments resolved", () => {
+    const html = packet([section(1, { status: "operator_review" }), section(2), section(3, { status: "operator_review" })], {
+      attachments: [requiredAttachment("attached")],
+    });
+    expect(stamps(html)).toEqual(["DRAFT: 2 of 3 sections are not finalized"]);
   });
 
   it("prints both reasons when attachments are outstanding and items remain", () => {

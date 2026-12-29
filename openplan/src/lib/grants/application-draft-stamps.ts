@@ -1,6 +1,6 @@
 /**
  * Why a packaged application is stamped DRAFT: outstanding required
- * attachments, and unverified items left in its final section text
+ * attachments, unfinished sections and unverified items left in its final section text
  * (KI-2026-11-14-061). Client-safe, so the application workspace says before
  * export exactly what the PDF will print.
  *
@@ -100,7 +100,7 @@ export function countOutstandingRequiredAttachments(
 
 /**
  * Every reason the document is stamped DRAFT, in print order: outstanding
- * required attachments, then unverified items left in final section text.
+ * required attachments, unfinished sections, then unverified items left in final section text.
  * Empty when the packet carries no stamp.
  */
 export function applicationDraftStamps(
@@ -108,9 +108,13 @@ export function applicationDraftStamps(
   attachments: Parameters<typeof countOutstandingRequiredAttachments>[0]
 ): string[] {
   const outstanding = countOutstandingRequiredAttachments(attachments);
+  const unfinished = sections.filter((section) => section.status !== "final").length;
   const unverified = unverifiedDraftStamp(summarizeUnverifiedSections(sections));
   return [
     ...(outstanding > 0 ? [`DRAFT: ${outstanding} required attachment(s) outstanding`] : []),
+    ...(unfinished > 0
+      ? [`DRAFT: ${unfinished} of ${plural(sections.length, "section", "sections")} ${unfinished === 1 ? "is" : "are"} not finalized`]
+      : []),
     ...(unverified ? [unverified] : []),
   ];
 }
