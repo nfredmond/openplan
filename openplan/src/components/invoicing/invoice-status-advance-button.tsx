@@ -4,6 +4,7 @@ import type { AwardCeilingReview } from "@/lib/invoicing/award-ceiling";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -94,6 +95,12 @@ export function InvoiceStatusAdvanceButton({
   // without a note. The refused move waits here while the planner writes one.
   const [pendingMove, setPendingMove] = useState<{ body: Record<string, unknown>; done: string; why: string } | null>(null);
   const [overCeilingNote, setOverCeilingNote] = useState("");
+
+  useLeaveWarning(
+    (mode === "paid" && paidDate !== null) ||
+      (mode === "rejected" && Boolean(reason.trim())) ||
+      (mode === "overCeiling" && Boolean(overCeilingNote.trim()))
+  );
 
   const nextStatus = nextStatusForInvoice(currentStatus);
   const actionLabel = actionLabelForInvoice(currentStatus);

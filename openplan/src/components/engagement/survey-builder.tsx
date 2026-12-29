@@ -9,6 +9,7 @@ import { MoneyField, focusInvalidAmount } from "@/components/ui/money-field";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { changedFields } from "@/lib/api/changed-fields";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import {
   SURVEY_CONDITION_OPERATORS_BY_TYPE,
   SURVEY_PLACE_SHAPES,
@@ -246,8 +247,10 @@ function OptionManager({ campaignId, question, canWrite, onChange, onUnsaved }: 
   const [container, returnFocus] = useFocusReturn<HTMLDivElement>();
   const options = question.options ?? [];
   const base = `/api/engagement/campaigns/${campaignId}/survey/questions/${question.id}/options`;
-  const unsaved =
-    locked || label.trim() !== "" || (editing !== null && editing.label.trim() !== options.find((option) => option.id === editing.id)?.label);
+  const typed =
+    label.trim() !== "" || (editing !== null && editing.label.trim() !== options.find((option) => option.id === editing.id)?.label);
+  useLeaveWarning(typed);
+  const unsaved = locked || typed;
   useEffect(() => {
     onUnsaved(unsaved);
     // Closing the card drops what was typed here.
@@ -709,6 +712,9 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
   const fields = { prompt, helpText: helpText.trim() || null, required, config };
   // What this card opened with or last saved. A save names only what differs.
   const [saved, setSaved] = useState(fields);
+  const changes = changedFields(saved, fields);
+  const changed = Object.keys(changes).length > 0;
+  useLeaveWarning(changed);
   const [nothingToSave, setNothingToSave] = useState(false);
   // Which of the card's own writes is on its way. One at a time, and the settings are held still.
   const [pending, setPending] = useState<"save" | "publish" | "archive" | "delete" | null>(null);
@@ -724,7 +730,6 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
   // Publishing puts the saved question in front of residents, and so does
   // restoring a published one. What is on screen has to be that question.
   const goesLive = !published ? "publishing" : !question.is_active ? "restoring" : null;
-  const changed = Object.keys(changedFields(saved, fields)).length > 0;
   const notReady = !goesLive
     ? null
     : optionUnsaved
@@ -756,9 +761,8 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
     // An unreadable total stays on screen with its reason, and nothing is sent.
     if (focusInvalidAmount(settings.current)) return;
     setError(null);
-    const changes = changedFields(saved, fields);
-    setNothingToSave(Object.keys(changes).length === 0);
-    if (Object.keys(changes).length === 0) return;
+    setNothingToSave(!changed);
+    if (!changed) return;
     await run("save", "Failed to save question", async () => {
       await patch(changes);
       setSaved(fields);
@@ -909,6 +913,7 @@ export function EngagementSurveyBuilder({
   const [required, setRequired] = useState(false);
   // Settings a type cannot be added without. Only a budget has one, its total.
   const [config, setConfig] = useState<Record<string, unknown>>({});
+  useLeaveWarning(Boolean(prompt.trim()) || Object.keys(config).length > 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState<{ id: string; direction: "up" | "down" } | null>(null);

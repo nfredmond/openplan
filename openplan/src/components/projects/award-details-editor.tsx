@@ -3,6 +3,7 @@
 import { useState, type FormEvent, type RefObject } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { flushSync } from "react-dom";
 import { useFieldRefusal } from "@/components/projects/use-field-refusal";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
@@ -210,6 +211,7 @@ function AwardForm({
   const fieldId = (name: keyof Draft) => `award-details-${award.id}-${name}`;
   const refusal = useFieldRefusal(fieldId);
   const unchanged = !dateIncomplete && (Object.keys(draft) as Array<keyof Draft>).every((name) => draft[name] === initial[name]);
+  useLeaveWarning(!unchanged);
 
   function update(name: keyof Draft, value: string) {
     setDraft((previous) => ({ ...previous, [name]: value }));

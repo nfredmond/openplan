@@ -238,7 +238,7 @@ describe("award deadline sheet page and file", () => {
     // No saved zone and no home country: the calendar falls back to UTC.
     db.workspaces = [{ id: WS, time_zone: null, home_country_code: null }];
     await renderPage();
-    expect(screen.getByText(/UTC, no workspace time zone set/)).toBeInTheDocument();
+    expect(screen.getByText(/\(UTC\)/)).toBeInTheDocument();
     expect((await csv()).lines[0]).toContain(",Obligation due (UTC),Obligated on,");
   });
 

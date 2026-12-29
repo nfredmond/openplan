@@ -56,6 +56,7 @@ describe("FundingAwardCloseoutPanel", () => {
     // The guidance is the page's to say once, so a card does not repeat it.
     expect(screen.queryByText(/Keep the award open/)).toBeNull();
     render(<FundingAwardCloseoutGuidance canClose />);
+    expect(screen.getByText(/Check paid invoices against the award\./)).toBeVisible();
     expect(screen.getByText(/Keep the award open while the funder holds retention/)).toBeVisible();
   });
 

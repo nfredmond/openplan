@@ -16,6 +16,7 @@
  */
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2, PencilLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -208,6 +209,8 @@ function RtpCycleDetailsForm({
   const [isSaving, setIsSaving] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useLeaveWarning(Object.keys(changedFields(opened.shown, details, FIELD_KINDS)).length > 0);
 
   /** One input's value, and its mark and message when it is the one to correct. */
   const control = (field: Field) => ({

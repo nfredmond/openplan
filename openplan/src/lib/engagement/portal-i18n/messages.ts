@@ -506,6 +506,7 @@ export const EN_PORTAL_MESSAGES = {
   "survey.required": "Required",
   "survey.optional": "Optional",
   "survey.closed": "Survey closed",
+  "survey.submitAnother": "Submit another response",
   "survey.unavailable": "This survey could not be loaded. Try again in a few minutes.",
   "survey.submit": "Submit survey",
   "survey.submitting": "Submitting…",
@@ -554,6 +555,7 @@ export const EN_PORTAL_MESSAGES = {
     "Your answers could not be saved just now. Nothing you have typed has been lost. You can try again.",
   "survey.draftFilesNotSaved":
     "Files you attached are not saved with your answers. You will need to attach them again.",
+  "survey.draftOpen": "Open saved answers",
   "survey.draftDiscard": "Discard saved answers",
   "survey.draftDiscarded": "Your saved answers have been discarded.",
   "survey.draftDiscardFailed": "Your saved answers could not be discarded. You can try again.",
@@ -887,6 +889,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "Obligatorio",
   "survey.optional": "Opcional",
   "survey.closed": "Encuesta cerrada",
+  "survey.submitAnother": "Enviar otra respuesta",
   "survey.unavailable": "No se pudo cargar esta encuesta. Inténtelo de nuevo en unos minutos.",
   "survey.submit": "Enviar encuesta",
   "survey.submitting": "Enviando…",
@@ -926,6 +929,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
     "No se pudieron guardar sus respuestas en este momento. No se ha perdido nada de lo que escribió: puede intentarlo de nuevo.",
   "survey.draftFilesNotSaved":
     "Los archivos que adjuntó no se guardan con sus respuestas. Tendrá que adjuntarlos otra vez.",
+  "survey.draftOpen": "Abrir las respuestas guardadas",
   "survey.draftDiscard": "Descartar las respuestas guardadas",
   "survey.draftDiscarded": "Se han descartado sus respuestas guardadas.",
   "survey.draftDiscardFailed": "No se pudieron descartar sus respuestas guardadas. Puede intentarlo de nuevo.",

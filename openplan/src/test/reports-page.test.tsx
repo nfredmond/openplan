@@ -201,7 +201,8 @@ describe("ReportsPage", () => {
             comparisonSnapshots: [{ status: "ready", indicatorDeltaCount: 3 }],
           }] } } }], error: null });
       await renderPage();
-      expect(reportsSelectMock).toHaveBeenCalledWith(expect.stringContaining("metadata_json"));
+      expect(reportsSelectMock).not.toHaveBeenCalledWith(expect.stringContaining("metadata_json"));
+      expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("updated_at, metadata_json,"));
       expect(fromMock.mock.calls.every(([table]) => !["model_run_artifacts", "model_run_kpis", "model_run_stages"].includes(table))).toBe(true);
       expect(screen.queryByText("Current / ready")).not.toBeInTheDocument();
       expect(screen.queryByText("Evidence chain current")).not.toBeInTheDocument();
@@ -1197,6 +1198,20 @@ describe("ReportsPage", () => {
         ],
       },
     }));
+  });
+
+  it("starts the packet check while crash choices are still pending", async () => {
+    let release!: () => void;
+    safetyEvidenceLimitMock.mockReturnValueOnce(new Promise((resolve) => {
+      release = () => resolve({ data: [], error: null });
+    }));
+    const page = renderPage();
+    await vi.waitFor(() => expect(safetyEvidenceLimitMock).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const started = reportArtifactsOrderMock.mock.calls.length;
+    release();
+    await page;
+    expect(started).toBe(1);
   });
 
   it("names a failed crash evidence read instead of offering no evidence silently", async () => {

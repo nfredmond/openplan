@@ -625,6 +625,16 @@ describe("PublicSurveyForm", () => {
     expect(screen.getByText("Allocated $80 of $100.")).toBeInTheDocument();
   });
 
+  it("writes cents with both digits in a budget question", async () => {
+    const budget = SOURCE_QUESTIONS.filter((question) => question.questionType === "budget_allocation")
+      .map((question) => ({ ...question, config: { total: 1000.5, unit: "usd" } }));
+    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(budget)} messages={EN_BUNDLE} />);
+    fireEvent.change(screen.getByLabelText("Paving"), { target: { value: "900.25" } });
+    expect(screen.getByText("Allocated $900.25 of $1,000.50.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Paving"), { target: { value: "1200.50" } });
+    expect(screen.getByText("$1,200.50 is $200 more than the total of $1,000.50.")).toBeInTheDocument();
+  });
+
   /**
    * The submit route answers with English literals and a machine-readable
    * `code`; the catalog has no key per `SurveyAnswerErrorCode` yet. Until it

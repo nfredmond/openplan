@@ -113,4 +113,30 @@ describe("a reimbursement request in a list", () => {
     expect(shown.register).toContain("$300.00");
     expect(shown.queue).not.toContain("not known");
   });
+
+  // The column has a database default of 0, and an ordinary request's total never reads it.
+  it.each([
+    ["left at its default of 0", { net_amount: "0.00" }],
+    ["recorded", { net_amount: "90.00" }],
+    ["left at 0 with retention kept as a percentage", { net_amount: "0.00", retention_amount: "0.00", retention_percent: "10.00" }],
+  ])("shows an ordinary request the net its total adds, with the stored net %s", (_label, change) => {
+    const invoice = { ...request, amount: "100.00", retention_amount: "10.00", award_handoff_revision_id: null, currency_code: null, ...change };
+    expect(requestTotalsText([invoice], "outstanding", [ordinaryAward])).toBe("$90.00");
+    const shown = printed(invoice, ordinaryAward);
+    expect(shown.project).toBe("$90.00");
+    expect(shown.totals).toContain("Outstanding $90.00");
+    expect(shown.timeline).toBe("$90.00 net");
+    expect(shown.queue).toContain("Net $90.00");
+    expect(shown.register).toBe("$90.00Gross $100.00 · Retention $10.00");
+    const { tab, linkedTotal } = fundingTab(invoice, ordinaryAward);
+    expect(tab).toMatch(/\$90\.00.*Gross \$100\.00 · Retention \$10\.00/);
+    expect(linkedTotal).toContain("totaling $90.00");
+  });
+
+  it("keeps the net recorded with a request's award terms, and leaves it out of a total it does not add up to", () => {
+    const invoice = { ...request, amount: "100.00", retention_amount: "10.00", net_amount: "0.00" }, shown = printed(invoice, managedAward);
+    expect(shown.project).toBe("CA$0.00");
+    expect(shown.register).toContain("Net CAD 0.00");
+    expect(shown.totals).toContain("1 request left out: amount missing or not valid.");
+  });
 });

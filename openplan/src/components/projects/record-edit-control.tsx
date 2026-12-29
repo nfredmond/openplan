@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
+import { sameAnswer } from "@/lib/api/changed-fields";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -183,6 +185,8 @@ export function RecordEditControl({
     const typed = fields.some((field) => field.kind === "area" && draft[field.key] !== initial[field.key]);
     if (!isSaving && !typed) setOpen(false);
   });
+
+  useLeaveWarning(open && fields.some((field) => !sameAnswer(draft[field.key], initial[field.key])));
 
   if (!canWrite) return null;
   const awardNote = awardManaged ? (

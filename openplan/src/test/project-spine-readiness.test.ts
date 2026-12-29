@@ -125,8 +125,8 @@ describe("project spine readiness rollup", () => {
     const reports = rollup.lanes.find((lane) => lane.key === "reports");
     expect(rollup.status).toBe("stale_needs_review");
     expect(reports?.status).toBe("stale_needs_review");
-    expect(reports?.headline).toBe("At least one report packet has a governance hold to review.");
-    expect(reports?.detail).toContain("1 governance hold");
+    expect(reports?.headline).toBe("At least one report packet is awaiting sign-off.");
+    expect(reports?.detail).toContain("1 awaiting sign-off");
   });
 
   it("keeps mixed report freshness and governance pressure framed as operator review work", () => {
@@ -141,7 +141,7 @@ describe("project spine readiness rollup", () => {
 
     const reports = rollup.lanes.find((lane) => lane.key === "reports");
     expect(reports?.headline).toBe("At least one report packet needs freshness, packet-generation, or governance review.");
-    expect(reports?.detail).toContain("1 refresh recommended; 1 governance hold");
+    expect(reports?.detail).toContain("1 refresh recommended; 1 awaiting sign-off");
   });
 });
 
@@ -162,7 +162,7 @@ describe("shared report advice readiness", () => {
       reports: { ...baseInput.reports, unassessedCount: 1, governanceHoldCount: 1 },
     }).lanes.find((lane) => lane.key === "reports");
     expect(reports?.headline).toContain("Review unassessed report evidence");
-    expect(reports?.detail).toBe("1 with evidence unassessed; 1 governance hold.");
+    expect(reports?.detail).toBe("1 with evidence unassessed; 1 awaiting sign-off.");
   });
 
   it("limits current readiness to the reviewed recent sample", () => {
@@ -205,7 +205,7 @@ describe("report review scope wording", () => {
 
   it.each([
     { unassessedCount: 1, governanceHoldCount: 0, headline: "In the most recent report, review unassessed report evidence before deciding whether to regenerate or reuse packets.", detail: "1 with evidence unassessed." },
-    { unassessedCount: 0, governanceHoldCount: 1, headline: "In the most recent report, at least one report packet has a governance hold to review.", detail: "1 governance hold." },
+    { unassessedCount: 0, governanceHoldCount: 1, headline: "In the most recent report, at least one report packet is awaiting sign-off.", detail: "1 awaiting sign-off." },
   ])("keeps singular report warnings scoped with $unassessedCount unassessed and $governanceHoldCount held", ({ unassessedCount, governanceHoldCount, headline, detail }) => {
     const reports = buildProjectSpineReadinessRollup({ ...baseInput,
       reports: { ...baseInput.reports, count: 12, reviewedCount: 1, unassessedCount, governanceHoldCount },

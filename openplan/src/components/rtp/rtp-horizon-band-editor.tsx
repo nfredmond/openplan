@@ -36,6 +36,7 @@
  */
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { CalendarRange, Loader2, PencilLine, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -283,10 +284,12 @@ function HorizonBandForm({
   onSubmit: (values: BandValues) => void;
   onCancel: () => void;
 } & Pick<ReturnType<typeof useInlineFormFocus<HTMLButtonElement>>, "formRef" | "onKeyDown">) {
-  const [draft, setDraft] = useState<BandDraft>(initialDraft);
+  const [opened] = useState(initialDraft);
+  const [draft, setDraft] = useState(opened);
   const [localError, setLocalError] = useState<string | null>(null);
   // Escape closes the form only while nothing typed would be lost.
-  const isTyped = Object.keys(changedFields(initialDraft, draft)).length > 0;
+  const isTyped = Object.keys(changedFields(opened, draft)).length > 0;
+  useLeaveWarning(isTyped);
 
   const startYear = parseOptionalYear(draft.startYear);
   const endYear = parseOptionalYear(draft.endYear);

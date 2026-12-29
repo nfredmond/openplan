@@ -520,12 +520,12 @@ export function ReportProvenanceAudit({
             </div>
             <div className="rounded-[0.5rem] border border-border/80 bg-background/80 px-4 py-3">
               <p className="text-label font-semibold text-muted-foreground">
-                Gate on hold
+                Awaiting sign-off
               </p>
               <p className="mt-1 text-sm font-semibold text-foreground">
                 {stageGateSnapshot.blockedGate
                   ? stageGateSnapshot.blockedGate.name
-                  : "No gate on hold"}
+                  : "None"}
               </p>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                 {stageGateSnapshot.blockedGate

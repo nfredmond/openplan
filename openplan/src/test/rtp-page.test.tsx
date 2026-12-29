@@ -68,12 +68,12 @@ const newestFilesMock = vi.fn();
 const newestFilesInMock = vi.fn((..._filter: unknown[]) => newestFilesQuery);
 const newestFilesQuery = {
   in: newestFilesInMock,
-  order: () => newestFilesQuery,
-  limit: () => newestFilesQuery,
+  order: vi.fn().mockReturnThis(),
+  limit: vi.fn().mockReturnThis(),
   range: async (from: number) => (from === 0 ? newestFilesMock() : { data: [], error: null }),
 };
 const reportsSelectMock = vi.fn((columns?: string) =>
-  columns?.startsWith("id, report_artifacts") ? newestFilesQuery : { in: reportsInMock });
+  columns?.includes("report_artifacts!") ? newestFilesQuery : { in: reportsInMock });
 
 const fundingProfilesInMock = vi.fn();
 const fundingProfilesSelectMock = vi.fn(() => ({ in: paged(fundingProfilesInMock) }));
@@ -200,7 +200,7 @@ vi.mock("@/components/ui/state-block", () => ({
       <p>{description}</p>
     </div>
   ),
-  StateBlock: ({ title }: { title: string }) => <div role="alert">{title}</div>,
+  StateBlock: ({ title, description }: { title: string; description: string }) => <div role="alert">{title}<p>{description}</p></div>,
 }));
 
 vi.mock("@/components/rtp/rtp-cycle-creator", () => ({
@@ -472,6 +472,20 @@ describe("RtpPage", () => {
     expect(screen.getByRole("button", { name: "Update 2 board packets" })).toBeInTheDocument();
   });
 
+  it("starts the packet check while linked funding is still pending", async () => {
+    reportsOrderMock.mockResolvedValue({ data: [packet("rtp-1", "2026-04-14T07:00:00.000Z")], error: null });
+    let release!: () => void;
+    fundingProfilesInMock.mockReturnValueOnce(new Promise((resolve) => {
+      release = () => resolve({ data: [], error: null });
+    }));
+    const page = renderPage();
+    await vi.waitFor(() => expect(fundingProfilesInMock).toHaveBeenCalled());
+    const started = reportSectionsInMock.mock.calls.length;
+    release();
+    await page;
+    expect(started).toBe(1);
+  });
+
   it("does not reset a layout it could not read", async () => {
     plansNeedingPackets();
     reportSectionsInMock.mockResolvedValue({ data: null, error: { message: "permission denied for table report_sections" } });
@@ -672,21 +686,15 @@ describe("RtpPage", () => {
   });
 
   it("counts a linked project's saved comparison from its report's newest file", async () => {
-    reportsOrderMock.mockResolvedValue({
-      data: [{
-        id: "report-project-1", project_id: "project-1", title: "Corridor comparison",
-        updated_at: "2026-04-14T18:00:00.000Z", generated_at: "2026-04-14T18:00:00.000Z", latest_artifact_kind: "html",
-      }],
-      error: null,
-    });
     newestFilesMock.mockResolvedValue({
       data: [{
-        id: "report-project-1",
+        id: "report-project-1", project_id: "project-1", title: "Corridor comparison",
+        updated_at: "2026-04-14T18:00:00.000Z",
         report_artifacts: [{
           generated_at: "2026-04-14T18:00:00.000Z",
-          sourceContext: JSON.stringify({ scenarioSetLinks: [{ comparisonSnapshots: [
+          scenarioSetLinks: [{ comparisonSnapshots: [
             { status: "ready", indicatorDeltaCount: 3, updatedAt: "2026-04-14T17:30:00.000Z" },
-          ] }] }),
+          ] }],
         }],
       }],
       error: null,
@@ -694,10 +702,21 @@ describe("RtpPage", () => {
 
     await renderPage();
 
+    expect(newestFilesInMock).toHaveBeenCalledWith("project_id", ["project-1"]);
+    expect(reportsSelectMock).toHaveBeenCalledWith(expect.stringContaining("scenarioSetLinks:metadata_json->sourceContext->scenarioSetLinks"));
+    const child = { referencedTable: "report_artifacts" };
+    expect(newestFilesQuery.order.mock.calls.slice(0, 2)).toEqual([
+      ["generated_at", { ...child, ascending: false }], ["id", { ...child, ascending: false }],
+    ]);
+    expect(newestFilesQuery.limit).toHaveBeenCalledWith(1, child);
     expect(screen.getByText(/1 linked project has a saved comparison\./)).toBeInTheDocument();
-    expect(newestFilesInMock).toHaveBeenCalledWith("id", ["report-project-1"]);
-    // No request names the stored column whole, which also holds the report document.
-    for (const [columns] of reportsSelectMock.mock.calls) expect(columns).not.toMatch(/metadata_json(?!->sourceContext::text)/);
+  });
+
+  it("keeps the report read and discloses a failed comparison separately", async () => {
+    newestFilesMock.mockResolvedValue({ data: null, error: { message: "permission denied" } });
+    await renderPage();
+    expect(reportsInMock).toHaveBeenCalledWith("project_id", ["project-1"]);
+    expect(screen.getByText(/the generated report artifacts/)).toBeInTheDocument();
   });
 
   it("calls a packet out of date when a chapter changed, though the plan's own row did not move", async () => {

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,6 +51,9 @@ export function TimeEntryComposer({
       ),
     [deliverables, selectedEngagement]
   );
+
+  // The other boxes stay filled after a save, ready for the next entry.
+  useLeaveWarning(Boolean(hours || notes.trim()));
 
   if (!canWrite) {
     return null;

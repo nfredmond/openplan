@@ -208,7 +208,7 @@ describe("operations and maintenance is part of what the plan must pay for", () 
       expect(gap).toContain("Recorded costs exceed recorded revenue by $470");
       expect(gap).not.toContain("total shortfall");
       expect(gap).toContain("Middle falls short by at least $20.");
-      expect(gap).toContain("Later has no recorded revenue and at least $500 in costs. Its balance is undetermined.");
+      expect(gap).toContain("Later has no recorded revenue, and its costs are incomplete: at least $500. Its balance is undetermined.");
       expect(gap).toContain("It is not the agency's fiscal constraint finding.");
     }
 
@@ -239,6 +239,31 @@ describe("operations and maintenance is part of what the plan must pay for", () 
     expect(none.verdict).toBe("not_determined");
     expect(describeRtpFiscalConstraint(none)).toContain("Recorded costs exceed recorded revenue by $200");
     expect(describeRtpFiscalConstraint(none)).toContain("First ten years has no recorded revenue");
+  });
+
+  it("never states $0 in costs for a period whose costs were not all entered, in the sentence or the table", () => {
+    const later = { ...BAND, id: "late", label: "Later", startYear: 2036, endYear: 2045 };
+    const plan = (projectCost: number, ...lines: ReturnType<typeof revenue>[]) => buildRtpFiscalConstraint({
+      ...BASE, bands: [BAND, later], projects: [project(projectCost)], lines: [revenue(50), operations(), ...lines],
+    });
+    for (const audience of ["staff", "public"] as const) {
+      const unestimated = plan(100), words = describeRtpFiscalConstraint(unestimated, { audience });
+      expect(words).toContain("Later has no recorded revenue, and its costs are incomplete. Its balance is undetermined.");
+      expect(words).not.toContain("$0 ");
+      const [recorded, , operationsCost, , total, balance] = rtpPeriodCells(unestimated.bands[1]);
+      expect([recorded, operationsCost, total, balance]).toEqual(["Not recorded", "Not recorded", "Incomplete", "Unknown"]);
+
+      // Every cost entered, and every one of them zero.
+      const zeros = plan(100, operations(0, { horizonBandId: later.id }));
+      expect(describeRtpFiscalConstraint(zeros, { audience })).toContain("Later has no recorded revenue and $0 in costs.");
+      expect(rtpPeriodCells(zeros.bands[1])[4]).toBe("$0");
+
+      // Revenue covers the costs that are recorded, so no difference is stated, but the gap still is.
+      const covered = plan(10);
+      expect(covered.verdict).toBe("not_determined");
+      expect(describeRtpFiscalConstraint(covered, { audience })).toContain("the total cost is incomplete.");
+      expect(describeRtpFiscalConstraint(covered, { audience })).toContain("Later has no recorded revenue.");
+    }
   });
 
   it("keeps capital, O&M and other costs separately visible so a planner sees which binds", () => {

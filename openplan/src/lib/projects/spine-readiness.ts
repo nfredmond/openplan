@@ -270,7 +270,7 @@ export function buildProjectSpineReadinessRollup(
       ? `${input.reports.noPacketCount} without a generated packet`
       : null,
     (input.reports.governanceHoldCount ?? 0) > 0
-      ? `${input.reports.governanceHoldCount} governance hold${(input.reports.governanceHoldCount ?? 0) === 1 ? "" : "s"}`
+      ? `${input.reports.governanceHoldCount} awaiting sign-off`
       : null,
   ].filter((item): item is string => Boolean(item));
   const reportHeadline =
@@ -281,7 +281,7 @@ export function buildProjectSpineReadinessRollup(
           input.reports.refreshRecommendedCount === 0 &&
           input.reports.noPacketCount === 0 &&
           (input.reports.unassessedCount ?? 0) === 0
-          ? "At least one report packet has a governance hold to review."
+          ? "At least one report packet is awaiting sign-off."
           : (input.reports.unassessedCount ?? 0) > 0
             ? "Review unassessed report evidence before deciding whether to regenerate or reuse packets."
             : "At least one report packet needs freshness, packet-generation, or governance review."
@@ -310,7 +310,7 @@ export function buildProjectSpineReadinessRollup(
           ? `${reportNeedsReview.join("; ")}.`
           : input.reports.reviewedCount === 0
             ? "Review the recent reports before assessing packet evidence or freshness."
-            : `${input.reports.evidenceBackedCount} evidence-backed and ${input.reports.comparisonBackedCount} comparison-backed report records are visible.`,
+            : `${input.reports.evidenceBackedCount} reports with evidence and ${input.reports.comparisonBackedCount} with comparisons are visible.`,
       `${input.reports.count} report${input.reports.count === 1 ? "" : "s"}${input.reports.reviewedCount === undefined ? "" : ` linked; ${reportReviewCountLabel(input.reports.reviewedCount)}`}`,
       input.reports.latestUpdatedAt ?? null,
       latestPacketGeneratedAt

@@ -1,4 +1,5 @@
-import type { ComparableAward, ManagedInvoice } from "@/lib/grants/award-handoff";
+import { storageMoney, type ComparableAward, type ManagedInvoice } from "@/lib/grants/award-handoff";
+import { computeInvoiceRetentionWithheld, computeNetInvoiceAmount, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import type { ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { DEFAULT_MONEY_CURRENCY, formatMoney, isSupportedCurrency } from "@/lib/money/format";
 
@@ -34,8 +35,28 @@ export function requestCurrency(request: ManagedInvoice, award: RequestAward): s
 }
 
 export const REQUEST_AMOUNT_NOT_KNOWN = "Amount not known: award terms or currency missing";
-/** A request's amount in its own currency for a list row, or null when its currency is not known. */
-export function requestAmount(request: ManagedInvoice, award: RequestAward, value: ExactMoneyAmount | null | undefined = request.net_amount): string | null {
+/**
+ * What a request asks to be paid, for its row and for every total. An ordinary
+ * request's is worked out from its gross and retention, because the stored
+ * column can still hold its default of 0. One under award terms keeps the net
+ * recorded with those terms. Throws when an amount is missing or not valid.
+ */
+export function requestNet(request: BillingInvoiceRecordLike): ExactMoneyAmount {
+  if (request.award_handoff_revision_id) return storageMoney(request.net_amount!, "invoice");
+  return computeNetInvoiceAmount(storageMoney(request.amount!, "invoice"), request.retention_amount, request.retention_percent);
+}
+
+/** What is held back from a request, by the same rule as `requestNet`, so gross less this is the net beside it. */
+export function requestRetention(request: BillingInvoiceRecordLike): ExactMoneyAmount {
+  return request.award_handoff_revision_id ? request.retention_amount ?? 0
+    : computeInvoiceRetentionWithheld(request.amount, request.retention_amount, request.retention_percent);
+}
+
+/** A request's amount in its own currency for a list row, its net unless `value` is given, or null when its currency is not known. */
+export function requestAmount(request: BillingInvoiceRecordLike, award: RequestAward, value?: ExactMoneyAmount | null): string | null {
   const currency = requestCurrency(request, award);
-  return currency && formatMoney(value, { precision: "cents", currency });
+  if (!currency) return null;
+  let amount = value;
+  if (amount === undefined) try { amount = requestNet(request); } catch { amount = null; }
+  return formatMoney(amount, { precision: "cents", currency });
 }

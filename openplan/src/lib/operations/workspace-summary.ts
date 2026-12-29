@@ -2412,7 +2412,7 @@ export function buildWorkspaceOperationsSummary({
       tone: "info",
       priority: 9,
       badges: [
-        { label: "Comparison-backed", value: comparisonBackedReports },
+        { label: "With comparisons", value: comparisonBackedReports },
         { label: "Ready comparisons", value: firstComparisonBackedReport?.comparisonAggregate?.readyComparisonSnapshotCount ?? null },
         ...(grantModelingOpportunityBreakdownSummary
           ? [

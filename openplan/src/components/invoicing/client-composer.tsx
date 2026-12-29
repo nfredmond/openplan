@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2 } from "lucide-react";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
@@ -79,6 +80,8 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
   const focus = useInlineFormFocus<HTMLButtonElement>(open, () => {
     if (!isSaving && Object.keys(changedFields(opened, details)).length === 0) setOpen(false);
   });
+
+  useLeaveWarning(open && Object.keys(changedFields(opened, details)).length > 0);
 
   if (!canWrite) {
     return null;

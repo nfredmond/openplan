@@ -5,6 +5,7 @@ import { useState } from "react";
 import { GuidedComparisonPicker } from "@/components/reports/guided-comparison-picker";
 import type { GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { AlertTriangle, Check, FileCog, Loader2, Save, WandSparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { changedFields } from "@/lib/api/changed-fields";
@@ -213,6 +214,7 @@ export function ReportDetailControls({
     || !sameSelections(draft.agreementCorridors, savedDraft.agreementCorridors)
     || draft.aerialCustodyId !== savedDraft.aerialCustodyId
     || draft.safetyIngestId !== savedDraft.safetyIngestId;
+  useLeaveWarning(hasUnsavedChanges);
   const textErrors = reportTextErrors(title, summary);
   const hasTextError = Boolean(textErrors.title || textErrors.summary);
   const [isSaving, setIsSaving] = useState(false);

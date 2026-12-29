@@ -50,7 +50,7 @@ function stubFetch({ linkedProjectIds }: { linkedProjectIds: string[] | null }) 
         new Response(
           JSON.stringify({
             mapFraming: resolvePortalMapFraming({}),
-            submissionGeofence: { enabled: false, canEnable: false, areaState: "unset", areaLabel: null },
+            submissionGeofence: { enabled: false, canEnable: true, areaState: "unset", areaLabel: null },
             rtpTargets: { cycles: [] },
             linkedProjectIds,
           }),
@@ -80,6 +80,19 @@ describe("the operator can see and change which projects the campaign covers", (
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("keeps unsaved project choices when the location check reloads", async () => {
+    const { patchBodies } = stubFetch({ linkedProjectIds: [LEAD_PROJECT] });
+    render(<EngagementCampaignControls campaign={campaignFixture()} projects={projects} />);
+    const project = await screen.findByRole("checkbox", { name: /Riverfront trail/ });
+    fireEvent.click(project);
+    const check = screen.getByRole("checkbox", { name: /Only accept comments/ });
+    fireEvent.click(check);
+    await waitFor(() => expect(check).toBeEnabled());
+    expect(project).toBeChecked();
+    await save();
+    await waitFor(() => expect(patchBodies[1]?.projectIds).toEqual([LEAD_PROJECT, PROJECT_B]));
   });
 
   it("shows the stored set with the lead pinned — checked and not uncheckable", async () => {

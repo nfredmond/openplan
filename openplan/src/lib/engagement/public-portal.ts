@@ -353,3 +353,7 @@ export function getPublicPortalReadiness(
     nextAction: firstFailedCheck?.detail ?? "The public page is ready to share.",
   };
 }
+
+export function participationWindowProblem(start?: string | null, end?: string | null) {
+  return start && end && Date.parse(end) <= Date.parse(start) ? "Participation must close after it opens." : null;
+}

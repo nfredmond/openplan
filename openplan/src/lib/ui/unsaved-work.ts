@@ -11,6 +11,9 @@ type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 /** Each field the person has been in, with what it held first. Null when that was not seen. */
 const fields = new Map<Field, string | null>();
 
+/** The field whose change is being handled right now. */
+let typing: Field | null = null;
+
 const isTick = (field: Field) => field instanceof HTMLInputElement && ["checkbox", "radio"].includes(field.type);
 function contents(field: Field): string {
   if (isTick(field)) return String((field as HTMLInputElement).checked);
@@ -30,7 +33,18 @@ function noteStart({ target }: Event) {
 }
 
 function noteChange({ target }: Event) {
-  if (isField(target) && !fields.has(target)) fields.set(target, null);
+  if (!isField(target)) return;
+  if (!fields.has(target)) fields.set(target, null);
+  typing = target;
+  setTimeout(() => { typing = null; });
+}
+
+/** The form a person is typing in, for one that says itself when it is saved. */
+export const formBeingTyped = (): Element | null => typing?.form ?? typing?.closest("fieldset") ?? null;
+
+/** A saved form can stay open. What its fields hold now is what they start from. */
+export function countAsSaved(form: Element): void {
+  for (const field of fields.keys()) if (form.contains(field)) fields.set(field, contents(field));
 }
 
 export function watchForUnsavedWork(): () => void {

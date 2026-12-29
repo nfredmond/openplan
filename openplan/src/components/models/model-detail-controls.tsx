@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Clock3, Link2, Loader2, Save, Settings2 } from "lucide-react";
 import { ChipMultiSelect } from "@/components/ui/chip-multi-select";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { changedFields } from "@/lib/api/changed-fields";
 import { changedLinks } from "@/lib/api/link-changes";
 import { MODEL_FAMILY_OPTIONS, MODEL_STATUS_OPTIONS } from "@/lib/models/catalog";
-import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
 type NamedOption = {
   id: string;

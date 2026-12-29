@@ -1,5 +1,7 @@
 "use client";
 
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
+import { sameAnswer } from "@/lib/api/changed-fields";
 import { useState } from "react";
 import { useResponseWrites } from "./response-write-recovery";
 import { ResponseBroadcastNotice } from "./response-broadcast-notice";
@@ -76,6 +78,17 @@ function CloseLoopCard({ entry, categories, submit, broadcast }: {
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
 
+  useLeaveWarning(
+    Boolean(reason.trim()) ||
+      (editing &&
+        !(
+          sameAnswer(themeTitle, entry.theme_title) &&
+          sameAnswer(youSaid, entry.you_said) &&
+          sameAnswer(weDid, entry.we_did) &&
+          sameAnswer(categoryId, entry.category_id)
+        ))
+  );
+
   const categoryLabel = entry.category_id ? categories.find((c) => c.id === entry.category_id)?.label ?? null : null;
 
 
@@ -87,6 +100,8 @@ function CloseLoopCard({ entry, categories, submit, broadcast }: {
       ...body, requestId: crypto.randomUUID(), expectedUpdatedAt: entry.updated_at, reason: reason.trim(),
     } }, entry, "entry");
     setBusy(false);
+    // A reason belongs to the change it was saved with.
+    if (ok) setReason("");
     return ok;
   }
 
@@ -252,6 +267,8 @@ export function EngagementCloseLoopBuilder({
   const [categoryId, setCategoryId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useLeaveWarning(Boolean(themeTitle.trim() || youSaid.trim() || weDid.trim()) || sourceItemIds.length > 0);
 
   // AI draft-assist state.
   const [drafts, setDrafts] = useState<Draft[]>([]);

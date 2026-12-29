@@ -20,7 +20,7 @@ describe("award notice selection", () => {
     expect(requested.searchParams.get("workspaceId")).toBe(workspaceId);
     expect(requested.searchParams.get("q")).toBe("synthetic notice");
     fireEvent.change(screen.getByRole("combobox"), { target: { value: notice.id } });
-    expect(change).toHaveBeenCalledWith(notice.id);
+    expect(change).toHaveBeenCalledWith(notice.id, "Synthetic notice");
     expect(screen.queryByLabelText("Notice id")).not.toBeInTheDocument();
   });
 

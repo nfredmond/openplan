@@ -1,6 +1,6 @@
 import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpers";
 import {
-  awardBalancesByAward, BILLING_INVOICE_STATUSES, computeInvoiceRetentionWithheld, computeNetInvoiceAmount,
+  awardBalancesByAward, BILLING_INVOICE_STATUSES, computeInvoiceRetentionWithheld,
   isClaimedInvoiceStatus, roundCurrencyAmount, summarizeBillingInvoiceRecords, type BillingInvoiceRecordLike,
 } from "@/lib/invoicing/invoice-records";
 import type { FundingAwardLike, FundingInvoiceLike, ProjectFundingReimbursementStatus } from "@/lib/projects/funding";
@@ -8,7 +8,7 @@ import {
   awardLeftOutReason, awardMoneyCurrency, awardsLeftOutText, countLeftOut, isRescindedAward, managedInvoiceTotals, storageMoney,
   type AwardsLeftOut,
 } from "@/lib/grants/award-handoff";
-import { formatCurrencyTotals, requestCurrency, type RequestAward } from "@/lib/grants/award-currency";
+import { formatCurrencyTotals, requestCurrency, requestNet, type RequestAward } from "@/lib/grants/award-currency";
 import { groupByCurrency } from "@/lib/money/currency-mix";
 import { DEFAULT_MONEY_CURRENCY } from "@/lib/money/format";
 import { moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
@@ -183,11 +183,10 @@ export function requestTotals(records: readonly BillingInvoiceRecordLike[], figu
     if (!known) { leaveOut("status not recognized"); continue; }
     const currency = requestCurrency(row, row.funding_award_id ? awardById.get(row.funding_award_id) : null);
     if (!currency) { leaveOut("no award terms or currency to add it under"); continue; }
-    const ordinary = !row.award_handoff_revision_id;
     try {
       const gross = storageMoney(row.amount!, "invoice");
-      const net = ordinary ? computeNetInvoiceAmount(gross, row.retention_amount, row.retention_percent) : storageMoney(row.net_amount!, "invoice");
-      if (!ordinary && moneyCents(gross) - moneyCents(storageMoney(row.retention_amount!, "invoice")) !== moneyCents(net)) throw new Error("disagree");
+      const net = requestNet(row);
+      if (row.award_handoff_revision_id && moneyCents(gross) - moneyCents(storageMoney(row.retention_amount!, "invoice")) !== moneyCents(net)) throw new Error("disagree");
       usable.push({ currency, net: counted ? moneyCents(net) : BigInt(0) });
     } catch { leaveOut("amount missing or not valid"); }
   }

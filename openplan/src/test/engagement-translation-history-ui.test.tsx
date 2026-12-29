@@ -1,3 +1,4 @@
+import { WorkspaceTimeZoneProvider } from "@/components/workspaces/workspace-time-zone-context";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { TranslationHistory } from "@/components/engagement/translation-history";
@@ -14,9 +15,11 @@ afterEach(() => vi.unstubAllGlobals());
 const open = () => fireEvent.click(screen.getByRole("button", { name: "Translation history" }));
 it("loads on demand, exposes retained removed copies and states the unknown baseline", async () => {
   const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ history: [row, { ...row, id: "30000000-0000-4000-8000-000000000002", revision: 2, event: "removed" }] }) });
-  vi.stubGlobal("fetch", fetcher); render(<TranslationHistory campaignId={campaignId} />);
+  vi.stubGlobal("fetch", fetcher);
+  render(<WorkspaceTimeZoneProvider timeZone="America/Los_Angeles"><TranslationHistory campaignId={campaignId} /></WorkspaceTimeZoneProvider>);
   expect(fetcher).not.toHaveBeenCalled(); open();
   expect(await screen.findByText("Revision 2: Withdrawn")).toBeVisible();
+  expect(screen.getAllByText(/Sep 11, 2026, 5:00\sPM PDT/)).toHaveLength(2);
   expect(screen.getByText(/Earlier changes and actors are unknown/)).toBeVisible();
   expect(screen.getByRole("option")).toHaveTextContent("(withdrawn)");
   expect(fetcher).toHaveBeenCalledWith(`/api/engagement/campaigns/${campaignId}/translations/history`, expect.objectContaining({ cache: "no-store", signal: expect.any(AbortSignal) }));

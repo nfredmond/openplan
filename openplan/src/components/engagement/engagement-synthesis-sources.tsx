@@ -1,6 +1,7 @@
 "use client";
 
-import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
+import { dateTimeInputOf, typedInstant } from "@/lib/time/workspace-calendar";
+import { useRecordStamp, useWorkspaceInputZone } from "@/components/workspaces/workspace-time-zone-context";
 import { errorText, schemaRefusals } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
@@ -29,11 +30,6 @@ const inspectionSchema = z.object({
 });
 type Inspection = z.infer<typeof inspectionSchema>;
 const initialSelection: SynthesisSourceSelection = { statuses: ["approved"], includeItems: true, includeSurveys: true, categoryIds: [], from: null, to: null };
-const localDateInput = (value: string | null) => {
-  if (!value) return "";
-  const date = new Date(value);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
 const statuses = ["approved", "pending", "flagged", "rejected"] as const;
 const message = (error: unknown) => errorText(error, "Saved sources are unavailable. Retry when campaign access is restored.");
 
@@ -44,6 +40,7 @@ export function EngagementSynthesisSources(props: SynthesisClientScope & { categ
 
 function SourcePanel({ userId, workspaceId, campaignId, categories }: SynthesisClientScope & { categories: Array<{ id: string; label: string }> }) {
   const stamp = useRecordStamp();
+  const zone = useWorkspaceInputZone();
   const [selection, setSelection] = useState(initialSelection);
   const [from, setFrom] = useState(""), [to, setTo] = useState("");
   const [pending, setPending] = useState<PendingSynthesisSource | null>(null);
@@ -122,7 +119,7 @@ function SourcePanel({ userId, workspaceId, campaignId, categories }: SynthesisC
       try {
         const retained = readPendingSynthesisSource(localStorage, { userId, workspaceId, campaignId });
         setPending(retained); setUnreadable(false); setReady(true);
-        if (retained) { setSelection(retained.intent.selection); setFrom(localDateInput(retained.intent.selection.from)); setTo(localDateInput(retained.intent.selection.to)); }
+        if (retained) { setSelection(retained.intent.selection); setFrom(dateTimeInputOf(retained.intent.selection.from, zone)); setTo(dateTimeInputOf(retained.intent.selection.to, zone)); }
       } catch { setUnreadable(true); setReady(true); }
     };
     restore(); void list();
@@ -138,7 +135,7 @@ function SourcePanel({ userId, workspaceId, campaignId, categories }: SynthesisC
     window.addEventListener("storage", refresh);
     const invalidate = () => { epoch.current++; };
     return () => { invalidate(); subscription.unsubscribe(); window.removeEventListener("focus", refresh); window.removeEventListener("storage", refresh); };
-  }, [userId, workspaceId, campaignId, list, inspect]);
+  }, [userId, workspaceId, campaignId, list, inspect, zone]);
 
   async function save() {
     if (sending.current) return;
@@ -147,7 +144,11 @@ function SourcePanel({ userId, workspaceId, campaignId, categories }: SynthesisC
     try {
       let request = pending;
       if (!request) {
-        const chosen = synthesisSourceSelectionSchema.safeParse({ ...selection, from: from ? new Date(from).toISOString() : null, to: to ? new Date(to).toISOString() : null });
+        const chosen = synthesisSourceSelectionSchema.safeParse({
+          ...selection,
+          from: typedInstant(from, zone, "the start of the selection"),
+          to: typedInstant(to, zone, "the end of the selection"),
+        });
         if (!chosen.success) throw new Error(schemaRefusals(chosen.error.issues).join(" "));
         request = retainPendingSynthesisSource(localStorage, { version: 1, userId, workspaceId, campaignId,
           intent: { requestId: crypto.randomUUID(), actorId: userId, workspaceId, selection: chosen.data } });
@@ -181,10 +182,10 @@ function SourcePanel({ userId, workspaceId, campaignId, categories }: SynthesisC
       <div className="flex flex-wrap gap-4">{statuses.map(status => <label key={status} className="capitalize"><input type="checkbox" checked={selection.statuses.includes(status)} onChange={event => setSelection({ ...selection, statuses: event.target.checked ? [...selection.statuses, status] : selection.statuses.filter(value => value !== status) })} /> {status[0].toUpperCase() + status.slice(1)}</label>)}</div>
       <div className="flex flex-wrap gap-4"><label><input type="checkbox" checked={selection.includeItems} onChange={event => setSelection({ ...selection, includeItems: event.target.checked })} /> Comments and replies</label><label><input type="checkbox" checked={selection.includeSurveys} onChange={event => setSelection({ ...selection, includeSurveys: event.target.checked })} /> Survey responses</label></div>
       <label className="block">Category<select className="block w-full rounded border p-2" value={selection.categoryIds[0] ?? ""} onChange={event => setSelection({ ...selection, categoryIds: event.target.value ? [event.target.value] : [] })}><option value="">All categories, including historical and uncategorized</option>{categories.map(category => <option key={category.id} value={category.id}>{category.label}</option>)}</select></label>
-      <div className="grid gap-3 sm:grid-cols-2"><label>Received from, inclusive<input type="datetime-local" className="block w-full min-w-0 rounded border p-2" value={from} onChange={event => setFrom(event.target.value)} /></label><label>Received before, exclusive<input type="datetime-local" className="block w-full min-w-0 rounded border p-2" value={to} onChange={event => setTo(event.target.value)} /></label></div>
-      <p className="text-xs">Dates use this browser’s local time zone. A category filter uses the retained question/category definition and can exclude answers without historical context.</p>
+      <div className="grid gap-3 sm:grid-cols-2"><label>Received from, inclusive ({zone})<input type="datetime-local" className="block w-full min-w-0 rounded border p-2" value={from} onChange={event => setFrom(event.target.value)} /></label><label>Received before, exclusive ({zone})<input type="datetime-local" className="block w-full min-w-0 rounded border p-2" value={to} onChange={event => setTo(event.target.value)} /></label></div>
+      <p className="text-xs">A category filter uses the retained question/category definition and can exclude answers without historical context.</p>
     </fieldset>
-    {pending ? <div className="rounded border p-3 space-y-2"><p>A source request is retained for retry. Its selection is fixed until the save is confirmed.</p><p className="break-all text-xs">Request {pending.intent.requestId}</p><p>{pending.intent.selection.statuses.join(", ")} · {pending.intent.selection.includeItems ? "comments included" : "comments excluded"} · {pending.intent.selection.includeSurveys ? "surveys included" : "surveys excluded"}</p><p className="text-xs break-words">Categories: {pending.intent.selection.categoryIds.join(", ") || "all"}. Dates: {pending.intent.selection.from ?? "no start"} to {pending.intent.selection.to ?? "no end"}.</p></div> : null}
+    {pending ? <div className="rounded border p-3 space-y-2"><p>A source request is retained for retry. Its selection is fixed until the save is confirmed.</p><p className="break-all text-xs">Request {pending.intent.requestId}</p><p>{pending.intent.selection.statuses.join(", ")} · {pending.intent.selection.includeItems ? "comments included" : "comments excluded"} · {pending.intent.selection.includeSurveys ? "surveys included" : "surveys excluded"}</p><p className="text-xs break-words">Categories: {pending.intent.selection.categoryIds.join(", ") || "all"}. Dates: {pending.intent.selection.from ? stamp(pending.intent.selection.from) : "no start"} to {pending.intent.selection.to ? stamp(pending.intent.selection.to) : "no end"}.</p></div> : null}
     {unreadable ? <p role="alert">The browser’s pending request is unreadable. Preserve it before starting another selection.</p> : null}
     {error ? <p role="alert">{error}</p> : null}{notice ? <p role="status">{notice}</p> : null}
     <div className="flex flex-wrap gap-3"><Button type="button" disabled={!ready || busy || unreadable} onClick={() => void save()}>{busy ? "Confirming save…" : pending ? "Retry retained source request" : "Save selected sources"}</Button>

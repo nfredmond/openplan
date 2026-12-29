@@ -8,18 +8,18 @@ import { cents, decimalText } from "@/lib/programs/work-program/reporting";
 import { useEffect,useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import type { ActualVersion,ContractActual,ContractCommand,ContractState } from "@/lib/invoicing/contracts/schema";
+import type { ContractCommand,ContractState } from "@/lib/invoicing/contracts/schema";
 import { currentActuals,reconcileContract,contractMetrics,type Rollup } from "@/lib/invoicing/contracts/reconciliation";
 import { ContractImportForm } from "./import-form";
 import { BaselineForm } from "./baseline-form";
-import { ActualForm,sameEntry } from "./actual-form";
+import { ActualForm } from "./actual-form";
 import { ManagementForm } from "./management-forms";
 import { ContractAccessPanel, ReceivedInvoicePanel } from "./agency-reconciliation";
 import { AccountingReconciliation } from "./accounting-reconciliation";
 import { DeliveryManagement } from "./delivery-management";
 import { SettlementManagement, AcceptanceManagement, CloseoutManagement } from "./settlement-closeout";
 import { CalculationJobs } from "./calculation-jobs";
-import { EntryOwner,Field,RecordedAt,actualName,dropRetainedDraft,inputClass } from "./fields";
+import { EntryOwner,Field,LastSavedDraft,RecordedAt,actualName,dropRetainedDraft,inputClass,savedDraft } from "./fields";
 import { TechnicalDetails } from "@/components/programs/work-program/display";
 import { MasterTermsPanel } from "./master-terms";
 import { useEntryRefusal } from "@/components/ui/entry-refusal";
@@ -33,7 +33,7 @@ const billingDirections:Record<string,string>={outgoing:"Billing: invoices sent 
 /** `userId` is the signed-in person: a save or an unfinished entry kept in this browser is offered to nobody else.
  * `timeZone` is the workspace calendar's zone: every date a form fills in is today on it. Absent means UTC. */
 export function ContractManagement({userId,initial,timeZone}:{userId:string;initial:ContractState;timeZone?:string}) {
- const [state,setState]=useState(initial),[requestedTab,setTab]=useState<typeof tabs[number]>("Position"),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[pending,setPending]=useState<ContractCommand|null>(null),[correcting,setCorrecting]=useState<ActualVersion|undefined>(),[savedEntry,setSavedEntry]=useState<ContractActual|undefined>();
+ const [state,setState]=useState(initial),[requestedTab,setTab]=useState<typeof tabs[number]>("Position"),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[pending,setPending]=useState<ContractCommand|null>(null),[correctingId,setCorrectingId]=useState<string|null>(null),[lastSaved,setLastSaved]=useState<ReturnType<typeof savedDraft>>(null);
  // Set once the kept save is refused because someone else is signed in: "refused" when no try can have been saved, "unsure" when one may have been.
  const [notOwner,setNotOwner]=useState<"refused"|"unsure"|null>(null);
  const refusal=useEntryRefusal(),{confirm,confirmDialog}=useConfirmDialog();
@@ -64,9 +64,11 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
     if(retry||!refusal.refuse({...body,field:body.field&&boxName(body.field)}))tellAtTop(body.error??"This was not saved. Try again.");
     return false;
    }
-   if(command.kind==="actual"){const version=state.actuals.find(v=>v.entry_id===command.entryId&&v.version===command.expectedVersion);dropRetainedDraft<ContractActual>(userId,`contract-actual:${state.engagement.id}:${version?.id??"new"}`,kept=>sameEntry(kept,command));setSavedEntry(command);}
+   const made=savedDraft(command,state.engagement.id);if(made)dropRetainedDraft(userId,made);
    const done=result.body.jobId?"The calculation is waiting to start. You can leave this page.":command.kind==="bill"&&result.body.invoiceId?"Draft invoice prepared. Open Invoicing to review and send it.":"Saved.";
    const read=await reload().then(()=>true,()=>false);
+   // After the reload, so a form goes from what was typed to the version that now holds it.
+   setLastSaved(made);
    refusal.say(read?done:"Saved. Reload the page to see it.",tellAtTop);
    return true;
   }finally{setBusy(false);}
@@ -86,7 +88,9 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  const visibleMetrics=state.closeout?contractMetrics.filter(k=>k!=="payments"&&k!=="credits"):contractMetrics;
  const currency=position?.currency,money=(amount:string|null|undefined,absent?:string)=>contractMoney(amount,currency,absent);
  function table(title:string,rows:Rollup[]){return <div><h3 className="mb-2 font-semibold [overflow-wrap:anywhere]">{title}</h3><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th className="p-2 text-left">Work</th>{visibleMetrics.map(k=><th className="p-2 text-right" key={k}>{metricNames[k]}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.id} className="border-t"><th className="p-2 text-left font-normal">{r.label}</th>{visibleMetrics.map(k=><td className="p-2 text-right tabular-nums" key={k}>{k==="hours"?r.totals[k]:money(r.totals[k])}</td>)}</tr>)}</tbody></table></div></div>;}
- return <EntryOwner.Provider value={userId}><div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8" {...refusal.pressed}>
+ // Read again after each save, so a correction is always made to the current version.
+ const entries=currentActuals(state.actuals),correcting=entries.find(v=>v.entry_id===correctingId);
+ return <EntryOwner.Provider value={userId}><LastSavedDraft.Provider value={lastSaved}><div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8" {...refusal.pressed}>
  {confirmDialog}
  <nav className="flex flex-wrap gap-4 text-sm">{linked&&state.role!=="consultant"&&<Link className="underline" href={`/projects/${state.engagement.project_id}`}>Project</Link>}{linked&&admin&&<Link className="underline" href={`/projects/${state.engagement.project_id}/management`}>Weekly management</Link>}{state.role!=="consultant"&&<Link className="underline" href={`/invoicing?direction=receivables&workspaceId=${state.engagement.workspace_id}`}>Invoicing register</Link>}<Link className="underline" href={`/my-work?workspaceId=${state.engagement.workspace_id}`}>My work</Link></nav>
  <header><p className="text-sm text-muted-foreground">{inWords(state.engagement.engagement_kind)}</p><h1 className="text-3xl font-semibold [overflow-wrap:anywhere]">{state.engagement.title}</h1><p className="mt-2 text-muted-foreground">Compare the approved agreement with the work, billing and what is left.</p></header>
@@ -119,8 +123,8 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  {position.unknownHours>0&&<p>{counted(position.unknownHours,"opening balance has","opening balances have")} no hours, so total hours are incomplete.</p>}
  {!position.unresolved.length&&!state.unmappedTime.length&&!state.unmappedSpend.length&&!state.unmappedSpendCount&&<p>Nothing to finish.</p>}
  </>}{!admin&&<><p>{state.role==="consultant"?(state.openForWork===false?"This contract is closed. Your invoices are still under Received invoices.":state.openForWork!==true?"We could not tell whether this contract is open. Reload the page before you send an invoice.":"Use Received invoices to send an invoice or correct a returned one."):"Your assigned work and draft time are here. Costs are shown to project managers and finance only."}</p>{state.baselines.filter(b=>b.state==="approved").at(-1)?.content.tasks.map(t=><div key={t.id} className="rounded border p-3"><h3 className="font-semibold [overflow-wrap:anywhere]">{t.title}</h3><p>{t.scope}</p><p>Agreed deadline: {t.deadline??"Not set"}</p></div>)}</>}</section>}
- {tab==="Baselines"&&admin&&<section className="space-y-6"><BaselineForm key={state.baselines.at(-1)?.version??0} state={state} send={send} busy={blocked}/>{finance&&state.baselines.at(-1)?.state==="proposed"&&<ManagementForm kind="approve" state={state} send={send} busy={blocked}/>}<h2 className="font-semibold">Baseline history</h2>{!state.baselines.length&&<p>No baseline yet.</p>}{state.baselines.map(b=><details key={b.id} className="rounded border p-4"><summary>Version {b.version}: {inWords(b.state)} · {b.content.title}</summary><p className="mt-3 whitespace-pre-wrap">{b.content.scope}</p><p>Fee {contractMoney(b.content.fee,b.content.currency,"not set")}; cost {contractMoney(b.content.cost,b.content.currency,"not set")}; hours {b.content.hours??"not set"}</p><p>{b.approval_evidence||"No approval recorded"}</p><TechnicalDetails>Baseline ID: {b.id}. Checksum (SHA-256): {b.content_hash}</TechnicalDetails></details>)}</section>}
- {tab==="Actuals"&&<section className="space-y-6">{linked&&finance&&<ContractImportForm state={state} onSaved={reload} timeZone={timeZone}/>}<ActualForm key={correcting?.id??"new"} state={state} send={send} busy={blocked} timeZone={timeZone} correcting={correcting} saved={savedEntry} onSaved={()=>setCorrecting(undefined)}/>{correcting&&<Button variant="outline" onClick={()=>setCorrecting(undefined)}>Return to new entry</Button>}<h2 className="font-semibold">Entries</h2>{!state.actuals.length&&<p>{state.role==="member"?"You have no entries.":"No entries yet."}</p>}{currentActuals(state.actuals).sort((a,b)=>a.command.entryDate.localeCompare(b.command.entryDate)||a.command.sourceKey.localeCompare(b.command.sourceKey)||a.entry_id.localeCompare(b.entry_id)).map(v=><div key={v.id} className="space-y-2 rounded border p-4"><p className="font-medium [overflow-wrap:anywhere]">{actualName(v,state)}</p><p>{[inWords(v.command.category),inWords(v.command.status),v.hours!==null&&`${v.hours} hours`,admin&&money(v.amount,"No cost yet")].filter(Boolean).join(" · ")}</p><TechnicalDetails>ID: {v.command.sourceKey}. {v.command.sourceReference}. Version {v.version}.</TechnicalDetails><Button variant="outline" disabled={blocked||(!admin&&(v.command.status!=="draft"||v.member_can_correct===false))} onClick={()=>setCorrecting(v)} aria-label={`Correct ${actualName(v,state)}`}>Correct</Button></div>)}</section>}
+ {tab==="Baselines"&&admin&&<section className="space-y-6"><BaselineForm state={state} send={send} busy={blocked}/>{finance&&state.baselines.at(-1)?.state==="proposed"&&<ManagementForm kind="approve" state={state} send={send} busy={blocked}/>}<h2 className="font-semibold">Baseline history</h2>{!state.baselines.length&&<p>No baseline yet.</p>}{state.baselines.map(b=><details key={b.id} className="rounded border p-4"><summary>Version {b.version}: {inWords(b.state)} · {b.content.title}</summary><p className="mt-3 whitespace-pre-wrap">{b.content.scope}</p><p>Fee {contractMoney(b.content.fee,b.content.currency,"not set")}; cost {contractMoney(b.content.cost,b.content.currency,"not set")}; hours {b.content.hours??"not set"}</p><p>{b.approval_evidence||"No approval recorded"}</p><TechnicalDetails>Baseline ID: {b.id}. Checksum (SHA-256): {b.content_hash}</TechnicalDetails></details>)}</section>}
+ {tab==="Actuals"&&<section className="space-y-6">{linked&&finance&&<ContractImportForm state={state} onSaved={reload} timeZone={timeZone}/>}<ActualForm key={correcting?.entry_id??"new"} state={state} send={send} busy={blocked} timeZone={timeZone} correcting={correcting} onSaved={()=>setCorrectingId(null)}/>{correcting&&<Button variant="outline" onClick={()=>setCorrectingId(null)}>Return to new entry</Button>}<h2 className="font-semibold">Entries</h2>{!state.actuals.length&&<p>{state.role==="member"?"You have no entries.":"No entries yet."}</p>}{entries.sort((a,b)=>a.command.entryDate.localeCompare(b.command.entryDate)||a.command.sourceKey.localeCompare(b.command.sourceKey)||a.entry_id.localeCompare(b.entry_id)).map(v=><div key={v.id} className="space-y-2 rounded border p-4"><p className="font-medium [overflow-wrap:anywhere]">{actualName(v,state)}</p><p>{[inWords(v.command.category),inWords(v.command.status),v.hours!==null&&`${v.hours} hours`,admin&&money(v.amount,"No cost yet")].filter(Boolean).join(" · ")}</p><TechnicalDetails>ID: {v.command.sourceKey}. {v.command.sourceReference}. Version {v.version}.</TechnicalDetails><Button variant="outline" disabled={blocked||(!admin&&(v.command.status!=="draft"||v.member_can_correct===false))} onClick={()=>setCorrectingId(v.entry_id)} aria-label={`Correct ${actualName(v,state)}`}>Correct</Button></div>)}</section>}
  {tab==="Master terms"&&admin&&<MasterTermsPanel state={state} send={send} busy={busy}/>}
  {tab==="Access"&&owner&&<ContractAccessPanel state={state} send={send} busy={busy}/>}
  {tab==="Received invoices"&&state.role!=="member"&&<ReceivedInvoicePanel state={state} send={send} busy={busy} timeZone={timeZone}/>}
@@ -129,5 +133,5 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  {tab==="Remaining work"&&state.role!=="consultant"&&<><DeliveryManagement state={state} send={send} busy={blocked} timeZone={timeZone}/>{admin&&<details><summary>Earlier estimates of remaining cost</summary><ManagementForm kind="estimate" state={state} send={send} busy={blocked}/>{state.estimates.map(e=><p key={e.id}>{e.command.asOf}: {money(e.command.cost)}; {e.command.basis}</p>)}</details>}</>}
  {tab==="Billing"&&admin&&<ManagementForm kind="bill" state={state} send={send} busy={blocked}/>}
  {tab==="Snapshots"&&admin&&<section className="space-y-5"><ManagementForm kind="snapshot" state={state} send={send} busy={blocked}/>{state.snapshots.map(r=><div key={r.id} className="space-y-3 rounded border p-4"><h2 className="font-semibold [overflow-wrap:anywhere]">{r.title}</h2><p><RecordedAt value={r.created_at} timeZone={timeZone}/></p>{(["pdf","xlsx"] as const).map(format=><div className="flex flex-wrap gap-3" key={format}><Button variant="outline" disabled={busy} onClick={()=>void report(r.id,format,true)}>Prepare {format.toUpperCase()}</Button><Button variant="outline" disabled={busy} onClick={()=>void report(r.id,format,false)}>Refresh {format.toUpperCase()} status</Button>{downloads[`${r.id}:${format}`]?.status==="stored"&&<a className="underline" href={`/api/knowledge-base/documents/${downloads[`${r.id}:${format}`].id}/download`}>Download {format.toUpperCase()}</a>}</div>)}</div>)}</section>}
- </div></EntryOwner.Provider>;
+ </div></LastSavedDraft.Provider></EntryOwner.Provider>;
 }

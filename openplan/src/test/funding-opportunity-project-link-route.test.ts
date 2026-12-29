@@ -430,7 +430,7 @@ describe("PATCH /api/funding-opportunities/[id] project link", () => {
       const response = await patch({ closesAt: "2027-04-01T15:00:00.000Z", replaces: opened });
       expect(response.status).toBe(409);
       expect((await response.json()).error).toBe(
-        "The application closing deadline was changed after you opened this form. Saved application closing deadline: February 1, 2027 at 15:00 (UTC). Nothing was saved, and what you typed is still here. Copy what you need, then reload the page."
+        "The application closing deadline was changed after you opened this form. Saved application closing deadline: Feb 1, 2027, 3:00 PM UTC. Nothing was saved, and what you typed is still here. Copy what you need, then reload the page."
       );
       expect(updateCalls()).toHaveLength(0);
     });
@@ -448,7 +448,7 @@ describe("PATCH /api/funding-opportunities/[id] project link", () => {
       expect(response.status).toBe(409);
       const { error } = await response.json();
       expect(error).toContain("Applications close before they open.");
-      expect(error).toContain("The application closing deadline was changed after you opened this form. Saved application closing deadline: February 1, 2027");
+      expect(error).toContain("The application closing deadline was changed after you opened this form. Saved application closing deadline: Feb 1, 2027");
       expect(updateCalls()).toHaveLength(0);
     });
 
@@ -456,7 +456,7 @@ describe("PATCH /api/funding-opportunities/[id] project link", () => {
       concurrentEdit = { closes_at: "2027-02-02T15:00:00+00:00", updated_at: "2026-12-02T00:00:00+00:00" };
       const response = await patch({ closesAt: "2027-04-01T15:00:00.000Z", replaces: { ...opened, closesAt: "2027-02-01T15:00:00+00:00" } });
       expect(response.status).toBe(409);
-      expect((await response.json()).error).toContain("Saved application closing deadline: February 2, 2027");
+      expect((await response.json()).error).toContain("Saved application closing deadline: Feb 2, 2027");
       expect(tables.funding_opportunities[0].closes_at).toBe("2027-02-02T15:00:00+00:00");
     });
   });

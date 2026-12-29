@@ -568,7 +568,7 @@ const stageGateHoldsSource: MyWorkSource = {
           dueOn: null,
           isOverdue: false,
           ownerLabel: null,
-          badge: { label: "Gate on hold", tone: "warning" },
+          badge: { label: "Awaiting sign-off", tone: "warning" },
           detail: [
             review.kind === "gate" ? review.gate.name : "Review name unavailable",
             asString(row.decided_at) ? `held ${formatWorkDeadlineDate(asString(row.decided_at), timeZone)}` : null,

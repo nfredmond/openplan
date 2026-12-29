@@ -201,18 +201,18 @@ describe("Project Overview linked outputs", () => {
     expect(screen.getByText("Packet review needed")).toBeInTheDocument();
     expect(screen.queryByText("Regeneration needed")).toBeNull();
     expect(renderedText()).toMatch(/1 packet needs refresh, generation, or governance review before reuse/i);
-    expect(renderedText()).toMatch(/Refresh, generate, or clear the governance hold on the lead project report before citing it/i);
-    expect(screen.getByText("At least one report packet has a governance hold to review.")).toBeInTheDocument();
+    expect(renderedText()).toMatch(/Update, generate or obtain sign-off on the lead project report before citing it/i);
+    expect(screen.getByText("At least one report packet is awaiting sign-off.")).toBeInTheDocument();
     const first = screen.getByText("First review").parentElement;
     expect(first).toHaveTextContent("Report packets");
-    expect(first).toHaveTextContent("1 governance hold.");
+    expect(first).toHaveTextContent("1 awaiting sign-off.");
   });
 
   it("asks for evidence review before advising regeneration on an unassessed report", () => {
     renderBoard({ linkedRtpCycleCount: 1, reportRecordCount: 1, reportAttentionCount: 1, unassessedReportCount: 1 });
     expect(screen.getByText("Evidence needs review")).toBeInTheDocument();
     expect(renderedText()).toContain("1 report has unassessed evidence");
-    expect(renderedText()).not.toMatch(/Regeneration needed|clear the governance hold on the lead project report/i);
+    expect(renderedText()).not.toMatch(/Regeneration needed|obtain sign-off on the lead project report/i);
   });
 
   it("keeps a failed aerial read ahead of a setup warning in the link and the freshness summary", () => {
@@ -237,7 +237,7 @@ describe("Project Overview linked outputs", () => {
     expect(safety.getByText(/Unreadable records are not evidence of an empty result/i)).toBeInTheDocument();
     expect(safety.queryByText(/Not linked|0 acquisitions|0 ingested/)).toBeNull();
     expect(safety.getByText(/Counts unavailable/i)).toBeInTheDocument();
-    expect(screen.getByText("No scenario set").closest("article")).toHaveTextContent("0 scenario sets");
+    expect(screen.getByText("No scenario set").closest("article")).toHaveTextContent("No linked record was found");
     expect(within(screen.getByRole("complementary")).getByText("Unreadable").parentElement).toHaveTextContent("1");
   });
 });

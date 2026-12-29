@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
+import { changedFields } from "@/lib/api/changed-fields";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { canAccessWorkspaceAction, normalizeWorkspaceRole } from "@/lib/auth/role-matrix";
@@ -97,6 +99,7 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, opensAt, closesAt,
     }
   });
   const [draft, setDraft] = useState(initial.draft);
+  useLeaveWarning(Object.keys(changedFields(initial.draft, draft)).length > 0);
   const [error, setError] = useState<string | null>(initial.error);
   // The box the message is about, when it is about one.
   const [errorField, setErrorField] = useState<keyof RecordedGrantDeadlines | null>(null);

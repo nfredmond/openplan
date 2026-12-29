@@ -185,7 +185,7 @@ describe("only available runs can be cited", () => {
     expect(screen.queryByRole("option", {name: "County validation run"})).toBeNull();
     expect(screen.queryByRole("option", {name: "Model run"})).toBeNull();
     expect(screen.getByText("This project has no model runs to cite.")).toBeInTheDocument();
-    expect(screen.getByRole("option", {name: "Analysis Studio run"})).toBeInTheDocument();
+    expect(screen.getByRole("option", {name: "Corridor analysis run"})).toBeInTheDocument();
   });
 
   it("distinguishes unavailable lists from empty lists and hides the empty box", () => {

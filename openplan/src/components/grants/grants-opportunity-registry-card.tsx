@@ -261,7 +261,7 @@ export function GrantsOpportunityRegistryCard({
               </StatusBadge>
               {projectGrantModelingEvidence.comparisonBackedCount > 1 ? (
                 <StatusBadge tone="neutral">
-                  {projectGrantModelingEvidence.comparisonBackedCount} comparison-backed packets
+                  {projectGrantModelingEvidence.comparisonBackedCount} packets with comparisons
                 </StatusBadge>
               ) : null}
             </div>

@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -163,6 +164,7 @@ function DetailsForm({
   const changedFields = (Object.keys(draft) as Array<keyof Draft>).filter(
     (name) => draft[name].trim() !== initial[name].trim()
   );
+  useLeaveWarning(changedFields.length > 0);
   const losesTemplate = fromCatalog && (changedFields.includes("title") || changedFields.includes("agencyName"));
   const leavesCatalog =
     catalogProgramName !== null && draft.title.trim().toLowerCase() !== catalogProgramName.trim().toLowerCase();

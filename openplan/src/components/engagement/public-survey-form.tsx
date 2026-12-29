@@ -6,7 +6,7 @@ import { readTypedAmount } from "@/lib/money/typed-amount";
 import { PortalPriorReceipt, type PriorReceipt, PortalRecoveryCopy } from "./portal-recovery-copy";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { CheckCircle2, Loader2, Save, Send, Star, Trash2 } from "lucide-react";
+import { CheckCircle2, History, Loader2, Save, Send, Star, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -40,6 +40,7 @@ import {
 } from "@/lib/engagement/portal-i18n/translator";
 import type { PortalText } from "@/lib/engagement/portal-i18n/operator-text";
 import { portalSourceFingerprint } from "@/lib/engagement/portal-i18n/catalog-sources";
+import { replaceHeld, type HeldText } from "@/lib/engagement/held-text";
 /**
  * NOTE FOR ANYONE ADDING AN IMPORT HERE: `messages.ts` must never be one, not
  * even a type-only one that a later edit could turn into a value import. It
@@ -204,8 +205,6 @@ const PENDING_PORTAL_COPY = {
   mapZoomHint: "Zoom to your neighborhood before dropping a pin.",
   /** → survey.fileRemove */
   remove: "Remove",
-  /** → survey.submitAnother */
-  submitAnother: "Submit another response",
   /** → survey.noAnswers (only reached when NO question is required) */
   noAnswers: "Please answer at least one question.",
   /** → survey.reviewAnswer */
@@ -1079,7 +1078,7 @@ function formatBudgetAmount(amount: number, unit: "usd" | "points" | "percent", 
     return formatPortalNumber(amount, bcp47, {
       style: "currency",
       currency: "USD",
-      minimumFractionDigits: 0,
+      minimumFractionDigits: Math.round(amount * 100) % 100 === 0 ? 0 : 2,
       maximumFractionDigits: 2,
     });
   }
@@ -1416,7 +1415,10 @@ function FileUploadWidget({
   );
 }
 
-/** Answers, and beside each the fingerprint of the question it was given to. */
+/**
+ * Answers, and beside each the fingerprint of the question it was given to. A
+ * fingerprint with no answer is a question the resident cleared.
+ */
 type KeptAnswers = { answers: Record<string, unknown>; askedAs: Record<string, string> };
 
 /** What a question asks, in the agency's words. Where its map opens and when it applies do not change that. */
@@ -1437,24 +1439,12 @@ function stillOffered(question: PortalSurveyQuestion, answer: unknown): boolean 
   return named.every((id) => id === undefined || id === OTHER_SENTINEL || question.options.some((option) => option.id === id));
 }
 
-/** False when this browser may still hold the value. */
-function forgetKey(key: string): boolean {
+/** What this browser has under a key. Null when it has nothing, or will not say. */
+function readKey(key: string): string | null {
   try {
-    window.localStorage.removeItem(key);
-    return true;
+    return window.localStorage.getItem(key);
   } catch {
-    return false;
-  }
-}
-
-/** Keep a value in this browser. True only when it can be read back. */
-function keepInBrowser(key: string, value: string): boolean {
-  try {
-    if (window.localStorage.getItem(key) === value) return true;
-    window.localStorage.setItem(key, value);
-    return window.localStorage.getItem(key) === value;
-  } catch {
-    return false;
+    return null;
   }
 }
 
@@ -1697,11 +1687,6 @@ export function PublicSurveyForm({
   const [website, setWebsite] = useState(""); // honeypot
   const [pendingUploads, setPendingUploads] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  useEffect(() => {
-    if (!isSubmitting) return;
-    onSendingChange?.(true);
-    return () => onSendingChange?.(false);
-  }, [isSubmitting, onSendingChange]);
   const [priorReceipt, setPriorReceipt] = useState<PriorReceipt | null>(null);
   const [receiptId, setReceiptId] = useState<string | null>(null);
   const requestId = useRef<string | null>(null);
@@ -1731,8 +1716,6 @@ export function PublicSurveyForm({
   const opening = useRef(0);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [draftNotice, setDraftNotice] = useState<DraftNotice | null>(null);
-  /** Answers a resumed draft returned — seeded into the widgets themselves. */
-  const [restoredAnswers, setRestoredAnswers] = useState<Record<string, unknown>>({});
   /** Somebody's unsent answers came back, perhaps not this resident's. */
   const [broughtBack, setBroughtBack] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -1746,6 +1729,11 @@ export function PublicSurveyForm({
   const translator = useMemo(() => createPortalTranslator(messages), [messages]);
   // While answers are on their way they stay as they were sent.
   const held = isSubmitting || isSavingDraft;
+  useEffect(() => {
+    if (!held) return;
+    onSendingChange?.(true);
+    return () => onSendingChange?.(false);
+  }, [held, onSendingChange]);
 
   /**
    * WHICH QUESTIONS APPLY TO THIS PARTICIPANT RIGHT NOW.
@@ -1775,38 +1763,40 @@ export function PublicSurveyForm({
 
   const draftStorageKey = `openplan.survey.draft.${shareToken}`;
   const localAnswerKey = `openplan.survey.answers.${shareToken}`;
+  const requestKey = `openplan-survey-request:${shareToken}`;
+  const localCopy = useRef<HeldText>({ key: localAnswerKey, text: null });
+  // Something was typed here that this browser does not have yet.
+  const typedHere = useRef(false);
   const [localReady, setLocalReady] = useState(false);
   const [localProblem, setLocalProblem] = useState<string | null>(null);
   const [storageUnavailable, setStorageUnavailable] = useState(false);
   useEffect(() => {
     if (!localReady || previewMode || localProblem) return;
-    // A blank form does not stand in for answers the site still holds.
-    if (siteDraftUnread && !submittedBy && Object.keys(answers).length === 0) {
-      forgetKey(localAnswerKey);
-      return;
-    }
-    const kept = keepInBrowser(localAnswerKey, JSON.stringify({ version: 1, configurationVersionId, answers, askedAs, submittedBy, receiptId, priorReceipt, siteDraftUnread, requestId: requestId.current }));
+    const kept = replaceHeld(localCopy.current, JSON.stringify({ version: 1, configurationVersionId, answers, askedAs, submittedBy, receiptId, priorReceipt,
+      // Which site draft these answers already take in. Null when there is one still to open.
+      siteDraft: resumeToken && !siteDraftUnread ? portalSourceFingerprint(resumeToken) : null, requestId: requestId.current }), typedHere.current && !receiptId);
     // The form still sends when nothing is kept, and says so.
-    setStorageUnavailable(!kept);
+    setStorageUnavailable(kept === "blocked");
+    if (kept !== "blocked") typedHere.current = false;
+    // What was sent does not stay behind as an unsent copy.
+    else if (receiptId) replaceHeld(localCopy.current, null);
     // What was typed since a save is not in it, so its promise ends here.
-    if (!kept) setDraftNotice((notice) => (notice?.kind === "saved" ? null : notice));
-  }, [localReady, localProblem, localAnswerKey, previewMode, configurationVersionId, answers, askedAs, submittedBy, receiptId, priorReceipt, siteDraftUnread]);
+    else if (typedHere.current) setDraftNotice((notice) => (notice?.kind === "saved" ? null : notice));
+  }, [localReady, localProblem, previewMode, configurationVersionId, answers, askedAs, submittedBy, receiptId, priorReceipt, resumeToken, siteDraftUnread]);
 
-  /** Whether the copy in this browser has these answers, and not older ones. */
+  /** Whether the copy in this browser has these answers, and not others. */
   function holdsHere(given: Record<string, unknown>): boolean {
     try {
-      return JSON.stringify(JSON.parse(window.localStorage.getItem(localAnswerKey) ?? "null")?.answers) === JSON.stringify(given);
+      return JSON.stringify(JSON.parse(readKey(localAnswerKey) ?? "null")?.answers) === JSON.stringify(given);
     } catch {
       return false;
     }
   }
 
-  function readStoredToken(): string | null {
-    try {
-      return window.localStorage.getItem(draftStorageKey);
-    } catch {
-      return null;
-    }
+  /** The site's draft as this browser names it now. Another tab, or an earlier visit, may have saved one this form has not read. */
+  function siteDraftNow(): { token: string | null; unread: boolean } {
+    const token = readKey(draftStorageKey) ?? resumeToken;
+    return { token, unread: token !== null && (siteDraftUnread || token !== resumeToken) };
   }
 
   /** Saved answers this survey still asks for. One nobody can place, or whose choice is gone, counts as changed. */
@@ -1829,7 +1819,6 @@ export function PublicSurveyForm({
     setAnswers(answers);
     setAskedAs(askedAs);
     setBroughtBack(true);
-    setRestoredAnswers(answers);
     // Remount the widgets so each one seeds itself from the restored answer.
     setFormNonce((nonce) => nonce + 1);
     const asksAgain = changed || Object.keys(answers).some((id) => askedAs[id] !== fingerprints.get(id));
@@ -1838,8 +1827,8 @@ export function PublicSurveyForm({
   }
 
   /**
-   * Open the draft the site holds, under anything typed here since. Null when
-   * it could not be read. A FAILED CHECK IS NOT AN ABSENT DRAFT: the token goes
+   * Open the draft the site holds, under anything typed or cleared here since.
+   * Null when it could not be read. A FAILED CHECK IS NOT AN ABSENT DRAFT: the token goes
    * only when the site says that draft is gone.
    */
   async function openSiteDraft(token: string): Promise<(KeptAnswers & { token: string | null }) | null> {
@@ -1861,16 +1850,23 @@ export function PublicSurveyForm({
       const typed = latest.current;
       setSiteDraftUnread(false);
       if (gone) {
-        forgetKey(draftStorageKey);
+        replaceHeld({ key: draftStorageKey, text: token }, null);
         setResumeToken(null);
         if (Object.keys(typed.answers).length === 0) setDraftNotice({ kind: "gone" });
         return { ...typed, token: null };
       }
+      setResumeToken(token);
       const site = keptAnswers(
         // A draft from before questions were recorded with it says nothing about them.
         (payload.answers ?? []).map((entry) => ({ asked: configurationVersionId ? "" : fingerprints.get(entry.questionId), ...entry }))
       );
-      const both = { answers: { ...site.answers, ...typed.answers }, askedAs: { ...site.askedAs, ...typed.askedAs } };
+      // A question answered here, or cleared here, stays as it is here.
+      const untouched = Object.fromEntries(Object.entries(site.answers).filter(([id]) => !(id in typed.askedAs)));
+      const both = { answers: { ...untouched, ...typed.answers }, askedAs: { ...site.askedAs, ...typed.askedAs } };
+      if (Object.keys(both.answers).length === 0) {
+        setDraftNotice(Object.keys(site.answers).length === 0 ? { kind: "gone" } : null);
+        return { ...typed, token };
+      }
       return { ...bringBack(both, false, payload.savedAt ?? null), token };
     } catch {
       if (mine === opening.current) setDraftNotice({ kind: "checkFailed" });
@@ -1878,17 +1874,13 @@ export function PublicSurveyForm({
     }
   }
 
-  // Bring back what this browser kept, and open the site's draft when the copy here does not include it.
-  useEffect(() => {
-    // The only fetch in this form that fires without a click, so the preview
-    // guard has to live here too, not just on the buttons.
-    if (previewMode) return;
-    let cancelled = false;
-    const token = readStoredToken();
-    let raw: string | null = null;
-    try { raw = localStorage.getItem(localAnswerKey); } catch { /* Storage may be disabled. */ }
+  /** Bring back what this browser kept, and open the site's draft when the copy here does not take it in. */
+  function openKept(stopped: () => boolean = () => false) {
+    const token = readKey(draftStorageKey);
+    const raw = readKey(localAnswerKey);
+    localCopy.current = { key: localAnswerKey, text: raw };
     queueMicrotask(() => {
-      if (cancelled) return;
+      if (stopped()) return;
       let unread = token !== null;
       if (raw) {
         try {
@@ -1896,6 +1888,9 @@ export function PublicSurveyForm({
           if (saved.version !== 1 || !asAnswerRecord(saved.answers) || typeof saved.submittedBy !== 'string' || (saved.receiptId && typeof saved.receiptId !== 'string') || (saved.requestId && typeof saved.requestId !== 'string')) throw new Error('Invalid saved answers');
           const ids = Object.keys(saved.answers);
           const priorReceipt = typeof saved.priorReceipt?.submissionId === "string" ? saved.priorReceipt as PriorReceipt : null;
+          const holdsSomething = ids.length > 0 || Boolean(saved.submittedBy) || priorReceipt !== null;
+          // A copy from before 2026-12-29 does not name a site draft. A blank one may only mean that draft could not be opened.
+          if (token) unread = saved.siteDraft === undefined ? !holdsSomething : saved.siteDraft !== portalSourceFingerprint(token);
           requestId.current = saved.requestId || null;
           setSubmittedBy(saved.submittedBy);
           if (saved.receiptId) {
@@ -1904,19 +1899,22 @@ export function PublicSurveyForm({
             setReceiptId(saved.receiptId);
             setSubmitted(true);
             setResumeToken(token);
-            setSiteDraftUnread(token !== null && saved.siteDraftUnread === true);
+            setSiteDraftUnread(unread);
             return;
           }
           setPriorReceipt(priorReceipt);
-          if (ids.length > 0 || saved.submittedBy || priorReceipt) {
-            unread = token !== null && saved.siteDraftUnread === true;
-            const changed = (saved.configurationVersionId ?? null) !== (configurationVersionId ?? null);
-            const kept = keptAnswers(ids.map((id) => ({
-              questionId: id,
-              answer: saved.answers[id],
-              asked: saved.askedAs?.[id] ?? (changed ? "" : fingerprints.get(id)),
-            })));
-            bringBack(kept, changed, null);
+          const changed = (saved.configurationVersionId ?? null) !== (configurationVersionId ?? null);
+          const kept = keptAnswers(ids.map((id) => ({
+            questionId: id,
+            answer: saved.answers[id],
+            asked: saved.askedAs?.[id] ?? (changed ? "" : fingerprints.get(id)),
+          })));
+          // Questions the resident cleared stay cleared.
+          kept.askedAs = { ...asAnswerRecord(saved.askedAs) as Record<string, string> | null, ...kept.askedAs };
+          if (holdsSomething) bringBack(kept, changed, null);
+          else {
+            latest.current = kept;
+            setAskedAs(kept.askedAs);
           }
         } catch { setLocalProblem('The saved survey on this computer could not be read. Download it before starting a new response.'); return; }
       }
@@ -1925,7 +1923,14 @@ export function PublicSurveyForm({
       setLocalReady(true);
       if (unread) void openSiteDraft(token!);
     });
+  }
 
+  useEffect(() => {
+    // The only fetch in this form that fires without a click, so the preview
+    // guard has to live here too, not just on the buttons.
+    if (previewMode) return;
+    let cancelled = false;
+    openKept(() => cancelled);
     return () => {
       cancelled = true;
     };
@@ -1934,6 +1939,7 @@ export function PublicSurveyForm({
 
   function setAnswer(questionId: string, answer: unknown) {
     if (held) return;
+    typedHere.current = true;
     setAskedAs((previous) => ({ ...previous, [questionId]: fingerprints.get(questionId) ?? "" }));
     // A refusal is about the answers as they were sent. It goes once they change.
     if (answer !== undefined) setError(null);
@@ -1956,27 +1962,6 @@ export function PublicSurveyForm({
     });
   }
 
-  /**
-   * A DROPPED ANSWER IS DROPPED FROM THE RESUME SEED TOO.
-   *
-   * Otherwise a resumed answer comes back the moment its question applies
-   * again: the widget re-mounts and seeds itself from the restored draft, while
-   * `answers` has already let that answer go — and a widget that seeds itself
-   * does not emit. The resident would read their own sentence in the box and
-   * the form would submit without it, which is the same defect as a stale
-   * answer, pointing the other way. The box and the payload have to agree, and
-   * blank is the one that matches what will actually be sent.
-   */
-  useEffect(() => {
-    setRestoredAnswers((seeded) => {
-      const stale = Object.keys(seeded).filter((questionId) => !visibility.visible.has(questionId));
-      if (stale.length === 0) return seeded;
-      const remaining = { ...seeded };
-      for (const questionId of stale) delete remaining[questionId];
-      return remaining;
-    });
-  }, [visibility]);
-
   const changedSinceAnswered = (questionId: string) =>
     answers[questionId] !== undefined && askedAs[questionId] !== fingerprints.get(questionId);
   /** Confirm the answer as it stands, which is blank when its choice is gone. */
@@ -1995,14 +1980,26 @@ export function PublicSurveyForm({
       .map(([questionId, answer]) => ({ questionId, answer }));
   }
 
+  /** Whether the site no longer has that draft. */
+  function deleteSiteDraft(token: string): Promise<boolean> {
+    return fetch(`/api/engage/${shareToken}/survey/draft`, {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ resumeToken: token }),
+    }).then((response) => response.ok, () => false);
+  }
+
   async function saveDraft() {
     if (previewMode) return;
     setDraftNotice(null);
     setIsSavingDraft(true);
     try {
+      const storedKey: HeldText = { key: draftStorageKey, text: readKey(draftStorageKey) };
+      const site = siteDraftNow();
       // Saving before the site's draft has been read would replace it.
-      const kept = siteDraftUnread && resumeToken ? await openSiteDraft(resumeToken) : { answers, askedAs, token: resumeToken };
+      const kept = site.token && site.unread ? await openSiteDraft(site.token) : { answers, askedAs, token: site.token };
       if (!kept) throw new Error("");
+      if (!kept.token) storedKey.text = null;
       const send = async (token: string | null) => {
         const response = await fetch(`/api/engage/${shareToken}/survey/draft`, {
           method: "POST",
@@ -2027,19 +2024,27 @@ export function PublicSurveyForm({
       // another tab). Saving again as a NEW draft keeps the participant's work,
       // which is the only outcome that matters to them.
       if (response.status === 404 && payload.code === "DRAFT_NOT_FOUND" && kept.token) {
-        forgetKey(draftStorageKey);
+        replaceHeld(storedKey, null);
         setResumeToken(null);
         ({ response, payload } = await send(null));
       }
       if (!response.ok) throw new Error(payload.error || "");
 
       const token = payload.resumeToken ?? kept.token;
-      setResumeToken(token);
       // Coming back takes the site's key or the answers themselves, in this browser.
-      const keyKept = token !== null && keepInBrowser(draftStorageKey, token);
+      const keyOutcome = token === null ? "blocked" : replaceHeld(storedKey, token);
+      if (keyOutcome !== "newer") setResumeToken(token);
+      // Another tab's save kept its own key meanwhile, so nothing could open this new draft again.
+      else if (payload.resumeToken) void deleteSiteDraft(payload.resumeToken);
+      const keyKept = keyOutcome === "done";
       const answersKept = holdsHere(kept.answers);
-      // An older copy left here would be opened in place of the draft just saved.
-      if (keyKept && !answersKept) forgetKey(localAnswerKey);
+      if (keyKept) {
+        typedHere.current = false;
+        // An older copy left here would be opened in place of the draft just saved.
+        if (!answersKept) replaceHeld(localCopy.current, null);
+      }
+      // The site's draft is blank now too, so there is nothing cleared to bring back.
+      if (Object.keys(kept.answers).length === 0) setAskedAs({});
       const wayBack = keyKept || answersKept;
       setDraftNotice(
         wayBack
@@ -2054,24 +2059,26 @@ export function PublicSurveyForm({
     }
   }
 
-  /** Start again with an empty form, here and in this browser. A site draft named here was never opened, so it is tried again. */
-  function clearForm(unopened: string | null = null) {
+  /**
+   * Start again with an empty form, here and in this browser. What another tab
+   * wrote since is not cleared but opened, and so is a site draft nobody has read.
+   */
+  function clearForm(keepSiteDraft = false) {
     opening.current += 1;
-    forgetKey(localAnswerKey);
-    if (!unopened) forgetKey(draftStorageKey);
-    setResumeToken(unopened);
-    setSiteDraftUnread(unopened !== null);
+    typedHere.current = false;
+    const copy = replaceHeld(localCopy.current, null);
+    const siteKey = keepSiteDraft ? "newer" : replaceHeld({ key: draftStorageKey, text: resumeToken }, null);
+    const more = copy === "newer" || siteKey === "newer";
+    setResumeToken(null);
+    setSiteDraftUnread(false);
     setLocalProblem(null);
-    setLocalReady(true);
+    setLocalReady(!more);
+    replaceHeld({ key: requestKey, text: requestId.current ?? readKey(requestKey) }, null);
     requestId.current = null;
-    forgetKey(`openplan-survey-request:${shareToken}`);
     setReceiptId(null);
     setSubmitted(false);
     setAnswers({});
     setAskedAs({});
-    // Restored answers must not seed the next response: a second resident on a
-    // shared phone would find somebody else's answers already filled in.
-    setRestoredAnswers({});
     setBroughtBack(false);
     setDraftNotice(null);
     setSubmittedBy("");
@@ -2081,7 +2088,16 @@ export function PublicSurveyForm({
     setFormNonce((nonce) => nonce + 1);
     // The button that was pressed is gone with what it cleared.
     setFocusTitle(true);
-    if (unopened) void openSiteDraft(unopened);
+    if (more) openKept();
+  }
+
+  /** The site's older answers, for a resident who cleared the ones here. */
+  function openCleared(token: string) {
+    setAskedAs({});
+    setSiteDraftUnread(true);
+    // The button that was pressed goes with the offer.
+    setFocusTitle(true);
+    void openSiteDraft(token);
   }
 
   /** Delete the site's draft, then the browser's copy, and only then say the answers are gone. */
@@ -2093,14 +2109,10 @@ export function PublicSurveyForm({
      * ordinary response to `fetch`. On any failure the answers and the token
      * stay, because the token is the only thing that can delete the draft.
      */
-    const siteDraftGone = !resumeToken || await fetch(`/api/engage/${shareToken}/survey/draft`, {
-      method: "DELETE",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ resumeToken }),
-    }).then((response) => response.ok, () => false);
+    const siteDraftGone = !resumeToken || await deleteSiteDraft(resumeToken);
     setIsSavingDraft(false);
     // A browser that refused to keep the answers holds none.
-    if (!siteDraftGone || (!forgetKey(localAnswerKey) && !storageUnavailable)) {
+    if (!siteDraftGone || (replaceHeld(localCopy.current, null) === "blocked" && !storageUnavailable)) {
       setDraftNotice({ kind: "discardFailed", above });
       return;
     }
@@ -2144,14 +2156,15 @@ export function PublicSurveyForm({
 
     setIsSubmitting(true);
     if (!requestId.current) {
-      try { requestId.current = localStorage.getItem(`openplan-survey-request:${shareToken}`) || crypto.randomUUID(); localStorage.setItem(`openplan-survey-request:${shareToken}`, requestId.current); }
+      try { requestId.current = localStorage.getItem(requestKey) || crypto.randomUUID(); localStorage.setItem(requestKey, requestId.current); }
       catch { requestId.current = crypto.randomUUID(); }
     }
     try {
-      let finishedDraft = resumeToken;
+      const site = siteDraftNow();
+      let finishedDraft = site.token;
       let unopened = false;
-      if (siteDraftUnread && resumeToken) {
-        const opened = await openSiteDraft(resumeToken);
+      if (site.token && site.unread) {
+        const opened = await openSiteDraft(site.token);
         // Answers that just came back are looked at before anything is sent.
         if (opened && payloadOf(opened.answers).length > payloadAnswers.length) {
           setFocusTitle(true);
@@ -2201,14 +2214,18 @@ export function PublicSurveyForm({
       // "resume" cannot reopen answers that have already been submitted. A draft
       // nobody could open is not in this response, so its only key stays.
       opening.current += 1;
+      const sentAnswers = Object.fromEntries(payloadAnswers.map(({ questionId, answer }) => [questionId, answer]));
+      const copy = localCopy.current;
+      // Kept at once: the form may have been closed before this reply came.
+      if (copy.text) replaceHeld(copy, JSON.stringify({ ...JSON.parse(copy.text), answers: sentAnswers, receiptId: payload.sessionId, siteDraft: null }));
       if (!unopened) {
-        forgetKey(draftStorageKey);
+        replaceHeld({ key: draftStorageKey, text: finishedDraft }, null);
         setResumeToken(null);
         setSiteDraftUnread(false);
       }
       setDraftNotice(null);
       // The receipt, here, kept and downloaded, is what was sent.
-      setAnswers(Object.fromEntries(payloadAnswers.map(({ questionId, answer }) => [questionId, answer])));
+      setAnswers(sentAnswers);
       setReceiptId(payload.sessionId);
       setSubmitted(true);
       setFocusReceipt(true);
@@ -2356,7 +2373,7 @@ export function PublicSurveyForm({
   // depends on an ancestor another surface owns is a `dir` that goes missing.
   const rootLanguage = { lang: translator.bcp47, dir: translator.direction } as const;
 
-  if (priorReceipt) return <PortalPriorReceipt translator={translator} receipt={priorReceipt} focus={focusReceipt} onContinue={() => { setFocusReceipt(false);requestId.current=crypto.randomUUID();try { localStorage.setItem(`openplan-survey-request:${shareToken}`,requestId.current); } catch { /* The current draft remains usable. */ }setPriorReceipt(null);setError(null); }}/>;
+  if (priorReceipt) return <PortalPriorReceipt translator={translator} receipt={priorReceipt} focus={focusReceipt} onContinue={() => { setFocusReceipt(false);requestId.current=crypto.randomUUID();try { localStorage.setItem(requestKey,requestId.current); } catch { /* The current draft remains usable. */ }setPriorReceipt(null);setError(null); }}/>;
 
   if (submitted) {
     return (
@@ -2388,10 +2405,10 @@ export function PublicSurveyForm({
           variant="outline"
           className="mt-3"
           onClick={() => {
-            clearForm(siteDraftUnread ? resumeToken : null);
+            clearForm(siteDraftUnread);
           }}
         >
-          <PendingCopy>{PENDING_PORTAL_COPY.submitAnother}</PendingCopy>
+          <Copy of={portalMessageView(translator, "survey.submitAnother")} />
         </Button>
       </div>
     );
@@ -2444,7 +2461,8 @@ export function PublicSurveyForm({
             translator={translator}
             shareToken={shareToken}
             error={fieldErrors[question.id]}
-            initialAnswer={stillOffered(question, restoredAnswers[question.id]) ? restoredAnswers[question.id] : undefined}
+            // Read when the box is drawn, so what it shows is what is sent.
+            initialAnswer={stillOffered(question, answers[question.id]) ? answers[question.id] : undefined}
             onChange={(answer) => setAnswer(question.id, answer)}
             onKeep={changedSinceAnswered(question.id) ? () => keepAnswer(question) : undefined}
             answerGone={!stillOffered(question, answers[question.id])}
@@ -2473,7 +2491,11 @@ export function PublicSurveyForm({
             aria-describedby="survey-submitted-by-hint"
             value={submittedBy}
             maxLength={200}
-            onChange={(event) => held || setSubmittedBy(event.target.value)}
+            onChange={(event) => {
+              if (held) return;
+              typedHere.current = true;
+              setSubmittedBy(event.target.value);
+            }}
           />
         </div>
       </fieldset>
@@ -2548,6 +2570,12 @@ export function PublicSurveyForm({
           >
             <Trash2 className="h-4 w-4" />
             <Copy of={portalMessageView(translator, "survey.draftDiscard")} />
+          </Button>
+        ) : null}
+        {resumeToken && !siteDraftUnread && Object.keys(answers).length === 0 && Object.keys(askedAs).length > 0 ? (
+          <Button type="button" variant="ghost" size="sm" disabled={draftBusy} onClick={() => openCleared(resumeToken)}>
+            <History className="h-4 w-4" />
+            <Copy of={portalMessageView(translator, "survey.draftOpen")} />
           </Button>
         ) : null}
         {saveNotice ? draftNoticeBox : null}

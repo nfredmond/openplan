@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2 } from "lucide-react";
 import { useRegisterNotice } from "@/components/invoicing/register-with-notice";
 import { Button } from "@/components/ui/button";
@@ -64,6 +65,8 @@ export function TimeEntryRowControls({
   const [removed, setRemoved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { confirm, confirmDialog } = useConfirmDialog();
+
+  useLeaveWarning(open && Object.keys(changedFields(saved, typed)).length > 0);
 
   if (!canWrite || removed) return null;
   if (workProgramId) {

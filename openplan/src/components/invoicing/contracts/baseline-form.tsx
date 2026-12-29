@@ -1,16 +1,19 @@
 "use client";
 import type { ContractBaseline, ContractState } from "@/lib/invoicing/contracts/schema";
-import { Field, inputClass, NoteField, TextField, useRetainedDraft, type CommandSender } from "./fields";
+import { Field, inputClass, NoteField, TextField, draftName, useRetainedDraft, type CommandSender } from "./fields";
+import { ChangedSince } from "./changed-since";
 import { Button } from "@/components/ui/button";
 export function BaselineForm({state,send,busy}:{state:ContractState;send:CommandSender;busy:boolean}) {
  const latest=state.baselines.at(-1);
- const draft=useRetainedDraft<ContractBaseline>(`contract-baseline:${state.engagement.id}:${latest?.version??0}`,latest?.content??{title:state.engagement.title,scope:"",currency:"USD",fee:null,cost:null,hours:null,billingDirection:"unassessed",feeBasis:"unassessed",feeTerms:"",sourceDocuments:[],approvalEvidence:"",tasks:[]});
+ const name=draftName.baseline(state.engagement.id),initial:ContractBaseline=latest?.content??{title:state.engagement.title,scope:"",currency:"USD",fee:null,cost:null,hours:null,billingDirection:"unassessed",feeBasis:"unassessed",feeTerms:"",sourceDocuments:[],approvalEvidence:"",tasks:[]};
+ const draft=useRetainedDraft<ContractBaseline>(name,initial,{version:latest?.version,history:[...state.baselines.toReversed(),{version:0,content:undefined}].map(({version,content})=>({version,content,oldName:`${name}:${version}`}))});
  const value=draft.value;
  function set<K extends keyof ContractBaseline>(key:K,v:ContractBaseline[K]){draft.setValue({...value,[key]:v});}
  function task(index:number,patch:Partial<ContractBaseline["tasks"][number]>){set("tasks",value.tasks.map((t,i)=>i===index?{...t,...patch}:t));}
  return <form className="space-y-5" onSubmit={async e=>{e.preventDefault();await send({kind:"baseline",requestId:crypto.randomUUID(),baselineId:crypto.randomUUID(),expectedVersion:latest?.version??0,content:value});}}>
  <p className="text-sm text-muted-foreground">Save a proposal, then add its approval. The approved budget changes only then. An amount left empty counts as not set.</p>
  {draft.error&&<p role="alert">{draft.error}</p>}
+ {draft.moved&&<ChangedSince draft={draft} saved={initial} mine={value} state={state} onDiscard={draft.discard}/>}
  <TextField label="Baseline title" name="title" value={value.title} onChange={v=>set("title",v)} required/>
  <NoteField label="Agreed scope" name="scope" value={value.scope} onChange={v=>set("scope",v)} required/>
  <div className="grid gap-3 sm:grid-cols-4">{(["fee","cost","hours"] as const).map(k=><TextField key={k} label={k==="fee"?"Approved fee":k==="cost"?"Internal cost budget":"Budget hours"} name={k} value={value[k]} onChange={v=>set(k,v||null)}/>)}<TextField label="Currency code" name="currency" value={value.currency} onChange={v=>set("currency",v)}/></div>
@@ -33,6 +36,6 @@ export function BaselineForm({state,send,busy}:{state:ContractState;send:Command
  <Button type="button" variant="outline" onClick={()=>task(i,{staff:[...t.staff,{staffId:"",hours:null,cost:null}]})}>Add a person</Button>
  <Button type="button" variant="outline" onClick={()=>set("tasks",value.tasks.filter((_,n)=>n!==i))}>Remove task</Button>
  </fieldset>)}
- <div className="flex flex-wrap gap-3"><Button variant="outline" type="button" onClick={()=>set("tasks",[...value.tasks,{id:crypto.randomUUID(),title:"",scope:"",fee:null,cost:null,hours:null,deadline:null,deliverableId:null,staff:[]}])}>Add task</Button><Button disabled={busy||!value.tasks.length}>Save proposed baseline</Button></div>
+ <div className="flex flex-wrap gap-3"><Button variant="outline" type="button" onClick={()=>set("tasks",[...value.tasks,{id:crypto.randomUUID(),title:"",scope:"",fee:null,cost:null,hours:null,deadline:null,deliverableId:null,staff:[]}])}>Add task</Button><Button disabled={busy||draft.ahead||!value.tasks.length}>Save proposed baseline</Button></div>
  </form>;
 }

@@ -782,14 +782,22 @@ export function describeRtpFiscalConstraint(
     const mixedYears = summary.blockers.some((blocker) => blocker.code === "irreconcilable_base_years");
     const shortfalls = mixedYears ? [] : summary.bands.filter((band) => band.verdict === "over_committed").map(shortfall);
     const basis = shortfalls.length ? [`Amounts are ${basisPhrase}.`] : [];
-    return ["Recorded costs and revenue could not be compared yet.", ...reasons, ...shortfalls, ...basis].join(" ");
+    // With no revenue in any period the reasons already say so.
+    const noRevenue = summary.bands.filter((band) => band.blockers.some(missesRevenue)).map((band) => band.label);
+    const missing = noRevenue.length && noRevenue.length < summary.bands.length
+      ? [`${joinList(noRevenue)} ${noRevenue.length === 1 ? "has" : "have"} no recorded revenue.`]
+      : [];
+    return ["Recorded costs and revenue could not be compared yet.", ...reasons, ...missing, ...shortfalls, ...basis].join(" ");
   }
 
   const periods = summary.bands.flatMap((band) => {
     if (band.verdict === "over_committed") return [shortfall(band)];
     if (band.blockers.some(missesRevenue)) {
-      const atLeast = band.totalCost > 0 && band.blockers.some(missesOperationsCost) ? "at least " : "";
-      return [`${band.label} has no recorded revenue and ${atLeast}${money(band.totalCost)} in costs. Its balance is undetermined.`];
+      // A known part of the costs is a floor. With none known there is no amount to state, and $0 would be one.
+      const costs = band.blockers.some(missesOperationsCost)
+        ? `, and its costs are incomplete${band.totalCost > 0 ? `: at least ${money(band.totalCost)}` : ""}`
+        : ` and ${money(band.totalCost)} in costs`;
+      return [`${band.label} has no recorded revenue${costs}. Its balance is undetermined.`];
     }
     return [];
   });

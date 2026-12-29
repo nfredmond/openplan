@@ -11,7 +11,7 @@ import {
   getReportNavigationHref,
 } from "@/lib/reports/catalog";
 import { buildProjectGrantModelingEvidenceByProjectId } from "@/lib/grants/modeling-evidence";
-import { loadNewestReportArtifacts } from "@/lib/reports/newest-artifact";
+import { newestComparisonArtifacts, reportsWithNewestComparison, type ReportWithFile } from "@/lib/reports/newest-artifact";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
 import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
@@ -73,8 +73,7 @@ type ProjectRtpLinkRow = {
   portfolio_role: string;
 };
 
-type ProjectReportRow = {
-  id: string;
+type ProjectReportRow = ReportWithFile & {
   project_id: string;
   title: string;
   updated_at: string;
@@ -235,21 +234,42 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   const projectRtpLinks = projectRtpLinksResult.data ?? [];
   const linkedProjectIds = projectRtpLinks.map((link) => link.project_id);
 
-  const [funding, linkedProjectReportsResult] = await Promise.all([
-    readPlanFunding(supabase, linkedProjectIds),
+  const readLinkedReports = (withFiles: boolean) =>
     readEveryPageByIds<ProjectReportRow>(
       linkedProjectIds,
-      (ids, from, to) =>
-        supabase
-          .from("reports")
-          .select("id, project_id, title, updated_at, generated_at, latest_artifact_kind")
-          .in("project_id", ids)
-          .order("updated_at", { ascending: false })
-          .order("id", { ascending: true })
-          .range(from, to),
+      (ids, from, to) => {
+        const columns = "id, project_id, title, updated_at, generated_at, latest_artifact_kind";
+        const reports = withFiles
+          ? reportsWithNewestComparison(supabase, columns, "project_id", ids)
+          : supabase.from("reports").select(columns).in("project_id", ids);
+        return reports.order("updated_at", { ascending: false }).order("id", { ascending: true }).range(from, to);
+      },
       "the linked projects have more reports than could be read"
-    ),
+    );
+
+  const packetReports = packetReportsResult.data ?? [];
+  const latestPacketReportByCycleId = new Map<string, RtpPacketReportRow>();
+  for (const report of packetReports) {
+    if (!latestPacketReportByCycleId.has(report.rtp_cycle_id)) {
+      latestPacketReportByCycleId.set(report.rtp_cycle_id, report);
+    }
+  }
+
+  const latestPacketReportIds = [...latestPacketReportByCycleId.values()].map((report) => report.id);
+  // Packet sections can load before funding returns. The comparison reuses
+  // this same read once it knows which projects are in the saved portfolio.
+  const fundingRead = readPlanFunding(supabase, linkedProjectIds);
+  const [funding, comparisons, packetLoad] = await Promise.all([
+    fundingRead,
+    readLinkedReports(true),
+    loadReportPacketFreshness(supabase, {
+      workspaceId: membership.workspace_id,
+      reportIds: latestPacketReportIds,
+      regionalFunding: { funding: fundingRead, projectIds: new Set(linkedProjectIds) },
+    }),
   ]);
+  // A failed embed must not hide the reports or imply that none had files.
+  const linkedProjectReportsResult = comparisons.error ? await readLinkedReports(false) : comparisons;
 
   const fundingStates = [
     classifyRead(reads, "funding records for the linked projects", funding.profiles),
@@ -261,14 +281,10 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   classifyRead(reads, "reports for the linked projects", linkedProjectReportsResult);
 
   const linkedProjectReports = linkedProjectReportsResult.data ?? [];
-  const linkedProjectReportArtifactsResult = await loadNewestReportArtifacts(
-    supabase,
-    linkedProjectReports.map((report) => report.id)
-  );
-  classifyRead(reads, "the generated report artifacts", linkedProjectReportArtifactsResult);
+  if (!linkedProjectReportsResult.error) reads.check("the generated report artifacts", comparisons);
   const projectGrantModelingEvidenceByProjectId = buildProjectGrantModelingEvidenceByProjectId(
     linkedProjectReports,
-    linkedProjectReportArtifactsResult.data ?? []
+    newestComparisonArtifacts(linkedProjectReports)
   );
 
   const fundingProfileByProjectId = new Map(
@@ -328,20 +344,6 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   // must not offer to make one: it could be a second copy.
   const packetsUnavailable =
     classifyRead(reads, "the board packet records for these cycles", packetReportsResult) !== "ok";
-  const packetReports = packetReportsResult.data ?? [];
-  const latestPacketReportByCycleId = new Map<string, RtpPacketReportRow>();
-  for (const report of packetReports) {
-    if (!latestPacketReportByCycleId.has(report.rtp_cycle_id)) {
-      latestPacketReportByCycleId.set(report.rtp_cycle_id, report);
-    }
-  }
-
-  const latestPacketReportIds = [...latestPacketReportByCycleId.values()].map((report) => report.id);
-  const packetLoad = await loadReportPacketFreshness(supabase, {
-    workspaceId: membership.workspace_id,
-    reportIds: latestPacketReportIds,
-    regionalFunding: { funding, projectIds: new Set(linkedProjectIds) },
-  });
   classifyRead(reads, "the plan records those packets are compared with", { error: packetLoad.failures[0] });
   const packetById = new Map(packetLoad.entries.map((entry) => [entry.reportId, entry]));
 

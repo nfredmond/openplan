@@ -2,6 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { changedFields } from "@/lib/api/changed-fields";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2, Pencil } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -21,6 +23,8 @@ export function MissionDetailsEditor({ missionId, details }: { missionId: string
   const [wasOpened, setWasOpened] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useLeaveWarning(draft !== null && Object.keys(changedFields(draft.from, draft.to)).length > 0);
 
   if (!draft) {
     return (

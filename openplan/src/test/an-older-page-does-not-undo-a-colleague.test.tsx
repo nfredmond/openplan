@@ -23,6 +23,7 @@ import { ScenarioEntryRegistry } from "@/components/scenarios/scenario-entry-reg
 import { ScenarioSetControls } from "@/components/scenarios/scenario-set-controls";
 import { resolvePortalMapFraming } from "@/lib/engagement/public-portal-data";
 import { EMPTY_PLACE_OF_RECORD } from "@/lib/geographies/place-of-record";
+import { mayHaveUnsavedWork } from "@/lib/ui/unsaved-work";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn(), replace: vi.fn() }) }));
@@ -73,8 +74,10 @@ afterEach(() => {
 
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 let typedIn: HTMLElement;
+let was: string;
 const type = (label: string | RegExp, value: string) => {
   typedIn = screen.getByLabelText(label);
+  was = (typedIn as HTMLInputElement).value;
   fireEvent.change(typedIn, { target: { value } });
 };
 
@@ -301,6 +304,65 @@ describe("a save from an older page names only what was changed", () => {
     ["a funding decision", decision, () => { type("Likely award amount", "250,000.00"); type("Fit notes", "Strong fit"); }, "Save decision", { fitNotes: "Strong fit" }],
     ["a scenario", scenarioEntry, () => { type("Sort order", "00"); type("Label", "Existing"); }, "Save entry", { label: "Existing" }],
   ];
+  it.each([
+    ["plan", plan, "Summary"], ["campaign", campaign, "Summary"], ["funding", fundingNeed, "Notes"],
+  ] as const)("warns about unsaved %s text until it is undone", async (_, form, label) => {
+    render(form);
+    const field = screen.getByLabelText(label) as HTMLTextAreaElement;
+    const original = field.value;
+    const canLeave = () => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    expect(canLeave()).toBe(true);
+    fireEvent.change(field, { target: { value: "Unfinished" } });
+    expect(canLeave()).toBe(false);
+    fireEvent.change(field, { target: { value: original } });
+    await waitFor(() => expect(canLeave()).toBe(true));
+  });
+
+  // A question asked with nothing to lose teaches people to dismiss it.
+  it.each(oneField)("counts typing in %s as unsaved only until it is undone or saved", async (_name, form, edit, save) => {
+    render(form);
+    expect(mayHaveUnsavedWork()).toBe(false);
+    edit();
+    expect(mayHaveUnsavedWork()).toBe(true);
+    const typed = (typedIn as HTMLInputElement).value;
+    fireEvent.change(typedIn, { target: { value: was } });
+    expect(mayHaveUnsavedWork()).toBe(false);
+    fireEvent.change(typedIn, { target: { value: typed } });
+    press(save);
+    await waitFor(() => expect(writes).toHaveLength(1));
+    await waitFor(() => expect(mayHaveUnsavedWork()).toBe(false));
+  });
+
+  it("saves another field of a contract whose stored dates are reversed, and still checks a changed date", async () => {
+    render(
+      <EngagementComposer
+        workspaceId={ID} canWrite clients={[{ id: "client", name: "City" }]} projects={[]}
+        engagement={{
+          id: "contract", clientId: "client", projectId: null, title: "On-call", referenceCode: null, engagementKind: "on_call", billingBasis: null,
+          notToExceedAmount: null, startDate: "2026-12-31", endDate: "2026-01-01", status: "active", notes: null,
+        }}
+      />
+    );
+    press("Edit contract");
+    expect(screen.getByLabelText("End date")).toHaveAccessibleDescription(/before the start date/);
+    type("End date", "2026-02-01");
+    press("Save contract");
+    expect(writes).toHaveLength(0);
+    type("End date", "2026-01-01");
+    type("Notes", "Closed out");
+    press("Save contract");
+    await waitFor(() => expect(writes).toEqual([{ workspaceId: ID, notes: "Closed out" }]));
+  });
+
+  it("explains a reversed contract beside the end date", () => {
+    render(contract);
+    press("Edit contract");
+    type("End date", "2025-12-30");
+    press("Save contract");
+    expect(screen.getByLabelText("End date")).toHaveAccessibleDescription(/before the start date/);
+    expect(writes).toHaveLength(0);
+  });
+
   it.each(sameValue)("does not send an unchanged value retyped on %s", async (_name, form, edit, save, sent) => {
     render(form);
     edit();

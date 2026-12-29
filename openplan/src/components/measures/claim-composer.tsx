@@ -2,6 +2,7 @@
 
 import { readTypedDecimal } from "@/lib/money/typed-amount";
 import { useState } from "react";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import type { PeriodClaimCategories } from "@/lib/measures/claim-period";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,6 +36,8 @@ export function ClaimComposer({
   const [retentionPercent, setRetentionPercent] = useState("");
   const [claimReference, setClaimReference] = useState("");
   const [description, setDescription] = useState("");
+
+  useLeaveWarning([amount, claimReference, description].some((value) => value.trim()));
 
   const activeRecipients = recipients.filter((recipient) => recipient.isActive);
   const selection = periods.find((period) => period.id === periodId)?.categories;

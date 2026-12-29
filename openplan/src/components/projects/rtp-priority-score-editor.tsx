@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -36,7 +37,6 @@ import {
 } from "@/lib/rtp/safety-evidence";
 import type { ModelingClaimStatus } from "@/lib/models/evidence-backbone";
 import { describeRequestFailure } from "@/lib/http/request-failure";
-import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
 /** A rating for every criterion, 0 where there is none, so clearing one is a change that can be sent. */
 function everyRating(scores: RtpPriorityScores): RtpPriorityScores {

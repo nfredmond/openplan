@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { changedFields } from "@/lib/api/changed-fields";
 
 type AccessibilityDetails = {
@@ -59,6 +60,10 @@ export function CampaignAccessibilityEditor({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
+  // Only what was changed here, so an older page does not undo a colleague's edit.
+  const changes = changedFields(toBody(savedValues), toBody(values));
+  useLeaveWarning(Object.keys(changes).length > 0);
+
   const nothingRecorded =
     !values.contactLabel && !values.contactEmail && !values.contactPhone && !values.alternateFormats;
 
@@ -75,8 +80,6 @@ export function CampaignAccessibilityEditor({
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    // Only what was changed here, so an older page does not undo a colleague's edit.
-    const changes = changedFields(toBody(savedValues), toBody(values));
     if (Object.keys(changes).length === 0) {
       setSaved(true);
       return;

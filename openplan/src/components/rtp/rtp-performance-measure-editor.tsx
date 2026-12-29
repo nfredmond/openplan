@@ -24,6 +24,7 @@
  */
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { ArrowRight, Gauge, Loader2, PencilLine, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -535,6 +536,7 @@ export function RtpPerformanceMeasureEditor({
   const [draft, setDraft] = useState<MeasureDraft>(() => emptyDraft(0));
   // The measure as its form opened on it. A save names only what differs.
   const [openedDraft, setOpenedDraft] = useState(draft);
+  useLeaveWarning(openForm !== null && Object.keys(changedFields(openedDraft, draft)).length > 0);
   const [isSaving, setIsSaving] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

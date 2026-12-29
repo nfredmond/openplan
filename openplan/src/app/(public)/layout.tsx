@@ -1,9 +1,11 @@
+import { publicOperator } from "@/lib/public-operator";
 import Link from "next/link";
 import { TopNav } from "@/components/top-nav";
 import { OpenPlanWordmark } from "@/components/openplan-wordmark";
 import "./public-site.css";
 
 export default function PublicLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const operator = publicOperator();
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <TopNav />
@@ -12,7 +14,11 @@ export default function PublicLayout({ children }: Readonly<{ children: React.Re
         <div className="public-footer-inner">
           <div className="space-y-2">
             <OpenPlanWordmark />
-            <p className="text-sm text-muted-foreground">Free, open-source planning software from Nat Ford Planning</p>
+            <p className="text-sm text-muted-foreground">
+              {operator.customized
+                ? `Free, open-source planning software. ${operator.name} operates this site.${operator.contact}`
+                : "Free, open-source planning software from Nat Ford Planning"}
+            </p>
           </div>
           <nav aria-label="Footer" className="grid gap-x-10 gap-y-4 text-sm md:grid-cols-2">
             <div>

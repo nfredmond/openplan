@@ -4,6 +4,7 @@ import Link from "next/link";
 import { inWords } from "@/lib/text/words";
 import { FormEvent, SetStateAction, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
 import { LandUsePlanContextEditor } from "./land-use-plan-context-editor";
 import { LandUsePlanRetainedContext } from "./land-use-plan-retained-context";
@@ -143,6 +144,9 @@ export function LandUsePlanWorkbench({ planId, versionId }: { planId: string; ve
   const { drafts: contentDrafts, setDrafts: setContentDrafts, refreshDrafts: refreshContent, acknowledge: acknowledgeContent, hasUnsaved: unsavedContent } = usePlanDraftMap<{ title: string; body: string }>();
   const [designationLayerId, setDesignationLayerId] = useState("");
   const formCustody = usePlanFormCustody(`${data?.actorId}:${data?.plan.workspace_id}:${planId}:${data?.activeVersion.id}`);
+
+  // The context editor asks for itself.
+  useLeaveWarning(unsavedSections || unsavedDocuments || unsavedUrls || unsavedContent || formCustody.hasUnsavedForms);
 
   const load = useCallback(async () => {
     const response = await fetch(`/api/land-use-plans/${planId}${versionId !== undefined ? `?versionId=${encodeURIComponent(versionId)}` : ""}`, { cache: "no-store" });

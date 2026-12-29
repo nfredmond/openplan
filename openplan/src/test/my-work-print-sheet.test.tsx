@@ -263,7 +263,7 @@ describe("the printed sheet", () => {
 
   it("says beside the date when the workspace's calendar was not the one used", async () => {
     const unset = await sheetFor({ calendar: { source: "utc_fallback", setting: null } });
-    expect(unset.sheet.today).toBe("Aug 11, 2026 (UTC, no workspace time zone set)");
+    expect(unset.sheet.today).toBe("Aug 11, 2026 (UTC)");
     const unread = await sheetFor({ calendar: { source: "utc_fallback", setting: null, readError: "connection reset" } });
     expect(unread.sheet.today).toBe("Aug 11, 2026 (UTC, workspace calendar unavailable)");
   });

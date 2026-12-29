@@ -25,7 +25,7 @@ import { packetSafetyStanding, type PacketSafetyStanding } from "./packet-safety
 import { describeUncomparedSources, formatDriftLabelList, reportUncomparedSourceLabel, type ReportDriftSummary } from "./source-review-posture";
 import type { ProjectJurisdictionRow } from "@/lib/projects/project-jurisdiction";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
-import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import { inBatches, readEveryPageAsResult } from "@/lib/supabase/paged-read";
 
 /** The report columns the registry rule reads. */
 export type RegistryFreshnessReport = {
@@ -335,6 +335,26 @@ async function readPaged(
   }
 }
 
+type PacketRead = Awaited<ReturnType<typeof readPaged>>;
+
+/** Share three slots across the batch reads, keeping the caller's order even on failure. */
+async function readPacketBatches(jobs: Array<() => Promise<PacketRead>>) {
+  const results: PacketRead[] = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(3, jobs.length) }, async () => {
+    while (next < jobs.length) {
+      const index = next++;
+      results[index] = await jobs[index]();
+    }
+  }));
+  return results;
+}
+
+function completeRead(batches: PacketRead[]): PacketRead {
+  const failed = batches.find((batch) => batch.failure);
+  return failed ?? { rows: batches.flatMap((batch) => batch.rows), failure: null };
+}
+
 /**
  * Read every report in a workspace (or one project) and judge each packet by
  * the shared rule. Reads: the reports with their latest artifact, RTP cycle
@@ -369,14 +389,9 @@ async function readReportPacketFreshness(
 
   if (options.reportIds?.length === 0) return { entries: [], failures: [], reportsUnavailable: false };
   // Bound each id filter as well as each response, including a portfolio's report list.
-  const selectedIds = options.reportIds;
-  const idBatches = selectedIds
-    ? Array.from({ length: Math.ceil(selectedIds.length / REPORT_PAGE_SIZE) }, (_, index) => selectedIds.slice(index * REPORT_PAGE_SIZE, (index + 1) * REPORT_PAGE_SIZE))
-    : [null];
-  const reportRows: Array<Record<string, unknown>> = [];
-  let reportFailure: PacketFreshnessReadFailure | null = null;
-  for (const ids of idBatches) {
-    const read = await readPaged("report packets", (from, to) => {
+  const idBatches = options.reportIds ? inBatches([...new Set(options.reportIds)], REPORT_PAGE_SIZE) : [null];
+  const reportsRead = completeRead(await readPacketBatches(idBatches.map((ids) => () =>
+    readPaged("report packets", (from, to) => {
       let query = client.from("reports").select(PACKET_FRESHNESS_REPORT_SELECT, COUNTED).eq("workspace_id", options.workspaceId);
       if (projectId) query = query.eq("project_id", projectId);
       if (ids) query = query.in("id", ids);
@@ -384,11 +399,8 @@ async function readReportPacketFreshness(
         .order("id", { ascending: false, referencedTable: "report_artifacts" })
         .limit(1, { referencedTable: "report_artifacts" })
         .order("updated_at", { ascending: false }).order("id", { ascending: false }).range(from, to);
-    }, REPORT_PAGE_SIZE);
-    if (read.failure) { reportFailure = read.failure; break; }
-    reportRows.push(...read.rows);
-  }
-  const reportsRead = { rows: reportFailure ? [] : reportRows, failure: reportFailure };
+    }, REPORT_PAGE_SIZE)
+  )));
   const verifiedCycle = (row: Record<string, unknown>) => {
     const cycle = asRecord(row.rtp_cycles);
     return cycle && cycle.workspace_id === row.workspace_id && cycle.id === row.rtp_cycle_id ? cycle : null;
@@ -422,28 +434,22 @@ async function readReportPacketFreshness(
     const artifactRow = asRecord(row.report_artifacts);
     return artifactRow && ARTIFACT_METADATA_KEYS.every((key) => typeof artifactRow[key] !== "string") ? [String(artifactRow.id)] : [];
   });
-  const emptyObjectArtifactIds = new Set<unknown>();
-  let metadataFailure: PacketFreshnessReadFailure | null = null;
-  for (let offset = 0; offset < keylessArtifactIds.length && !metadataFailure; offset += REPORT_PAGE_SIZE) {
-    const ids = keylessArtifactIds.slice(offset, offset + REPORT_PAGE_SIZE);
-    const read = await readPaged("report packets", (from, to) => client.from("report_artifacts").select("id", COUNTED)
-      .in("id", ids).contains("metadata_json", {}).order("id", { ascending: true }).range(from, to));
-    metadataFailure = read.failure;
-    for (const row of read.rows) emptyObjectArtifactIds.add(row.id);
-  }
+  const metadataReads = inBatches(keylessArtifactIds).map((ids) => () =>
+    readPaged("report packets", (from, to) => client.from("report_artifacts").select("id", COUNTED)
+      .in("id", ids).contains("metadata_json", {}).order("id", { ascending: true }).range(from, to))
+  );
   const relevantProjectIds = [...new Set(reportsRead.rows.flatMap((row) => typeof row.project_id === "string" ? [row.project_id] : []))];
-  const safetyRows: Array<Record<string, unknown>> = [];
-  let safetyFailure: PacketFreshnessReadFailure | null = null;
-  for (let offset = 0; offset < relevantProjectIds.length; offset += REPORT_PAGE_SIZE) {
-    const ids = relevantProjectIds.slice(offset, offset + REPORT_PAGE_SIZE);
-    const read = await readPaged("project crash evidence used for packet freshness", (from, to) => {
+  const safetyReads = inBatches(relevantProjectIds).map((ids) => () =>
+    readPaged("project crash evidence used for packet freshness", (from, to) => {
       let query = client.from("safety_crash_ingests").select(PACKET_FRESHNESS_SAFETY_SELECT, COUNTED).eq("workspace_id", options.workspaceId);
       query = projectId ? query.eq("project_id", projectId) : query.in("project_id", ids);
       return query.order("created_at", { ascending: false }).order("id", { ascending: false }).range(from, to);
-    });
-    if (read.failure) { safetyFailure = read.failure; break; }
-    safetyRows.push(...read.rows);
-  }
+    })
+  );
+  const batches = await readPacketBatches([...metadataReads, ...safetyReads]);
+  const { rows: metadataRows, failure: metadataFailure } = completeRead(batches.slice(0, metadataReads.length));
+  const { rows: safetyRows, failure: safetyFailure } = completeRead(batches.slice(metadataReads.length));
+  const emptyObjectArtifactIds = new Set(metadataRows.map((row) => row.id));
   for (const artifact of artifacts.values()) {
     if (artifact && emptyObjectArtifactIds.has(artifact.id)) artifact.metadata_json = {};
   }
@@ -491,7 +497,7 @@ async function readReportPacketFreshness(
     };
   });
 
-  return { entries, failures, reportsUnavailable: reportFailure !== null };
+  return { entries, failures, reportsUnavailable: reportsRead.failure !== null };
 }
 
 /** A displayed report missing from a failed, partial or RLS-filtered evidence read stays unassessed. */

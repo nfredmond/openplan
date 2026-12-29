@@ -6,6 +6,7 @@ import { Loader2, Save, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { useRefreshedForm } from "@/components/ui/use-refreshed-form";
 import { changedFields } from "@/lib/api/changed-fields";
 import { changedLinks, LINK_OWNERS } from "@/lib/api/link-changes";
@@ -181,8 +182,10 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
    */
   const savedLinks = useMemo(() => {
     const byType: Record<string, string[]> = {};
+    /** The ones the pickers can show, which is what they open with. */
+    const shown: Record<string, string[]> = {};
     let gone = 0;
-    if (linkEditor.status !== "ready") return { byType, gone };
+    if (linkEditor.status !== "ready") return { byType, shown, gone };
 
     for (const linkType of LINK_TYPES) {
       const optionSet = linkEditor.options[linkType];
@@ -190,11 +193,19 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
       const readWhole = Boolean(optionSet) && !optionSet?.unreadable && !optionSet?.truncated;
       const stored = linkEditor.storedLinks.filter((link) => link.link_type === linkType).map((link) => link.linked_id);
       byType[linkType] = stored.filter((id) => offered.has(id) || readWhole);
-      gone += byType[linkType].filter((id) => !offered.has(id)).length;
+      shown[linkType] = stored.filter((id) => offered.has(id));
+      gone += byType[linkType].length - shown[linkType].length;
     }
 
-    return { byType, gone };
+    return { byType, shown, gone };
   }, [linkEditor]);
+
+  const changes = changedFields(savedDetails, details, DETAIL_KINDS);
+  const changed = Object.keys(changes) as Array<keyof Details>;
+  useLeaveWarning(
+    changed.length > 0 ||
+      (linkEditor.status === "ready" && Object.keys(changedLinks(savedLinks.shown, selectedLinkIds)).length > 0)
+  );
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -223,8 +234,6 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
 
       // Only the details changed here are sent, each with what it showed before,
       // so an older window cannot put back what a colleague has since changed.
-      const changes = changedFields(savedDetails, details, DETAIL_KINDS);
-      const changed = Object.keys(changes) as Array<keyof Details>;
       const valuesOf = (from: Details) => Object.fromEntries(changed.map((field) => [field, storedValue(field, from[field])]));
       if (changed.length === 0 && Object.keys(linkChanges).length === 0) {
         setMessage("No changes to save.");

@@ -2,6 +2,8 @@
 
 import { useDeferredValue, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { changedFields } from "@/lib/api/changed-fields";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { CheckCircle2, Loader2, Search, ShieldAlert, Tags } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -136,6 +138,15 @@ function ItemRow({
   const [removePhoto, setRemovePhoto] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useLeaveWarning(
+    canWrite &&
+      (removeGeometry || removePhoto || Boolean(reviewReason.trim()) ||
+        Object.keys(changedFields<Record<string, unknown>>(
+          { ...item, submittedBy: item.submitted_by, sourceType: item.source_type, categoryId: item.category_id },
+          { title, body, submittedBy, sourceType, status, categoryId, latitude, longitude },
+          { latitude: "number", longitude: "number" }
+        )).length > 0)
+  );
   const storedGeometry = readStoredEngagementGeometry(item.geometry ?? null);
   const votesCount = typeof item.votes_count === "number" ? item.votes_count : 0;
   const hiddenCharacters = useMemo(

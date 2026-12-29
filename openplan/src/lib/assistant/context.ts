@@ -396,8 +396,8 @@ export type InvoicingAssistantLaneSummary = {
     sent: number;
     paid: number;
     voided: number;
-    /** Sent and unpaid, one total for each currency stated. Null when an amount could not be read. */
-    outstanding: Array<{ amount: ExactMoneyAmount; currency: string | null }> | null;
+    /** What the sent invoices bill, one total for each currency stated. Null when an amount could not be read. */
+    sentBilled: Array<{ amount: ExactMoneyAmount; currency: string | null }> | null;
   } | null;
 };
 
@@ -1738,7 +1738,7 @@ async function loadGrantsLaneSummary(
   };
 }
 
-/** Sent client invoices, added only within the currency each states. */
+/** What sent client invoices billed, added only within the currency each states. Contract payments are not read here. */
 function sentTotals(rows: Array<{ total_amount: ExactMoneyAmount | null; currency_code: string | null }>) {
   try {
     return groupByCurrency(rows, (row) => row.currency_code).map(({ currency, rows: group }) => ({
@@ -1821,7 +1821,7 @@ async function loadInvoicingLaneSummary(
           sent: receivableRows.filter((row) => row.status === "sent").length,
           paid: receivableRows.filter((row) => row.status === "paid").length,
           voided: receivableRows.filter((row) => row.status === "void").length,
-          outstanding: sentTotals(sent),
+          sentBilled: sentTotals(sent),
         },
   };
 }

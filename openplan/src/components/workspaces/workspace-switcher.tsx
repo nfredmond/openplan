@@ -3,9 +3,22 @@
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronsUpDown, Loader2 } from "lucide-react";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { mayHaveUnsavedWork } from "@/lib/ui/unsaved-work";
 import { cn } from "@/lib/utils";
 import type { WorkspaceOption } from "@/lib/workspaces/current";
 import { chooseWorkspace } from "@/lib/workspaces/page-workspace";
+
+export function useWorkspaceSwitchWarning() {
+  const { confirm, confirmDialog } = useConfirmDialog();
+  const canSwitch = () => !mayHaveUnsavedWork() || confirm({
+    headline: "Switch workspace?",
+    consequence: "You may lose unsaved changes on this page.",
+    cancelLabel: "Keep editing",
+    confirmLabel: "Switch workspace",
+  });
+  return { canSwitch, confirmDialog };
+}
 
 /**
  * Direct switch used where OpenPlan knows which workspace contains waiting work.
@@ -23,11 +36,13 @@ export function WorkspaceSwitchButton({
   className?: string;
 }) {
   const router = useRouter();
+  const { canSwitch, confirmDialog } = useWorkspaceSwitchWarning();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
+      {confirmDialog}
       <button
         type="button"
         disabled={pending}
@@ -36,6 +51,7 @@ export function WorkspaceSwitchButton({
           className,
         )}
         onClick={async () => {
+          if (!(await canSwitch())) return;
           setPending(true);
           setError(null);
           try {
@@ -80,6 +96,7 @@ export function WorkspaceSwitcher({
   currentWorkspaceName: string;
 }) {
   const router = useRouter();
+  const { canSwitch, confirmDialog } = useWorkspaceSwitchWarning();
   const [open, setOpen] = useState(false);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -98,6 +115,10 @@ export function WorkspaceSwitcher({
 
   async function select(workspaceId: string) {
     if (workspaceId === currentWorkspaceId) {
+      close();
+      return;
+    }
+    if (!(await canSwitch())) {
       close();
       return;
     }
@@ -130,6 +151,7 @@ export function WorkspaceSwitcher({
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
     >
+      {confirmDialog}
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}

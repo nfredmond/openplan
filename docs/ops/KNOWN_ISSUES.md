@@ -1,6 +1,6 @@
 # OpenPlan known issues
 
-What is open or accepted, one row each: 107 open and 184 accepted. **Open** means a change to OpenPlan
+What is open or accepted, one row each: 113 open and 184 accepted. **Open** means a change to OpenPlan
 would fix it. **Accepted** means it stays, for the reason in the last column.
 Closed rows, each row's dated history and its full earlier wording are in
 [KNOWN_ISSUES_CLOSED.md](KNOWN_ISSUES_CLOSED.md). Work is scheduled only in
@@ -184,6 +184,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-12-29-035 | Low | Open | Two tabs open on the same contract share one place for an unfinished entry, so only the entry typed in last is kept after a reload. | Keep one unfinished entry for each tab. |
 | KI-2026-12-29-036 | Medium | Open | A project's budget adds client invoices without checking their currency and shows the sum in dollars. Projects billed only in U.S. dollars are not affected. | Read each invoice's currency and leave out what cannot be added. |
 | KI-2026-12-29-046 | Low | Open | The drawdown worksheet notice prints dates as stored, such as 2026-12-01. | Use the shared date words. The worksheet's fixed example then needs new hashes. |
+| KI-2026-12-29-050 | Low | Open | After a lost contract settlement correction is saved by Retry, the form stays open and calls the planner's own entry a newer version. Figures typed into a returned consultant invoice are cleared when an earlier try is saved by Retry. | Close the form when the saved version matches it, and keep the newer figures. |
 
 ## Travel modeling, scenarios and model validation
 
@@ -251,6 +252,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-12-29-038 | Low | Open | Where many neighboring places fail or hold over 4,000 roads each, the healthy places around them can take many Safety views to finish. The page counts the crashes that wait. | Look roads up in the background instead of during a page view. |
 | KI-2026-12-29-039 | Low | Open | A saved safety stream shows a newer road edition or crash count only after the planner counts again. A changed plan shows at once. | Compare the stored count with the current data when the Evidence tab opens. |
 | KL-2026-12-29-011 | Limit | Accepted | A safety stream saved before December 29, 2026 is listed as one to check, because it does not say which plan and roads were counted. A plan that treated a half-mile square touching 180 degrees shows it as unresolved until the countermeasures are saved again. | Stays: old records are not rewritten. |
+| KI-2026-12-29-052 | Low | Open | On a site with no map key, the Safety Layers tab says no agency layers exist, because it reads the list only once a map is drawn. | Read the list without the map, or say the layers need one. |
 
 ## Engagement
 
@@ -277,6 +279,9 @@ Rows are grouped by the module a user meets them in.
 | KL-2026-12-29-004 | Limit | Accepted | Editing a published survey question, even its order, starts a new version. A resident part way through is told the survey changed, keeps their answers and must review them. After an option is renamed, earlier answers are reported apart. | Stays: old answers are never counted under new wording. |
 | KI-2026-12-29-037 | Low | Open | The survey builder checks the size of each question's answer, not the whole survey. Several very long required questions, such as two required rankings of 300 options each, can together be too long to send. | Check the whole survey's size before it is published. |
 | KL-2026-12-29-012 | Limit | Accepted | Comparing comments with crashes at 1,000 m takes about 4 seconds in a city with 500,000 crashes. The page offers up to 500 m; a larger distance can only be typed in the address. | Stays: the choices offered are fast. |
+| KI-2026-12-29-047 | Low | Open | Two browser tabs open on the same public comment or survey share one unfinished draft. If both save the survey to the site, the last save replaces the earlier one. If one tab sends while the other is still saving, the sent answers can come back as an unsent draft. | Have the site check which version a save started from. |
+| KI-2026-12-29-048 | Low | Open | The receipt a resident saves after a survey lists question and answer ids instead of their words, and leaves out the name they gave. | Write the questions, the chosen answers and the name into the file. |
+| KI-2026-12-29-049 | Low | Open | On the public page, pressing Reply or Cancel reply by keyboard drops focus to the top of the page. The same happens to staff after Mark read in My Work, Add section in an application and Add line in a plan. | Move focus to the form, the new row or the next item. |
 
 ## Data hub and Documents
 
@@ -294,6 +299,7 @@ Rows are grouped by the module a user meets them in.
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
 | KI-2026-10-12-026 | Medium | Accepted | Every map can draw without a Mapbox key when the operator sets an open map style address. With neither, maps do not draw (KI-2026-11-16-037). Place search and the background picker still need a key. | Stays: key-free search needs another geocoding service. |
+| KI-2026-12-29-051 | Medium | Open | On a phone or a window narrower than 1,101 px, the map backdrop has no legend and no layer switches, even after Read the map. On a phone, open coverage notes cover the page title until they are closed. | Let Read the map open the legend and the layer switches, and keep the notes inside the map strip. |
 
 ## Aerial imagery
 
@@ -338,7 +344,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-10-12-013 | High | Accepted | Sign-up has no bot check, so a flood of sign-ups could use up the hosted mail allowance. Update emails are capped. | Stays until the operator adds a CAPTCHA key and turns the hosted setting on. |
 | KI-2026-12-29-019 | Low | Open | Changing a member's role, and deleting a draft request, check the person's access just before the write, not in the same step. | Do both in one database command. Needs a migration. |
 | KI-2026-12-29-024 | Low | Open | If a second person signs in from another tab of the same browser, a page that was already open saves as that person until it is reloaded. Contract saves are checked and refused. | Compare the signed-in person before each other save. |
-| KI-2026-12-29-042 | Low | Open | After you switch workspace in one tab, another tab can ask whether to stay or go although nothing would be lost, for example when a form stays open after it was saved. | Have each form say when its saved values match what is on screen. |
+| KI-2026-12-29-042 | Low | Open | Switching workspace can ask about unsaved work although nothing would be lost, when a form that stays open after a save does not say that it was saved. About 50 forms do say so; contract management, most work program forms and workspace settings do not. | Have each remaining form say when its saved values match what is on screen. |
 | KL-2026-12-29-013 | Limit | Accepted | A browser holds one workspace choice. Choosing to stay in one tab moves your other tabs back to that workspace too. Flight lines that were generated but not saved do not raise the question. | Stays: a separate choice for each tab would break links and refreshes, and one press makes the lines again. |
 
 ## Whole product

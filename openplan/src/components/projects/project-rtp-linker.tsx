@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2, Route as RouteIcon, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -101,6 +102,7 @@ export function ProjectRtpLinker({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useLeaveWarning(Boolean(selectedCycleId || priorityRationale.trim()));
 
   const linkedCycleIds = useMemo(() => new Set(existingLinks.map((link) => link.rtpCycleId)), [existingLinks]);
   const attachableCycles = availableCycles.filter((cycle) => !linkedCycleIds.has(cycle.id));

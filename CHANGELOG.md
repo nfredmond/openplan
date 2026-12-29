@@ -42,6 +42,10 @@ Install the database changes before you deploy, in this order. They add tables a
 
 - A campaign page no longer waits for the comparison of comments with nearby crashes, and that comparison no longer times out in a workspace with hundreds of thousands of crashes. If it cannot be read, the Analysis tab says so once.
 - Read-only members can see the photo on a comment.
+- Changing the campaign area or location check keeps your unsaved project choices, and the reason for a You said, we did change is cleared once it is saved.
+- Surveys say when questions have changed since a resident's saved answers, and offer another response in the selected language.
+- Public sharing controls say how to check whether a change took effect after a lost connection.
+- Campaign analysis and translation times use the workspace time zone.
 
 **Corridor analysis, scenarios and models**
 
@@ -71,6 +75,8 @@ Install the database changes before you deploy, in this order. They add tables a
 - The project funding review says "Nothing to fix" only when every item is ready. Otherwise it says some items were not checked.
 - Plan, program and report settings show a colleague's saved change in fields you have not touched and keep what you typed.
 - Amounts show their cents on program, grant and application screens, and dates read like Dec 1, 2026 in invoice, claim and time entry lists.
+- Reports, Grants and My Work use the same labels for comparisons, sign-off and revisions. A returned submittal says Revise and send again.
+- Grants reminds you to check paid invoices against the award before close-out.
 
 **Plans**
 
@@ -95,6 +101,11 @@ Install the database changes before you deploy, in this order. They add tables a
 - If you switch workspace in one browser tab, your other tabs move with it, so the header, your role and the records always match. If a tab may hold unsaved work, such as typed text, project ratings or a shape drawn on a map, OpenPlan names both workspaces and asks whether to stay or go.
 - A new record is always saved in the workspace its page names. If you no longer have access to that workspace, the save is refused and says so.
 - Closing or reloading a page now warns about unsaved project ratings, report section changes, model edits and shapes drawn on a map.
+- OpenPlan asks before you switch workspace when anything typed on the page is not saved. Keep editing closes the menu and returns to its button.
+- Contract and campaign forms explain an invalid date range beside the end date or closing time. Older records with reversed dates can still have their other fields saved.
+- Self-hosted sites can show their own operator and contact details on public pages.
+- Sign-up checks the same organization name limit as workspace settings.
+- Reports and Regional plans open faster: they read records side by side and load only what each page shows.
 
 ### Working faster and with fewer dead ends (December 24 to 29, 2026)
 
@@ -248,6 +259,7 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - The Awards tab counts projects whose reimbursement is not assessed, so its counts add up to every project.
 - A project's Local match line says Match not recorded when its awards leave the match blank, instead of No match committed. New project reports say the same.
 - An application for a funder with no outline in OpenPlan opens ready for its first section. Before, choosing no template did nothing.
+- A reimbursement request shows the same net amount in Grants, Invoicing, the project page and reports as the totals beside it.
 
 **Invoicing and local measures**
 
@@ -295,6 +307,8 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - A credit larger than its invoice shows as a credit balance to review, not as money to return.
 - Reimbursement requests show their award's own currency in the Grants follow-up queue and on the project timeline. One whose award terms or currency are missing shows a short reason instead of a dollar amount and is left out of the totals, with a note.
 - The Planner Agent gives a separate total for each currency when it describes unpaid reimbursements and client invoices.
+- An unfinished correction to a contract entry, baseline or schedule stays available after an earlier try is saved, and shows what differs from the saved version so you can save or discard yours.
+- When a correction would overpay an invoice, the question states the invoice's open balance today, with the original entry still counted.
 
 **Regional plans**
 
@@ -341,6 +355,8 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Older board packets no longer ask for a refresh only because ready comments are counted another way.
 - The Still unfunded card says when funding covers every project, or when that could not be assessed.
 - A period with no revenue and no operations costs recorded says its costs are at least the amount shown. The chapter draft warning reads "Plan balance not determined".
+- Plan text says a period's costs are incomplete, or that it has no recorded revenue, instead of stating $0.
+- Large amounts in the table of periods no longer push the Status column out of view.
 
 **Programs**
 
@@ -397,10 +413,13 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Staff see the name a resident gave with a survey response.
 - Budget question messages show cents.
 - The engagement project list and filtered campaign counts include records beyond the first thousand.
-- Comment and survey forms hold still while they send, and the receipt shows exactly what was sent. Cancelling a reply moves its text to a new comment without leaving a second copy.
+- Comment and survey forms hold still while they send, and a comment's receipt shows exactly what was sent. Cancelling a reply moves its text to a new comment without leaving a second copy.
 - When a survey question changes after a resident answered it, the resident is asked to keep or change that answer before sending. If the option they chose was removed, they answer again or, when the question is optional, leave it blank.
 - The survey says a resident can come back only when their browser really kept a way back. Saved answers that could not be opened are tried again on the next visit, and discarded answers no longer come back.
 - The survey builder refuses to publish a question whose full required answer would be too long to send.
+- A survey or comment sent, saved or cancelled in one tab no longer deletes newer words typed in another tab or after the form was reopened.
+- A survey answer erased on purpose stays erased. Open saved answers brings back the older saved version.
+- Survey budgets in dollars and cents show both digits, such as $1,000.50.
 
 **Team and sign-in**
 
@@ -470,6 +489,7 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Built-in answers to common grant and report questions no longer start with an AI key warning. Asking how many grants gives separate counts of funding opportunities and awards.
 - Agent activity names the member who acted and the record when they are available.
 - The Planner Agent gives the same counts of watched and pursued grants as the Grants and project pages.
+- The client invoice brief says what sent invoices bill. It no longer calls the full amount unpaid.
 
 **Corridor analysis and Data hub**
 

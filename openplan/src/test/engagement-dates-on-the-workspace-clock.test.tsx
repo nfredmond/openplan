@@ -76,6 +76,29 @@ describe("participation dates on the workspace clock", () => {
     vi.unstubAllGlobals();
   });
 
+  it("explains an empty participation window beside the closing time", async () => {
+    const writes = stubCampaignFetch();
+    render(<EngagementCampaignControls campaign={campaign()} projects={[]} calendar={LA} />);
+    for (const input of [opens(), closes()]) fireEvent.change(input, { target: { value: "2027-03-11T09:00" } });
+    fireEvent.click(screen.getByRole("button", { name: /^save campaign$/i }));
+    expect(closes()).toHaveAccessibleDescription(/after it opens/);
+    expect(writes).toHaveLength(0);
+    fireEvent.change(closes(), { target: { value: "2027-03-11T09:01" } });
+    await saveCampaign(writes);
+  });
+
+  it("saves another field of a campaign whose stored window is reversed", async () => {
+    const writes = stubCampaignFetch();
+    render(
+      <EngagementCampaignControls
+        campaign={campaign({ participation_starts_at: "2026-10-21T01:00:00+00:00", participation_ends_at: "2026-10-01T15:00:00+00:00" })}
+        projects={[]} calendar={LA}
+      />
+    );
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Open house" } });
+    expect(await saveCampaign(writes)).toEqual({ title: "Open house" });
+  });
+
   it("shows a late-evening Pacific close as that evening and leaves the opening it did not change", async () => {
     const patchBodies = stubCampaignFetch();
     render(

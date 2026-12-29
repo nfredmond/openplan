@@ -38,7 +38,8 @@ export function RtpFinancialTable({ bands, audience }: {
                 </span>
               </th>
               {rtpPeriodCells(band).map((cell, index) => (
-                <td role="cell" key={RTP_PERIOD_COLUMNS[index]} className="grid min-w-0 grid-cols-[6rem_minmax(0,1fr)] gap-x-3 text-left tabular-nums @5xl:table-cell @5xl:whitespace-nowrap @5xl:py-3 @5xl:pr-3 @5xl:text-right @5xl:last:whitespace-normal">
+                // Words may wrap between them. An amount alone stays on one line.
+                <td role="cell" key={RTP_PERIOD_COLUMNS[index]} className={`grid min-w-0 grid-cols-[6rem_minmax(0,1fr)] gap-x-3 text-left tabular-nums @5xl:table-cell @5xl:py-3 @5xl:pr-3 @5xl:text-right ${cell.includes(" ") ? "" : "@5xl:whitespace-nowrap"}`}>
                   <span className="text-label font-semibold leading-5 text-muted-foreground @5xl:hidden">{RTP_PERIOD_COLUMNS[index]}</span>
                   <div>
                     {cell}

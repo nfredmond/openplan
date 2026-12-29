@@ -3,6 +3,7 @@
 import { InlineFormError } from "@/components/ui/form";
 import { inWords } from "@/lib/text/words";
 import { useMemo, useRef, useState } from "react";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import Link from "next/link";
 import {
   Download,
@@ -268,6 +269,7 @@ export function KnowledgeBaseWorkspace({
   const [docKind, setDocKind] = useState<KbDocKind>("other");
   const [title, setTitle] = useState("");
   const [pasteText, setPasteText] = useState("");
+  useLeaveWarning(Boolean(title.trim() || pasteText.trim()));
   // One selector, two duties: new uploads attach to this project, and the
   // document list narrows to it. "" means no attachment and no filter.
   const [projectId, setProjectId] = useState(initialProjectId ?? "");

@@ -33,7 +33,7 @@ const PUBLIC_COMMENT_FIELDS = "id, campaign_id, category_id, status, source_type
   "visibility:metadata_json->>visibility, private_note:metadata_json->>private_note, internal_note:metadata_json->>internal_note";
 type CommentBody = Pick<CommentRow, "id" | "campaign_id" | "updated_at" | "body">;
 type SectionRow = { report_id: string; section_key: string; enabled: boolean; sort_order: number };
-export type RegionalFunding = { funding: PlanFundingReads; projectIds: ReadonlySet<string> };
+export type RegionalFunding = { funding: Promise<PlanFundingReads>; projectIds: ReadonlySet<string> };
 type Cycle = RtpExportInputCycleRow & { workspaces?: Record<string, unknown> | null };
 export type RtpPacketTarget = {
   reportId: string; cycle: Cycle; generated: boolean; title: string | null;

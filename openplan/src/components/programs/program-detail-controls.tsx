@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2, Save, Settings2 } from "lucide-react";
 import { ProgramProjectPicker } from "@/components/programs/program-project-picker";
 import { changedFields } from "@/lib/api/changed-fields";
@@ -142,6 +143,12 @@ export function ProgramDetailControls({
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
+  // Only what was changed here is sent. Anything another person saved since
+  // this page loaded stays, and so does a date's stored time to the second.
+  const changedDetails = changedFields(savedDetails, details, DETAIL_KINDS);
+  const linkChanges = changedLinks(savedLinks, links);
+  useLeaveWarning(Object.keys({ ...changedDetails, ...linkChanges }).length > 0);
+
   function setDetail(field: keyof Details, value: string) {
     setMessage(null);
     setDetails((current) => ({ ...current, [field]: value }));
@@ -163,10 +170,7 @@ export function ProgramDetailControls({
     setIsSaving(true);
 
     try {
-      // Only what was changed here is sent. Anything another person saved since
-      // this page loaded stays, and so does a date's stored time to the second.
-      const changes: Record<string, unknown> = changedLinks(savedLinks, links);
-      const changedDetails = changedFields(savedDetails, details, DETAIL_KINDS);
+      const changes: Record<string, unknown> = { ...linkChanges };
       for (const [field, value] of Object.entries(changedDetails)) {
         changes[field] = storedValue(field as keyof Details, value, timeZone);
       }

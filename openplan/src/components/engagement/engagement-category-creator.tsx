@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { ListTree, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Form, FormActions, FormError, FormField, FormLabel } from "@/components/ui/form";
@@ -25,6 +26,7 @@ export function EngagementCategoryCreator({ campaignId }: { campaignId: string }
   const [label, setLabel] = useState("");
   const [description, setDescription] = useState("");
   const [color, setColor] = useState<string>(CATEGORY_COLORS[0]);
+  useLeaveWarning(Boolean(label.trim() || description.trim()));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

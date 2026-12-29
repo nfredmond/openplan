@@ -269,10 +269,10 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   // draft-review surfaces; it returns the raw results too, so THIS page decides
   // how each failure is disclosed. A failed read here may not render as "this
   // plan has recorded no revenue".
-  const financialElement = await loadRtpFinancialElement(
-    supabase as unknown as RtpFinancialElementSupabaseLike,
-    cycle.id
-  );
+  const [financialElement, transcriptionProvenance] = await Promise.all([
+    loadRtpFinancialElement(supabase as unknown as RtpFinancialElementSupabaseLike, cycle.id),
+    loadRtpTranscriptionProvenance(supabase as unknown as RtpTranscriptionSupabaseLike, cycle.id),
+  ]);
   const horizonBandsState = classifyRead(reads, "the horizon periods of this plan", financialElement.results.bands);
   const financialAssumptionsState = classifyRead(
     reads,
@@ -297,10 +297,6 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     which is disclosed by name rather than left to look like figures nobody
     transcribed.
   */
-  const transcriptionProvenance = await loadRtpTranscriptionProvenance(
-    supabase as unknown as RtpTranscriptionSupabaseLike,
-    cycle.id
-  );
   classifyRead(
     reads,
     "which figures in this plan were copied out of a document",
@@ -851,6 +847,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               pipelineStatus: link.fundingStack.pipelineStatus,
               hasTargetNeed: link.fundingStack.hasTargetNeed,
               committedFundingAmount: link.fundingStack.committedFundingAmount,
+              likelyFundingAmount: link.fundingStack.likelyFundingAmount,
               unfundedAfterLikelyAmount: link.fundingStack.unfundedAfterLikelyAmount,
               ...amountsLeftOut(link.fundingStack),
             },

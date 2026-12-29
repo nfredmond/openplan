@@ -1,9 +1,11 @@
 "use client";
 
+import { contractDateProblem } from "@/lib/invoicing/request-dates";
 import { changedFields } from "@/lib/api/changed-fields";
 import { typedAmountOrThrow } from "@/lib/money/typed-amount";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -114,10 +116,13 @@ export function EngagementComposer({
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
+  useLeaveWarning(open && Object.keys(changedFields(opened, details, { notToExceedAmount: "number" })).length > 0);
+
   if (!canWrite) {
     return null;
   }
 
+  const dateProblem = contractDateProblem(startDate, endDate);
   const edit = (change: Partial<typeof details>) => setDetails((current) => ({ ...current, ...change }));
 
   function openForm() {
@@ -133,6 +138,11 @@ export function EngagementComposer({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    // Dates saved in the wrong order do not hold back the other fields.
+    if (dateProblem && (startDate !== opened.startDate || endDate !== opened.endDate)) {
+      document.getElementById(`engagement-end-${idSuffix}`)?.focus();
+      return;
+    }
     setIsSaving(true);
 
     try {
@@ -160,7 +170,9 @@ export function EngagementComposer({
       }
 
       if (!isEdit) {
-        edit({ title: "", referenceCode: "", notToExceedAmount: "", startDate: "", endDate: "", notes: "" });
+        const next = { ...details, title: "", referenceCode: "", notToExceedAmount: "", startDate: "", endDate: "", notes: "" };
+        setOpened(next);
+        setDetails(next);
       }
       setOpen(false);
       router.refresh();
@@ -307,7 +319,9 @@ export function EngagementComposer({
           <label htmlFor={`engagement-end-${idSuffix}`} className="text-sm font-medium">
             End date
           </label>
-          <Input id={`engagement-end-${idSuffix}`} type="date" value={endDate} onChange={(event) => edit({ endDate: event.target.value })} />
+          <Input id={`engagement-end-${idSuffix}`} type="date" value={endDate}
+            aria-invalid={Boolean(dateProblem)} aria-describedby={dateProblem ? `end-problem-${idSuffix}` : undefined} onChange={(event) => edit({ endDate: event.target.value })} />
+          {dateProblem && <p role="alert" id={`end-problem-${idSuffix}`} className="text-sm text-destructive">{dateProblem}</p>}
         </div>
       </div>
 

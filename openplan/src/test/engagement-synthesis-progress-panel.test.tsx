@@ -1,3 +1,4 @@
+import { WorkspaceTimeZoneProvider } from "@/components/workspaces/workspace-time-zone-context";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SynthesisProgressPanel } from "@/components/engagement/synthesis-progress-panel";
@@ -31,8 +32,13 @@ describe("saved analysis progress view", () => {
   });
 
   it("reads on demand with pinned account/workspace and no write", async () => {
-    mount(); expect(transport).not.toHaveBeenCalled(); open();
+    render(<WorkspaceTimeZoneProvider timeZone="America/Los_Angeles">
+      <SynthesisProgressPanel {...scope} userId={scope.actorId} onAccessLost={lostAccess} />
+    </WorkspaceTimeZoneProvider>);
+    expect(transport).not.toHaveBeenCalled();
+    open();
     await screen.findByText("Analysis results are incomplete");
+    expect(screen.getByText(/Oct 6, 2026, 6:00\sPM PDT/)).toBeVisible();
     expect(screen.getByText("Selected attempt without retained output")).toBeTruthy();
     expect(screen.getByText("No selected attempt")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Choose a contribution to combine" })).toBeNull();

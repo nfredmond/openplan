@@ -3,6 +3,8 @@
 import { readTypedDecimal } from "@/lib/money/typed-amount";
 import { useEffect, useRef, useState, useTransition, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
+import { changedFields } from "@/lib/api/changed-fields";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
@@ -154,6 +156,8 @@ export function InvoiceRequestEditor({
     if (wasOpen.current && !formOpen && !docsOpen) actions.current?.focus();
     wasOpen.current = formOpen || docsOpen;
   }, [formOpen, docsOpen]);
+
+  useLeaveWarning(formOpen && Object.keys(changedFields(draftFrom(editing.opened), editing.draft)).length > 0);
 
   if (!canWrite || request.status === "paid" || request.status === "rejected") return null;
 

@@ -47,6 +47,10 @@ export function requestCostsBeforeObligation(dates: RequestDates): RequestDateWa
   ];
 }
 
+export function contractDateProblem(start?: string | null, end?: string | null) {
+  return start && end && end < start ? "The end date cannot be before the start date." : null;
+}
+
 /**
  * What is wrong with the order of an invoice's dates, or null.
  *
