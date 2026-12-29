@@ -213,14 +213,16 @@ export function formatFundingOpportunityDecisionLabel(value: string | null | und
 /**
  * Likely dollars across the calls a team is pursuing. A call with no amount is
  * not $0: `amount` is null when calls are pursued and none has one, and `note`
- * says how many amounts stand behind a partial total.
+ * says how many amounts stand behind a partial total. A call with an award
+ * notice on file is no longer likely money, so every caller must read that
+ * flag: the programs list once left it out and counted such calls.
  */
 export function summarizePursuedDollars(
   opportunities: Array<{
     decision_state: string;
     opportunity_status: string;
     expected_award_amount: number | string | null;
-    has_source_backed_issuance?: boolean | null;
+    has_source_backed_issuance: boolean | null;
   }>
 ): { amount: number | null; note: string } {
   const pursued = opportunities.filter(

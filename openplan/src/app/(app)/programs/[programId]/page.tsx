@@ -136,7 +136,7 @@ function modelSupportBasisLabel(value: "project" | "plan" | "both"): string {
 }
 
 type FundingOpportunityDetailRow = {
-  has_source_backed_issuance?:boolean;
+  has_source_backed_issuance: boolean;
   id: string;
   workspace_id: string;
   program_id: string | null;

@@ -111,6 +111,7 @@ type FundingOpportunityRow = {
   title: string;
   opportunity_status: string;
   decision_state: string;
+  has_source_backed_issuance: boolean;
   agency_name: string | null;
   owner_label: string | null;
   cadence_label: string | null;
@@ -200,7 +201,7 @@ export default async function ProgramsPage({
         supabase
           .from("funding_opportunities")
           .select(
-            "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, summary, created_at, updated_at, programs(id, title, funding_classification), projects(id, name)"
+            "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, has_source_backed_issuance, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, summary, created_at, updated_at, programs(id, title, funding_classification), projects(id, name)"
           )
           .eq("workspace_id", membership.workspace_id)
           .order("updated_at", { ascending: false })

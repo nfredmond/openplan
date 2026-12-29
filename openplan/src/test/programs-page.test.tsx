@@ -333,6 +333,30 @@ describe("ProgramsPage", () => {
     expect(total).toHaveTextContent("0 of 2 pursued calls have an amount.");
   });
 
+  // A cycle's own page left out a pursued call with an award notice on file.
+  // This list never read the flag, so the same call still counted here.
+  it("leaves a pursued call with an award notice out of likely dollars, as a cycle's page does", async () => {
+    const call = (id: string, amount: number, noticeOnFile: boolean) => ({
+      id, workspace_id: "workspace-1", program_id: null, project_id: null, title: `Call ${id}`,
+      opportunity_status: "open", decision_state: "pursue", expected_award_amount: amount,
+      has_source_backed_issuance: noticeOnFile,
+      created_at: "2026-03-28T21:10:00.000Z", updated_at: "2026-03-28T21:10:00.000Z",
+    });
+    fundingOpportunitiesOrderMock.mockResolvedValue({
+      data: [call("pursued", 200000, false), call("noticed", 300000, true)],
+      error: null,
+    });
+
+    await renderPage();
+
+    const total = screen.getByText("Likely dollars").parentElement;
+    expect(total).toHaveTextContent("$200,000");
+    expect(total).toHaveTextContent("For calls you are pursuing.");
+    // The fake returns whatever it is given, so the column must be asked for.
+    const columns = String((fundingOpportunitiesSelectMock.mock.calls as unknown[][])[0][0]).split(/,\s*/);
+    expect(columns).toContain("has_source_backed_issuance");
+  });
+
   it("names a program's lead and frequency as the form that records them does", async () => {
     await renderPage();
     expect(screen.getByText("Program lead Planner")).toBeInTheDocument();
