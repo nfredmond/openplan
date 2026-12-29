@@ -916,10 +916,11 @@ export default async function PublicRtpDocumentPage({
                 The comment page could not be loaded. Try again shortly.
               </p>
             ) : commentLinksRead ? (
-              // Review is open and the plan has no comment page. Say so, and
-              // say what to do, instead of leaving the dates with no way in.
+              // Review is open and nothing is taking comments right now. That
+              // is all that was checked: a comment page may exist and be
+              // view-only or not open yet, so this does not say there is none.
               <p className={`mt-3 ${PROSE} text-foreground`}>
-                This plan has no online comment page. To comment, contact the agency that published it.
+                This plan is not taking comments online right now. To comment, contact the agency that published it.
               </p>
             ) : null}
             <p className="mt-3 text-[0.95rem] text-muted-foreground">
