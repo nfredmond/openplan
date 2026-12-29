@@ -605,6 +605,7 @@ export function MeasureFundPanel({
                             type="button"
                             size="sm"
                             variant="outline"
+                            className="h-auto min-h-9 max-w-full whitespace-normal"
                             disabled={state.busy || vintageMissing}
                             onClick={() => allocatePeriod(period)}
                           >

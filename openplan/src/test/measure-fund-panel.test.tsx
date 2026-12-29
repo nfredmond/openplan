@@ -306,6 +306,8 @@ describe("the edit form shows only its own outcome", () => {
     fireEvent.click(form.getByRole("button", { name: "Save" }));
     expect(await form.findByRole("alert")).toHaveTextContent("Recorded deductions");
 
+    // The button's words may wrap, so a narrow phone never cuts them off.
+    expect(screen.getByRole("button", { name: "Apply the ordinance" })).toHaveClass("whitespace-normal", "max-w-full");
     fireEvent.click(screen.getByRole("button", { name: "Apply the ordinance" }));
 
     expect(await screen.findByText("Period allocated from the ordinance rule in force.")).toBeInTheDocument();
