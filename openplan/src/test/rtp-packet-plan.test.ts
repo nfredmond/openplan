@@ -355,6 +355,19 @@ describe("the packet and the rendered facts agree", () => {
     expect((await compareHtml(true)).changes).toEqual(["Project priorities and funding"]);
   });
 
+  it("counts a move only among the printed sections", async () => {
+    await makePacket(["cycle_overview", "financial_element"]);
+    const order = (key: string, sort_order: number) => { db.report_sections.find((s) => s.section_key === key)!.sort_order = sort_order; };
+    order("cycle_overview", 5);
+    order("financial_element", 8);
+    order("project_lists", 6);
+    await compareHtml(false);
+    order("project_lists", 9);
+    await compareHtml(false);
+    order("financial_element", 4);
+    expect((await compareHtml(true)).changes).toEqual(["Sections"]);
+  });
+
   it.each([
     ["rtp_cycle_chapters", "the chapters of this RTP cycle"],
     ["rtp_financial_assumptions", "the financial lines of this RTP cycle"],
