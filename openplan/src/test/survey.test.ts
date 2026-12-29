@@ -152,6 +152,7 @@ describe("validateSurveyAnswer — map_point", () => {
   it("disallowed type → GEOMETRY_TYPE_NOT_ALLOWED", () => {
     const line = { type: "LineString", coordinates: [[-121, 39], [-121.1, 39.1]] };
     expect(code(validateSurveyAnswer(ctx("map_point", { config: { geometry_types: ["Point"] } }), { geometry: line }))).toBe("GEOMETRY_TYPE_NOT_ALLOWED");
+    expect(validateSurveyAnswer(ctx("map_point", { config: { geometry_types: ["Point", "Polygon"] } }), { geometry: line })).toMatchObject({ message: "Mark a point or an area." });
   });
 });
 

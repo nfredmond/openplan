@@ -337,6 +337,9 @@ const multipleChoiceAnswerSchema = z
 const likertAnswerSchema = z.object({ value: z.number() }).strict();
 const ratingAnswerSchema = z.object({ value: z.number() }).strict();
 const rankingAnswerSchema = z.object({ ranking: z.array(uuidish) }).strict();
+/** What a resident draws, in words rather than GeoJSON type names. */
+export const SURVEY_PLACE_SHAPES = { Point: "a point", LineString: "a line", Polygon: "an area" } as const;
+
 // A place drawn on the map, a place described in words, or both. A resident
 // whose map did not load can still answer.
 const mapPointAnswerSchema = z.object({ geometry: z.unknown().optional(), note: z.string().optional() }).strict();
@@ -563,7 +566,7 @@ export function validateSurveyAnswer(
       if (!geoResult.ok) return fail("GEOMETRY_INVALID", geoResult.error);
       const geometry = geoResult.geometry;
       if (!cfg.geometry_types.includes(geometry.type as (typeof cfg.geometry_types)[number])) {
-        return fail("GEOMETRY_TYPE_NOT_ALLOWED", `This question accepts: ${cfg.geometry_types.join(", ")}.`);
+        return fail("GEOMETRY_TYPE_NOT_ALLOWED", `Mark ${cfg.geometry_types.map((type) => SURVEY_PLACE_SHAPES[type]).join(" or ")}.`);
       }
       const { longitude: lng, latitude: lat } = computeEngagementGeometryRepresentativePoint(geometry);
       const answer = note ? { geometry, note } : { geometry };

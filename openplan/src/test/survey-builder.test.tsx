@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const refreshMock = vi.fn();
@@ -105,6 +105,14 @@ describe("the total on a budget question", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body)).config).toEqual({ total: 1000000, unit: "usd" });
   });
+});
+
+it("asks what residents can mark in plain words, not data type names", () => {
+  const mapQuestion = { ...Q, question_type: "map_point" as const, prompt: "Where?", config_json: { geometry_types: ["Point"] }, options: [] };
+  render(<EngagementSurveyBuilder canWrite campaignId="c1" categories={[]} initialQuestions={[mapQuestion]} />);
+  fireEvent.click(screen.getByText("Where?"));
+  const marks = within(screen.getByRole("group", { name: "Residents can mark" }));
+  expect(marks.getAllByRole("checkbox").map((box) => box.closest("label")?.textContent)).toEqual(["a point", "a line", "an area"]);
 });
 
 describe("adding a budget question", () => {
