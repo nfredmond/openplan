@@ -185,6 +185,7 @@ describe("a correction", () => {
     expect(screen.getByText(MOVED).parentElement).toHaveTextContent("Hours: saved 3, yours 4");
     expect(box(HOURS)).toHaveValue("4");
     fireEvent.click(screen.getByRole("button", { name: "Discard mine" }));
+    expect(box("ID in your own books")).toHaveFocus();
     expect(screen.queryByText(MOVED)).toBeNull();
     expect(box(HOURS)).toHaveValue("3");
     expect(localStorage.getItem(COPY)).toBeNull();

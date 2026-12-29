@@ -31,6 +31,9 @@ export function ChangedSince({draft,saved,mine,state,onDiscard}:{draft:{ahead?:b
  return <div className="space-y-3 rounded border p-3 text-sm">
   <p role="alert">{draft.ahead?"This page is older than what you typed. Reload it before you save.":"A newer version was saved after you started this. Your figures are still here. Check them, then save or discard them."}</p>
   {!draft.ahead&&<ul className="list-disc space-y-1 pl-5">{changes(saved,mine,names).map(c=><li key={c.label} className="[overflow-wrap:anywhere]"><span className="font-medium">{c.label}</span>: saved {c.saved}, yours {c.mine}</li>)}</ul>}
-  <Button type="button" variant="outline" onClick={onDiscard}>Discard mine</Button>
+  <Button type="button" variant="outline" onClick={event=>{
+   event.currentTarget.form?.querySelector<HTMLElement>("input:enabled, select:enabled, textarea:enabled")?.focus();
+   onDiscard();
+  }}>Discard mine</Button>
  </div>;
 }
