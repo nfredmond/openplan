@@ -249,7 +249,7 @@ describe("grants lane operations", () => {
 
     const deadlines = link(links, "grants-lane-deadlines");
     expect(deadlines.href).toBe("/grants");
-    expect(deadlines.reason).toContain("Closing soon program");
+    expect(deadlines.reason).toContain("Overdue decision program");
     expect(deadlines.executeAction).toBeUndefined();
 
     const brief = link(links, "grants-lane-brief-agent");
@@ -306,7 +306,8 @@ describe("grants lane operations", () => {
     const text = [response.summary, ...response.findings].join("\n");
     expect(text).toContain("1 window closes within 14 days");
     expect(text).toContain("1 decision is overdue");
-    expect(text).toContain("Closing soon program");
+    expect(text).toContain("Overdue decision program");
+    expect(response.nextSteps[0]).toContain("focusOpportunityId=opp-2");
   });
 
   it.each(["internal decision", "overdue decision", "close and overdue", "two closes"])(
@@ -328,7 +329,7 @@ describe("grants lane operations", () => {
       expect(summary?.lead).toMatchObject({
         id: "lead", title: "County routes", closesAt: rows[1].closes_at,
         decisionDueAt: rows[1].decision_due_at,
-        deadlineKind: caseName === "internal decision" || caseName === "overdue decision" ? "decision" : "close",
+        deadlineKind: caseName === "two closes" ? "close" : "decision",
       });
       const action = link(buildAssistantOperations(context), "grants-lane-deadlines");
       const response = buildAssistantResponse(context, "grants-decision-queue");

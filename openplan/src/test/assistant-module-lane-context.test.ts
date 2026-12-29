@@ -209,7 +209,7 @@ describe("module lane loaders", () => {
     expect(context.moduleLane.opportunities).toEqual(
       expect.objectContaining({ total: 3, awaitingDecision: 1, monitor: 2, pursue: 1, closingSoon: 1, overdueDecision: 1 })
     );
-    expect(context.moduleLane.opportunities?.lead?.id).toBe("opp-1");
+    expect(context.moduleLane.opportunities?.lead).toMatchObject({ id: "opp-3", deadlineKind: "decision" });
     expect(context.moduleLane.awards).toEqual(
       expect.objectContaining({ total: 2, awardedAmount: 350000, activeSpending: 1, riskFlagged: 1 })
     );
@@ -281,6 +281,8 @@ describe("module lane loaders", () => {
       fundingOpportunities: sharedRows,
     });
 
+    const firstGrant = summary.fullCommandQueue.find((row) => row.moduleKey === "grants");
+    expect(lane?.lead?.id).toBe(firstGrant?.targetOpportunityId);
     expect(lane?.overdueDecision).toBe(summary.counts.overdueDecisionFundingOpportunities);
     expect(lane?.closingSoon).toBe(summary.counts.closingSoonFundingOpportunities);
     // And both surfaces see the real pressure — agreement on zero proves nothing.
@@ -297,7 +299,7 @@ describe("module lane loaders", () => {
         .closingSoonOpportunityCount
     ).toBe(2);
     expect(lane?.awaitingDecision).toBe(3);
-    expect(lane).toMatchObject({ total: 11, monitor: 7, pursue: 1, skip: 2, lead: { id: "opp-1" } });
+    expect(lane).toMatchObject({ total: 11, monitor: 7, pursue: 1, skip: 2, lead: { id: "opp-3", deadlineKind: "decision" } });
     expect(summary.fullCommandQueue.find((row) => row.key === "funding-windows-closing")?.targetOpportunityId).toBe("opp-1");
     expect(summary.fullCommandQueue.find((row) => row.key === "resolve-overdue-funding-decisions")?.targetOpportunityId).toBe("opp-3");
   });

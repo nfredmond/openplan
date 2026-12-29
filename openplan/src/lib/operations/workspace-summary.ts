@@ -8,9 +8,8 @@ import {
   isAwardedFundingOpportunity,
   isFundingDecisionDueSoon,
   isFundingWindowClosingSoon,
-  nearestFundingDeadline,
+  fundingDeadlineQueue,
   isCurrentFundingCall,
-  isOverdueFundingDecision,
   isPendingFundingDecision,
 } from "@/lib/operations/funding-decision-status";
 import {
@@ -1519,7 +1518,7 @@ export function buildWorkspaceOperationsSummary({
   const closingCalls = currentCalls.filter((item) => isFundingWindowClosingSoon(item, now));
   const decisionSoonCalls = fundingOpportunities.filter((item) => isFundingDecisionDueSoon(item, now));
   const closingSoonFundingOpportunities = closingCalls.length;
-  const overdueDecisionOpportunities = currentCalls.filter((item) => isOverdueFundingDecision(item, now));
+  const { overdueCount, overdue, upcoming } = fundingDeadlineQueue(fundingOpportunities, (item) => item, now);
 
   const fundingOpportunitiesByProjectId = new Map<string, WorkspaceOperationsFundingOpportunityRow[]>();
   fundingOpportunities.forEach((opportunity) => {
@@ -2024,12 +2023,8 @@ export function buildWorkspaceOperationsSummary({
   const firstComparisonBackedReport = reportRows.find(
     (report) => (report.comparisonAggregate?.comparisonSnapshotCount ?? 0) > 0
   );
-  const firstClosingOpportunity = nearestFundingDeadline(fundingOpportunities, (item) => item, now)?.call;
-  const firstOverdueDecisionOpportunity = [...overdueDecisionOpportunities].sort((left, right) => {
-    const leftTime = left.decisionDueAt ? new Date(left.decisionDueAt).getTime() : Number.POSITIVE_INFINITY;
-    const rightTime = right.decisionDueAt ? new Date(right.decisionDueAt).getTime() : Number.POSITIVE_INFINITY;
-    return leftTime - rightTime;
-  })[0] ?? null;
+  const firstClosingOpportunity = upcoming?.call;
+  const firstOverdueDecisionOpportunity = overdue?.call;
   const firstPlanNeedingSetup = plans.find(planNeedsObservableRecordSetup);
   const firstActiveProgram = programs.find((program) => !["adopted", "archived"].includes(program.status ?? ""));
 
@@ -2116,8 +2111,7 @@ export function buildWorkspaceOperationsSummary({
     });
   }
 
-  if (overdueDecisionOpportunities.length > 0) {
-    const overdueCount = overdueDecisionOpportunities.length;
+  if (overdueCount > 0) {
     queueCandidates.push({
       key: "resolve-overdue-funding-decisions",
       moduleKey: "grants",
@@ -2622,7 +2616,7 @@ export function buildWorkspaceOperationsSummary({
       fundingOpportunities: fundingOpportunities.length,
       openFundingOpportunities,
       closingSoonFundingOpportunities,
-      overdueDecisionFundingOpportunities: overdueDecisionOpportunities.length,
+      overdueDecisionFundingOpportunities: overdueCount,
       projectFundingNeedAnchorProjects: projectFundingNeedAnchorProjects.length,
       projectFundingSourcingProjects: fundingSourcingProjects.length,
       projectFundingDecisionProjects: fundingDecisionProjects.length,

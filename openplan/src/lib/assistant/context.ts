@@ -76,7 +76,7 @@ import {
   isAwardedFundingOpportunity,
   fundingDeadlineFacts,
   isFundingWindowClosingSoon,
-  nearestFundingDeadline,
+  fundingDeadlineQueue,
   isCurrentFundingCall,
   isFundingDecisionDueSoon,
   isFundingDecisionOutstanding,
@@ -1673,20 +1673,7 @@ async function loadGrantsLaneSummary(
   const closing = currentCalls.filter((row) => isFundingWindowClosingSoon(fundingDeadlineFacts(row), now));
   // A call under review has usually closed, and the funder's answer is still to come.
   const decisionsToCome = opportunityRows.filter((row) => isFundingDecisionOutstanding(fundingDeadlineFacts(row)));
-  const overdue = currentCalls
-    .filter((row) => isOverdueFundingDecision(fundingDeadlineFacts(row), now))
-    .sort((left, right) => Date.parse(left.decision_due_at!) - Date.parse(right.decision_due_at!));
-  // Nothing is close or overdue. Name the next date anyway, so "which is next?" has an answer.
-  const nextDate = () =>
-    [
-      ...currentCalls.map((call) => ({ call, kind: "close" as const, at: Date.parse(call.closes_at ?? "") })),
-      ...decisionsToCome.map((call) => ({ call, kind: "decision" as const, at: Date.parse(call.decision_due_at ?? "") })),
-    ]
-      .filter((entry) => entry.at >= now.getTime())
-      .sort((left, right) => left.at - right.at)[0];
-  const lead =
-    nearestFundingDeadline(opportunityRows, fundingDeadlineFacts, now) ??
-    (overdue[0] ? { call: overdue[0], kind: "decision" as const } : nextDate());
+  const { lead, overdueCount } = fundingDeadlineQueue(opportunityRows, fundingDeadlineFacts, now);
 
   return {
     module: "grants",
@@ -1705,7 +1692,7 @@ async function loadGrantsLaneSummary(
           skip: opportunityRows.filter((row) => row.decision_state === "skip").length,
           closingSoon: closing.length,
           decisionSoon: fundingDecisionSoonCount(decisionsToCome, now),
-          overdueDecision: overdue.length,
+          overdueDecision: overdueCount,
           lead: lead
             ? {
                 id: lead.call.id,
