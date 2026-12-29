@@ -1,3 +1,4 @@
+import { publicOperator } from "@/lib/public-operator";
 import Link from "next/link";
 import { buildOpenPlanPublicMetadata } from "@/lib/public-page-metadata";
 import { PolicyList, ReadingPage, TopicList } from "../reading-page";
@@ -46,10 +47,11 @@ const userRights = [
 ];
 
 export default function PrivacyPage() {
+  const operator = publicOperator();
   return (
     <ReadingPage
       title="Privacy practices"
-      intro="Nat Ford Planning operates this installation of OpenPlan. Workspace membership and permissions determine who can view planning records, public comments and model results. These records belong to the workspace that produced them."
+      intro={`${operator.name} operates this installation of OpenPlan. Workspace membership and permissions determine who can view planning records, public comments and model results. These records belong to the workspace that produced them.`}
       sections={[
         { id: "access", title: "Workspace data protection", content: <TopicList topics={dataHandling} /> },
         { id: "ai", title: "AI use and disclosure", content: <PolicyList items={aiContent} /> },
@@ -58,7 +60,7 @@ export default function PrivacyPage() {
         {
           id: "operator",
           title: "Site operator",
-          content: <p>Direct privacy questions and requests to export or delete records to the operator, Nat Ford Planning. Do not post private account or project information in public issues.</p>,
+          content: <p>Direct privacy questions and requests to export or delete records to {operator.customized ? operator.name : `the operator, ${operator.name}`}.{operator.contact} Do not post private account or project information in public issues.</p>,
         },
       ]}
     >
