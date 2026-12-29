@@ -454,7 +454,7 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
                 {entry.awards.length > 0 ? (
                   <p className="mt-3 text-[0.95rem] leading-[1.6] text-muted-foreground">
                     <span className="font-semibold text-foreground">Committed funding</span>:{" "}
-                    {formatMoney(entry.awards.reduce((sum, award) => sum + award.amount, 0), { precision: "whole" })} across{" "}
+                    {formatMoney(entry.awards.reduce((sum, award) => sum + award.amount, 0), { precision: "auto" })} across{" "}
                     {entry.awards.length === 1 ? "1 award" : `${entry.awards.length} awards`} ·{" "}
                     {entry.awards.map((award) => award.title).join(" · ")}
                   </p>
