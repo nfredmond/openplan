@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   BCA_SAFETY_REPORT_PROJECTION,
   BCA_SEGMENT_CRASH_PROJECTION,
@@ -11,6 +11,7 @@ import { SAFETY_COUNTERMEASURES } from "@/lib/safety/countermeasures";
 import { addBcaSafetyStream } from "@/lib/bca/workbench/safety-evidence";
 import {
   BCA_SEGMENT_NEW_EDITION_REASON,
+  BCA_SEGMENT_NO_ROADS_REASON,
   BCA_SEGMENT_WAITING_REASON,
   BCA_UNRESOLVED_SEGMENT_REASON,
   summarizeBcaTreatedSegments,
@@ -19,6 +20,8 @@ import {
   type BcaTreatedSegment,
 } from "@/lib/safety/bca-evidence";
 import { newBcaDocument } from "@/lib/bca/workbench/document";
+import { loadRoadView } from "@/lib/safety/road-cells";
+import { ANSWERS_THAT_ARE_NOT_WHOLE, censusRoadService, roadCellTable } from "./helpers/road-cells";
 
 const WS = "11111111-1111-4111-8111-111111111111";
 const PROJECT = "22222222-2222-4222-8222-222222222222";
@@ -70,7 +73,11 @@ type Call = { table: string; columns: string; options?: unknown; filters: Array<
 /** A PostgREST stand-in that applies filters and never returns more than ROW_CAP rows. */
 function fakeClient(tables: Record<string, Array<Record<string, unknown>>>, failCrashRangeFrom: number | null = null) {
   const calls: Call[] = [];
-  const client: BcaSafetySupabaseLike = {
+  const client: BcaSafetySupabaseLike & { rpc: ReturnType<typeof roadCellTable>["rpc"] } = {
+    rpc: (name, given) => {
+      calls.push({ table: name, columns: "", filters: [["eq", "project_id", given.p_project_id]] });
+      return roadCellTable((tables.safety_road_cells ?? []) as never).rpc(name, given);
+    },
     from(table) {
       return {
         select(columns, options) {
@@ -131,10 +138,10 @@ function tablesFor(crashes: Crash[], severityCompleteness: string, sourceId: str
 
 async function load(crashes: Crash[], severityCompleteness: string, sourceId: string) {
   const fake = fakeClient(tablesFor(crashes, severityCompleteness, sourceId));
-  const read = await loadBcaSafetyPlanOffers(fake.client, { workspaceId: WS, projectId: PROJECT });
+  const read = await loadBcaSafetyPlanOffers(fake.client, { workspaceId: WS, projectId: PROJECT, ingestId: INGEST });
   if (read.status !== "read") throw new Error("read failed");
   const plan = read.plans[0];
-  if (plan.status !== "ready") throw new Error(`plan unavailable: ${plan.reason}`);
+  if (plan.status !== "ready") throw new Error(`plan not ready: ${JSON.stringify(plan)}`);
   return { plan, calls: fake.calls };
 }
 
@@ -143,6 +150,8 @@ function counted(segment: BcaTreatedSegment): BcaCountedSegment {
   if (segment.status !== "counted") throw new Error(`segment not counted: ${segment.reason}`);
   return segment;
 }
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("crashes offered on a saved safety plan's treated segments", () => {
   it("equal the stored counts by severity and year for a CCRS acquisition read past the row cap", async () => {
@@ -175,8 +184,9 @@ describe("crashes offered on a saved safety plan's treated segments", () => {
     }
     expect(calls.find((c) => c.table === "reports")?.columns).toBe(BCA_SAFETY_REPORT_PROJECTION);
     expect(calls.find((c) => c.table === "safety_crash_ingests")?.columns).toBe(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION);
-    const cellReads = calls.filter((c) => c.table === "safety_road_cells");
-    expect([...new Set(cellReads.map((c) => c.columns))]).toEqual(["cell, source_vintage", "cell, roads"]);
+    const cellReads = calls.filter((c) => c.table.startsWith("safety_road_cells"));
+    // Which cells are stored, then only the roads near these crashes. No whole cell is read.
+    expect([...new Set(cellReads.map((c) => `${c.table} ${c.columns}`))]).toEqual(["safety_road_cells cell, source_vintage", "safety_road_cells_near_points "]);
     for (const read of cellReads) expect(read.filters).toContainEqual(["eq", "project_id", PROJECT]);
   });
 
@@ -198,7 +208,7 @@ describe("crashes offered on a saved safety plan's treated segments", () => {
   it("says a failed crash read failed instead of offering fewer crashes", async () => {
     // The third page of crash rows errors.
     const fake = fakeClient(tablesFor(ccrsCrashes(), "kabco_full", "ccrs-ca"), 2000);
-    const read = await loadBcaSafetyPlanOffers(fake.client, { workspaceId: WS, projectId: PROJECT });
+    const read = await loadBcaSafetyPlanOffers(fake.client, { workspaceId: WS, projectId: PROJECT, ingestId: INGEST });
     expect(read).toMatchObject({ status: "read", plans: [{ status: "unavailable" }] });
   });
 
@@ -220,7 +230,7 @@ describe("crashes offered on a saved safety plan's treated segments", () => {
     const attachments = (tables.reports[0].metadata_json.safetyActionPlan.attachments as Array<Record<string, unknown>>);
     attachments.push({ segmentId: "grid:-14972:6143", segmentLabel: "Half-mile square near Treated Road", countermeasureIds: [SAFETY_COUNTERMEASURES[0].id] });
     const fake = fakeClient(tables);
-    const read = await loadBcaSafetyPlanOffers(fake.client, { workspaceId: WS, projectId: PROJECT });
+    const read = await loadBcaSafetyPlanOffers(fake.client, { workspaceId: WS, projectId: PROJECT, ingestId: INGEST });
     if (read.status !== "read" || read.plans[0].status !== "ready") throw new Error("plan not ready");
     const [resolved, unresolved] = read.plans[0].segments;
     expect(counted(resolved).fatalCrashes).toBe(3);
@@ -249,10 +259,46 @@ describe("crashes offered on a saved safety plan's treated segments", () => {
     expect(done.evidence[0].status).toBe("documented");
   });
 
+  it.each(ANSWERS_THAT_ARE_NOT_WHOLE)("does the same when the road service's answer for a place is not whole: %s", async (_case, spoil) => {
+    const waitingAt = { ...crash(39.501, "fatal", 2022, 1), longitude: -120.4925 };
+    const service = censusRoadService({ roads: [
+      { oid: 1, name: "Near", line: [[-120.4945, 39.50101], [-120.4905, 39.50101]] },
+      { oid: 2, name: "Far", line: [[-120.4945, 39.5013], [-120.4905, 39.5013]] },
+    ] });
+    spoil(service);
+    vi.stubGlobal("fetch", service.fetch);
+    const cells = roadCellTable(structuredClone(roadCells) as never);
+    // The Safety page looks up the place and keeps what it can.
+    await loadRoadView(cells, PROJECT, { crashes: [waitingAt] }, { lookUp: { service: () => cells, warn: () => {} } });
+    const tables = { ...tablesFor([...ccrsCrashes(), waitingAt], "kabco_full", "ccrs-ca"), safety_road_cells: cells.rows() };
+    const read = await loadBcaSafetyPlanOffers(fakeClient(tables).client, { workspaceId: WS, projectId: PROJECT, ingestId: INGEST });
+    if (read.status !== "read" || read.plans[0].status !== "ready") throw new Error("plan not ready");
+    const [plan] = read.plans;
+    expect(plan.crashesNotLookedUp).toBe(1);
+    const stream = addBcaSafetyStream(newBcaDocument(PROJECT), plan, counted(plan.segments[0]), { outcome: "fatality", persons: null, cmf: 0.8, cmfId: 123 });
+    expect(stream.evidence[0].status).toBe("assumption");
+  });
+
+  it("does not send the planner to Safety where road names are not set up", async () => {
+    const { client } = fakeClient(tablesFor(ccrsCrashes(), "kabco_full", "ccrs-ca"));
+    const from = client.from;
+    client.from = (table) => {
+      if (table !== "safety_road_cells") return from(table);
+      const missing = { data: null, error: { code: "PGRST205", message: "Could not find the table 'public.safety_road_cells' in the schema cache" }, count: null };
+      const chain: unknown = new Proxy({}, { get: (_target, key) => (key === "then" ? (resolve: (value: unknown) => unknown) => Promise.resolve(missing).then(resolve) : () => chain) });
+      return { select: () => chain as never };
+    };
+    const read = await loadBcaSafetyPlanOffers(client, { workspaceId: WS, projectId: PROJECT, ingestId: INGEST });
+    if (read.status !== "read" || read.plans[0].status !== "ready") throw new Error("plan not ready");
+    expect(read.plans[0].caveats).toContain("Road names are not set up on this site yet. These counts are not final.");
+    expect(read.plans[0].segments[0]).toMatchObject({ status: "unresolved", reason: BCA_SEGMENT_NO_ROADS_REASON });
+    expect(JSON.stringify(read)).not.toContain("Open Safety");
+  });
+
   it("says a treated segment is waiting, not gone, when nothing has been looked up", async () => {
     const tables = tablesFor(ccrsCrashes(), "kabco_full", "ccrs-ca");
     tables.safety_road_cells = [];
-    const read = await loadBcaSafetyPlanOffers(fakeClient(tables).client, { workspaceId: WS, projectId: PROJECT });
+    const read = await loadBcaSafetyPlanOffers(fakeClient(tables).client, { workspaceId: WS, projectId: PROJECT, ingestId: INGEST });
     if (read.status !== "read" || read.plans[0].status !== "ready") throw new Error("plan not ready");
     expect(read.plans[0].segments[0]).toMatchObject({ status: "unresolved", reason: BCA_SEGMENT_WAITING_REASON });
   });
@@ -265,7 +311,7 @@ describe("crashes offered on a saved safety plan's treated segments", () => {
     const attachments = tables.reports[0].metadata_json.safetyActionPlan.attachments;
     attachments.push({ ...attachments[0], segmentId: newer }, { ...attachments[0], segmentId: "grid:-14972:6143" });
     const reasons = async () => {
-      const read = await loadBcaSafetyPlanOffers(fakeClient(tables).client, { workspaceId: WS, projectId: PROJECT });
+      const read = await loadBcaSafetyPlanOffers(fakeClient(tables).client, { workspaceId: WS, projectId: PROJECT, ingestId: INGEST });
       if (read.status !== "read" || read.plans[0].status !== "ready") throw new Error("plan not ready");
       return read.plans[0].segments.map((segment) => (segment.status === "counted" ? "counted" : segment.reason));
     };
@@ -278,16 +324,35 @@ describe("crashes offered on a saved safety plan's treated segments", () => {
   it("reads the crashes and roads of an acquisition once for all its plans", async () => {
     const tables = tablesFor(ccrsCrashes(), "kabco_full", "ccrs-ca");
     const one = fakeClient(tables);
-    await loadBcaSafetyPlanOffers(one.client, { workspaceId: WS, projectId: PROJECT });
+    await loadBcaSafetyPlanOffers(one.client, { workspaceId: WS, projectId: PROJECT, ingestId: INGEST });
     const other = { ...tables.reports[0], id: "88888888-8888-4888-8888-888888888888", title: "Second plan",
       metadata_json: { safetyActionPlan: { ingestId: INGEST, attachments: [{ segmentId: segmentB, segmentLabel: "Other Road", countermeasureIds: [SAFETY_COUNTERMEASURES[0].id] }] } } };
     tables.reports.push(other);
     const two = fakeClient(tables);
-    const read = await loadBcaSafetyPlanOffers(two.client, { workspaceId: WS, projectId: PROJECT });
+    const read = await loadBcaSafetyPlanOffers(two.client, { workspaceId: WS, projectId: PROJECT, ingestId: INGEST });
     expect(two.calls.length).toBe(one.calls.length);
     // Each plan still gets its own segments.
     if (read.status !== "read") throw new Error("read failed");
     expect(read.plans.map((plan) => plan.status === "ready" && counted(plan.segments[0]).fatalCrashes).sort()).toEqual([1, 3]);
+  });
+
+  it("lists every plan and reads the crashes and roads of the chosen acquisition only", async () => {
+    const tables = tablesFor(ccrsCrashes(), "kabco_full", "ccrs-ca");
+    const OTHER = "77777777-7777-4777-8777-777777777777";
+    tables.safety_crash_ingests.push({ ...tables.safety_crash_ingests[0], id: OTHER });
+    tables.safety_crashes.push(...tables.safety_crashes.map((row) => ({ ...row, id: `o-${row.id}`, ingest_id: OTHER })));
+    tables.reports.push({ ...tables.reports[0], id: "88888888-8888-4888-8888-888888888888", title: "Second plan",
+      metadata_json: { safetyActionPlan: { ...tables.reports[0].metadata_json.safetyActionPlan, ingestId: OTHER } } });
+    // The page lists the plans and reads no crash and no road.
+    const list = fakeClient(tables);
+    const listed = await loadBcaSafetyPlanOffers(list.client, { workspaceId: WS, projectId: PROJECT });
+    expect(listed).toMatchObject({ status: "read", plans: [{ status: "not_counted", ingestId: INGEST }, { status: "not_counted", ingestId: OTHER }] });
+    expect([...new Set(list.calls.map((call) => call.table))]).toEqual(["reports"]);
+    const chosen = fakeClient(tables);
+    const read = await loadBcaSafetyPlanOffers(chosen.client, { workspaceId: WS, projectId: PROJECT, ingestId: OTHER });
+    expect(read).toMatchObject({ plans: [{ status: "not_counted" }, { status: "ready", ingestId: OTHER }] });
+    const asked = chosen.calls.flatMap((call) => call.filters).filter(([, column]) => column === "ingest_id").map(([, , value]) => value);
+    expect([...new Set(asked)]).toEqual([OTHER]);
   });
 
   // Twenty-five newer reports carry no safety plan. The plan must still be found.
@@ -298,7 +363,7 @@ describe("crashes offered on a saved safety plan's treated segments", () => {
         workspace_id: WS, project_id: PROJECT, updated_at: `2026-06-${String(i + 1).padStart(2, "0")}T00:00:00Z`, metadata_json: {} as never });
     }
     const fake = fakeClient(tables);
-    const read = await loadBcaSafetyPlanOffers(fake.client, { workspaceId: WS, projectId: PROJECT });
+    const read = await loadBcaSafetyPlanOffers(fake.client, { workspaceId: WS, projectId: PROJECT, ingestId: INGEST });
     expect(read).toMatchObject({ status: "read", plansNotShown: 0, plans: [{ status: "ready", reportId: REPORT }] });
     const reportReads = fake.calls.filter((c) => c.table === "reports");
     for (const call of reportReads) {
@@ -315,7 +380,7 @@ describe("crashes offered on a saved safety plan's treated segments", () => {
         updated_at: `2026-07-${String(i + 1).padStart(2, "0")}T00:00:00Z` });
     }
     const fake = fakeClient(tables);
-    const read = await loadBcaSafetyPlanOffers(fake.client, { workspaceId: WS, projectId: PROJECT });
+    const read = await loadBcaSafetyPlanOffers(fake.client, { workspaceId: WS, projectId: PROJECT, ingestId: INGEST });
     if (read.status !== "read") throw new Error("read failed");
     expect(read.plans).toHaveLength(20);
     expect(read.plansNotShown).toBe(3);

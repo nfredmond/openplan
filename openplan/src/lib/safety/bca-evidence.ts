@@ -37,6 +37,7 @@ import {
   type SafetyCrashEvidence,
 } from "./crash-evidence";
 import { countermeasureListStatus, getSafetyCountermeasure } from "./countermeasures";
+import type { RoadLookUpBlock } from "./road-context";
 import type { CrashSeverity } from "./sources/types";
 
 export type BcaCrashInputSuggestion = {
@@ -195,6 +196,10 @@ export const BCA_UNRESOLVED_SEGMENT_REASON =
 export const BCA_SEGMENT_WAITING_REASON =
   "The roads near some of these crashes are not looked up yet, so this segment's crashes cannot be counted here. That is not zero crashes. Open Safety to look up more.";
 
+/** The same, where no lookup can finish. Opening Safety would not help. */
+export const BCA_SEGMENT_NO_ROADS_REASON =
+  "Road names are not set up on this site yet, so this segment's crashes cannot be counted here. That is not zero crashes.";
+
 /** The same, while a newer Census edition is stored for only part of the area: the segment may be a piece of that one. */
 export const BCA_SEGMENT_NEW_EDITION_REASON =
   "Road names here are being updated to a newer Census edition, so this segment's crashes cannot be counted yet. That is not zero crashes. Open Safety for the whole area, then check again here.";
@@ -224,7 +229,9 @@ export type BcaSafetyPlanOffer =
       crashesNotLookedUp: number;
       segments: BcaTreatedSegment[];
     }
-  | { status: "unavailable"; reportId: string; reportTitle: string; ingestId: string; reason: string };
+  | { status: "unavailable"; reportId: string; reportTitle: string; ingestId: string; reason: string }
+  /** Listed only. Its crashes are read when the planner asks for them. */
+  | { status: "not_counted"; reportId: string; reportTitle: string; ingestId: string };
 
 export type BcaSafetyEvidenceRead =
   /** `plansNotShown`: saved plans beyond the newest ones listed. */
@@ -245,6 +252,7 @@ export function summarizeBcaTreatedSegments(input: {
   seriousInjuryCounted: boolean;
   years: readonly number[];
   crashesNotLookedUp: number;
+  lookUpBlocked?: RoadLookUpBlock;
   newerEditionStarted?: boolean;
 }): BcaTreatedSegment[] {
   const years = Array.from(new Set(input.years)).sort((a, b) => a - b);
@@ -268,7 +276,7 @@ export function summarizeBcaTreatedSegments(input: {
       }),
     };
     if (!segmentsWithCrashes.has(attachment.segmentId)) {
-      const reason = input.crashesNotLookedUp > 0 ? BCA_SEGMENT_WAITING_REASON
+      const reason = input.crashesNotLookedUp > 0 ? (input.lookUpBlocked ? BCA_SEGMENT_NO_ROADS_REASON : BCA_SEGMENT_WAITING_REASON)
         : input.newerEditionStarted && attachment.segmentId.startsWith("road:") ? BCA_SEGMENT_NEW_EDITION_REASON
         : BCA_UNRESOLVED_SEGMENT_REASON;
       return { ...base, status: "unresolved", reason };

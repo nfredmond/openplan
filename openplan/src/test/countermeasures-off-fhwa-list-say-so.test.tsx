@@ -206,7 +206,7 @@ describe("the benefit-cost Evidence tab", () => {
       status: "ready", reportId: EVIDENCE_IDS.report, reportTitle: "Safety plan", ingestId: EVIDENCE_IDS.ingest, sourceId: "fars-national",
       sourceLabel: "FARS", coverage: "Fatal crashes only.", years: [2023, 2024], seriousInjury: "not_in_source", caveats: [], crashesNotLookedUp: 0, segments: [segment],
     }] };
-    render(<BcaSafetyEvidencePanel safety={safety} projectId={EVIDENCE_IDS.project} doc={exampleBcaDocument(EVIDENCE_IDS.project)} onChange={vi.fn()} onNotice={vi.fn()} />);
+    render(<BcaSafetyEvidencePanel safety={safety} onSafetyChange={vi.fn()} projectId={EVIDENCE_IDS.project} doc={exampleBcaDocument(EVIDENCE_IDS.project)} onChange={vi.fn()} onNotice={vi.fn()} />);
     const items = screen.getAllByRole("listitem").map((item) => item.textContent);
     expect(items[0]).toMatch(/^Speed Safety Cameras\. Not on FHWA's Proven Safety Countermeasures list since July 2026\. CMF Clearinghouse, read November 14, 2026: entry 11486/);
     expect(items[1]).not.toMatch(ANY_STATUS);

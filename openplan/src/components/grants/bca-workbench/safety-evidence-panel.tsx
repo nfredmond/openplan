@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import Link from "next/link";
 import type { BcaDocument } from "@/lib/bca/workbench/schema";
 import type { BcaCountedSegment, BcaSafetyEvidenceRead, BcaSafetyPlanOffer, BcaUnresolvedSegment } from "@/lib/safety/bca-evidence";
@@ -13,6 +13,8 @@ import {
 import { Field, NumberField, buttonClass, selectClass } from "./fields";
 
 type ReadyPlan = Extract<BcaSafetyPlanOffer, { status: "ready" }>;
+
+const COUNT_FAILED = "The crashes could not be counted. Try again.";
 
 /** A treated segment with no count to offer. It says why and offers no stream. */
 function UnresolvedSegment({ segment }: { segment: BcaUnresolvedSegment }) {
@@ -98,10 +100,30 @@ function SegmentStream({ plan, segment, doc, onChange, onNotice }: {
 }
 
 /** Saved safety plans on this project, offered as a source. Nothing enters the analysis until the planner adds a stream. */
-export function BcaSafetyEvidencePanel({ safety, projectId, doc, onChange, onNotice }: {
-  safety: BcaSafetyEvidenceRead; projectId: string; doc: BcaDocument;
+export function BcaSafetyEvidencePanel({ safety, onSafetyChange, projectId, doc, onChange, onNotice }: {
+  safety: BcaSafetyEvidenceRead; onSafetyChange: Dispatch<SetStateAction<BcaSafetyEvidenceRead>>; projectId: string; doc: BcaDocument;
   onChange: (doc: BcaDocument) => void; onNotice: (text: string) => void;
 }) {
+  const [counting, setCounting] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ ingestId: string; message: string } | null>(null);
+  async function count(ingestId: string) {
+    if (counting) return;
+    setCounting(ingestId);
+    setFailed(null);
+    try {
+      const response = await fetch(`/api/projects/${projectId}/bca-analyses/safety?${new URLSearchParams({ ingestId })}`);
+      const read = await response.json() as BcaSafetyEvidenceRead & { error?: string };
+      if (!response.ok || read.status !== "read") throw new Error(read.error ?? COUNT_FAILED);
+      const counted = read.plans.filter((plan) => plan.ingestId === ingestId && plan.status !== "not_counted");
+      if (counted.length === 0) throw new Error("This safety plan has changed. Reload the page to see it.");
+      onSafetyChange((held) => held.status !== "read" ? held : { ...held, plans: held.plans.map((plan) =>
+        counted.find((entry) => entry.reportId === plan.reportId && entry.ingestId === plan.ingestId) ?? plan) });
+    } catch (e) {
+      setFailed({ ingestId, message: e instanceof Error && !(e instanceof SyntaxError || e instanceof TypeError) ? e.message : COUNT_FAILED });
+    } finally {
+      setCounting(null);
+    }
+  }
   return (
     <section className="space-y-3 rounded border p-4" aria-label="Crashes on treated segments">
       <h3 className="font-semibold">Crashes on treated segments</h3>
@@ -123,7 +145,15 @@ export function BcaSafetyEvidencePanel({ safety, projectId, doc, onChange, onNot
         {safety.plans.map((plan) => (
           <div key={`${plan.reportId}-${plan.ingestId}`} className="space-y-2 border-t pt-3">
             <h4 className="font-medium [overflow-wrap:anywhere]">{plan.reportTitle}</h4>
-            {plan.status === "unavailable" ? (
+            {plan.status === "not_counted" ? (
+              <>
+                {failed?.ingestId === plan.ingestId && <p role="alert" className="text-sm">{failed.message}</p>}
+                <button className={buttonClass} disabled={counting !== null} onClick={() => void count(plan.ingestId)}>
+                  {counting === plan.ingestId ? "Counting crashes…" : "Count crashes"}
+                  <span className="sr-only">: {plan.reportTitle}</span>
+                </button>
+              </>
+            ) : plan.status === "unavailable" ? (
               <p role="alert" className="text-sm">{plan.reason}</p>
             ) : (
               <>

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { BcaWorkbench } from "@/components/grants/bca-workbench/workbench";
 import type { BcaSafetyEvidenceRead } from "@/lib/safety/bca-evidence";
@@ -21,7 +21,7 @@ const props = { projectId: project, projectName: "Synthetic project", userId: us
 const stored = () => JSON.parse(sessionStorage.getItem(key)!).document;
 
 beforeEach(() => sessionStorage.clear());
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it("offers stored crashes on the Evidence tab and adds nothing until the planner adds a stream", async () => {
   render(<BcaWorkbench {...props} />);
@@ -43,6 +43,42 @@ it("offers stored crashes on the Evidence tab and adds nothing until the planner
   fireEvent.click(within(panel).getByRole("button", { name: "Add safety stream for this segment" }));
   await waitFor(() => expect(stored().flows).toHaveLength(1));
   expect(stored().flows[0]).toMatchObject({ unit: "fatality", noBuild: 2, build: 1, unitValue: null });
+});
+
+it("counts the crashes of a plan only when the planner asks, and keeps the count on the other tabs", async () => {
+  if (safety.status !== "read") throw new Error("fixture");
+  const [ready] = safety.plans;
+  const listed = (reportId: string, reportTitle: string, ingestId: string) => ({ status: "not_counted" as const, reportId, reportTitle, ingestId });
+  const other = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  const first = listed(ready.reportId, ready.reportTitle, ready.ingestId);
+  const second = listed(other, "Downtown plan", ready.ingestId);
+  const elsewhere = listed("ffffffff-ffff-4fff-8fff-ffffffffffff", "Other acquisition plan", other);
+  let answer = (_response: Response) => {};
+  const fetcher = vi.fn((_url: string) => new Promise<Response>((resolve) => { answer = resolve; }));
+  vi.stubGlobal("fetch", fetcher);
+  render(<BcaWorkbench {...props} safety={{ ...safety, plans: [first, second, elsewhere] }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Evidence" }));
+  const panel = () => screen.getByRole("region", { name: "Crashes on treated segments" });
+  expect(within(panel()).queryAllByRole("table")).toHaveLength(0);
+  expect(fetcher).not.toHaveBeenCalled();
+
+  fireEvent.click(within(panel()).getByRole("button", { name: "Count crashes: Local Road Safety Plan" }));
+  expect(fetcher.mock.calls).toEqual([[`/api/projects/${project}/bca-analyses/safety?ingestId=${ready.ingestId}`]]);
+  expect(within(panel()).getByRole("button", { name: "Count crashes: Other acquisition plan" })).toBeDisabled();
+  answer(new Response(JSON.stringify({ error: "Saved safety plans could not be read. Try again." }), { status: 503 }));
+  // Both plans on that acquisition are waiting for the same count.
+  expect((await within(panel()).findAllByRole("alert")).map((alert) => alert.textContent)).toEqual(Array(2).fill("Saved safety plans could not be read. Try again."));
+
+  fireEvent.click(within(panel()).getByRole("button", { name: "Count crashes: Local Road Safety Plan" }));
+  // The planner looks at another tab while the count is still running.
+  fireEvent.click(screen.getByRole("button", { name: "Results and review" }));
+  answer(new Response(JSON.stringify({ ...safety, plans: [ready, { ...ready, reportId: other, reportTitle: "Downtown plan" }, elsewhere] })));
+  await waitFor(() => {
+    fireEvent.click(screen.getByRole("button", { name: "Evidence" }));
+    expect(within(panel()).getAllByRole("table")).toHaveLength(2);
+  });
+  expect(within(panel()).queryByRole("alert")).toBeNull();
+  expect(within(panel()).getAllByRole("button", { name: /^Count crashes/ })).toHaveLength(1);
 });
 
 it("offers no count and no stream for a segment that could not be matched, and names an unseparated source", () => {

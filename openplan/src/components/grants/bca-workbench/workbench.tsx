@@ -97,11 +97,11 @@ export function BcaWorkbench({
   modelReadFailed,
   projectPlace,
   latestSaved,
-  safety = { status: "read", plans: [], plansNotShown: 0 },
+  safety: listedSafety = { status: "read", plans: [], plansNotShown: 0 },
   calendar = null,
 }: {
   models: BcaModelEvidence[];
-  /** Saved safety plans on this project, offered on the Evidence tab. */
+  /** Saved safety plans on this project, listed on the Evidence tab and counted there on request. */
   safety?: BcaSafetyEvidenceRead;
   modelReadFailed: boolean;
   projectId: string;
@@ -127,6 +127,8 @@ export function BcaWorkbench({
   const invalidMoney = moneyErrors > 0;
   const [tab, setTab] = useState<(typeof tabs)[number]>(tabs[0]);
   const [notice, setNotice] = useState("");
+  // Kept here so a counted plan stays counted when the planner changes tabs.
+  const [safety, setSafety] = useState(listedSafety);
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -724,7 +726,7 @@ export function BcaWorkbench({
             <h2 className="text-xl font-semibold">
               Sources and missing values
             </h2>
-            <BcaSafetyEvidencePanel safety={safety} projectId={projectId} doc={doc} onChange={setDoc} onNotice={setNotice} />
+            <BcaSafetyEvidencePanel safety={safety} onSafetyChange={setSafety} projectId={projectId} doc={doc} onChange={setDoc} onNotice={setNotice} />
             <section className="space-y-3 rounded border p-4">
               <h3 className="font-semibold">Project model comparisons</h3>
               <p className="text-sm">
