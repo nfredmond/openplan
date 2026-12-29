@@ -107,7 +107,7 @@ import { PageTabNav } from "@/components/ui/page-tab-nav";
 import { PageTabPanel } from "@/components/ui/page-tab-panel";
 import { resolvePageTab } from "@/lib/ui/page-tabs";
 import { GRANTS_TABS, defaultGrantsTab } from "../_tabs";
-import { isActiveFundingCall, isAwardedFundingOpportunity } from "@/lib/operations/funding-decision-status";
+import { fundingAwardEndsWork, isActiveFundingCall, isAwardedFundingOpportunity, isOpenFundingCall } from "@/lib/operations/funding-decision-status";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { PlanningContextStrip } from "@/components/projects/planning-context-strip";
 import { resolvePlanningContext } from "@/lib/projects/planning-context";
@@ -717,7 +717,7 @@ export default async function GrantsPage({
 
   const trackedCount = opportunities.length;
   const activeCalls = opportunities.filter(isActiveFundingCall);
-  const openCount = activeCalls.filter((opportunity) => opportunity.opportunity_status === "open").length;
+  const openCount = activeCalls.filter(isOpenFundingCall).length;
   const pursueCount = activeCalls.filter((opportunity) => opportunity.decision_state === "pursue").length;
   const monitorCount = activeCalls.filter((opportunity) => opportunity.decision_state === "monitor").length;
   const closingSoonCount = opportunities.filter((opportunity) => isOpportunityClosingSoon(opportunity)).length;
@@ -728,7 +728,13 @@ export default async function GrantsPage({
       has_source_backed_issuance: opportunity.has_source_backed_issuance,
     })
   );
-  const awardedCount = awardedOpportunities.length;
+  // The cards that say "Awarded" or "Award linked", counted by the rule that badges them.
+  const awardedCount = opportunities.filter((opportunity) => fundingAwardEndsWork({
+    awardRecorded: opportunity.awardRecorded,
+    has_source_backed_issuance: opportunity.has_source_backed_issuance,
+    opportunityStatus: opportunity.opportunity_status,
+    decisionState: opportunity.decision_state,
+  })).length;
   const awardedOpportunitiesMissingRecords = awardedOpportunities.filter(
     (opportunity) => !fundingAwardOpportunityIds.has(opportunity.id)
   );

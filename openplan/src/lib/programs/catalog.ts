@@ -368,8 +368,11 @@ export function fundingOpportunityBadges(opportunity: {
   opportunity_status: string | null | undefined;
   decision_state: string | null | undefined;
   awardRecorded?: boolean;
+  has_source_backed_issuance?: boolean;
 }) {
   if (opportunity.awardRecorded) return [{ label: "Award linked", tone: "success" as const }];
+  // The funder's notice is on file, whatever the call's own status still says.
+  if (opportunity.has_source_backed_issuance) return [{ label: "Awarded", tone: "success" as const }];
   const status = {
     label: formatFundingOpportunityStatusLabel(opportunity.opportunity_status),
     tone: fundingOpportunityStatusTone(opportunity.opportunity_status),

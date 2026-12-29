@@ -25,9 +25,10 @@ const fundingOpportunitiesEqMock = vi.fn(() => fundingOpportunitiesPaging.chain)
 const fundingOpportunitiesSelectMock = vi.fn(() => ({ eq: fundingOpportunitiesEqMock }));
 const workspaceCalendarMock = vi.fn();
 
-// Awards naming the pursued calls: select, workspace, then the call ids.
-const fundingAwardLinksInMock = vi.fn();
-const fundingAwardLinksEqMock = vi.fn(() => ({ in: fundingAwardLinksInMock }));
+// Awards that name a call, paged the same way.
+const fundingAwardLinksMock = vi.fn();
+const fundingAwardLinksPaging = pagingFake(() => fundingAwardLinksMock(), { serverCap: 1000 });
+const fundingAwardLinksEqMock = vi.fn(() => fundingAwardLinksPaging.chain);
 const fundingAwardsSelectMock = vi.fn(() => ({ eq: fundingAwardLinksEqMock }));
 
 const workspacePlansOrderMock = vi.fn();
@@ -214,7 +215,8 @@ describe("ProgramsPage", () => {
     programLinksInMock.mockResolvedValue({ data: [], error: null });
     projectsOrderMock.mockResolvedValue({ data: [], error: null });
     fundingOpportunitiesOrderMock.mockResolvedValue({ data: [], error: null });
-    fundingAwardLinksInMock.mockResolvedValue({ data: [], error: null, count: 0 });
+    fundingAwardLinksPaging.reset();
+    fundingAwardLinksMock.mockResolvedValue({ data: [], error: null });
     workspaceCalendarMock.mockResolvedValue({ data: { time_zone: null, home_country_code: null }, error: null });
     workspacePlansOrderMock.mockResolvedValue({ data: [], error: null });
     workspaceReportsOrderMock.mockResolvedValue({ data: [], error: null });
@@ -577,31 +579,47 @@ describe("ProgramsPage", () => {
       await renderPage();
       expect(likelyDollars()).toHaveTextContent("$1,000,000");
       expect(likelyDollars()).toHaveTextContent("For pursued calls with no award yet.");
-      // Only awards in this workspace that name a pursued call are read.
-      expect(fundingAwardsSelectMock).toHaveBeenCalledWith("funding_opportunity_id", { count: "exact" });
+      // Only this workspace's awards are read.
       expect(fundingAwardLinksEqMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
-      expect(fundingAwardLinksInMock).toHaveBeenCalledWith("funding_opportunity_id", ["call-1"]);
     });
 
     it("leaves out a pursued call once an award is recorded for it, as the project page does", async () => {
-      fundingAwardLinksInMock.mockResolvedValue({ data: [{ funding_opportunity_id: "call-1" }], error: null, count: 1 });
+      fundingAwardLinksMock.mockResolvedValue({ data: [{ funding_opportunity_id: "call-1" }], error: null });
       await renderPage();
       expect(likelyDollars()).toHaveTextContent("$0");
       expect(likelyDollars()).not.toHaveTextContent("$1,000,000");
     });
 
     it("shows no figure when the award read fails or comes back cut short", async () => {
-      fundingAwardLinksInMock.mockResolvedValue({ data: null, error: { message: "permission denied for table funding_awards" }, count: null });
+      fundingAwardLinksMock.mockResolvedValue({ data: null, error: { message: "permission denied for table funding_awards" } });
       await renderPage();
       expect(likelyDollars()).toHaveTextContent("Unavailable while awards cannot be read.");
       expect(likelyDollars()).not.toHaveTextContent("$");
       expect(screen.getByText(/awards recorded for funding calls: permission denied/)).toBeInTheDocument();
+      expect(screen.getByText("Open now").parentElement).toHaveTextContent("Unavailable while awards cannot be read.");
+    });
 
-      cleanup();
-      fundingAwardLinksInMock.mockResolvedValue({ data: [], error: null, count: 3 });
+    it("counts as open only a call marked open with no award, as Grants does", async () => {
+      const call = (id: string, over: object = {}) => ({ ...pursuedCall, id, title: id, ...over });
+      fundingOpportunitiesOrderMock.mockResolvedValue({
+        data: [
+          call("call-open"),
+          call("call-linked"),
+          call("call-noticed", { has_source_backed_issuance: true }),
+          call("call-decided-awarded", { decision_state: "awarded" }),
+          call("call-upcoming", { opportunity_status: "upcoming" }),
+          call("call-upcoming-linked", { opportunity_status: "upcoming" }),
+        ],
+        error: null,
+      });
+      fundingAwardLinksMock.mockResolvedValue({
+        data: [{ funding_opportunity_id: "call-linked" }, { funding_opportunity_id: "call-upcoming-linked" }],
+        error: null,
+      });
       await renderPage();
-      expect(likelyDollars()).toHaveTextContent("Unavailable while awards cannot be read.");
-      expect(likelyDollars()).not.toHaveTextContent("$");
+      const figures = within(document.querySelector<HTMLElement>('dl[aria-label="Funding call figures"]')!);
+      expect(figures.getByText("Open now").parentElement).toHaveTextContent(/^Open now1$/);
+      expect(figures.getByText("Upcoming").parentElement).toHaveTextContent(/^Upcoming1$/);
     });
   });
 
