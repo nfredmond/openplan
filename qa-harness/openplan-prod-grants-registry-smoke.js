@@ -275,7 +275,7 @@ async function main() {
     await focusedFundingNeedEditor.locator('#project-local-match-need-amount').fill('200000');
     await focusedFundingNeedEditor.locator('#project-funding-profile-notes').fill('Smoke proof anchored this funding need directly from the shared grants queue.');
     await focusedFundingNeedEditor.getByRole('button', { name: /save funding profile/i }).click();
-    await page.getByText(/Funding profile saved\./i).waitFor({ timeout: 30000 });
+    await page.locator('#grants-need-saved').getByRole('link', { name: /Open project funding/i }).waitFor({ timeout: 30000 });
     notes.push('The grants workspace command queue now retargets missing funding-need anchors to an exact inline editor on `/grants`.');
 
     const anchorDecisionResult = await appFetch(`/api/funding-opportunities/${ids.anchorOpportunityId}`, {
