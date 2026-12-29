@@ -143,6 +143,18 @@ describe("the request status control", () => {
     expect(screen.getByRole("group", { name: "Request status" })).toHaveFocus();
   });
 
+  // Review of 254: a slow save pulled focus back from wherever the user had gone, and their typing with it.
+  it("leaves focus where the user went during a slow save", async () => {
+    render(<>
+      <input aria-label="Another request" />
+      <InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="draft" canWrite />
+    </>);
+    fireEvent.click(screen.getByRole("button", { name: "Move to internal review" }));
+    screen.getByLabelText("Another request").focus();
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Moved to internal review."));
+    expect(screen.getByLabelText("Another request")).toHaveFocus();
+  });
+
   it("shows nothing for a paid request that was not just moved", () => {
     const { container } = render(<InvoiceStatusAdvanceButton workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} invoiceId={INVOICE} workspaceId={WORKSPACE} currentStatus="paid" canWrite />);
     expect(container).toBeEmptyDOMElement();

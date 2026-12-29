@@ -97,11 +97,13 @@ export function InvoiceStatusAdvanceButton({
   const actionLabel = actionLabelForInvoice(currentStatus);
   const canReject = canMarkInvoiceRejected(currentStatus);
   // A button is disabled while it saves and may be gone afterwards, which
-  // sends a keyboard user to the top of the page. Keep them on this request.
+  // sends a keyboard user to the top of the page. Keep them on this request,
+  // unless they moved on to something else during a slow save.
   const group = useRef<HTMLDivElement>(null);
   const wasSaving = useRef(false);
   useEffect(() => {
-    if (wasSaving.current && !isSaving) group.current?.focus();
+    const active = document.activeElement;
+    if (wasSaving.current && !isSaving && (!active || active === document.body || group.current?.contains(active))) group.current?.focus();
     wasSaving.current = isSaving;
   }, [isSaving]);
 
