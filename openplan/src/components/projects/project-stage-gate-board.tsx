@@ -208,7 +208,7 @@ export function ProjectStageGateBoard({
                 projectId={projectId}
                 canWrite={canRecordDecision}
                 gate={{ gateId: gate.gateId, gateName: gate.name, sequence: gate.sequence }}
-                evidenceIdExample={gate.evidencePreview[0]?.evidence_id ?? null}
+                evidenceExample={gate.evidencePreview[0]?.title ?? null}
                 runOptions={runOptions}
               />
             </div>

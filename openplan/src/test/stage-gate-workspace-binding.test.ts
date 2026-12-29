@@ -231,14 +231,14 @@ describe("describeStageGateBinding for a workspace row", () => {
 
     expect(disclosure.isJurisdictionAssumed).toBe(true);
     expect(disclosure.headline).toContain("US-TX");
-    expect(disclosure.detail).toContain("IS registered for US-TX");
-    expect(disclosure.detail).toContain("interim default");
+    expect(disclosure.detail).toContain("is available for US-TX");
+    expect(disclosure.detail).toContain("temporarily");
     // The consequence, not just the variable: a planner must be told the gate
     // names and form ids in front of them are not the ones their funder expects.
     expect(disclosure.detail).toContain("form numbers are the ones used in");
     expect(disclosure.detail).not.toMatch(/United States's/);
     expect(disclosure.detail).toContain("not authoritative for this agency");
-    expect(disclosure.action).toContain("Rebind");
+    expect(disclosure.action).toContain("Choose");
   });
 
   it("says no pack exists for a jurisdiction OpenPlan has not authored", () => {
@@ -247,7 +247,7 @@ describe("describeStageGateBinding for a workspace row", () => {
     );
 
     expect(disclosure.isJurisdictionAssumed).toBe(true);
-    expect(disclosure.detail).toContain("no stage-gate template registered for NZ");
+    expect(disclosure.detail).toContain("no review checklist for NZ");
     expect(disclosure.detail).toContain("not authoritative for this agency");
     expect(disclosure.action).toBeTruthy();
   });
@@ -257,6 +257,7 @@ describe("describeStageGateBinding for a workspace row", () => {
 
     expect(disclosure.isJurisdictionAssumed).toBe(true);
     expect(disclosure.detail).toContain("has not stated where it works");
+    expect(disclosure.detail).not.toContain("explicitly-labeled");
     expect(disclosure.detail).toContain("not authoritative for this agency");
     expect(disclosure.action).toContain("home geography");
   });
@@ -325,8 +326,8 @@ describe("describeStageGateBinding for a workspace row", () => {
     );
 
     expect(disclosure.isJurisdictionAssumed).toBe(true);
-    expect(disclosure.detail).toContain("IS registered for US-OH");
+    expect(disclosure.detail).toContain("is available for US-OH");
     expect(disclosure.detail).toContain("not authoritative for this agency");
-    expect(disclosure.action).toContain("Rebind");
+    expect(disclosure.action).toContain("Choose");
   });
 });

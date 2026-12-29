@@ -1613,7 +1613,7 @@ describe("ProjectDetailPage", () => {
       expect(section).toHaveTextContent(problem === "unknown template"
         ? "the workspace uses a review template that is unavailable here"
         : "the workspace review template could not be read");
-      expect(document.body).not.toHaveTextContent(/PRIVATE_READ_DIAGNOSTIC|UNKNOWN_PRIVATE_TEMPLATE|Interim default gates/);
+      expect(document.body).not.toHaveTextContent(/PRIVATE_READ_DIAGNOSTIC|UNKNOWN_PRIVATE_TEMPLATE|Temporary checklist/);
       if (problem === "unknown template") {
         expect(document.body).toHaveTextContent("· Workspace from read · Updated");
       } else {
@@ -1634,7 +1634,7 @@ describe("ProjectDetailPage", () => {
     await renderPage();
     expect(workspaceSelectMock).toHaveBeenCalledWith("id, name, slug, stage_gate_template_id, stage_gate_template_version, created_at");
     expect(workspaceEqMock).toHaveBeenNthCalledWith(2, "id", "workspace-1");
-    expect(screen.getByText(/Interim default gates/)).toBeInTheDocument();
+    expect(screen.getByText(/Temporary checklist/)).toBeInTheDocument();
     expect(stageGateSelectMock).toHaveBeenCalledOnce();
     expect(document.body).not.toHaveTextContent("PRIVATE_READ_DIAGNOSTIC");
   });
@@ -1646,7 +1646,7 @@ describe("ProjectDetailPage", () => {
     await renderPage();
 
     expect(
-      screen.getByText(/Interim default gates, not your jurisdiction's/)
+      screen.getByText(/Temporary checklist for a workspace with no stated jurisdiction/)
     ).toBeInTheDocument();
     expect(screen.getByText(/has not stated where it works/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "California review checklist" })).toBeInTheDocument();
@@ -1674,7 +1674,7 @@ describe("ProjectDetailPage", () => {
 
     await renderPage();
 
-    expect(screen.queryByText(/Interim default gates/)).toBeNull();
+    expect(screen.queryByText(/Temporary checklist/)).toBeNull();
     expect(
       screen.getByText(/template registered for this workspace's own jurisdiction/)
     ).toBeInTheDocument();

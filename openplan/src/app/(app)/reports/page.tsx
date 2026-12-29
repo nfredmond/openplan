@@ -936,7 +936,7 @@ export default async function ReportsPage({
                     ...(report.engagementCampaign
                       ? [{ label: "campaign", value: report.engagementCampaign.title }]
                       : []),
-                    { label: "next", value: actionLabel },
+                    { label: "next", value: actionLabel.replace(/^Next action: /i, "") },
                   ],
                 }}
               >
@@ -974,7 +974,7 @@ export default async function ReportsPage({
                     {report.targetLabel}
                   </span>
                   <span className="module-record-chip">Next step {releaseReviewSummary?.label ?? packetWorkStatus.label}</span>
-                  <span className="module-record-chip">Action {actionLabel}</span>
+                  <span className="module-record-chip">{actionLabel}</span>
                   {report.evidenceChainSummary && report.evidenceChainSummary.scenarioSetLinkCount > 0 ? (
                     <span className="module-record-chip">
                       {report.evidenceChainSummary.scenarioSetLinkCount} scenario set{report.evidenceChainSummary.scenarioSetLinkCount === 1 ? "" : "s"}

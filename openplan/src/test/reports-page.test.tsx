@@ -809,12 +809,12 @@ describe("ReportsPage", () => {
     expect(screen.getByText("Open the report for the full comparison.")).toBeInTheDocument();
     expect(screen.getByText(/Changed sources: Report metadata\./i)).toBeInTheDocument();
     expect(
-      screen.getAllByText(/Action Next action: open this report and regenerate the packet\./i).length
+      screen.getAllByText(/^Next action: open this report and regenerate the packet\./i).length
     ).toBeGreaterThan(0);
 
     const reportLink = screen.getAllByText(/Artifact-backed report/i)[0]?.closest("a");
     expect(reportLink).toHaveAttribute("href", "/reports/report-1#drift-since-generation");
-    expect(screen.queryByText(/Action Next action: open this report and generate the first packet\./i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Next action: open this report and generate the first packet\./i)).not.toBeInTheDocument();
     expect(screen.getAllByText(/Generated/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Open gap resolution/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Open gap resolution/i)).toBeInTheDocument();
@@ -1143,7 +1143,7 @@ describe("ReportsPage", () => {
     await renderPage();
 
     expect(screen.getAllByText("Comments still under review").length).toBeGreaterThan(0);
-    expect(screen.getByText(/Action Close pending comment review/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Close pending comment review$/i)).toBeInTheDocument();
     expect(screen.getByText(/1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff\./i)).toBeInTheDocument();
 
     const reportLink = screen.getAllByText(/Nevada County RTP Packet/i)[0]?.closest("a");

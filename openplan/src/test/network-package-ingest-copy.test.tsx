@@ -65,20 +65,24 @@ describe("network package ingest instructions", () => {
     expect(text).toMatch(/does not retain the geometry/i);
   });
 
-  it("points at the endpoints that actually create zones, corridors, and connectors", async () => {
+  it("names the optional files that create zones, corridors, and connectors", async () => {
     const { container } = render(await NetworkPackagesPanel({ workspaceId: "workspace-1", canWrite: true }));
     const text = container.textContent ?? "";
 
+    expect(text).not.toMatch(/API|endpoints/i);
+    expect(text).toMatch(/optional files/i);
+    expect(text).toMatch(/one record per feature/i);
     for (const table of COMPONENT_TABLES) {
       const segment = table.replace("network_", "");
-      expect(text).toContain(`.../${segment}`);
+      expect(text).toContain(segment);
+      expect(text).not.toContain(`.../${segment}`);
     }
   });
 
   it("offers no upload to a reader the routes would refuse", async () => {
     const { container } = render(await NetworkPackagesPanel({ workspaceId: "workspace-1", canWrite: false }));
 
-    expect(container.textContent).toContain("No ingested network packages");
+    expect(container.textContent).toContain("No network packages yet");
     expect(container.textContent).not.toMatch(/upload a network package/i);
     expect(container.querySelector("input, button, form")).toBeNull();
   });

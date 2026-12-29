@@ -135,7 +135,7 @@ export function TripGenScreenBody({ kpis }: { kpis: TripGenKpiRow[] }) {
     <div className="mt-5 space-y-4">
       <div className="rounded-[0.75rem] border border-border/70 bg-background/60 px-5 py-4 text-sm">
         <p className="text-label font-semibold text-muted-foreground">
-          Program totals (stored KPIs)
+          Program totals
         </p>
         <ul className="mt-1 divide-y divide-border/50">
           {totals.map((row) => (
@@ -222,7 +222,7 @@ export function ModelRunTripGenScreen({ modelId, modelRunId, runTitle }: ModelRu
         error?: string;
       };
       if (!response.ok) {
-        throw new Error(payload.error || "Failed to load run KPIs");
+        throw new Error(payload.error || "Could not load trip results. Try again.");
       }
       setKpis(
         (payload.kpis ?? [])
@@ -240,7 +240,7 @@ export function ModelRunTripGenScreen({ modelId, modelRunId, runTitle }: ModelRu
           .filter((row) => row.kpi_category === "ite_trip_generation")
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load run KPIs");
+      setError(err instanceof Error ? err.message : "Could not load trip results. Try again.");
     } finally {
       setIsLoading(false);
     }
@@ -256,11 +256,8 @@ export function ModelRunTripGenScreen({ modelId, modelRunId, runTitle }: ModelRu
           <div className="module-section-heading min-w-0 [overflow-wrap:anywhere]">
             <h4 className="module-section-title">Trip generation screening worksheet</h4>
             <p className="module-section-description">
-              Reads the trip-generation KPIs stored for run &quot;{runTitle}&quot;: daily and
-              peak-hour vehicle trip ends from published public-agency average rates, plus a
-              rate-based VMT screen (net trips × assumed average trip length). Arithmetic over
-              stored rows only; nothing is estimated when the KPI set is empty, and no impact
-              conclusion is issued here.
+              Daily and peak-hour trips for &quot;{runTitle}&quot; use published agency rates.
+              Vehicle miles traveled equal net daily trips multiplied by average trip length.
             </p>
           </div>
         </div>
@@ -280,7 +277,7 @@ export function ModelRunTripGenScreen({ modelId, modelRunId, runTitle }: ModelRu
         isLoading ? (
           <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
-            Loading stored KPIs…
+            Loading trip results…
           </p>
         ) : error ? (
           <p role="alert" className="mt-4 text-sm text-destructive">{error}</p>

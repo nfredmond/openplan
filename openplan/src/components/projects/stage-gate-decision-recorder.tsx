@@ -67,7 +67,7 @@ export function StageGateDecisionRecorder({
   projectId,
   gate,
   canWrite,
-  evidenceIdExample,
+  evidenceExample,
   runOptions,
 }: {
   workspaceId: string;
@@ -79,12 +79,8 @@ export function StageGateDecisionRecorder({
    * this later", and the viewer tier is a standing role, not a pending state.
    */
   canWrite: boolean;
-  /**
-   * An evidence id from the BOUND TEMPLATE's own vocabulary, used as the
-   * placeholder. Null when the gate declares no required evidence, in which case
-   * the field falls back to a hint that names no vocabulary at all.
-   */
-  evidenceIdExample?: string | null;
+  /** The first item on this gate's checklist, by name. */
+  evidenceExample?: string | null;
   /**
    * Runs the page already loaded, offered as a picker per citation kind.
    */
@@ -279,7 +275,7 @@ export function StageGateDecisionRecorder({
           value={missingArtifacts}
           onChange={(event) => setMissingArtifacts(event.target.value)}
           rows={2}
-          placeholder={evidenceIdExample ?? "One evidence id per line"}
+          placeholder={evidenceExample ?? "Describe what is missing"}
         />
       </label>
 

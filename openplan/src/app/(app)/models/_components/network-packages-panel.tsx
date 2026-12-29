@@ -63,7 +63,7 @@ function formatComponentCount(count: number | null): string {
  * unchanged, because none of that changed.
  */
 const INGEST_HOW_TO =
-  "Upload a network package below. It creates the package, adds a version, and sends the nodes/links GeoJSON for QA, which records a QA report and manifest on that version. Ingest does not retain the geometry (the posted features are checked and discarded), so the zone, corridor, and connector records counted here are the ones created from the optional zones, corridors, and connectors files, one record per feature, through the .../zones, .../corridors, and .../connectors endpoints.";
+  "Upload a network package below. OpenPlan checks nodes and links and saves the results, but does not retain the geometry. Optional files for zones, corridors, and connectors add one record per feature.";
 
 export async function NetworkPackagesPanel({ workspaceId, canWrite }: { workspaceId: string; canWrite: boolean }) {
   const supabase = await createClient();
@@ -142,9 +142,7 @@ export async function NetworkPackagesPanel({ workspaceId, canWrite }: { workspac
         <div className="module-section-heading">
           <h2 className="module-section-title">Network packages</h2>
           <p className="module-section-description">
-            Versioned network bundles ingested for this workspace: the zones, corridors, and connectors a model run can be
-            read against. A model records its network basis via the model update API; each model&apos;s detail page shows
-            the version it is bound to.
+            Review the zones, corridors, and connectors in each network. Open a model to see which version it uses.
           </p>
         </div>
         <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/80 px-3 py-1 text-xs font-semibold text-muted-foreground">
@@ -164,7 +162,7 @@ export async function NetworkPackagesPanel({ workspaceId, canWrite }: { workspac
         <div className="mt-5">
           <StateBlock
             tone="neutral"
-            title="No ingested network packages"
+            title="No network packages yet"
             description={canWrite ? INGEST_HOW_TO : "Uploaded packages are listed here."}
           />
         </div>
@@ -190,8 +188,7 @@ export async function NetworkPackagesPanel({ workspaceId, canWrite }: { workspac
                     </div>
                     <h3 className="module-record-title">{pkg.name}</h3>
                     <p className="module-record-summary">
-                      {pkg.description ||
-                        "No description recorded. The ingest QA report and manifest live on each version."}
+                      {pkg.description || "No description recorded."}
                     </p>
                   </div>
                 </div>

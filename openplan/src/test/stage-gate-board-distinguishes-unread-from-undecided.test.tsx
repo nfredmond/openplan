@@ -266,6 +266,8 @@ describe("the project review supports recording decisions", () => {
     renderBoard();
 
     fireEvent.click(screen.getAllByRole("button", { name: "Record decision" })[0]);
+    const first = buildProjectStageGateSummary([], { templateId: "ca_stage_gates_v0_1", projectId: PROJECT_ID }).gates[0];
+    expect(screen.getByLabelText(/Outstanding evidence/)).toHaveAttribute("placeholder", first.evidencePreview[0].title);
     fireEvent.change(screen.getByPlaceholderText(/Why this gate passes/), {
       target: { value: "Charter approved and on file." },
     });
