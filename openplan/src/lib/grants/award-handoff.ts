@@ -129,6 +129,15 @@ export function isRescindedAward(award: Pick<ComparableAward, "current_handoff_r
   return awardIssuance(award) === "rescinded";
 }
 
+export const RESCINDED_AWARD_REQUEST_MESSAGE = "The funder rescinded this award, so no request can be added to it.";
+/** Why a request may not be put on this award, or null when it may. Read the award with `CURRENT_TERMS_SELECT`. */
+export function requestOnAwardRefusal(award: Pick<ComparableAward, "current_handoff_revision_id" | "current_terms">): { status: number; error: string } | null {
+  const issuance = awardIssuance(award);
+  if (issuance === "rescinded") return { status: 409, error: RESCINDED_AWARD_REQUEST_MESSAGE };
+  if (issuance === "unread") return { status: 503, error: "The award's current terms could not be read, so the request was not added to it. Try again." };
+  return null;
+}
+
 /**
  * The currency an award's money may be added in, or null when it may not be
  * added. An award with no current terms uses the register's dollars, and a

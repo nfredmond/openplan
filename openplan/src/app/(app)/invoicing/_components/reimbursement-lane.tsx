@@ -1,3 +1,4 @@
+import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { withAwardObligation } from "@/lib/projects/award-obligation";
 import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
@@ -144,7 +145,7 @@ export async function ReimbursementLane({
       .order("updated_at", { ascending: false }),
     supabase
       .from("funding_awards")
-      .select("id, project_id, title, spending_status, closure_basis, current_handoff_revision_id, latest_handoff_revision_id, currency_code, obligated_on", { count: "exact" })
+      .select(`id, project_id, title, spending_status, closure_basis, current_handoff_revision_id, latest_handoff_revision_id, currency_code, obligated_on, ${CURRENT_TERMS_SELECT}`, { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false }),
     readInvoiceRegister(),

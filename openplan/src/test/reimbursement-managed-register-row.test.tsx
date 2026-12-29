@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { ID_FILTER_BATCH_SIZE } from "@/lib/supabase/paged-read";
 import { ReimbursementLane } from "@/app/(app)/invoicing/_components/reimbursement-lane";
 
@@ -63,9 +64,9 @@ describe("reviewing award suggestions in the reimbursement register", () => {
     sources.awards = [{ ...award, spending_status: status, latest_handoff_revision_id: "pending" }];
     const item = await row(draft);
     expect(caller.projection).toHaveBeenCalledWith("funding_awards",
-      "id, project_id, title, spending_status, closure_basis, current_handoff_revision_id, latest_handoff_revision_id, currency_code, obligated_on", { count: "exact" });
+      `id, project_id, title, spending_status, closure_basis, current_handoff_revision_id, latest_handoff_revision_id, currency_code, obligated_on, ${CURRENT_TERMS_SELECT}`, { count: "exact" });
     expect(caller.projection).toHaveBeenCalledWith("billing_invoice_records", expect.stringContaining("id, project_id, funding_award_id, invoice_number"), { count: "exact" });
-    const options = [{ id: "a1", projectId: "p1", title: "Synthetic assistance", managed: true, spendingStatus: status, closureBasis: null }];
+    const options = [{ id: "a1", projectId: "p1", title: "Synthetic assistance", managed: true, rescinded: false, spendingStatus: status, closureBasis: null }];
     expect(caller.linker).toHaveBeenCalledWith(expect.objectContaining({ exactMatchFundingAwardId: "a1", currentFundingAwardId: null, fundingAwards: options }));
     expect(caller.composer).toHaveBeenCalledWith(expect.objectContaining({ fundingAwards: options }));
     expect(item.getByText("Possible award link")).toBeInTheDocument();

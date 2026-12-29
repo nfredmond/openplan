@@ -351,6 +351,25 @@ describe("InvoiceFundingAwardLinker", () => {
     expect(patches[1]).toEqual({ ...patches[0], overCeilingReview: review, overCeilingNote: "Moved to the award that funds this phase." });
   });
 
+  it("marks a rescinded award, never lets it be chosen, and keeps a link already saved to it readable", async () => {
+    const fetchMock = mockHandoffs();
+    const fundingAwards = [{ ...openAward, rescinded: true }, { ...openAward, id: "award-2", title: "Other award" }];
+    const { rerender } = render(<InvoiceFundingAwardLinker {...baseProps} fundingAwards={fundingAwards} exactMatchFundingAwardId="award-1" autoSelectExactMatch isFocusedRow />);
+    const select = screen.getByLabelText("Funding award link");
+    const option = screen.getByRole("option", { name: `${openAward.title} (rescinded)` });
+    expect(option).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Use suggested award" })).toBeNull();
+    fireEvent.change(select, { target: { value: "award-1" } });
+    expect(select).toHaveValue("");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    rerender(<InvoiceFundingAwardLinker {...baseProps} fundingAwards={fundingAwards} currentFundingAwardId="award-1" />);
+    expect(screen.getByText(`Saved award: ${openAward.title} (rescinded).`)).toBeInTheDocument();
+    expect(select).toHaveValue("award-1");
+    fireEvent.change(select, { target: { value: "award-2" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save funding link" })).toBeEnabled());
+  });
+
   it("offers a suggested award without inferring eligibility or saving it", async () => {
     const fetchMock = mockHandoffs();
     const { rerender } = render(<InvoiceFundingAwardLinker {...baseProps} exactMatchFundingAwardId="award-1" />);
