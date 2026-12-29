@@ -116,7 +116,7 @@ describe("MissionAoiEditor keyboard accessibility (WCAG 2.1.1)", () => {
     const { getByRole } = await renderEditor();
     const app = getByRole("application");
     expect(app).toHaveAttribute("tabindex", "0");
-    expect(app).toHaveAttribute("aria-roledescription", "Interactive AOI drawing map");
+    expect(app).toHaveAttribute("aria-roledescription", "Interactive area drawing map");
     expect(app).toHaveAttribute("aria-describedby");
     expect(mapboxMocks.instances[0].keyboard.disable).toHaveBeenCalled();
   });

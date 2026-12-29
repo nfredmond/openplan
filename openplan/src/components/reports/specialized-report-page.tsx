@@ -56,7 +56,7 @@ export async function loadEngagementReviewReportPage(client: Client, report: Rep
       <h1 className="break-words text-2xl font-semibold md:text-3xl">{report.title}</h1>
       {report.summary ? <p className="whitespace-pre-wrap">{report.summary}</p> : null}
       <p>The files below retain the consultation snapshot and selection saved for this report. Later consultation edits do not rewrite those files.</p>
-      <nav aria-label="Report context" className="flex flex-wrap gap-4">
+      <nav aria-label="Report context" className="flex flex-wrap gap-4 print:hidden">
         <Link className="underline" href="/reports">Back to Reports</Link>
         {!consultation.error && consultation.data ? <Link className="underline" href={`/engagement/${consultation.data.id}?tab=record`}>Open consultation</Link> : null}
         {project && !project.error && project.data ? <Link className="underline" href={`/projects/${project.data.id}`}>Open project</Link> : null}

@@ -234,7 +234,7 @@ describe("managed worksheet ledger", () => {
       doc = parse(data);
       expect(cell(position(doc), "Documented release at close-out")).toBe("Unassessed: no documented release established by this close-out basis.");
       expect(doc.body.textContent).not.toContain("EUR 409.99");
-      if (basis === "recorded_on_import") expect(cell(position(doc), "Award close-out")).toContain("Recorded as closed on import.");
+      if (basis === "recorded_on_import") expect(cell(position(doc), "Award close-out")).toContain("Recorded as already closed.");
       if (basis === "earned_coverage") expect(cell(position(doc), "Award close-out")).toContain("Closed on recorded paid coverage.");
       if (!basis) expect(cell(position(doc), "Award close-out")).toContain("basis and any documented balance release are unassessed");
     }

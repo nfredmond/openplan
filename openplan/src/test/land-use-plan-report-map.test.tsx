@@ -240,12 +240,12 @@ describe("designation query viewport loader contract", () => {
 });
 
 describe("report designation presentation", () => {
-  it("uses the report map endpoint, saved extent, hash and note", async () => {
+  it("uses the report map endpoint, saved extent and note", async () => {
     render(await LandUsePlanReportPage({ report }));
     expect(screen.getByRole("img", { name: "SYNTHETIC retained designations" })).toHaveAttribute("data-endpoint", `/api/reports/${reportId}/land-use-map/${designationId}`);
     expect(screen.getByRole("img", { name: "SYNTHETIC retained designations" })).toHaveAttribute("data-bbox", JSON.stringify(bbox));
     expect(screen.getByText("SYNTHETIC map is not zoning")).toBeVisible();
-    expect(screen.getByText(`Frozen GIS feature hash: ${featureHash}`)).toBeVisible();
+    expect(document.body).not.toHaveTextContent(featureHash);
   });
   it("discloses no retained designation", async () => {
     frozen.designations = []; rehash(); render(await LandUsePlanReportPage({ report }));
