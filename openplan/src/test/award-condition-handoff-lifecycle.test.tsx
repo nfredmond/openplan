@@ -92,6 +92,8 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     expect(await screen.findByRole("heading",{name:"Current terms"})).toBeInTheDocument();
     expect(screen.getByText(/^Actual work: .*Synthetic actual receipt$/)).toBeInTheDocument();
     expect(screen.getAllByRole("button").map((button)=>button.textContent)).toEqual(["Award conditions: Synthetic award"]);
+    // The title is as long as the award's own, so the label wraps on a phone.
+    expect(screen.getByRole("button",{name:/^Award conditions/})).toHaveClass("whitespace-normal","h-auto","max-w-full");
     for(const role of ["textbox","combobox","checkbox"])expect(screen.queryAllByRole(role),role).toHaveLength(0);
   });
 
