@@ -24,6 +24,7 @@ import { UTC_TIME_ZONE, calendarDayOf, todayIn, type WorkspaceCalendar } from "@
 import { projectPhaseText } from "@/lib/projects/status-report";
 import { RETURNED_SUBMITTAL_STATUS, formatWorkDeadlineDate, submittalDeadline } from "@/lib/work/deadlines";
 import {
+  WITHDRAWN_LABEL,
   buildProjectControlHref,
   projectControlLinkLabel,
   fmtCurrency,
@@ -151,6 +152,9 @@ export function ProjectDeliveryBoard({
   );
 
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
+  const milestonesUnread = milestonesReadFailed || projectMilestonesPending;
+  const submittalsUnread = submittalsReadFailed || projectSubmittalsPending;
+  const scheduleUnread = milestonesUnread || submittalsUnread;
   // A workspace with no zone of its own falls back to UTC, whose day is already
   // tomorrow on an American evening. The date prompts then use the browser's day.
   const today = !calendar || calendar.source === "utc_fallback" ? undefined : todayIn(timeZone);
@@ -201,17 +205,17 @@ export function ProjectDeliveryBoard({
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Milestones</p>
-            <p className="module-summary-value">{atLeast(projectControlsSummary.milestoneCount, truncated?.milestones)}</p>
-            <p className="module-summary-detail">{projectControlsSummary.completedMilestoneCount} complete · {projectControlsSummary.blockedMilestoneCount} blocked.</p>
+            <p className="module-summary-value">{atLeast(projectControlsSummary.milestoneCount, truncated?.milestones, milestonesUnread)}</p>
+            <p className="module-summary-detail">{milestonesUnread ? "Milestones could not be read." : `${projectControlsSummary.completedMilestoneCount} complete · ${projectControlsSummary.blockedMilestoneCount} blocked.`}</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Pending submittals</p>
-            <p className="module-summary-value">{atLeast(projectControlsSummary.pendingSubmittalCount, truncated?.submittals)}</p>
-            <p className="module-summary-detail">{projectControlsSummary.overdueSubmittalCount} overdue to send.</p>
+            <p className="module-summary-value">{atLeast(projectControlsSummary.pendingSubmittalCount, truncated?.submittals, submittalsUnread)}</p>
+            <p className="module-summary-detail">{submittalsUnread ? "Submittals could not be read." : `${projectControlsSummary.overdueSubmittalCount} overdue to send.`}</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Overdue</p>
-            <p className="module-summary-value">{atLeast(projectControlsSummary.overdueMilestoneCount + projectControlsSummary.overdueSubmittalCount, truncated?.milestones || truncated?.submittals)}</p>
+            <p className="module-summary-value">{atLeast(projectControlsSummary.overdueMilestoneCount + projectControlsSummary.overdueSubmittalCount, truncated?.milestones || truncated?.submittals, scheduleUnread)}</p>
             <p className="module-summary-detail">Milestones and submittals.</p>
           </div>
           <div className="module-summary-card">
@@ -221,9 +225,9 @@ export function ProjectDeliveryBoard({
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Deadlines</p>
-            <p className="module-summary-value">{projectControlsSummary.deadlineSummary.totalCount}</p>
+            <p className="module-summary-value">{atLeast(projectControlsSummary.deadlineSummary.totalCount, false, scheduleUnread)}</p>
             <p className="module-summary-detail">
-              {projectControlsSummary.deadlineSummary.overdueCount} overdue · {projectControlsSummary.deadlineSummary.upcomingCount} upcoming
+              {scheduleUnread ? "Known so far: " : ""}{projectControlsSummary.deadlineSummary.overdueCount} overdue · {projectControlsSummary.deadlineSummary.upcomingCount} upcoming
               {projectControlsSummary.deadlineSummary.withReviewerCount > 0
                 ? ` · ${projectControlsSummary.deadlineSummary.withReviewerCount} with reviewer`
                 : ""}.{invoiceTotalsWithheldReason ? " Invoices not counted." : ""}
@@ -255,11 +259,11 @@ export function ProjectDeliveryBoard({
           </div>
           <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
             <h3 className="text-sm font-semibold text-foreground">Next milestone</h3>
-            <p className="mt-2 text-sm text-muted-foreground">{projectControlsSummary.nextMilestone?.title ?? "No upcoming milestone recorded"}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{projectControlsSummary.nextMilestone?.title ?? (milestonesUnread ? "Milestones could not be read" : "No upcoming milestone recorded")}</p>
             <p className="mt-2 text-sm text-muted-foreground">
               {projectControlsSummary.nextMilestone
                 ? `${recordCodeLabel(projectControlsSummary.nextMilestone.phase_code)} · target ${fmtDateTime(projectControlsSummary.nextMilestone.target_date, timeZone)}`
-                : "Add a milestone with a target date to track it here."}
+                : milestonesUnread ? "Reload the page to try again." : "Add a milestone with a target date to track it here."}
             </p>
             <div className="mt-3">
               <Link
@@ -273,11 +277,11 @@ export function ProjectDeliveryBoard({
           </div>
           <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
             <h3 className="text-sm font-semibold text-foreground">Next submittal</h3>
-            <p className="mt-2 text-sm text-muted-foreground">{projectControlsSummary.nextSubmittal?.title ?? "No upcoming submittal recorded"}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{projectControlsSummary.nextSubmittal?.title ?? (submittalsUnread ? "Submittals could not be read" : "No upcoming submittal recorded")}</p>
             <p className="mt-2 text-sm text-muted-foreground">
               {projectControlsSummary.nextSubmittal
                 ? `${recordCodeLabel(projectControlsSummary.nextSubmittal.submittal_type)} · due ${fmtDateTime(projectControlsSummary.nextSubmittal.due_date, timeZone)}`
-                : "Add a packet, reimbursement claim or agency submittal to track its review dates."}
+                : submittalsUnread ? "Reload the page to try again." : "Add a packet, reimbursement claim or agency submittal to track its review dates."}
             </p>
             <div className="mt-3">
               <Link
@@ -496,7 +500,7 @@ export function ProjectDeliveryBoard({
               </div>
             </div>
           </div>
-          <div className="mt-4 flex flex-wrap gap-2">
+          {milestonesUnread ? null : <div className="mt-4 flex flex-wrap gap-2">
             <StatusBadge tone={projectControlsSummary.blockedMilestoneCount > 0 ? "danger" : "neutral"}>
               {projectControlsSummary.blockedMilestoneCount} blocked
             </StatusBadge>
@@ -504,7 +508,7 @@ export function ProjectDeliveryBoard({
               {projectControlsSummary.overdueMilestoneCount} overdue
             </StatusBadge>
             <StatusBadge tone="neutral">{projectControlsSummary.completedMilestoneCount} complete</StatusBadge>
-          </div>
+          </div>}
           {projectMilestonesPending ? (
             <div className="module-alert mt-5 text-sm">Milestones appear after a database update on this installation.</div>
           ) : milestones.length === 0 ? (
@@ -519,7 +523,8 @@ export function ProjectDeliveryBoard({
                 <div key={milestone.id} id={`project-milestone-${milestone.id}`} className="module-record-row scroll-mt-24">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      <StatusBadge tone={toneForMilestoneStatus(milestone.status)}>{recordCodeLabel(milestone.status)}</StatusBadge>
+                      {milestone.withdrawn ? <StatusBadge tone="neutral">{WITHDRAWN_LABEL}</StatusBadge> : null}
+                      <StatusBadge tone={milestone.withdrawn ? "neutral" : toneForMilestoneStatus(milestone.status)}>{recordCodeLabel(milestone.status)}</StatusBadge>
                       <StatusBadge tone="neutral">{recordCodeLabel(milestone.phase_code)}</StatusBadge>
                       <StatusBadge tone="info">{recordCodeLabel(milestone.milestone_type)}</StatusBadge>
                       {/* The teammate lane. owner_label — the external-party
@@ -557,7 +562,7 @@ export function ProjectDeliveryBoard({
                             </>
                           ) : null}
                         </p>
-                      ) : canWrite ? (
+                      ) : canWrite && !milestone.withdrawn ? (
                         <RecordStatusAdvanceButton
                           projectId={project.id}
                           recordId={milestone.id}
@@ -576,7 +581,7 @@ export function ProjectDeliveryBoard({
                       recordId={milestone.id}
                       recordType="milestone"
                       currentAssigneeUserId={milestone.assignee_user_id}
-                      canWrite={canWrite}
+                      canWrite={canWrite && !milestone.withdrawn}
                     />
                     <RecordEditControl
                       projectId={project.id}
@@ -589,7 +594,7 @@ export function ProjectDeliveryBoard({
                         ownerLabel: milestone.owner_label,
                         ...(completionDateEditable(milestone) ? { actualDate: milestone.actual_date } : {}),
                       }}
-                      canWrite={canWrite}
+                      canWrite={canWrite && !milestone.withdrawn}
                       awardManaged={Boolean(milestone.handoff_origin_revision_id)}
                       today={today}
                     />
@@ -611,7 +616,7 @@ export function ProjectDeliveryBoard({
               </div>
             </div>
           </div>
-          <div className="mt-4 flex flex-wrap gap-2">
+          {submittalsUnread ? null : <div className="mt-4 flex flex-wrap gap-2">
             <StatusBadge tone={projectControlsSummary.overdueSubmittalCount > 0 ? "danger" : "info"}>
               {projectControlsSummary.overdueSubmittalCount} overdue
             </StatusBadge>
@@ -619,7 +624,7 @@ export function ProjectDeliveryBoard({
             {projectControlsSummary.nextSubmittal ? (
               <StatusBadge tone="info">Next due {fmtDateTime(projectControlsSummary.nextSubmittal.due_date, timeZone)}</StatusBadge>
             ) : null}
-          </div>
+          </div>}
           {projectSubmittalsPending ? (
             <div className="module-alert mt-5 text-sm">Submittals appear after a database update on this installation.</div>
           ) : submittals.length === 0 ? (
@@ -634,7 +639,8 @@ export function ProjectDeliveryBoard({
                 <div key={submittal.id} id={`project-submittal-${submittal.id}`} className="module-record-row scroll-mt-24">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      <StatusBadge tone={toneForSubmittalStatus(submittal.status)}>{recordCodeLabel(submittal.status)}</StatusBadge>
+                      {submittal.withdrawn ? <StatusBadge tone="neutral">{WITHDRAWN_LABEL}</StatusBadge> : null}
+                      <StatusBadge tone={submittal.withdrawn ? "neutral" : toneForSubmittalStatus(submittal.status)}>{recordCodeLabel(submittal.status)}</StatusBadge>
                       <StatusBadge tone="info">{recordCodeLabel(submittal.submittal_type)}</StatusBadge>
                       {/* agency_label (below) names the REVIEWING agency; this
                           names the teammate who owes the packet. */}
@@ -657,7 +663,7 @@ export function ProjectDeliveryBoard({
                     {submittal.funding_award_id ? (
                       <p className="text-label text-muted-foreground [overflow-wrap:anywhere]">Award {submittalAwardTitle(submittal)}</p>
                     ) : null}
-                    {canWrite ? (
+                    {canWrite && !submittal.withdrawn ? (
                       <div className="mt-3">
                         <RecordStatusAdvanceButton
                           projectId={project.id}
@@ -677,7 +683,7 @@ export function ProjectDeliveryBoard({
                       recordId={submittal.id}
                       recordType="submittal"
                       currentAssigneeUserId={submittal.assignee_user_id}
-                      canWrite={canWrite}
+                      canWrite={canWrite && !submittal.withdrawn}
                     />
                     <RecordEditControl
                       projectId={project.id}
@@ -691,7 +697,7 @@ export function ProjectDeliveryBoard({
                         fundingAwardId: submittal.funding_award_id,
                         ...(wasSent(submittal) ? { submittedOn: calendarDayOf(submittal.submitted_at, timeZone) } : {}),
                       }}
-                      canWrite={canWrite}
+                      canWrite={canWrite && !submittal.withdrawn}
                       awardManaged={Boolean(submittal.handoff_origin_revision_id)}
                       awards={awardChoices(submittal)}
                       today={today}

@@ -48,11 +48,11 @@ const RELATIONS: Record<
   Record<string, { parent: string; fk: string; toMany?: boolean; childFk?: string }>
 > = {
   project_deliverables: { projects: { parent: "projects", fk: "project_id" } },
-  project_milestones: {
+  active_project_milestones: {
     projects: { parent: "projects", fk: "project_id" },
     funding_awards: { parent: "funding_awards", fk: "funding_award_id" },
   },
-  project_submittals: { projects: { parent: "projects", fk: "project_id" } },
+  active_project_submittals: { projects: { parent: "projects", fk: "project_id" } },
   project_spend_entries: { projects: { parent: "projects", fk: "project_id" } },
   client_invoices: {
     client_invoice_line_items: {
@@ -280,12 +280,12 @@ function buildDb(): Db {
       { id: "d4", project_id: P2, title: "Load rating summary", status: "not_started", due_date: "2026-10-01", budget_amount: null, percent_complete: null, updated_at: "x" },
       { id: "d-other", project_id: P_OTHER, title: "Someone else's deliverable", status: "in_progress", due_date: "2026-07-01", budget_amount: "1.00", percent_complete: 0, updated_at: "x" },
     ],
-    project_milestones: [
+    active_project_milestones: [
       { id: "m1", project_id: P1, title: "Design concept approval", status: "scheduled", target_date: "2026-08-20" },
       { id: "m2", project_id: P1, title: "Closeout", status: "complete", target_date: "2026-07-01" },
       { id: "m-other", project_id: P_OTHER, title: "Someone else's milestone", status: "scheduled", target_date: "2026-07-02" },
     ],
-    project_submittals: [
+    active_project_submittals: [
       { id: "s1", project_id: P2, title: "Authorization packet", status: "draft", due_date: "2026-08-18" },
     ],
     project_spend_entries: [
@@ -334,8 +334,8 @@ describe("the portfolio loader asks for the columns the table renders", () => {
     expect(fake.selects.project_deliverables).toContain("budget_amount");
     expect(fake.selects.project_deliverables).toContain("percent_complete");
     expect(fake.selects.project_deliverables).toContain("due_date");
-    expect(fake.selects.project_milestones).toContain("target_date");
-    expect(fake.selects.project_submittals).toContain("due_date");
+    expect(fake.selects.active_project_milestones).toContain("target_date");
+    expect(fake.selects.active_project_submittals).toContain("due_date");
     expect(fake.selects.projects).toContain("budget_amount");
     expect(fake.selects.client_invoices).toContain("client_invoice_line_items(deliverable_id, amount)");
   });
@@ -406,12 +406,12 @@ describe("the next-deadline column", () => {
   it.each(["submitted", "revise_and_resubmit"])("does not count a %s submittal as next due or overdue", async (status) => {
     const db = buildDb();
     // Due before NOW. Sent, it is with the reviewer; in draft it is late.
-    db.project_submittals.push({ id: "s-sent", project_id: P2, title: "Sent packet", status, due_date: "2026-07-20", submitted_at: "2026-07-20T19:00:00.000Z" });
+    db.active_project_submittals.push({ id: "s-sent", project_id: P2, title: "Sent packet", status, due_date: "2026-07-20", submitted_at: "2026-07-20T19:00:00.000Z" });
     const sent = (await summarize(db)).summary.rows.find((row) => row.id === P2);
     expect(sent?.deadlines.overdueCount).toBe(0);
     expect(sent?.deadlines.next).toMatchObject({ kind: "submittal", title: "Authorization packet", dueOn: "2026-08-18" });
 
-    db.project_submittals.find((row) => row.id === "s-sent")!.status = "draft";
+    db.active_project_submittals.find((row) => row.id === "s-sent")!.status = "draft";
     const draft = (await summarize(db)).summary.rows.find((row) => row.id === P2);
     expect(draft?.deadlines.overdueCount).toBe(1);
     expect(draft?.deadlines.next).toMatchObject({ title: "Sent packet", isOverdue: true });
@@ -420,13 +420,13 @@ describe("the next-deadline column", () => {
 
   it("counts a returned submittal's date to resubmit by", async () => {
     const db = buildDb();
-    db.project_submittals.push({ id: "s-back", project_id: P2, title: "Returned packet", status: "revise_and_resubmit", due_date: "2026-07-20", submitted_at: "2026-07-01T19:00:00.000Z" });
+    db.active_project_submittals.push({ id: "s-back", project_id: P2, title: "Returned packet", status: "revise_and_resubmit", due_date: "2026-07-20", submitted_at: "2026-07-01T19:00:00.000Z" });
     const row = (await summarize(db)).summary.rows.find((entry) => entry.id === P2);
     expect(row?.deadlines).toMatchObject({ overdueCount: 1, next: { title: "Returned packet", dueOn: "2026-07-20", isOverdue: true } });
   });
 
   it("is unavailable rather than zero when ANY of its three lanes failed", async () => {
-    const { summary } = await summarize(buildDb(), { project_submittals: "permission denied for table" });
+    const { summary } = await summarize(buildDb(), { active_project_submittals: "permission denied for table" });
     const p1 = summary.rows.find((row) => row.id === P1);
     expect(p1?.deadlines.available).toBe(false);
     expect(p1?.deadlines.openDatedCount).toBe(0);
@@ -437,7 +437,7 @@ describe("the next-deadline column", () => {
 
   it("says a pending migration is a pending migration, not an outage", async () => {
     const { summary } = await summarize(buildDb(), {
-      project_milestones: 'relation "project_milestones" does not exist',
+      active_project_milestones: 'relation "active_project_milestones" does not exist',
     });
     const reason = summary.rows[0].deadlines.unavailableReason ?? "";
     expect(reason).toContain("migration");
@@ -456,8 +456,8 @@ describe("ordering the table by next due date", () => {
       { id: P4, workspace_id: WS_A, name: "Trail Gap Study", budget_amount: null, updated_at: "2026-08-06" }
     );
     db.project_deliverables = [];
-    db.project_submittals = [];
-    db.project_milestones = [
+    db.active_project_submittals = [];
+    db.active_project_milestones = [
       // P1: three items late, the oldest since August 1, 2026.
       { id: "a1", project_id: P1, title: "Late A", status: "scheduled", target_date: "2026-08-01" },
       { id: "a2", project_id: P1, title: "Late B", status: "scheduled", target_date: "2026-08-02" },
@@ -639,7 +639,7 @@ describe("caps are disclosed rather than applied silently", () => {
     const ids = Array.from({ length: 60 }, (_, index) => `${String(index).padStart(8, "0")}-0000-4000-8000-000000000000`);
     const db: Db = {
       projects: ids.map((id) => ({ id, workspace_id: WS_A, name: `Project ${id}`, budget_amount: "5000.00", updated_at: "2026-08-10" })),
-      project_milestones: ids.map((id, index) => ({
+      active_project_milestones: ids.map((id, index) => ({
         id: `m-${String(index).padStart(3, "0")}`, project_id: id, title: `Milestone ${index}`, status: "scheduled", target_date: "2026-09-30",
       })),
       project_spend_entries: ids.map((id, index) => ({
@@ -659,7 +659,7 @@ describe("caps are disclosed rather than applied silently", () => {
     // Only the one project asked about is grouped; the other 59 are read and dropped.
     expect([...inputs.milestones.byProjectId.keys()]).toEqual([last]);
     // Every page is asked for in one total order, by primary key.
-    for (const table of ["projects", "project_milestones", "project_spend_entries", "client_invoices"]) {
+    for (const table of ["projects", "active_project_milestones", "project_spend_entries", "client_invoices"]) {
       expect(fake.ordersSeen[table], table).toEqual(["id"]);
     }
   });

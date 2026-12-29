@@ -752,7 +752,7 @@ export default async function ProjectDetailPage({
     if (priorityDiff !== 0) return priorityDiff;
     return compareDateValues(left.due_date, right.due_date);
   });
-  const firstBlockedMilestone = prioritizedMilestones.find((milestone) => milestone.status === "blocked") ?? null;
+  const firstBlockedMilestone = prioritizedMilestones.find((milestone) => milestone.status === "blocked" && !milestone.withdrawn) ?? null;
   const firstOverdueMilestone =
     prioritizedMilestones.find(
       (milestone) => milestone.status !== "complete" && isDeadlinePast(milestone.target_date, now)
@@ -1249,6 +1249,7 @@ export default async function ProjectDetailPage({
             openRiskCount,
             openIssueCount,
             countsTruncated: { ...scheduleTruncated, ...recordTruncated },
+            scheduleUnread: { milestones: projectMilestonesReadFailed || projectMilestonesPending, submittals: projectSubmittalsReadFailed || projectSubmittalsPending },
             kbDocumentCount: documentsLane.kbCount,
             reportRecordCount,
             reportListReadState: projectReportsPending ? "pending" : projectReportLane.failed ? "unreadable" : "readable",

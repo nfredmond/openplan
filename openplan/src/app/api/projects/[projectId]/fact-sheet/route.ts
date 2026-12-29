@@ -156,11 +156,12 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pro
     }
     const deliverables = (deliverableRead.data ?? []) as Array<{ title: string; due_date: string }>;
     // Read in full, because an obligation already met on its award is finished
-    // whatever the milestone says, and only the row can tell.
+    // whatever the milestone says, and only the row can tell. The active view
+    // leaves out milestones an award's current terms no longer hold.
     const milestoneRead = await readEveryPageAsResult<{ title: string; target_date: string }>(
       (from, to) =>
         supabase
-          .from("project_milestones")
+          .from("active_project_milestones")
           .select("id, title, target_date, milestone_type, funding_awards(obligated_on)")
           .eq("project_id", scope.projectId)
           .neq("status", "complete")

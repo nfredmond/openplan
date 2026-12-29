@@ -32,6 +32,8 @@ export type ProjectMilestoneRecordLike = {
   actual_date?: string | null;
   phase_code?: string | null;
   milestone_type?: string | null;
+  /** The award's current terms no longer hold it: on record, never counted. */
+  withdrawn?: boolean;
 };
 
 export type ProjectSubmittalRecordLike = {
@@ -42,6 +44,8 @@ export type ProjectSubmittalRecordLike = {
   submitted_at?: string | null;
   submittal_type?: string | null;
   agency_label?: string | null;
+  /** See ProjectMilestoneRecordLike. */
+  withdrawn?: boolean;
 };
 
 export type ProjectInvoiceControlRecordLike = BillingInvoiceRecordLike & {
@@ -144,8 +148,8 @@ export function buildProjectControlsSummary(
   timeZone?: string
 ): ProjectControlsSummary {
   const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
-  const milestoneRows = milestones ?? [];
-  const submittalRows = submittals ?? [];
+  const milestoneRows = (milestones ?? []).filter((item) => !item.withdrawn);
+  const submittalRows = (submittals ?? []).filter((item) => !item.withdrawn);
   const invoiceRows = invoices ?? [];
 
   const openMilestones = milestoneRows.filter((item) => item.status !== "complete");

@@ -187,9 +187,10 @@ export function sortDeadlineItemsBy<T>(
  * on the 14th in the overdue tier at 5 p.m. Pacific on the 13th.
  */
 export function milestonePriority(
-  milestone: { status?: string | null; target_date?: string | null },
+  milestone: { status?: string | null; target_date?: string | null; withdrawn?: boolean },
   now: Date
 ): number {
+  if (milestone.withdrawn) return 4;
   if (milestone.status === "blocked") return 0;
   if (milestone.status !== "complete" && isDeadlinePast(milestone.target_date, now)) return 1;
   if (milestone.status !== "complete") return 2;
@@ -252,10 +253,11 @@ export function submittalDeadline(
 
 /** Submittal lanes: overdue to send, then open, then accepted. */
 export function submittalPriority(
-  submittal: { status?: string | null; due_date?: string | null; submitted_at?: string | null },
+  submittal: { status?: string | null; due_date?: string | null; submitted_at?: string | null; withdrawn?: boolean },
   now: Date,
   timeZone?: string
 ): number {
+  if (submittal.withdrawn) return 3;
   if (isDeadlinePast(submittalDeadline(submittal, timeZone), now)) return 0;
   if (submittalHolder(submittal.status) !== "closed") return 1;
   return 2;
