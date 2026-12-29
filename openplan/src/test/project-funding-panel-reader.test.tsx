@@ -86,6 +86,18 @@ describe("the project Funding tab for a reader", () => {
     for (const form of ["funding-profile-form", "award-form", "decision-form"]) expect(screen.getByTestId(form), form).toBeInTheDocument();
   });
 
+  it.each([false, true])("limits contribution controls to the award finance role, can close %s", canCloseAwards => {
+    const awards = [{ id: "one", project_id: "project", title: "Bridge", awarded_amount: 100, match_amount: 0,
+      risk_flag: "none", match_posture: "partial", spending_status: "active", updated_at: "2026-12-01T00:00:00Z" }];
+    renderPanel(true, {
+      fundingAwards: awards, fundingStackSummary: buildProjectFundingStackSummary(null, awards as Loose, [], []),
+      canCloseAwards, contributionRead: { userId: "user", histories: new Map([["one", { current: [], past: [], repeated: [] }]]) },
+    });
+    expect(screen.getByText(/Match required: not recorded/)).toBeInTheDocument();
+    expect(screen.getByText("No contributions recorded")).toBeInTheDocument();
+    expect(!!screen.queryByRole("button", { name: "Add contribution to Bridge" })).toBe(canCloseAwards);
+  });
+
   const register = () => Object.fromEntries(
     ["Tracked", "Pursue", "Monitor", "Skip", "Open now", "Likely dollars"].map((label) => [
       label, screen.queryByText(label, { selector: ".module-summary-label" })?.nextElementSibling?.textContent,

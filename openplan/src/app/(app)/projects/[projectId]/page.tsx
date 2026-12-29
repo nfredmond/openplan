@@ -68,6 +68,7 @@ import {
 import { ProjectUnreadableNotice } from "./_components/project-unreadable-notice";
 import { loadWorkspaceCalendar, todayIn, UTC_TIME_ZONE, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ProjectBudgetPanel } from "./_components/project-budget-panel";
+import { loadContributions } from "@/lib/grants/award-contributions";
 import { ProjectFundingPanel } from "./_components/project-funding-panel";
 import { ProjectDeliveryBoard } from "./_components/project-delivery-board";
 import { ProjectRiskAndDecisionLog } from "./_components/project-risk-decision-log";
@@ -386,9 +387,10 @@ export default async function ProjectDetailPage({
       .order("created_at", { ascending: false })) as { count:number|null; data: unknown[] | null; error: { message?: string } | null };
   const {
     evidenceReads: { evidenceKpisResult, currentKpis }, evidenceDisclosures, rtpHorizonBands, scenarioEntriesResult, stageGateBoard,
-    engagementItemsResult, datasetReads: { datasetsResult, connectorsResult }, awardInvoicesResult, obligationRead, packetLoad,
+    engagementItemsResult, datasetReads: { datasetsResult, connectorsResult }, contributions, awardInvoicesResult, obligationRead, packetLoad,
     citationReads: { linkedReportRuns, linkedReportRunIds, citedModelRuns, citedCountyRuns, linkedRunsResult },
   } = await readTogether({
+    contributions: () => loadContributions(supabase, project.workspace_id, project.id, fundingAwardIds),
     evidenceReads: async () => {
       const evidenceKpisResult = evidenceRunIds.length
         ? await supabase
@@ -1344,6 +1346,7 @@ export default async function ProjectDetailPage({
           <ProjectFundingPanel timeZone={timeZone} calendar={workspaceCalendar}
             projectId={project.id}
             workspaceId={project.workspace_id}
+            contributionRead={{ histories: contributions, userId: user.id }}
             canWriteAwards={canAccessWorkspaceAction("programs.write", projectRole)}
             canCloseAwards={canAccessWorkspaceAction("awards.close", projectRole)}
             projectFundingProfile={projectFundingProfile}
