@@ -193,6 +193,19 @@ describe("operations and maintenance is part of what the plan must pay for", () 
     expect(describeRtpFiscalConstraint(later)).toContain("Later has no operations and maintenance costs recorded");
     expect(describeRtpFiscalConstraint(later)).not.toContain("no recorded revenue");
 
+    // Revenue missing from a period could shrink the plan's shortfall, so no minimum is stated for the plan.
+    const noRevenue = buildRtpFiscalConstraint({
+      ...BASE, bands: [BAND, { ...BAND, id: "mid", label: "Middle" }, { ...BAND, id: "late", label: "Later" }],
+      lines: [revenue(100), revenue(10, { horizonBandId: "mid" })],
+      projects: [project(50), project(30, { horizonBandId: "mid" }), project(500, { horizonBandId: "late" })],
+    });
+    for (const audience of ["public", "staff"] as const) {
+      const gap = describeRtpFiscalConstraint(noRevenue, { audience });
+      expect(gap).toContain("The total shortfall is $470.");
+      expect(gap).toContain("Middle falls short by at least $20.");
+      expect(gap).toContain("Later has no recorded revenue and $500 in costs. Its balance is undetermined.");
+    }
+
     // A project with no cost leaves the plan undetermined, as before.
     expect(buildRtpFiscalConstraint({ ...BASE, lines: [revenue(100)], projects: [project(150), project(null)] }).verdict).toBe("not_determined");
   });

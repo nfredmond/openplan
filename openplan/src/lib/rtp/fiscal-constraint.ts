@@ -754,9 +754,11 @@ export function describeRtpFiscalConstraint(
         : "in constant dollars of an unstated base year (no inflation rate recorded, so these are not year-of-expenditure figures)";
 
   const money = (value: number) => formatMoney(value, { precision: "auto" });
-  // A cost nobody recorded can only add to a shortfall.
+  // A cost nobody recorded can only add to a shortfall. Revenue nobody recorded can
+  // shrink the plan's, so a plan with a period that has none states no minimum.
+  const missesRevenue = summary.bands.some((band) => band.blockers.some((blocker) => blocker.code === "no_revenue_recorded"));
   const short = (result: RtpFiscalConstraintSummary | RtpFiscalBandResult) =>
-    `${result.blockers.some(missesOperationsCost) ? "at least " : ""}${money(-result.balance)}`;
+    `${result.blockers.some(missesOperationsCost) && !(result === summary && missesRevenue) ? "at least " : ""}${money(-result.balance)}`;
   const shortfall = (band: RtpFiscalBandResult) => `${band.label} falls short by ${short(band)}.`;
   const reasons = summary.blockers.map((blocker) => (audience === "public" ? blocker.publicDetail : blocker.detail));
 
