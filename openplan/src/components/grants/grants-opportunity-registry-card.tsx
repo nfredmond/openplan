@@ -25,7 +25,7 @@ import {
   type ProjectGrantDualDemandAgreementEvidence,
 } from "@/lib/grants/modeling-evidence";
 import { AGREEMENT_METHOD_SENSITIVITY_STATEMENT } from "@/lib/models/verified-dual-demand-agreement";
-import { formatDeadline } from "@/lib/grants/deadline-edit";
+import { formatDeadline, fundingOpening } from "@/lib/grants/deadline-edit";
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   buildGrantEvidenceReadinessCues,
@@ -171,7 +171,7 @@ export function GrantsOpportunityRegistryCard({
           <span className="module-record-chip">Lead contact {opportunity.owner_label ?? "Not set"}</span>
           <span className="module-record-chip">Application frequency {opportunity.cadence_label ?? "Not set"}</span>
           <span className="module-record-chip">Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</span>
-          <span className="module-record-chip">Opens {formatDeadline(opportunity.opens_at, "opens", timeZone)}</span>
+          <span className="module-record-chip">Opens {formatDeadline(fundingOpening(opportunity), "opens", timeZone)}</span>
           <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes", timeZone)}</span>
           <span className="module-record-chip">{opportunity.awardRecorded ? "Decision date" : "Decision due"} {formatDeadline(opportunity.decision_due_at, "decision", timeZone)}</span>
           {projectGrantModelingEvidence ? (
@@ -428,7 +428,7 @@ export function GrantsOpportunityRegistryCard({
         <FundingOpportunityDeadlineEditor
           opportunityId={opportunity.id}
           workspaceId={opportunity.workspace_id}
-          opensAt={opportunity.opens_at}
+          opensAt={fundingOpening(opportunity)}
           closesAt={opportunity.closes_at}
           decisionDueAt={opportunity.decision_due_at}
           decisionState={opportunity.decision_state}

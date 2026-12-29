@@ -921,9 +921,8 @@ export function ModelRunManager({
               {engineKey === "ite_trip_generation" ? (
                 <p className="mt-2 text-muted-foreground">
                   <span className="text-foreground">Input:</span> Trip Generation ignores the query
-                  text and study area. It uses the land-use program saved on the selected scenario
-                  entry (its <code>tripGenProgram</code> assumption); launching without one stops
-                  with an error saying what to add.
+                  text and study area. It uses the trip generation land uses saved with the selected
+                  scenario entry&apos;s assumptions.
                 </p>
               ) : null}
             </div>

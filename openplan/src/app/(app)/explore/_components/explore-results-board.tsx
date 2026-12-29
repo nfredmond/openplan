@@ -598,6 +598,7 @@ export function ExploreResultsBoard({
 
   const sourceReviewCount = sourceTransparency.filter((item) => item.tone === "warning" || item.tone === "danger").length;
   const comparisonMetricChangeCount = comparisonDeltas.filter((delta) => delta.delta !== null && delta.delta !== 0).length;
+  const comparisonNoChangeLabel = comparisonDeltas.some((delta) => delta.delta !== null) ? "No measured differences" : "Nothing could be compared";
   const comparisonViewDifferenceCount = mapViewComparisonRows.filter((row) => row.changed).length;
   const comparisonHeadlineDeltas = comparisonDeltas.filter((delta) => COMPARISON_HEADLINE_KEYS.has(delta.key));
   const comparisonSupportingDeltas = comparisonDeltas.filter((delta) => !COMPARISON_HEADLINE_KEYS.has(delta.key));
@@ -671,6 +672,7 @@ export function ExploreResultsBoard({
           sourceTransparency={sourceTransparency}
           sourceReviewCount={sourceReviewCount}
           comparisonMetricChangeCount={comparisonMetricChangeCount}
+          comparisonNoChangeLabel={comparisonNoChangeLabel}
           comparisonViewDifferenceCount={comparisonViewDifferenceCount}
           onExportMetrics={exportMetrics}
           onExportGeojson={exportGeojson}
@@ -683,6 +685,7 @@ export function ExploreResultsBoard({
             comparisonRun={comparisonRun}
             crashCoverage={crashCoverage}
             comparisonMetricChangeCount={comparisonMetricChangeCount}
+            comparisonNoChangeLabel={comparisonNoChangeLabel}
             comparisonViewDifferenceCount={comparisonViewDifferenceCount}
             comparisonNarrativeLead={comparisonNarrativeLead}
             comparisonHeadlineDeltas={comparisonHeadlineDeltas}

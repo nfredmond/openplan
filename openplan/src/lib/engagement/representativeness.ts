@@ -12,7 +12,7 @@
  * the external ACS/TIGERweb fetching and caches the result.
  */
 
-import type { CensusTractData } from "@/lib/data-sources/census";
+import type { CensusTractData, CensusTractOverlayAvailability } from "@/lib/data-sources/census";
 
 export const REPRESENTATIVENESS_SCREENING_CAVEAT =
   "Ecological (area-based) screening: compares the ACS demographics of the tracts respondents came from against the study-area population baseline. It infers context from geography, not individuals, over a self-selected, small-N, non-probability sample: a cue to check who outreach reached, NOT a statistical sample, a representativeness finding, or a civil-rights determination.";
@@ -32,19 +32,24 @@ function rate(numerator: number, denominator: number): number | null {
   return denominator > 0 ? (numerator / denominator) * 100 : null;
 }
 
+/** A tract's share, or null where the ACS gave no count for it. A withheld count is not a zero. */
+function read(share: keyof CensusTractOverlayAvailability, value: MetricConfig["value"]): MetricConfig["value"] {
+  return (tract) => (tract.overlayAvailability?.[share] === false ? null : value(tract));
+}
+
 const METRICS: MetricConfig[] = [
-  { key: "minority", label: "Residents of color (ACS)", value: (t) => t.pctMinority, weight: (t) => t.population },
-  { key: "belowPoverty", label: "Residents below poverty", value: (t) => t.pctBelowPoverty, weight: (t) => t.population },
+  { key: "minority", label: "Residents of color (ACS)", value: read("pctMinority", (t) => t.pctMinority), weight: (t) => t.population },
+  { key: "belowPoverty", label: "Residents below poverty", value: read("pctBelowPoverty", (t) => t.pctBelowPoverty), weight: (t) => t.population },
   {
     key: "zeroVehicle",
     label: "Zero-vehicle households",
-    value: (t) => rate(t.zeroVehicleHouseholds, t.totalHouseholds),
+    value: read("zeroVehiclePct", (t) => rate(t.zeroVehicleHouseholds, t.totalHouseholds)),
     weight: (t) => t.totalHouseholds,
   },
   {
     key: "transit",
     label: "Transit commuters",
-    value: (t) => rate(t.transitCommuters, t.totalCommuters),
+    value: read("transitCommutePct", (t) => rate(t.transitCommuters, t.totalCommuters)),
     weight: (t) => t.totalCommuters,
   },
 ];

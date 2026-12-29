@@ -67,7 +67,7 @@ export function SurveyAnswerComparison({
       </form>
       {choice.problem ? <p role="alert" className="text-sm">Choose two different questions from the same survey version.</p> : null}
       {result && !table ? <p className="text-sm">The answers could not be read. Reload to try again.</p> : null}
-      {table ? (
+      {table && table.state !== "linked" ? (
         <p className="text-sm text-muted-foreground">
           {isOpen ? "The survey is still open. " : ""}
           {waitingForReviewCount === null
@@ -76,6 +76,9 @@ export function SurveyAnswerComparison({
         </p>
       ) : null}
       {table?.state === "withheld" ? <p className="text-sm">This table would reveal small groups, so it is not shown.</p> : null}
+      {table?.state === "linked" ? (
+        <p className="text-sm">A show-when rule links these questions, so this table could reveal small groups and is not shown.</p>
+      ) : null}
       {table?.state === "shown" ? (
         <div className="min-w-0 overflow-x-auto" tabIndex={0} role="region" aria-label="Answer comparison">
           <table className="w-full text-right text-sm">

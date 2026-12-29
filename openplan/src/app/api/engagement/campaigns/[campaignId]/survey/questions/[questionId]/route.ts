@@ -47,7 +47,7 @@ const patchQuestionSchema = z
 type RouteContext = { params: Promise<{ campaignId: string; questionId: string }> };
 
 const QUESTION_SELECT =
-  "id, campaign_id, category_id, question_type, prompt, help_text, required, is_active, sort_order, config_json, created_at, updated_at";
+  "id, campaign_id, category_id, question_type, prompt, help_text, required, is_active, status, sort_order, config_json, created_at, updated_at";
 
 async function authorize(request: NextRequest, campaignId: string) {
   const supabase = await createClient();

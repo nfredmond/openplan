@@ -34,7 +34,7 @@ import { absentFigureLabel } from "@/lib/analysis/run-evidence";
 import { replyLink, withoutRecordLinks } from "@/lib/assistant/reply-links";
 import { buildInvoicingHref } from "@/lib/invoicing/triage-links";
 import { resolveWorkspaceCommandHref } from "@/lib/operations/grants-links";
-import { describeFundingDeadlines, FUNDING_CLOSING_SOON_WINDOW_DAYS } from "@/lib/operations/funding-decision-status";
+import { describeFundingDeadlines, FUNDING_CLOSING_SOON_WINDOW_DAYS, fundingClosing } from "@/lib/operations/funding-decision-status";
 import { COVERAGE_STATE_COPY } from "@/lib/safety/client-types";
 import { formatHandoutDay, isTimestampPast } from "@/lib/time/workspace-calendar";
 import { counted, endSentencesOnce } from "@/lib/text/words";
@@ -2032,7 +2032,7 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
   const isDecision = lead?.deadlineKind === "decision";
   const dated = (deadline: GrantDeadline | null | undefined) => {
     const decision = deadline?.deadlineKind === "decision";
-    const date = (decision ? deadline?.decisionDueAt : deadline?.closesAt) ?? null;
+    const date = (decision ? deadline?.decisionDueAt : fundingClosing(deadline?.closesAt)) ?? null;
     const day = date && formatHandoutDay(date, lane?.calendar ?? null);
     const verb = !decision ? "closes" : isTimestampPast(date, new Date()) ? "decision was due" : "decision due";
     return deadline && day ? `${deadline.title}: ${verb} ${day}.` : null;

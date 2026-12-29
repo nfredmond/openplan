@@ -49,6 +49,16 @@ function hasArtifactValue(value: unknown): boolean {
 export function evaluateReportArtifactGate(run: RunRecord): ReportArtifactGateResult {
   const missingArtifacts = REQUIRED_ARTIFACT_KEYS.filter((artifactKey) => {
     const value = getByPath(run, artifactKey);
+    // A withheld composite still has a calculation. Require that record and
+    // the explicit decision, while keeping the raw value out of the report.
+    if (artifactKey === "metrics.overallScore" && value === null) {
+      const raw = getByPath(run, "metrics.rawScores.overallScore");
+      const reason = getByPath(run, "metrics.scorePresentation.overall.withheldReason");
+      return !(typeof raw === "number" && Number.isFinite(raw) &&
+        getByPath(run, "metrics.scorePresentation.overall.eligible") === false &&
+        getByPath(run, "metrics.scorePresentation.overall.value") === null &&
+        typeof reason === "string" && reason.trim());
+    }
     return !hasArtifactValue(value);
   });
 

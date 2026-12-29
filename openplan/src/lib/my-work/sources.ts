@@ -45,6 +45,7 @@ import { isInterruptedModelRun } from "@/lib/models/run-status";
 import {
   GRANT_DECISION_LABEL,
   fundingAwardEndsWork,
+  fundingClosing,
   fundingClosingText,
   fundingDeadlineFacts,
   isCurrentFundingCall,
@@ -63,7 +64,7 @@ import {
   SUBMITTAL_STATUSES_NOT_OURS,
   submittalDeadline,
 } from "@/lib/work/deadlines";
-import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { isTimestampPast, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 import type { MyWorkBlockId, MyWorkItem, MyWorkSourceId } from "./types";
 import { recordCodeLabel } from "@/lib/projects/project-record-fields";
@@ -1257,10 +1258,10 @@ const grantApplicationDueSource: MyWorkSource = {
     rows.filter((row) => !fundingAwardEndsWork(fundingDeadlineFacts(row))).map((row) => {
       const project = embedded(row.projects);
       const id = String(row.id);
-      const closesAt = asString(row.closes_at);
-      // closes_at is a full timestamp entered as a local date and time, so the
-      // shared rule compares instants.
-      const overdue = isDeadlinePast(closesAt, now, calendar);
+      // A moment somebody entered, or the plain day of a listing with no time.
+      // That day is the funder's, so it is past once it has ended everywhere.
+      const closesAt = fundingClosing(asString(row.closes_at));
+      const overdue = isTimestampPast(closesAt, now);
       const closes = formatWorkDeadlineDate(closesAt, timeZone);
       return {
         sourceId: "grant_application_due",

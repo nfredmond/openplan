@@ -7,7 +7,11 @@ import { ArrowRight, FileStack, Loader2, Play, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { planningFields, summarizePlanningFields } from "@/lib/scenarios/comparison-source-context";
+import { changedFields } from "@/lib/api/changed-fields";
+import { RecordedFields } from "@/components/scenarios/recorded-fields";
+import { ScenarioAssumptionFields } from "@/components/scenarios/scenario-assumption-fields";
+import { applyAssumptionDraft, assumptionDraft } from "@/lib/scenarios/assumption-draft";
+import { planningFields } from "@/lib/scenarios/comparison-source-context";
 import { Textarea } from "@/components/ui/textarea";
 import {
   MANAGED_RUN_MODE_DEFINITIONS,
@@ -141,7 +145,7 @@ function FormError({ error }: { error: string | null }) {
   if (!error) return null;
 
   return (
-    <p className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
+    <p role="alert" className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
       {error}
     </p>
   );
@@ -267,7 +271,7 @@ function ScenarioEntryLaunchButton({
   if (models.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        No model is anchored to this scenario set yet. Attach a model on the Models side before launching managed execution.
+        No model uses this scenario set yet. Choose it as the primary scenario set when editing a model.
       </p>
     );
   }
@@ -302,15 +306,12 @@ function ScenarioEntryLaunchButton({
           </option>
         ))}
       </select>
-      {RECORDED_ONLY_ENGINE_KEYS.has(selectedEngineKey) ? (
-        <p className="text-xs text-muted-foreground">
-          This engine records the run on the model. It does not attach the run as this entry&apos;s
-          evidence.
-          {selectedEngineKey === "ite_trip_generation"
-            ? " The land-use program is read from this entry's assumptions JSON (tripGenProgram)."
-            : ""}
-        </p>
-      ) : null}
+      <p className="text-xs text-muted-foreground">
+        {RECORDED_ONLY_ENGINE_KEYS.has(selectedEngineKey)
+          ? "The run is saved with the model, not attached to this entry."
+          : "A completed run is attached to this entry."}
+        {selectedEngineKey === "ite_trip_generation" ? " It uses the trip generation land uses saved with this entry." : ""}
+      </p>
       <Button type="button" variant="outline" size="sm" onClick={() => void handleLaunch()} disabled={isLaunching || !selectedModelId}>
         {isLaunching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
         Launch managed run
@@ -371,11 +372,19 @@ function ScenarioEntryCard({
         : ""
   );
   const [sortOrder, setSortOrder] = useState(String(entry.sort_order));
-  const [assumptionsText, setAssumptionsText] = useState(JSON.stringify(entry.assumptions_json ?? {}, null, 2));
+  const [savedAssumptions, setSavedAssumptions] = useState(entry.assumptions_json ?? {});
+  const [assumptions, setAssumptions] = useState(() => assumptionDraft(savedAssumptions));
+  const details = { entryType, label, summary: summary || null, status, attachedEvidence, sortOrder, assumptions };
+  const [savedDetails, setSavedDetails] = useState(details);
+  // Only what was changed here, so an older page does not undo a colleague's edit.
+  const { assumptions: edited, ...changed } = changedFields(savedDetails, details);
+  const unsaved = Boolean(edited) || Object.keys(changed).length > 0;
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
 
-  const assumptions = Object.entries(entry.assumptions_json ?? {});
+  const recorded = planningFields(entry.assumptions_json);
+  const recordedCount = recorded.listed.size + recorded.other.size;
   const hasAttachedEvidence = Boolean(entry.attached_run_id || entry.attached_model_run_id);
   const attachedModelRunAsOption: ModelRunOption | null = entry.attachedModelRun
     ? {
@@ -430,16 +439,24 @@ function ScenarioEntryCard({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setMessage(null);
     setIsSaving(true);
 
     try {
-      const assumptionsPayload = assumptionsText.trim() ? JSON.parse(assumptionsText) : {};
+      const nextAssumptions = edited ? applyAssumptionDraft(savedAssumptions, assumptions) : savedAssumptions;
+      const assumptionsChanged = JSON.stringify(nextAssumptions) !== JSON.stringify(savedAssumptions);
       const nextSortOrder = Number.parseInt(sortOrder, 10);
 
       if (Number.isNaN(nextSortOrder) || nextSortOrder < 0) {
         throw new Error("Sort order must be a non-negative integer");
       }
+      if (!assumptionsChanged && Object.keys(changed).length === 0) {
+        setAssumptions(savedDetails.assumptions);
+        setMessage("No changes to save.");
+        return;
+      }
 
+      const { attachedEvidence: evidence, sortOrder: order, ...changes } = changed;
       const attachedRunId = attachedEvidence.startsWith("run:") ? attachedEvidence.slice(4) : null;
       const attachedModelRunId = attachedEvidence.startsWith("model:") ? attachedEvidence.slice(6) : null;
 
@@ -447,17 +464,11 @@ function ScenarioEntryCard({
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          entryType,
-          label,
-          summary: summary || null,
-          status,
-          attachedRunId,
-          // Only mention the typed attachment when it is in play, so a
-          // deployment without the model-run-attachment migration keeps the
-          // legacy payload byte-for-byte.
-          ...(attachedModelRunId || entry.attached_model_run_id ? { attachedModelRunId } : {}),
-          sortOrder: nextSortOrder,
-          assumptions: assumptionsPayload,
+          ...changes,
+          // The two attachments travel together: an entry holds one at most.
+          ...(evidence !== undefined ? { attachedRunId, attachedModelRunId } : {}),
+          ...(order !== undefined ? { sortOrder: nextSortOrder } : {}),
+          ...(assumptionsChanged ? { assumptions: nextAssumptions } : {}),
         }),
       });
 
@@ -466,13 +477,14 @@ function ScenarioEntryCard({
         throw new Error(payload.error || "Failed to update scenario entry");
       }
 
+      const nextDraft = assumptionDraft(nextAssumptions);
+      setSavedAssumptions(nextAssumptions);
+      setAssumptions(nextDraft);
+      setSavedDetails({ ...details, assumptions: nextDraft });
+      setMessage("Saved.");
       router.refresh();
     } catch (submitError) {
-      if (submitError instanceof SyntaxError) {
-        setError("Assumptions must be valid JSON");
-      } else {
-        setError(submitError instanceof Error ? submitError.message : "Failed to update scenario entry");
-      }
+      setError(submitError instanceof Error ? submitError.message : "Failed to update scenario entry");
     } finally {
       setIsSaving(false);
     }
@@ -505,7 +517,7 @@ function ScenarioEntryCard({
               <p className="module-record-stamp">Updated {formatWorkspaceRecordTime(entry.updated_at, calendar)}</p>
             </div>
             <p className={`module-record-summary ${canWrite ? "line-clamp-3" : "whitespace-pre-wrap"}`}>
-              {entry.summary || (canWrite ? "No summary yet. Add one so this entry stays decision-legible later." : "No summary yet.")}
+              {entry.summary || "No summary yet."}
             </p>
           </div>
         </div>
@@ -513,7 +525,7 @@ function ScenarioEntryCard({
 
       <div className="module-record-meta">
         <span className="module-record-chip">Run {attachedEvidenceTitle ?? "Not attached"}</span>
-        <span className="module-record-chip">Assumptions {assumptions.length}</span>
+        <span className="module-record-chip">Assumptions {recordedCount}</span>
         <span className="module-record-chip">Sort {entry.sort_order}</span>
         <span className="module-record-chip">Reports {entryLinkedReports.length}</span>
       </div>
@@ -527,46 +539,35 @@ function ScenarioEntryCard({
               ? getManagedRunModeDefinition(attachedModelRunAsOption.engineKey).caveatSummary
               : entry.attachedRun?.created_at
                 ? `Run saved ${formatWorkspaceRecordTime(entry.attachedRun.created_at, calendar)}`
-                : "Comparison stays blocked until the needed run is attached."}
+                : null}
           </p>
         </div>
         <div>
           <p className="text-xs font-semibold text-muted-foreground">Assumptions</p>
-          <p className="mt-2 text-sm font-medium">
-            {assumptions.length > 0 ? `${assumptions.length} explicit assumptions` : "No structured assumptions yet"}
-          </p>
-          <p className="mt-1 break-words text-sm text-muted-foreground">
-            {assumptions.length > 0
-              ? canWrite
-                ? summarizePlanningFields(planningFields(entry.assumptions_json)) ?? "See Manage entry for the full list."
-                : // A read-only member has no form to open, so the whole list goes here.
-                  assumptions
-                    .map(([key, value]) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
-                    .join(" · ")
-              : canWrite ? "Add JSON assumptions so reviewers can see what changed without reading prose." : null}
-          </p>
+          <div className="mt-2 text-sm [overflow-wrap:anywhere]">
+            {recordedCount || recorded.blank.size ? (
+              <RecordedFields title="Recorded" fields={recorded} />
+            ) : (
+              <p className="font-medium">None recorded</p>
+            )}
+          </div>
         </div>
         <div>
           <p className="text-xs font-semibold text-muted-foreground">Audit note</p>
           <p className="mt-2 text-sm font-medium">
             {comparisonReadiness ? comparisonReadiness.label : hasAttachedEvidence ? "Evidence attached" : "Evidence incomplete"}
           </p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {comparisonReadiness?.reason || "Baseline entries still need an attached run if alternatives are going to compare against them."}
-          </p>
+          {comparisonReadiness || !hasAttachedEvidence ? (
+            <p className="mt-1 text-sm text-muted-foreground">
+              {comparisonReadiness?.reason ?? "Attach a run so alternatives can be compared with this baseline."}
+            </p>
+          ) : null}
         </div>
       </div>
 
       <div className="mt-4 grid gap-3 rounded-[0.5rem] border border-border/70 bg-background/60 p-4 lg:grid-cols-3">
         <div className="space-y-3">
-          <div>
-            <p className="text-xs font-semibold text-muted-foreground">{canWrite ? "Actions" : "Attached evidence"}</p>
-            {canWrite ? (
-            <p className="mt-2 text-sm text-muted-foreground">
-              Use the attached evidence in Analysis Studio, launch a new managed run from the linked model, or move directly into a report workflow when the comparison is ready.
-            </p>
-            ) : null}
-          </div>
+          <p className="text-xs font-semibold text-muted-foreground">{canWrite ? "Actions" : "Attached evidence"}</p>
           <div className="flex flex-wrap gap-2">
             <Link href={analysisHref} className="inline-flex">
               <Button type="button" size="sm" disabled={!entry.attached_run_id}>
@@ -594,12 +595,7 @@ function ScenarioEntryCard({
 
         {canWrite ? (
         <div className="space-y-3">
-          <div>
-            <p className="text-xs font-semibold text-muted-foreground">Managed execution</p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Launch a fresh run using a model already anchored to this scenario set. The completed run is promoted back into this entry automatically.
-            </p>
-          </div>
+          <p className="text-xs font-semibold text-muted-foreground">New model run</p>
           <ScenarioEntryLaunchButton entry={entry} models={models} unreadable={unreadable} />
         </div>
         ) : null}
@@ -642,7 +638,7 @@ function ScenarioEntryCard({
           Manage entry
         </summary>
 
-        <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
+        <form className="mt-4" onSubmit={handleSubmit}><fieldset disabled={isSaving} className="min-w-0 space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor={`entry-type-${entry.id}`} className="text-sm font-medium">
@@ -752,25 +748,22 @@ function ScenarioEntryCard({
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor={`entry-assumptions-${entry.id}`} className="text-sm font-medium">
-              Assumptions JSON
-            </label>
-            <Textarea
-              id={`entry-assumptions-${entry.id}`}
-              rows={6}
-              value={assumptionsText}
-              onChange={(event) => setAssumptionsText(event.target.value)}
-            />
-          </div>
+          <ScenarioAssumptionFields
+            idPrefix={`entry-assumptions-${entry.id}`}
+            draft={assumptions}
+            onChange={setAssumptions}
+          />
 
           <FormError error={error} />
 
-          <Button type="submit" size="lg" disabled={isSaving}>
-            {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            Save entry
-          </Button>
-        </form>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" size="lg" disabled={isSaving}>
+              {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              Save entry
+            </Button>
+            {message && !unsaved ? <p role="status" className="text-sm text-muted-foreground">{message}</p> : null}
+          </div>
+        </fieldset></form>
       </details>
       ) : null}
     </div>
@@ -807,9 +800,6 @@ export function ScenarioEntryRegistry({
         <div className="module-section-header">
           <div className="module-section-heading">
             <h2 className="module-section-title">Baseline scenario</h2>
-            <p className="module-section-description">
-              The baseline stays visually separate so reviewers can see what every alternative is being compared against.
-            </p>
           </div>
         </div>
 
@@ -822,7 +812,7 @@ export function ScenarioEntryRegistry({
           </div>
         ) : !baselineEntry ? (
           <div className="module-empty-state mt-5 text-sm">
-            No baseline registered yet.{canWrite ? " Add one before expecting alternative comparisons to become decision-ready." : ""}
+            No baseline registered yet.{canWrite ? " Add one to compare alternatives with it." : ""}
           </div>
         ) : (
           <div className="mt-5">
@@ -851,10 +841,7 @@ export function ScenarioEntryRegistry({
       <article className="module-section-surface">
         <div className="module-section-header">
           <div className="module-section-heading">
-            <h2 className="module-section-title">Alternatives and attachments</h2>
-            <p className="module-section-description">
-              Alternative cards make the attachment state, assumptions, and comparison blockers explicit instead of hiding them in notes.
-            </p>
+            <h2 className="module-section-title">Alternatives</h2>
           </div>
         </div>
 

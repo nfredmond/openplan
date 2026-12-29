@@ -76,17 +76,20 @@ describe("Report draft custody", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("refuses generation during an unchanged save even when its handler is called directly", async () => {
+  it("refuses generation during a save even when the draft is back as it was", async () => {
     let finishSave!: (response: Response) => void;
     fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { finishSave = resolve; }));
     render(<ReportDetailControls report={report} />);
+    fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "Revised" } });
     fireEvent.click(save());
+    fireEvent.change(screen.getByLabelText("Summary"), { target: { value: report.summary } });
     expect(generate()).toBeDisabled();
     fireEvent.submit(screen.getByLabelText("Summary").closest("form")!);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await act(async () => { await invokeGenerate!(); });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await act(async () => { finishSave(ok()); });
+    fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "Revised" } });
     expect(generate()).toBeEnabled();
   });
 
@@ -188,7 +191,7 @@ describe("Report draft custody", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("locks edits during generation and preserves the resulting generated status on later saves", async () => {
+  it("locks edits during generation and leaves the resulting generated status alone on later saves", async () => {
     let finishGeneration!: (response: Response) => void;
     fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { finishGeneration = resolve; }));
     render(<ReportDetailControls report={report} />);
@@ -206,6 +209,6 @@ describe("Report draft custody", () => {
     expect(generate()).toBeDisabled();
     fireEvent.click(save());
     await waitFor(() => expect(generate()).toBeEnabled());
-    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).status).toBe("generated");
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({ summary: "Revision after generation" });
   });
 });

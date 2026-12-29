@@ -26,6 +26,7 @@
  * Pure: no I/O. `atp-evidence-loader.ts` reads the records.
  */
 
+import { unjudgedTractsNote } from "@/lib/data-sources/equity-designation/disclosure";
 import { withMeasuredFigures } from "@/lib/analysis/run-evidence";
 import { scoreWithheldReason, type HeadlineScoreKey } from "@/lib/analysis/score-presentation";
 import { equityScoreMeaning, proxyFlagRule, proxyLowIncomeRule, tractCountPhrase } from "@/lib/data-sources/equity";
@@ -459,10 +460,12 @@ function runTractTotal(metrics: Record<string, unknown> | null): number | null {
  */
 function proxyTractCount(metrics: Record<string, unknown> | null, key: string, rule: string): string {
   const censusAvailable = record(metrics?.dataQuality)?.censusAvailable === true;
-  const value = metrics ? withMeasuredFigures(metrics)[key] : null;
+  const shown = metrics && withMeasuredFigures(metrics);
+  const value = shown?.[key];
   if (!censusAvailable || typeof value !== "number" || !Number.isFinite(value)) return "Not recorded";
   const total = runTractTotal(metrics);
-  const line = `${count(value)}${total === null ? "" : ` of ${tractCountPhrase(total)}`}. ${rule}`;
+  const unjudged = key === "disadvantagedTracts" ? unjudgedTractsNote(shown?.proxyUnjudgedTracts) : "";
+  const line = `${count(value)}${total === null ? "" : ` of ${tractCountPhrase(total)}`}${unjudged}. ${rule}`;
   if (key !== "lowIncomeTracts") return line;
 
   const missing = metrics?.tractsWithoutReportedMedian;

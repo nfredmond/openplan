@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { changedFields } from "@/lib/api/changed-fields";
 import { describeRequestFailure } from "@/lib/http/request-failure";
 
 export const CLIENT_KIND_OPTIONS = [
@@ -34,6 +35,29 @@ type ClientComposerProps = {
   client?: ClientComposerRecord | null;
 };
 
+function clientDetails(client: ClientComposerRecord | null) {
+  return {
+    name: client?.name ?? "",
+    clientKind: client?.clientKind ?? "public_agency",
+    contactName: client?.contactName ?? "",
+    contactEmail: client?.contactEmail ?? "",
+    billingAddress: client?.billingAddress ?? "",
+    notes: client?.notes ?? "",
+  };
+}
+
+/** An emptied box clears what was saved. */
+function clientBody(details: ReturnType<typeof clientDetails>) {
+  return {
+    name: details.name.trim(),
+    clientKind: details.clientKind,
+    contactName: details.contactName.trim() || null,
+    contactEmail: details.contactEmail.trim() || null,
+    billingAddress: details.billingAddress.trim() || null,
+    notes: details.notes.trim() || null,
+  };
+}
+
 /**
  * Inline create/edit for invoicing clients — who this workspace bills.
  * Create mode renders collapsed behind an "Add client" toggle; edit mode
@@ -43,12 +67,10 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
   const router = useRouter();
   const isEdit = Boolean(client);
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState(client?.name ?? "");
-  const [clientKind, setClientKind] = useState(client?.clientKind ?? "public_agency");
-  const [contactName, setContactName] = useState(client?.contactName ?? "");
-  const [contactEmail, setContactEmail] = useState(client?.contactEmail ?? "");
-  const [billingAddress, setBillingAddress] = useState(client?.billingAddress ?? "");
-  const [notes, setNotes] = useState(client?.notes ?? "");
+  // The client as the form opened on it. A save names only what differs.
+  const [opened, setOpened] = useState(() => clientDetails(client));
+  const [details, setDetails] = useState(opened);
+  const { name, clientKind, contactName, contactEmail, billingAddress, notes } = details;
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -56,21 +78,34 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
     return null;
   }
 
+  const edit = (change: Partial<typeof details>) => setDetails((current) => ({ ...current, ...change }));
+
+  function openForm() {
+    if (client) {
+      const current = clientDetails(client);
+      setOpened(current);
+      setDetails(current);
+    }
+    setError(null);
+    setOpen(true);
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    const typed = clientBody(details);
+    // A new client leaves its blanks out.
+    const fields = isEdit
+      ? changedFields(clientBody(opened), typed)
+      : Object.fromEntries(Object.entries(typed).filter(([, value]) => value !== null));
+    if (Object.keys(fields).length === 0) {
+      setOpen(false);
+      return;
+    }
     setIsSaving(true);
 
     try {
-      const body = {
-        workspaceId,
-        name,
-        clientKind,
-        contactName: contactName || undefined,
-        contactEmail: contactEmail || undefined,
-        billingAddress: billingAddress || undefined,
-        notes: notes || undefined,
-      };
+      const body = { workspaceId, ...fields };
       const response = await fetch(
         isEdit ? `/api/invoicing/clients/${client!.id}` : "/api/invoicing/clients",
         {
@@ -84,14 +119,7 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
         throw new Error(payload.details || payload.error || "Failed to save client");
       }
 
-      if (!isEdit) {
-        setName("");
-        setClientKind("public_agency");
-        setContactName("");
-        setContactEmail("");
-        setBillingAddress("");
-        setNotes("");
-      }
+      if (!isEdit) setDetails(clientDetails(null));
       setOpen(false);
       router.refresh();
     } catch (submitError) {
@@ -103,7 +131,7 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
 
   if (!open) {
     return (
-      <button type="button" className="openplan-inline-label" onClick={() => setOpen(true)}>
+      <button type="button" className="openplan-inline-label" onClick={openForm}>
         {isEdit ? "Edit client" : "Add client"}
       </button>
     );
@@ -119,7 +147,7 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
           <Input
             id={`client-name-${client?.id ?? "new"}`}
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => edit({ name: event.target.value })}
             placeholder="City, county, agency, prime, or firm"
             required
           />
@@ -132,7 +160,7 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
             id={`client-kind-${client?.id ?? "new"}`}
             className="module-select"
             value={clientKind}
-            onChange={(event) => setClientKind(event.target.value)}
+            onChange={(event) => edit({ clientKind: event.target.value })}
           >
             {CLIENT_KIND_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -151,7 +179,7 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
           <Input
             id={`client-contact-name-${client?.id ?? "new"}`}
             value={contactName}
-            onChange={(event) => setContactName(event.target.value)}
+            onChange={(event) => edit({ contactName: event.target.value })}
           />
         </div>
         <div className="space-y-1.5">
@@ -162,7 +190,7 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
             id={`client-contact-email-${client?.id ?? "new"}`}
             type="email"
             value={contactEmail}
-            onChange={(event) => setContactEmail(event.target.value)}
+            onChange={(event) => edit({ contactEmail: event.target.value })}
           />
         </div>
       </div>
@@ -175,7 +203,7 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
           id={`client-billing-address-${client?.id ?? "new"}`}
           rows={2}
           value={billingAddress}
-          onChange={(event) => setBillingAddress(event.target.value)}
+          onChange={(event) => edit({ billingAddress: event.target.value })}
         />
       </div>
 
@@ -187,7 +215,7 @@ export function ClientComposer({ workspaceId, canWrite, client = null }: ClientC
           id={`client-notes-${client?.id ?? "new"}`}
           rows={2}
           value={notes}
-          onChange={(event) => setNotes(event.target.value)}
+          onChange={(event) => edit({ notes: event.target.value })}
         />
       </div>
 

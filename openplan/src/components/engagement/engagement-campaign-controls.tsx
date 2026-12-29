@@ -10,6 +10,7 @@ import { StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ENGAGEMENT_CAMPAIGN_STATUSES, ENGAGEMENT_TYPES, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
+import { changedFields } from "@/lib/api/changed-fields";
 import { campaignPlaceFromPicker } from "@/lib/engagement/campaign-place-request";
 import type { PlaceBoundaryResponse } from "@/lib/api/place-geographies";
 // Type-only: the resolver is server-side, and an `import type` is erased before
@@ -115,8 +116,22 @@ export function EngagementCampaignControls({
   const [rtpCycleId, setRtpCycleId] = useState(campaign.rtp_cycle_id ?? "");
   const [rtpCycleChapterId, setRtpCycleChapterId] = useState(campaign.rtp_cycle_chapter_id ?? "");
   const [rtpTargets, setRtpTargets] = useState<{ state: "loading" } | { state: "unavailable" } | { state: "ready"; cycles: RtpCycleOption[] }>({ state: "loading" });
+  const details = {
+    title,
+    summary: summary || null,
+    status,
+    engagementType,
+    projectId: projectId || null,
+    participationStartsAt,
+    participationEndsAt,
+    // A chapter belongs to one plan, so the two are saved together.
+    rtpTarget: { rtpCycleId: rtpCycleId || null, rtpCycleChapterId: rtpCycleChapterId || null },
+  };
+  const [savedDetails, setSavedDetails] = useState(details);
+  const [savedProjectIds, setSavedProjectIds] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
 
   // The public map's framing, read back from the API rather than passed in: it
   // is derived from four records (this campaign, its project, the workspace, and
@@ -161,6 +176,7 @@ export function EngagementCampaignControls({
       setRtpTargets(body.rtpTargets ? { state: "ready", cycles: body.rtpTargets.cycles } : { state: "unavailable" });
       // Same contract: `null` means the covered-project read failed (or the
       // deployment has not run its migration yet), never "covers nothing".
+      setSavedProjectIds(body.linkedProjectIds ?? []);
       setLinkedProjects(
         Array.isArray(body.linkedProjectIds)
           ? { state: "ready", ids: body.linkedProjectIds }
@@ -258,39 +274,30 @@ export function EngagementCampaignControls({
       setError("Enter participation dates as a date and a time.");
       return;
     }
+
+    // Only what was changed here, so an older page does not undo a colleague's edit.
+    const { participationStartsAt: opens, participationEndsAt: closes, rtpTarget, ...changed } = changedFields(savedDetails, details);
+    const projectIds = linkedProjects.state === "ready" ? linkedProjects.ids : savedProjectIds;
+    const changes = {
+      ...changed,
+      ...(opens !== undefined ? { participationStartsAt: startsAt } : {}),
+      ...(closes !== undefined ? { participationEndsAt: endsAt } : {}),
+      ...rtpTarget,
+      // The full set, not a list of changes. The server always adds the lead project.
+      ...changedFields({ projectIds: [...savedProjectIds].sort() }, { projectIds: [...projectIds].sort() }),
+    };
+    if (Object.keys(changes).length === 0) {
+      setMessage("No changes to save.");
+      return;
+    }
+    setMessage(null);
     setIsSubmitting(true);
 
     try {
       const response = await fetch(`/api/engagement/campaigns/${campaign.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          participationStartsAt: startsAt,
-          participationEndsAt: endsAt,
-          title,
-          summary: summary || null,
-          status,
-          engagementType,
-          projectId: projectId || null,
-          // The FULL covered-project set, lead included, sent only when the
-          // stored set actually loaded — while it is loading or unreadable
-          // the checkboxes are not on screen, and omitting the field keeps
-          // coverage exactly as it was. The server unions the lead in
-          // regardless, so this list can never detach it.
-          ...(linkedProjects.state === "ready"
-            ? { projectIds: projectId ? [...new Set([...linkedProjects.ids, projectId])] : linkedProjects.ids }
-            : {}),
-          // Sent only when the option list actually loaded. While the list is
-          // loading or unreadable the selects are not on screen, and omitting
-          // the fields keeps the stored attachment exactly as it was — a
-          // failed read must not be able to detach a campaign from its plan.
-          ...(rtpTargets.state === "ready"
-            ? {
-                rtpCycleId: rtpCycleId || null,
-                rtpCycleChapterId: rtpCycleChapterId || null,
-              }
-            : {}),
-        }),
+        body: JSON.stringify(changes),
       });
 
       const payload = (await response.json()) as { error?: string };
@@ -298,6 +305,9 @@ export function EngagementCampaignControls({
         throw new Error(payload.error || "Failed to update engagement campaign");
       }
 
+      setSavedDetails(details);
+      setSavedProjectIds(projectIds);
+      setMessage("Saved.");
       router.refresh();
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Failed to update engagement campaign");
@@ -561,6 +571,10 @@ export function EngagementCampaignControls({
           <label className="text-sm">Participation opens ({zoneLabel})<input className="block w-full rounded border p-2" type="datetime-local" value={participationStartsAt} onChange={(event) => setParticipationStartsAt(event.target.value)} /></label>
           <label className="text-sm">Participation closes ({zoneLabel})<input id="campaign-control-participation-ends" className="block w-full rounded border p-2" type="datetime-local" value={participationEndsAt} onChange={(event) => setParticipationEndsAt(event.target.value)} /></label>
         </div>
+        <p role="status" className="text-sm text-foreground empty:hidden">
+          {message}
+        </p>
+
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           Save campaign

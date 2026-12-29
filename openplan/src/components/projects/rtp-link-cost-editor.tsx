@@ -21,6 +21,7 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
+import { changedFields } from "@/lib/api/changed-fields";
 import { Input } from "@/components/ui/input";
 import { formatMoney } from "@/lib/money/format";
 import { describeRequestFailure } from "@/lib/http/request-failure";
@@ -61,6 +62,7 @@ export function RtpLinkCostEditor({
   const [estimatedCost, setEstimatedCost] = useState(numberToInput(initialEstimatedCost));
   const [costBasisYear, setCostBasisYear] = useState(numberToInput(initialCostBasisYear));
   const [horizonBandId, setHorizonBandId] = useState(initialHorizonBandId ?? "");
+  const [saved, setSaved] = useState({ estimatedCost, costBasisYear, horizonBandId });
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -77,25 +79,34 @@ export function RtpLinkCostEditor({
       return;
     }
 
+    const typed = { estimatedCost, costBasisYear, horizonBandId };
+    const changed = changedFields(saved, typed);
+    if (Object.keys(changed).length === 0) {
+      setIsOpen(false);
+      return;
+    }
+
     setIsSaving(true);
     try {
       // An emptied field sends null, which means UNPRICED — deliberately not 0.
       // A zero here would make the plan's constrained total look complete while
-      // this project's real cost was simply never entered.
+      // this project's real cost was simply never entered. A field left alone
+      // is not named, so an older page does not undo a colleague's edit.
       const response = await fetch(`/api/projects/${projectId}/rtp-links`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           linkId,
-          estimatedCost: cost.value,
-          costBasisYear: costBasisYear.trim() ? Number(costBasisYear) : null,
-          horizonBandId: horizonBandId || null,
+          ...("estimatedCost" in changed ? { estimatedCost: cost.value } : {}),
+          ...("costBasisYear" in changed ? { costBasisYear: costBasisYear.trim() ? Number(costBasisYear) : null } : {}),
+          ...("horizonBandId" in changed ? { horizonBandId: horizonBandId || null } : {}),
         }),
       });
 
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(payload.error || "Failed to save this project's programmed cost");
 
+      setSaved(typed);
       setIsOpen(false);
       router.refresh();
     } catch (caught) {

@@ -18,6 +18,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, PencilLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { changedFields } from "@/lib/api/changed-fields";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { UTC_TIME_ZONE, dateTimeInputOf, workspaceZoneLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -80,6 +81,17 @@ export function RtpCycleDetailsEditor({
   const [summary, setSummary] = useState(initialSummary ?? "");
   const [anchorLatitude, setAnchorLatitude] = useState(numberToInput(initialAnchorLatitude));
   const [anchorLongitude, setAnchorLongitude] = useState(numberToInput(initialAnchorLongitude));
+  // Fields the plan checks against each other are saved together.
+  const details = {
+    title,
+    geographyLabel,
+    horizon: { horizonStartYear, horizonEndYear },
+    adoptionTargetDate,
+    publicReview: { publicReviewOpenAt, publicReviewCloseAt },
+    summary,
+    anchor: { anchorLatitude, anchorLongitude },
+  };
+  const [savedDetails, setSavedDetails] = useState(details);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -112,26 +124,41 @@ export function RtpCycleDetailsEditor({
       return;
     }
 
+    const changed = changedFields(savedDetails, details);
+    if (Object.keys(changed).length === 0) {
+      setIsOpen(false);
+      return;
+    }
+
     setIsSaving(true);
 
     try {
       // `null` rather than `undefined` throughout: this is an EDIT, so an
       // emptied field means "clear this", not "leave it alone". Sending
-      // undefined is how a correction silently does nothing.
+      // undefined is how a correction silently does nothing. Only what was
+      // changed here is named at all, so an older page does not undo a
+      // colleague's edit.
       const response = await fetch(`/api/rtp-cycles/${rtpCycleId}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          title: title.trim(),
-          geographyLabel: geographyLabel.trim() || null,
-          horizonStartYear: startYear,
-          horizonEndYear: endYear,
-          adoptionTargetDate: adoptionTargetDate || null,
-          publicReviewOpenAt: typedInstant(publicReviewOpenAt, timeZone, "when public review opens"),
-          publicReviewCloseAt: typedInstant(publicReviewCloseAt, timeZone, "when public review closes"),
-          summary: summary.trim() || null,
-          anchorLatitude: hasLatitude ? Number(anchorLatitude) : null,
-          anchorLongitude: hasLongitude ? Number(anchorLongitude) : null,
+          ...("title" in changed ? { title: title.trim() } : {}),
+          ...("geographyLabel" in changed ? { geographyLabel: geographyLabel.trim() || null } : {}),
+          ...("horizon" in changed ? { horizonStartYear: startYear, horizonEndYear: endYear } : {}),
+          ...("adoptionTargetDate" in changed ? { adoptionTargetDate: adoptionTargetDate || null } : {}),
+          ...("publicReview" in changed
+            ? {
+                publicReviewOpenAt: typedInstant(publicReviewOpenAt, timeZone, "when public review opens"),
+                publicReviewCloseAt: typedInstant(publicReviewCloseAt, timeZone, "when public review closes"),
+              }
+            : {}),
+          ...("summary" in changed ? { summary: summary.trim() || null } : {}),
+          ...("anchor" in changed
+            ? {
+                anchorLatitude: hasLatitude ? Number(anchorLatitude) : null,
+                anchorLongitude: hasLongitude ? Number(anchorLongitude) : null,
+              }
+            : {}),
         }),
       });
 
@@ -140,6 +167,7 @@ export function RtpCycleDetailsEditor({
         throw new Error(payload.error || "Failed to update this plan's details");
       }
 
+      setSavedDetails(details);
       setIsOpen(false);
       router.refresh();
     } catch (caught) {
