@@ -155,6 +155,52 @@ describe("a refused contract entry", () => {
   });
 });
 
+describe("a saved entry", () => {
+  const pressed = (form: HTMLElement) => form.querySelector<HTMLButtonElement>("button:not([type=button])")!;
+  it("is confirmed by the button that was pressed, and leaves an empty form", async () => {
+    const state = contract();
+    server(state);
+    render(<ContractManagement initial={state} />);
+    tab("Settlement");
+    const form = document.querySelector<HTMLFormElement>("form")!, today = box(form, "date").value;
+    type(form, { invoiceId: `outgoing:${id(2)}`, sourceKey: "WIRE-7", date: "2026-09-02", amount: "50", sourceReference: "Bank notice", documentId: id(3) });
+    fireEvent.click(pressed(form));
+    const note = await screen.findByText("Saved.");
+    expect(note).toHaveAttribute("role", "status");
+    expect(pressed(form).nextElementSibling).toBe(note);
+    expect(["invoiceId", "sourceKey", "date", "amount", "sourceReference", "documentId"].map((name) => box(form, name).value)).toEqual(["", "", today, "", "", ""]);
+    // The next save clears it.
+    type(form, { invoiceId: `outgoing:${id(2)}` });
+    fireEvent.submit(form);
+    expect(note).not.toBeInTheDocument();
+  });
+
+  it("is confirmed at the top when its own form has closed", async () => {
+    const state = contract(), approved = state.baselines.at(-1)!;
+    const proposed = { ...approved, state: "proposed" as const };
+    server({ ...state, baselines: [approved] });
+    render(<ContractManagement initial={{ ...state, baselines: [proposed] }} />);
+    tab("Baselines");
+    const button = screen.getByRole("button", { name: "Approve baseline" });
+    type(button.closest("form")!, { approvalEvidence: "Board, September 1" });
+    fireEvent.click(button);
+    const note = await screen.findByText("Saved.");
+    expect(button).not.toBeInTheDocument();
+    expect(note.parentElement).toHaveFocus();
+  });
+
+  it("is confirmed by the button in the work program too", async () => {
+    server({ canManage: true, periods: [], reports: [], events: [], staff: [], projects: [], contracts: [], timeSources: [], spendSources: [], actuals: [], revisions: [{ id: id(4), revision: 1, content_json: { elements: [] } }] }, undefined, actualCommandSchema);
+    render(<ReportingPanel canWrite programId={id(9)} workspaceId={id(20)} userId={id(21)} />);
+    const hours = await screen.findByLabelText("Hours"), form = hours.closest("form")!;
+    type(form, { sourceKey: "T-1", sourceReference: "Timesheet", description: "Survey", hours: "1" });
+    fireEvent.click(screen.getByRole("button", { name: "Save entry" }));
+    const note = await screen.findByText("Saved.");
+    expect(screen.getByRole("button", { name: "Save entry" }).nextElementSibling).toBe(note);
+    expect(hours).toHaveValue("");
+  });
+});
+
 describe("a refused work program entry", () => {
   const data = { canManage: true, periods: [], reports: [], events: [], staff: [], projects: [], contracts: [], timeSources: [], spendSources: [], actuals: [], revisions: [{ id: id(4), revision: 1, content_json: { elements: [] } }] };
   it("names the box in the entry form", async () => {

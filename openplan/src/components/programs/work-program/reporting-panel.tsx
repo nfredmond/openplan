@@ -53,8 +53,9 @@ function ProgramReporting({ programId, workspaceId, userId }: Props) {
     if (!why || pending || !refusal.refuse(why)) { setMessage(why ? why.error ?? "This was not saved. Try again." : ""); notice.focus(); }
     return false;
    }
-   setMessage("Saved.");
-   try { await reload(); } catch { setMessage("Saved. Press Reload entries to see it."); }
+   const text = await reload().then(() => "Saved.", () => "Saved. Press Reload entries to see it.");
+   // An import saves row by row and says by its own button how it went.
+   if (refused) setMessage(text); else refusal.say(text, message => { setMessage(message); notice.focus(); });
    return true;
   } finally { setBusy(false); }
  };

@@ -54,12 +54,13 @@ export function ContractManagement({initial,timeZone}:{initial:ContractState;tim
     return false;
    }
    if(command.kind==="actual"){const version=state.actuals.find(v=>v.entry_id===command.entryId&&v.version===command.expectedVersion);localStorage.removeItem(`contract-actual:${state.engagement.id}:${version?.id??"new"}`);}
-   setMessage(result.body.jobId?"The calculation is waiting to start. You can leave this page.":command.kind==="bill"&&result.body.invoiceId?"Draft invoice prepared. Open Invoicing to review and send it.":"Saved.");
-   try{await reload();}catch{tellAtTop("Saved. Reload the page to see it.");}
+   const done=result.body.jobId?"The calculation is waiting to start. You can leave this page.":command.kind==="bill"&&result.body.invoiceId?"Draft invoice prepared. Open Invoicing to review and send it.":"Saved.";
+   const read=await reload().then(()=>true,()=>false);
+   refusal.say(read?done:"Saved. Reload the page to see it.",tellAtTop);
    return true;
   }finally{setBusy(false);}
  }
- async function report(id:string,format:"pdf"|"xlsx",prepare:boolean){setBusy(true);try{const url=`/api/invoicing/engagements/${state.engagement.id}/management/reports?reportId=${id}&format=${format}`;const response=await fetch(url,{method:prepare?"POST":"GET"});const body=await response.json();if(!response.ok)throw new Error(body.error);if(prepare)setMessage("Report queued in Documents. Refresh its status when the worker finishes.");else if(body.document)setDownloads(d=>({...d,[`${id}:${format}`]:body.document}));else setMessage("Report has not been prepared yet.");}catch(e){setMessage(e instanceof Error?e.message:"Report unavailable");}finally{setBusy(false);}}
+ async function report(id:string,format:"pdf"|"xlsx",prepare:boolean){setMessage("");refusal.clear();setBusy(true);try{const url=`/api/invoicing/engagements/${state.engagement.id}/management/reports?reportId=${id}&format=${format}`;const response=await fetch(url,{method:prepare?"POST":"GET"});const body=await response.json();if(!response.ok)throw new Error(body.error);if(prepare)refusal.say("Report queued in Documents. Refresh its status when the worker finishes.",tellAtTop);else if(body.document)setDownloads(d=>({...d,[`${id}:${format}`]:body.document}));else refusal.say("Report has not been prepared yet.",tellAtTop);}catch(e){const error=e instanceof Error?e.message:"Report unavailable";if(!refusal.refuse({error}))tellAtTop(error);}finally{setBusy(false);}}
  let position:ReturnType<typeof reconcileContract>|undefined,error="";if(admin)try{position=reconcileContract(state);}catch(e){error=e instanceof Error?e.message:"Contract totals could not be reconciled";}
  let invoices:ReturnType<typeof settlementPosition>=[];if(admin)try{invoices=settlementPosition(state);}catch(e){error=e instanceof Error?e.message:"Invoice balances unavailable";}
  const agreementInvoices=invoices.filter(i=>i.direction===position?.billingDirection);

@@ -13,7 +13,7 @@ export function ManagementForm({kind,state,send,busy}:{kind:"rate"|"estimate"|"b
   else if(kind==="bill")command={kind,requestId,invoiceNumber:value(data,"invoiceNumber"),invoiceDate:value(data,"invoiceDate"),dueDate:value(data,"dueDate")||null,retentionPercent:value(data,"retentionPercent"),entryIds:data.getAll("entryIds").map(String)};
   else if(kind==="approve")command={kind,requestId,baselineId:latest!.id,expectedVersion:latest!.version,approvalEvidence:value(data,"approvalEvidence")};
   else command={kind,requestId,title:value(data,"title"),asOf:value(data,"asOf"),sourceCutoff:new Date().toISOString(),coverageComplete:data.get("coverageComplete")==="on",coverageEvidence:value(data,"coverageEvidence")};
-  await send(command);
+  if(await send(command))form.reset();
  }
  const field=(name:string,label:string,type="text",required=true,defaultValue?:string)=><Field label={label}><input name={name} className={inputClass} type={type} required={required} defaultValue={defaultValue}/></Field>;
  const note=(name:string,label:string)=><Field label={label}><textarea name={name} className={inputClass} rows={3} required/></Field>;
