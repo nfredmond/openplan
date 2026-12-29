@@ -208,7 +208,7 @@ export function GrantsAwardsReimbursementSection({
         <div className="module-summary-card">
           <p className="module-summary-label">Match tracked</p>
           <p className="module-summary-value text-base leading-tight">{comparable ? formatCurrencyTotals(comparableFundingTotals(comparable, "match")) : formatCurrency(trackedMatchAmount)}</p>
-          {matchLeftOut ? <p className="module-summary-detail">{matchLeftOut}</p> : null}
+          {!comparable && matchLeftOut ? <p className="module-summary-detail">{matchLeftOut}</p> : null}
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Requested</p>
