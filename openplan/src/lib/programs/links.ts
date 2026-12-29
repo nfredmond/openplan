@@ -4,8 +4,8 @@ import type { createClient } from "@/lib/supabase/server";
 type ProgramSupabase = Awaited<ReturnType<typeof createClient>>;
 type QueryError = { message: string; code?: string | null };
 
-export type ProgramLinkKey = { link_type: string; linked_id: string };
-export type ProgramLinkWriteFailure = { status: 409 | 500; message: string; cause: QueryError | null };
+type ProgramLinkKey = { link_type: string; linked_id: string };
+type ProgramLinkWriteFailure = { status: 409 | 500; message: string; cause: QueryError | null };
 
 /** The most linked records, of every kind together, one program can hold. */
 export const PROGRAM_LINKS_MAX = 500;

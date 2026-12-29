@@ -178,6 +178,24 @@ describe("the project picker on a program", () => {
     expect(sent(2).body).toEqual({ nominationDueAt: null });
   });
 
+  it.each([
+    ["a year with a fifth digit", "20277-03-01T17:00"],
+    ["a time the clocks skip", "2027-03-14T02:30"],
+  ])("refuses %s and sends nothing", async (_name, typed) => {
+    render(<ProgramDetailControls {...props({ program: { ...props().program, ...dates } })} />);
+    const nomination = screen.getByLabelText("Nomination due (America/New_York)");
+    fireEvent.change(nomination, { target: { value: typed } });
+    expect(nomination).toHaveValue(typed);
+    fireEvent.click(saveButton());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Nomination due is not a valid date and time in America/New_York. Choose another."
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(nomination).toHaveValue(typed);
+    expect(saveButton()).toBeEnabled();
+  });
+
   it("sends the plans added and the plans taken out, not the whole list", async () => {
     render(
       <ProgramDetailControls

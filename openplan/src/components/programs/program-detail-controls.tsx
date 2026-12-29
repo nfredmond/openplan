@@ -75,12 +75,27 @@ function detailsOf(program: ProgramDetailControlsProps["program"], timeZone: str
 }
 type Details = ReturnType<typeof detailsOf>;
 
-/** What the program stores for one input. An empty input clears the field. */
+const DATE_FIELDS: Partial<Record<keyof Details, string>> = {
+  nominationDueAt: "Nomination due",
+  adoptionTargetAt: "Adoption target",
+};
+
+/**
+ * What the program stores for one input. An empty input clears the field. A
+ * date that cannot be read, or a time the clocks skip, throws instead.
+ */
 function storedValue(field: keyof Details, value: string, timeZone: string): string | number | null {
   const text = value.trim();
   if (!text) return null;
   if (field === "fiscalYearStart" || field === "fiscalYearEnd") return Number(text);
-  if (field === "nominationDueAt" || field === "adoptionTargetAt") return instantFromWallClock(text, timeZone);
+  const dateLabel = DATE_FIELDS[field];
+  if (dateLabel) {
+    const instant = instantFromWallClock(text, timeZone);
+    if (!instant || dateTimeInputOf(instant, timeZone) !== text) {
+      throw new Error(`${dateLabel} is not a valid date and time in ${timeZone}. Choose another.`);
+    }
+    return instant;
+  }
   return text;
 }
 
@@ -139,25 +154,26 @@ export function ProgramDetailControls({
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    // Only what was changed here is sent. Anything another person saved since
-    // this page loaded stays, and so does a date's stored time to the second.
-    const changes: Record<string, unknown> = {};
-    for (const field of Object.keys(details) as Array<keyof Details>) {
-      if (details[field] !== savedDetails[field]) changes[field] = storedValue(field, details[field], timeZone);
-    }
-    const addLinks = linksOnlyIn(links, savedLinks);
-    const removeLinks = linksOnlyIn(savedLinks, links);
-    if (addLinks.length > 0) changes.addLinks = addLinks;
-    if (removeLinks.length > 0) changes.removeLinks = removeLinks;
     setError(null);
-    if (Object.keys(changes).length === 0) {
-      setMessage("No changes to save.");
-      return;
-    }
     setMessage(null);
     setIsSaving(true);
 
     try {
+      // Only what was changed here is sent. Anything another person saved since
+      // this page loaded stays, and so does a date's stored time to the second.
+      const changes: Record<string, unknown> = {};
+      for (const field of Object.keys(details) as Array<keyof Details>) {
+        if (details[field] !== savedDetails[field]) changes[field] = storedValue(field, details[field], timeZone);
+      }
+      const addLinks = linksOnlyIn(links, savedLinks);
+      const removeLinks = linksOnlyIn(savedLinks, links);
+      if (addLinks.length > 0) changes.addLinks = addLinks;
+      if (removeLinks.length > 0) changes.removeLinks = removeLinks;
+      if (Object.keys(changes).length === 0) {
+        setMessage("No changes to save.");
+        return;
+      }
+
       const response = await fetch(`/api/programs/${program.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
