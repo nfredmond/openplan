@@ -82,7 +82,7 @@ it("puts the recorded types first only on their own segment and keeps every choi
   renderPanel({ network: result, reports: [] });
   const [first, second] = screen.getAllByTestId("safety-hin-treatments");
   expect(first).toHaveTextContent("Matches crashes recorded here");
-  expect(first).toHaveTextContent("Check for roadway departure");
+  expect(first).toHaveTextContent("Possible roadway departure");
   expect(second).not.toHaveTextContent("Matches crashes recorded here");
   const boxes = within(first).getAllByRole("checkbox", { hidden: true });
   expect(boxes).toHaveLength(SAFETY_COUNTERMEASURES.length);

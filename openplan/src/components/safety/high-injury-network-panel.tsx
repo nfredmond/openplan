@@ -57,7 +57,7 @@ function treatmentGroups(patterns: HighInjuryNetworkSegment["patterns"]) {
   const rest = others.filter(item => !possible.includes(item));
   return [
     { label: "Matches crashes recorded here", items: matches },
-    { label: "Check for roadway departure after an object strike or overturn", items: possible },
+    { label: "Possible roadway departure", items: possible },
     ...COUNTERMEASURE_FOCUS_AREAS.map(area => ({
       label: focusLabels[area], items: rest.filter(item => item.focusArea === area),
     })),
