@@ -11,8 +11,10 @@ const money=(amount:bigint,currency:string)=>formatMoney(decimalText(amount),{pr
 /** Display exact documented cash and obligations; an invoice status is not a payment event. Aging counts days on the workspace calendar. */
 export async function ContractCashPosition({workspaceId,clientId,details=false}:{workspaceId:string;clientId?:string;details?:boolean}){
  const data=await readDocumentedCash(workspaceId),rows=data.rows.filter(r=>!clientId||r.client_id===clientId),positions=data.positions.filter(p=>!clientId||p.clientId===clientId),unknownCurrency=positions.filter(p=>!p.currency||!/^[A-Z]{3}$/.test(p.currency)),restricted=rows.filter(r=>data.restrictedIds.includes(r.id)).length,unread=rows.filter(r=>data.unreadIds.includes(r.id)).length,missing=rows.length-positions.length-restricted+unknownCurrency.length,
-  // An invoice with no engagement has no settlement record, which is a cause the planner can read and act on.
-  unlinked=rows.filter(r=>!r.engagement_id).length,uncounted=missing-unlinked-unread,incomplete=missing+restricted>0;
+  // An invoice with no contract has no settlement record, which is a cause the planner can read and act on.
+  unlinked=rows.filter(r=>!r.engagement_id).length,uncounted=missing-unlinked-unread,incomplete=missing+restricted>0,
+  changed=uncounted-unknownCurrency.length,
+  leftOut=[[unlinked,"with no contract"],[restricted,"you cannot open"],[unread,"that could not be read"],[unknownCurrency.length,"with no currency stated"],[changed,"that changed just now"]].filter(([count])=>Number(count)>0).map(([count,reason])=>`${count} ${reason}`).join(", ");
  const calendar=await todayInWorkspace(await createClient(),workspaceId),{today}=calendar,now=new Date(),totals=new Map<string,{open:bigint;cash:bigint;retention:bigint;disputed:bigint;refundObligation:bigint;aging:bigint[];unassessedDue:number}>();let warnings=0;
  for(const p of positions){
   if(unknownCurrency.includes(p))continue;
@@ -31,11 +33,11 @@ export async function ContractCashPosition({workspaceId,clientId,details=false}:
    {explain?<>
     {totals.size>0&&<p>Open balances include retained and disputed amounts. Aging excludes those holds. Refund obligations stay separate from amounts to collect.</p>}
     {restricted>0&&<p>You do not have access to {restricted===1?"1 invoice balance":`${restricted} invoice balances`}.</p>}
-    {unlinked>0&&<p>{unlinked===1?"1 invoice has no engagement, so its balance is":`${unlinked} invoices have no engagement, so their balances are`} not included.</p>}
+    {unlinked>0&&<p>{unlinked===1?"1 invoice has no contract, so its balance is":`${unlinked} invoices have no contract, so their balances are`} not included.</p>}
     {unread>0&&<p>The {unread===1?"balance of 1 invoice":`balances of ${unread} invoices`} could not be read. Reload to try again.</p>}
     {uncounted>0&&<p>{uncounted===1?"1 invoice is":`${uncounted} invoices are`} not included: no currency is stated, or the invoice changed while this page loaded. Reload to check again.</p>}
    </>:null}
-   {incomplete&&<p>{explain?"A complete balance is unavailable.":totals.size?"Balance incomplete.":"Balance unavailable."}</p>}
+   {incomplete&&<p>{explain?"A complete balance is unavailable.":`Balance ${totals.size?"incomplete":"unavailable"}. Invoices left out: ${leftOut}.`}</p>}
    {warnings>0&&<p>{details?`${warnings} unresolved financial ${warnings===1?"comparison needs":"comparisons need"} review in invoice settlement.`:"Some invoices need review."}</p>}
   </>}
  </section>;

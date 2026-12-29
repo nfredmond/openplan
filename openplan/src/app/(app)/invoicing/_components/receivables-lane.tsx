@@ -263,7 +263,7 @@ export async function ReceivablesLane({
             <h2 className="text-lg font-semibold tracking-tight text-foreground">Receivable register</h2>
           </div>
           {receivableCorePending ? (
-            <SetupPendingNotice className="mt-4" consequence="Clients, engagements and client invoices are not shown.">
+            <SetupPendingNotice className="mt-4" consequence="Clients, contracts and client invoices are not shown.">
               The client invoicing tables are pending in this database. Apply the latest migrations.
             </SetupPendingNotice>
           ) : (
@@ -310,8 +310,7 @@ export async function ReceivablesLane({
       <article className={panelClass()}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-4">
           <div className="space-y-1">
-            <p className="text-xs font-semibold text-muted-foreground">Clients &amp; engagements</p>
-            <h3 className="text-lg font-semibold tracking-tight text-foreground">Clients and engagements</h3>
+            <h3 className="text-lg font-semibold tracking-tight text-foreground">Clients and contracts</h3>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <ClientComposer workspaceId={workspaceId} canWrite={canWriteInvoices} />
@@ -326,7 +325,7 @@ export async function ReceivablesLane({
 
         {!canWriteInvoices ? (
           <p className="mt-3 text-xs text-muted-foreground">
-            Members review this register; owner or admin role is required to write clients, engagements, invoices, or time.
+            Members review this register; owner or admin role is required to write clients, contracts, invoices, or time.
           </p>
         ) : null}
 
@@ -424,7 +423,7 @@ export async function ReceivablesLane({
                       })}
                     </ul>
                   ) : (
-                    <p className="mt-3 text-xs text-muted-foreground">No engagements recorded for this client yet.</p>
+                    <p className="mt-3 text-xs text-muted-foreground">No contracts with this client yet.</p>
                   )}
 
                   {clientInvoices.length > 0 ? (
@@ -437,7 +436,7 @@ export async function ReceivablesLane({
                               <StatusBadge tone={toneForClientInvoiceStatus(invoice.status)}>{sentenceCase(invoice.status)}</StatusBadge>
                               {invoice.engagement_id ? (
                                 <span className="text-xs text-muted-foreground">
-                                  {engagementTitleById.get(invoice.engagement_id) ?? "Engagement"}
+                                  {engagementTitleById.get(invoice.engagement_id) ?? "Unknown contract"}
                                 </span>
                               ) : null}
                             </div>
@@ -551,7 +550,7 @@ export async function ReceivablesLane({
                       <th className="px-3 py-2">Staff</th>
                       <th className="px-3 py-2">Date</th>
                       <th className="px-3 py-2">Hours</th>
-                      <th className="px-3 py-2">Engagement</th>
+                      <th className="px-3 py-2">Contract</th>
                       <th className="px-3 py-2">Deliverable</th>
                       <th className="px-3 py-2">Billable</th>
                       <th className="px-3 py-2">Billing state</th>

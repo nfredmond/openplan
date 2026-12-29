@@ -582,7 +582,7 @@ describe("PATCH /api/invoicing/engagements/[engagementId]", () => {
 
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({
-      error: "The engagement was not saved",
+      error: "The contract was not saved",
       details: expect.stringContaining("not be allowed to make this change"),
     });
     expect(mockAudit.error).toHaveBeenCalledWith(
@@ -644,7 +644,7 @@ describe("POST /api/invoicing/client-invoices", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
-      error: "Engagement does not belong to the selected client",
+      error: "Contract does not belong to the selected client",
     });
     expect(invoiceInsertMock).not.toHaveBeenCalled();
   });
@@ -744,7 +744,7 @@ describe("POST /api/invoicing/client-invoices", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
-      error: "Time does not belong to the invoice's engagement. Remove the affected line and pull time again.",
+      error: "Time does not belong to the invoice's contract. Remove the affected line and pull time again.",
       timeLine: 0,
     });
     expect(invoiceInsertMock).not.toHaveBeenCalled();

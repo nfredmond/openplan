@@ -36,8 +36,8 @@ describe("documented invoice summary",()=>{
   expect(register).toContain("The balance of 1 invoice could not be read.");
   expect(register.match(/complete balance is unavailable/g)).toHaveLength(1);
   for(const html of [await render(false),await render(true,"client")]){
-   expect(html).toContain("Balance unavailable.");
-   expect(html).not.toMatch(/access|could not be read|Open balances include|0.00/);
+   expect(html).toContain("<p>Balance unavailable. Invoices left out: 1 you cannot open, 1 that could not be read.</p>");
+   expect(html).not.toMatch(/Open balances include|0.00/);
   }
  });
  it("flags a balance with unresolved comparisons in the summary and counts them in the register",async()=>{
@@ -51,18 +51,26 @@ describe("documented invoice summary",()=>{
   position.warnings=[];expect(renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic"}))).not.toContain("need review");
  });
  // A sent invoice with no engagement once read "1 invoices have unassessed currency or settlement" though it was saved in USD.
- it("says an invoice with no engagement is the reason its balance is left out",async()=>{
+ it("says an invoice with no contract is the reason its balance is left out",async()=>{
   const linked={id:"1",engagement_id:"synthetic",client_id:"client",due_date:"2026-09-01",updated_at:"2026-09-08T00:00:00Z"};
   const loose=(id:string)=>({id,engagement_id:null,client_id:"client",due_date:"2026-09-01",updated_at:"2026-09-08T00:00:00Z"});
   mocks.read.mockResolvedValue([{id:"1",direction:"outgoing",currency:"USD",open:"4032.45",currentlyDue:"4032.45",payments:"0.00",refunds:"0.00",retention:"0.00",disputed:"0.00",version:linked.updated_at,warnings:[]}]);
   mocks.range.mockImplementation(async(start:number)=>({data:start===0?[linked,loose("2")]:[],error:null}));
   const one=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details:true}));
-  expect(one).toContain("$4,032.45 known balance");expect(one).toContain("<p>1 invoice has no engagement, so its balance is not included.</p>");expect(one).not.toMatch(/unassessed|no currency is stated|do not have access/);
+  expect(one).toContain("$4,032.45 known balance");expect(one).toContain("<p>1 invoice has no contract, so its balance is not included.</p>");expect(one).not.toMatch(/unassessed|no currency is stated|do not have access/);
   mocks.range.mockImplementation(async(start:number)=>({data:start===0?[linked,loose("2"),loose("3")]:[],error:null}));
-  expect(renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details:true}))).toContain("<p>2 invoices have no engagement, so their balances are not included.</p>");
+  expect(renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details:true}))).toContain("<p>2 invoices have no contract, so their balances are not included.</p>");
   // A linked invoice that could not be counted is a different cause and keeps its own sentence.
   mocks.range.mockImplementation(async(start:number)=>({data:start===0?[linked,{...linked,id:"9"},loose("2")]:[],error:null}));
-  const both=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details:true}));expect(both).toContain("1 invoice has no engagement");expect(both).toContain("1 invoice is not included: no currency is stated");
+  const both=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details:true}));expect(both).toContain("1 invoice has no contract");expect(both).toContain("1 invoice is not included: no currency is stated");
+ });
+ it("gives the strip a reason and a count beside an incomplete balance, and none beside a complete one",async()=>{
+  const row=(id:string,engagement_id:string|null="synthetic")=>({id,engagement_id,client_id:"client",due_date:"2026-09-01",updated_at:"2026-09-08T00:00:00Z"});
+  const position=(id:string,currency:string|null,version="2026-09-08T00:00:00Z")=>({id,direction:"outgoing",currency,open:"10.00",currentlyDue:"10.00",payments:"0.00",refunds:"0.00",retention:"0.00",disputed:"0.00",version,warnings:[]});
+  mocks.read.mockResolvedValue([position("1","USD"),position("2",null),position("3","USD","2026-09-08T00:00:01Z")]);
+  const strip=async(...rows:ReturnType<typeof row>[])=>{mocks.range.mockImplementation(async(start:number)=>({data:start===0?rows:[],error:null}));return renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic"}));};
+  expect(await strip(row("1"),row("2"),row("3"),row("4",null),row("5",null))).toContain("<p>Balance incomplete. Invoices left out: 2 with no contract, 1 with no currency stated, 1 that changed just now.</p>");
+  expect(await strip(row("1"))).not.toMatch(/incomplete|left out/);
  });
  it("keeps the known balance beside the invoices whose contract could not be read",async()=>{
   const row=(id:string,engagement_id:string)=>({id,engagement_id,client_id:"client",due_date:"2026-09-01",updated_at:"2026-09-08T00:00:00Z"});

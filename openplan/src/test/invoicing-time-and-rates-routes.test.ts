@@ -507,7 +507,7 @@ describe("POST /api/invoicing/time-entries", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
-      error: "Engagement is not available in the requested workspace",
+      error: "Contract is not available in the requested workspace",
     });
     expect(timeEntryInsertMock).not.toHaveBeenCalled();
   });

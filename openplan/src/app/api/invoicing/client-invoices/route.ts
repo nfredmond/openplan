@@ -213,7 +213,7 @@ export async function POST(request: NextRequest) {
           engagementId: parsed.data.engagementId,
           message: engagementError?.message ?? null,
         });
-        return NextResponse.json({ error: "Engagement is not available in the requested workspace" }, { status: 400 });
+        return NextResponse.json({ error: "Contract is not available in the requested workspace" }, { status: 400 });
       }
 
       if (engagementRow.client_id !== parsed.data.clientId) {
@@ -222,7 +222,7 @@ export async function POST(request: NextRequest) {
           engagementId: parsed.data.engagementId,
           clientId: parsed.data.clientId,
         });
-        return NextResponse.json({ error: "Engagement does not belong to the selected client" }, { status: 400 });
+        return NextResponse.json({ error: "Contract does not belong to the selected client" }, { status: 400 });
       }
 
       engagement = engagementRow as EngagementRow;
@@ -245,7 +245,7 @@ export async function POST(request: NextRequest) {
       }
 
       if (engagement?.project_id && engagement.project_id !== parsed.data.projectId) {
-        return NextResponse.json({ error: "Engagement is linked to a different project" }, { status: 400 });
+        return NextResponse.json({ error: "Contract is linked to a different project" }, { status: 400 });
       }
     }
 

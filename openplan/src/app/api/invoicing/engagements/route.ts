@@ -129,7 +129,7 @@ export async function POST(request: NextRequest) {
         code: error.code ?? null,
         workspaceId: parsed.data.workspaceId,
       });
-      return saveFailedResponse(error, "Failed to create engagement");
+      return saveFailedResponse(error, "Failed to create contract");
     }
 
     audit.info("invoicing_engagement_created", {
@@ -142,6 +142,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ engagement: data }, { status: 201 });
   } catch (error) {
     audit.error("invoicing_engagement_create_unhandled_error", { durationMs: Date.now() - startedAt, error });
-    return NextResponse.json({ error: "Unexpected error while creating engagement" }, { status: 500 });
+    return NextResponse.json({ error: "Unexpected error while creating contract" }, { status: 500 });
   }
 }
