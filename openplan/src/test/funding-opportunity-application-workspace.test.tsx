@@ -309,6 +309,18 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     expect(initCall?.body).toEqual({ catalogKey: "atp" });
   });
 
+  it("opens a blank application at the box for its first section", async () => {
+    await openWorkspace(applicationPayload({ sections: [], attachments: [], kbDocumentOptions: [], reportArtifactOptions: [] }));
+    await screen.findByTestId("application-init");
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) =>
+      init?.method === "POST" ? jsonResponse(201, { sections: [], attachments: [] }) : jsonResponse(200, applicationPayload({ sections: [], attachments: [] }))
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Initialize application" }));
+    await waitFor(() => expect(screen.getByLabelText("New section title")).toHaveFocus());
+    expect(screen.queryByTestId("application-init")).toBeNull();
+    expect(recordedCalls().find((call) => call.method === "POST")?.body).toEqual({});
+  });
+
   it("offers one ATP program in the template picker, under the program's key (KI-2026-11-16-033)", async () => {
     await openWorkspace(
       applicationPayload({ sections: [], attachments: [], kbDocumentOptions: [], reportArtifactOptions: [] })
@@ -336,11 +348,11 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     await waitFor(() => expect(recordedCalls().find((call) => call.method === "POST")?.body).toEqual({ catalogKey: "atp" }));
   });
 
-  it("starts the template picker on the custom scaffold when no tracked program is known", async () => {
+  it("starts the template picker on a blank application when no tracked program is known", async () => {
     await openWorkspace(applicationPayload({ sections: [], attachments: [], kbDocumentOptions: [], reportArtifactOptions: [] }));
     const picker = (await screen.findByLabelText("Application template")) as HTMLSelectElement;
     expect(picker.value).toBe("");
-    expect(picker.selectedOptions[0].textContent).toBe("Custom scaffold (no template)");
+    expect(picker.selectedOptions[0].textContent).toBe("Blank, add your own sections");
   });
 
   it("labels a checklist item required if applicable only on an application seeded from a template that says so", async () => {

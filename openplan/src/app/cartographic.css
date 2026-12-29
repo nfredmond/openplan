@@ -654,8 +654,11 @@ html.dark .op-cart-layer-item__swatch {
 
 .op-cart-legend {
   /* No hardcoded top: the dock stacks it under the layers panel at whatever
-     height that panel turns out to be. */
-  flex-shrink: 0;
+     height that panel turns out to be. On a short window it gives up height
+     too and scrolls, down to its heading, so the layer switches stay usable. */
+  flex-shrink: 1;
+  min-height: 44px;
+  overflow-y: auto;
   width: 100%;
   background: var(--panel);
   backdrop-filter: blur(18px);
@@ -1200,6 +1203,13 @@ body[data-surface-wide="true"] .op-cart-legend:focus-within {
 @media (min-width: 1200px) {
   body[data-surface-beside-map="true"] .op-cart-inspector {
     left: calc(272px + var(--op-cart-beside-width) + 16px);
+  }
+}
+/* The layer switches keep room for a few rows on a short window. Below this
+   width the panel shows only its coverage notes. */
+@media (min-width: 1101px) {
+  .op-cart-layers {
+    min-height: 120px;
   }
 }
 /* From 1024 to 1100px the header widens to the window edge (see the
@@ -2237,6 +2247,21 @@ body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdr
 @media (max-width: 720px) {
   body .op-cart-shell.op-cart-shell:has(.op-cart-mapdock) .op-cart-surface {
     top: 244px;
+  }
+  /* Below the 56px header and the full width, so the button and the coverage
+     notes both fit above the page. The button's note is read out, and shown
+     once the page is hidden. */
+  .op-cart-mapdock {
+    top: 64px;
+    left: 16px;
+    width: auto;
+  }
+  .op-cart-mapread__btn[aria-pressed="false"] + .op-cart-mapread__state {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 

@@ -209,6 +209,8 @@ export function FundingOpportunityApplicationBody({
   const [initCatalogKey, setInitCatalogKey] = useState(trackedCatalogKey ?? "");
   const [isInitializing, setIsInitializing] = useState(false);
 
+  // A blank application holds no rows until its first section is saved.
+  const [startedBlank, setStartedBlank] = useState(false);
   const [newSectionTitle, setNewSectionTitle] = useState("");
   const [newSectionGuidance, setNewSectionGuidance] = useState("");
   const [newSectionAiDrafting, setNewSectionAiDrafting] = useState(true);
@@ -349,6 +351,7 @@ export function FundingOpportunityApplicationBody({
       }
       setSections(parseSectionRows(payload.sections));
       setAttachments(parseAttachmentRows(payload.attachments));
+      setStartedBlank(true);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "Failed to initialize the application");
     } finally {
@@ -587,7 +590,7 @@ export function FundingOpportunityApplicationBody({
     }
   }
 
-  const isEmptyApplication = hasLoaded && sections.length === 0 && attachments.length === 0;
+  const isEmptyApplication = hasLoaded && !startedBlank && sections.length === 0 && attachments.length === 0;
   // Text kept for a section that is gone, for example one a teammate removed.
   // It still makes the browser ask before leaving, so it needs a place on screen.
   const removedSectionText =
@@ -657,10 +660,8 @@ export function FundingOpportunityApplicationBody({
             </p>
           ) : (
             <p className="text-muted-foreground">
-              No application is set up for this opportunity yet. Seed it from a catalog program
-              template (matched by explicit key only, and always verify against the current
-              NOFO/guidelines) or start a custom scaffold. Any funder anywhere works without a
-              template.
+              No application is set up for this opportunity yet. Start from a program&apos;s outline
+              and check it against the current guidelines, or start blank and add your own sections.
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2">
@@ -671,7 +672,7 @@ export function FundingOpportunityApplicationBody({
                 value={initCatalogKey}
                 onChange={(event) => setInitCatalogKey(event.target.value)}
               >
-                <option value="">Custom scaffold (no template)</option>
+                <option value="">Blank, add your own sections</option>
                 {catalogTemplateOptions.map((option) => (
                   <option key={option.key} value={option.key}>
                     {option.name}
@@ -745,6 +746,7 @@ export function FundingOpportunityApplicationBody({
               <div className="mt-2 space-y-2">
                 <Input
                   aria-label="New section title"
+                  autoFocus={startedBlank && sections.length === 0}
                   placeholder="Section title (as the funder names it)"
                   value={newSectionTitle}
                   onChange={(event) => setNewSectionTitle(event.target.value)}

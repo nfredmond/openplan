@@ -1113,14 +1113,19 @@ export function portfolioGapNotKnown(
   return snapshot.linkedProjectCount > 0 && portfolioNeedNotSetCount(snapshot) === snapshot.linkedProjectCount;
 }
 
-/** "at most 2 with a gap, 7 with no funding need set": the gap count never stands for projects nobody could compare. */
+/** "at most 2 with a gap, 7 with no funding need set, 1 not assessed": every linked project falls in one group. */
 export function gapCountText(counts: {
+  linkedProjectCount: number;
+  fundedProjectCount: number;
+  likelyCoveredProjectCount: number;
   unfundedProjectCount: number;
   gapCountAtMost: boolean;
   needNotSetProjectCount: number;
 }): string {
   const needs = counts.needNotSetProjectCount > 0 ? `, ${counts.needNotSetProjectCount} with no funding need set` : "";
-  return `${counts.gapCountAtMost ? "at most " : ""}${counts.unfundedProjectCount} with a gap${needs}`;
+  const notAssessed = counts.linkedProjectCount - counts.fundedProjectCount - counts.likelyCoveredProjectCount
+    - counts.unfundedProjectCount - counts.needNotSetProjectCount;
+  return `${counts.gapCountAtMost ? "at most " : ""}${counts.unfundedProjectCount} with a gap${needs}${notAssessed > 0 ? `, ${notAssessed} not assessed` : ""}`;
 }
 
 type ReimbursementTotals = Pick<PortfolioFundingSnapshot, "paidReimbursementAmount" | "outstandingReimbursementAmount" | "uninvoicedAwardAmount">;
