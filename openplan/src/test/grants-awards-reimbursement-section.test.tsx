@@ -148,6 +148,19 @@ describe("Grants reimbursement closure presentation", () => {
     expect(screen.getByRole("link", { name: "Check the pending request in Invoicing" })).toHaveAttribute("href", expect.stringContaining("focusInvoiceId=open-request"));
   });
 
+  it("counts a project whose award has recorded terms, so the line adds up to every project", () => {
+    const plain = stack([award({ spending_status: "active", closure_basis: null, closed_at: null })], []);
+    const managed = stack([award({ id: "terms-award", spending_status: "active", closure_basis: null, closed_at: null,
+      current_handoff_revision_id: "revision-1", latest_handoff_revision_id: "revision-1" })], []);
+    const other = { ...managed, project: { id: "project-2", name: "Second project" } };
+    const view = render(<GrantsAwardsReimbursementSection {...props(plain)} fundingProjectStacks={[plain, other]} fundingAwardsCount={2} />);
+    expect(inline("1 not started")).toBeInTheDocument();
+    expect(inline("1 not assessed")).toBeInTheDocument();
+    view.rerender(<GrantsAwardsReimbursementSection {...props(stack())} />);
+    expect(inline("1 financially closed")).toBeInTheDocument();
+    expect(screen.queryByText("not assessed", { exact: false, selector: ".module-inline-item" })).toBeNull();
+  });
+
   it("does not count money paid on closed awards as progress against an untouched open award", () => {
     const item = stack([award(), award({ id: "open-award", spending_status: "active", awarded_amount: 10000 })]);
     render(<GrantsAwardsReimbursementSection {...props(item)} />);

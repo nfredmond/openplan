@@ -142,6 +142,8 @@ export function GrantsAwardsReimbursementSection({
   const reimbursementPaidCount = stacks.filter((stack) => stack.reimbursement.reimbursementStatus === "paid").length;
   const financiallyClosedCount = stacks.filter((stack) => stack.reimbursement.financiallyClosed).length;
   const closureUnassessedCount = stacks.filter((stack) => stack.reimbursement.closureUnassessed).length;
+  const notAssessedCount = stacks.filter(({ reimbursement }) =>
+    reimbursement.reimbursementStatus === "unknown" && !reimbursement.financiallyClosed && !reimbursement.closureUnassessed).length;
   const composerStack = reimbursementComposerStack ? (() => {
     const stack = stacks.find((item) => item.project.id === reimbursementComposerStack.project.id);
     if (!stack) return reimbursementComposerStack;
@@ -235,6 +237,7 @@ export function GrantsAwardsReimbursementSection({
         <span className="module-inline-item"><strong>{reimbursementPaidCount}</strong> fully reimbursed</span>
         {financiallyClosedCount > 0 ? <span className="module-inline-item"><strong>{financiallyClosedCount}</strong> financially closed</span> : null}
         {closureUnassessedCount > 0 ? <span className="module-inline-item"><strong>{closureUnassessedCount}</strong> closure needs verification</span> : null}
+        {notAssessedCount > 0 ? <span className="module-inline-item"><strong>{notAssessedCount}</strong> not assessed</span> : null}
         <span className="module-inline-item"><strong>{requestTotalsText(linkedInvoices, "paid")}</strong> paid</span>
         <span className="module-inline-item"><strong>{requestTotalsText(linkedInvoices, "outstanding")}</strong> outstanding</span>
       </div>
