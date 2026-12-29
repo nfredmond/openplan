@@ -1,7 +1,9 @@
 "use client";
 
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import type { WorkspaceOption } from "@/lib/workspaces/current";
+import { moveTabTo } from "@/lib/workspaces/page-workspace";
 import { WorkspaceSwitchButton } from "./workspace-switcher";
 
 type ReaderWorkspaces = { currentWorkspaceId: string | null; workspaces: WorkspaceOption[] };
@@ -37,4 +39,25 @@ export function RecordWorkspaceGate({ workspaceId, children }: { workspaceId: st
   const { currentWorkspaceId, workspaces } = useContext(ReaderWorkspacesContext);
   const other = workspaceId === currentWorkspaceId ? undefined : workspaces.find((option) => option.id === workspaceId);
   return other ? <RecordWorkspaceSwitch workspace={other} /> : children;
+}
+
+/** Reads the whole frame again without naming a workspace, so the server picks one the person still belongs to. */
+export function LeftWorkspaceRefresh() {
+  const router = useRouter();
+  useEffect(() => {
+    moveTabTo("another");
+    router.refresh();
+  }, [router]);
+  return null;
+}
+
+/** Around a page that found no workspace. If the header still names one, the person left it while the tab was open. */
+export function LeftWorkspaceNotice({ children }: { children: ReactNode }) {
+  const { currentWorkspaceId } = useContext(ReaderWorkspacesContext);
+  return (
+    <>
+      {currentWorkspaceId ? <LeftWorkspaceRefresh /> : null}
+      {children}
+    </>
+  );
 }

@@ -5,18 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check, ChevronsUpDown, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { WorkspaceOption } from "@/lib/workspaces/current";
-
-async function postActiveWorkspace(workspaceId: string): Promise<void> {
-  const res = await fetch("/api/workspaces/active", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ workspaceId }),
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? "Could not switch workspace");
-  }
-}
+import { chooseWorkspace } from "@/lib/workspaces/page-workspace";
 
 /**
  * Direct switch used where OpenPlan knows which workspace contains waiting work.
@@ -50,7 +39,7 @@ export function WorkspaceSwitchButton({
           setPending(true);
           setError(null);
           try {
-            await postActiveWorkspace(workspaceId);
+            await chooseWorkspace(workspaceId);
             if (href) router.push(href);
             router.refresh();
           } catch (switchError) {
@@ -73,7 +62,7 @@ export function WorkspaceSwitchButton({
  *
  * A user can belong to more than one workspace (their own plus any they were
  * invited to); this is how they move between them. The selection persists
- * server-side (POST /api/workspaces/active writes an httpOnly cookie that every
+ * server-side (POST /api/workspaces/active writes a cookie that every
  * page loader reads back), so the browser is never the source of truth — this
  * component is handed the current selection as a prop and only tells the server
  * to change it, then refreshes.
@@ -109,7 +98,7 @@ export function WorkspaceSwitcher({
     setPendingId(workspaceId);
     setError(null);
     try {
-      await postActiveWorkspace(workspaceId);
+      await chooseWorkspace(workspaceId);
       setOpen(false);
       // The selection lives in a server cookie; refresh so every server
       // component re-resolves against the new active workspace.

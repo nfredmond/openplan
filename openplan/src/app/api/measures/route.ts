@@ -107,7 +107,7 @@ export async function POST(request: NextRequest) {
     const membership = membershipResult.membership;
     if (!membership || !canAccessWorkspaceAction("programs.write", membership.role)) {
       audit.warn("forbidden", { role: membership?.role ?? null });
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      return NextResponse.json({ error: membershipResult.refusal ?? "Forbidden" }, { status: 403 });
     }
 
     // Scoped to the caller's workspace, so someone else's program is not found

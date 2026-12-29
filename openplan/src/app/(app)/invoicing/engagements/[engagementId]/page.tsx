@@ -1,4 +1,5 @@
 import { ContractManagement } from "@/components/invoicing/contracts/contract-management";
+import { RecordWorkspaceGate } from "@/components/workspaces/record-workspace-gate";
 import { contractAccess } from "@/lib/invoicing/contracts/server";
 import type { ContractState } from "@/lib/invoicing/contracts/schema";
 import { notFound } from "next/navigation";
@@ -21,5 +22,5 @@ export default async function ContractPage({params}:{params:Promise<{engagementI
  // consultant with contract access may not be a workspace member; it is scoped to the workspace the
  // authorized contract read returned and reads only the zone columns. A failed read answers UTC.
  const calendar=await loadWorkspaceCalendar(access.service,state.engagement.workspace_id);
- return <ContractManagement key={access.user.id} userId={access.user.id} initial={state} timeZone={calendar.timeZone}/>;
+ return <RecordWorkspaceGate workspaceId={state.engagement.workspace_id}><ContractManagement key={access.user.id} userId={access.user.id} initial={state} timeZone={calendar.timeZone}/></RecordWorkspaceGate>;
 }

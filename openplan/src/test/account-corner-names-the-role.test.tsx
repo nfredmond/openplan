@@ -14,7 +14,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const authGetUser = vi.fn();
 const loadContext = vi.fn();
 
-vi.mock("next/navigation", () => ({ redirect: vi.fn(), useRouter: () => ({ refresh: vi.fn() }) }));
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn(),
+  useRouter: () => ({ refresh }),
+  usePathname: () => "/projects",
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -37,7 +43,7 @@ const { passThrough, nothing } = vi.hoisted(() => ({
 
 vi.mock("@/components/assistant/app-copilot", () => ({ AppCopilot: nothing }));
 vi.mock("@/components/nav/navigation-progress", () => ({ NavigationProgress: nothing }));
-vi.mock("@/components/onboarding/onboarding-wizard", () => ({ OnboardingWizard: nothing }));
+vi.mock("@/components/onboarding/onboarding-wizard", () => ({ OnboardingWizard: () => "first workspace" }));
 vi.mock("@/components/cartographic/cartographic-context", () => ({ CartographicProvider: passThrough }));
 vi.mock("@/components/cartographic/aerial-ortho-layer-context", () => ({ AerialOrthoLayerProvider: passThrough }));
 vi.mock("@/components/cartographic/cartographic-zoom-controls", () => ({ CartographicZoomControls: nothing }));
@@ -63,6 +69,7 @@ vi.mock("@/components/cartographic/cartographic-rail", () => ({ CartographicRail
 import { RecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { CartographicShell } from "@/components/cartographic/cartographic-shell";
 import { RecordWorkspaceGate } from "@/components/workspaces/record-workspace-gate";
+import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 
 async function accountCorner(children: ReactNode = <p>page</p>) {
   // The layout hands the shell its client and the user it already checked.
@@ -127,6 +134,31 @@ describe("the account corner names the role", () => {
     loadContext.mockResolvedValue({ ...context, workspace: { ...context.workspace, time_zone: "America/New_York" } });
     await accountCorner(<p><RecordStamp value="2026-12-29T17:00:00Z" /></p>);
     expect(screen.getByText(/Dec 29, 2026, 12:00\sPM EST/)).toBeInTheDocument();
+  });
+});
+
+describe("the workspace the tab shows", () => {
+  beforeEach(() => refresh.mockReset());
+
+  it("is carried on the frame, where every request reads it", async () => {
+    signedInAs("member");
+    await accountCorner();
+    expect(document.querySelector("[data-page-workspace]")).toHaveAttribute("data-page-workspace", "workspace-1");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("is read again when a page finds the person is no longer in it", async () => {
+    signedInAs("member");
+    await accountCorner(<WorkspaceMembershipRequired moduleLabel="Projects" />);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not offer to set up a first workspace to a person who left the one shown", async () => {
+    signedInAs(null);
+    loadContext.mockResolvedValue({ ...(await loadContext()), refusal: "left" });
+    await accountCorner();
+    expect(screen.queryByText("first workspace")).toBeNull();
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });
 

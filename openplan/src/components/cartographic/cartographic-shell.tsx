@@ -6,7 +6,8 @@ import { AppCopilot } from "@/components/assistant/app-copilot";
 import { buildRailGroups } from "@/components/nav/nav-registry";
 import { NavigationProgress } from "@/components/nav/navigation-progress";
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
-import { ReaderWorkspacesProvider } from "@/components/workspaces/record-workspace-gate";
+import { LeftWorkspaceRefresh, ReaderWorkspacesProvider } from "@/components/workspaces/record-workspace-gate";
+import { WorkspaceFollower } from "@/components/workspaces/workspace-follower";
 import { workspaceRoleLabel } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
 import { getRenderWorkspace } from "@/lib/workspaces/render";
@@ -85,9 +86,9 @@ export async function CartographicShell({
   supabase: Awaited<ReturnType<typeof createClient>>;
   user: User | null;
 }) {
-  const { membership, workspace, options: workspaceOptions } = user
+  const { membership, workspace, options: workspaceOptions, refusal: leftWorkspace } = user
     ? await getRenderWorkspace(supabase, user.id)
-    : { membership: undefined, workspace: null, options: [] };
+    : { membership: undefined, workspace: null, options: [], refusal: null };
 
   const shellState = resolveWorkspaceShellState({
     membership,
@@ -140,7 +141,7 @@ export async function CartographicShell({
         key={membership?.workspace_id ?? "no-workspace"}
         workspaceId={membership?.workspace_id ?? null}
       >
-      <div className="op-cart-shell">
+      <div className="op-cart-shell" data-page-workspace={membership?.workspace_id}>
         <NavigationProgress />
         <CartographicMapBackdropLoader
           homeMapView={homeMapView}
@@ -161,7 +162,9 @@ export async function CartographicShell({
 
         <CartographicOverviewSurface>
           <ReaderWorkspacesProvider currentWorkspaceId={membership?.workspace_id ?? null} workspaces={workspaceOptions}>
-            {showOnboarding ? <OnboardingWizard defaultWorkspaceName={orgNameHint} /> : children}
+            <WorkspaceFollower currentWorkspaceId={membership?.workspace_id ?? null} workspaces={workspaceOptions}>
+              {leftWorkspace ? <LeftWorkspaceRefresh /> : showOnboarding ? <OnboardingWizard defaultWorkspaceName={orgNameHint} /> : children}
+            </WorkspaceFollower>
           </ReaderWorkspacesProvider>
         </CartographicOverviewSurface>
 
