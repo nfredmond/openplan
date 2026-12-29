@@ -117,8 +117,9 @@ export async function POST(request: NextRequest) {
 
   // An application reminder could be stored under two days when the workspace's
   // time zone changed. The inbox shows one, so reading it reads the other.
+  let repeatsRead = 0;
   if (result.data?.kind === "grant_application_due") {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("work_notifications")
       .update({ is_read: true, read_at: readAt })
       .eq("recipient_user_id", user.id)
@@ -127,8 +128,9 @@ export async function POST(request: NextRequest) {
       .eq("subject_id", result.data.subject_id)
       .select("id");
     if (error) audit.warn("work_notifications_mark_read_repeat_failed", { message: error.message });
+    repeatsRead = (data ?? []).length;
   }
 
-  audit.info("work_notifications_marked_read", { notificationId: parsed.data.notificationId });
+  audit.info("work_notifications_marked_read", { notificationId: parsed.data.notificationId, repeatsRead });
   return NextResponse.json({ ok: true }, { status: 200 });
 }
