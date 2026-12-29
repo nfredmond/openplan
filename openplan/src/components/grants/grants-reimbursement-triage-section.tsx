@@ -203,6 +203,7 @@ export function GrantsReimbursementTriageSection({
                           workspaceId={workspaceId}
                           projectId={invoice.project_id}
                           currentFundingAwardId={invoice.funding_award_id}
+                          hasRecordedTerms={Boolean(invoice.award_handoff_revision_id)}
                           exactMatchFundingAwardId={exactMatchFundingAward?.id ?? null}
                           autoSelectExactMatch={isFocusedRow}
                           fundingAwards={fundingAwardOptions}

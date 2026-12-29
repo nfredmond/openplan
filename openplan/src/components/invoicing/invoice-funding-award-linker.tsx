@@ -26,6 +26,7 @@ type InvoiceFundingAwardLinkerProps = {
   isFocusedRow?: boolean;
   currentFundingAwardId?: string | null;
   /** The request's status. An approved or paid request keeps the award it is on. */
+  hasRecordedTerms?: boolean;
   requestStatus?: string | null;
   exactMatchFundingAwardId?: string | null;
   autoSelectExactMatch?: boolean;
@@ -63,6 +64,7 @@ function InvoiceFundingAwardLinkerSession({
   projectId,
   isFocusedRow = false,
   currentFundingAwardId = null,
+  hasRecordedTerms = false,
   requestStatus = null,
   exactMatchFundingAwardId = null,
   autoSelectExactMatch = false,
@@ -108,7 +110,7 @@ function InvoiceFundingAwardLinkerSession({
   const currentAwardUnavailable = Boolean(currentFundingAwardId && !currentAward);
   const selectedAward = visibleFundingAwards.find((award) => award.id === selectedFundingAwardId);
   const currentAwardClosed = Boolean(currentAward && isLinkProtected(currentAward));
-  const linkFixed = invoiceAwardLinkIsFixed(requestStatus, currentFundingAwardId);
+  const linkFixed = hasRecordedTerms || invoiceAwardLinkIsFixed(requestStatus, currentFundingAwardId);
   const currentLinkProtected = currentAwardClosed || linkFixed;
   const selectedLinkProtected = Boolean(selectedAward && isLinkProtected(selectedAward));
   const linkChangeBlocked = currentAwardUnavailable || currentLinkProtected || selectedLinkProtected || Boolean(selectedFundingAwardId && !selectedAward);
@@ -296,9 +298,9 @@ function InvoiceFundingAwardLinkerSession({
             {terms?.effectiveTerms ? (
               <details>
                 <summary>Review current award conditions</summary>
-                <p className="text-xs">Current version: {terms.award.current_handoff_revision_id}.</p>
+                <p className="text-xs">Current version: {terms.names.get(terms.award.current_handoff_revision_id ?? "")}.</p>
                 <p className="text-xs">Currency: {terms.award.currency_code ?? "not recorded"}.</p>
-                <InvoiceAwardTermsReview terms={terms.effectiveTerms} />
+                <InvoiceAwardTermsReview terms={terms.effectiveTerms} names={terms.names} />
                 <label><input type="checkbox" checked={reviewed} disabled={linkConflict} onChange={(event) => setReviewedTermsKey(event.target.checked ? termsReviewKey : null)} /> I reviewed the current award conditions and currency.</label>
               </details>
             ) : null}
@@ -354,7 +356,7 @@ function InvoiceFundingAwardLinkerSession({
 
           {currentFundingAwardId ? <p id={selectedAward && !hasChanges ? selectedLabelId : undefined} className="text-xs [overflow-wrap:anywhere]">Saved award: {currentAward ? awardLabel(currentAward) : "details unavailable"}.</p> : null}
           {currentAwardUnavailable ? <p className="text-xs text-muted-foreground">Saved award details are unavailable. Reload before changing the funding link.</p> : null}
-          {linkFixed ? <p className="text-xs text-muted-foreground">{fixedAwardLinkMessage(requestStatus)}</p> : null}
+          {linkFixed ? <p className="text-xs text-muted-foreground">{hasRecordedTerms ? "A request made under recorded terms cannot be unlinked or moved to another award." : fixedAwardLinkMessage(requestStatus)}</p> : null}
           {currentAwardClosed && !linkFixed ? <p className="text-xs text-muted-foreground">This award is closed. Reopen it before changing the funding link.</p> : null}
           {selectedAward?.spendingStatus === "fully_spent" && !selectedLinkProtected ? <p className="text-xs text-muted-foreground">This award is closed. Use this link only to record historical invoices.</p> : null}
 

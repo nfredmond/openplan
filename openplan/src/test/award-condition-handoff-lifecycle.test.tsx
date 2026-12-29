@@ -136,7 +136,7 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     const rescinded=await view("rescinded");
     const after=await current();
     expect(after.getByText("Issuance decision: Award rescinded. Synthetic funder letter")).toBeInTheDocument();
-    expect(after.getByText(`Prior issuance version: ${handoffId(10)}.`)).toBeInTheDocument();
+    expect(after.getByText(`Prior issuance version: name unavailable.`)).toBeInTheDocument();
     rescinded.unmount();
     await view("corrected");
     expect((await current()).getByText("Issuance decision: Award corrected. Synthetic funder letter")).toBeInTheDocument();

@@ -56,7 +56,7 @@ const reviewProps = {
 function composerHandoff() {
   return {
     award: { id: handoffId(3), workspace_id: handoffId(1), project_id: handoffId(2), current_handoff_revision_id: handoffId(11) as string | null, latest_handoff_revision_id: handoffId(11) as string | null, currency_code: "USD" as string | null },
-    history: [{ id: handoffId(11), terms: awardTermsFixture() }],
+    history: [{ id: handoffId(11), sequence: 2, terms: awardTermsFixture() }],
   };
 }
 function openReview() {
@@ -356,7 +356,7 @@ describe("InvoiceRecordComposer", () => {
     render(<InvoiceRecordComposer {...reviewProps} />);
     openReview();
     const acknowledgement = await screen.findByLabelText(/I reviewed this exact current terms version/);
-    expect(screen.getByText(`Current version: ${handoffId(11)}. Currency: USD.`)).toBeInTheDocument();
+    expect(screen.getByText(`Current version: revision 2. Currency: USD.`)).toBeInTheDocument();
     for (const text of [
       "Recorded award ceiling: $100.01. Required match: $0.00.",
       "Scope: Source-entered scope", "Award applicability: Unresolved, no geographic default",
