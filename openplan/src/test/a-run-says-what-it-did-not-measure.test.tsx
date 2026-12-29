@@ -315,8 +315,54 @@ describe("a run says what it did not measure", () => {
     expect(presentRunSummary("0 pedestrian fatalities.", metrics).withheld).toBe(true);
     expect(presentRunSummary("Fatal crashes: 3.", { sourceSnapshots: { crashes: { source: "state", truncated: true } } }).withheld).toBe(true);
     expect(presentRunSummary("0 of 3 tracts flagged.", { ...metrics, disadvantagedTracts: null }).withheld).toBe(true);
-    expect(presentRunSummary("0 of 3 tracts flagged.", { ...metrics, disadvantagedTracts: 0, proxyUnjudgedTracts: 1 }).withheld).toBe(true);
-    expect(presentRunSummary("0 of 3 tracts flagged, 1 could not be judged.", { ...metrics, disadvantagedTracts: 0, proxyUnjudgedTracts: 1 }).withheld).toBe(false);
+  });
+
+  it("wants the number of unjudged tracts beside a flagged count, in any plain wording", () => {
+    const metrics = { ...measuredMetrics, tractCount: 11, disadvantagedTracts: 2, pctDisadvantaged: null, proxyUnjudgedTracts: 1 };
+    for (const sentence of [
+      "2 of 11 tracts flagged, 1 could not be judged.",
+      "2 of 11 tracts were flagged by the proxy. 1 could not be judged.",
+      "The screening proxy flagged 2 of 11 tracts, with 1 tract that could not be judged.",
+      "2 of 11 tracts were flagged. One of the tracts could not be judged.",
+      "2 of 11 tracts were flagged and 1 of 11 tracts could not be judged.",
+    ]) {
+      expect(presentRunSummary(sentence, metrics), sentence).toEqual({ withheld: false, text: sentence });
+    }
+    for (const sentence of [
+      "2 of 11 tracts were flagged.",
+      "2 of 11 tracts were flagged and some could not be judged.",
+      "2 of 11 tracts were flagged. 3 could not be judged.",
+    ]) {
+      expect(presentRunSummary(sentence, metrics).withheld, sentence).toBe(true);
+    }
+    expect(presentRunSummary("2 of 11 tracts were flagged and 1 of 11 tracts could not be judged.", { ...metrics, proxyUnjudgedTracts: 11 }).withheld).toBe(true);
+  });
+
+  it("keeps true sentences about what a fatal-only source leaves out", () => {
+    const fatalOnly = {
+      ...measuredMetrics, totalFatalCrashes: 2, totalFatalities: 3, totalInjuryCrashes: null, severeInjuryCrashes: null,
+      sourceSnapshots: { crashes: { source: "fars-national", severityCompleteness: "fatal_only", truncated: false } },
+    };
+    for (const sentence of [
+      "The area recorded 2 fatal crashes and 3 fatalities. The source carries no injury crash data.",
+      "The federal file records no injury crashes, so injury figures are unavailable rather than zero.",
+      "There were 2 fatal crashes and no severe injury crash data is available.",
+      "Injury crashes: no data.",
+    ]) {
+      expect(presentRunSummary(sentence, fatalOnly), sentence).toEqual({ withheld: false, text: sentence });
+    }
+    for (const sentence of [
+      "There were no injury crashes.",
+      "The corridor recorded no injury crashes.",
+      "The source reports 0 injury crashes.",
+      "The data reports no injury crashes in this corridor.",
+      "The source carries no injury crash data. There were no severe injury crashes.",
+    ]) {
+      expect(presentRunSummary(sentence, fatalOnly).withheld, sentence).toBe(true);
+    }
+    // A source that does list injuries leaves nothing out by saying so.
+    const allSeverities = { ...fatalOnly, sourceSnapshots: { crashes: { source: "state", severityCompleteness: "kabco_full", truncated: true } } };
+    expect(presentRunSummary("The state file records no injury crashes.", allSeverities).withheld).toBe(true);
   });
 
   it.each([
@@ -330,11 +376,10 @@ describe("a run says what it did not measure", () => {
     expect(presentRunSummary(sentence, { totalFatalCrashes: null, pctWalk: null, pctWfh: null, disadvantagedTracts: null }).withheld).toBe(true);
   });
 
-  it("respects missing medians in older runs and keeps a fully measured zero unchanged", () => {
-    const metrics = { ...measuredMetrics, disadvantagedTracts: 0, pctDisadvantaged: 0, tractsWithoutReportedMedian: 1 };
-    expect(presentRunMetrics(metrics)).toMatchObject({ pctDisadvantaged: null, equityScore: null, overallScore: null, proxyUnjudgedTracts: 1 });
-    expect(presentRunSummary("0 of 3 tracts flagged.", metrics).withheld).toBe(true);
-    expect(presentRunMetrics({ ...metrics, tractsWithoutReportedMedian: 0 })).toMatchObject({ pctDisadvantaged: 0, equityScore: 0 });
+  it("keeps the percentage, the scores and the prose of a run with a missing median", () => {
+    const metrics = { ...measuredMetrics, disadvantagedTracts: 0, pctDisadvantaged: 0, tractsWithoutReportedMedian: 1, proxyUnjudgedTracts: 1 };
+    expect(presentRunMetrics(metrics)).toMatchObject({ pctDisadvantaged: 0, equityScore: 0, overallScore: 60, proxyUnjudgedTracts: 1 });
+    expect(presentRunSummary("0 of 3 tracts flagged.", metrics).withheld).toBe(false);
   });
 
   it("does not call jobs estimated when there was nothing to estimate them from", () => {

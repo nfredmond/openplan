@@ -1,4 +1,4 @@
-import { federalJustice40NarrativeLine, proxyEquityNarrativeLine, unjudgedTractsNote } from "@/lib/data-sources/equity-designation/disclosure";
+import { federalJustice40NarrativeLine, proxyEquityNarrativeLine } from "@/lib/data-sources/equity-designation/disclosure";
 import { notDeterminedJustice40 } from "@/lib/data-sources/equity-designation/types";
 import { resolveEstimatedDomains } from "./estimated-source";
 import { presentRunGeojson, presentRunMetrics, unmeasuredCensusFigures, withMeasuredFigures } from "./run-evidence";
@@ -68,6 +68,21 @@ const censusReadings = {
   pctDisadvantaged: reading("(?:of )?(?:disadvantaged tracts|tracts flagged)", percent),
 };
 
+// "No injury crash data" says a figure is missing. "No injury crashes" says it is zero.
+const absentData = /\bno (?:(?:fatal|non-?fatal|injury|severe|serious|pedestrian|bicyclist|cyclist|fatality|traffic|crash|severity|and|or)[ -])*(?:data|figures?|counts?|information|statistics)\b/gi;
+// Said of a file that lists only fatal crashes, "no injury crashes" is what it leaves out.
+const fatalOnlySource = /\b(?:source|file|data|dataset|database|census|system|feed|FARS)\b[^.;\n]{0,40}?\b(?:records|carries|reports|has|holds|contains|includes|covers|lists|tracks|publishes) no (?:(?:non-?fatal|injury|severe|serious|and|or)[ -])*injury crash(?:es| records)\b(?! (?:in|on|at|near|along|within|here)\b)/gi;
+
+function statesUnjudgedCount(text: string, count: number): boolean {
+  const word = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][count];
+  const number = [String(count), count.toLocaleString("en-US"), ...(word ? [word] : [])].join("|");
+  // "1 of 11 tracts could not be judged" gives 1, not 11.
+  return new RegExp(
+    String.raw`(?<!\bof (?:the )?|[\d,.])(?:${number})\b(?: (?:of|the|these|[\d,]+|more|others?|additional|census|tracts?|that|which))* could not be judged\b`,
+    "i"
+  ).test(text);
+}
+
 /** Apply the same saved-prose disclosure in reports and their evidence view. */
 export function presentRunSummary(summary: string | null, metrics: Record<string, unknown> | null | undefined) {
   const text = plainRunText(summary ?? "");
@@ -88,17 +103,23 @@ export function presentRunSummary(summary: string | null, metrics: Record<string
   }
   const shown = withMeasuredFigures(metrics ?? {});
   // A warning against inferring zero is not itself a claim of zero.
-  const claims = text.replace(/\b(?:does not|cannot) (?:mean|show|prove|establish) (?:that )?(?:there (?:were|are) )?no\b/gi, "");
+  const crashSource = (metrics?.sourceSnapshots as { crashes?: { severityCompleteness?: unknown } } | null | undefined)?.crashes;
+  const claims = text
+    .replace(/\b(?:does not|cannot) (?:mean|show|prove|establish) (?:that )?(?:there (?:were|are) )?no\b/gi, "")
+    .replace(absentData, "not given")
+    .replace(fatalOnlySource, (said) => (crashSource?.severityCompleteness === "fatal_only" ? "not given" : said));
   if (Object.entries(crashReadings).some(([key, pattern]) => shown[key] == null && pattern.test(claims))) {
     conflicts.push("it states crash counts this run does not support");
   }
   const flagged = /\b(?:\d[\d,]*(?: of \d[\d,]*)? tract(?:s|\(s\))? (?:were |was )?flagged|flagged \d[\d,]*(?: of \d[\d,]*)? tracts?)\b/i.test(text);
-  const note = unjudgedTractsNote(shown.proxyUnjudgedTracts);
+  // The count needs its limit beside it when a withheld figure could change it.
+  // A missing median could not: the proxy's rule leaves that tract out.
+  const unjudged = shown.pctDisadvantaged === null ? Number(shown.proxyUnjudgedTracts ?? 0) : 0;
   const missing = unmeasuredCensusFigures(shown);
   const unavailable = (key: string) => shown[key] === null || missing.includes(key);
   if (
     Object.entries(censusReadings).some(([key, pattern]) => unavailable(key) && pattern.test(text)) ||
-    (flagged && (unavailable("disadvantagedTracts") || (note && !text.includes(note))))
+    (flagged && (unavailable("disadvantagedTracts") || (unjudged > 0 && !statesUnjudgedCount(text, unjudged))))
   ) {
     conflicts.push("it states census shares that were not measured");
   }
