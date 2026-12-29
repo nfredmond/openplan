@@ -1015,7 +1015,7 @@ describe("DELETE /api/invoicing/invoices/[invoiceId]", () => {
 
   it("deletes only the draft the planner saw, and records what it held", async () => {
     expect((await send()).status).toBe(200);
-    expect(filters).toEqual([["id", invoiceId], ["workspace_id", workspaceId], ["status", "draft"], ["updated_at", updatedAt]]);
+    expect(Object.fromEntries(filters)).toEqual({ id: invoiceId, workspace_id: workspaceId, status: "draft", updated_at: updatedAt });
     expect(mockAudit.info).toHaveBeenCalledWith("billing_invoice_draft_deleted", { invoiceId, workspaceId, userId, deleted: removed });
   });
 
