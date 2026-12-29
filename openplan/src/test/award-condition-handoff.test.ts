@@ -80,6 +80,11 @@ describe('source-confirmed award conditions',()=>{
   // A saved snapshot keeps the same totals and the same awards left out.
   for(const facts of [partial,mixed])expect(readComparableFunding(JSON.parse(JSON.stringify(facts)))).toEqual(facts);
  });
+ it('separates the reasons of a snapshot saved before they were sentences',()=>{
+  const saved={...comparableAwardFunding([]),reasons:['Award currency is unassessed','A single comparable currency is not established']};
+  expect(comparableFundingText(saved)).toBe('Unassessed: Award currency is unassessed; A single comparable currency is not established');
+  expect(comparableFundingText({...saved,reasons:['No awards are recorded.','1 award left out: rescinded by the funder.']})).toBe('Unassessed: No awards are recorded; 1 award left out: rescinded by the funder');
+ });
  it('counts nothing standing as zero when the funder rescinded every award',()=>{
   expect(comparableAwardFunding([{...award,current_terms:{state:'rescinded'}}])).toMatchObject({state:'exact',currency:'USD',ceiling:0,match:0});
  });

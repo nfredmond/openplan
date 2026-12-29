@@ -63,6 +63,9 @@ export const awardTermsSchema = z.object({
   const sourced=(sourceId:string|null)=>terms.sources.some((s)=>s.id===sourceId);
   const actual=(value:string)=>value.trim().length>0 && !/not recorded|unresolved|unknown/i.test(value);
   // Each issue carries the path of the box it is about, so the form can say it there.
+  if (terms.issuanceDisposition.state !== "issued" && !terms.issuanceDisposition.priorRevisionId) {
+    ctx.addIssue({ code: "custom", path: ["issuanceDisposition", "priorRevisionId"], message: "Select the version that was corrected or rescinded." });
+  }
   if (["accepted", "declined"].includes(terms.acceptance)) {
     if (!sourced(terms.acceptanceSourceId)) ctx.addIssue({ code: "custom", path: ["acceptanceSourceId"], message: "Select the document showing the acceptance or decline." });
     if (!actual(terms.acceptanceEvidence)) ctx.addIssue({ code: "custom", path: ["acceptanceEvidence"], message: "Cite the acceptance or decline in that document." });
@@ -280,7 +283,8 @@ export function comparableFundingTotals(facts: ComparableFunding, field: "ceilin
 }
 export function comparableFundingText(facts: ComparableFunding, field: "ceiling" | "match" = "ceiling"): string {
   const totals = comparableFundingTotals(facts, field).map(({ amount, currency }) => `${amount} ${currency}`);
-  if (totals.length === 0) return `Unassessed: ${facts.reasons.join(" ") || "Comparable currency and terms are not established"}`;
+  // A snapshot saved earlier holds reasons with no closing period.
+  if (totals.length === 0) return `Unassessed: ${facts.reasons.map((reason) => reason.replace(/\.$/, "")).join("; ") || "Comparable currency and terms are not established"}`;
   return [totals.join(" and "), ...(facts.leftOut ?? []).map((item) => `${item.count} left out, ${item.reason}`)].join("; ");
 }
 /** What a printed document says where a comparable snapshot's `reason` tells staff which screen to use. */

@@ -184,6 +184,20 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     expect(fetchMock.mock.calls.every(([,init])=>!init?.method)).toBe(true);
   });
 
+  it("asks for the earlier version beside its box before a rescission or correction is sent",async()=>{
+    const fetchMock=vi.fn(async(_url:unknown,init?:RequestInit)=>init?.method?reply(ready(JSON.parse(String(init.body)).terms)):reply(history(r1,o1)));vi.stubGlobal("fetch",fetchMock);
+    render(<AwardConditionHandoff canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    await waitFor(()=>expect(screen.getByRole("button",{name:"Review these terms"})).toBeEnabled());
+    fireEvent.change(screen.getByLabelText("Funder's decision"),{target:{value:"rescinded"}});
+    preparePreview();
+    const version=screen.getByLabelText("Version corrected or rescinded");
+    expect(version).toHaveAccessibleDescription("Select the version that was corrected or rescinded.");
+    expect(fetchMock.mock.calls.every(([,init])=>!init?.method)).toBe(true);
+    fireEvent.change(version,{target:{value:r1}});
+    fireEvent.click(screen.getByRole("button",{name:"Review these terms"}));
+    await screen.findByRole("button",{name:"Save these terms"});
+  });
+
   it("marks what a new requirement still needs beside its own boxes",async()=>{
     vi.stubGlobal("fetch",vi.fn(async()=>reply(history(r1,o1))));
     render(<AwardConditionHandoff canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
