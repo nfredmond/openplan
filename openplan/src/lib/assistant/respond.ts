@@ -1494,8 +1494,8 @@ function buildProjectResponse(context: ProjectAssistantContext, workflowId: stri
         runsFailure
           ? unknownBecauseUnread(runsFailure, "recent analysis runs")
           : context.recentRuns.length > 0
-            ? `Latest analysis in this workspace: ${context.recentRuns[0].title}.`
-            : "No analysis has been run in this workspace.",
+            ? `Latest analysis for this project: ${context.recentRuns[0].title}.`
+            : "No analysis has been run for this project.",
       ],
       nextSteps: [
         counts.overlayReadyDatasets > 0
