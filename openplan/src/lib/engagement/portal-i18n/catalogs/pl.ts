@@ -251,6 +251,8 @@ export const PL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftDeviceOnly": "Odpowiedzi pozostają w tej przeglądarce na tym urządzeniu. Opcja „{save}” zachowuje też wersję roboczą w tej witrynie przez {days} dni.",
   "survey.answersRestored": "Przywróciliśmy zapisane odpowiedzi.",
   "survey.sharedComputer": "Odpowiedzi są nadal zapisane w tej przeglądarce. Na wspólnym komputerze proszę użyć przycisku poniżej, aby je usunąć.",
+  "survey.nameHint": "Imię lub nazwa trafia do zespołu projektu razem z odpowiedziami. Można zostawić puste.",
+  "survey.reviewNotice": "Zespół projektu sprawdza każdą wypełnioną ankietę. Odpowiedzi nie są publikowane na tej stronie.",
   "survey.draftSaved": "Zapisano. Można wrócić na tę stronę na tym urządzeniu do dnia {date}.",
   "survey.draftRestored": "Przywróciliśmy odpowiedzi zapisane w dniu {date}.",
   "survey.draftGone": "Wcześniej zapisane odpowiedzi nie są już dostępne, dlatego formularz jest pusty.",

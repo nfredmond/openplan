@@ -251,6 +251,8 @@ export const HMN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftDeviceOnly": "Koj cov lus teb nyob hauv browser no ntawm lub cuab yeej no. “{save}” kuj khaws ib daim ntawv qauv rau ntawm lub vev xaib no tau {days} hnub.",
   "survey.answersRestored": "Peb muab koj cov lus teb uas khaws cia rov qab los lawm.",
   "survey.sharedComputer": "Koj cov lus teb tseem khaws cia hauv browser no. Yog siv lub computer uas sib koom, siv lub khawm hauv qab no kom lwv lawv.",
+  "survey.nameHint": "Koj lub npe mus rau pab neeg ua txoj haujlwm nrog koj cov lus teb. Koj tso tseg tsis sau los tau.",
+  "survey.reviewNotice": "Pab neeg ua txoj haujlwm tshuaj xyuas txhua daim lus teb. Koj cov lus teb tsis tso tawm rau nplooj ntawv no.",
   "survey.draftSaved": "Khaws lawm. Koj rov qab los rau nplooj ntawv no ntawm lub cuab yeej no tau txog {date}.",
   "survey.draftRestored": "Peb muab cov lus teb uas koj khaws rau {date} rov qab los lawm.",
   "survey.draftGone": "Cov lus teb uas koj khaws ua ntej tsis muaj lawm, yog li daim ntawv no pib khoob.",

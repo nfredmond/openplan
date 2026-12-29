@@ -184,7 +184,7 @@ const PENDING_COPY_LOCALE: PortalLocale = "en";
  * WHAT IS NOT IN HERE. Anything a translated key already says well enough is
  * NOT duplicated here: file-type and file-size errors reuse
  * `portal.photoWrongType` / `portal.photoTooLarge` / `portal.photoFailed`, the
- * name field reuses `portal.nameLabel` / `portal.nameHint`, and the "nothing
+ * name field reuses `portal.nameLabel`, and the "nothing
  * answered" message reuses `survey.requiredMissing` whenever the survey has a
  * required question. Reaching for the catalog first is the point; this object
  * should get smaller and then disappear.
@@ -2165,7 +2165,7 @@ export function PublicSurveyForm({
             <Copy of={portalMessageView(translator, "portal.receivedDetail")} />
           </p>
           <p>
-            <Copy of={portalMessageView(translator, "portal.reviewNotice")} />
+            <Copy of={portalMessageView(translator, "survey.reviewNotice")} />
           </p>
         </div>
         {storageUnavailable ? null : (
@@ -2267,7 +2267,7 @@ export function PublicSurveyForm({
             marked with a `lang` of its own.
           */}
           <p id="survey-submitted-by-hint" className="text-xs text-muted-foreground">
-            <Copy of={portalMessageView(translator, "portal.nameHint")} />
+            <Copy of={portalMessageView(translator, "survey.nameHint")} />
           </p>
           <Input
             id="survey-submitted-by"
@@ -2359,7 +2359,7 @@ export function PublicSurveyForm({
 
       <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-muted-foreground">
-          <Copy of={portalMessageView(translator, "portal.reviewNotice")} />
+          <Copy of={portalMessageView(translator, "survey.reviewNotice")} />
         </p>
         <Button
           type="submit"

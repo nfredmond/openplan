@@ -554,6 +554,7 @@ describe("PublicSurveyForm", () => {
     expect(byId["q-map"]).toBeUndefined();
 
     await screen.findByText("Thank you. Your survey response has been received.");
+    expect(screen.getByText(EN_BUNDLE.messages["survey.reviewNotice"])).toBeInTheDocument();
   });
 
   it("drops the selected option_id and stores only free text when 'Other' is chosen", async () => {

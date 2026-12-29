@@ -248,7 +248,12 @@ describe("saving a part-finished survey, from the page a resident is on", () => 
     await openSurveyTab();
     const submit = screen.getByRole("button", { name: EN.messages.messages["survey.submit"] });
     expect(submit.parentElement).toHaveClass("flex-col", "sm:flex-row");
-    expect(submit.parentElement).toHaveTextContent(EN.messages.messages["portal.reviewNotice"]);
+    expect(submit.parentElement).toHaveTextContent(EN.messages.messages["survey.reviewNotice"]);
+    // An answer is not a comment, so neither note may promise what happens to one.
+    expect(screen.getByLabelText(/name/i, { selector: "#survey-submitted-by" })).toHaveAccessibleDescription(
+      EN.messages.messages["survey.nameHint"]
+    );
+    expect(screen.queryByText(EN.messages.messages["portal.reviewNotice"])).toBeNull();
   });
 
   it("posts what has been answered so far and keeps the credential out of the address bar", async () => {

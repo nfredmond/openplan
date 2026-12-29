@@ -251,6 +251,8 @@ export const FR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftDeviceOnly": "Vos réponses restent dans ce navigateur, sur cet appareil. « {save} » conserve aussi un brouillon sur ce site pendant {days} jours.",
   "survey.answersRestored": "Nous avons récupéré vos réponses enregistrées.",
   "survey.sharedComputer": "Vos réponses sont encore enregistrées dans ce navigateur. Sur un ordinateur partagé, utilisez le bouton ci-dessous pour les effacer.",
+  "survey.nameHint": "Votre nom est transmis à l'équipe du projet avec vos réponses. Vous pouvez laisser ce champ vide.",
+  "survey.reviewNotice": "L'équipe du projet examine chaque questionnaire. Vos réponses ne sont pas publiées sur cette page.",
   "survey.draftSaved": "Enregistré. Vous pouvez revenir sur cette page depuis cet appareil jusqu'au {date}.",
   "survey.draftRestored": "Nous avons récupéré les réponses que vous avez enregistrées le {date}.",
   "survey.draftGone": "Les réponses que vous aviez enregistrées ne sont plus disponibles. Ce formulaire est donc vide.",

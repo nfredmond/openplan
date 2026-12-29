@@ -251,6 +251,8 @@ export const PT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftDeviceOnly": "Suas respostas ficam neste navegador, neste dispositivo. “{save}” também mantém um rascunho neste site por {days} dias.",
   "survey.answersRestored": "Recuperamos suas respostas salvas.",
   "survey.sharedComputer": "Suas respostas ainda estão salvas neste navegador. Em um computador compartilhado, use o botão abaixo para apagá-las.",
+  "survey.nameHint": "Seu nome vai para a equipe do projeto junto com suas respostas. Você pode deixar em branco.",
+  "survey.reviewNotice": "A equipe do projeto analisa cada questionário enviado. Suas respostas não são publicadas nesta página.",
   "survey.draftSaved": "Salvo. Você pode voltar a esta página neste dispositivo até {date}.",
   "survey.draftRestored": "Recuperamos as respostas que você salvou em {date}.",
   "survey.draftGone": "As respostas que você salvou antes não estão mais disponíveis, por isso este formulário começa vazio.",

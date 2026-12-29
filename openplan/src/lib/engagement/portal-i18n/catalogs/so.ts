@@ -251,6 +251,8 @@ export const SO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftDeviceOnly": "Jawaabahaagu waxay ku jirayaan biraawsarkan ee qalabkan. “{save}” waxay sidoo kale qabyo ku kaydisaa websaytkan muddo {days} maalmood ah.",
   "survey.answersRestored": "Waxaan soo celinay jawaabihii aad kaydisay.",
   "survey.sharedComputer": "Jawaabahaagu weli waxay ku kaydsan yihiin biraawsarkan. Haddii kombiyuutarka la wadaago, isticmaal badhanka hoose si aad u tirtirto.",
+  "survey.nameHint": "Magacaagu wuxuu gaarayaa kooxda mashruuca isaga oo la socda jawaabahaaga. Waad ka tagi kartaa isaga oo bannaan.",
+  "survey.reviewNotice": "Kooxda mashruucu waxay dib u eegtaa sahan kasta oo la soo diro. Jawaabahaaga laguma daabaco boggan.",
   "survey.draftSaved": "Waa la kaydiyay. Waad ku soo noqon kartaa boggan adigoo isticmaalaya qalabkan ilaa {date}.",
   "survey.draftRestored": "Waxaan soo celinay jawaabihii aad kaydisay {date}.",
   "survey.draftGone": "Jawaabihii aad hore u kaydisay lama heli karo, sidaas darteed foomkani wuxuu ka bilaabanayaa isagoo madhan.",

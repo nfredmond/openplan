@@ -251,6 +251,8 @@ export const TL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftDeviceOnly": "Nananatili ang inyong mga sagot sa browser na ito sa device na ito. Kapag pinili ninyo ang “{save}”, magtatabi rin ng draft sa site na ito nang {days} araw.",
   "survey.answersRestored": "Ibinalik namin ang inyong mga naka-save na sagot.",
   "survey.sharedComputer": "Naka-save pa rin ang inyong mga sagot sa browser na ito. Sa computer na ginagamit ng iba, gamitin ang button sa ibaba upang burahin ang mga ito.",
+  "survey.nameHint": "Mapupunta ang inyong pangalan sa project team kasama ng inyong mga sagot. Maaari ninyo itong iwanang blangko.",
+  "survey.reviewNotice": "Sinusuri ng project team ang bawat isinumiteng survey. Hindi ipinapaskil sa pahinang ito ang inyong mga sagot.",
   "survey.draftSaved": "Naka-save na. Maaari kayong bumalik sa pahinang ito sa device na ito hanggang {date}.",
   "survey.draftRestored": "Ibinalik namin ang mga sagot na in-save ninyo noong {date}.",
   "survey.draftGone": "Hindi na makukuha ang mga sagot na in-save ninyo dati, kaya blangko ang simula ng form na ito.",

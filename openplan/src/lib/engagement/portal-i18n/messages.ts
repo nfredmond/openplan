@@ -535,6 +535,8 @@ export const EN_PORTAL_MESSAGES = {
   "survey.answersRestored": "We brought back your saved answers.",
   "survey.sharedComputer":
     "Your answers are still saved in this browser. On a shared computer, use the button below to clear them.",
+  "survey.nameHint": "Your name goes to the project team with your answers. You can leave it blank.",
+  "survey.reviewNotice": "The project team reviews each response. Your answers are not posted on this page.",
   "survey.draftSaved": "Saved. You can come back to this page on this device until {date}.",
   "survey.draftRestored": "We brought back the answers you saved on {date}.",
   "survey.draftGone": "The answers you saved earlier are no longer available, so this form is starting empty.",
@@ -897,6 +899,8 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.answersRestored": "Hemos recuperado sus respuestas guardadas.",
   "survey.sharedComputer":
     "Sus respuestas siguen guardadas en este navegador. En una computadora compartida, use el botón de abajo para borrarlas.",
+  "survey.nameHint": "Su nombre llega al equipo del proyecto junto con sus respuestas. Puede dejarlo en blanco.",
+  "survey.reviewNotice": "El equipo del proyecto revisa cada respuesta. Sus respuestas no se publican en esta página.",
   "survey.draftSaved": "Guardado. Puede volver a esta página desde este dispositivo hasta el {date}.",
   "survey.draftRestored": "Hemos recuperado las respuestas que guardó el {date}.",
   "survey.draftGone":

@@ -251,6 +251,8 @@ export const HT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftDeviceOnly": "Repons ou yo rete nan navigatè sa a sou aparèy sa a. « {save} » kenbe yon bouyon sou sit sa a tou pandan {days} jou.",
   "survey.answersRestored": "Nou remete repons ou te sove yo.",
   "survey.sharedComputer": "Repons ou yo toujou sove nan navigatè sa a. Sou yon òdinatè plizyè moun itilize, sèvi ak bouton ki anba a pou efase yo.",
+  "survey.nameHint": "Non ou ale jwenn ekip pwojè a ansanm ak repons ou yo. Ou ka kite l vid.",
+  "survey.reviewNotice": "Ekip pwojè a revize chak sondaj yo voye. Repons ou yo pa pibliye sou paj sa a.",
   "survey.draftSaved": "Li sove. Ou ka retounen sou paj sa a sou aparèy sa a jiska {date}.",
   "survey.draftRestored": "Nou remete repons ou te sove nan dat {date} yo.",
   "survey.draftGone": "Repons ou te sove anvan yo pa disponib ankò, kidonk fòm sa a kòmanse vid.",

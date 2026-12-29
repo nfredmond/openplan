@@ -339,6 +339,9 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   // Unreviewed machine translations of what the comment form keeps in this browser.
   "recovery.restored": "88be81f4",
   "recovery.sharedComputer": "e819655f",
+  // 2026-12-29: the survey's own name hint and review note; new translations are unreviewed
+  "survey.nameHint": "5bcc0a8c",
+  "survey.reviewNotice": "488a24d1",
 };
 
 export const PORTAL_CATALOG_TRANSLATED_FROM: Partial<Record<PortalLocale, PortalCatalogSources>> = {

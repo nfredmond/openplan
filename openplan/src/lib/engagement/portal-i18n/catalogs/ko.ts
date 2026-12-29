@@ -251,6 +251,8 @@ export const KO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftDeviceOnly": "답변은 이 기기의 이 브라우저에 남습니다. ‘{save}’를 선택하시면 이 사이트에도 초안이 {days}일 동안 보관됩니다.",
   "survey.answersRestored": "저장된 답변을 불러왔습니다.",
   "survey.sharedComputer": "답변이 아직 이 브라우저에 저장되어 있습니다. 공용 컴퓨터에서는 아래 버튼을 눌러 답변을 지우십시오.",
+  "survey.nameHint": "이름은 답변과 함께 프로젝트 팀에 전달됩니다. 비워 두셔도 됩니다.",
+  "survey.reviewNotice": "프로젝트 팀이 모든 응답을 검토합니다. 답변은 이 페이지에 게시되지 않습니다.",
   "survey.draftSaved": "저장되었습니다. {date}까지 이 기기에서 이 페이지로 돌아오실 수 있습니다.",
   "survey.draftRestored": "{date}에 저장하신 답변을 불러왔습니다.",
   "survey.draftGone": "이전에 저장하신 답변을 더 이상 사용할 수 없어 빈 양식으로 시작합니다.",
