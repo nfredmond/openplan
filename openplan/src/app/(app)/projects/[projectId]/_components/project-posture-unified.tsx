@@ -123,9 +123,7 @@ export function ProjectPostureUnified({
                 </span>
                 <p className="text-label font-semibold text-muted-foreground">Aerial evidence</p>
                 <StatusBadge tone={aerialVerificationReadinessTone(aerialPosture.verificationReadiness)}>
-                  {aerialPosture.verificationReadiness === "none"
-                    ? "No missions"
-                    : formatAerialVerificationReadinessLabel(aerialPosture.verificationReadiness)}
+                  {formatAerialVerificationReadinessLabel(aerialPosture.verificationReadiness)}
                 </StatusBadge>
               </div>
               <p className="text-label text-muted-foreground">

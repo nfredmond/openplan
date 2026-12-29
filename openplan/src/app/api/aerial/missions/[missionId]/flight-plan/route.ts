@@ -22,6 +22,7 @@
  * changed, in the refusal test, if it ever does.
  */
 import { NextRequest, NextResponse } from "next/server";
+import { flightSettingsRow, putFlightPlanSchema } from "@/lib/aerial/flight-settings";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
@@ -49,43 +50,6 @@ const FLIGHT_PLAN_COLUMNS =
   "front_overlap_pct, side_overlap_pct, speed_m_s, gimbal_pitch_deg, cross_grid, " +
   "boundary_margin_m, corridor_width_m, crew_pilot_name, rth_altitude_m, notes, " +
   "generated_plan, generated_at, generated_with, updated_by, created_at, updated_at";
-
-/**
- * PUT replaces the plan's parameters wholesale — omitting an optional field
- * clears it. `.strict()` is load-bearing, not style: a payload carrying fields
- * beyond the plan's own (a decoy `status`, a `workspaceId` override) is
- * refused outright rather than silently stripped, so what a planner saved is
- * exactly what they sent and nothing more.
- *
- * `generatedPlan` is the grid snapshot: present-as-object saves it (with a
- * server-computed timestamp and parameter fingerprint), present-as-null clears
- * it, absent leaves the stored snapshot untouched — which is what makes a
- * later parameter edit DETECTABLY stale instead of quietly wrong.
- */
-const putFlightPlanSchema = z
-  .object({
-    cameraKey: z.string().trim().min(1).max(120),
-    targetGsdCmPerPx: z.number().positive().nullable().optional(),
-    altitudeAglM: z.number().positive().nullable().optional(),
-    // 40–95: the photogrammetric bounds, matching the table's CHECKs.
-    frontOverlapPct: z.number().min(40).max(95),
-    sideOverlapPct: z.number().min(40).max(95),
-    speedMS: z.number().positive().nullable().optional(),
-    // -90 = nadir, 0 = horizon; matching the table's CHECK.
-    gimbalPitchDeg: z.number().min(-90).max(0).nullable().optional(),
-    crossGrid: z.boolean().default(false),
-    boundaryMarginM: z.number().min(0).nullable().optional(),
-    corridorWidthM: z.number().positive().nullable().optional(),
-    crewPilotName: z.string().trim().min(1).max(200).nullable().optional(),
-    rthAltitudeM: z.number().positive().nullable().optional(),
-    notes: z.string().trim().max(4000).nullable().optional(),
-    generatedPlan: z.record(z.string(), z.unknown()).nullable().optional(),
-  })
-  .strict()
-  .refine((data) => (data.targetGsdCmPerPx ?? null) !== null || (data.altitudeAglM ?? null) !== null, {
-    message:
-      "State the plan's vertical intent: a target ground resolution (cm/px), a flight altitude (m above ground), or both. Given the camera, either one derives the other.",
-  });
 
 type RouteContext = { params: Promise<{ missionId: string }> };
 
@@ -349,16 +313,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     const row: Record<string, unknown> = {
       mission_id: mission.id,
       workspace_id: mission.workspace_id,
-      camera_key: camera.key,
-      target_gsd_cm_per_px: parsed.data.targetGsdCmPerPx ?? null,
-      altitude_agl_m: parsed.data.altitudeAglM ?? null,
-      front_overlap_pct: parsed.data.frontOverlapPct,
-      side_overlap_pct: parsed.data.sideOverlapPct,
-      speed_m_s: parsed.data.speedMS ?? null,
-      gimbal_pitch_deg: parsed.data.gimbalPitchDeg ?? null,
-      cross_grid: parsed.data.crossGrid,
-      boundary_margin_m: parsed.data.boundaryMarginM ?? null,
-      corridor_width_m: parsed.data.corridorWidthM ?? null,
+      ...flightSettingsRow(parsed.data),
       crew_pilot_name: parsed.data.crewPilotName ?? null,
       rth_altitude_m: parsed.data.rthAltitudeM ?? null,
       notes: parsed.data.notes ? parsed.data.notes : null,
@@ -372,6 +327,14 @@ export async function PUT(request: NextRequest, context: RouteContext) {
         row.generated_at = null;
         row.generated_with = null;
       } else {
+        // The boundary may have changed in another tab since generation.
+        // Never stamp an old grid with the new area's fingerprint.
+        if (parsed.data.generatedPlan?.paramsHash !== paramsFingerprint) {
+          return NextResponse.json(
+            { error: "The area or settings changed. Reload the mission and generate the flight lines again." },
+            { status: 409 }
+          );
+        }
         row.generated_plan = parsed.data.generatedPlan;
         row.generated_at = new Date().toISOString();
         // Server-computed, never client-supplied: the fingerprint must describe

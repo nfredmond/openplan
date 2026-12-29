@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { polygonGeoJsonSchema } from "@/lib/aerial/flight-settings";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
@@ -9,26 +10,6 @@ import { rebuildAerialProjectPosture } from "@/lib/aerial/posture-writeback";
 
 const paramsSchema = z.object({
   missionId: z.string().uuid(),
-});
-
-const polygonGeoJsonSchema = z.object({
-  type: z.literal("Polygon"),
-  coordinates: z
-    .array(z.array(z.tuple([z.number(), z.number()])))
-    .min(1, "Polygon must have at least one ring")
-    .refine(
-      (coords) => coords.every((ring) => ring.length >= 4),
-      "Each polygon ring must have at least 4 positions (closed)"
-    )
-    .refine(
-      (coords) =>
-        coords.every((ring) => {
-          const first = ring[0];
-          const last = ring[ring.length - 1];
-          return first[0] === last[0] && first[1] === last[1];
-        }),
-      "Each polygon ring must close (first position === last position)"
-    ),
 });
 
 const patchAerialMissionSchema = z.object({

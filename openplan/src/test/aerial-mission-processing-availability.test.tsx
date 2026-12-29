@@ -87,7 +87,11 @@ function packagesChain(): Record<string, unknown> {
   const chain = {
     select: () => chain,
     eq: () => chain,
-    order: packagesOrderMock,
+    order: () => chain,
+    range: async (from: number, to: number) => {
+      const result = await packagesOrderMock();
+      return { ...result, data: result.data?.slice(from, to + 1) ?? null };
+    },
   };
   return chain;
 }

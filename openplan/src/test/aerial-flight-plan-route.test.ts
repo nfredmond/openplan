@@ -253,7 +253,7 @@ describe("GET /api/aerial/missions/[missionId]/flight-plan", () => {
 describe("PUT /api/aerial/missions/[missionId]/flight-plan", () => {
   it("saves a plan, deriving the snapshot fingerprint server-side from params + mission AOI", async () => {
     const response = await putFlightPlan(
-      putRequest({ ...VALID_PUT_BODY, generatedPlan: { schemaVersion: "grid-1", lines: [] } }),
+      putRequest({ ...VALID_PUT_BODY, generatedPlan: { schemaVersion: "grid-1", lines: [], paramsHash: currentFingerprint() } }),
       context()
     );
 
@@ -280,6 +280,14 @@ describe("PUT /api/aerial/missions/[missionId]/flight-plan", () => {
       "aerial_flight_plan_saved",
       expect.objectContaining({ missionId: MISSION_ID, snapshotIncluded: true })
     );
+  });
+
+  it("refuses a grid generated before a boundary change or without its settings check", async () => {
+    for (const paramsHash of ["old area", undefined]) {
+      const response = await putFlightPlan(putRequest({ ...VALID_PUT_BODY, generatedPlan: { paramsHash } }), context());
+      expect(response.status).toBe(409);
+    }
+    expect(capturedUpserts).toHaveLength(0);
   });
 
   it("leaves the stored snapshot untouched when the payload carries none", async () => {
