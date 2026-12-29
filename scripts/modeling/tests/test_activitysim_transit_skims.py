@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import time
 import types
 import unittest
 from unittest.mock import patch
@@ -325,9 +326,14 @@ class TransitTests(unittest.TestCase):
         # The immutable parent implementation supplies the expected bytes.
         source=baseline_source('activitysim_mtc_inputs.py')
         old=types.ModuleType('baseline_mtc');old.__file__=mtc.__file__;exec(compile(source,mtc.__file__,'exec'),old.__dict__)
-        with patch.object(mtc,'expand_skims',old.expand_skims):old_record=case.expand()
-        expected=case.output_omx.read_bytes()
-        current=case.expand()
+        # HDF5 also stamps its groups with the second they were made, and PyTables
+        # cannot turn that off. Compare two files made within one second.
+        for attempt in range(10):
+            second=int(time.time())
+            with patch.object(mtc,'expand_skims',old.expand_skims):old_record=case.expand()
+            expected=case.output_omx.read_bytes()
+            current=case.expand()
+            if int(time.time())==second:break
         self.assertEqual(current,old_record)
         self.assertEqual(case.output_omx.read_bytes(),expected)
         self.assertFalse(case.output_omx.with_name('transit_skims.npz').exists())

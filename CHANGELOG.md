@@ -22,7 +22,7 @@ stable enough to promise smooth upgrades indefinitely.
 
 ### Named roads, faster crash maps and clearer comparisons (December 29, 2026)
 
-Install the 14 database changes before you deploy, in this order. They change no saved record. Install `20261229000800_private_comment_codes.sql` only once the app runs the release below, or comment review stops working. Run the last two when no crash retrieval is running.
+Install the 14 database changes in this order, then deploy. They change no saved record. After `20261229000800_private_comment_codes.sql`, an app older than the release below cannot open comment review or comment history, so install and deploy in one sitting. Run the last two when no crash retrieval is running.
 
 - `20261229000100_model_links_same_workspace.sql`
 - `20261229000200_record_links_same_workspace.sql`
