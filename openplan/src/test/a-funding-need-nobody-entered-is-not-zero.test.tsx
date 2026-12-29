@@ -69,11 +69,12 @@ function award(matchAmount: string, matchPosture: string) {
   };
 }
 
-function renderPanel({ need, matchAmount = "50000.00", matchPosture = "partial", awardsReadFailed = false, callsReadFailed = false, calls = [75000] }: { need: number | null; matchAmount?: string; matchPosture?: string; awardsReadFailed?: boolean; callsReadFailed?: boolean; calls?: Array<number | null> }) {
+function renderPanel({ need, managed = false, matchAmount = "50000.00", matchPosture = "partial", awardsReadFailed = false, callsReadFailed = false, calls = [75000] }: { need: number | null; managed?: boolean; matchAmount?: string; matchPosture?: string; awardsReadFailed?: boolean; callsReadFailed?: boolean; calls?: Array<number | null> }) {
   const opportunities = calls.map((amount, index) => ({
     id: `call-${index}`, title: `Call ${index}`, opportunity_status: "open", decision_state: "pursue", expected_award_amount: amount, has_source_backed_issuance: false,
   }));
   const awards = [award(matchAmount, matchPosture)];
+  if (managed) Object.assign(awards[0], { current_handoff_revision_id: "terms", latest_handoff_revision_id: "terms", currency_code: "USD" });
   const profile = need === null ? null : { funding_need_amount: need, local_match_need_amount: 0, notes: null };
   const summary = buildProjectFundingStackSummary(profile as Loose, awards as Loose, opportunities as Loose, [], { opportunitiesUnread: callsReadFailed });
   return render(
@@ -122,6 +123,12 @@ function awardLine(): string {
 }
 
 describe("the Funding tab says Not recorded for money nobody entered", () => {
+  it("distinguishes an unassessed gap from a missing need", () => {
+    renderPanel({ need: 200000, managed: true });
+    expect(cardValue("Funding need")).toBe("$200,000.00");
+    expect(cardValue("Still unfunded")).toBe("Not assessed");
+  });
+
   it("prints no zero for a funding need nobody saved, and does not compute a gap from it", () => {
     renderPanel({ need: null });
     expect(cardValue("Funding need")).toBe("Not recorded");

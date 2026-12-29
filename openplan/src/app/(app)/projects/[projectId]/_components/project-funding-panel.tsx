@@ -367,7 +367,7 @@ export function ProjectFundingPanel({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Still unfunded</p>
-              <p className="module-summary-value text-base leading-tight">{fundingStackSummary.comparableFunding || projectFundingProfile?.funding_need_amount != null ? `${gapAtMost ? "At most " : ""}${fmtCurrency(remainingFundingGap)}` : "Not assessed"}</p>
+              <p className="module-summary-value text-base leading-tight">{!comparableFunding && projectFundingProfile?.funding_need_amount != null ? `${gapAtMost ? "At most " : ""}${fmtCurrency(remainingFundingGap)}` : "Not assessed"}</p>
               <p className="module-summary-detail">After committed awards and likely dollars, {GAP_LEAVES_OUT}.</p>
             </div>
             <div className="module-summary-card">
