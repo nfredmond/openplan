@@ -2109,12 +2109,17 @@ async function loadToldApplications(
   ).catch((thrown: unknown) => ({ data: null, error: { message: thrown instanceof Error ? thrown.message : "the stored reminder read threw" } }));
   if (error || !data) return { candidates: new Set(), error: error?.message ?? "the stored reminder read returned nothing" };
   const closings = new Map(grants.map((grant) => [String(grant.id), asString(grant.closes_at)]));
+  const byRecipient = new Map<string, Record<string, unknown>[]>();
+  for (const row of data) {
+    const key = `${row.subject_id}::${row.recipient_user_id}`;
+    const previous = byRecipient.get(key) ?? [];
+    previous.push(row);
+    byRecipient.set(key, previous);
+  }
   const told = candidates.filter((candidate) => {
     const closesAt = closings.get(candidate.subject_id);
-    return closesAt && data.some((row) =>
-      row.subject_id === candidate.subject_id && row.recipient_user_id === candidate.recipient_user_id &&
-      isApplicationReminderFor(row, closesAt, calendarFor(candidate.workspace_id))
-    );
+    const previous = byRecipient.get(`${candidate.subject_id}::${candidate.recipient_user_id}`);
+    return closesAt && previous?.some(row => isApplicationReminderFor(row, closesAt, calendarFor(candidate.workspace_id)));
   });
   return { candidates: new Set(told), error: null };
 }

@@ -68,6 +68,43 @@ describe("an application reminder already waiting", () => {
       expect(await shown({}, { calendar: "UTC" }, stored)).toEqual([["2027-01-05", says("January 5, 2027 at 01:00 (UTC)")]]);
     });
 
+  it("looks up stored applications without scanning every notice per candidate", async () => {
+    const now = new Date("2027-01-01T18:00:00Z");
+    const grants = Array.from({ length: 32 }, (_, i) => ({
+      ...call, id: `g-${i}`, workspace_id: WS, project_id: null, title: "Call", created_by: ME,
+    }));
+    const db = new FakeWorkDb({ reminderStage: "active", tables: {
+      workspaces: [{ id: WS, time_zone: ZONE }], funding_opportunities: grants,
+      work_notifications: grants.map(({ id }) => ({ ...byTimestamp, id, subject_id: id })),
+    } });
+    // Count accesses after projection, independent of the fake's filtering and sorting.
+    let visits = 0;
+    const from = db.from.bind(db);
+    db.from = table => {
+      const source = from(table);
+      if (table !== "work_notifications") return source;
+      const select = source.select;
+      source.select = columns => {
+        const query = select(columns);
+        const then = query.then;
+        query.then = resolve => then(result => {
+          for (const row of (result as { data: Row[] }).data) {
+            const id = row.subject_id;
+            Object.defineProperty(row, "subject_id", { get() { visits++; return id; } });
+          }
+          return resolve(result);
+        });
+        return query;
+      };
+      return source;
+    };
+    const result = await sweepWorkDeadlines(db as unknown as WorkSweepClient, {
+      now, loadRoster: async () => ({ ok: true, members: [{ userId: ME, email: null, role: "member" }] }),
+    });
+    expect(result.notificationsAlreadyPresent).toBe(grants.length);
+    expect(visits).toBeLessThanOrEqual(3 * grants.length);
+  });
+
   it("is still sent to the person who recorded the call when only somebody else was told", async () => {
     expect((await swept([{ ...told, recipient_user_id: "someone-else" }])).sent).toHaveLength(1);
   });
