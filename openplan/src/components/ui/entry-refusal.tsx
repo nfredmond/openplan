@@ -37,8 +37,11 @@ export function useEntryRefusal() {
   const [shown, setShown] = useState<{ text: string; after: HTMLElement; box?: Box; atTop?: (text: string) => void } | null>(null);
   useEffect(() => {
     if (!shown) return;
-    const { text, after, box, atTop } = shown;
-    if (atTop && !after.isConnected) { atTop(text); return; }
+    const { text, box, atTop } = shown;
+    // A form that closed itself once saved has put focus back on the button that opened it.
+    const opener = document.activeElement?.closest("button");
+    const after = shown.after.isConnected ? shown.after : opener;
+    if (!after) { atTop?.(text); return; }
     const note = document.createElement("p");
     note.id = `save-note-${crypto.randomUUID()}`;
     note.tabIndex = -1;

@@ -274,9 +274,15 @@ describe("a correction", () => {
       return;
     }
     expect(await screen.findByText(MOVED)).toHaveTextContent("Payment, $30.00, 2026-09-08");
+    await screen.findByText("Saved.");
     submit();
     await waitFor(() => expect(sent).toHaveLength(3));
-    await waitFor(()=>expect(screen.getByRole("button",{name:/^Correct payment/})).toHaveFocus());
+    // Said beside the button that opened the form, which keeps focus.
+    const correct=screen.getByRole("button",{name:/^Correct payment/});
+    await waitFor(()=>expect(correct.nextElementSibling).toHaveTextContent("Saved."));
+    await settle();
+    expect(correct).toHaveFocus();
+    expect(screen.getAllByText("Saved.")).toHaveLength(1);
     expect(sent[2]).toMatchObject({ expectedVersion: 2, content: { eventId: id(70), amount: "40.00" } });
   });
 });
@@ -347,12 +353,6 @@ describe("what differs from the saved version", () => {
       { label: "Task 2", saved: "not there", mine: "Survey" },
     ]);
   });
-  it("leaves out what the form sends with a save", () => {
-    const sentWith = (n: number, version: number) => ({ requestId: id(n), entryId: id(n), expectedVersion: version, draftVersion: version });
-    expect(changes({ ...sentWith(1, 1), hours: "2" }, { ...sentWith(2, 2), hours: "3" }, names)).toEqual([{ label: "Hours", saved: "2", mine: "3" }]);
-  });
-});
-
   it("reads a typed amount as the figure it is, and still lists a cent of difference", () => {
     const saved = { amount: "1000.00", hours: "3.00", description: "1000.00" };
     expect(changes(saved, { ...saved, amount: "$1,000", hours: "3" }, names)).toEqual([]);
@@ -361,6 +361,12 @@ describe("what differs from the saved version", () => {
       { label: "Description", saved: "1000.00", mine: "$1,000" },
     ]);
   });
+  it("leaves out what the form sends with a save", () => {
+    const sentWith = (n: number, version: number) => ({ requestId: id(n), entryId: id(n), expectedVersion: version, draftVersion: version });
+    expect(changes({ ...sentWith(1, 1), hours: "2" }, { ...sentWith(2, 2), hours: "3" }, names)).toEqual([{ label: "Hours", saved: "2", mine: "3" }]);
+  });
+});
+
 describe("a save sent after someone else signs in", () => {
   const unsure = () => screen.queryByText(/may have gone through/), dismiss = () => screen.queryByRole("button", { name: "I checked, dismiss it" });
   const other = () => Response.json({ code: "signed_in_as_another", error: "Someone else is now signed in on this browser, so this was refused." }, { status: 409 });
