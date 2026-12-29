@@ -2,7 +2,7 @@ import { useState } from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AllocationRuleBuilder } from "@/components/measures/allocation-rule-builder";
-import { emptyReserveDraft, emptyRuleDraft } from "@/components/measures/allocation-rule-draft";
+import { emptyReserveDraft, emptyRuleDraft, type MeasureRuleDraft } from "@/components/measures/allocation-rule-draft";
 import { RtpReportSectionControls } from "@/components/reports/rtp-report-section-controls";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -12,8 +12,6 @@ function press(row: HTMLElement, name: "Move up" | "Move down") {
   const button = within(row).getByRole("button", { name });
   button.focus();
   fireEvent.click(button);
-  // A browser drops focus when the button turns off. jsdom does not.
-  if (document.activeElement instanceof HTMLButtonElement && document.activeElement.disabled) document.activeElement.blur();
 }
 
 describe("moving a row by keyboard keeps focus on that row", () => {
@@ -32,11 +30,11 @@ describe("moving a row by keyboard keeps focus on that row", () => {
   it("in a sales tax measure's reserves", () => {
     const reserves = ["Bridges", "Transit"].map((label) => ({ ...emptyReserveDraft(), label }));
     function Harness() {
-      const [draft, setDraft] = useState({ ...emptyRuleDraft(), categories: [], reserves });
+      const [draft, setDraft] = useState<MeasureRuleDraft>({ ...emptyRuleDraft(), categories: [], reserves });
       return <AllocationRuleBuilder draft={draft} problems={[]} onChange={setDraft} />;
     }
     render(<Harness />);
-    const row = (label: string) => screen.getByDisplayValue(label).closest<HTMLElement>("li, div.rounded-\\[0\\.5rem\\]")!;
+    const row = (label: string) => screen.getByDisplayValue(label).closest<HTMLElement>("[role=group]")!;
 
     press(row("Bridges"), "Move down");
     expect(document.activeElement).toBe(within(row("Bridges")).getByRole("button", { name: "Move up" }));

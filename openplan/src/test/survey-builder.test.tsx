@@ -21,6 +21,17 @@ const Q = {
   options: [],
 };
 
+/**
+ * What a browser does when the focused control is turned off: focus goes to the
+ * page. jsdom leaves it on the disabled button and ignores blur() there.
+ */
+function dropFocus() {
+  const elsewhere = document.body.appendChild(document.createElement("button"));
+  elsewhere.focus();
+  elsewhere.remove();
+  expect(document.activeElement).toBe(document.body);
+}
+
 describe("EngagementSurveyBuilder", () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(() => vi.restoreAllMocks());
@@ -510,19 +521,13 @@ describe("answer options can be fixed without losing their answers", () => {
   describe("keeps the keyboard in the list", () => {
     /** The accessible name of whatever has the focus. */
     const focused = () => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName;
-    /**
-     * Press a button the way a browser does: it takes focus, and loses it to
-     * the page when the write turns it off. jsdom leaves focus on a disabled
-     * button, so the drop is done here.
-     */
     async function press(name: string, fetchMock: ReturnType<typeof vi.fn>, release: () => void) {
       const button = screen.getByRole("button", { name });
       button.focus();
       fireEvent.click(button);
       await waitFor(() => expect(fetchMock).toHaveBeenCalled());
       expect((button as HTMLButtonElement).disabled).toBe(true);
-      button.blur();
-      expect(document.activeElement).toBe(document.body);
+      dropFocus();
       release();
     }
 
@@ -538,7 +543,7 @@ describe("answer options can be fixed without losing their answers", () => {
 
       // Walk reaches the top, where Move up is off.
       fireEvent.click(screen.getByRole("button", { name: "Move Walk up" }));
-      (document.activeElement as HTMLElement).blur();
+      dropFocus();
       await waitFor(() => expect(labels()).toEqual(["Rename Walk", "Rename Bus", "Rename Bike"]));
       expect(focused()).toBe("Move Walk down");
     });
@@ -585,7 +590,7 @@ describe("answer options can be fixed without losing their answers", () => {
       fireEvent.click(screen.getByRole("button", { name: "Rename Bus" }));
       fireEvent.change(screen.getByLabelText("Option label"), { target: { value: "Coach" } });
       fireEvent.click(screen.getByRole("button", { name: "Rename" }));
-      (document.activeElement as HTMLElement).blur();
+      dropFocus();
       await screen.findByRole("alert");
       expect(focused()).toBe("Option label");
 
@@ -686,8 +691,7 @@ describe("questions can be moved up and down", () => {
       const button = screen.getByRole("button", { name });
       button.focus();
       fireEvent.click(button);
-      // The browser drops focus when the write turns the button off.
-      button.blur();
+      dropFocus();
     };
 
     press("Move question 1 down");
