@@ -85,6 +85,15 @@ describe("the RTP document's dates", () => {
     }
   });
 
+  it.each(["adopted", "archived"])("does not infer an adoption history from the %s stage", (status) => {
+    for (const date of ["2027-05-05", "2027-06-01"]) {
+      vi.setSystemTime(new Date(date));
+      const text = readerText(render(PACIFIC, { status }));
+      expect(text).toContain(status === "archived" ? "Recorded stage Archived" : "Recorded stage Adopted");
+      expect(text).not.toContain("This plan is not adopted yet.");
+    }
+  });
+
   it("prints the adoption target as the stored day, not the day before", () => {
     const text = readerText(render(PACIFIC));
     expect(text).toContain("Adoption target March 15, 2027");

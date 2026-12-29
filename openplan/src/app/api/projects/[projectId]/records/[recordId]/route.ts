@@ -10,7 +10,7 @@ import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows, saveFailedResponse } from "@/lib/http/write-outcome";
 import { isOnRoster, loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
 import { instantFromWallClock, isAfterToday, isDateOnly, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { meetingNotes, readMeeting } from "@/lib/projects/meeting-date";
+import { decisionImpact, meetingNotes, readDecision, readMeeting } from "@/lib/projects/meeting-date";
 import { futureOutcomeRefusal, recordDaySchema } from "@/lib/projects/record-outcome-day";
 
 const paramsSchema = z.object({
@@ -566,7 +566,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (parsed.data.recordType === "decision") {
       const current = await supabase
         .from("project_decisions")
-        .select("id, status")
+        .select("id, status, impact_summary, decided_at, updated_at")
         .eq("id", parsedParams.data.recordId)
         .eq("project_id", project.id)
         .maybeSingle();
@@ -582,19 +582,22 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         return NextResponse.json({ error: "Enter the date it was decided, today or earlier." }, { status: 400 });
       }
 
+      const existing = readDecision(current.data);
+      const impact = parsed.data.impactSummary === undefined ? existing.impact_summary : parsed.data.impactSummary || null;
       const { data, error } = await supabase
         .from("project_decisions")
         .update({
           status: parsed.data.status,
           decided_at: decidedAt,
           ...(parsed.data.rationale !== undefined ? { rationale: parsed.data.rationale } : {}),
-          ...(parsed.data.impactSummary !== undefined ? { impact_summary: parsed.data.impactSummary || null } : {}),
+          impact_summary: decisionImpact(existing.id, impact, parsed.data.decidedOn, decidedAt),
           updated_at: updatedAt,
         })
         .eq("id", parsedParams.data.recordId)
         .eq("project_id", project.id)
         // Only the first outcome lands when two people save at once.
         .eq("status", "proposed")
+        .eq("updated_at", current.data.updated_at)
         .select("id, title, rationale, status, impact_summary, decided_at, created_at")
         .maybeSingle();
 
@@ -614,7 +617,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           recordId: parsedParams.data.recordId,
           recordType: "decision",
         });
-        return alreadyDecided();
+        return NextResponse.json({ error: "This decision changed. Reload it before saving the outcome." }, { status: 409 });
       }
 
       audit.info("project_record_updated", {
@@ -626,7 +629,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         durationMs: Date.now() - startedAt,
       });
 
-      return NextResponse.json({ recordType: "decision", record: data });
+      return NextResponse.json({ recordType: "decision", record: readDecision(data) });
     }
 
     if (parsed.data.recordType === "meeting") {

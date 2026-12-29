@@ -65,12 +65,19 @@ function buildFundingSnapshot(overrides: Partial<NonNullable<Parameters<typeof R
 }
 
 describe("RtpReportDetail", () => {
-  it("shows one review status and one next step before review opens", () => {
-    const plan = { status: "public_review", public_review_open_at: "2099-03-01T00:00:00Z", public_review_close_at: "2099-04-01T00:00:00Z" };
-    const reviewNow = planReviewNow(plan, { calendar: null, campaigns: [{ status: "draft" }] });
-    const publicReview = buildRtpPublicReviewSummary({
+  it.each([
+    ["public_review", "2026-04-01", true, "Set the campaign to Active when review opens"],
+    ["draft", "2026-04-01", false, "Link a campaign to this plan"],
+    ["draft", "2026-05-15", false, "Start public review when you are ready to take comments"],
+    ["draft", "2026-06-02", false, "Review the packet for release"],
+    ["draft", "2026-06-02", true, "Review the packet for release"],
+  ] as const)("shows the current %s task on %s with counts read %s", (status, day, counted, task) => {
+    const plan = { status, public_review_open_at: "2026-05-01T00:00:00Z", public_review_close_at: "2026-06-01T00:00:00Z" };
+    const campaigns = status === "draft" ? [] : [{ status: "draft" }];
+    const reviewNow = planReviewNow(plan, { calendar: null, campaigns, now: new Date(day) });
+    const publicReview = !counted ? null : buildRtpPublicReviewSummary({
       status: plan.status, publicReviewOpenAt: plan.public_review_open_at, publicReviewCloseAt: plan.public_review_close_at,
-      cycleLevelCampaignCount: 1, chapterCampaignCount: 0, reviewNow, packets: { examined: true, recordCount: 1, generatedCount: 1 },
+      cycleLevelCampaignCount: campaigns.length, chapterCampaignCount: 0, reviewNow, packets: { examined: true, recordCount: 1, generatedCount: 1 },
       waitingCommentCount: 0, approvedCommentCount: 0, readyCommentCount: 0,
     });
     render(
@@ -80,7 +87,7 @@ describe("RtpReportDetail", () => {
           generated_at: "2026-03-28T18:00:00.000Z", updated_at: "2026-03-28T18:00:00.000Z", rtp_basis_stale: false, rtp_basis_stale_reason: null,
           rtp_basis_stale_run_id: null, rtp_basis_stale_marked_at: null }}
         workspace={{ id: "workspace-1", name: "OpenPlan QA", slug: "openplan-qa" }}
-        cycle={{ id: "cycle-1", title: "2027 RTP", status: "public_review", summary: null, geography_label: null, horizon_start_year: 2027,
+        cycle={{ id: "cycle-1", title: "2027 RTP", status, summary: null, geography_label: null, horizon_start_year: 2027,
           horizon_end_year: 2050, updated_at: "2026-03-28T17:30:00.000Z" }}
         sections={[]}
         artifacts={[{ id: "artifact-1", artifact_kind: "html", generated_at: "2026-03-28T18:00:00.000Z" }]}
@@ -91,17 +98,18 @@ describe("RtpReportDetail", () => {
         generationContext={{
           generatedAt: "2026-03-28T18:00:00.000Z", enabledSectionKeys: [], readinessLabel: null, readinessReason: null,
           workflowLabel: "Public review active", workflowDetail: "This plan is in public review.", chapterCount: 0, chapterCompleteCount: 0,
-          chapterReadyForReviewCount: 0, linkedProjectCount: 0, engagementCampaignCount: 1, presetLabel: null, presetStatusLabel: null,
-          presetDetail: null, fundingSnapshot: null, publicReviewLabel: null, publicReviewDetail: null, publicReviewTone: null,
+          chapterReadyForReviewCount: 0, linkedProjectCount: 0, engagementCampaignCount: campaigns.length, presetLabel: null, presetStatusLabel: null,
+          presetDetail: null, fundingSnapshot: null, publicReviewLabel: "Public review not set up", publicReviewDetail: "Link a campaign to this plan.", publicReviewTone: "warning",
         }}
         currentContext={{ enabledSectionKeys: [], cycleUpdatedAt: "2026-03-28T17:30:00.000Z", presetLabel: null, presetStatusLabel: null, presetDetail: null,
-          fundingSnapshot: null, reviewNow, publicReview, campaignCounts: { wholePlan: 1, oneChapter: 0 }, comments: { pending: 0, flagged: 0, ready: 0 } }}
+          fundingSnapshot: null, reviewNow, publicReview, campaignCounts: { wholePlan: campaigns.length, oneChapter: 0 }, comments: counted ? { pending: 0, flagged: 0, ready: 0 } : null }}
       />
     );
     // The page header and the review card carry the same status.
-    expect(reviewNow.label).toMatch(/^Public review opens /);
+    if (day === "2026-04-01") expect(reviewNow.label).toMatch(/^Public review opens /);
+    if (day === "2026-06-02") expect(document.body).not.toHaveTextContent(/Link a campaign/i);
     expect(screen.getAllByText(reviewNow.label).length).toBeGreaterThanOrEqual(2);
-    expect(document.body.textContent?.match(/Next step: [^.]*\./g)).toEqual(["Next step: Set the campaign to Active when review opens."]);
+    expect(document.body.textContent?.match(/Next step: [^.]*\./g)).toEqual(["Next step: " + task + "."]);
     expect(document.body).not.toHaveTextContent(/Comments still under review|Close pending comment review|Public review active|in public review\.|No comments ready/);
   });
 

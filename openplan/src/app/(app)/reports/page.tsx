@@ -354,11 +354,15 @@ export default async function ReportsPage({
         driftSummary: sourceReviewDriftSummary,
         guidedComparison,
       });
+      const reviewNow = packet?.livePlan?.reviewNow;
+      // A saved moderation warning still needs attention until a fresh count clears it.
+      // A saved setup task can expire with the review window.
+      const pendingReview = storedRtpPublicReviewSummary?.label === "Public review active" && storedRtpPublicReviewSummary.tone === "warning";
       const rtpReleaseReviewSummary = storedRtpPublicReviewSummary
         ? buildRtpReleaseReviewSummary({
             packetFreshnessLabel: packetFreshness.label,
-            publicReviewSummary: packet?.livePlan?.publicReview ?? storedRtpPublicReviewSummary,
-            reviewNow: packet?.livePlan?.reviewNow,
+            publicReviewSummary: packet?.livePlan?.publicReview ?? (reviewNow && !pendingReview ? null : storedRtpPublicReviewSummary),
+            reviewNow,
           })
         : null;
       const project = Array.isArray(report.projects)

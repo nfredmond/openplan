@@ -4436,6 +4436,22 @@ describe("ProjectDetailPage", () => {
     expect(screen.getAllByText(decisionDay)).toHaveLength(2);
   });
 
+  it("keeps the decision day and impact when a Pacific outcome is read in Tokyo", async () => {
+    workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: "Asia/Tokyo", home_country_code: null }, error: null });
+    const instant = "2026-12-10T20:00:00+00:00";
+    decisionsLimitMock.mockResolvedValue({
+      data: [{ id: "d1", title: "Route extension", status: "approved", rationale: "Access",
+        impact_summary: `[OpenPlan decision v1 d1 2026-12-10 ${Date.parse(instant)}]\nAdd a stop`,
+        decided_at: instant, created_at: "2026-12-01T00:00:00+00:00" }],
+      error: null,
+    });
+    await renderPage("record");
+    expect(screen.getAllByText("Dec 10, 2026")).toHaveLength(2);
+    expect(decisionsSelectMock).toHaveBeenCalledWith("id, title, rationale, status, impact_summary, decided_at, created_at");
+    expect(document.body).toHaveTextContent("Add a stop");
+    expect(document.body).not.toHaveTextContent("OpenPlan decision v1");
+  });
+
   it("keeps a day entered in UTC when the workspace moves to Pacific time", async () => {
     const instant = "2026-12-10T00:00:00+00:00";
     workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: "America/Los_Angeles", home_country_code: null }, error: null });

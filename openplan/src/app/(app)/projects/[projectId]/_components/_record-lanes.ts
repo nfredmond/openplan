@@ -1,4 +1,4 @@
-import { readMeeting } from "@/lib/projects/meeting-date";
+import { readDecision, readMeeting } from "@/lib/projects/meeting-date";
 import { MILESTONE_AWARD_SELECT, milestoneObligationMetOn, withAwardObligation } from "@/lib/projects/award-obligation";
 import { SUBMITTAL_AWARD_SELECT } from "@/lib/projects/submittal-award";
 import type { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -159,7 +159,7 @@ export async function loadProjectRecordLanes(
   return {
     risks: risks.rows as RiskRow[],
     issues: issues.rows as IssueRow[],
-    decisions: decisions.rows as DecisionRow[],
+    decisions: (decisions.rows as DecisionRow[]).map(readDecision),
     meetings: (meetings.rows as MeetingRow[]).map(readMeeting),
     risksReadFailed: risks.failed,
     issuesReadFailed: issues.failed,

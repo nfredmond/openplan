@@ -20,6 +20,7 @@ import {
   titleizeRtpValue,
   type RtpPublicReviewSummary,
 } from "@/lib/rtp/catalog";
+import { isSettledPlanStatus } from "@/lib/rtp/public-review-window";
 import type { ResolvedRtpPriorityCriterion } from "@/lib/rtp/priority-frameworks";
 import {
   describeRtpFiscalConstraint,
@@ -326,7 +327,7 @@ function buildRtpAdoptionRecordChecklist(input: {
     {
       label: "Recorded stage",
       status: formatRtpCycleStatusLabel(cycle.status),
-      detail: cycle.status === "adopted" ? "" : "This plan is not adopted yet.",
+      detail: isSettledPlanStatus(cycle.status) ? "" : "This plan is not adopted yet.",
     },
     {
       label: "Adoption target",

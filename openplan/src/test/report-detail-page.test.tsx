@@ -213,7 +213,8 @@ const decisionsOrderMock = vi.fn();
 const decisionsEqProjectMock = vi.fn(() => ({ order: decisionsOrderMock }));
 const decisionsSelectMock = vi.fn(() => ({ eq: decisionsEqProjectMock }));
 
-const meetingsOrderMock = vi.fn();
+const meetingsIdOrderMock = vi.fn();
+const meetingsOrderMock = vi.fn(() => ({ order: meetingsIdOrderMock }));
 const meetingsEqProjectMock = vi.fn(() => ({ order: meetingsOrderMock }));
 const meetingsSelectMock = vi.fn(() => ({ eq: meetingsEqProjectMock }));
 
@@ -1081,7 +1082,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       error: null,
     });
 
-    meetingsOrderMock.mockResolvedValue({
+    meetingsIdOrderMock.mockResolvedValue({
       data: [
         {
           id: "meeting-1",
@@ -2220,6 +2221,39 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(
       engagementItemsPaging.calls.filter(([method]) => method === "order").slice(0, 2).map(([, column]) => column)
     ).toEqual(["created_at", "id"]);
+  });
+
+  it.each(["decisions", "meetings"])("compares the saved day to live %s without inventing a timing change", async (key) => {
+    const saved = (await artifactsOrderMock()).data[0];
+    const decision = key === "decisions";
+    const day = decision ? "2026-12-10" : "2026-12-02";
+    const title = decision ? "Extension" : "Session 0";
+    const entry = { count: decision ? 1 : 9, latestTitle: title, latestAt: day };
+    artifactsOrderMock.mockResolvedValueOnce({ data: [{ ...saved, metadata_json: { sourceContext: {
+      ...saved.metadata_json.sourceContext, projectRecordsSnapshot: { [key]: entry },
+    } } }], error: null });
+    if (decision) {
+      const at = "2026-12-10T20:00:00+00:00";
+      decisionsOrderMock.mockResolvedValueOnce({ error: null, data: [{ id: "d1", title, decided_at: at,
+        impact_summary: `[OpenPlan decision v1 d1 2026-12-10 ${Date.parse(at)}]\nStop` }] });
+    } else {
+      const at = "2026-12-02T00:00:00+00:00";
+      const rows = Array.from({ length: 9 }, (_, index) => ({
+        id: "m" + index, title: "Session " + index, meeting_at: at,
+        notes: index === 0 ? `[OpenPlan meeting v1 m0 2026-12-02 ${Date.parse(at)}]\nAgenda` : null,
+      })).reverse();
+      meetingsIdOrderMock.mockImplementationOnce(async () => ({ data: rows.sort((a, b) => a.id.localeCompare(b.id)), error: null }));
+    }
+    await renderReport("history");
+    if (decision) expect(decisionsSelectMock).toHaveBeenCalledWith("id, title, impact_summary, decided_at, created_at");
+    else {
+      expect(meetingsOrderMock).toHaveBeenCalledWith("meeting_at", { ascending: false, nullsFirst: false });
+      expect(meetingsIdOrderMock).toHaveBeenCalledWith("id", { ascending: true });
+    }
+    const changes = document.getElementById("drift-since-generation")!;
+    expect(within(changes).getByText("1 unchanged")).toBeInTheDocument();
+    expect(within(changes).queryByText("Project records")).toBeNull();
+    expect(document.body).toHaveTextContent("Latest: " + title + " · December " + (decision ? "10" : "2") + ", 2026");
   });
 
   it("shows what drifted between the frozen packet and the live sources", async () => {

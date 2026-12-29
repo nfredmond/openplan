@@ -1,4 +1,4 @@
-import { readMeeting } from "@/lib/projects/meeting-date";
+import { readDecision, readMeeting } from "@/lib/projects/meeting-date";
 import { completeReportSourceReviewSummary, reportUncomparedSourceLabel, unassessedSourceLabels } from "@/lib/reports/source-review-posture";
 import { reportJurisdictionState } from "@/lib/reports/jurisdiction-freshness";
 import { objectRecord, type GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
@@ -678,7 +678,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     projectRecordsSnapshot.some((item) => item.key === "decisions")
       ? supabase
           .from("project_decisions")
-          .select("id, title, decided_at, created_at")
+          .select("id, title, impact_summary, decided_at, created_at")
           .eq("project_id", report.project_id)
           .order("updated_at", { ascending: false })
       : Promise.resolve({ data: [], error: null }),
@@ -688,6 +688,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
           .select("id, title, notes, meeting_at, created_at")
           .eq("project_id", report.project_id)
           .order("meeting_at", { ascending: false, nullsFirst: false })
+          .order("id", { ascending: true })
       : Promise.resolve({ data: [], error: null }),
     loadLatestProjectSafetyIngest(
       supabase as unknown as ReportSafetyFreshnessSupabaseLike,
@@ -811,8 +812,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     [
       "decisions",
       buildProjectRecordEntry(
-        (decisionsResult.data ?? []) as Array<ProjectRecordRow & { decided_at: string | null }>,
-        (item) => item.decided_at ?? item.created_at
+        (decisionsResult.data ?? []) as Array<ProjectRecordRow & { id: string; impact_summary: string | null; decided_at: string | null }>,
+        (item) => readDecision(item).decided_at ?? item.created_at
       ),
     ],
     [

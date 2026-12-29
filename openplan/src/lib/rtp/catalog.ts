@@ -1,4 +1,4 @@
-import { getPublicPortalState, participationDateClosure, type PublicPortalCampaignLike } from "@/lib/engagement/public-portal";
+import { getPublicPortalState, type PublicPortalCampaignLike } from "@/lib/engagement/public-portal";
 import { getReportPacketWorkStatus, type ReportStatusTone } from "@/lib/reports/packet-labels";
 import { isSettledPlanStatus, publicReviewWindowState } from "./public-review-window";
 import {
@@ -605,8 +605,11 @@ export function planReviewNow(plan: {
     return start < end && (!closeAt || start < Date.parse(closeAt)) && (!openAt || end > Date.parse(openAt));
   };
   const datesConflict = (early && accepting) || !campaigns?.some(overlaps);
-  const opensLater = campaigns?.some((item) => overlaps(item) && item.status === "active" && !item.submissions_closed_at &&
-    participationDateClosure(item, { now })?.reason === "not_started");
+  const opensLater = campaigns?.some((item) => {
+    if (!item.participation_starts_at || !overlaps(item)) return false;
+    const start = new Date(item.participation_starts_at);
+    return start > now && getPublicPortalState(item, { now: start }).isAcceptingSubmissions;
+  });
   const task = !campaigns ? null
     : !campaigns.length ? "Link a campaign to this plan."
     : datesConflict ? "Check the campaign dates against the plan’s review dates."
@@ -701,6 +704,18 @@ export function buildRtpReleaseReviewSummary(input: {
       // Taken from the work status's own `key`, not from its label, so the two
       // discriminants cannot drift apart the way the label comparisons did.
       state: packetWorkStatus.key === "generate-first" ? "packet-not-generated" : "packet-stale",
+    };
+  }
+
+  // Packets without comment sections can still have a current review window.
+  if (!input.publicReviewSummary && input.reviewNow) {
+    const review = input.reviewNow;
+    return {
+      label: review.label,
+      detail: `The packet is current. ${review.detail}`,
+      tone: review.tone,
+      nextActionLabel: firstActionLabel(review, review.closed ? "Review the packet for release" : "Review public input"),
+      state: "public-review-unclassified",
     };
   }
 

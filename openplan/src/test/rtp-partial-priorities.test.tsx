@@ -149,11 +149,25 @@ describe("partial ratings on the public portfolio", () => {
     expect(document.body).not.toHaveTextContent(/adopted/i);
   });
 
+  it.each(["adopted", "archived"])("keeps the %s stage and the recorded close on the landing page", async (status) => {
+    rows.rtp_cycles = { ...cycle, status, public_review_open_at: "2020-01-01T00:00:00Z", public_review_close_at: "2026-02-02T01:00:00Z" };
+    rows.workspaces = { time_zone: "America/Los_Angeles", home_country_code: "US" };
+    await renderPublic();
+    expect(document.body).toHaveTextContent(status === "adopted" ? "Recorded stage: Adopted" : "Recorded stage: Archived");
+    expect(screen.getByText("Public review closed Feb 1, 2026, 5:00 PM PST")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "How to comment" })).toBeNull();
+    expect(screen.queryByText(/These two facts disagree/)).toBeNull();
+  });
+
   it.each(["public_review", "adopted", "archived"])("warns when the %s stage conflicts with review dates", async (status) => {
     rows.rtp_cycles = { ...cycle, status, public_review_open_at: "2020-01-01T00:00:00Z",
       public_review_close_at: status === "public_review" ? "2021-01-01T00:00:00Z" : "2099-01-01T00:00:00Z" };
     await renderPublic();
     expect(document.body).toHaveTextContent("These two facts disagree.");
+    if (status !== "public_review") {
+      expect(document.body).toHaveTextContent(status === "adopted" ? "Recorded stage: Adopted" : "Recorded stage: Archived");
+      expect(screen.queryByText(/^Public review closed /)).toBeNull();
+    }
     expect(screen.queryByRole("link", { name: "How to comment" })).toBeNull();
     expect(screen.queryByText("Public review is open")).toBeNull();
   });
