@@ -106,7 +106,7 @@ export function closesBeforeOpens(dates: { opensAt?: string | null; closesAt?: s
  * to anything else passes, so a record saved in that order can still be worked on.
  */
 export function closingChangeBreaksOrder(
-  recorded: { opensAt: string | null; closesAt: string | null },
+  recorded: { opensAt?: string | null; closesAt?: string | null },
   patch: { opensAt?: string | null; closesAt?: string | null }
 ): boolean {
   if (patch.opensAt === undefined && patch.closesAt === undefined) return false;

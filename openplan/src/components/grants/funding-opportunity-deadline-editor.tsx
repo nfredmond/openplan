@@ -158,9 +158,9 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, opensAt, closesAt,
     <div className="mt-3 space-y-3 rounded-[0.5rem] border border-border p-4">
       <p className="text-sm text-muted-foreground">Check the funder’s notice for official deadlines. A repeated hour uses its first occurrence.</p>
       <dl className="space-y-1 text-sm">
-        <div><dt className="font-semibold">Saved application opening</dt><dd className="break-words">{opensAt ? formatDeadline(opensAt, "opens", timeZone) : "Not recorded"}</dd></div>
-        <div><dt className="font-semibold">Saved application closing</dt><dd className="break-words">{closesAt ? formatDeadline(closesAt, "closes", timeZone) : "Not recorded"}</dd></div>
-        <div><dt className="font-semibold">Saved grant decision</dt><dd className="break-words">{decisionDueAt ? formatDeadline(decisionDueAt, "decision", timeZone) : "Not recorded"}</dd></div>
+        <div><dt className="font-semibold">Saved application opening</dt><dd className="break-words">{opensAt ? formatDeadline(opensAt, "opens", timeZone) : "Not set"}</dd></div>
+        <div><dt className="font-semibold">Saved application closing</dt><dd className="break-words">{closesAt ? formatDeadline(closesAt, "closes", timeZone) : "Not set"}</dd></div>
+        <div><dt className="font-semibold">Saved grant decision</dt><dd className="break-words">{decisionDueAt ? formatDeadline(decisionDueAt, "decision", timeZone) : "Not set"}</dd></div>
       </dl>
       {access === "checking" ? <p role="status">Checking your permission to edit dates.</p> : null}
       {access === "readOnly" ? <p role="status">Your current access does not allow date changes.</p> : null}
