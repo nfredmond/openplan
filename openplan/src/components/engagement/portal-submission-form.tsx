@@ -1214,6 +1214,13 @@ export function PortalSubmissionForm({
               <p className="mt-2 whitespace-pre-wrap text-sm text-foreground [overflow-wrap:anywhere]" dir="auto" data-testid="portal-review-body">
                 {body.trim() || t("portal.yourInputHint")}
               </p>
+              {photoFile && photoPreviewUrl ? (
+                <figure className="mt-2 flex items-center gap-2 text-sm">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- local object URL preview */}
+                  <img src={photoPreviewUrl} alt={t("portal.photoPreviewAlt")} className="size-12 rounded object-cover" />
+                  <figcaption className="[overflow-wrap:anywhere]" dir="auto">{photoFile.name}</figcaption>
+                </figure>
+              ) : null}
               <div className="mt-2 space-y-1 text-sm text-muted-foreground [overflow-wrap:anywhere]" data-testid="portal-review-location">
                 {whereWords.trim() ? <p>{t("portal.whereRecorded", { place: whereWords.trim() })}</p> : null}
                 {geometry ? <p>{t("portal.locationSet")}</p> : !whereWords.trim() ? <p>{t("portal.reviewNoLocation")}</p> : null}
