@@ -12,7 +12,7 @@ BEGIN
   THEN RAISE EXCEPTION 'Comment column permissions differ'; END IF;
   IF (SELECT count(*) FROM pg_class WHERE oid IN ('public.engagement_items_for_review'::regclass,
         'public.engagement_item_history_for_review'::regclass)
-      AND reloptions @> ARRAY['security_invoker=true','security_barrier=true']
+      AND reloptions=ARRAY['security_invoker=true']
       AND has_table_privilege('authenticated',oid,'SELECT') AND NOT has_table_privilege('anon',oid,'SELECT'))<>2
     OR (SELECT count(*) FROM pg_proc WHERE oid IN ('public.comment_review_metadata(uuid)'::regprocedure,
         'public.comment_review_history(uuid)'::regprocedure)

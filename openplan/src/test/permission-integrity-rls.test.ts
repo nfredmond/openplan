@@ -189,9 +189,15 @@ live("permission integrity (20261017000006)", () => {
     INSERT INTO public.engagement_items(id,campaign_id,body,source_type,status,metadata_json)
       VALUES('@upload','@request','Synthetic comment','public','approved',
         '{"source_fingerprint":"synthetic","body_fingerprint":"words","ai_moderation":{"source":"test"}}');
-    DO $$ DECLARE actor uuid; h uuid; BEGIN
+    DO $$ DECLARE actor uuid; h uuid; plan json; BEGIN
       SELECT id INTO STRICT h FROM public.engagement_item_history WHERE item_id='@upload';
       SET LOCAL ROLE authenticated;
+      -- A page must sort and limit the comments before it reads their details.
+      EXECUTE 'EXPLAIN (VERBOSE, FORMAT JSON) SELECT id,metadata_json FROM public.engagement_items_for_review
+        WHERE campaign_id=''@request'' ORDER BY updated_at DESC,id LIMIT 1' INTO plan;
+      IF plan#>>'{0,Plan,Node Type}'<>'Limit' OR plan#>>'{0,Plan,Plans,0,Node Type}'<>'Result'
+        OR plan#>>'{0,Plan,Plans,0,Plans,0,Output}' LIKE '%comment_review_metadata%'
+        THEN RAISE EXCEPTION 'Each page reads every comment: %',plan; END IF;
       FOREACH actor IN ARRAY ARRAY['@owner','@admin','@member','@viewer','@outsider']::uuid[] LOOP
         PERFORM set_config('request.jwt.claim.sub',actor::text,true);
         BEGIN PERFORM metadata_json FROM public.engagement_items; RAISE EXCEPTION 'Raw code readable';

@@ -10,6 +10,8 @@ This packet covers only `20261229000800_private_comment_codes.sql`. SQL rehearsa
 
 The two invoker views use the caller's row policies. Their functions need owner access to the hidden columns and independently check membership, including the staff-only history rule. The trigger preserves the original code on moderation. Publication checks and the translation cache still use the privacy flags. Automatic response withdrawals retain copies of the comment inside their receipt, so signed-in clients lose access to that payload too.
 
+The views have no `security_barrier`. They filter no rows, and the table's row policies run first. With the setting, the first 500 of 10,002 comments took about 400 ms because every comment was read before the limit. Without it they took about 30 ms. Reading every page of 2,000, 5,000 and 10,002 comments took about 0.3, 1.3 and 4.4 seconds in a private database on a busy computer, about half the earlier times.
+
 The reader release keys new comment codes using the existing server secret and a campaign-specific label. Rate and duplicate checks also match the older code. Rotating the secret can interrupt matching of previously keyed comments during the short rate and duplicate windows. This change concerns public comments only. Survey, vote and upload limits keep their existing identities. Until SQL is installed, the original direct API exposure remains.
 
 Prefer a transaction rollback before cutover. [Undo](undo.sql) restores the prior functions and grants, including the exposure. Remove only this history entry in the same transaction. After use, preserve the restriction and repair forward. The private role fixture is in `openplan/src/test/permission-integrity-rls.test.ts`.

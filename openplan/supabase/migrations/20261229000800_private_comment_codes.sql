@@ -22,10 +22,9 @@ CREATE FUNCTION public.comment_review_metadata(p_id uuid) RETURNS jsonb
 LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = '' AS $$
   SELECT CASE WHEN jsonb_typeof(i.metadata_json)='object' THEN i.metadata_json - 'source_fingerprint' ELSE i.metadata_json END
   FROM public.engagement_items i JOIN public.engagement_campaigns c ON c.id=i.campaign_id
-  WHERE i.id=p_id AND (current_setting('role')='service_role'
-    OR (session_user='postgres' AND current_setting('role')='none')
-    OR EXISTS (SELECT FROM public.workspace_members m
-               WHERE m.workspace_id=c.workspace_id AND m.user_id=auth.uid()))
+  LEFT JOIN public.workspace_members m ON m.workspace_id=c.workspace_id AND m.user_id=auth.uid()
+  WHERE i.id=p_id AND (m.user_id IS NOT NULL OR current_setting('role')='service_role'
+    OR (session_user='postgres' AND current_setting('role')='none'))
 $$;
 CREATE FUNCTION public.comment_review_history(p_id uuid) RETURNS jsonb
 LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = '' AS $$
@@ -39,12 +38,15 @@ REVOKE ALL ON FUNCTION public.comment_review_metadata(uuid), public.comment_revi
 GRANT EXECUTE ON FUNCTION public.comment_review_metadata(uuid), public.comment_review_history(uuid)
   TO authenticated, service_role;
 
-CREATE VIEW public.engagement_items_for_review WITH (security_invoker=true,security_barrier=true) AS
+-- No security_barrier: neither view filters rows, and the base table's row
+-- rules already run first. The barrier would run the helper on every comment
+-- in a campaign before the sort and limit of each page.
+CREATE VIEW public.engagement_items_for_review WITH (security_invoker=true) AS
   SELECT id,campaign_id,category_id,title,body,submitted_by,status,source_type,
     latitude,longitude,moderation_notes,created_at,updated_at,geometry,photo_path,
     votes_count,parent_item_id,public.comment_review_metadata(id) AS metadata_json
   FROM public.engagement_items;
-CREATE VIEW public.engagement_item_history_for_review WITH (security_invoker=true,security_barrier=true) AS
+CREATE VIEW public.engagement_item_history_for_review WITH (security_invoker=true) AS
   SELECT id,campaign_id,item_id,actor_id,recorded_at,event,reason,
     public.comment_review_history(id) AS record_json FROM public.engagement_item_history;
 REVOKE ALL ON public.engagement_items_for_review, public.engagement_item_history_for_review
