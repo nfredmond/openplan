@@ -30,6 +30,7 @@ Install these database changes in this order, then deploy. They change no saved 
 - `20261230000400_measure_retention_payments.sql`
 - `20261230000500_measure_observations.sql`
 - `20261230000600_request_cost_links.sql`
+- `20261230000800_award_contributions.sql`
 
 **Projects**
 - Open **Review history** on a project submittal to see when it went out, came back or was accepted, with the agency, reference and reason for a return.
@@ -47,6 +48,11 @@ Install these database changes in this order, then deploy. They change no saved 
 - The compiled plan, printed plan and board packet show each measure's results by year, the target in force when the result was recorded and the difference from it.
 - Results entered after a plan is adopted or archived stay in the editor and do not change that plan's document.
 - A published plan shows its yearly results for measures that have a target, without notes, reasons or names. Baselines and targets show up to four decimal places.
+
+**Grants and awards**
+- On the Funding tab, list who is giving the match on each award, in cash or in kind. Compare what is proposed, confirmed and received with the match the award requires.
+- Owners and admins can correct or withdraw a contribution. The earlier entry stays in the history with the reason.
+- OpenPlan points out when another award lists the same contributor and reference, and says which amounts were left out of the totals because of currency.
 
 **Invoicing and local measures**
 - Record later retention payments on a paid local measure claim, with a history of corrections and withdrawals.

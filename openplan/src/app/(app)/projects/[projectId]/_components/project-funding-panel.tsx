@@ -14,6 +14,8 @@ import { ProjectFundingAwardCreator } from "@/components/projects/project-fundin
 import { ProjectFundingProfileEditor } from "@/components/projects/project-funding-profile-editor";
 import { ReimbursementWorksheetDownload } from "@/components/invoicing/reimbursement-worksheet-download";
 import { AwardExpenditureDeadlineControl } from "@/components/projects/award-expenditure-deadline-control";
+import { AwardContributions } from "@/components/projects/award-contributions";
+import type { ContributionRead } from "@/lib/grants/award-contributions";
 import { AwardDetailsEditor } from "@/components/projects/award-details-editor";
 import { AwardObligatedOnControl } from "@/components/projects/award-obligated-on-control";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -194,6 +196,7 @@ type ProjectFundingPanelProps = {
   awardInvoiceTotalsWithheldReason?: string | null;
   /** Owner or admin (awards.close): may record an award as already closed. */
   canCloseAwards?: boolean;
+  contributionRead?: ContributionRead & { userId: string };
   /** Set when the project invoice read failed or came back short: the unlinked total is withheld with this reason. */
   projectInvoiceTotalsWithheldReason?: string | null;
 };
@@ -247,6 +250,7 @@ export function ProjectFundingPanel({
   reviewedReportCount,
   awardInvoiceTotalsWithheldReason = null,
   projectInvoiceTotalsWithheldReason = null,
+  contributionRead,
   canCloseAwards = false,
 }: ProjectFundingPanelProps) {
   const { obligationReviewCount, obligationMetCount, latestObligationMetOn, awardCount, comparableFunding } = fundingStackSummary;
@@ -512,6 +516,8 @@ export function ProjectFundingPanel({
             <div className="module-note mt-5 text-sm">Funding notes: {projectFundingProfile.notes}</div>
           ) : null}
 
+          {contributionRead?.problem ? <p role="alert" className="mt-5 text-sm">{contributionRead.problem}</p> : null}
+
           {emptyFunding ? null : fundingAwards.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">No funding awards are recorded for this project yet.</div>
           ) : (
@@ -589,6 +595,8 @@ export function ProjectFundingPanel({
                         canWrite={canWriteAwards}
                       />}
                       <AwardObligatedOnControl timeZone={timeZone} awardId={award.id} obligatedOn={award.obligated_on} canWrite={canWriteAwards} />
+                      <AwardContributions award={award} calendar={calendar} workspaceId={workspaceId}
+                        history={contributionRead?.histories ? contributionRead.histories.get(award.id) : null} writer={canCloseAwards ? contributionRead?.userId : undefined} />
                       {canWriteAwards ? <AwardDetailsEditor award={award} calendar={calendar} /> : null}
 
                       {/*
