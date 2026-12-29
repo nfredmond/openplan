@@ -223,4 +223,44 @@ live("permission integrity (20261017000006)", () => {
       RESET ROLE;
     END $$;
   `));
+
+  it("checks a submittal award at insert, relink and parent moves", () => workspace(`
+    INSERT INTO public.funding_awards(id,workspace_id,project_id,title)
+      VALUES('@request','@workspace','@sibling','Synthetic award'),
+            ('@upload','@other','@otherProject','Synthetic other award');
+    DO $$ DECLARE actor uuid; sub uuid; BEGIN
+      FOREACH actor IN ARRAY ARRAY['@owner','@admin','@member','@viewer','@outsider',NULL]::uuid[] LOOP
+        IF actor IS NULL THEN SET LOCAL ROLE service_role;
+        ELSE SET LOCAL ROLE authenticated; PERFORM set_config('request.jwt.claim.sub',actor::text,true); END IF;
+        IF actor IN ('@viewer','@outsider') THEN
+          BEGIN INSERT INTO public.project_submittals(project_id,title,funding_award_id)
+            VALUES('@sibling','Synthetic report','@request'); RAISE EXCEPTION 'Read-only actor wrote a report';
+          EXCEPTION WHEN insufficient_privilege OR foreign_key_violation THEN NULL; END;
+          CONTINUE;
+        END IF;
+        BEGIN INSERT INTO public.project_submittals(project_id,title,funding_award_id)
+          VALUES('@project','Synthetic report','@request'); RAISE EXCEPTION 'Wrong project inserted';
+        EXCEPTION WHEN foreign_key_violation THEN IF SQLERRM<>'Choose an award recorded on this project.' THEN RAISE; END IF; END;
+        INSERT INTO public.project_submittals(project_id,title,funding_award_id)
+          VALUES('@sibling','Synthetic report','@request') RETURNING id INTO sub;
+        BEGIN UPDATE public.project_submittals SET project_id='@project' WHERE id=sub;
+          RAISE EXCEPTION 'Moved report off project';
+        EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+        BEGIN UPDATE public.project_submittals SET funding_award_id='@upload' WHERE id=sub;
+          RAISE EXCEPTION 'Linked outside workspace';
+        EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+        UPDATE public.project_submittals SET notes='Ordinary edit' WHERE id=sub;
+        IF NOT FOUND THEN RAISE EXCEPTION 'Ordinary edit lost'; END IF;
+        IF actor IS NOT NULL THEN UPDATE public.project_submittals SET funding_award_id=NULL WHERE id=sub; END IF;
+      END LOOP;
+      BEGIN UPDATE public.funding_awards SET project_id='@project' WHERE id='@request';
+        RAISE EXCEPTION 'Moved linked award';
+      EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+      RESET ROLE;
+      DELETE FROM public.projects WHERE id='@sibling';
+      IF EXISTS(SELECT FROM public.project_submittals WHERE id=sub) THEN RAISE EXCEPTION 'Project cascade blocked'; END IF;
+      UPDATE public.funding_awards SET title='Edited' WHERE id='@upload';
+      DELETE FROM public.funding_awards WHERE id='@upload';
+    END $$;
+  `));
 });

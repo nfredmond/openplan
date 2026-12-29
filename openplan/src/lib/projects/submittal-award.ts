@@ -2,8 +2,7 @@
  * Which award a submittal went out under.
  *
  * The planner names it. The award has to sit on the same project and in the
- * same workspace, which no database constraint checks, so both record routes
- * ask here before they write it. Null when the award may be saved.
+ * same workspace. Check before writing even on copies without the trigger. Null when the award may be saved.
  */
 type AwardReader = { from: (table: string) => unknown };
 
