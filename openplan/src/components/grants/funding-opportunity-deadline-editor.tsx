@@ -8,6 +8,7 @@ import { canAccessWorkspaceAction, normalizeWorkspaceRole } from "@/lib/auth/rol
 import {
   DECISION_AFTER_CLOSING_NOTE,
   GRANT_DEADLINE_FIELDS,
+  GrantDeadlineEntryError,
   decisionFallsAfterClosing,
   formatDeadline,
   grantDeadlineDraft,
@@ -96,6 +97,9 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, opensAt, closesAt,
   });
   const [draft, setDraft] = useState(initial.draft);
   const [error, setError] = useState<string | null>(initial.error);
+  // The box the message is about, when it is about one.
+  const [errorField, setErrorField] = useState<keyof RecordedGrantDeadlines | null>(null);
+  const fieldId = (name: string) => `grant-deadline-${opportunityId}-${name}`;
   const [access, setAccess] = useState<"checking" | "write" | "readOnly" | "unavailable">(initial.error ? "unavailable" : "checking");
   const [saving, setSaving] = useState(false);
   const [badInput, setBadInput] = useState({ opensAt: false, closesAt: false, decisionDueAt: false });
@@ -121,9 +125,10 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, opensAt, closesAt,
 
   async function save() {
     if (access !== "write" || saving) return;
-    setError(null);
+    setError(null); setErrorField(null);
     try {
-      if (Object.values(badInput).some(Boolean)) throw new Error("Complete the date and time, or clear the whole field.");
+      const incomplete = GRANT_DEADLINE_FIELDS.find(({ name }) => badInput[name]);
+      if (incomplete) throw new GrantDeadlineEntryError(incomplete.name, "Complete the date and time, or clear the whole field.");
       const patch = grantDeadlinePatch({ opensAt, closesAt, decisionDueAt }, draft, timeZone);
       if (Object.keys(patch).length === 0) return;
       setSaving(true); onBusy(true);
@@ -147,7 +152,12 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, opensAt, closesAt,
       grantDeadlineDraft(recorded, timeZone);
       router.refresh(); onSaved(recorded);
     } catch (cause) {
-      if (alive.current) setError(cause instanceof Error ? cause.message : "The save could not be confirmed. Your entries remain here.");
+      if (!alive.current) return;
+      setError(cause instanceof Error ? cause.message : "The save could not be confirmed. Your entries remain here.");
+      if (cause instanceof GrantDeadlineEntryError) {
+        setErrorField(cause.field);
+        document.getElementById(fieldId(cause.field))?.focus();
+      }
     } finally {
       if (alive.current) { setSaving(false); onBusy(false); }
     }
@@ -167,17 +177,19 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, opensAt, closesAt,
       <div className="grid gap-3 md:grid-cols-2">
         {GRANT_DEADLINE_FIELDS.map(({ name, label }) => (
           <div key={name} className="min-w-0 space-y-1.5">
-            <label htmlFor={`grant-deadline-${opportunityId}-${name}`} className="text-sm font-semibold">{label} ({zoneLabel})</label>
-            <Input id={`grant-deadline-${opportunityId}-${name}`} type="datetime-local" step="60" value={draft[name]}
+            <label htmlFor={fieldId(name)} className="text-sm font-semibold">{label} ({zoneLabel})</label>
+            <Input id={fieldId(name)} type="datetime-local" step="60" value={draft[name]}
+              aria-invalid={errorField === name || undefined} aria-describedby={errorField === name ? `${fieldId(name)}-error` : undefined}
               disabled={access !== "write" || saving} onChange={(event) => {
                 setDraft({ ...draft, [name]: event.target.value });
-                setBadInput({ ...badInput, [name]: event.target.validity.badInput }); setError(null);
+                setBadInput({ ...badInput, [name]: event.target.validity.badInput }); setError(null); setErrorField(null);
               }} />
+            {error && errorField === name ? <p id={`${fieldId(name)}-error`} role="alert" className="break-words text-sm text-destructive">{error}</p> : null}
           </div>
         ))}
       </div>
       {decisionFallsAfterClosing(draft, decisionState) ? <p role="status" className="text-sm font-semibold text-amber-800 dark:text-amber-200">{DECISION_AFTER_CLOSING_NOTE}</p> : null}
-      {error ? <p role="alert" className="break-words text-sm text-destructive">{error}</p> : null}
+      {error && !errorField ? <p role="alert" className="break-words text-sm text-destructive">{error}</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button type="button" disabled={access !== "write" || saving || !changed} onClick={() => void save()}>{saving ? "Saving dates…" : "Save dates"}</Button>
         <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>Cancel</Button>

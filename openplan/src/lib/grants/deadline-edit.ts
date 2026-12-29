@@ -79,6 +79,13 @@ export function grantDeadlineDraft(recorded: RecordedGrantDeadlines, timeZone: s
   return draft;
 }
 
+/** A refused entry, and the box it is about, so the form can say it there. */
+export class GrantDeadlineEntryError extends Error {
+  constructor(readonly field: keyof RecordedGrantDeadlines, message: string) {
+    super(message);
+  }
+}
+
 /** Omit untouched fields so displaying minutes never rewrites retained precision. */
 export function grantDeadlinePatch(
   recorded: RecordedGrantDeadlines,
@@ -94,16 +101,16 @@ export function grantDeadlinePatch(
       patch[name] = null;
       continue;
     }
-    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) throw new Error(`Enter a valid date and time for ${label.toLowerCase()}.`);
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) throw new GrantDeadlineEntryError(name, `Enter a valid date and time for ${label.toLowerCase()}.`);
     const instant = instantFromWallClock(local, timeZone);
     // The shared helper advances a nonexistent daylight-saving time. An edit
     // must instead ask the person for a time that exists in the displayed zone.
     if (!instant || dateTimeInputOf(instant, timeZone) !== local) {
-      throw new Error(`${label} is not a valid time in ${timeZone}. Choose another time.`);
+      throw new GrantDeadlineEntryError(name, `${label} is not a valid time in ${timeZone}. Choose another time.`);
     }
     patch[name] = instant;
   }
-  if (closingChangeBreaksOrder(recorded, patch, timeZone)) throw new Error(CLOSES_BEFORE_OPENS_MESSAGE);
+  if (closingChangeBreaksOrder(recorded, patch, timeZone)) throw new GrantDeadlineEntryError("closesAt", CLOSES_BEFORE_OPENS_MESSAGE);
   return patch;
 }
 
