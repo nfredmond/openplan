@@ -257,7 +257,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       .from("engagement_campaigns")
       .select("id")
       .eq("share_token", parsedParams.data.shareToken)
-      .eq("status", "active")
+      .in("status", ["active", "closed"])
       .maybeSingle();
     if (error) return NextResponse.json({ error: "Failed to verify campaign" }, { status: 500 });
     const campaign = data as { id: string } | null;

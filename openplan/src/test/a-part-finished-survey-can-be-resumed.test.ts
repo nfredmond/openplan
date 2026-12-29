@@ -76,7 +76,10 @@ function makeClient(respond: (op: RecordedOp) => Answer) {
         op.filters.push([`lt:${column}`, value]);
         return chain;
       },
-      in: () => chain,
+      in: (column: string, values: unknown[]) => {
+        op.filters.push(["in:" + column, values]);
+        return chain;
+      },
       order: () => chain,
       limit: () => chain,
       range: async (start: number, end: number) => {
@@ -491,6 +494,8 @@ describe("coming back to a part-finished survey", () => {
     const response = await discardDraft(draftRequest("DELETE", { resumeToken: token }), CONTEXT);
     expect(response.status).toBe(200);
 
+    // The closed notice still lets the resident clear this copy. No draft or archived campaign.
+    expect(ops[0].filters).toEqual([["share_token", "share-token-123"], ["in:status", ["active", "closed"]]]);
     const del = ops.find(
       (op) =>
         op.table === "engagement_survey_response_drafts" &&
