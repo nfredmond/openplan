@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import type { Run } from "@/components/runs/RunHistory";
 import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { runNarrativeSource } from "@/lib/analysis/source-transparency";
-import { buildMetricDeltas, studyAreaRefusal, compareCrashCoverage, describeMovement } from "@/lib/analysis/compare";
+import { buildMetricComparison, studyAreaRefusal, compareCrashCoverage, describeMovement } from "@/lib/analysis/compare";
 import { resolveTransitMethod, transitFrequencyHalfNote } from "@/lib/data-sources/transit/method";
 import { FREQUENT_SERVICE_HEADWAY_MINUTES } from "@/lib/gtfs/service-levels";
 import {
@@ -156,14 +156,14 @@ export function ExploreResultsBoard({
   nextStep,
 }: ExploreResultsBoardProps) {
   const stamp = useRecordStamp();
-  const comparisonDeltas = useMemo(() => {
+  const { deltas: comparisonDeltas, refusal, crashCoverage } = useMemo(() => {
     if (!analysisResult || !comparisonRun?.metrics) {
-      return [];
+      return { deltas: [], refusal: null, crashCoverage: compareCrashCoverage({}, {}) };
     }
 
     const shape = analysisResult.corridor_geojson ??
       analysisResult.geojson.features.find(feature => feature.properties?.kind === "analysis_corridor")?.geometry;
-    return buildMetricDeltas(analysisResult.metrics, comparisonRun.metrics, studyAreaRefusal(shape, comparisonRun.corridor_geojson));
+    return buildMetricComparison(analysisResult.metrics, comparisonRun.metrics, studyAreaRefusal(shape, comparisonRun.corridor_geojson));
   }, [analysisResult, comparisonRun]);
 
   const comparisonMapViewState = useMemo(
@@ -186,8 +186,6 @@ export function ExploreResultsBoard({
     [baselineMapViewSummary, currentMapViewSummary]
   );
 
-  const crashCoverage = useMemo(() => compareCrashCoverage(analysisResult?.metrics ?? {}, comparisonRun?.metrics ?? {}),
-    [analysisResult?.metrics, comparisonRun?.metrics]);
   const comparisonExportRows = useMemo(() => {
     const metricRows = comparisonDeltas.map((delta) => ({
       rowType: "metric_delta",
@@ -604,16 +602,11 @@ export function ExploreResultsBoard({
   const comparisonMapView = describeMapViewMatch(mapViewComparisonRows);
   const comparisonHeadlineDeltas = comparisonDeltas.filter((delta) => COMPARISON_HEADLINE_KEYS.has(delta.key));
   const comparisonSupportingDeltas = comparisonDeltas.filter((delta) => !COMPARISON_HEADLINE_KEYS.has(delta.key));
-  // A refusal is a property of the PAIR of runs, not of the metric. The first
-  // incomparable metric is the overall score, which carries every reason that
-  // applies (transit method, census area), so its sentence leads the card.
-  const comparisonIncomparableDeltas = comparisonDeltas.filter((delta) => delta.incomparable);
-  const comparisonIncomparableReason = comparisonIncomparableDeltas[0]?.incomparableReason ?? null;
   const comparisonNarrativeLead = getComparisonNarrativeLead(
     comparisonMovement,
     describeMovement(comparisonHeadlineDeltas),
     comparisonMapView,
-    comparisonIncomparableReason
+    refusal
   );
   const prioritizedMapViewComparisonRows = prioritizeMapComparisonRows(mapViewComparisonRows);
   const currentRunTitle = analysisResult.title ?? buildRunTitle(queryText);

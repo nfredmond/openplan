@@ -168,11 +168,11 @@ function crashCoverage(metrics: MetricsRecord) {
     : `${unclassified === 1 ? "1 crash has" : `${unclassified} crashes have`} no severity` +
       (!possiblyFatal ? "" : possiblyFatal < unclassified ? `, ${possiblyFatal} could be fatal` : " and could be fatal");
   // Why the read cannot stand for every crash of any severity.
-  const readGap = quality?.crashDataAvailable === false ? "no crash data was available"
-    : snapshot?.truncated === true || quality?.crashDataComplete === false ? "not every crash record was read"
-    : skipped ? `crash year ${skipped - 1} is missing`
-    : typeof through === "string" && lastYear && through < lastYear + "-12-31" ? `crash records stop at ${through}`
-    : null;
+  const gaps: string[] = [];
+  if (quality?.crashDataAvailable === false) gaps.push("no crash data was available");
+  else if (snapshot?.truncated === true || quality?.crashDataComplete === false) gaps.push("not every crash record was read");
+  if (skipped) gaps.push(`crash year ${skipped - 1} is missing`);
+  if (typeof through === "string" && lastYear && through < lastYear + "-12-31") gaps.push(`crash records stop at ${through}`);
   const unrecorded = !source || ["unknown", "source-unavailable", "out-of-coverage"].includes(source) ? "no crash source recorded"
     : !scope ? "crash severities covered not recorded"
     : !years.length ? "crash years not recorded"
@@ -180,8 +180,8 @@ function crashCoverage(metrics: MetricsRecord) {
     : null;
   const label = typeof snapshot?.label === "string" && snapshot.label.trim() ? snapshot.label : source;
   // A completed extract says what was read, never that every crash was reported.
-  const status = estimated ? "estimated from area" : readGap ?? severityGap ?? (unrecorded ? "coverage unknown" : "complete read");
-  const gaps = [readGap, unrecorded].filter((gap): gap is string => Boolean(gap));
+  const status = estimated ? "estimated from area" : gaps[0] ?? severityGap ?? (unrecorded ? "coverage unknown" : "complete read");
+  if (unrecorded) gaps.push(unrecorded);
   const allGaps = severityGap ? [...gaps, severityGap] : gaps;
   return {
     source, severity: scope, years: years.join(", "), estimated, gap: allGaps,
@@ -266,6 +266,11 @@ export function buildMetricDeltas(
   baselineStored: MetricsRecord,
   areaRefusal: string | null = null
 ): MetricDelta[] {
+  return buildMetricComparison(currentStored, baselineStored, areaRefusal).deltas;
+}
+
+/** Keep the same ordered reasons on the card, above the table and in exports. */
+export function buildMetricComparison(currentStored: MetricsRecord, baselineStored: MetricsRecord, areaRefusal: string | null) {
   const currentMetrics = presentRunMetrics(currentStored);
   const baselineMetrics = presentRunMetrics(baselineStored);
   // Read once per comparison rather than once per metric: both runs record their
@@ -277,7 +282,8 @@ export function buildMetricDeltas(
   const censusRefusal = censusAreaRefusal(currentMetrics, baselineMetrics);
   const crash = compareCrashCoverage(currentMetrics, baselineMetrics);
 
-  return COMPARISON_METRICS.map(({ key, label }) => {
+  const used = new Set<string>();
+  const deltas = COMPARISON_METRICS.map(({ key, label }) => {
     const { value: current, label: currentLabel } = readMetric(currentMetrics, key);
     const { value: baseline, label: baselineLabel } = readMetric(baselineMetrics, key);
     // A score that carries both kinds of figure can be refused for both reasons,
@@ -289,6 +295,7 @@ export function buildMetricDeltas(
       TRANSIT_SENSITIVE_METRIC_KEYS.has(key) ? transitRefusal : null,
       CENSUS_SENSITIVE_METRIC_KEYS.has(key) ? censusRefusal : null,
     ].filter((reason): reason is string => reason !== null);
+    for (const reason of reasons) used.add(reason);
     const incomparableReason = reasons.length > 0 ? reasons.join(" ") : null;
 
     if (current === null || baseline === null || incomparableReason !== null) {
@@ -322,6 +329,12 @@ export function buildMetricDeltas(
       incomparableReason: null,
     } satisfies MetricDelta;
   });
+
+  // The safety refusal also covers every reason for withholding a fatal count.
+  const crashReason = crash.reason && used.has(crash.reason) ? crash.reason : crash.fatalReason;
+  const refusal = [areaRefusal, crashReason, transitRefusal, censusRefusal]
+    .filter(reason => reason && used.has(reason)).join(" ") || null;
+  return { deltas, refusal, crashCoverage: crash };
 }
 
 /**

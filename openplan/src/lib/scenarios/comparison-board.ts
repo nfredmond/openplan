@@ -1,4 +1,4 @@
-import { compareCrashCoverage, buildMetricDeltas, studyAreaRefusal, describeMovement, formatDelta, type MetricDelta } from "@/lib/analysis/compare";
+import { buildMetricComparison, studyAreaRefusal, describeMovement, formatDelta, type MetricDelta } from "@/lib/analysis/compare";
 import { getManagedRunModeDefinition } from "@/lib/models/run-modes";
 import { buildScenarioStudioHref } from "@/lib/scenarios/catalog";
 import {
@@ -238,14 +238,12 @@ export function buildScenarioComparisonBoard({
         Boolean(item.evidence && item.evidence.runId !== baselineRunId)
     )
     .map(({ entry, evidence }) => {
-      const deltas = buildMetricDeltas(evidence.metrics, baselineEvidence.metrics, studyAreaRefusal(evidence.area, baselineEvidence.area));
-      const coverage = compareCrashCoverage(evidence.metrics, baselineEvidence.metrics);
+      const { deltas, refusal, crashCoverage: coverage } = buildMetricComparison(
+        evidence.metrics, baselineEvidence.metrics, studyAreaRefusal(evidence.area, baselineEvidence.area)
+      );
       const movement = describeMovement(deltas);
       const changedMetricCount = movement.changed;
-      const notComparedReason = movement.compared > 0
-        ? null
-        : Array.from(new Set(deltas.flatMap(row => row.incomparableReason?.split(/(?<=\.) (?=[A-Z])/) ?? []))).join(" ")
-          || "These two runs have no figure in common.";
+      const notComparedReason = movement.compared > 0 ? null : refusal ?? "These two runs have no figure in common.";
       const headlineMetrics = deltas.slice(0, 4).map((metric) => ({
         key: metric.key,
         label: metric.label,

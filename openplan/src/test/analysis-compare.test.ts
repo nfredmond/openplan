@@ -63,6 +63,8 @@ describe("analysis comparison utilities", () => {
       .toBe("This run: 1 crash has no severity and could be fatal. Baseline: crash records stop at 2022-09-30.");
     expect(reason({}, { truncated: true }).reason).toBe("Baseline: not every crash record was read.");
     expect(reason({}, { yearsQueried: [2020, 2022] }).reason).toBe("The runs cover different crash years. Baseline: crash year 2021 is missing.");
+    expect(reason({ ...open, truncated: true, publishedThrough: "2022-09-30" }, {}).reason)
+      .toBe("This run: not every crash record was read. This run: crash records stop at 2022-09-30. This run: 6 crashes have no severity and could be fatal.");
     expect(reason({ unclassifiedCrashes: 0 }, {}).reason).toBeNull();
   });
 

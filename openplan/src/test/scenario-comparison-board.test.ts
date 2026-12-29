@@ -532,7 +532,7 @@ describe("buildScenarioComparisonBoard", () => {
       { accessibilityScore: 45, safetyScore: 50, sourceSnapshots: { crashes, transit: osmTransit() } },
       { runMetrics: { accessibilityScore: 58, safetyScore: 50, sourceSnapshots: { crashes: otherYears, transit: gtfsTransit() } } }
     ).notComparedReason;
-    expect(twoReasons).toMatch(/^Measured differently: .* The runs cover different crash years\.$/);
+    expect(twoReasons).toMatch(/^The runs cover different crash years\. Measured differently: /);
     expect(twoReasons?.match(/Measured differently/g)).toHaveLength(1);
 
     const measuredTheSame = { sourceSnapshots: { crashes, transit: osmTransit() } };
