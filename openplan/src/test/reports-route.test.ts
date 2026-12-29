@@ -365,6 +365,20 @@ describe("/api/reports", () => {
     expect(executionInsertMock).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["a project report", { projectId: "33333333-3333-4333-8333-333333333333", reportType: "project_status" }],
+    ["a campaign report", { engagementCampaignId: "33333333-3333-4333-8333-333333333333", reportType: "project_status" }],
+    ["a plan packet with a title nobody approved", { rtpCycleId: "77777777-7777-4777-8777-777777777777", reportType: "board_packet", title: "Adopted" }],
+  ])("refuses a Planner Agent request for %s before anything is read", async (_name, body) => {
+    const request = jsonRequest(body);
+    request.headers.set("x-openplan-assistant-execution-source", "planner_agent_quick_link");
+    const response = await postReports(request);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: "Planner Agent action carried fields outside its own payload" });
+    expect(authGetUserMock).not.toHaveBeenCalled();
+    expect(reportsInsertMock).not.toHaveBeenCalled();
+  });
+
   it("preserves a created RTP report when its separate audit insert throws", async () => {
     executionInsertMock.mockRejectedValueOnce(new Error("audit transport unavailable"));
     const response = await postReports(jsonRequest({ rtpCycleId: "77777777-7777-4777-8777-777777777777", reportType: "board_packet" }));
