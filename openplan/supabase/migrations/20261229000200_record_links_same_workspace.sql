@@ -5,22 +5,26 @@
 -- nor changed.
 --
 -- Already held by the database, so not repeated here:
---   models.network_package_version_id, reports.modeling_county_run_id and the
---   run ids on stage_gate_decisions (check constraints that compare workspaces);
 --   stage_gate_decisions.project_id (a key that carries workspace_id);
 --   land_use_plan_designations layer and version, workspace_gis_layers
 --   .current_version_id and scenario_sets.baseline_entry_id (their own triggers);
 --   land-use plan and version links (keys that carry workspace_id).
--- Two links are listed though something else covers part of them:
+-- These are listed though something else covers part of them:
 --   engagement_campaigns.project_id is checked elsewhere only when the project
 --   changes, not when the campaign's workspace does;
 --   funding_opportunity_attachments.opportunity_id is checked by the row access
---   rules, which the service role does not pass through.
+--   rules, which the service role does not pass through;
+--   models.network_package_version_id, reports.modeling_county_run_id and the
+--   run ids on stage_gate_decisions have check constraints that compare
+--   workspaces. Those answer first, but they take no lock, so a record moved at
+--   the same moment got past them.
 
 CREATE OR REPLACE TRIGGER "A_same_workspace_links"
-  AFTER INSERT OR UPDATE OF workspace_id, project_id, scenario_set_id ON public.models
+  AFTER INSERT OR UPDATE OF workspace_id, project_id, scenario_set_id, network_package_version_id
+  ON public.models
   FOR EACH ROW EXECUTE FUNCTION public.refuse_cross_workspace_link(
-    'workspace_id', 'project_id=projects', 'scenario_set_id=scenario_sets');
+    'workspace_id', 'project_id=projects', 'scenario_set_id=scenario_sets',
+    'network_package_version_id=network_package_versions');
 
 CREATE OR REPLACE TRIGGER "A_same_workspace_links"
   AFTER INSERT OR UPDATE OF workspace_id, project_id ON public.scenario_sets
@@ -39,16 +43,23 @@ CREATE OR REPLACE TRIGGER "A_same_workspace_links"
   FOR EACH ROW EXECUTE FUNCTION public.refuse_cross_workspace_link('workspace_id', 'project_id=projects');
 
 CREATE OR REPLACE TRIGGER "A_same_workspace_links"
-  AFTER INSERT OR UPDATE OF workspace_id, project_id, rtp_cycle_id, engagement_campaign_id, land_use_plan_id
+  AFTER INSERT OR UPDATE OF workspace_id, project_id, rtp_cycle_id, engagement_campaign_id, land_use_plan_id,
+    modeling_county_run_id
   ON public.reports
   FOR EACH ROW EXECUTE FUNCTION public.refuse_cross_workspace_link(
     'workspace_id', 'project_id=projects', 'rtp_cycle_id=rtp_cycles',
-    'engagement_campaign_id=engagement_campaigns', 'land_use_plan_id=land_use_plans');
+    'engagement_campaign_id=engagement_campaigns', 'land_use_plan_id=land_use_plans',
+    'modeling_county_run_id=county_runs');
 
 CREATE OR REPLACE TRIGGER "A_same_workspace_links"
   AFTER INSERT OR UPDATE OF report_id, run_id, model_run_id, county_run_id ON public.report_runs
   FOR EACH ROW EXECUTE FUNCTION public.refuse_cross_workspace_link(
     'report_id=reports', 'run_id=runs', 'model_run_id=model_runs', 'county_run_id=county_runs');
+
+CREATE OR REPLACE TRIGGER "A_same_workspace_links"
+  AFTER INSERT OR UPDATE OF workspace_id, run_id, model_run_id, county_run_id ON public.stage_gate_decisions
+  FOR EACH ROW EXECUTE FUNCTION public.refuse_cross_workspace_link(
+    'workspace_id', 'run_id=runs', 'model_run_id=model_runs', 'county_run_id=county_runs');
 
 CREATE OR REPLACE TRIGGER "A_same_workspace_links"
   AFTER INSERT OR UPDATE OF workspace_id, project_id, rtp_cycle_id, rtp_cycle_chapter_id

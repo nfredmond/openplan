@@ -23,58 +23,66 @@
 -- A network zone belongs to a package version instead, because its connectors
 -- must stay inside that version. The singular names are the link_type values
 -- of model_links, plan_links and program_links.
+--
+-- Each record read is locked FOR KEY SHARE, the lock a foreign key takes, until
+-- the caller's transaction ends. refuse_linked_record_move() (20261229000300)
+-- takes the lock that conflicts with it, so a link and a move made at the same
+-- moment wait for each other and the second one sees the first. Ordinary edits
+-- to the record are not held up. The locks make this function VOLATILE.
 CREATE OR REPLACE FUNCTION public.linked_record_scope(p_kind text, p_id uuid)
 RETURNS uuid
 LANGUAGE plpgsql
-STABLE
 SET search_path = ''
 AS $$
 BEGIN
   CASE p_kind
     WHEN 'projects', 'project_record' THEN
-      RETURN (SELECT workspace_id FROM public.projects WHERE id = p_id);
+      RETURN (SELECT workspace_id FROM public.projects WHERE id = p_id FOR KEY SHARE);
     WHEN 'runs', 'run' THEN
-      RETURN (SELECT workspace_id FROM public.runs WHERE id = p_id);
+      RETURN (SELECT workspace_id FROM public.runs WHERE id = p_id FOR KEY SHARE);
     WHEN 'model_runs' THEN
-      RETURN (SELECT workspace_id FROM public.model_runs WHERE id = p_id);
+      RETURN (SELECT workspace_id FROM public.model_runs WHERE id = p_id FOR KEY SHARE);
     WHEN 'county_runs' THEN
-      RETURN (SELECT workspace_id FROM public.county_runs WHERE id = p_id);
+      RETURN (SELECT workspace_id FROM public.county_runs WHERE id = p_id FOR KEY SHARE);
     WHEN 'models' THEN
-      RETURN (SELECT workspace_id FROM public.models WHERE id = p_id);
+      RETURN (SELECT workspace_id FROM public.models WHERE id = p_id FOR KEY SHARE);
     WHEN 'scenario_sets', 'scenario_set' THEN
-      RETURN (SELECT workspace_id FROM public.scenario_sets WHERE id = p_id);
+      RETURN (SELECT workspace_id FROM public.scenario_sets WHERE id = p_id FOR KEY SHARE);
     WHEN 'scenario_entries' THEN
-      RETURN (SELECT s.workspace_id FROM public.scenario_entries e
-              JOIN public.scenario_sets s ON s.id = e.scenario_set_id WHERE e.id = p_id);
+      RETURN public.linked_record_scope('scenario_sets',
+        (SELECT scenario_set_id FROM public.scenario_entries WHERE id = p_id FOR KEY SHARE));
     WHEN 'network_packages' THEN
-      RETURN (SELECT workspace_id FROM public.network_packages WHERE id = p_id);
+      RETURN (SELECT workspace_id FROM public.network_packages WHERE id = p_id FOR KEY SHARE);
+    WHEN 'network_package_versions' THEN
+      RETURN public.linked_record_scope('network_packages',
+        (SELECT package_id FROM public.network_package_versions WHERE id = p_id FOR KEY SHARE));
     WHEN 'network_zones' THEN
-      RETURN (SELECT package_version_id FROM public.network_zones WHERE id = p_id);
+      RETURN (SELECT package_version_id FROM public.network_zones WHERE id = p_id FOR KEY SHARE);
     WHEN 'plans', 'plan' THEN
-      RETURN (SELECT workspace_id FROM public.plans WHERE id = p_id);
+      RETURN (SELECT workspace_id FROM public.plans WHERE id = p_id FOR KEY SHARE);
     WHEN 'programs' THEN
-      RETURN (SELECT workspace_id FROM public.programs WHERE id = p_id);
+      RETURN (SELECT workspace_id FROM public.programs WHERE id = p_id FOR KEY SHARE);
     WHEN 'reports', 'report' THEN
-      RETURN (SELECT workspace_id FROM public.reports WHERE id = p_id);
+      RETURN (SELECT workspace_id FROM public.reports WHERE id = p_id FOR KEY SHARE);
     WHEN 'report_artifacts' THEN
-      RETURN (SELECT r.workspace_id FROM public.report_artifacts a
-              JOIN public.reports r ON r.id = a.report_id WHERE a.id = p_id);
+      RETURN public.linked_record_scope('reports',
+        (SELECT report_id FROM public.report_artifacts WHERE id = p_id FOR KEY SHARE));
     WHEN 'engagement_campaigns', 'engagement_campaign' THEN
-      RETURN (SELECT workspace_id FROM public.engagement_campaigns WHERE id = p_id);
+      RETURN (SELECT workspace_id FROM public.engagement_campaigns WHERE id = p_id FOR KEY SHARE);
     WHEN 'rtp_cycles' THEN
-      RETURN (SELECT workspace_id FROM public.rtp_cycles WHERE id = p_id);
+      RETURN (SELECT workspace_id FROM public.rtp_cycles WHERE id = p_id FOR KEY SHARE);
     WHEN 'rtp_cycle_chapters' THEN
-      RETURN (SELECT workspace_id FROM public.rtp_cycle_chapters WHERE id = p_id);
+      RETURN (SELECT workspace_id FROM public.rtp_cycle_chapters WHERE id = p_id FOR KEY SHARE);
     WHEN 'land_use_plans' THEN
-      RETURN (SELECT workspace_id FROM public.land_use_plans WHERE id = p_id);
+      RETURN (SELECT workspace_id FROM public.land_use_plans WHERE id = p_id FOR KEY SHARE);
     WHEN 'funding_opportunities' THEN
-      RETURN (SELECT workspace_id FROM public.funding_opportunities WHERE id = p_id);
+      RETURN (SELECT workspace_id FROM public.funding_opportunities WHERE id = p_id FOR KEY SHARE);
     WHEN 'kb_documents' THEN
-      RETURN (SELECT workspace_id FROM public.kb_documents WHERE id = p_id);
+      RETURN (SELECT workspace_id FROM public.kb_documents WHERE id = p_id FOR KEY SHARE);
     WHEN 'data_connectors' THEN
-      RETURN (SELECT workspace_id FROM public.data_connectors WHERE id = p_id);
+      RETURN (SELECT workspace_id FROM public.data_connectors WHERE id = p_id FOR KEY SHARE);
     WHEN 'data_datasets', 'data_dataset' THEN
-      RETURN (SELECT workspace_id FROM public.data_datasets WHERE id = p_id);
+      RETURN (SELECT workspace_id FROM public.data_datasets WHERE id = p_id FOR KEY SHARE);
     ELSE
       RETURN NULL;
   END CASE;
@@ -86,6 +94,9 @@ $$;
 --   (or package version) itself, or 'column=table' for a parent record that does;
 --   then one 'column=table' for each link. 'column=@other' reads the kind of the
 --   linked record from the row's own column.
+--
+-- The refusal's detail is 'column=id' as the caller sent it, so a route that
+-- copies many rows can tell which link to leave out.
 --
 -- SECURITY DEFINER so the check reads where each record really belongs, not the
 -- caller's view of it, and answers every writer alike, workers included.
@@ -128,7 +139,7 @@ BEGIN
        OR home IS NULL THEN
       RAISE EXCEPTION 'Linked record not found in this workspace'
         USING ERRCODE = 'foreign_key_violation',
-              DETAIL = link_column,
+              DETAIL = link_column || '=' || (new_row ->> link_column),
               SCHEMA = TG_TABLE_SCHEMA, TABLE = TG_TABLE_NAME, COLUMN = link_column;
     END IF;
   END LOOP;

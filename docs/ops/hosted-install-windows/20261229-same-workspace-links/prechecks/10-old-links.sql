@@ -137,6 +137,10 @@ WITH links(link, row_id, home, target) AS (
     (SELECT workspace_id FROM public.scenario_sets WHERE id = r.scenario_set_id)
   FROM public.models r WHERE r.scenario_set_id IS NOT NULL
   UNION ALL
+  SELECT 'models.network_package_version_id', r.id, r.workspace_id,
+    (SELECT p.workspace_id FROM public.network_package_versions x JOIN public.network_packages p ON p.id = x.package_id WHERE x.id = r.network_package_version_id)
+  FROM public.models r WHERE r.network_package_version_id IS NOT NULL
+  UNION ALL
   SELECT 'network_connectors.zone_id', r.id, r.package_version_id,
     (SELECT package_version_id FROM public.network_zones WHERE id = r.zone_id)
   FROM public.network_connectors r WHERE r.zone_id IS NOT NULL
@@ -201,6 +205,10 @@ WITH links(link, row_id, home, target) AS (
     (SELECT workspace_id FROM public.land_use_plans WHERE id = r.land_use_plan_id)
   FROM public.reports r WHERE r.land_use_plan_id IS NOT NULL
   UNION ALL
+  SELECT 'reports.modeling_county_run_id', r.id, r.workspace_id,
+    (SELECT workspace_id FROM public.county_runs WHERE id = r.modeling_county_run_id)
+  FROM public.reports r WHERE r.modeling_county_run_id IS NOT NULL
+  UNION ALL
   SELECT 'scenario_entries.attached_run_id', r.id, (SELECT workspace_id FROM public.scenario_sets WHERE id = r.scenario_set_id),
     (SELECT workspace_id FROM public.runs WHERE id = r.attached_run_id)
   FROM public.scenario_entries r WHERE r.attached_run_id IS NOT NULL
@@ -212,6 +220,18 @@ WITH links(link, row_id, home, target) AS (
   SELECT 'scenario_sets.project_id', r.id, r.workspace_id,
     (SELECT workspace_id FROM public.projects WHERE id = r.project_id)
   FROM public.scenario_sets r WHERE r.project_id IS NOT NULL
+  UNION ALL
+  SELECT 'stage_gate_decisions.run_id', r.id, r.workspace_id,
+    (SELECT workspace_id FROM public.runs WHERE id = r.run_id)
+  FROM public.stage_gate_decisions r WHERE r.run_id IS NOT NULL
+  UNION ALL
+  SELECT 'stage_gate_decisions.model_run_id', r.id, r.workspace_id,
+    (SELECT workspace_id FROM public.model_runs WHERE id = r.model_run_id)
+  FROM public.stage_gate_decisions r WHERE r.model_run_id IS NOT NULL
+  UNION ALL
+  SELECT 'stage_gate_decisions.county_run_id', r.id, r.workspace_id,
+    (SELECT workspace_id FROM public.county_runs WHERE id = r.county_run_id)
+  FROM public.stage_gate_decisions r WHERE r.county_run_id IS NOT NULL
   UNION ALL
   SELECT 'workspace_gis_layers.project_id', r.id, r.workspace_id,
     (SELECT workspace_id FROM public.projects WHERE id = r.project_id)

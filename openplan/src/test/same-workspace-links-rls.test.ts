@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -227,9 +227,14 @@ live("links between records stay inside one workspace", () => {
     async (_title, { table, row, column, target }) => {
       const crossed = await person.from(table).insert({ ...row(a), [column]: b[target] }).select();
       const link = `${table}.${column}`;
-      expect(crossed.error, "another workspace's record").toMatchObject(PERSON_CROSSED[link] ?? REFUSED);
-      const missing = await person.from(table).insert({ ...row(a), [column]: randomUUID() }).select();
-      expect(missing.error, "a record that does not exist").toMatchObject(PERSON_MISSING[link] ?? { ...crossed.error });
+      expect(crossed.error, "another workspace's record").toMatchObject(
+        PERSON_CROSSED[link] ?? { ...REFUSED, details: `${column}=${b[target]}` }
+      );
+      const nowhere = randomUUID();
+      const missing = await person.from(table).insert({ ...row(a), [column]: nowhere }).select();
+      expect(missing.error, "a record that does not exist").toMatchObject(
+        PERSON_MISSING[link] ?? { ...crossed.error, details: `${column}=${nowhere}` }
+      );
 
       const kept = await person.from(table).insert({ ...row(a), [column]: a[target] }).select().single();
       expect(kept.error, "its own workspace's record").toBeNull();
@@ -309,6 +314,82 @@ live("links between records stay inside one workspace", () => {
     expect(free.error).toBeNull();
     expect(free.data).toHaveLength(1);
   });
+
+  /**
+   * Run `first` and leave its transaction open, start `second` in another
+   * session, and commit `first` once `second` has finished or is waiting for a
+   * lock. Returns what each session said.
+   */
+  async function race(first: string, second: string): Promise<[first: string, second: string]> {
+    const name = `race-${randomUUID()}`;
+    const session = () => {
+      const child = spawn("docker", [
+        "exec", "-i", container, "psql", "-X", "-U", "postgres", "-d", "postgres", "-qAt", "-v", "ON_ERROR_STOP=1",
+      ]);
+      const own = { child, said: "", ended: false, done: Promise.resolve() };
+      child.stdout.on("data", (text) => (own.said += text));
+      child.stderr.on("data", (text) => (own.said += text));
+      own.done = new Promise((resolve) => child.on("close", () => ((own.ended = true), resolve())));
+      return own;
+    };
+    const until = async (ready: () => boolean) => {
+      while (!ready()) await new Promise((resolve) => setTimeout(resolve, 50));
+    };
+    const [one, two] = [session(), session()];
+    one.child.stdin.write(`BEGIN; ${first};\n\\echo open\n`);
+    await until(() => one.ended || one.said.includes("open"));
+    two.child.stdin.end(`SET application_name = '${name}'; ${second};\n`);
+    await until(
+      () =>
+        two.ended ||
+        queryCatalog(container, `SELECT 1 FROM pg_stat_activity WHERE application_name = '${name}' AND wait_event_type = 'Lock'`).length > 0
+    );
+    one.child.stdin.end("COMMIT;\n");
+    await Promise.all([one.done, two.done]);
+    return [one.said.replace("open", "").trim(), two.said.trim()];
+  }
+
+  /** A link by id alone, a foreign key, one a check constraint also covers, and one whose workspace is its parent's. */
+  const RACES: Array<[link: string, make: () => Promise<string>, insert: (id: string) => string, move: (id: string) => string]> = [
+    [
+      "program_links.linked_id",
+      () => add(service, "plans", { workspace_id: a.workspace, title: "Synthetic", plan_type: "other" }),
+      (id) => `INSERT INTO public.program_links (program_id, link_type, linked_id) VALUES ('${a.program}', 'plan', '${id}')`,
+      (id) => `UPDATE public.plans SET workspace_id = '${b.workspace}' WHERE id = '${id}'`,
+    ],
+    [
+      "report_runs.run_id",
+      () => add(service, "runs", { workspace_id: a.workspace, query_text: "Synthetic" }),
+      (id) => `INSERT INTO public.report_runs (report_id, run_id) VALUES ('${a.report}', '${id}')`,
+      (id) => `UPDATE public.runs SET workspace_id = '${b.workspace}' WHERE id = '${id}'`,
+    ],
+    [
+      "stage_gate_decisions.run_id",
+      () => add(service, "runs", { workspace_id: a.workspace, query_text: "Synthetic" }),
+      (id) =>
+        `INSERT INTO public.stage_gate_decisions (workspace_id, run_id, gate_id, decision, rationale, decided_by)
+         VALUES ('${a.workspace}', '${id}', 'G01', 'PASS', 'Synthetic', '${personId}')`,
+      (id) => `UPDATE public.runs SET workspace_id = '${b.workspace}' WHERE id = '${id}'`,
+    ],
+    [
+      "model_runs.scenario_entry_id",
+      () => add(service, "scenario_entries", entryRow(a)),
+      (id) =>
+        `INSERT INTO public.model_runs (workspace_id, model_id, scenario_entry_id, run_title)
+         VALUES ('${a.workspace}', '${a.model}', '${id}', 'Synthetic')`,
+      (id) => `UPDATE public.scenario_entries SET scenario_set_id = '${b.scenarioSet}' WHERE id = '${id}'`,
+    ],
+  ];
+
+  it.each(RACES)("lets only the first of a link and a move at the same moment through: %s", async (_link, make, insert, move) => {
+    const linkedFirst = await make();
+    const lateMove = await race(insert(linkedFirst), move(linkedFirst));
+    expect(lateMove).toEqual(["", expect.stringContaining(REFUSED_MOVE.message)]);
+
+    const movedFirst = await make();
+    const lateLink = await race(move(movedFirst), insert(movedFirst));
+    expect(lateLink).toEqual(["", expect.stringContaining(REFUSED.message)]);
+  }, 60_000);
 
   it("leaves an old crossing row editable and lets its parents be deleted", async () => {
     const otherSet = await add(service, "scenario_sets", { workspace_id: b.workspace, project_id: b.project, title: "Synthetic" });

@@ -19,7 +19,12 @@ BEGIN
         AND p.proname IN ('refuse_cross_workspace_link', 'refuse_linked_record_move', 'linked_record_scope')
         AND has_function_privilege(caller, p.oid, 'EXECUTE')
     UNION ALL
-    SELECT 'enabled link triggers', count(*), 26
+    SELECT 'link and move checks that lock what they read', count(*), 2
+      FROM pg_catalog.pg_proc
+      WHERE (oid = to_regprocedure('public.linked_record_scope(text,uuid)') AND provolatile = 'v' AND prosrc LIKE '%FOR KEY SHARE%')
+        OR (oid = to_regprocedure('public.refuse_linked_record_move()') AND provolatile = 'v' AND prosrc LIKE '%FOR UPDATE%')
+    UNION ALL
+    SELECT 'enabled link triggers', count(*), 27
       FROM pg_catalog.pg_trigger
       WHERE tgname = 'A_same_workspace_links' AND tgenabled = 'O'
         AND tgfoid = to_regprocedure('public.refuse_cross_workspace_link()')

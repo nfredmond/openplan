@@ -30,6 +30,10 @@ BEGIN
     RETURN NEW;
   END IF;
 
+  -- Waits for any transaction that is linking to this record now, and makes a
+  -- later one wait for this move. See linked_record_scope() in 20261229000100.
+  EXECUTE format('SELECT 1 FROM public.%I WHERE id = $1 FOR UPDATE', TG_TABLE_NAME) USING OLD.id;
+
   FOR i IN 1 .. TG_NARGS - 1 LOOP
     EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I WHERE %I = $1)',
                    split_part(TG_ARGV[i], '.', 1), split_part(TG_ARGV[i], '.', 2))
