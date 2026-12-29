@@ -1543,6 +1543,10 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
     expect(card).not.toHaveTextContent(/gap remains|cover every project/i);
     expect(document.body).not.toHaveTextContent(/revision-1|10 USD/);
     expect(document.body).toHaveTextContent("$10 awarded");
+    for (const label of ["Paid reimbursements", "Outstanding requests", "Uninvoiced awards"]) {
+      expect(screen.getByText(label).parentElement).toHaveTextContent("Not assessed");
+    }
+
     // A second project with no need set gets its own note and is not counted in both.
     cleanup();
     const [link] = tableResults.project_rtp_cycle_links.data as Array<Record<string, unknown>>;

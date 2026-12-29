@@ -86,7 +86,7 @@ import {
   rtpCommentResponseUnreadableFrom,
   type RtpCommentResponseSupabaseLike,
 } from "@/lib/rtp/comment-response";
-import { formatMoney } from "@/lib/money/format";
+import { formatUsdAmount } from "../_components/_helpers";
 import { createClient } from "@/lib/supabase/server";
 import { formatWorkspaceTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
@@ -934,17 +934,17 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                   </div>
                   <div className="module-metric-card">
                     <p className="module-metric-label">Paid reimbursements</p>
-                    <p className="module-metric-value text-sm">{formatMoney(paidReimbursementTotal, { precision: "auto" })}</p>
+                    <p className="module-metric-value text-sm">{formatUsdAmount(paidReimbursementTotal)}</p>
                     <p className="mt-1 text-xs text-muted-foreground">Linked award invoices already marked paid.</p>
                   </div>
                   <div className="module-metric-card">
                     <p className="module-metric-label">Outstanding requests</p>
-                    <p className="module-metric-value text-sm">{formatMoney(outstandingReimbursementTotal, { precision: "auto" })}</p>
+                    <p className="module-metric-value text-sm">{formatUsdAmount(outstandingReimbursementTotal)}</p>
                     <p className="mt-1 text-xs text-muted-foreground">Submitted or approved requests still awaiting payment.</p>
                   </div>
                   <div className="module-metric-card">
                     <p className="module-metric-label">Uninvoiced awards</p>
-                    <p className="module-metric-value text-sm">{formatMoney(uninvoicedAwardTotal, { precision: "auto" })}</p>
+                    <p className="module-metric-value text-sm">{formatUsdAmount(uninvoicedAwardTotal)}</p>
                     <p className="mt-1 text-xs text-muted-foreground">Committed award dollars not yet tied to linked invoice requests.</p>
                   </div>
                 </div>
