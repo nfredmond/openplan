@@ -162,7 +162,7 @@ describe("ranking by crashes per mile", () => {
     expect(describeHighInjuryNetworkCoverage(network)).toMatch(/1 of 2 fatal or serious-injury crashes/);
     // KI-2026-11-14-212: the sentence read "1 are not on this list".
     expect(describeHighInjuryNetworkCoverage(network)).toContain(
-      "1 of 2 fatal or serious-injury crashes is within 50 m of a stored road line (0.5 road miles stored). 1 is not on this list because no stored road line is near it. The 1 listed piece holds 1 of them on 0.5 miles.",
+      "1 of 2 fatal or serious-injury crashes is within 50 m of a stored road line (0.5 road miles stored). Road names are incomplete. 1 is not on this list because no stored road line is near it. The 1 listed piece holds 1 of them on 0.5 miles.",
     );
   });
 

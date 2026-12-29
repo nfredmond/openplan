@@ -14,8 +14,8 @@
  * the road service answers with no road at all.
  *
  * Blind category: the live TIGERweb service (field names, record limits,
- * vintage wording) and the stored cache read back on the next request; the
- * fake serves one named line through each crash, so a crash far from every
+ * vintage wording) and native database writes. The simulated cache and
+ * service supply one named line through each crash, so a crash far from every
  * road is not exercised here.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -66,6 +66,7 @@ const state = vi.hoisted(() => ({
   provider: "named" as "named" | "empty" | "one_failure",
   cacheWrite: vi.fn(),
   tigerQueries: 0,
+  cached: [] as Record<string, unknown>[],
 }));
 
 vi.mock("@/lib/observability/audit", () => ({
@@ -99,8 +100,11 @@ vi.mock("@/lib/supabase/server", () => ({
               years_requested: [2022, 2023, 2024, 2025],
             }], error: null };
           }
-          // No road lines are stored for the project yet.
-          if (table === "safety_road_context_features" || table === "models") return { data: [], error: null };
+          if (table === "safety_road_context_features") {
+            const start = range?.[0] ?? 0;
+            return { data: state.cached.slice(start, start + 500), error: null };
+          }
+          if (table === "models") return { data: [], error: null };
           if (projection === NETWORK_PROJECTION) {
             const severities = (filters.find(([key]) => key === "severity")?.[1] ?? []) as string[];
             const rows = all.filter((row) => severities.includes(row.severity));
@@ -133,7 +137,7 @@ import { GET } from "@/app/api/safety/crashes/route";
  * box one named east-west line through every fixture crash inside it, on the
  * first road layer only.
  */
-function tigerweb(input: string | URL | Request): Promise<Response> {
+function tigerweb(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
   const json = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
   if (url.pathname.endsWith("/2") && url.searchParams.get("f") === "pjson") {
@@ -143,9 +147,13 @@ function tigerweb(input: string | URL | Request): Promise<Response> {
   state.tigerQueries += 1;
   if (state.provider === "one_failure" && state.tigerQueries === 2) return json({ error: "busy" }, 503);
   if (state.provider === "empty" || layer !== 0) return json({ type: "FeatureCollection", features: [] });
-  const [minLon, minLat, maxLon, maxLat] = (url.searchParams.get("geometry") ?? "").split(",").map(Number);
-  const inside = state.place.crashes.filter((crash) =>
-    crash.longitude >= minLon && crash.longitude <= maxLon && crash.latitude >= minLat && crash.latitude <= maxLat);
+  const params = init?.body ? new URLSearchParams(String(init.body)) : url.searchParams;
+  const geometry = params.get("geometry") ?? "";
+  const boxes: number[][] = params.get("geometryType") === "esriGeometryPolygon"
+    ? JSON.parse(geometry).rings.map((ring: number[][]) => [...ring[0], ...ring[2]])
+    : [geometry.split(",").map(Number)];
+  const inside = state.place.crashes.filter((crash) => boxes.some(([minLon, minLat, maxLon, maxLat]) =>
+    crash.longitude >= minLon && crash.longitude <= maxLon && crash.latitude >= minLat && crash.latitude <= maxLat));
   return json({
     type: "FeatureCollection",
     features: inside.map((crash) => ({
@@ -170,6 +178,7 @@ async function network(place: Place) {
 beforeEach(() => {
   state.provider = "named";
   state.tigerQueries = 0;
+  state.cached = [];
   state.cacheWrite.mockReset().mockResolvedValue({ error: null });
   vi.stubGlobal("fetch", vi.fn(tigerweb));
 });
@@ -229,4 +238,29 @@ describe("a place where the road service returns nothing", () => {
     const hin = await network(NEVADA_COUNTY);
     expect(hin).toMatchObject({ status: "computed", method: "grid_cells" });
   });
+});
+
+it("places 150 fatal locations with at most nine layer requests", async () => {
+  const place = { ...NEVADA_COUNTY, crashes: crashes("large", Array.from({ length: 150 }, (_, i) =>
+    [-115.8 + (i % 15) * 0.1, 37 + Math.floor(i / 15) * 0.1])) };
+  expect(await network(place)).toMatchObject({ method: "road_segments", crashesPlaced: 150 });
+  expect(state.tigerQueries).toBeLessThanOrEqual(9);
+});
+
+it("extends a prior pull and reads roads past row 1,000 on the next visit", async () => {
+  const place = NEVADA_COUNTY;
+  await network({ ...place, crashes: place.crashes.slice(0, 1) });
+  const first = state.cacheWrite.mock.calls[0][0][0];
+  state.cached = Array.from({ length: 1000 }, (_, i) => ({ ...first, id: String(i) }));
+  state.provider = "one_failure";
+  state.tigerQueries = 0;
+  expect(await network(place)).toMatchObject({ status: "unavailable", reason: "road_read_failed" });
+  expect(state.cacheWrite).toHaveBeenCalledOnce();
+  state.provider = "named";
+  expect(await network(place)).toMatchObject({ method: "road_segments", crashesPlaced: 12 });
+  expect(state.cacheWrite.mock.calls[1][0]).toHaveLength(11);
+  state.cached.push(...state.cacheWrite.mock.calls[1][0].map((r: object, i: number) => ({ ...r, id: String(1000 + i) })));
+  state.tigerQueries = 0;
+  expect(await network(place)).toMatchObject({ method: "road_segments", crashesPlaced: 12 });
+  expect(state.tigerQueries).toBe(0);
 });

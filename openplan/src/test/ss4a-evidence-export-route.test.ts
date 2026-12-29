@@ -214,8 +214,8 @@ describe("SS4A application export with evidence appendices", () => {
     expect(callsFor("reports", "eq")).toEqual(expect.arrayContaining([["workspace_id", EVIDENCE_IDS.workspace], ["project_id", EVIDENCE_IDS.project]]));
     expect(callsFor("report_artifacts", "select")).toEqual([["id, report_id, generated_at, metadata_json"]]);
     expect(callsFor("report_artifacts", "in")).toEqual([["id", [EVIDENCE_IDS.artifact]], ["report_id", [EVIDENCE_IDS.report]]]);
-    expect(callsFor("safety_road_context_features", "select")).toEqual([["id, road_name, geometry_geojson, source_id, source_vintage"]]);
-    expect(callsFor("safety_road_context_features", "eq")).toEqual([["workspace_id", EVIDENCE_IDS.workspace], ["project_id", EVIDENCE_IDS.project]]);
+    expect(callsFor("safety_road_context_features", "select")).toEqual(Array(2).fill(["id, road_name, geometry_geojson, source_id, source_vintage, cached_at"]));
+    expect(callsFor("safety_road_context_features", "eq")).toEqual(Array(2).fill([["workspace_id", EVIDENCE_IDS.workspace], ["project_id", EVIDENCE_IDS.project]]).flat());
     expect(callsFor("safety_crashes", "select")).toEqual([["id, longitude, latitude, severity", { count: "exact" }]]);
     expect(callsFor("safety_crashes", "eq")).toEqual([["workspace_id", EVIDENCE_IDS.workspace], ["ingest_id", EVIDENCE_IDS.ingest]]);
     // A fatality census is ranked on fatal crashes only.

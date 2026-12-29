@@ -25,7 +25,7 @@ import {
   placeHighInjuryNetworkCrashes,
 } from "./high-injury-network";
 import { HIGH_INJURY_NETWORK_MAX_CRASHES } from "./high-injury-network-loader";
-import { readCachedUsRoadContext, type SafetyRoadContextFeature } from "./road-context";
+import { readProjectRoads, ROAD_PROJECTION } from "./network-roads";
 import { seriousInjuryAvailabilityForRecord } from "./serious-injury-availability";
 import { isCrashSeverity } from "./vocabulary";
 import {
@@ -36,13 +36,10 @@ import {
 } from "./bca-evidence";
 
 export const BCA_SAFETY_REPORT_PROJECTION = "id, title, metadata_json";
-export const BCA_SAFETY_ROAD_PROJECTION = "id, road_name, geometry_geojson, source_id, source_vintage";
+export const BCA_SAFETY_ROAD_PROJECTION = ROAD_PROJECTION;
 export const BCA_SEGMENT_CRASH_PROJECTION = "id, longitude, latitude, severity, collision_year, killed_count";
 /** Newest saved plans offered. Every report is read first, so a report with no plan cannot push a plan out. */
 export const BCA_SAFETY_PLAN_LIMIT = 20;
-/** Same cap as the report packet's road read, so the same lines are cut into the same segments. */
-const ROAD_LIMIT = 2000;
-
 type Result = { data: unknown; error: unknown; count?: number | null };
 /** The query chain this loader uses. Narrow so tests can type their fakes. */
 type BcaSafetyQuery = PromiseLike<Result> & {
@@ -132,22 +129,13 @@ export async function loadBcaSafetyPlanOffers(
     const plansNotShown = everySaved.length - saved.length;
 
     const ingestIds = Array.from(new Set(saved.map((item) => item.plan.ingestId)));
-    const [ingests, roadsRead] = await Promise.all([
+    const [ingests, roads] = await Promise.all([
       supabase.from("safety_crash_ingests").select(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION)
         .eq("workspace_id", input.workspaceId)
         .eq("project_id", input.projectId)
         .in("id", ingestIds),
-      supabase.from("safety_road_context_features").select(BCA_SAFETY_ROAD_PROJECTION)
-        .eq("workspace_id", input.workspaceId)
-        .eq("project_id", input.projectId)
-        .limit(ROAD_LIMIT),
+      readProjectRoads(supabase, input),
     ]);
-    const roads: SafetyRoadContextFeature[] | null = roadsRead.error || !Array.isArray(roadsRead.data)
-      ? null
-      : readCachedUsRoadContext(roadsRead.data.map((row) => {
-          const r = record(row) ?? {};
-          return { id: r.id, name: r.road_name, geometry_geojson: r.geometry_geojson, source: r.source_id, vintage: r.source_vintage };
-        }));
     const ingestRows = ingests.error || !Array.isArray(ingests.data) ? null : ingests.data;
 
     const plans: BcaSafetyPlanOffer[] = [];

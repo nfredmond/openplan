@@ -49,7 +49,7 @@ vi.mock("@/lib/safety/us-road-context-adapter", async (importOriginal) => ({
 }));
 const safetyRoadReadMock = vi.fn();
 const safetyRoadWriteMock = vi.fn();
-const safetyRoadSelectMock = vi.fn((_projection: string) => ({ eq: () => ({ eq: () => ({ limit: safetyRoadReadMock }) }) }));
+const safetyRoadSelectMock = vi.fn((_projection: string) => ({ eq: () => ({ eq: () => ({ order: () => ({ range: safetyRoadReadMock }) }) }) }));
 
 const createClientMock = vi.fn();
 const createServiceRoleClientMock = vi.fn();
@@ -2217,7 +2217,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
     expect(response.status).toBe(200);
     expect(safetyIngestSelectMock).toHaveBeenCalledWith(expect.stringContaining("source_id"));
-    expect(safetyRoadSelectMock).toHaveBeenCalledWith("id, road_name, geometry_geojson, source_id, source_vintage");
+    expect(safetyRoadSelectMock).toHaveBeenCalledWith("id, road_name, geometry_geojson, source_id, source_vintage, cached_at");
     expect(tigerRoadsMock).toHaveBeenCalledTimes(fetchExpected ? 1 : 0);
     expect(safetyRoadWriteMock).toHaveBeenCalledTimes(fetchExpected ? 1 : 0);
     if (fetchExpected) {

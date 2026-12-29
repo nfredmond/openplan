@@ -26,9 +26,9 @@ import { CRASH_KSI_SEVERITIES } from "@/lib/safety/vocabulary";
 import type { SafetyKsiConcentration, SafetyKsiEquityTract } from "@/lib/safety/client-types";
 import {
   matchSafetyRoadIdentity,
-  readCachedUsRoadContext,
   type SafetyRoadContextFeature,
 } from "@/lib/safety/road-context";
+import { readProjectRoads } from "@/lib/safety/network-roads";
 import { loadUsTigerRoadContext, roadContextForFrozenPacket } from "@/lib/safety/us-road-context-adapter";
 import { retainedCrashRoadProvider } from "@/lib/safety/road-provider";
 import { readReportSafetyIngestSelections } from "@/lib/reports/safety-evidence-selection";
@@ -2444,30 +2444,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
       safetyKsiEquityTracts = null;
     }
 
-    let safetyRoadContext: SafetyRoadContextFeature[] | null = [];
-    try {
-      const roadContextResult = await supabase
-        .from("safety_road_context_features")
-        .select("id, road_name, geometry_geojson, source_id, source_vintage")
-        .eq("workspace_id", report.workspace_id)
-        .eq("project_id", projectRow.id)
-        .limit(2000);
-      const roadContextFailure = classifyRouteReadFailure(
-        "the packet's cached road context",
-        roadContextResult
-      );
-      safetyRoadContext = roadContextFailure
-        ? null
-        : readCachedUsRoadContext((roadContextResult.data ?? []).map((row) => ({
-            id: row.id,
-            name: row.road_name,
-            geometry_geojson: row.geometry_geojson,
-            source: row.source_id,
-            vintage: row.source_vintage,
-          })));
-    } catch {
-      safetyRoadContext = null;
-    }
+    let safetyRoadContext: SafetyRoadContextFeature[] | null = await readProjectRoads(supabase, {
+      workspaceId: report.workspace_id, projectId: projectRow.id,
+    });
     if (
       safetyRoadContext
       && safetyRoadContext.length === 0

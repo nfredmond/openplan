@@ -69,7 +69,7 @@ vi.mock("@/lib/supabase/server", () => ({
                   source_vintage: "2025-01-01", geometry_geojson: { type: "LineString", coordinates: [[-121.061, 39.218], [-121.061, 39.220]] },
                 }] : null, error: { message: "permission denied" } }
               : {
-                  data: state.emptyRoads ? [] : [{
+                  data: state.emptyRoads || query.range?.[0] ? [] : [{
                     id: "row-1", road_name: "Main Street", source_id: "us-census-tiger-line-cache",
                     source_vintage: "2025-01-01", cached_at: "2026-10-01T00:00:00Z",
                     geometry_geojson: { type: "LineString", coordinates: [[0, 0.5], [0.0072, 0.5]] },
@@ -111,9 +111,7 @@ vi.mock("@/lib/supabase/server", () => ({
 
 vi.mock("@/lib/safety/us-road-context-adapter", () => ({
   loadUsTigerRoadContext: (...args: unknown[]) => state.loadRoads(...args),
-  // The crash-location road lookup has its own route test; here it declines,
-  // so these cases keep exercising the concentration lookup it falls back to.
-  loadUsTigerRoadLinesNearCrashes: async () => ({ status: "too_many_locations", locations: 41 }),
+  loadUsTigerRoadLinesNearCrashes: async (points: unknown) => ({ status: "read", ...await state.loadRoads(points) }),
 }));
 import { SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION } from "@/lib/safety/crash-evidence";
 import * as sourceRegistry from "@/lib/safety/sources/registry";
@@ -170,7 +168,11 @@ describe("the crash route's high-injury network", () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(state.queries.find(({ table }) => table === "safety_crash_ingests")?.projection).toBe(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION);
-    expect(state.loadRoads).toHaveBeenCalledWith([expect.objectContaining({ longitude: -121.061, latitude: 39.219 })]);
+    expect(state.loadRoads).toHaveBeenCalledWith([
+      expect.objectContaining({ longitude: -121.061, latitude: 39.219 }),
+      expect.objectContaining({ longitude: -121.061, latitude: 39.2195 }),
+    ]);
+    expect(body.highInjuryNetwork.method).toBe(cacheState === "saved" ? "road_segments" : "grid_cells");
     expect(body.ksiConcentrations[0].roadIdentity.name).toBe("Source Road");
     expect(body.roadContextCoverageLimit).toContain("150 meters");
     expect(state.cacheWrite).toHaveBeenCalledWith([expect.objectContaining({

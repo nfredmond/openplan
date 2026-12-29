@@ -683,7 +683,7 @@ export function describeHighInjuryNetworkCoverage(network: Extract<HighInjuryNet
   const notPlacedSentence = notPlaced <= 0
     ? ""
     : network.method === "road_segments"
-      ? ` ${notPlaced.toLocaleString("en-US")} ${be(notPlaced)} not on this list because no stored road line is near ${notPlaced === 1 ? "it" : "them"}.`
+      ? ` Road names are incomplete. ${notPlaced.toLocaleString("en-US")} ${be(notPlaced)} not on this list because no stored road line is near ${notPlaced === 1 ? "it" : "them"}.`
       : ` ${notPlaced.toLocaleString("en-US")} ${be(notPlaced)} not on this list because ${notPlaced === 1 ? "its coordinates" : "their coordinates"} could not be used.`;
   const listed = network.segments.length;
   const listedNoun = network.method === "road_segments"

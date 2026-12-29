@@ -17,16 +17,13 @@ import type { SafetyPlanSnapshot } from "@/lib/reports/safety-plan-snapshot";
 import { describeHighInjuryNetworkUnavailable } from "@/lib/safety/high-injury-network";
 import { buildHighInjuryNetworkForIngest, type HighInjuryNetworkSupabaseLike } from "@/lib/safety/high-injury-network-loader";
 import { readSafetyKsiBounds } from "@/lib/safety/ksi-concentrations";
-import { readCachedUsRoadContext } from "@/lib/safety/road-context";
+import { readProjectRoads } from "@/lib/safety/network-roads";
 import { corridorGeojsonSchema } from "@/lib/models/run-launch";
 
 /** Seeded artifacts considered at once. More than this is refused rather than sampled. */
 const MAX_SEEDED_ARTIFACTS = 50;
-/** Matches the report generator's cached road read, so a recomputation sees the same lines. */
-const ROAD_CONTEXT_LIMIT = 2000;
 
 const SS4A_ARTIFACT_PROJECTION = "id, report_id, generated_at, metadata_json";
-const SS4A_ROAD_CONTEXT_PROJECTION = "id, road_name, geometry_geojson, source_id, source_vintage";
 /** The name words the engagement claims; the place outline frames the network map. */
 const SS4A_PROJECT_PROJECTION = "id, name, place_geometry_geojson";
 
@@ -103,24 +100,10 @@ async function recomputeNetwork(
     : [];
   if (!bbox || years.length === 0 || typeof acquisition.id !== "string") return { status: "not_attempted" };
 
-  const roadResult = await client
-    .from("safety_road_context_features")
-    .select(SS4A_ROAD_CONTEXT_PROJECTION)
-    .eq("workspace_id", input.workspaceId)
-    .eq("project_id", input.projectId)
-    .limit(ROAD_CONTEXT_LIMIT);
-  if (roadResult.error || !Array.isArray(roadResult.data)) {
+  const roads = await readProjectRoads(client, input);
+  if (!roads) {
     return { status: "unreadable", reason: "Cached road lines could not be read. That is a failed read, not an absence of roads." };
   }
-  const roads = readCachedUsRoadContext(
-    (roadResult.data as Array<Record<string, unknown>>).map((row) => ({
-      id: row.id,
-      name: row.road_name,
-      geometry_geojson: row.geometry_geojson,
-      source: row.source_id,
-      vintage: row.source_vintage,
-    }))
-  );
   const network = await buildHighInjuryNetworkForIngest(client as unknown as HighInjuryNetworkSupabaseLike, {
     workspaceId: input.workspaceId,
     ingestId: acquisition.id,

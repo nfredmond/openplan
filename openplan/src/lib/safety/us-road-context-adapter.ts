@@ -16,6 +16,8 @@ type TigerGeoJsonFeature = {
 
 type TigerGeoJsonResponse = {
   features?: TigerGeoJsonFeature[];
+  exceededTransferLimit?: boolean;
+  properties?: { exceededTransferLimit?: boolean };
   error?: { message?: unknown };
 };
 
@@ -162,16 +164,11 @@ export async function loadUsTigerRoadContext(
   }
 }
 
-/** At most this many distinct crash locations are queried in one pass. */
-export const ROAD_LINE_QUERY_LOCATION_LIMIT = 40;
-/**
- * The project road cache is read back under the PostgREST row cap, so no more
- * lines are stored than one read returns.
- */
-const ROAD_LINE_STORE_LIMIT = 1000;
-/** Per layer and location. A full answer may be cut short, so it fails the load. */
-const ROAD_LINE_QUERY_RECORD_LIMIT = 200;
-const ROAD_LINE_QUERY_CONCURRENCY = 8;
+// One pass is at most 12 seconds, 42 layer requests and three at a time.
+export const ROAD_LINE_QUERY_LOCATION_LIMIT = 512;
+const MAX_REQUESTS = 42;
+const PAGE_SIZE = 500;
+const MAX_LINES = 10_000;
 
 export type UsRoadLinesNearCrashes =
   | { status: "read"; roads: SafetyRoadContextFeature[]; sourceVintage: string }
@@ -179,24 +176,26 @@ export type UsRoadLinesNearCrashes =
   | { status: "too_many_lines" }
   | { status: "failed" };
 
-async function inBatches<T, R>(items: readonly T[], size: number, run: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = [];
-  for (let start = 0; start < items.length; start += size) {
-    results.push(...(await Promise.all(items.slice(start, start + size).map(run))));
+type Cell = { longitude: number; latitude: number };
+
+/** Disjoint clockwise outer rings. Touching boxes go in separate requests. */
+function groupCells(cells: Cell[]) {
+  const groups: Cell[][] = [];
+  for (const cell of cells) {
+    const group = groups.find((batch) => batch.length < 64 && batch.every((other) =>
+      Math.max(Math.abs(other.longitude - cell.longitude), Math.abs(other.latitude - cell.latitude)) > 2.01 * POINT_BUFFER_DEGREES));
+    if (group) group.push(cell);
+    else groups.push([cell]);
   }
-  return results;
+  return groups;
 }
 
-/**
- * Named US Census road lines near each crash location, for the high-injury
- * network. Unlike the concentration lookup above, this is all or nothing: one
- * failed or possibly cut-short answer fails the whole load, because a missing
- * line would leave a crash unplaced and the list would blame the road.
- *
- * Locations are merged into cells the size of the query buffer, and each cell
- * is queried with that buffer around its center, so every crash sits at least
- * half a buffer inside its query box, farther than the network's snap distance.
- */
+function ring({ longitude: x, latitude: y }: Cell) {
+  const d = POINT_BUFFER_DEGREES;
+  return [[x-d, y-d], [x-d, y+d], [x+d, y+d], [x+d, y-d], [x-d, y-d]];
+}
+
+/** Page every layer or discard the entire answer. Never rank a truncated page. */
 export async function loadUsTigerRoadLinesNearCrashes(
   points: readonly { longitude: number; latitude: number }[],
   fetcher: FetchLike = fetch,
@@ -213,32 +212,62 @@ export async function loadUsTigerRoadLinesNearCrashes(
   if (cells.length === 0) return { status: "failed" };
   if (cells.length > ROAD_LINE_QUERY_LOCATION_LIMIT) return { status: "too_many_locations", locations: cells.length };
 
+  const groups = groupCells(cells);
+  if (groups.length * ROAD_LAYER_IDS.length > MAX_REQUESTS) return { status: "too_many_locations", locations: cells.length };
+  const deadline = AbortSignal.timeout(12_000);
+  const stop = new AbortController();
+  const options = () => {
+    const init = fetchOptions();
+    return { ...init, signal: AbortSignal.any([deadline, stop.signal, init.signal!]) };
+  };
   try {
-    const metadataResponse = await fetcher(`${TIGERWEB_ROOT}/2?f=pjson`, fetchOptions());
+    const metadataResponse = await fetcher(`${TIGERWEB_ROOT}/2?f=pjson`, options());
     if (!metadataResponse.ok) return { status: "failed" };
     const vintage = readVintage(await metadataResponse.json());
     if (!vintage) return { status: "failed" };
 
-    const requests = cells.flatMap((cell) => ROAD_LAYER_IDS.map((layerId) => ({ cell, layerId })));
-    const answers = await inBatches(requests, ROAD_LINE_QUERY_CONCURRENCY, async ({ cell, layerId }) => {
-      const response = await fetcher(
-        queryUrl(cell.longitude, cell.latitude, layerId, ROAD_LINE_QUERY_RECORD_LIMIT),
-        fetchOptions(),
-      );
-      if (!response.ok) return null;
-      const payload = await response.json() as TigerGeoJsonResponse;
-      if (payload.error || !Array.isArray(payload.features)) return null;
-      if (payload.features.length >= ROAD_LINE_QUERY_RECORD_LIMIT) return "cut_short" as const;
-      return roadFeatures(payload, layerId, vintage);
-    });
-    if (answers.some((answer) => answer === null)) return { status: "failed" };
-    if (answers.some((answer) => answer === "cut_short")) return { status: "too_many_lines" };
-    const roads = Array.from(new Map(
-      answers.flatMap((answer) => (Array.isArray(answer) ? answer : [])).map((road) => [road.id, road]),
-    ).values());
-    if (roads.length > ROAD_LINE_STORE_LIMIT) return { status: "too_many_lines" };
-    return { status: "read", roads, sourceVintage: vintage };
+    let requests = 0;
+    const roads = new Map<string, SafetyRoadContextFeature>();
+    for (const group of groups) {
+      const answers = await Promise.all(ROAD_LAYER_IDS.map(async (layerId) => {
+        let offset = 0;
+        while (!deadline.aborted && !stop.signal.aborted) {
+          if (++requests > MAX_REQUESTS) return "too_many_lines";
+          const url = queryUrl(group[0].longitude, group[0].latitude, layerId, PAGE_SIZE);
+          url.searchParams.set("orderByFields", "OBJECTID");
+          url.searchParams.set("resultOffset", String(offset));
+          const init: RequestInit = options();
+          if (group.length > 1) {
+            url.searchParams.set("geometryType", "esriGeometryPolygon");
+            url.searchParams.set("geometry", JSON.stringify({ rings: group.map(ring) }));
+            init.method = "POST";
+            init.body = new URLSearchParams(url.search);
+            url.search = "";
+          }
+          const response = await fetcher(url, init);
+          if (!response.ok) return "failed";
+          const payload = await response.json() as TigerGeoJsonResponse;
+          const page = payload.features;
+          if (payload.error || !Array.isArray(page)) return "failed";
+          const more = payload.exceededTransferLimit || payload.properties?.exceededTransferLimit;
+          if (!page.length) return more ? "failed" : "read";
+          if (page.some((feature) => (feature.properties?.OID ?? feature.properties?.OBJECTID) == null)) return "failed";
+          const lines = roadFeatures(payload, layerId, vintage);
+          const before = roads.size;
+          for (const road of lines) roads.set(road.id, road);
+          if (roads.size > MAX_LINES || (offset && lines.length && before === roads.size)) return "too_many_lines";
+          if (!more && page.length < PAGE_SIZE) return "read";
+          offset += page.length;
+        }
+        return "failed";
+      }));
+      if (answers.includes("failed")) return { status: "failed" };
+      if (answers.includes("too_many_lines")) return { status: "too_many_lines" };
+    }
+    return { status: "read", roads: [...roads.values()], sourceVintage: vintage };
   } catch {
     return { status: "failed" };
+  } finally {
+    stop.abort();
   }
 }

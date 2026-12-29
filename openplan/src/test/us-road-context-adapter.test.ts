@@ -118,6 +118,19 @@ describe("US TIGER/Line road lines near crashes", () => {
     expect(await loadUsTigerRoadLinesNearCrashes([{ longitude: -114.5, latitude: 37.6 }], fetcher)).toEqual({ status: "failed" });
   });
 
+  it("follows short transfer-limited pages in stable order", async () => {
+    const fetcher = vi.fn((input: string | URL | Request) => {
+      const url = new URL(String(input));
+      if (url.searchParams.has("f") && url.pathname.endsWith("/2")) return response({ description: "Roads as of January 1, 2025" });
+      if (!url.pathname.endsWith("/0/query")) return response({ features: [] });
+      const offset = Number(url.searchParams.get("resultOffset"));
+      return response({ exceededTransferLimit: !offset, features: [road("Road " + offset, String(offset), -114, 37)] });
+    });
+    const load = await loadUsTigerRoadLinesNearCrashes([{ longitude: -114, latitude: 37 }], fetcher);
+    expect(load.status === "read" && load.roads.map((line) => line.name)).toEqual(["Road 0", "Road 1"]);
+    expect(fetcher.mock.calls.some(([url]) => new URL(String(url)).searchParams.get("orderByFields") === "OBJECTID")).toBe(true);
+  });
+
   it("refuses an answer that may have been cut short at the record limit", async () => {
     const fetcher = vi.fn((input: string | URL | Request) => {
       const url = String(input);
