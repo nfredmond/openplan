@@ -100,9 +100,31 @@ describe("the reminder panel", () => {
     await renderPanel(await loadWorkNotifications(db, ALICE));
     expect(db.reads.find(read => read.table === "workspaces")?.select).toBe("id, time_zone, home_country_code");
     expect(screen.getByText("Recorded Dec 24, 2026").closest(".module-record-head")).toHaveTextContent("west");
-    expect(screen.getAllByText("Recorded Dec 25, 2026")).toHaveLength(3);
-    expect(screen.getByText(/no workspace time zone is set/).closest(".module-record-main")).toHaveTextContent("unset");
-    expect(screen.getByText(/workspace calendar is unavailable/).closest(".module-record-main")).toHaveTextContent("missing");
+    // An explicit UTC zone is the workspace's own calendar, so it carries no stamp.
+    expect(screen.getByText("Recorded Dec 25, 2026").closest(".module-record-head")).toHaveTextContent("explicit");
+    const stamped = screen.getAllByText("Recorded Dec 25, 2026 (UTC)").map(stamp => stamp.closest(".module-record-head")?.textContent);
+    expect(stamped).toHaveLength(2);
+    expect(stamped.join(" ")).toMatch(/unset.*missing|missing.*unset/);
+    // Each reason once, above the list and not inside a row.
+    for (const reason of [/no workspace time zone is set/, /workspace calendar is unavailable/]) {
+      expect(screen.getByText(reason).closest(".module-record-row")).toBeNull();
+    }
+  });
+
+  it("explains a UTC fallback once however many reminders share it", async () => {
+    const db = new FakeWorkDb({ tables: {
+      workspaces: [{ id: "unset", time_zone: null }],
+      work_notifications: ["first", "second"].map(id => ({
+        id, recipient_user_id: ALICE, workspace_id: "unset", is_read: false,
+        kind: "grant_deadline_changed", due_on: null, deadline_change_id: id,
+        created_at: "2026-12-25T00:27:00Z", title: id, body: "",
+      })),
+    } });
+    await renderPanel(await loadWorkNotifications(db, ALICE));
+    expect(screen.getAllByText("Dates use UTC because no workspace time zone is set.")).toHaveLength(1);
+    // Every row shares the one calendar, so no row needs a stamp.
+    expect(screen.getAllByText("Recorded Dec 25, 2026")).toHaveLength(2);
+    expect([...document.querySelectorAll(".module-record-stamp")].map(stamp => stamp.textContent)).toEqual(Array(2).fill("Recorded Dec 25, 2026"));
   });
 
   it("lists what the sweep flagged, with the deadline and a plain-language kind", async () => {

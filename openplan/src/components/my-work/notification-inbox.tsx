@@ -196,6 +196,12 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
     );
   }
 
+  // Said once above the list. Rows are stamped only when they do not all share one calendar state.
+  const utcNotice = (row: (typeof inbox.rows)[number]) =>
+    row.calendar === null || row.calendar?.source === "utc_fallback" ? workspaceCalendarNotice(row.calendar) : null;
+  const utcNotices = new Set(inbox.rows.map(utcNotice));
+  const stampUtcRows = utcNotices.size > 1;
+
   return (
     <article className="module-section-surface">
       <div className="module-section-header">
@@ -234,6 +240,7 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
           {failure}
         </p>
       ) : null}
+      {[...utcNotices].map((notice) => (notice ? <p key={notice} className="module-note">{notice}</p> : null))}
       <div className="module-record-list">
         {inbox.rows.map((row) => (
           <div key={row.id} className="module-record-row">
@@ -245,12 +252,10 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
                   {row.kind === "grant_deadline_changed"
                     ? `Recorded ${formatWorkDeadlineDate(row.createdAt, row.calendar?.timeZone) ?? "date unavailable"}`
                     : formatWorkDeadlineDate(row.dueOn, row.calendar?.timeZone) ?? row.dueOn}
+                  {stampUtcRows && utcNotice(row) ? " (UTC)" : null}
                 </span>
               </div>
               <p className="module-record-summary">{row.body}</p>
-              {row.calendar?.source === "utc_fallback" || row.calendar === null ? (
-                <p className="module-record-stamp">{workspaceCalendarNotice(row.calendar)}</p>
-              ) : null}
             </div>
             <div className="module-record-actions">
               {row.opportunity ? (
