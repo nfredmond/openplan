@@ -26,8 +26,8 @@ function renderForm() {
   return posts;
 }
 
-async function openForm() {
-  fireEvent.click(await screen.findByRole("button", { name: "Record your adopted policy" }));
+async function openForm(name = "Record your adopted policy") {
+  fireEvent.click(await screen.findByRole("button", { name }));
   fireEvent.change(screen.getByLabelText("Adopted by"), { target: { value: "Board of Directors" } });
 }
 
@@ -97,11 +97,48 @@ describe("the Title VI policy form", () => {
     fireEvent.change(screen.getByLabelText("Adopted by"), { target: { value: "Board of Directors" } });
     fireEvent.click(screen.getByRole("button", { name: "Record this adoption" }));
 
-    expect(await screen.findByText("The current policy changed.")).toHaveAttribute("role", "alert");
+    const said = await screen.findByText("The current policy changed.");
+    expect(said).toHaveAttribute("role", "alert");
+    expect(said).toHaveFocus();
+    expect(said.previousElementSibling).toBe(screen.getByRole("button", { name: "Record this adoption" }));
     expect(screen.getByText(/Adopted 2026-06-15 by Council/)).toBeInTheDocument();
     expect(screen.getByLabelText("Adopted by")).toHaveValue("Board of Directors");
     fireEvent.click(screen.getByRole("button", { name: "Record this adoption" }));
     await waitFor(() => expect(posts.map((post) => post.replacesPolicyId)).toEqual(["seen", "newer"]));
+  });
+
+  it("measures again after a refusal, and never names one policy above another's results", async () => {
+    const seen = { id: "seen", adoptedOn: "2025-01-15", adoptedBy: "Board" };
+    const newer = { id: "newer", adoptedOn: "2026-06-15", adoptedBy: "Council" };
+    let current = seen;
+    const posts: Array<Record<string, unknown>> = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+        return new Response(JSON.stringify({ error: "The current policy changed." }), { status: 409 });
+      }
+      return new Response(JSON.stringify(url.startsWith("/api/title-vi/policy")
+        ? { policy: current, gaps: [], canEdit: true }
+        : { policy: current, result: { ok: false, refusal: { code: "no_service_day", message: `Measured under ${current.adoptedBy}` } } }));
+    }));
+    render(<TitleViServiceEquityPanel workspaceId={WORKSPACE} today="2026-10-10" />);
+    await screen.findByText("Measured under Board");
+    await openForm("Record a new adoption");
+
+    current = newer;
+    // Another day is measured under the newer policy, so the newer one is named above it. The form still replaces the one it was opened on.
+    fireEvent.change(screen.getByLabelText("Service day"), { target: { value: "sunday" } });
+    await screen.findByText("Measured under Council");
+    expect(screen.getByText(/Adopted 2026-06-15 by Council/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Record this adoption" }));
+    await screen.findByText("The current policy changed.");
+    expect(posts[0].replacesPolicyId).toBe("seen");
+
+    current = seen;
+    fireEvent.click(await screen.findByRole("button", { name: "Record this adoption" }));
+    await screen.findByText("Measured under Board");
+    expect(posts[1].replacesPolicyId).toBe("newer");
+    expect(screen.getByText(/Adopted 2025-01-15 by Board/)).toBeInTheDocument();
   });
 
   it("names the service standard box that is wrong", async () => {
@@ -123,6 +160,9 @@ describe("the Title VI policy form", () => {
     fireEvent.click(screen.getByRole("button", { name: "Record this adoption" }));
     expect(posts).toEqual([]);
     expect(screen.getByLabelText("Disproportionate-burden measure")).toHaveFocus();
+    expect(screen.getByLabelText("Disproportionate-burden measure")).toHaveAccessibleDescription(
+      "Disproportionate-burden measure: Choose the measure named in the adopted policy."
+    );
     fireEvent.change(screen.getByLabelText("Disproportionate-burden measure"), { target: { value: "percentage_points" } });
     fireEvent.change(screen.getByLabelText("Service standard: peak headway (minutes)"), { target: { value: "30" } });
     fireEvent.click(screen.getByRole("button", { name: "Record this adoption" }));

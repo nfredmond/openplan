@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Scale } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useEntryRefusal, type Refusal } from "@/components/ui/entry-refusal";
 
 import { downloadText } from "@/lib/export/download";
 import type {
@@ -11,7 +12,13 @@ import type {
   ServiceEquityComparison,
   ServiceEquityResult,
 } from "@/lib/title-vi/service-equity";
-import { POLICY_NUMBERS, policyNumberProblem, type TitleViPolicy, type TractDefinitionMethod } from "@/lib/title-vi/policy";
+import {
+  POLICY_NUMBERS,
+  policyNumberProblem,
+  titleViPolicyGaps,
+  type TitleViPolicy,
+  type TractDefinitionMethod,
+} from "@/lib/title-vi/policy";
 import {
   SERVICE_EQUITY_NOT_A_FINDING,
   buildServiceEquityCsv,
@@ -41,7 +48,7 @@ import {
  * the difference is shown as a number and named nothing.
  */
 
-type PolicyBody = { policy: TitleViPolicy | null; gaps: string[]; canEdit: boolean };
+type PolicyBody = { policy: TitleViPolicy | null; canEdit: boolean };
 type EquityBody = {
   serviceDay: string;
   availableServiceDays: string[];
@@ -259,6 +266,11 @@ export function TitleViServiceEquityPanel({
   const invalidateEquity = useCallback(() => { equityGeneration.current++; }, []);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** The policy shown when the form was opened, or when a save was refused. The next save replaces only that one. */
+  const [replacesPolicyId, setReplacesPolicyId] = useState<string | null>(null);
+  /** Counts saves, so the comparison is measured again under the policy that is current after each one. */
+  const [policyRevision, setPolicyRevision] = useState(0);
+  const refusal = useEntryRefusal();
   const [refusedEntry, setRefusedEntry] = useState<{ field: PolicyNumberField; text: string; message: string } | null>(null);
 
   const [form, setForm] = useState({
@@ -284,7 +296,9 @@ export function TitleViServiceEquityPanel({
         setError("Could not read the adopted Title VI policy.");
         return;
       }
-      setPolicy((await response.json()) as PolicyBody);
+      const body = (await response.json()) as PolicyBody;
+      setPolicy(body);
+      return body;
     } catch {
       setError("Could not read the adopted Title VI policy.");
     }
@@ -327,12 +341,28 @@ export function TitleViServiceEquityPanel({
     // service-day read supersedes an older response without erasing policy edits.
     void Promise.resolve().then(() => { if (active) void loadEquity(serviceDay); });
     return () => { active = false; invalidateEquity(); };
-  }, [loadEquity, serviceDay, feedVersionRevision, invalidateEquity]);
+  }, [loadEquity, serviceDay, feedVersionRevision, policyRevision, invalidateEquity]);
+
+  // The results below are measured under one policy, so that is the one named above them.
+  const currentPolicy = equity?.policy === undefined ? policy?.policy : equity.policy;
+  const gaps = currentPolicy ? titleViPolicyGaps(currentPolicy) : [];
 
   // The refusal lasts until the planner changes the entry it names.
   const refused = refusedEntry && form[refusedEntry.field] === refusedEntry.text ? refusedEntry : null;
 
+  /** Reads the policy that is current now and measures under it, so the next try is made against it. */
+  async function showCurrentPolicy() {
+    const body = await loadPolicy();
+    if (body) setReplacesPolicyId(body.policy?.id ?? null);
+    setPolicyRevision((count) => count + 1);
+  }
+
+  const refuse = (why: Refusal) => {
+    if (!refusal.refuse(why)) setError(why.error ?? null);
+  };
+
   async function adopt() {
+    refusal.clear();
     // Read every box first. A blank box means none is adopted. An entry that
     // is not a number is refused: sent as blank, the new adoption would
     // replace the current policy with no threshold and say nothing.
@@ -363,8 +393,7 @@ export function TitleViServiceEquityPanel({
     setRefusedEntry(null);
     for (const field of ["disparateImpact", "disproportionateBurden"] as const) {
       if (read[`${field}ThresholdPct`] != null && !form[`${field}Measure`]) {
-        setError("Choose the measure named in the adopted policy.");
-        document.getElementById(`title-vi-${field}Measure`)?.focus();
+        refuse({ error: "Choose the measure named in the adopted policy.", field: `${field}Measure` });
         return;
       }
     }
@@ -376,8 +405,7 @@ export function TitleViServiceEquityPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           workspaceId,
-          // The policy shown above this form, which is the one it replaces.
-          replacesPolicyId: policy?.policy?.id ?? null,
+          replacesPolicyId,
           adoptedOn: form.adoptedOn,
           adoptedBy: form.adoptedBy.trim(),
           boardActionReference: form.boardActionReference.trim() || null,
@@ -390,17 +418,15 @@ export function TitleViServiceEquityPanel({
       });
       const body = (await response.json().catch(() => ({}))) as { error?: string; detail?: string };
       if (!response.ok) {
-        // Show the policy that is current now, so the next try is made against it.
-        await loadPolicy();
-        setError(body.detail ?? body.error ?? "Could not record the policy.");
+        await showCurrentPolicy();
+        refuse({ error: body.detail ?? body.error ?? "Could not record the policy." });
         return;
       }
       setEditing(false);
-      await loadPolicy();
-      await loadEquity(serviceDay);
+      await showCurrentPolicy();
     } catch {
-      await loadPolicy();
-      setError("Could not confirm the adoption. Check the current policy before trying again.");
+      await showCurrentPolicy();
+      refuse({ error: "Could not confirm the adoption. Check the current policy before trying again." });
     } finally {
       setSaving(false);
     }
@@ -466,18 +492,23 @@ export function TitleViServiceEquityPanel({
             <button
               type="button"
               className="text-xs underline"
-              onClick={() => setEditing((open) => !open)}
+              onClick={() => {
+                setReplacesPolicyId(currentPolicy?.id ?? null);
+                setEditing(!editing);
+              }}
             >
-              {editing ? "Cancel" : policy.policy ? "Record a new adoption" : "Record your adopted policy"}
+              {editing ? "Cancel" : currentPolicy ? "Record a new adoption" : "Record your adopted policy"}
             </button>
           ) : null}
         </div>
 
-        {policy?.policy ? (
+        {currentPolicy ? (
           <p className="mt-1 text-sm text-muted-foreground">
-            Adopted {policy.policy.adoptedOn} by {policy.policy.adoptedBy}
-            {policy.policy.boardActionReference ? ` (${policy.policy.boardActionReference})` : ""}.
+            Adopted {currentPolicy.adoptedOn} by {currentPolicy.adoptedBy}
+            {currentPolicy.boardActionReference ? ` (${currentPolicy.boardActionReference})` : ""}.
           </p>
+        ) : currentPolicy === undefined ? (
+          error ? null : <p className="mt-1 text-sm text-muted-foreground">Loading the adopted policy…</p>
         ) : (
           <p className="mt-1 text-sm text-muted-foreground">
             No adopted policy is recorded. OpenPlan supplies no default thresholds. They are values
@@ -487,16 +518,16 @@ export function TitleViServiceEquityPanel({
 
         {/* With no policy, the only gap is the sentence above. Listing it
             again said the same thing twice. */}
-        {policy?.policy && policy.gaps.length ? (
+        {gaps.length ? (
           <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-            {policy.gaps.map((gap) => (
+            {gaps.map((gap) => (
               <li key={gap}>{gap}</li>
             ))}
           </ul>
         ) : null}
 
         {editing ? (
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div {...refusal.pressed} className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="text-xs">
               Adoption date
               <input
@@ -562,9 +593,9 @@ export function TitleViServiceEquityPanel({
             {form.lowIncomeDefinitionMethod === "fixed_threshold" ? numberBox("lowIncomeThresholdPct", "Low-income threshold (%)") : null}
             {numberBox("disparateImpactThresholdPct", "Disparate-impact threshold", "Leave blank if none is adopted")}
             <label className="text-xs">
-              Disparate-impact measure
+              <span>Disparate-impact measure</span>
               <select
-                id="title-vi-disparateImpactMeasure"
+                name="disparateImpactMeasure"
                 className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
                 value={form.disparateImpactMeasure}
                 onChange={(event) => {
@@ -579,9 +610,9 @@ export function TitleViServiceEquityPanel({
             </label>
             {numberBox("disproportionateBurdenThresholdPct", "Disproportionate-burden threshold", "Leave blank if none is adopted")}
             <label className="text-xs">
-              Disproportionate-burden measure
+              <span>Disproportionate-burden measure</span>
               <select
-                id="title-vi-disproportionateBurdenMeasure"
+                name="disproportionateBurdenMeasure"
                 className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
                 value={form.disproportionateBurdenMeasure}
                 onChange={(event) => {
