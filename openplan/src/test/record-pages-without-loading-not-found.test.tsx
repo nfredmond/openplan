@@ -79,6 +79,7 @@ function readerClient() {
           );
           return { data: match ?? null, error: null };
         },
+        order: async () => ({ data: [], error: null }),
       };
       return builder;
     },
@@ -115,6 +116,7 @@ vi.mock("@/lib/time/workspace-calendar", () => ({ loadWorkspaceCalendar: async (
 
 import CountyRunDetailPage from "@/app/(app)/county-runs/[countyRunId]/page";
 import LandUsePlanPage from "@/app/(app)/land-use-plans/[planId]/page";
+import MapPackagePage from "@/app/(app)/maps/[packageId]/page";
 import AwardConditionsPage from "@/app/(app)/grants/award-conditions/page";
 import ContractPage from "@/app/(app)/invoicing/engagements/[engagementId]/page";
 import { ReaderWorkspacesProvider } from "@/components/workspaces/record-workspace-gate";
@@ -244,10 +246,11 @@ describe("a record in the reader's other workspace", () => {
       </ReaderWorkspacesProvider>
     );
 
-  it("is held behind the switch on the county run, land use plan and award conditions pages", async () => {
+  it("is held behind the switch on the county run, land use plan, map package and award conditions pages", async () => {
     for (const page of [
       await CountyRunDetailPage({ params: Promise.resolve({ countyRunId: IN_SECOND }) }),
       await LandUsePlanPage({ params: Promise.resolve({ planId: IN_SECOND }), searchParams: Promise.resolve({}) }),
+      await MapPackagePage({ params: Promise.resolve({ packageId: IN_SECOND }) }),
       await AwardConditionsPage({ searchParams: Promise.resolve({ awardId: IN_SECOND }) }),
     ]) {
       const { container, unmount } = inShell(page);

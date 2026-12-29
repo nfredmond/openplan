@@ -1,5 +1,5 @@
 /**
- * KI-2026-11-14-280: the campaign, plan, program, project, scenario set, model
+ * KI-2026-11-14-280: the campaign, plan, program, project, report, scenario set, model
  * and RTP cycle layouts answer a real 404 for a record the reader cannot see, and the public portal layout
  * answers one for an address that reaches no campaign.
  *
@@ -118,6 +118,7 @@ import PlanRecordLayout from "@/app/(app)/plans/[planId]/layout";
 import ProgramRecordLayout from "@/app/(app)/programs/[programId]/layout";
 import ModelRecordLayout from "@/app/(app)/models/[modelId]/layout";
 import ScenarioSetRecordLayout from "@/app/(app)/scenarios/[scenarioSetId]/layout";
+import ReportRecordLayout from "@/app/(app)/reports/[reportId]/layout";
 import ProjectRecordLayout from "@/app/(app)/projects/[projectId]/layout";
 import RtpCycleRecordLayout from "@/app/(app)/rtp/[rtpCycleId]/layout";
 import PortalCampaignLayout from "@/app/(portal)/engage/[shareToken]/layout";
@@ -166,6 +167,14 @@ const FAMILIES: Array<{
     layout: ProjectRecordLayout as RecordLayout,
     folder: "projects/[projectId]",
     children: ["management"],
+  },
+  {
+    name: "reports",
+    table: "reports",
+    param: "reportId",
+    layout: ReportRecordLayout as RecordLayout,
+    folder: "reports/[reportId]",
+    children: [],
   },
   {
     name: "scenario sets",
