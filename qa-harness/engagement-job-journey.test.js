@@ -103,7 +103,7 @@ const INTERNAL_PAGE_1 = [
   'INTERNAL REVIEW COPY',
   'Road safety comments. Demonstration by an automated OpenPlan proof run',
   'Selected records',
-  '4 contributions, 0 survey sessions, 0 recorded answers and 1 reviewed staff response entries.',
+  '4 contributions, 0 survey sessions, 0 recorded answers and 1 reviewed staff response.',
   'Review counts',
   '  • Received 4 contributions.',
   '  • Approved 3 contributions.',
@@ -571,7 +571,7 @@ test('demonstration text: a campaign created with the invitation itself is not r
 
 test('demonstration text: the created-with text on a later page of a review PDF is refused, and later pages need not repeat the invitation', () => {
   const pageOne = `PUBLIC REVIEW COPY\n${DEMO_TITLE}\n${DEMO_INVITATION}\nCampaign context\n${DEMO_INVITATION}`;
-  const clean = lib.readDemonstrationText({ surface: { name: 'public review PDF, all 2 pages', pages: [pageOne, 'Contributions\n1. Untitled contribution'] }, invitation: DEMO_INVITATION, title: DEMO_TITLE, createdWith: TEMPLATE_TEXT, requireInvitation: false });
+  const clean = lib.readDemonstrationText({ surface: { name: 'public review PDF, all 2 pages', pages: [pageOne, 'Contributions\nContribution 1'] }, invitation: DEMO_INVITATION, title: DEMO_TITLE, createdWith: TEMPLATE_TEXT, requireInvitation: false });
   assert.equal(clean.readsAsDemonstration, true, clean.problems.join('; '));
   const laterPage = lib.readDemonstrationText({ surface: { name: 'public review PDF, all 2 pages', pages: [pageOne, `Historical definitions\nCampaign settings 1\n${TEMPLATE_TEXT}`] }, invitation: DEMO_INVITATION, title: DEMO_TITLE, createdWith: TEMPLATE_TEXT, requireInvitation: false });
   assert.equal(laterPage.readsAsDemonstration, false);
