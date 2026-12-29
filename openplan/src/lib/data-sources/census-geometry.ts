@@ -60,7 +60,7 @@ export async function fetchTractOverlayFeatures(
     timeoutMs: 20000,
     retries: 1,
     cacheTtlMs: 30 * 60 * 1000,
-    cacheKey: `tiger-tracts:${bbox.minLon.toFixed(3)}:${bbox.minLat.toFixed(3)}:${bbox.maxLon.toFixed(3)}:${bbox.maxLat.toFixed(3)}`,
+    cacheKey: `tiger-tract-outlines:${bbox.minLon.toFixed(3)}:${bbox.minLat.toFixed(3)}:${bbox.maxLon.toFixed(3)}:${bbox.maxLat.toFixed(3)}`,
   }).catch(() => null);
 
   if (!data?.features?.length) {
