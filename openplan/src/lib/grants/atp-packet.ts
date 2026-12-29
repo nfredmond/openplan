@@ -33,6 +33,8 @@
  * name in its place.
  */
 
+import { crashEvidenceState } from "@/lib/analysis/estimated-source";
+import { crashFiguresMissingReason } from "@/lib/analysis/run-evidence";
 import { scoreValueForPresentation } from "@/lib/analysis/score-presentation";
 import { listGrantApplicationTemplates, type GrantApplicationTemplate } from "@/lib/grants/application-templates";
 import { normalizePlaceGeoid, PLACE_KIND_LABELS, placeKindSchema } from "@/lib/api/place-geographies";
@@ -229,6 +231,9 @@ function describeSafetyScoreSource(metrics: Record<string, unknown> | null, time
   const crashes = (snapshots as Record<string, unknown>).crashes;
   if (!crashes || typeof crashes !== "object") return null;
   const record = crashes as Record<string, unknown>;
+  // A source that did not answer gave no records to name.
+  const missing = crashEvidenceState(metrics) === "unavailable" ? crashFiguresMissingReason(metrics!) : null;
+  if (missing) return missing;
   const label = typeof record.label === "string" ? record.label.trim() : "";
   if (!label) return null;
   const years = Array.isArray(record.yearsQueried)

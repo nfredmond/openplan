@@ -23,7 +23,7 @@ describe("explore crash hover state", () => {
     });
   });
 
-  it("preserves existing defaults and coercion for missing or invalid properties", () => {
+  it("keeps a count the source does not record as missing, not zero", () => {
     expect(
       buildHoveredCrash({
         collisionYear: "unknown",
@@ -35,8 +35,8 @@ describe("explore crash hover state", () => {
     ).toEqual({
       severityLabel: "Crash",
       collisionYear: null,
-      fatalCount: 0,
-      injuryCount: 0,
+      fatalCount: null,
+      injuryCount: null,
       pedestrianInvolved: true,
       bicyclistInvolved: true,
     });

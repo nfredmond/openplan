@@ -1,14 +1,17 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DemographicsPanel } from "@/components/engagement/demographics-panel";
 import { JointRepresentativenessPanel } from "@/components/engagement/joint-representativeness-panel";
+import { RepresentativenessPanel } from "@/components/engagement/representativeness-panel";
 import { shapeDemographicsSummary, type DemographicsSummaryRow } from "@/lib/engagement/demographics";
 import { buildJointRepresentativeness } from "@/lib/engagement/joint-representativeness";
 import {
   REPRESENTATIVENESS_SCREENING_CAVEAT,
   type CampaignRepresentativeness,
 } from "@/lib/engagement/representativeness";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const ROWS: DemographicsSummaryRow[] = [
   { dimension: "__meta__", band: "respondents_with_demographics", respondent_count: 20 },
@@ -174,5 +177,17 @@ describe("JointRepresentativenessPanel", () => {
     expect(screen.getByText(/This is unknown, not empty/)).toBeInTheDocument();
     // The half that did load is still shown rather than blanked.
     expect(screen.getByText(/30% of study-area residents/)).toBeInTheDocument();
+  });
+});
+
+describe("RepresentativenessPanel", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("shows the reason there are no census figures", async () => {
+    const message = "Census figures need a Census API key and none is set.";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "census_unavailable", message }), { status: 502 })));
+    render(<RepresentativenessPanel campaignId="c1" initialResult={null} canWrite />);
+    fireEvent.click(screen.getByRole("button", { name: "Compute" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
   });
 });

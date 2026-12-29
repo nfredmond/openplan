@@ -12,6 +12,7 @@
  */
 
 import { gunzipSync } from "node:zlib";
+import { tractIdIn2020 } from "@/lib/geographies/connecticut-tracts";
 import { stateUspsFromFips } from "@/lib/geographies/state-fips";
 
 /** LODES vintage. Must match the worker's LODES_YEAR so the two lanes cite the
@@ -187,7 +188,7 @@ export async function fetchLODESWacForTracts(
     const byTract = await fetchStateWacByTract(abbr, year);
     for (const geoid of geoidSet) {
       if (geoid.slice(0, 2) !== fips) continue;
-      const row = byTract.get(geoid);
+      const row = byTract.get(tractIdIn2020(geoid));
       if (!row) continue;
       totalJobs += row.totalJobs;
       low += row.earnLow;

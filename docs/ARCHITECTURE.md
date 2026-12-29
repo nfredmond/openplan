@@ -197,7 +197,7 @@ own key for.
 
 | Source | Adapter |
 |---|---|
-| Census ACS, FCC block lookup | `src/lib/data-sources/census.ts` |
+| Census ACS, TIGERweb county and tract layers of the ACS year | `src/lib/data-sources/census.ts` |
 | Census TIGERweb places, boundaries and road context | `src/lib/geographies/tigerweb-services.ts`, `src/lib/safety/us-road-context-adapter.ts` |
 | LODES employment | `src/lib/data-sources/lodes.ts` |
 | OpenStreetMap through Overpass | `src/lib/data-sources/transit/osm-overpass.ts` |
