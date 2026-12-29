@@ -26,6 +26,7 @@
  * Pure: no I/O. `atp-evidence-loader.ts` reads the records.
  */
 
+import { withMeasuredFigures } from "@/lib/analysis/run-evidence";
 import { scoreWithheldReason, type HeadlineScoreKey } from "@/lib/analysis/score-presentation";
 import { equityScoreMeaning, proxyFlagRule, proxyLowIncomeRule, tractCountPhrase } from "@/lib/data-sources/equity";
 import {
@@ -60,6 +61,7 @@ import { ATP_VERIFY_GUIDELINES, formatPacketScore } from "@/lib/planner-pack/ren
 import { formatProjectEstimate } from "@/lib/projects/estimated-cost";
 import type { SafetyCrashEvidence } from "@/lib/safety/crash-evidence";
 import { crashAreaBasisLabel, crashBoundaryCountLabel } from "@/lib/safety/crash-study-area";
+import { formatRecordedMoment, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 
 export type AtpAppendix = EvidenceAppendix<AtpAppendixKey>;
 
@@ -214,7 +216,11 @@ function programFacts(): Array<{ label: string; value: string }> {
     { label: "Program page", value: entry.url },
     { label: "Cycle (program registry note)", value: `${entry.cycleNote} ${ATP_VERIFY_GUIDELINES}` },
     { label: "Local match (program registry note)", value: `${entry.matchRequirement} ${ATP_VERIFY_GUIDELINES}` },
-    { label: "Date these program facts were checked", value: "Not recorded. The program registry stores no check date." },
+    {
+      label: "Source of program facts",
+      value: entry.factsSource ? `${entry.factsSource.title}. ${entry.factsSource.url}` : "Not recorded",
+    },
+    { label: "Program facts read on", value: formatRecordedMoment(entry.factsReadOn, UTC_TIME_ZONE) ?? "Not recorded" },
   ];
 }
 
@@ -456,10 +462,17 @@ function runTractTotal(metrics: Record<string, unknown> | null): number | null {
  */
 function proxyTractCount(metrics: Record<string, unknown> | null, key: string, rule: string): string {
   const censusAvailable = record(metrics?.dataQuality)?.censusAvailable === true;
-  const value = metrics?.[key];
+  const value = metrics ? withMeasuredFigures(metrics)[key] : null;
   if (!censusAvailable || typeof value !== "number" || !Number.isFinite(value)) return "Not recorded";
   const total = runTractTotal(metrics);
-  return `${count(value)}${total === null ? "" : ` of ${tractCountPhrase(total)}`}. ${rule}`;
+  const line = `${count(value)}${total === null ? "" : ` of ${tractCountPhrase(total)}`}. ${rule}`;
+  if (key !== "lowIncomeTracts") return line;
+
+  const missing = metrics?.tractsWithoutReportedMedian;
+  if (typeof missing !== "number" || !Number.isSafeInteger(missing) || missing < 0 || (total !== null && missing + value > total)) {
+    return `${line} Tracts without a reported median household income: Not recorded.`;
+  }
+  return `${line} ${tractCountPhrase(missing)} had no reported median household income.`;
 }
 
 /** The label of the line that says what the equity screening score adds up. It must not end in "score": a label that does reads as a second score. */

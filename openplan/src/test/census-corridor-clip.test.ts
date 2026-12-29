@@ -51,17 +51,19 @@ const ACS_ROWS = [
 // touch the corridor's outline. `touchingResponse` answers it; the first lookup
 // (center points in the rectangle) gets `tigerResponse`. `nextCountyAcs` is what
 // the neighboring county's figures read returns, and null is a read that failed.
-// `northCornersFips` puts the rectangle's two north corners in another county.
+// `northCornersCounty` puts the rectangle's two north corners in another county.
+// The county lookup is one request for the corners and the center together.
+const COUNTY_LOOKUP = "/MapServer/82/query";
 function routeFetch(
   tigerResponse: unknown,
   touchingResponse: unknown = null,
   nextCountyAcs: unknown = NEXT_COUNTY_ACS_ROWS,
-  northCornersFips = "061130001001000"
+  northCornersCounty = "06113"
 ) {
   fetchJsonWithRetryMock.mockImplementation((url: string, init?: RequestInit) => {
-    if (url.includes("geo.fcc.gov")) {
-      const north = url.includes("latitude=38.58") || url.includes("latitude=38.5511");
-      return Promise.resolve({ Block: { FIPS: north ? northCornersFips : "061130001001000" } });
+    if (url.includes(COUNTY_LOOKUP)) {
+      const geoids = Array.from(new Set(["06113", northCornersCounty])).filter(Boolean);
+      return Promise.resolve({ features: geoids.map((GEOID) => ({ attributes: { GEOID } })) });
     }
     if (url.includes("tigerweb.geo.census.gov")) {
       return Promise.resolve(init?.method === "POST" ? touchingResponse : tigerResponse);
@@ -80,16 +82,14 @@ beforeEach(() => {
 });
 
 const TIGER_DOWN = { error: { message: "TIGERweb down" } };
-const NEXT_COUNTY_CORNERS = "060670099001000";
+const NEXT_COUNTY_CORNERS = "06067";
 
-// The two north corners' county lookups come back with nothing, as a failed
-// request does. Call after `routeFetch`.
-function failNorthCornerLookups() {
+// The county lookup comes back with nothing, as a failed request does. Call
+// after `routeFetch`.
+function failCountyLookup() {
   const route = fetchJsonWithRetryMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<unknown>;
   fetchJsonWithRetryMock.mockImplementation((url: string, init?: RequestInit) =>
-    url.includes("geo.fcc.gov") && (url.includes("latitude=38.58") || url.includes("latitude=38.5511"))
-      ? Promise.resolve(null)
-      : route(url, init)
+    url.includes(COUNTY_LOOKUP) ? Promise.resolve(null) : route(url, init)
   );
 }
 
@@ -214,10 +214,10 @@ describe("fetchCensusForCorridor — corridor clip", () => {
     expect(summary.clip).toEqual({ status: "clipped", corridorTracts: 2, countyTracts: 3, counties: 1 });
   });
 
-  it("keeps a whole clip when a corner's county lookup failed", async () => {
+  it("keeps a whole clip when the county lookup failed", async () => {
     // The clip finds its counties from the tract ids, not from the corners.
     routeFetch(TIGER_FEATURES);
-    failNorthCornerLookups();
+    failCountyLookup();
     const summary = await fetchCensusForCorridor(TRIANGLE);
 
     expect(summary.totalPopulation).toBe(3000);
@@ -286,7 +286,7 @@ describe("fetchCensusForCorridor, a corridor too narrow to hold a center point",
     const requests = touchingRequests();
     expect(requests).toHaveLength(1);
     const [url, init] = requests[0] as [string, RequestInit];
-    expect(url).toMatch(/tigerWMS_Census2020\/MapServer\/8\/query$/);
+    expect(url).toMatch(/tigerWMS_ACS2023\/MapServer\/10\/query$/);
     const form = new URLSearchParams(String(init.body));
     expect(form.get("geometryType")).toBe("esriGeometryPolygon");
     expect(form.get("spatialRel")).toBe("esriSpatialRelIntersects");
@@ -412,7 +412,7 @@ describe("fetchCensusForCorridor, a corridor too narrow to hold a center point",
       countiesNotRead: 1,
     });
     const note =
-      "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Run the analysis again.";
+      "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Try again.";
     expect(censusIncompleteNote(summary.clip)).toBe(note);
     expect(censusUniverseUnavailableNote(summary, "population")).toBe(note);
   });
@@ -461,11 +461,11 @@ describe("fetchCensusForCorridor, a corridor too narrow to hold a center point",
     expect(summary.clip).toEqual({ status: "touching_tracts", corridorTracts: 2, countyTracts: 3, counties: 1 });
   });
 
-  it("withholds the county fallback when a corner's county lookup failed", async () => {
-    // Both lookups are down, so the counties come from the corner points alone.
-    // Two of them got no answer, and a county there would be left out unseen.
+  it("withholds the county fallback when the county lookup failed", async () => {
+    // Both tract lookups are down, so the counties come from the corner points
+    // alone, and that request got no answer.
     routeFetch(TIGER_DOWN, TIGER_DOWN);
-    failNorthCornerLookups();
+    failCountyLookup();
     const summary = await fetchCensusForCorridor(NARROW_CORRIDOR);
 
     expect(summary.tracts).toEqual([]);
@@ -474,11 +474,11 @@ describe("fetchCensusForCorridor, a corridor too narrow to hold a center point",
       status: "empty",
       corridorTracts: 0,
       countyTracts: 0,
-      counties: 1,
+      counties: 0,
       countyLookupFailed: true,
     });
     expect(censusUniverseUnavailableNote(summary, "population")).toBe(
-      "The county lookup did not finish for this study area, so census figures are withheld. Run the analysis again."
+      "The county lookup did not finish for this study area, so census figures are withheld. Try again."
     );
   });
 
@@ -679,5 +679,129 @@ describe("fetchCensusForCorridor, a study area with an excluded center", () => {
 
     expect(touchingRequests()).toHaveLength(0);
     expect(summary.clip.status).toBe("unclipped_county_fallback");
+  });
+});
+
+// County answers for each square, and one block group inside it with its center
+// point, as TIGERweb's ACS 2023 layers gave them on 2026-12-28. The ACS rows are
+// written here, because api.census.gov answers only with a key. Their tract ids
+// are the ones TIGERweb's ACS 2023 tract layer returned.
+const RECORDED_PLACES = [
+  {
+    name: "Hartford, Connecticut, which the ACS files under a planning region",
+    square: [-72.673, 41.76, -72.663, 41.77],
+    county: "09110",
+    blockGroup: { GEOID: "091105021001", CENTLAT: "+41.7651435", CENTLON: "-072.6683037" },
+    tract: "09110502100",
+  },
+  {
+    name: "Columbus, Ohio, whose tracts did not change",
+    square: [-83.006, 39.952, -82.996, 39.962],
+    county: "39049",
+    blockGroup: { GEOID: "390490040022", CENTLAT: "+39.9571318", CENTLON: "-083.0008946" },
+    tract: "39049004002",
+  },
+  {
+    name: "San Juan, Puerto Rico",
+    square: [-66.116, 18.456, -66.106, 18.466],
+    county: "72127",
+    blockGroup: { GEOID: "721270006002", CENTLAT: "+18.4614649", CENTLON: "-066.1111850" },
+    tract: "72127000600",
+  },
+];
+
+describe("census figures by the ids of the ACS year's own layers", () => {
+  it.each(RECORDED_PLACES)("$name", async ({ square: [west, south, east, north], county, blockGroup, tract }) => {
+    fetchJsonWithRetryMock.mockImplementation((url: string) => {
+      if (url.includes("tigerWMS_ACS2023/MapServer/82/query")) {
+        return Promise.resolve({ features: [{ attributes: { GEOID: county } }] });
+      }
+      if (url.includes("tigerWMS_ACS2023/MapServer/10/query")) return Promise.resolve({ features: [{ attributes: blockGroup }] });
+      if (url.includes(`state:${county.slice(0, 2)}%20county:${county.slice(2)}`)) {
+        return Promise.resolve([
+          ["NAME", "B01003_001E", "state", "county", "tract"],
+          ["Tract", "3100", tract.slice(0, 2), tract.slice(2, 5), tract.slice(5)],
+        ]);
+      }
+      // Any other service or county code has nothing for this place.
+      return Promise.resolve(null);
+    });
+
+    const summary = await fetchCensusForCorridor({
+      type: "Polygon",
+      coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
+    });
+
+    expect(summary.clip).toEqual({ status: "clipped", corridorTracts: 1, countyTracts: 1, counties: 1 });
+    expect(summary.tracts.map((row) => row.geoid)).toEqual([tract]);
+    expect(summary.totalPopulation).toBe(3100);
+    // One county read, and no lookup that still answers with 2020 counties.
+    const urls = fetchJsonWithRetryMock.mock.calls.map(([url]) => String(url));
+    expect(urls.filter((url) => url.includes("api.census.gov"))).toHaveLength(1);
+    expect(urls.some((url) => url.includes("geo.fcc.gov") || url.includes("Census2020"))).toBe(false);
+  });
+
+  it("sends the corners and the center to the county layer in one request", async () => {
+    routeFetch(TIGER_FEATURES);
+    await fetchCensusForCorridor(TRIANGLE);
+
+    const lookups = fetchJsonWithRetryMock.mock.calls.map(([url]) => new URL(String(url))).filter((url) => url.pathname.endsWith(COUNTY_LOOKUP));
+    expect(lookups).toHaveLength(1);
+    expect(lookups[0].pathname).toContain("/tigerWMS_ACS2023/");
+    expect(lookups[0].searchParams.get("geometryType")).toBe("esriGeometryMultipoint");
+    expect(JSON.parse(lookups[0].searchParams.get("geometry") ?? "null").points).toEqual([
+      [-121.8, 38.53],
+      [-121.68, 38.53],
+      [-121.8, 38.58],
+      [-121.68, 38.58],
+      [expect.closeTo(-121.74, 6), expect.closeTo(38.555, 6)],
+    ]);
+  });
+
+  it("still reads the tracts, and keeps nothing in the cache, when the county layer names no county", async () => {
+    // One empty answer from TIGERweb must not leave this rectangle without figures.
+    routeFetch(TIGER_FEATURES);
+    const route = fetchJsonWithRetryMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<unknown>;
+    fetchJsonWithRetryMock.mockImplementation((url: string, init?: RequestInit) =>
+      url.includes(COUNTY_LOOKUP) ? Promise.resolve({ features: [] }) : route(url, init)
+    );
+
+    const summary = await fetchCensusForCorridor(TRIANGLE);
+
+    expect(summary.clip).toEqual({ status: "clipped", corridorTracts: 2, countyTracts: 3, counties: 1 });
+    expect(summary.totalPopulation).toBe(3000);
+    const lookup = fetchJsonWithRetryMock.mock.calls.find(([url]) => String(url).includes(COUNTY_LOOKUP));
+    const { cacheWhen } = lookup![2] as { cacheWhen: (answer: unknown) => boolean };
+    expect(cacheWhen({ features: [] })).toBe(false);
+    expect(cacheWhen({ features: [{ attributes: { GEOID: "06113" } }] })).toBe(true);
+  });
+
+  it("reports nothing when no lookup names a county", async () => {
+    fetchJsonWithRetryMock.mockImplementation((url: string) =>
+      Promise.resolve(url.includes("tigerweb.geo.census.gov") ? { features: [] } : null)
+    );
+
+    const summary = await fetchCensusForCorridor(TRIANGLE);
+
+    expect(summary.tracts).toEqual([]);
+    expect(summary.clip).toEqual({ status: "empty", corridorTracts: 0, countyTracts: 0, counties: 0 });
+    expect(censusIncompleteNote(summary.clip)).toBeNull();
+  });
+
+  it("gives the county fallback its figures in Connecticut too", async () => {
+    // Both tract lookups are down, so the figures are the planning region's.
+    fetchJsonWithRetryMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes(COUNTY_LOOKUP)) return Promise.resolve({ features: [{ attributes: { GEOID: "09110" } }] });
+      if (url.includes("tigerweb.geo.census.gov") || init?.method === "POST") return Promise.resolve(TIGER_DOWN);
+      return Promise.resolve(
+        url.includes("state:09%20county:110")
+          ? [["NAME", "B01003_001E", "state", "county", "tract"], ["Tract", "3100", "09", "110", "502100"]]
+          : []
+      );
+    });
+
+    const summary = await fetchCensusForCorridor(TRIANGLE);
+    expect(summary.clip).toEqual({ status: "unclipped_county_fallback", corridorTracts: 0, countyTracts: 1, counties: 1 });
+    expect(summary.totalPopulation).toBe(3100);
   });
 });

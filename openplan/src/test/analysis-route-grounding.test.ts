@@ -1,3 +1,4 @@
+import { plainRunText } from "@/lib/analysis/run-summary-presentation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import {
@@ -396,8 +397,8 @@ describe("/api/analysis grounding provenance contract", () => {
     expect(classifyWalkBikeAccessMock).not.toHaveBeenCalled();
     const stored = runsInsertMock.mock.calls[0][0];
     expect(stored.metrics).toEqual(metrics);
-    expect(stored.summary_text).toContain("**Employment:** Not measured.");
-    expect(stored.summary_text).toContain("**Walk/Bike Access (baseline):** Not measured.");
+    expect(stored.summary_text).toContain("Employment: Not measured.");
+    expect(stored.summary_text).toContain("Walk/Bike Access (baseline): Not measured.");
     expect(stored.summary_text).not.toContain("0 jobs");
     expect(stored.summary_text).not.toContain("Tier low");
   });
@@ -545,6 +546,14 @@ describe("/api/analysis records the transit measurement on the run", () => {
     return (runsInsertMock.mock.calls[0][0] as { metrics: Record<string, unknown> }).metrics;
   }
 
+  it("saves the missing median count alongside the low-income count", async () => {
+    screenEquityMock.mockReturnValue({ ...EQUITY_FIXTURE, tractsWithoutReportedMedian: 2 });
+    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, tracts: [{}, {}, {}] });
+    expect(await persistedMetrics(TRANSIT_FIXTURE)).toMatchObject({
+      tractCount: 3, lowIncomeTracts: 1, tractsWithoutReportedMedian: 2,
+    });
+  });
+
   it("keeps capped crash severity counts out of the AI fact list and score", async () => {
     fetchTransitAccessForBboxMock.mockResolvedValue(TRANSIT_FIXTURE);
     fetchCrashesForStudyAreaMock.mockResolvedValue({
@@ -631,7 +640,7 @@ describe("/api/analysis records the transit measurement on the run", () => {
 
     const sentence =
       "Figures cover every census tract this corridor touches. Tracts are counted whole, so this is more people than live inside the corridor.";
-    expect(summary).toContain(`> ${sentence}`);
+    expect(summary).toContain(`\n${sentence}`);
     expect(summary).not.toContain("County-scale demographics");
     expect(census.clipStatus).toBe("touching_tracts");
     expect(census.clipScale).toBe("touching_tracts");
@@ -666,8 +675,9 @@ describe("/api/analysis records the transit measurement on the run", () => {
     const census = (metrics.sourceSnapshots as Record<string, unknown>).census as Record<string, unknown>;
 
     const sentence =
-      "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Run the analysis again.";
-    expect(summary).toContain(`**Demographics:** Not measured. ${sentence}`);
+      "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Try again.";
+    expect(metrics.tractsWithoutReportedMedian).toBeNull();
+    expect(summary).toContain(`Demographics: Not measured. ${sentence}`);
     expect(summary).toContain("population: not measured");
     expect(census.note).toBe(sentence);
   });
@@ -701,7 +711,7 @@ describe("/api/analysis records the transit measurement on the run", () => {
     // The route used to build this line itself as "including ${busStops} bus
     // stops", which a GTFS summary reports as null — the narrative would have
     // read "including null bus stops".
-    expect(summary).toContain(GTFS_TRANSIT_FIXTURE.narrativeLine);
+    expect(summary).toContain(plainRunText(GTFS_TRANSIT_FIXTURE.narrativeLine));
     expect(summary).not.toContain("null bus stops");
     expect(metrics.busStops).toBeNull();
   });

@@ -6,7 +6,7 @@ import { readSafetyArtifactSnapshot } from "@/lib/reports/safety-comparison-snap
 import { SAFETY_V2_NOFO_REFUSAL } from "@/lib/safety/candidate-comparison";
 import { readReportSafetyActionPlan } from "@/lib/reports/safety-action-plan";
 import { readReportSafetyIngestSelections } from "@/lib/reports/safety-evidence-selection";
-import { SAFETY_SEED_CAVEAT, type SafetySeedProvenance } from "./safety-seed-origin";
+import { SAFETY_SEED_CAVEAT, SAFETY_SEED_HEADING, type SafetySeedProvenance } from "./safety-seed-origin";
 import { formatEvidenceTimestamp } from "./evidence-timestamp";
 
 export const SS4A_SEED_MIGRATION = "20261018000002_ss4a_safety_seed";
@@ -109,7 +109,7 @@ export function buildSs4aSafetyDrafts(snapshot: SafetyPlanSnapshot, projectName:
   const treatments = draft.treatments.length ? draft.treatments.map((t) =>
     `${t.segmentLabel} (${t.rank === null ? "unranked; not in the frozen ranked network" : `network rank ${t.rank}, not a project priority`}). Candidate countermeasures:\n${t.countermeasures.map((c) => `${c.name}: ${c.listStatus ? `${c.listStatus} ` : ""}${c.addresses} Crash types: ${c.crashTypes.join(", ")}. ${c.cmfNote} Source: ${c.sourceUrl}`).join("\n")}`).join("\n\n") : "No candidate countermeasures are recorded in this snapshot. This does not establish that the agency has none.";
   const gaps = draft.components.map((c) => `${c.component} (${c.status === "partial" ? "partly covered" : "not covered"} in this Safety draft): ${c.gap}`).join("\n\n");
-  const header = [`Working draft for ${projectName}.`, SAFETY_SEED_CAVEAT, draft.draftNotice,
+  const header = [`${SAFETY_SEED_HEADING}${projectName}.`, SAFETY_SEED_CAVEAT, draft.draftNotice,
     `Source report: /reports/${snapshot.reportId}#artifact-${snapshot.artifactId}`,
     `Source artifact: /api/reports/${snapshot.reportId}/artifacts/${snapshot.artifactId}/download`,
     `Acquisition: /safety?projectId=${snapshot.projectId}&ingestId=${snapshot.acquisition.id}`,

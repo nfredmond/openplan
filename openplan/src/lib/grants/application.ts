@@ -37,6 +37,14 @@ export const APPLICATION_SECTION_STATUSES = [
 ] as const;
 export type ApplicationSectionStatus = (typeof APPLICATION_SECTION_STATUSES)[number];
 
+/** The words for each status, the same on the application screen and in the export. */
+export const APPLICATION_SECTION_STATUS_LABELS: Record<ApplicationSectionStatus, string> = {
+  not_started: "Not started",
+  drafting: "Drafting",
+  operator_review: "Staff review",
+  final: "Final",
+};
+
 export const APPLICATION_SECTION_SOURCES = ["catalog", "custom"] as const;
 export type ApplicationSectionSource = (typeof APPLICATION_SECTION_SOURCES)[number];
 

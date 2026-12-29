@@ -261,6 +261,7 @@ describe("POST /api/data-hub/records", () => {
         checksum: "sha256:abc",
         rowCount: 1842,
         refreshCadence: "annual",
+        lastRefreshedAt: "2024-02-01T05:15:00.000Z",
         notes: "Validated in QA sweep",
       })
     );
@@ -291,6 +292,8 @@ describe("POST /api/data-hub/records", () => {
         status: "ready",
         geography_scope: "tract",
         geometry_attachment: "analysis_tracts",
+        refresh_cadence: "annual",
+        last_refreshed_at: "2024-02-01T05:15:00.000Z",
         thematic_metric_key: "pctBelowPoverty",
       })
     );

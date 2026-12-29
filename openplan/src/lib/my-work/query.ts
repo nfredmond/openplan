@@ -478,6 +478,11 @@ async function readSource(
     if (source.id === "award_obligations") {
       filtered = filtered.or(unsettledObligationFilter(options.now, options.timeZone));
     }
+    // Once the questions deadline passes there is nothing left to ask, so a
+    // past one is never read, listed as overdue or counted against the cap.
+    if (source.id === "proposal_questions_due") {
+      filtered = filtered.gte("questions_due_at", options.now.toISOString());
+    }
     const dueColumn = dueDateColumn(source);
     // A source that may be undated keeps its undated rows, except in a read
     // of dated work only, which also takes its soonest rows first.

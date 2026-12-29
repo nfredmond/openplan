@@ -47,6 +47,7 @@ import {
   fundingAwardEndsWork,
   fundingClosingText,
   fundingDeadlineFacts,
+  isCurrentFundingCall,
   isFundingDecisionOutstanding,
   UNDECIDED_FUNDING_STATES,
 } from "@/lib/operations/funding-decision-status";
@@ -1230,6 +1231,44 @@ const grantApplicationDueSource: MyWorkSource = {
     }),
 };
 
+// ── 9c. Written-questions deadlines on proposals ────────────────────────────
+
+/** Listed while the call can still be answered. The reader takes only deadlines still ahead. */
+const proposalQuestionsDueSource: MyWorkSource = {
+  id: "proposal_questions_due",
+  label: "Questions due",
+  readLabel: "proposal questions deadlines",
+  block: "workspace_deadlines",
+  table: "funding_opportunities",
+  select: "id, project_id, title, opportunity_status, decision_state, funding_awards(id), has_source_backed_issuance, closes_at, questions_due_at, agency_name, projects(id, name)",
+  workspaceFilterColumn: "workspace_id",
+  assigneeColumn: null,
+  orderColumn: "questions_due_at",
+  orderAscending: true,
+  dueIsInstant: true,
+  staticFilters: [{ kind: "eq", column: "pursuit_kind", value: "proposal" }],
+  toItems: (rows, { now, timeZone }) =>
+    rows.filter((row) => isCurrentFundingCall(fundingDeadlineFacts(row), now)).map((row) => {
+      const id = String(row.id);
+      const dueOn = asString(row.questions_due_at);
+      return {
+        sourceId: "proposal_questions_due",
+        block: "workspace_deadlines",
+        id,
+        title: asString(row.title) ?? "(untitled opportunity)",
+        projectId: asString(row.project_id),
+        projectName: asString(embedded(row.projects)?.name),
+        dueOn,
+        isOverdue: false,
+        ownerLabel: null,
+        badge: deadlineBadge("Questions", false),
+        detail: [asString(row.agency_name), `questions due ${formatWorkDeadlineDate(dueOn, timeZone)}`].filter(Boolean).join(" · "),
+        href: `/grants?focusOpportunityId=${id}#funding-opportunity-${id}`,
+        dedupKey: null,
+      } satisfies MyWorkItem;
+    }),
+};
+
 // ── 10. Award obligations — de-duplicated against mirrored milestones ────────
 
 const awardObligationsSource: MyWorkSource = {
@@ -1473,6 +1512,7 @@ export const MY_WORK_SOURCES: readonly MyWorkSource[] = [
   landUsePlanReviewClosingSource,
   grantDecisionsSource,
   grantApplicationDueSource,
+  proposalQuestionsDueSource,
   awardObligationsSource,
   awardExpendituresSource,
   invoiceWindowsSource,

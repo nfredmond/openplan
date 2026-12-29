@@ -280,7 +280,7 @@ export function ExploreRunComparisonCard({
               <div className="analysis-comparison-headline-grid">
                 {comparisonHeadlineDeltas.map((delta) => {
                   const normalizedDelta = delta.delta ?? 0;
-                  const directionTone = delta.delta === null ? "flat" : deltaTone(normalizedDelta);
+                  const directionTone = deltaTone(delta.delta);
                   const statusTone = delta.delta === null ? "neutral" : toneFromDelta(normalizedDelta);
 
                   return (
@@ -317,6 +317,8 @@ export function ExploreRunComparisonCard({
                         <StatusBadge tone={delta.incomparable ? "warning" : statusTone}>
                           {delta.incomparable
                             ? "Not comparable"
+                            : directionTone === "na"
+                              ? "No comparison"
                             : directionTone === "flat"
                               ? "No change"
                               : directionTone === "up"
@@ -324,8 +326,8 @@ export function ExploreRunComparisonCard({
                                 : "Down"}
                         </StatusBadge>
                       </div>
-                      <p className="analysis-comparison-headline-detail">Current: {delta.current ?? "N/A"}</p>
-                      <p className="analysis-comparison-headline-detail">Baseline: {delta.baseline ?? "N/A"}</p>
+                      <p className="analysis-comparison-headline-detail">Current: {delta.currentLabel}</p>
+                      <p className="analysis-comparison-headline-detail">Baseline: {delta.baselineLabel}</p>
                       {delta.incomparableReason ? (
                         <p className="analysis-comparison-headline-detail">{delta.incomparableReason}</p>
                       ) : null}
@@ -349,7 +351,7 @@ export function ExploreRunComparisonCard({
               <div className="analysis-comparison-support-list">
                 {comparisonSupportingDeltas.map((delta) => {
                   const normalizedDelta = delta.delta ?? 0;
-                  const directionTone = delta.delta === null ? "flat" : deltaTone(normalizedDelta);
+                  const directionTone = deltaTone(delta.delta);
                   const statusTone = delta.delta === null ? "neutral" : toneFromDelta(normalizedDelta);
 
                   return (
@@ -357,7 +359,7 @@ export function ExploreRunComparisonCard({
                       <div>
                         <p className="analysis-comparison-support-label">{delta.label}</p>
                         <p className="analysis-comparison-support-copy">
-                          Current {delta.current ?? "N/A"} · Baseline {delta.baseline ?? "N/A"}
+                          Current {delta.currentLabel} · Baseline {delta.baselineLabel}
                         </p>
                         {delta.incomparableReason ? (
                           <p className="analysis-comparison-support-copy">{delta.incomparableReason}</p>
@@ -373,6 +375,8 @@ export function ExploreRunComparisonCard({
                         <StatusBadge tone={delta.incomparable ? "warning" : statusTone}>
                           {delta.incomparable
                             ? "Not comparable"
+                            : directionTone === "na"
+                              ? "No comparison"
                             : directionTone === "flat"
                               ? "No change"
                               : directionTone === "up"

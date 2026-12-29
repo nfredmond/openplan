@@ -36,7 +36,13 @@ export function federalJustice40ShortStatus(det: Justice40Determination): string
     case "not_disadvantaged":
       return `Not disadvantaged (${label(det)})`;
     default:
-      return "Not determined: no CEJST record matched";
+      return det.notDeterminedCause === "tracts_not_read"
+        ? "Not determined: no census tracts were read"
+        : det.notDeterminedCause === "source_unavailable"
+          ? "Not determined: the CEJST dataset could not be loaded"
+          : det.notDeterminedCause === "out_of_coverage"
+            ? "Not determined: no designation source covers this area"
+            : "Not determined: no CEJST record matched";
   }
 }
 
@@ -68,6 +74,9 @@ export function federalJustice40NarrativeLine(det: Justice40Determination): stri
         `snapshot of a discontinued program; not a current federal determination.${undeterminedNote}${inferredNote}`
       );
     default: {
+      if (det.notDeterminedCause === "tracts_not_read") {
+        return "**Federal Justice40 / CEJST determination:** Not determined: no census tracts were read for this run, so none could be looked up.";
+      }
       // State the TRUE cause. Blaming the tract vintage when the source was
       // unavailable, or when no source covered the area, would be a false
       // explanation of the missing determination.
@@ -77,7 +86,7 @@ export function federalJustice40NarrativeLine(det: Justice40Determination): stri
           : det.notDeterminedCause === "no_matching_record"
             ? `No CEJST record matched the study-area tracts (${c.undeterminedTracts} of ${c.totalTracts} had no record). ${VINTAGE_NOTE}`
             : "No official disadvantaged-community designation source covered this study area.";
-      return `**Federal Justice40 / CEJST determination:** Not determined: ${reason} A proxy screening was computed instead.`;
+      return `**Federal Justice40 / CEJST determination:** Not determined: ${reason}${c.totalTracts > 0 ? " A proxy screening was computed instead." : ""}`;
     }
   }
 }
@@ -87,6 +96,9 @@ export function proxyEquityNarrativeLine(input: {
   disadvantagedTracts: number;
   totalTracts: number;
 }): string {
+  if (input.totalTracts === 0) {
+    return "**Equity (proxy screening):** Not measured. No census tracts were read for this run.";
+  }
   return (
     `**Equity (proxy screening):** ${input.disadvantagedTracts} of ${counted(input.totalTracts, "tract")} flagged by an ` +
     `ACS income + burden proxy (median household income <$50k plus at least one of: poverty ≥30%, minority ≥50%, ` +

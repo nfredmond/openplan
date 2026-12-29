@@ -38,6 +38,8 @@ export type ScenarioComparisonBoardMetric = {
   label: string;
   current: number | null;
   baseline: number | null;
+  currentLabel: string;
+  baselineLabel: string;
   delta: number | null;
   deltaLabel: string;
   tone: "success" | "warning" | "neutral";
@@ -233,6 +235,8 @@ export function buildScenarioComparisonBoard({
         label: metric.label,
         current: metric.current,
         baseline: metric.baseline,
+        currentLabel: metric.currentLabel,
+        baselineLabel: metric.baselineLabel,
         delta: metric.delta,
         deltaLabel: metric.incomparable ? "Not comparable" : formatDelta(metric.delta),
         tone: toneForMetricDelta(metric),

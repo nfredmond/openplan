@@ -220,14 +220,16 @@ export type HoveredTract = {
   pctBelowPoverty: number | null;
   zeroVehiclePct: number | null;
   transitCommutePct: number | null;
-  isDisadvantaged: boolean;
+  /** Null when a figure the flag needs was not measured. */
+  isDisadvantaged: boolean | null;
 };
 
 export type HoveredCrash = {
   severityLabel: string;
   collisionYear: number | null;
-  fatalCount: number;
-  injuryCount: number;
+  /** Null when the crash source records no such count. */
+  fatalCount: number | null;
+  injuryCount: number | null;
   pedestrianInvolved: boolean;
   bicyclistInvolved: boolean;
 };

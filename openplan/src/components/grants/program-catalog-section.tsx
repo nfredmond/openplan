@@ -7,6 +7,7 @@ import { BookMarked, Check, ExternalLink, Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { formatRecordedMoment, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { projectLinkAnchorId } from "@/lib/grants/opportunity-project-link";
 import { filterGrantProgramCatalog } from "@/lib/grants/program-catalog-search";
 import {
@@ -230,6 +231,19 @@ export function GrantsProgramCatalogSection({
                     <dt className="shrink-0 font-semibold text-foreground/70">Match</dt>
                     <dd>{program.matchRequirement}</dd>
                   </div>
+                  {program.factsReadOn && program.factsSource ? (
+                    <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2">
+                      <dt className="shrink-0 font-semibold text-foreground/70">Source read</dt>
+                      <dd>
+                        {formatRecordedMoment(program.factsReadOn, UTC_TIME_ZONE)}
+                        {program.factsSource.url !== program.url ? (
+                          <a className="block underline" href={program.factsSource.url} target="_blank" rel="noreferrer">
+                            {program.factsSource.title}
+                          </a>
+                        ) : null}
+                      </dd>
+                    </div>
+                  ) : null}
                   {program.bcaNote ? (
                     <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2">
                       <dt className="shrink-0 font-semibold text-foreground/70">Benefit-cost</dt>

@@ -24,6 +24,7 @@ export interface EquityScreening {
   disadvantagedTracts: number;
   pctDisadvantaged: number;
   lowIncomeTracts: number;
+  tractsWithoutReportedMedian: number;
   highPovertyTracts: number;
   highMinorityTracts: number;
   lowVehicleAccessTracts: number;
@@ -237,6 +238,15 @@ export function evaluateProxyDisadvantage(tract: ProxyDisadvantageInput): ProxyD
   };
 }
 
+/**
+ * Whether an unflagged tract is really not flagged. A missing median income
+ * leaves the flag unknown, and so does a low one beside a missing burden share.
+ */
+export function proxyFlagIsKnown(medianIncome: number | null, burdenShares: Array<number | null>): boolean {
+  if (medianIncome === null) return false;
+  return medianIncome >= THRESHOLDS.lowIncomeMedian || !burdenShares.includes(null);
+}
+
 export function screenEquity(
   censusData: {
     pctMinority: number;
@@ -318,6 +328,7 @@ export function screenEquity(
     disadvantagedTracts,
     pctDisadvantaged,
     lowIncomeTracts,
+    tractsWithoutReportedMedian: tracts.filter((tract) => tract.medianIncome === null).length,
     highPovertyTracts,
     highMinorityTracts,
     lowVehicleAccessTracts,

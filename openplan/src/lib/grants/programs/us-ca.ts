@@ -458,6 +458,11 @@ const programs: readonly GrantProgramCatalogEntry[] = [
   // sections and is still recognised by their keys.
   {
     key: "atp",
+    factsReadOn: "2026-11-15",
+    factsSource: {
+      title: "California Transportation Commission, 2027 ATP Guidelines (adopted March 19, 2026)",
+      url: "https://catc.ca.gov/-/media/ctc-media/documents/programs/atp/cycle8/2027-atp-guidelines-a11y.pdf",
+    },
     name: "Active Transportation Program (ATP)",
     administeringAgency: "California Transportation Commission / Caltrans",
     level: "state",

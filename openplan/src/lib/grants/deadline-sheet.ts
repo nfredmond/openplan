@@ -9,7 +9,7 @@ import {
   fundingAwardObligationStanding,
   isFundingAwardMatchZeroOrBlank,
 } from "@/lib/programs/catalog";
-import { calendarDayOf, todayIn, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { calendarDayOf, monthsAfter, todayIn, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 
 /**
@@ -88,14 +88,6 @@ export type DeadlineSheet = {
 
 export function deadlineSheetMonths(value: string | string[] | undefined): DeadlineSheetMonths {
   return DEADLINE_SHEET_MONTHS.find((months) => String(months) === value) ?? DEFAULT_MONTHS;
-}
-
-/** The same day some months later, or that month's last day when it is shorter. */
-function monthsAfter(day: string, months: number): string {
-  const [year, month, date] = day.split("-").map(Number);
-  const lastOfMonth = new Date(Date.UTC(year, month - 1 + months + 1, 0));
-  lastOfMonth.setUTCDate(Math.min(date, lastOfMonth.getUTCDate()));
-  return todayIn(UTC_TIME_ZONE, lastOfMonth);
 }
 
 /** An award with nothing entered is stored as zero, so zero is not an amount. */

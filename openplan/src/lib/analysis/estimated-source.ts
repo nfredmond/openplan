@@ -1,15 +1,20 @@
+import { resolveCensusScoreInputCoverage } from "./census-score-inputs";
+
 /**
- * Pure decision logic for labeling estimated / fallback data sources.
+ * Whether a run's crash, transit and employment figures were measured,
+ * estimated or missing.
  *
- * The analysis pipeline substitutes estimates when external sources fail
- * (crashes: "fars-estimate", transit: "estimate", employment: "acs-estimate").
- * Provenance is recorded in metrics.sourceSnapshots; these helpers decide when
- * a headline metric must carry a visible "Estimated" indicator.
+ * Runs saved before August 2026 could hold area-based estimates for crashes
+ * and transit ("fars-estimate", "estimate"). Later runs estimate employment
+ * only ("acs-estimate"). A source that did not answer estimated nothing.
  */
+
+/** "withheld" is a source that answered with more records than one run reads. */
+export type EvidenceState = "measured" | "estimated" | "withheld" | "unavailable" | "not_recorded";
 
 export const ESTIMATED_BADGE_LABEL = "Estimated";
 
-export type SourceSnapshotLike = { source?: string | null } | null | undefined;
+export type SourceSnapshotLike = { source?: string | null; state?: string | null } | null | undefined;
 
 /** True when a source snapshot records an estimated / fallback provider. */
 export function isEstimatedSource(snapshot: SourceSnapshotLike): boolean {
@@ -28,6 +33,10 @@ export const ESTIMATED_SOURCE_NOTES = {
   lodes: "LODES employment not yet ingested, ACS-based estimate.",
 } as const;
 
+/** Why a run whose jobs would have been an estimate has none. */
+export const JOBS_NOT_ESTIMATED_NOTE =
+  "Jobs are estimated from census figures, and this run has none, so no job count was estimated.";
+
 export type EstimatedDomain = keyof typeof ESTIMATED_SOURCE_NOTES;
 
 export function estimatedSourceNote(domain: EstimatedDomain): string {
@@ -44,9 +53,51 @@ type MetricsLike = {
   } | null;
   dataQuality?: {
     crashDataAvailable?: boolean;
+    crashDataComplete?: boolean;
+    transitDataAvailable?: boolean;
     lodesSource?: string;
   } | null;
+  censusMeasuredUniverses?: { tracts?: boolean; population?: boolean } | null;
+  totalJobs?: unknown;
+  totalFatalCrashes?: unknown;
 } | null;
+
+/**
+ * A crash record names its `source` only when one answered. A record without
+ * one is an outage or an area no source covers. A run with no crash record at
+ * all predates them, when a missing source was replaced by an estimate.
+ */
+export function crashEvidenceState(metrics: MetricsLike | undefined): EvidenceState {
+  const snapshot = metrics?.sourceSnapshots?.crashes;
+  const quality = metrics?.dataQuality;
+  if (typeof snapshot?.source === "string") {
+    if (isEstimatedSource(snapshot)) return "estimated";
+    return quality?.crashDataComplete === false ? "withheld" : "measured";
+  }
+  if (quality?.crashDataAvailable === true) return "measured";
+  if (typeof snapshot?.state === "string") return "unavailable";
+  if (quality?.crashDataAvailable !== false) return "not_recorded";
+  return snapshot || metrics?.totalFatalCrashes === null ? "unavailable" : "estimated";
+}
+
+export function transitEvidenceState(metrics: MetricsLike | undefined): EvidenceState {
+  const source = metrics?.sourceSnapshots?.transit?.source;
+  if (source === "unavailable") return "unavailable";
+  if (typeof source === "string") return isEstimatedSource({ source }) ? "estimated" : "measured";
+  return metrics?.dataQuality?.transitDataAvailable === false ? "unavailable" : "not_recorded";
+}
+
+/** Estimated jobs are a share of the census population, so without one there is no estimate. */
+export function jobsEvidenceState(metrics: MetricsLike | undefined): EvidenceState {
+  const source = metrics?.sourceSnapshots?.lodes?.source ?? metrics?.dataQuality?.lodesSource;
+  if (typeof source !== "string" || !source.trim()) return "not_recorded";
+  if (!isEstimatedSource({ source })) return "measured";
+  return metrics?.totalJobs === null ||
+    metrics?.censusMeasuredUniverses?.population === false ||
+    resolveCensusScoreInputCoverage(metrics).measured === false
+    ? "unavailable"
+    : "estimated";
+}
 
 /**
  * Resolve which metric domains are backed by estimated sources for a run.
@@ -54,22 +105,11 @@ type MetricsLike = {
  * historical runs persisted before source snapshots were recorded.
  */
 export function resolveEstimatedDomains(metrics: MetricsLike | undefined): EstimatedDomainFlags {
-  const snapshots = metrics?.sourceSnapshots ?? {};
-  const dataQuality = metrics?.dataQuality ?? {};
-
-  const crashes =
-    typeof snapshots.crashes?.source === "string"
-      ? isEstimatedSource(snapshots.crashes)
-      : dataQuality.crashDataAvailable === false;
-
-  const transit = isEstimatedSource(snapshots.transit);
-
-  const lodes =
-    typeof snapshots.lodes?.source === "string"
-      ? isEstimatedSource(snapshots.lodes)
-      : isEstimatedSource({ source: dataQuality.lodesSource });
-
-  return { crashes, transit, lodes };
+  return {
+    crashes: crashEvidenceState(metrics) === "estimated",
+    transit: transitEvidenceState(metrics) === "estimated",
+    lodes: jobsEvidenceState(metrics) === "estimated",
+  };
 }
 
 /**

@@ -84,7 +84,7 @@ describe("ExploreGeospatialBriefing", () => {
     expect(screen.getByText("Fetched: Unknown")).toBeInTheDocument();
     // An absent crash source is a coverage gap, stated as one — and explicitly
     // not presentable as "no crashes occurred here".
-    expect(screen.getByText(/No crash source answered for this study area/)).toBeInTheDocument();
+    expect(screen.getByText(/This run has no crash figures/)).toBeInTheDocument();
     expect(screen.getByText(/not a finding that no crashes occurred/)).toBeInTheDocument();
   });
 
