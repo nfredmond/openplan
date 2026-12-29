@@ -5,7 +5,9 @@
  * The service answers the real requests: it reads the posted outlines, decides
  * with its own geometry which roads cross them, counts, orders and pages. The
  * table keeps the primary key, ignores a duplicate insert, applies every
- * filter and never returns more than 1,000 rows. Neither runs SQL or ArcGIS.
+ * filter and never returns more than 1,000 rows. It answers the function
+ * `safety_road_cells_near_points` the way the SQL does. Neither runs SQL or
+ * ArcGIS; `rls-isolation.test.ts` runs the real function.
  */
 type Position = [number, number];
 export type CensusRoad = { oid: number; name: string | null; line: Position[] | null; layer?: number };
@@ -24,6 +26,8 @@ function crosses([ax, ay]: Position, [bx, by]: Position, ring: Position[]): bool
   return cuts.some((at, index) => inside(at) || (index > 0 && inside((at + cuts[index - 1]) / 2)));
 }
 
+type ReplyFeature = { type: string; id?: unknown; properties: Record<string, unknown>; geometry: unknown };
+
 export function censusRoadService(initial: { edition?: string; roads: CensusRoad[] }) {
   const service = {
     edition: initial.edition ?? "January 1, 2026",
@@ -35,6 +39,10 @@ export function censusRoadService(initial: { edition?: string; roads: CensusRoad
     fail: (() => false) as (query: { layer: number; rings: Position[][]; countOnly: boolean }) => boolean,
     /** Change what a count says. */
     count: ((real: number) => real) as (real: number, layer: number) => number,
+    /** Change what a page of roads says. */
+    page: ((features) => features) as (features: ReplyFeature[]) => ReplyFeature[],
+    /** Add to a count reply, such as an error beside the count. */
+    countExtras: {} as Record<string, unknown>,
     /** Runs before each answer. */
     before: (async () => {}) as (query: { layer: number; rings: Position[][]; countOnly: boolean } | null, signal: AbortSignal | null) => Promise<void>,
     fetch: async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
@@ -61,25 +69,75 @@ export function censusRoadService(initial: { edition?: string; roads: CensusRoad
         .filter((road) => road.line === null || road.line.some((position, index) =>
           index > 0 && query.rings.some((ring) => crosses(road.line![index - 1], position, ring))))
         .sort((a, b) => a.oid - b.oid);
-      if (query.countOnly) return json({ count: service.count(found.length, query.layer) });
+      if (query.countOnly) return json({ count: service.count(found.length, query.layer), ...service.countExtras });
       const offset = Number(params.get("resultOffset"));
       return json({
         type: "FeatureCollection",
-        features: found.slice(offset, offset + Number(params.get("resultRecordCount"))).map((road) => ({
+        features: service.page(found.slice(offset, offset + Number(params.get("resultRecordCount"))).map((road) => ({
           type: "Feature",
-          properties: { NAME: road.name, OID: `oid-${road.oid}`, OBJECTID: road.oid },
+          id: road.oid,
+          properties: { NAME: road.name, OBJECTID: road.oid },
           geometry: road.line && { type: "LineString", coordinates: road.line },
-        })),
+        }))),
       });
     },
   };
   return service;
 }
 
+type CensusRoadService = ReturnType<typeof censusRoadService>;
+
+/** Change the roads named Near in every page. */
+const changeNear = (change: (road: ReplyFeature) => ReplyFeature[]) => (service: CensusRoadService) => {
+  service.page = (features) => features.flatMap((road) => (road.properties.NAME === "Near" ? change(structuredClone(road)) : [road]));
+};
+
+/** Answers that look usable but do not say every road, its name and its line. None may finish a cell. */
+export const ANSWERS_THAT_ARE_NOT_WHOLE: Array<[string, (service: CensusRoadService) => void]> = [
+  ["a road comes without its name field", changeNear((road) => { delete road.properties.NAME; return [road]; })],
+  ["a road's name is null", changeNear((road) => { road.properties.NAME = null; return [road]; })],
+  ["a road's name is not text", changeNear((road) => { road.properties.NAME = 7; return [road]; })],
+  ["a named road's line has no length", changeNear((road) => {
+    const [start] = (road.geometry as { coordinates: Position[] }).coordinates;
+    road.geometry = { type: "LineString", coordinates: [start, start] };
+    return [road];
+  })],
+  ["one part of a named road has no length", changeNear((road) => {
+    const { coordinates } = road.geometry as { coordinates: Position[] };
+    road.geometry = { type: "MultiLineString", coordinates: [coordinates, [coordinates[0], coordinates[0]]] };
+    return [road];
+  })],
+  ["a road comes without its number", changeNear((road) => { delete road.properties.OBJECTID; return [road]; })],
+  ["a road's number is text", changeNear((road) => { road.properties.OBJECTID = "1"; return [{ ...road, id: "1" }]; })],
+  ["a road carries two numbers", changeNear((road) => [{ ...road, id: 999 }])],
+  ["one road comes twice in place of another", (service) => {
+    service.page = (features) => features.map(() => structuredClone(features.find((road) => road.properties.NAME === "Far")!));
+  }],
+  ["every road comes and one comes twice", (service) => {
+    service.page = (features) => [...features, ...features.filter((road) => road.properties.NAME === "Far")];
+  }],
+  ["the count comes with an error", (service) => { service.countExtras = { error: { code: 500, message: "Unable to complete operation." } }; }],
+];
+
 type Row = Record<string, unknown> & { project_id: string; source_id: string; source_vintage: string; cell: number; roads: unknown };
 
 const matches = (row: Row, filters: ReadonlyArray<[string, unknown]>) => filters.every(([column, value]) =>
   Array.isArray(value) ? value.map(String).includes(String(row[column])) : row[column] === value);
+
+type NearArguments = {
+  p_project_id: string; p_source_id: string; p_source_vintage: string;
+  p_cells: number[]; p_point_cells: number[]; p_point_longitudes: number[]; p_point_latitudes: number[];
+};
+
+/** Whether a stored piece's box meets a point's, 180 meters each way. An unreadable piece always does. */
+function pieceIsNear(piece: unknown, longitude: number, latitude: number): boolean {
+  const line = (piece as { line?: unknown } | null)?.line;
+  if (!Array.isArray(line) || line.length === 0) return true;
+  const xs = (line as Position[]).map(([x]) => x - longitude - 360 * Math.round((x - longitude) / 360));
+  const ys = (line as Position[]).map(([, y]) => y - latitude);
+  const [height, width] = [180 / 111_195, 180 / 111_195 / Math.max(0.01, Math.cos((latitude * Math.PI) / 180))];
+  return Math.min(...xs) <= width && Math.max(...xs) >= -width && Math.min(...ys) <= height && Math.max(...ys) >= -height;
+}
 
 export function roadCellTable(rows: Row[] = []) {
   const keyOf = (row: Row) => [row.project_id, row.source_id, row.cell, row.source_vintage].join("|");
@@ -89,24 +147,55 @@ export function roadCellTable(rows: Row[] = []) {
     /** Set to make every read, or every write, fail. */
     readError: null as { message: string; code?: string } | null,
     writeError: null as { message: string } | null,
+    /** False before the function is installed. */
+    functionInstalled: true,
+    /** The most rows one reply holds. */
+    rowLimit: 1_000,
+    /** Requests waiting for an answer now, and the most at once. */
+    open: 0,
+    mostOpen: 0,
+    answered: async <T>(work: () => T): Promise<T> => {
+      table.open += 1;
+      table.mostOpen = Math.max(table.mostOpen, table.open);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      table.open -= 1;
+      return work();
+    },
+    rpc: (name: string, given: NearArguments) => table.answered(() => {
+      if (name !== "safety_road_cells_near_points") throw new Error(`Unexpected function ${name}`);
+      if (!table.functionInstalled) {
+        return { data: null, error: { code: "PGRST202", message: `Could not find the function public.${name} in the schema cache` } };
+      }
+      if (table.readError) return { data: null, error: table.readError };
+      if (given.p_cells.length > 100 || given.p_point_cells.length > 20_000) return { data: null, error: { code: "22023", message: "Too many" } };
+      const data = [...new Set(given.p_cells)].sort((a, b) => a - b).map((cell) => {
+        const row = held.get([given.p_project_id, given.p_source_id, cell, given.p_source_vintage].join("|"));
+        const near = given.p_point_cells.flatMap((at, index) => (at === cell ? [index] : []));
+        const pieces = Array.isArray(row?.roads) ? row.roads as unknown[] : [];
+        return { cell, complete: row !== undefined, roads: structuredClone(pieces.filter((piece) =>
+          near.some((index) => pieceIsNear(piece, given.p_point_longitudes[index], given.p_point_latitudes[index])))) };
+      }).slice(0, table.rowLimit);
+      table.reads.push({ columns: name, filters: [["cell", given.p_cells]], returned: data.length });
+      return { data, error: null };
+    }),
     rows: () => [...held.values()],
     from: (name: string) => {
       if (name !== "safety_road_cells") throw new Error(`Unexpected table ${name}`);
       return {
-        select: (columns: string) => {
+        select: (columns: string, options?: { count?: "exact" }) => {
           const filters: Array<[string, unknown]> = [];
           let range: [number, number] = [0, 999];
           const orders: string[] = [];
           const answer = () => {
-            if (table.readError) return { data: null, error: table.readError };
+            if (table.readError) return { data: null, error: table.readError, count: null };
             const matching = [...held.values()].filter((row) => matches(row, filters));
             for (const column of [...orders].reverse()) {
               matching.sort((a, b) => (a[column] as number) < (b[column] as number) ? -1 : (a[column] as number) > (b[column] as number) ? 1 : 0);
             }
-            const data = matching.slice(range[0], Math.min(range[1] + 1, range[0] + 1000)).map((row) =>
+            const data = matching.slice(range[0], Math.min(range[1] + 1, range[0] + table.rowLimit)).map((row) =>
               Object.fromEntries(columns.split(", ").map((column) => [column, structuredClone(row[column])])));
             table.reads.push({ columns, filters, returned: data.length });
-            return { data, error: null };
+            return { data, error: null, count: options?.count === "exact" ? matching.length : null };
           };
           const chain = {
             eq: (column: string, value: unknown) => { filters.push([column, value]); return chain; },
@@ -114,7 +203,7 @@ export function roadCellTable(rows: Row[] = []) {
             order: (column: string) => { orders.push(column); return chain; },
             range: (from: number, to: number) => { range = [from, to]; return chain; },
             then: (resolve: (value: ReturnType<typeof answer>) => unknown, reject?: (error: unknown) => unknown) =>
-              Promise.resolve().then(answer).then(resolve, reject),
+              table.answered(answer).then(resolve, reject),
           };
           return chain;
         },
