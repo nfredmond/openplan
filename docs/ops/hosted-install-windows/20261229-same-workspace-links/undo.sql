@@ -1,15 +1,15 @@
 -- Before app cutover only. Run in one transaction. Remove the five matching
 -- history entries in that transaction only if every step succeeds.
-LOCK TABLE public.project_decisions IN SHARE ROW EXCLUSIVE MODE;
+LOCK TABLE public.project_budget_clears IN SHARE ROW EXCLUSIVE MODE;
 DO $guard$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.project_decisions WHERE decision_kind IS NOT NULL) THEN
+  IF EXISTS (SELECT 1 FROM public.project_budget_clears) THEN
     RAISE EXCEPTION 'Keep the decision history. Use a forward repair.';
   END IF;
 END
 $guard$;
 DROP FUNCTION public.clear_project_budget(uuid, uuid, numeric, jsonb);
-ALTER TABLE public.project_decisions DROP COLUMN decision_kind;
+DROP TABLE public.project_budget_clears;
 DROP FUNCTION public.change_program_links(uuid, jsonb, jsonb);
 DO $undo$
 DECLARE t record;

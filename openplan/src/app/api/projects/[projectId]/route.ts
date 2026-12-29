@@ -7,7 +7,7 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadProjectAccess } from "@/lib/programs/api";
 import { BODY_LIMITS, readJsonWithLimit } from "@/lib/http/body-limit";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { isWriteFailure, noRowsMatchedResponse, refusedByDatabase, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { missingWriteRpc } from "@/lib/supabase/pending-schema";
 import { CLEARED_BUDGET_IMPACT, readBudgetClear } from "@/lib/projects/budget-history";
 import { formatMoney } from "@/lib/money/format";
@@ -356,6 +356,12 @@ async function saveProjectBudget({
     audit.error("project_budget_update_failed", { projectId: project.id, message: saved.error.message, code: saved.error.code ?? null });
     if (saved.error.code === "42501") {
       return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
+    }
+    if (atomic && !refusedByDatabase(saved.error)) {
+      return NextResponse.json(
+        { error: "Could not confirm that the budget was cleared. Reload the page and check the current budget." },
+        { status: 500 }
+      );
     }
     return NextResponse.json({ error: "Failed to save the project budget. Try again." }, { status: 500 });
   }

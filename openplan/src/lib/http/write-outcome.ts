@@ -214,16 +214,21 @@ export function custodyRefusal(error: PostgrestLikeError): NextResponse | null {
 }
 
 /**
+ * Whether Postgres itself refused the statement, so nothing was saved. A lost
+ * connection, or a reply that could not be read back, proves nothing.
+ */
+export function refusedByDatabase(error: PostgrestLikeError): boolean {
+  return /^(?!08)[0-9A-Z]{5}$/.test(error?.code ?? "");
+}
+
+/**
  * Why a save failed, for a planner. The database's own text names tables,
  * constraints and policies, so it goes to the audit log and never to a reply.
  * The one exception is a sentence OpenPlan's own trigger raised with 23514.
- *
- * "Nothing was saved" only when Postgres itself refused the statement. A lost
- * connection, or a reply that could not be read back, proves nothing.
  */
 export function saveFailureDetails(error: PostgrestLikeError): string {
   const code = error?.code ?? "";
-  if (!/^(?!08)[0-9A-Z]{5}$/.test(code)) {
+  if (!refusedByDatabase(error)) {
     return "OpenPlan could not confirm whether this was saved. Check for it before you try again.";
   }
   if (code === "23514" && error?.message && !/\b(constraint|relation)\b/i.test(error.message)) return error.message;

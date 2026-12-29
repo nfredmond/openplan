@@ -1,30 +1,24 @@
-import { readPendingSchemaMissingColumn } from "@/lib/supabase/pending-schema";
 import type { createClient } from "@/lib/supabase/server";
 
-// Only untyped approved clears need both generated fields,
-// including legacy $0.00 clears, without mistaking unrelated decisions for one.
+// Clears saved before `project_budget_clears` are known only by their text. Match both
+// generated fields, including legacy $0.00 clears, without mistaking unrelated decisions for one.
 const prefix = "Project budget of $";
 const suffix = " cleared";
 export const CLEARED_BUDGET_IMPACT = "No project budget is entered.";
 
-export function isBudgetClear(row: { status: string; title: string; impact_summary: string | null; decision_kind?: string | null }) {
-  if (row.status !== "approved") return false;
-  if (row.decision_kind != null) return row.decision_kind === "budget_clear";
-  return row.title.startsWith(prefix) && row.title.endsWith(suffix)
+export function isBudgetClear(row: { status: string; title: string; impact_summary: string | null }) {
+  return row.status === "approved" && row.title.startsWith(prefix) && row.title.endsWith(suffix)
     && Boolean(row.impact_summary?.startsWith(`${CLEARED_BUDGET_IMPACT} Approved `));
 }
 
-/** Look beyond the bounded Record tab. Null means the history could not be verified. */
+/** Recorded clears whatever their text says now, and older ones by their text. Null means the history could not be verified. */
 export async function readBudgetClear(supabase: Awaited<ReturnType<typeof createClient>>, projectId: string) {
-  const approved = () => supabase.from("project_decisions").select("id")
-    .eq("project_id", projectId).eq("status", "approved");
-  const result = await approved()
-    .or(`decision_kind.eq.budget_clear,and(decision_kind.is.null,title.like."${prefix}%${suffix}",impact_summary.like."${CLEARED_BUDGET_IMPACT} Approved %")`)
-    .limit(1).maybeSingle();
-  if (!result.error) return Boolean(result.data);
-  if (readPendingSchemaMissingColumn(result.error.message, "project_decisions") !== "decision_kind") return null;
-  const { data, error } = await approved()
-    .like("title", `${prefix}%${suffix}`).like("impact_summary", `${CLEARED_BUDGET_IMPACT} Approved %`)
-    .limit(1).maybeSingle();
-  return error ? null : Boolean(data);
+  const worded = `and(title.like."${prefix}%${suffix}",impact_summary.like."${CLEARED_BUDGET_IMPACT} Approved %")`;
+  const read = (columns: string, filter: string) =>
+    supabase.from("project_decisions").select(columns)
+      .eq("project_id", projectId).eq("status", "approved").or(filter).limit(1).maybeSingle();
+  let result = await read("id, project_budget_clears(decision_id)", `project_budget_clears.not.is.null,${worded}`);
+  // PostgREST's code for an embed it knows no link for: this installation has no table of clears yet.
+  if (result.error?.code === "PGRST200") result = await read("id", worded);
+  return result.error ? null : Boolean(result.data);
 }

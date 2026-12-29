@@ -29,10 +29,22 @@ BEGIN
       WHERE oid = to_regprocedure('public.change_program_links(uuid,jsonb,jsonb)')
         AND prosrc LIKE '%FOR UPDATE%' AND prosrc LIKE '%final_count > 500 AND final_count > prior_count%'
     UNION ALL
-    SELECT 'nullable decision kind without a default', count(*), 1
+    SELECT 'project_decisions keeps its ten columns', count(*), 10
       FROM pg_catalog.pg_attribute
-      WHERE attrelid = 'public.project_decisions'::regclass AND attname = 'decision_kind'
-        AND atttypid = 'text'::regtype AND NOT attnotnull AND NOT atthasdef AND NOT attisdropped
+      WHERE attrelid = 'public.project_decisions'::regclass AND attnum > 0 AND NOT attisdropped
+    UNION ALL
+    SELECT 'recorded clears are readable and insertable under row security only', count(*), 1
+      FROM pg_catalog.pg_class c
+      WHERE c.oid = to_regclass('public.project_budget_clears') AND c.relrowsecurity
+        AND has_table_privilege('authenticated', c.oid, 'SELECT') AND has_table_privilege('authenticated', c.oid, 'INSERT')
+        AND NOT has_table_privilege('authenticated', c.oid, 'UPDATE, DELETE, TRUNCATE')
+        AND NOT has_table_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')
+        AND NOT has_table_privilege('service_role', c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')
+    UNION ALL
+    SELECT 'recorded clear insert checks author, budget and role', count(*), 1
+      FROM pg_catalog.pg_policy p
+      WHERE p.polrelid = to_regclass('public.project_budget_clears') AND p.polcmd = 'a'
+        AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%created_by%budget_amount IS NULL%workspace_member_can_write%'
     UNION ALL
     SELECT 'decision insert still requires a writer', count(*), 1
       FROM pg_catalog.pg_policy p JOIN pg_catalog.pg_class c ON c.oid = p.polrelid
@@ -40,11 +52,11 @@ BEGIN
         AND p.polname = 'project_decisions_writer_only_insert' AND NOT p.polpermissive AND p.polcmd = 'a'
         AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%workspace_member_can_write%'
     UNION ALL
-    SELECT 'clear checks amount and writes a typed decision', count(*), 1
+    SELECT 'clear checks amount and writes a recorded decision', count(*), 1
       FROM pg_catalog.pg_proc
       WHERE oid = to_regprocedure('public.clear_project_budget(uuid,uuid,numeric,jsonb)')
         AND prosrc LIKE '%budget_amount = p_from%' AND prosrc LIKE '%INSERT INTO public.project_decisions%'
-        AND prosrc LIKE '%auth.uid(), ''budget_clear''%'
+        AND prosrc LIKE '%INSERT INTO public.project_budget_clears%'
     UNION ALL
     SELECT 'authenticated caller functions', count(*), 2
       FROM pg_catalog.pg_proc

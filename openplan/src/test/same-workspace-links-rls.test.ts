@@ -2,6 +2,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { projectDecisionSchema } from "@/lib/engagement/decision-links";
 import { readBudgetClear } from "@/lib/projects/budget-history";
 import { missingWriteRpc } from "@/lib/supabase/pending-schema";
 import { executeSql, queryCatalog, resolveLocalDbContainer } from "./helpers/live-catalog";
@@ -442,8 +443,7 @@ live("links between records stay inside one workspace", () => {
       rationale: "Synthetic", impact_summary: "No project budget is entered. Approved December 1, 2026.",
     });
     expect(await readBudgetClear(person, project)).toBe(true);
-    expect((await service.from("project_decisions").select("decision_kind").eq("id", id).single()).data)
-      .toEqual({ decision_kind: null });
+    expect((await service.from("project_budget_clears").select("decision_id").eq("decision_id", id)).data).toEqual([]);
   });
 
   it("clears the exact budget only if its approved decision also saves", async () => {
@@ -473,17 +473,35 @@ live("links between records stay inside one workspace", () => {
     expect(budget()).toEqual(["100.01"]);
     expect(await readBudgetClear(person, project)).toBe(false);
 
+    // The table of clears takes no claim about a project that still has its budget, or about someone else's decision.
+    const claim = (id: string) => person.from("project_budget_clears").insert({ decision_id: id });
+    const approved = { project_id: project, title: "Unrelated", rationale: "Synthetic", status: "approved" };
+    expect((await claim(await add(person, "project_decisions", { ...approved, created_by: personId }))).error).toMatchObject({ code: "42501" });
+
     const saved = await clear();
     expect(saved.error).toBeNull();
     expect(saved.data).toMatchObject({ id: project, budget_amount: null, updated_at: expect.any(String) });
     expect(budget()).toEqual(["cleared"]);
-    expect((await person.from("project_decisions").select("project_id, created_by, status, decision_kind, rationale")
-      .eq("id", decision.id).single()).data).toEqual({
-      project_id: project, created_by: personId, status: "approved", decision_kind: "budget_clear", rationale: decision.rationale,
+    // Stored checksums and the decision link API cover this whole row, so it may not gain a key.
+    const stored = (await person.from("project_decisions").select().eq("id", decision.id).single()).data;
+    expect(projectDecisionSchema.parse(stored)).toMatchObject({
+      project_id: project, created_by: personId, status: "approved", rationale: decision.rationale,
     });
+    const recorded = () => person.from("project_budget_clears").select("decision_id");
+    expect((await recorded().eq("decision_id", decision.id)).data).toEqual([{ decision_id: decision.id }]);
+    expect((await claim(await add(service, "project_decisions", approved))).error).toMatchObject({ code: "42501" });
+    expect((await person.from("project_budget_clears").delete().eq("decision_id", decision.id)).error).toMatchObject({ code: "42501" });
+    const role = (value: string) => service.from("workspace_members").update({ role: value }).eq("workspace_id", workspace);
+    const own = await add(person, "project_decisions", { ...approved, created_by: personId });
+    await role("viewer");
+    expect((await claim(own)).error).toMatchObject({ code: "42501" });
+    expect((await recorded().eq("decision_id", decision.id)).data).toHaveLength(1);
+    await role("member");
     expect((await person.from("project_decisions").update({ title: "Edited" }).eq("id", decision.id).select("id")).data).toHaveLength(1);
     expect(await readBudgetClear(person, project)).toBe(true);
     expect(await clear()).toMatchObject({ data: null, error: null });
+    expect((await service.from("workspace_members").delete().eq("workspace_id", workspace)).error).toBeNull();
+    expect((await recorded().eq("decision_id", decision.id)).data).toEqual([]);
     expect((await service.from("workspaces").delete().eq("id", workspace).select("id")).data).toHaveLength(1);
   }, 30_000);
 

@@ -1,4 +1,4 @@
--- No old row violates a new rule. These ids still depend on legacy wording.
+-- No old row violates a new rule. These clears are found by their wording.
 SELECT project_id, count(*) AS legacy_clears, array_agg(id ORDER BY id) AS decision_ids
 FROM public.project_decisions
 WHERE status = 'approved' AND title LIKE 'Project budget of $% cleared'

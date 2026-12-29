@@ -417,7 +417,6 @@ export type IssueRow = {
 };
 
 export type DecisionRow = {
-  decision_kind?: string | null;
   id: string;
   title: string;
   rationale: string;

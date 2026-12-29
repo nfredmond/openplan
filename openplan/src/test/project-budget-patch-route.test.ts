@@ -27,7 +27,8 @@ let db: {
   timeZone: string | null;
   decisions: Row[];
   historyFailed?: boolean;
-  withKind?: boolean;
+  /** Ids in `project_budget_clears`. Undefined is an installation without that table. */
+  clears?: string[];
   updateError: Failure | null;
   updateBlocked: boolean;
   insertError: Failure | null;
@@ -64,22 +65,19 @@ function query(table: string) {
         return db.insertLosesReply ? { data: null, error: { message: "fetch failed" } } : { data: { id: operation.values!.id }, error: null };
       }
       if (filters.project_id) {
-        if (filters.or) {
-          expect(filters).toEqual({
-            project_id: PROJECT_ID, status: "approved", select: "id", limit: 1,
-            or: 'decision_kind.eq.budget_clear,and(decision_kind.is.null,title.like."Project budget of $% cleared",impact_summary.like."No project budget is entered. Approved %")',
-          });
-          if (!db.withKind) return { data: null, error: { code: "42703", message: "column project_decisions.decision_kind does not exist" } };
-          if (db.historyFailed) return { data: null, error: { code: "42501", message: "permission denied" } };
-          return { data: db.decisions.find((row) => row.decision_kind === "budget_clear") ?? null, error: null };
-        }
+        const embeds = String(filters.select).includes("project_budget_clears");
+        const worded = 'and(title.like."Project budget of $% cleared",impact_summary.like."No project budget is entered. Approved %")';
         expect(filters).toEqual({
-          project_id: PROJECT_ID, status: "approved", title: "Project budget of $% cleared",
-          impact_summary: "No project budget is entered. Approved %", select: "id", limit: 1,
+          project_id: PROJECT_ID, status: "approved", limit: 1,
+          select: embeds ? "id, project_budget_clears(decision_id)" : "id",
+          or: embeds ? `project_budget_clears.not.is.null,${worded}` : worded,
         });
-        if (db.historyFailed) return { data: null, error: { message: "read refused" } };
+        if (embeds && !db.clears) return { data: null, error: { code: "PGRST200",
+          message: "Could not find a relationship between 'project_decisions' and 'project_budget_clears' in the schema cache" } };
+        if (db.historyFailed) return { data: null, error: { code: "42501", message: "permission denied" } };
         return { data: db.decisions.find((row) => row.project_id === PROJECT_ID && row.status === "approved"
-          && String(row.title).endsWith(" cleared") && String(row.impact_summary).startsWith("No project budget is entered. Approved ")) ?? null, error: null };
+          && (db.clears?.includes(String(row.id)) || (String(row.title).endsWith(" cleared")
+            && String(row.impact_summary).startsWith("No project budget is entered. Approved ")))) ?? null, error: null };
       }
       return { data: db.decisions.find((row) => row.id === filters.id) ?? null, error: null };
     }
@@ -89,7 +87,6 @@ function query(table: string) {
   const builder = {
     select: (columns: string) => { filters.select = columns; return builder; },
     or: (filter: string) => { filters.or = filter; return builder; },
-    like: (column: string, pattern: string) => { filters[column] = pattern; return builder; },
     limit: (value: number) => { filters.limit = value; return builder; },
     eq: (column: string, value: unknown) => { filters[column] = value; return builder; },
     is: (column: string, value: unknown) => { filters[column] = value; return builder; },
@@ -203,9 +200,23 @@ describe("project budget", () => {
     expect(db.decisions).toEqual([]);
   });
 
-  it("checks the kind beyond the Record tab and stops on a permission failure", async () => {
-    db.withKind = true;
-    db.decisions.push({ decision_kind: "budget_clear", title: "Retitled" });
+  it.each([
+    ["the reply was lost", { code: "", message: "TypeError: fetch failed" }, /Could not confirm that the budget was cleared\. Reload/],
+    ["the database refused", { code: "23505", message: "duplicate key" }, /Failed to save the project budget\. Try again/],
+  ])("says what is known about a clear when %s", async (_case, error, message) => {
+    db.budget = "1.01";
+    rpc.mockResolvedValueOnce({ data: null, error });
+    const response = await patchCurrent({ ...APPROVED_CHANGE, budgetAmount: null });
+    expect(response.status).toBe(500);
+    expect((await response.json()).error).toMatch(message);
+  });
+
+  it("finds a recorded clear whatever its title says now and stops on a permission failure", async () => {
+    db.clears = ["clear"];
+    db.decisions.push({ id: "other", project_id: PROJECT_ID, status: "approved", title: "Unrelated" });
+    expect((await patchCurrent({ budgetAmount: 100 })).status).toBe(200);
+    db.budget = null;
+    db.decisions.push({ id: "clear", project_id: PROJECT_ID, status: "approved", title: "Retitled" });
     expect((await patchCurrent({ budgetAmount: 100 })).status).toBe(400);
     db.historyFailed = true;
     expect((await patchCurrent({ budgetAmount: 100 })).status).toBe(500);

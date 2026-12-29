@@ -1181,9 +1181,7 @@ export default async function ProjectDetailPage({
   const activeTab = resolvePageTab(projectTabs, requestedTab, "overview");
   const canWriteBudget = !budgetInputsUnavailable && canAccessWorkspaceAction("programs.write", projectRole);
   const previouslyCleared = activeTab === "funding" && canWriteBudget && projectBudgetSnapshot.statedBudget === null
-    ? recordTruncated.decisions || decisionsReadFailed
-      ? await readBudgetClear(supabase, project.id)
-      : decisions.some(isBudgetClear)
+    ? decisions.some(isBudgetClear) || await readBudgetClear(supabase, project.id)
     : false;
 
   // TWO THINGS IN THE JSX BELOW THAT LOOK ARBITRARY AND ARE NOT.
