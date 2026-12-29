@@ -205,6 +205,14 @@ describe("workspace summary RTP funding review", () => {
     }
   });
 
+  it("keeps the cents a packet saved for reimbursements", () => {
+    const detail = (outstandingReimbursementAmount: number, uninvoicedAwardAmount: number) =>
+      parseStoredRtpFundingReview({ sourceContext: { rtpFundingSnapshot: { outstandingReimbursementAmount, uninvoicedAwardAmount } } })?.detail;
+    expect(detail(12345.67, 0)).toBe("$12,345.67 was still outstanding in reimbursement requests when this packet was generated.");
+    expect(detail(0, 12345.67)).toMatch(/^\$12,345\.67 of awarded funding/);
+    expect(detail(12345, 0)).toMatch(/^\$12,345 was/);
+  });
+
   it("does not call stored funding aligned when a linked project had no funding need set", () => {
     const stored = (fundedProjectCount: number) => parseStoredRtpFundingReview({ sourceContext: { rtpFundingSnapshot: {
       linkedProjectCount: 3, fundedProjectCount, gapProjectCount: 0, likelyCoveredProjectCount: 0,
