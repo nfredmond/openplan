@@ -1858,6 +1858,12 @@ describe("ProjectDetailPage", () => {
       expect(within(reporting).getByText("1 needs attention")).toBeInTheDocument();
     });
 
+    it("counts reports with comparisons in the words the report rows use", async () => {
+      await renderPage();
+      const reporting = document.getElementById("project-reporting") as HTMLElement;
+      expect(within(reporting).getByText("1 with comparisons")).toBeInTheDocument();
+    });
+
     it("keeps the grant advice unassessed when retained packet reads fail", async () => {
       packetEvidencePatch.mockImplementationOnce(() => ({ reports: "packet denied" }));
       const page = await ProjectDetailPage({ params: Promise.resolve({ projectId: "70000000-0000-4000-8000-000000000001" }) });
