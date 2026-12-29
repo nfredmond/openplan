@@ -504,6 +504,39 @@ describe("RtpPage", () => {
     expect(screen.getByText("Could not be loaded")).toBeInTheDocument();
   });
 
+  it("counts a project and its invoices once when two plans link it", async () => {
+    rtpCyclesOrderMock.mockResolvedValue({ data: [plan("a", "One", "draft"), plan("b", "Two", "adopted")], error: null });
+    projectRtpLinksInMock.mockResolvedValue({ data: [
+      { id: "link-1", project_id: "project-1", rtp_cycle_id: "a", portfolio_role: "constrained" },
+      { id: "link-2", project_id: "project-1", rtp_cycle_id: "b", portfolio_role: "constrained" },
+      { id: "link-3", project_id: "project-2", rtp_cycle_id: "b", portfolio_role: "candidate" },
+    ], error: null });
+    fundingProfilesInMock.mockResolvedValue({ data: ["project-1", "project-2"].map((project_id) => (
+      { project_id, funding_need_amount: 200000, local_match_need_amount: 0 })), error: null });
+    fundingAwardsInMock.mockResolvedValue({ data: [
+      { id: "award-1", project_id: "project-1", awarded_amount: 200000, match_amount: 0, risk_flag: "none", obligation_due_at: null, updated_at: "2026-04-01T00:00:00Z", created_at: "2026-04-01T00:00:00Z" },
+    ], error: null });
+    billingInvoicesInMock.mockResolvedValue({ data: [
+      { id: "invoice-1", project_id: "project-1", funding_award_id: "award-1", status: "paid", amount: 59451, retention_percent: 0, retention_amount: 0, net_amount: 59451, due_date: null, invoice_date: "2026-04-02" },
+      { id: "invoice-2", project_id: "project-1", funding_award_id: "award-1", status: "submitted", amount: 89124, retention_percent: 0, retention_amount: 0, net_amount: 89124, due_date: null, invoice_date: "2026-04-03" },
+    ], error: null });
+
+    const all = await renderPage();
+    const figures = within(document.querySelector('[aria-label="Regional plan figures"]') as HTMLElement);
+    expect(figures.getByText("$89,124")).toBeInTheDocument();
+    expect(figures.getByText("$59,451 paid, $51,425 not invoiced")).toBeInTheDocument();
+    // Two plans, and two linked projects rather than three links.
+    expect(figures.getAllByText("2")).toHaveLength(2);
+    expect(figures.getByText("1 funded, 0 likely, 1 with a gap")).toBeInTheDocument();
+    // Each plan's own row still counts the project it shares.
+    expect(screen.getByText("1 linked: 1 constrained")).toBeInTheDocument();
+    expect(screen.getByText("2 linked: 1 constrained, 1 candidate")).toBeInTheDocument();
+    all.unmount();
+
+    await renderPage({ status: "draft" });
+    expect(screen.getByText("1 funded, 0 likely, 0 with a gap", { selector: ".figure-row-note" })).toBeInTheDocument();
+  });
+
   it("says once that no time zone is set, and links the setting only for someone who can change it", async () => {
     workspaceMaybeSingleMock.mockResolvedValue({ data: { time_zone: null, home_country_code: "US" }, error: null });
     rtpCyclesOrderMock.mockResolvedValue({ data: [plan("a", "One", "draft"), plan("b", "Two", "draft")], error: null });
