@@ -84,7 +84,7 @@ export function decimalText(value: bigint): string {
 const metrics = ["incurred", "commitments", "billed", "payments", "hours"] as const;
 type Metrics = Record<typeof metrics[number], string>;
 export type ReportRollup = { key: string; label: string; period: Metrics; cumulative: Metrics };
-function metric(kind: ActualCommand["kind"]): keyof Metrics { return kind === "commitment" ? "commitments" : kind === "billed" ? "billed" : kind === "payment" ? "payments" : "incurred"; }
+export function metric(kind: ActualCommand["kind"]): keyof Metrics { return kind === "commitment" ? "commitments" : kind === "billed" ? "billed" : kind === "payment" ? "payments" : "incurred"; }
 function emptyMetrics(): Metrics { return { incurred: "0.00", commitments: "0.00", billed: "0.00", payments: "0.00", hours: "0.00" }; }
 
 /** All exported views use the same approved source versions. Billing and cash never enter incurred cost. */

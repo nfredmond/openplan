@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
-import { actualCommandSchema, cents, decimalText, summarizeReport, type ActualCommand, type ActualVersion, type ReportSnapshot } from "@/lib/programs/work-program/reporting";
+import { actualCommandSchema, cents, decimalText, summarizeReport, type ActualCommand, type ActualVersion, type PeriodReport, type ReportSnapshot } from "@/lib/programs/work-program/reporting";
+import { WorkProgramCalendar, workProgramWord } from "@/components/programs/work-program/display";
+import { formatWorkspaceRecordTime } from "@/lib/time/workspace-calendar";
 import { previewActualCsv } from "@/lib/programs/work-program/reporting-import";
 import { buildPeriodReportWorkbook, buildPeriodReportHtml } from "@/lib/programs/work-program/reporting-export";
 import { read, utils, write } from "xlsx";
@@ -36,41 +38,106 @@ function issues() {
  return { original, corrected };
 }
 
+const calendar = { timeZone: "America/Los_Angeles", source: "workspace_setting" as const };
+const show = { time: (value: string) => formatWorkspaceRecordTime(value, calendar), word: workProgramWord };
+type Cells = (string | number | undefined)[];
+function compared(corrected: PeriodReport, reports: PeriodReport[]) {
+ const view = render(createElement(WorkProgramCalendar, { calendar } as Parameters<typeof WorkProgramCalendar>[0], createElement(PeriodReporting, { programId: randomUUID(), data: { canManage: true, staff: [], revisions: [corrected.snapshot.baseline], events: [], periods: [], reports }, save: async () => false, disabled: false })));
+ fireEvent.click(view.getByRole("button", { name: "Compare correction" }));
+ return view;
+}
+async function sheetOf(corrected: PeriodReport, reports: PeriodReport[]) {
+ const book = read(write(await correctionSheet(compareCorrection(corrected, reports, show)!), { type: "array", bookType: "xlsx" }));
+ return { sheet: book.Sheets.Correction, rows: utils.sheet_to_json<Cells>(book.Sheets.Correction, { header: 1, defval: "" }) };
+}
+
 it("shows an equal-total transfer and revised output on screen and in a separate sheet without changing either issue", async () => {
  const { original, corrected } = issues();
  const reports = [corrected, original];
  const saved = JSON.stringify(reports);
- const view = render(createElement(PeriodReporting, { programId: randomUUID(), data: { canManage: true, staff: [], revisions: [original.snapshot.baseline], events: [], periods: [], reports }, save: async () => false, disabled: false }));
- fireEvent.click(view.getByRole("button", { name: "Compare correction" }));
- const diff = compareCorrection(corrected, reports)!;
- const book = read(write(await correctionSheet(diff), { type: "array", bookType: "xlsx" }));
- const rows = utils.sheet_to_json<string[]>(book.Sheets.Correction, { header: 1 });
- expect(rows.slice(1)).toEqual(diff.changes);
- expect(rows.map(r => r[0])).toEqual(["Change", "Changed", "Removed", "Changed", "Added"]);
+ const view = compared(corrected, reports);
+ const { rows } = await sheetOf(corrected, reports);
+ expect(rows.map(r => r[0])).toEqual(["Change", "", "Changed", ...Array(10).fill("Unchanged"), "Removed", "Changed", "Added"]);
+ expect(rows.map(r => r[1]).slice(13)).toEqual(["Split", "Progress", "Split"]);
  for (const output of [view.container.textContent!, JSON.stringify(rows)]) {
-  for (const item of [original.id, corrected.id, "Draft · labor", "Map review · labor", "First draft", "Revised map", "$80.00", "2.00 hours", corrected.snapshot.period.source_cutoff]) expect(output).toContain(item);
-  expect(output).not.toMatch(/40\.00|Private rate evidence|160\.00/);
+  // The source key is how the ledger and both issued files name the entry. Times read on the workspace clock.
+  for (const item of [original.id, corrected.id, "Draft · Labor · synthetic-1", "Map review · Labor · synthetic-1", "First draft", "Revised map",
+   "August 31, 2026 at 18:00", "September 1, 2026 at 18:00", "Version 1 · issued August 31, 2026 at 19:00"]) expect(output).toContain(item);
+  expect(output).not.toMatch(/40\.00|Private rate evidence|160\.00|2026-09-0\dT|labor ·/);
  }
+ expect(view.container.textContent).toContain("Issue totals are the same.");
+ expect(view.container.textContent).toContain("$80.00 · 2.00 hours");
+ // Money and hours are numbers a spreadsheet can add, with the difference beside them.
+ expect(rows[13].slice(5)).toEqual([80, "Not recorded", -80, 2, "Not recorded", -2, ""]);
+ expect(rows[15].slice(5)).toEqual(["Not recorded", 80, 80, "Not recorded", 2, 2, ""]);
+ expect(rows.find(r => r[2] === "Cumulative incurred cost")!.slice(5)).toEqual([80, 80, 0, "", "", "", 0]);
  fireEvent.click(view.getAllByRole("button", { name: "Inspect issued budget" })[1]);
  expect(view.getByText("Budget position")).toBeTruthy();
  expect(JSON.stringify(reports)).toBe(saved);
  view.unmount();
 });
 
+it("reconciles added, removed, changed and excluded entries to the difference in issue totals, to the cent", async () => {
+ const { original, corrected } = issues();
+ const [first] = original.snapshot.actuals;
+ const entry = (kind: ActualVersion["kind"], key: string, amount: string, hours: string | null, description = key): ActualVersion => ({ ...structuredClone(first), id: randomUUID(), entry_id: randomUUID(), kind, source_key: key, amount, hours, detail: { ...first.detail, description }, allocations: first.allocations.map(a => ({ ...a, amount, hours })) });
+ const receipt = entry("expense", "receipt-7", "19.99", null), timesheet = entry("labor", "timesheet-9", "12.35", "1.00");
+ original.snapshot.actuals.push(receipt, timesheet);
+ const changed = corrected.snapshot.actuals[0];
+ changed.amount = changed.allocations[0].amount = "75.50";
+ corrected.snapshot.actuals.push({ ...structuredClone(timesheet), status: "excluded" }, entry("expense", "receipt-8", "0.01", null), entry("commitment", "order-2", "5.00", null));
+ corrected.snapshot.period.progress[0].issues = '=HYPERLINK("http://example.invalid","Open")';
+ const reports = [original, corrected];
+ const { sheet, rows } = await sheetOf(corrected, reports);
+ const row = (label: string) => rows.find(r => r[2] === label)!.slice(5);
+ expect(row("Labor · synthetic-1")).toEqual([80, 75.5, -4.5, 2, 2, 0, ""]);
+ expect(row("Expense · receipt-7")).toEqual([19.99, "Not recorded", -19.99, "", "", "", ""]);
+ expect(row("Labor · timesheet-9")).toEqual([12.35, "Not counted", -12.35, 1, "Not counted", -1, ""]);
+ expect(row("Expense · receipt-8")).toEqual(["Not recorded", 0.01, 0.01, "", "", "", ""]);
+ expect(row("Cumulative incurred cost")).toEqual([112.34, 75.51, -36.83, "", "", "", -36.83]);
+ expect(row("Period incurred cost")).toEqual([112.34, 75.51, -36.83, "", "", "", -36.83]);
+ expect(row("Cumulative commitments")).toEqual([0, 5, 5, "", "", "", 5]);
+ expect(row("Cumulative known hours")).toEqual(["", "", "", 3, 2, -1, -1]);
+ // A reader who adds the entry rows alone gets the difference in the issue totals. Split rows repeat their entry.
+ const entryCents = rows.filter(r => r[1] === "Entry" && !String(r[2]).startsWith("Commitment")).reduce((sum, r) => sum + Math.round(Number(r[7]) * 100), 0);
+ expect(entryCents).toBe(-3683);
+ expect(rows.filter(r => r[1] === "Split").length).toBeGreaterThan(3);
+ // Typed text that looks like a formula stays text.
+ const typed = Object.keys(sheet).filter(k => !k.startsWith("!") && String(sheet[k].v).startsWith("=HYPERLINK"));
+ expect(typed).toHaveLength(1);
+ expect(sheet[typed[0]]).toMatchObject({ t: "s" });
+ expect(Object.keys(sheet).some(k => !k.startsWith("!") && sheet[k].f !== undefined)).toBe(false);
+ const view = compared(corrected, reports);
+ expect(view.container.textContent).toContain("Cumulative incurred cost · $112.34 to $75.51 · difference -$36.83");
+ expect(view.container.textContent).toContain("Cumulative known hours · 3.00 hours to 2.00 hours · difference -1.00 hours");
+ expect(view.container.textContent).toContain("Entry differences add up to each total difference.");
+ view.unmount();
+});
+
+it("treats two spellings of one cutoff instant as the same and names deliverables by title", () => {
+ const { original, corrected } = issues();
+ const deliverable = randomUUID();
+ corrected.snapshot.period.source_cutoff = "2026-08-31T18:00:00-07:00";
+ corrected.snapshot.actuals[0].allocations[0].deliverable_id = deliverable;
+ const labels = (deliverables?: { id: string; title: string }[]) => compareCorrection(corrected, [original], { ...show, deliverables })!.rows.filter(r => r.change !== "Unchanged").map(r => r.label);
+ expect(labels([{ id: deliverable, title: "Final map" }])).toEqual(["100 Synthetic work / Draft · Labor · synthetic-1", "100 Synthetic work · Completed products", "100 Synthetic work / Map review / Final map · Labor · synthetic-1"]);
+ expect(labels().at(-1)).toBe("100 Synthetic work / Map review / Deliverable no longer available · Labor · synthetic-1");
+});
+
 it("refuses missing and unrelated predecessors and compares only documented baseline funds", () => {
  const { original, corrected } = issues();
- expect(compareCorrection(corrected, [])).toBeNull();
- expect(compareCorrection(corrected, [{ ...original, id: randomUUID() }])).toBeNull();
- expect(compareCorrection(corrected, [{ ...original, period_id: randomUUID() }])).toBeNull();
+ expect(compareCorrection(corrected, [], show)).toBeNull();
+ expect(compareCorrection(corrected, [{ ...original, id: randomUUID() }], show)).toBeNull();
+ expect(compareCorrection(corrected, [{ ...original, period_id: randomUUID() }], show)).toBeNull();
  const fund = { id: randomUUID(), name: "Planning", vintage: "2026", amount: 400, kind: "proposed" as const, basis: "proposed" as const, periodStart: "2026-07-01", periodEnd: "2027-06-30", sourceRefs: [], note: "" };
  original.snapshot.baseline.content_json.preparation = { ...emptyStructuredPreparation(), funds: [fund] };
  corrected.snapshot.baseline.id = corrected.snapshot.period.baseline_id = randomUUID();
  corrected.snapshot.baseline.revision++;
  corrected.snapshot.baseline.content_json.preparation = { ...emptyStructuredPreparation(), funds: [{ ...fund, amount: 399.99 }, { ...fund, id: randomUUID(), name: "One-sided evidence" }] };
- const text = JSON.stringify(compareCorrection(corrected, [original]));
- expect(text).toContain("Adopted baseline");
- expect(text).toContain("$399.99");
- expect(text).not.toContain("One-sided evidence");
+ const diff = compareCorrection(corrected, [original], show)!;
+ expect(diff.rows.find(r => r.label === "Adopted baseline")).toMatchObject({ change: "Changed", before: { text: "Revision 1" }, after: { text: "Revision 2" } });
+ expect(diff.rows.find(r => r.label === "Baseline fund · Planning")).toMatchObject({ before: { amount: "400.00" }, after: { amount: "399.99" } });
+ expect(JSON.stringify(diff)).not.toContain("One-sided evidence");
 });
 
 describe("OWP report source reconciliation", () => {

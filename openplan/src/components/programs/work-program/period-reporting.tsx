@@ -1,10 +1,11 @@
 "use client";
 import { useMemo, useState } from "react";
-import { compareCorrection, correctionSheet, type Correction } from "@/lib/programs/work-program/report-correction";
+import { compareCorrection, correctionDifference, correctionSheet, type Correction, type CorrectionSide } from "@/lib/programs/work-program/report-correction";
+import { formatMoney } from "@/lib/money/format";
 import { downloadAuthenticatedArtifact } from "@/lib/export/download";
 import { Button } from "@/components/ui/button";
 import { Field, SelectField } from "./fields";
-import { newReportingPeriod, progressInBaseline, progressProblem, summarizeReport, type ManagementCommand, type ReportingPeriod, type PeriodReport, type PeriodProgress, type ReportSnapshot } from "@/lib/programs/work-program/reporting";
+import { decimalText, newReportingPeriod, progressInBaseline, progressProblem, summarizeReport, type ManagementCommand, type ReportingPeriod, type PeriodReport, type PeriodProgress, type ReportSnapshot } from "@/lib/programs/work-program/reporting";
 import { dateTimeInputOf, instantFromWallClock } from "@/lib/time/workspace-calendar";
 import { TechnicalDetails, useEntryZone, useSavedTime, workProgramWord } from "./display";
 import { SourceCheck } from "./source-check";
@@ -20,27 +21,36 @@ function CorrectionView({ diff }: { diff: Correction }) {
    writeFileXLSX(await correctionSheet(diff), "management-correction.xlsx");
   } catch { setFailed(true); } finally { setBusy(false); }
  }
+ const money = (value: string, issue: Correction["previous"]) => formatMoney(value, { precision: "cents", currency: issue.currency });
+ const side = (value: CorrectionSide | undefined, issue: Correction["previous"]) => value ? [value.text, value.amount !== null && money(value.amount, issue), value.hours !== null && `${value.hours} hours`].filter(Boolean).join(" · ") : "Not recorded";
+ const totals = diff.rows.filter(r => r.kind === "Total" && r.change === "Changed");
+ const changes = diff.rows.filter(r => r.kind !== "Total");
  return <section className="space-y-3 text-sm [overflow-wrap:anywhere]">
   <h5 className="font-semibold">Correction details</h5>
-  <p>Previous issue · {diff.previous}</p><p>Correction · {diff.corrected}</p>
+  <p>Previous issue · {diff.previous.text}</p><p>Correction · {diff.corrected.text}</p>
+  <TechnicalDetails>Report IDs: previous {diff.previous.id}, correction {diff.corrected.id}</TechnicalDetails>
   <p>Compare issues separately. Do not add entries to their totals. Only funds documented in both baselines are compared.</p>
-  {diff.changes.length ? <>
+  <h6 className="font-medium">Net difference</h6>
+  {totals.map(r => { const amount = correctionDifference(r, "amount"), hours = correctionDifference(r, "hours"); return <p key={r.label}>{r.label} · {side(r.before, diff.previous)} to {side(r.after, diff.corrected)} · difference {amount !== null ? money(decimalText(amount), diff.corrected) : `${decimalText(hours!)} hours`}</p>; })}
+  <p>{totals.length ? "Entry differences add up to each total difference." : "Issue totals are the same."}</p>
+  {changes.length || totals.length ? <>
    <Button type="button" variant="outline" className="print:hidden" disabled={busy} onClick={download}>{busy ? "Preparing sheet…" : "Download comparison"}</Button>
    {failed && <p role="alert">Could not prepare a complete sheet. Retry or print this comparison.</p>}
-   {diff.changes.map(([change, label, before, after], i) => <div key={i} className="break-inside-avoid space-y-1 border-t pt-2">
-    <p className="font-medium">{change} · {label}</p>
-    <dl className="grid gap-2 sm:grid-cols-2"><div><dt>Previous</dt><dd className="whitespace-pre-wrap">{before}</dd></div><div><dt>Corrected</dt><dd className="whitespace-pre-wrap">{after}</dd></div></dl>
+   {changes.map((r, i) => <div key={i} className="break-inside-avoid space-y-1 border-t pt-2">
+    <p className="font-medium">{r.change}{r.kind === "Entry" || r.kind === "Split" ? ` ${r.kind.toLowerCase()}` : ""} · {r.label}</p>
+    <dl className="grid gap-2 sm:grid-cols-2"><div><dt>Previous</dt><dd className="whitespace-pre-wrap">{side(r.before, diff.previous)}</dd></div><div><dt>Corrected</dt><dd className="whitespace-pre-wrap">{side(r.after, diff.corrected)}</dd></div></dl>
    </div>)}
   </> : <p>No differences in the compared fields. Inspect either issue for the full report.</p>}
  </section>;
 }
 
-function CompareCorrection({ report, reports }: { report: PeriodReport; reports: PeriodReport[] }) {
+function CompareCorrection({ report, reports, deliverables }: { report: PeriodReport; reports: PeriodReport[]; deliverables: ReportingData["deliverables"] }) {
  const [open, setOpen] = useState(false);
+ const time = useSavedTime();
  const diff = useMemo(() => {
   if (!open) return null;
-  try { return compareCorrection(report, reports); } catch { return null; }
- }, [open, report, reports]);
+  try { return compareCorrection(report, reports, { time, word: workProgramWord, deliverables }); } catch { return null; }
+ }, [open, report, reports, time, deliverables]);
  return <>
   <Button type="button" variant="outline" className="print:hidden" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide comparison" : "Compare correction"}</Button>
   {open && (diff ? <CorrectionView diff={diff}/> : <p role="alert">Could not verify both issues. Reload entries before comparing.</p>)}
@@ -99,7 +109,7 @@ export function PeriodReporting({ programId, data, save, disabled, openSource, r
  {data.canManage && openSource && <SourceCheck key={period.id} programId={programId} data={data} period={period} openSource={openSource} reading={reading} disabled={disabled}/>}
  {period.version > 0 && <div className="space-y-3"><Field label="Review, return, issue or correction note" value={actionNote} onChange={setActionNote} multiline/><div className="flex flex-wrap gap-2">{(["review", "return", "issue", "correct"] as const).filter(k => k === "review" ? ["draft", "returned", "correcting"].includes(period.state) : k === "correct" ? period.state === "issued" : period.state === "review").map(kind => <Button className="h-auto min-h-10 max-w-full whitespace-normal" key={kind} disabled={disabled || !actionNote.trim()} onClick={async () => { if (await save({ kind, requestId: crypto.randomUUID(), periodId: period.id, expectedVersion: period.version, note: actionNote })) { setPeriod(p => ({ ...p, version: p.version + 1, state: kind === "correct" ? "correcting" : kind === "return" ? "returned" : kind === "issue" ? "issued" : "review" })); setActionNote(""); } }}>{kind === "review" ? "Freeze report for review" : kind === "return" ? "Return for changes" : kind === "issue" ? "Issue reviewed report" : "Start corrected version"}</Button>)}</div><p className="text-sm">Select the saved period above to inspect its frozen review and current state.</p></div>}
  {data.periods.find(p => p.id === period.id)?.review_snapshot && <Button className="h-auto min-h-10 max-w-full whitespace-normal hover:bg-background hover:text-foreground" variant="outline" onClick={() => setShown(data.periods.find(p => p.id === period.id)!.review_snapshot)}>Inspect frozen budget position</Button>}
- <h4 className="font-semibold">Issued files and correction history</h4>{data.reports.map(r => <div key={r.id} className="space-y-3 rounded-lg border p-3"><p>{r.snapshot.period.name} · version {r.version} · {r.corrects_report_id ? "Corrected report" : "Original issue"}</p><Button className="h-auto min-h-10 max-w-full whitespace-normal hover:bg-background hover:text-foreground" variant="outline" onClick={() => setShown(r.snapshot)}>Inspect issued budget</Button>{r.corrects_report_id && <CompareCorrection report={r} reports={data.reports}/>}<div className="flex flex-wrap gap-3">{(["pdf", "xlsx"] as const).map(format => { const status = exports[`${r.id}-${format}`]; return <div key={format} className="space-y-2"><Button className="h-auto min-h-10 max-w-full whitespace-normal" disabled={disabled} variant="outline" onClick={() => artifact(r.id, format, true)}>Prepare {format.toUpperCase()}</Button><Button className="h-auto min-h-10 max-w-full whitespace-normal" variant="ghost" onClick={() => artifact(r.id, format, false)}>Check {format.toUpperCase()}</Button>{status && <p role="status" className="text-sm">{workProgramWord(status.status)}{status.error ? `: ${status.error}` : ""}</p>}{status?.document?.checksum && <Button className="h-auto min-h-10 max-w-full whitespace-normal hover:bg-background hover:text-foreground" variant="outline" onClick={async () => { try { await downloadAuthenticatedArtifact(`/api/knowledge-base/documents/${status.document!.id}/download?delivery=authenticated`, `management-${r.snapshot.period.name.replace(/[^a-zA-Z0-9-]/g, "-")}-v${r.version}.${format}`, status.document!.checksum!); } catch (e) { setExports(v => ({ ...v, [`${r.id}-${format}`]: { ...status, error: e instanceof Error ? e.message : "Download could not be verified" } })); } }}>Download {format.toUpperCase()}</Button>}</div>; })}</div><TechnicalDetails>Report ID: {r.id}. Checksum (SHA-256): {r.snapshot_hash}</TechnicalDetails></div>)}
+ <h4 className="font-semibold">Issued files and correction history</h4>{data.reports.map(r => <div key={r.id} className="space-y-3 rounded-lg border p-3"><p>{r.snapshot.period.name} · version {r.version} · {r.corrects_report_id ? "Corrected report" : "Original issue"}</p><Button className="h-auto min-h-10 max-w-full whitespace-normal hover:bg-background hover:text-foreground" variant="outline" onClick={() => setShown(r.snapshot)}>Inspect issued budget</Button>{r.corrects_report_id && <CompareCorrection report={r} reports={data.reports} deliverables={data.deliverables}/>}<div className="flex flex-wrap gap-3">{(["pdf", "xlsx"] as const).map(format => { const status = exports[`${r.id}-${format}`]; return <div key={format} className="space-y-2"><Button className="h-auto min-h-10 max-w-full whitespace-normal" disabled={disabled} variant="outline" onClick={() => artifact(r.id, format, true)}>Prepare {format.toUpperCase()}</Button><Button className="h-auto min-h-10 max-w-full whitespace-normal" variant="ghost" onClick={() => artifact(r.id, format, false)}>Check {format.toUpperCase()}</Button>{status && <p role="status" className="text-sm">{workProgramWord(status.status)}{status.error ? `: ${status.error}` : ""}</p>}{status?.document?.checksum && <Button className="h-auto min-h-10 max-w-full whitespace-normal hover:bg-background hover:text-foreground" variant="outline" onClick={async () => { try { await downloadAuthenticatedArtifact(`/api/knowledge-base/documents/${status.document!.id}/download?delivery=authenticated`, `management-${r.snapshot.period.name.replace(/[^a-zA-Z0-9-]/g, "-")}-v${r.version}.${format}`, status.document!.checksum!); } catch (e) { setExports(v => ({ ...v, [`${r.id}-${format}`]: { ...status, error: e instanceof Error ? e.message : "Download could not be verified" } })); } }}>Download {format.toUpperCase()}</Button>}</div>; })}</div><TechnicalDetails>Report ID: {r.id}. Checksum (SHA-256): {r.snapshot_hash}</TechnicalDetails></div>)}
  </section>
  {shown ? <BudgetPosition snapshot={shown}/> : <section id="budget-position" className="rounded-xl border p-4"><h3 className="text-xl font-semibold">Budget position</h3><p className="text-sm">Select a baseline and dates to preview costs, or inspect a retained report above.</p></section>}
  <details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Private approved cost rates</summary><form className="space-y-3 mt-3" onSubmit={async e => { e.preventDefault(); if (await save({ kind: "rate", requestId: crypto.randomUUID(), rateId: crypto.randomUUID(), ...rate })) setRate({ staffId: "", startsOn: "", endsOn: "", hourlyCost: "", sourceReference: "" }); }}><p className="text-sm">A new rate leaves every original valuation intact. Select the appropriate approved rate on each cost entry; correct past records explicitly.</p><SelectField label="Rate staff" value={rate.staffId} onChange={v => setRate(r => ({ ...r, staffId: v }))}><option value="">Select staff</option>{data.staff.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</SelectField>{([ ["startsOn", "Rate effective start", "date"], ["endsOn", "Rate effective end", "date"], ["hourlyCost", "Hourly cost, not billing rate", "text"], ["sourceReference", "Approved rate source and basis", "text"] ] as const).map(([key, label, type]) => <Field key={key} label={label} type={type} value={rate[key]} onChange={v => setRate(r => ({ ...r, [key]: v }))}/>)}<Button className="h-auto min-h-10 max-w-full whitespace-normal" disabled={disabled} type="submit">Save approved cost rate</Button></form></details>
