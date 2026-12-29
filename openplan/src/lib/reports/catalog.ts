@@ -752,7 +752,7 @@ export function describeReportSectionKey(sectionKey: string | null | undefined):
     case "chapter_digest":
       return "Each chapter's status, summary and text.";
     case "financial_element":
-      return "Revenue, operations and maintenance, and whether the constrained program can be paid for.";
+      return "Recorded revenue and costs in each period, and how they compare.";
     case "project_lists":
       return "What the plan commits to in each period, with each project's programmed cost.";
     case "portfolio_posture":

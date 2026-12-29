@@ -883,6 +883,7 @@ export async function buildRtpCycleExportInput(input: {
         modelingEvidence,
         fundingSnapshot: portfolioFundingSnapshot,
         fiscalConstraint,
+        financialLines: financialElement.lines,
         horizonBands: financialElement.bands,
         transcriptions,
         calendar,
