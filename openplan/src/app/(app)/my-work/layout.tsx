@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Suspense, use, type ReactNode } from "react";
 
 import { WorkNotificationInboxPanel } from "@/components/my-work/notification-inbox";
 import { loadWorkNotifications } from "@/lib/notifications/work";
@@ -30,43 +30,44 @@ export default async function MyWorkLayout({ children }: { children: ReactNode }
   // the way there would be noise. No read is attempted for nobody.
   if (!user) return children;
 
-  // The roster helper checks this person's own membership before it reads anyone else.
-  const inbox = await loadWorkNotifications(supabase, user.id, {
-    loadRoster: (workspaceId) => loadWorkspaceRoster(createServiceRoleClient() as unknown as RosterServiceClient, user.id, workspaceId),
-  });
-  const { membership } = await getRenderWorkspace(supabase, user.id);
-  const reminderPreference = membership
-    ? await loadWorkspaceReminderPreference(supabase, membership.workspace_id)
-    : null;
-
-  // Whether reminders are ACTUALLY running, read from the sweep's own heartbeat
-  // rather than inferred from CRON_SECRET being set. Presence of the secret told
-  // us nothing — a self-hoster sets it for the model-run reaper and may never
-  // schedule this sweep, and the old panel then claimed reminders were on while
-  // none fired. The heartbeat is deployment-global and locked to the service
-  // role, so it is read with the service-role client here (NOT the caller's,
-  // which governs work_notifications above and must stay that way). A failed or
-  // missing read classifies as `never` — the honest, non-alarming-but-not-
-  // reassuring default.
-  const sweepFreshness = classifyCronFreshness(
-    await readCronHeartbeatAt(
-      createServiceRoleClient() as unknown as Parameters<typeof readCronHeartbeatAt>[0],
-      CRON_JOB_SWEEP_DEADLINES
-    )
-  );
-
-  // `grid gap-6` matches `.module-page`'s own 1.5rem gap, so the panels sit in
-  // the same rhythm as the sections the page renders above them.
-  //
-  // ORDER: the queue first, because it is what a planner opened this page for.
-  // Reminders follow it. The reminder settings are changed rarely, so they wait
-  // closed at the bottom with every sentence and control still inside.
+  const reminders = readReminders(supabase, user.id);
   return (
     <div className="grid gap-6">
       {children}
+      <Suspense fallback={null}>
+        <ReminderPanels reminders={reminders} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function readReminders(supabase: Awaited<ReturnType<typeof getRenderUser>>["supabase"], userId: string) {
+  return Promise.all([
+    loadWorkNotifications(supabase, userId, {
+      // The roster checks this person's membership before reading anyone else.
+      loadRoster: (workspaceId) => loadWorkspaceRoster(createServiceRoleClient() as unknown as RosterServiceClient, userId, workspaceId),
+    }),
+    getRenderWorkspace(supabase, userId).then(async ({ membership }) => ({
+      membership,
+      reminderPreference: membership
+        ? await loadWorkspaceReminderPreference(supabase, membership.workspace_id)
+        : null,
+    })),
+    // Only the service role can read the deployment-wide sweep heartbeat.
+    readCronHeartbeatAt(
+      createServiceRoleClient() as unknown as Parameters<typeof readCronHeartbeatAt>[0],
+      CRON_JOB_SWEEP_DEADLINES
+    ),
+  ]);
+}
+
+function ReminderPanels({ reminders }: { reminders: ReturnType<typeof readReminders> }) {
+  const [inbox, { membership, reminderPreference }, heartbeat] = use(reminders);
+  return (
+    <>
       <WorkNotificationInboxPanel
         inbox={inbox}
-        sweepFreshness={sweepFreshness}
+        sweepFreshness={classifyCronFreshness(heartbeat)}
         advanceDays={reminderPreference?.preference.advanceDays ?? 7}
       />
       {reminderPreference ? (
@@ -82,6 +83,6 @@ export default async function MyWorkLayout({ children }: { children: ReactNode }
           </div>
         </details>
       ) : null}
-    </div>
+    </>
   );
 }
