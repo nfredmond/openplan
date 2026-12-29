@@ -261,7 +261,6 @@ export const KO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftFilesNotSaved": "첨부하신 파일은 답변과 함께 저장되지 않습니다. 다시 첨부하셔야 합니다.",
   "survey.draftDiscard": "저장한 답변 삭제",
   "survey.draftDiscarded": "저장하신 답변이 삭제되었습니다.",
-  "survey.draftLocationKept": "지도가 비어 보이더라도 이전에 저장하신 위치는 이 답변에 계속 첨부되어 있습니다. 바꾸려면 지도에 다시 그리십시오.",
   "survey.conditionalNote": "일부 질문은 이전 답변에 해당하는 경우에만 나타납니다.",
   "closeLoop.title": "주민 의견 / 조치 결과",
   "closeLoop.youSaid": "주민 의견",

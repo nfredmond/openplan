@@ -261,7 +261,6 @@ export const BN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftFilesNotSaved": "আপনার সংযুক্ত ফাইলগুলো উত্তরের সঙ্গে সংরক্ষিত হয় না। সেগুলো আপনাকে আবার সংযুক্ত করতে হবে।",
   "survey.draftDiscard": "সংরক্ষিত উত্তর মুছে ফেলুন",
   "survey.draftDiscarded": "আপনার সংরক্ষিত উত্তর মুছে ফেলা হয়েছে।",
-  "survey.draftLocationKept": "আপনার আগে সংরক্ষিত অবস্থানটি এখনো এই উত্তরের সঙ্গে যুক্ত আছে, যদিও মানচিত্রটি ফাঁকা দেখাচ্ছে। এটি বদলাতে মানচিত্রে আবার আঁকুন।",
   "survey.conditionalNote": "কিছু প্রশ্ন কেবল তখনই দেখা যায় যখন সেগুলো আপনার আগের উত্তরের সঙ্গে প্রযোজ্য।",
   "closeLoop.title": "আপনি বলেছেন / আমরা করেছি",
   "closeLoop.youSaid": "আপনি বলেছেন",

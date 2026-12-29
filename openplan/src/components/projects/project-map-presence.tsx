@@ -145,6 +145,7 @@ export function ProjectMapPresence({
 
   const [latitude, setLatitude] = useState(initialLatitude?.toString() ?? "");
   const [longitude, setLongitude] = useState(initialLongitude?.toString() ?? "");
+  const [clearCount, setClearCount] = useState(0);
   const [isSavingLocation, setIsSavingLocation] = useState(false);
   const [locationMessage, setLocationMessage] = useState<string | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
@@ -323,6 +324,7 @@ export function ProjectMapPresence({
               <GeometryPickerMap
                 privateAerialOrthos
                 onGeometryChange={handleLocationPicked}
+                redrawCount={clearCount}
                 initialMode="point"
                 allowedModes={["point"]}
                 initialCenter={
@@ -407,6 +409,7 @@ export function ProjectMapPresence({
                   onClick={() => {
                     setLatitude("");
                     setLongitude("");
+                    setClearCount((count) => count + 1);
                     void saveLocation(null, null);
                   }}
                 >

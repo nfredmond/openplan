@@ -14,6 +14,7 @@ import {
   appendVertex,
   buildPreviewFeatureCollection,
   deriveGeometry,
+  drawStateFrom,
   drawCoordinate,
   type DrawState,
   type EngagementDrawMode,
@@ -332,7 +333,7 @@ export function PublicMapStage({
   const glRef = useRef<typeof mapboxgl>(mapboxgl);
   /** Bumped when an asynchronously loaded map exists, so the paint runs on it. */
   const [mapGeneration, setMapGeneration] = useState(0);
-  const [draw, setDraw] = useState<DrawState>(() => initialGeometry?.type === "Point" ? {mode:"point",vertices:[initialGeometry.coordinates],areaClosed:false} : initialGeometry?.type === "LineString" ? {mode:"line",vertices:initialGeometry.coordinates,areaClosed:false} : initialGeometry?.type === "Polygon" ? {mode:"area",vertices:initialGeometry.coordinates[0].slice(0,-1),areaClosed:true} : { mode: drawMode, vertices: [], areaClosed: false });
+  const [draw, setDraw] = useState<DrawState>(() => drawStateFrom(initialGeometry, drawMode));
   const [announcement, setAnnouncement] = useState("");
   const [isFocused, setIsFocused] = useState(false);
   const instructionsId = useId();

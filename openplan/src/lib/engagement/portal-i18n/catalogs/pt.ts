@@ -261,7 +261,6 @@ export const PT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftFilesNotSaved": "Os arquivos anexados não são salvos com suas respostas. Você precisará anexá-los de novo.",
   "survey.draftDiscard": "Descartar respostas salvas",
   "survey.draftDiscarded": "Suas respostas salvas foram descartadas.",
-  "survey.draftLocationKept": "O local que você salvou antes continua anexado a esta resposta, mesmo que o mapa apareça vazio. Desenhe no mapa de novo para substituí-lo.",
   "survey.conditionalNote": "Algumas perguntas só aparecem se tiverem relação com suas respostas anteriores.",
   "closeLoop.title": "Você disse / Nós fizemos",
   "closeLoop.youSaid": "Você disse",

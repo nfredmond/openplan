@@ -261,7 +261,6 @@ export const FR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftFilesNotSaved": "Les fichiers joints ne sont pas enregistrés avec vos réponses. Vous devrez les joindre de nouveau.",
   "survey.draftDiscard": "Supprimer les réponses enregistrées",
   "survey.draftDiscarded": "Vos réponses enregistrées ont été supprimées.",
-  "survey.draftLocationKept": "Le lieu que vous aviez enregistré est toujours associé à cette réponse, même si la carte semble vide. Dessinez de nouveau sur la carte pour le remplacer.",
   "survey.conditionalNote": "Certaines questions n'apparaissent que si elles concernent vos réponses précédentes.",
   "closeLoop.title": "Vous avez dit / Nous avons fait",
   "closeLoop.youSaid": "Vous avez dit",

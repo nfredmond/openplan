@@ -261,7 +261,6 @@ export const VI_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftFilesNotSaved": "Các tệp quý vị đính kèm không được lưu cùng câu trả lời. Quý vị sẽ cần đính kèm lại.",
   "survey.draftDiscard": "Hủy câu trả lời đã lưu",
   "survey.draftDiscarded": "Câu trả lời đã lưu của quý vị đã được hủy.",
-  "survey.draftLocationKept": "Vị trí quý vị lưu trước đây vẫn được gắn với câu trả lời này, dù bản đồ đang hiển thị trống. Hãy vẽ lại trên bản đồ để thay thế.",
   "survey.conditionalNote": "Một số câu hỏi chỉ xuất hiện nếu phù hợp với câu trả lời trước đó của quý vị.",
   "closeLoop.title": "Quý vị nói / Chúng tôi làm",
   "closeLoop.youSaid": "Quý vị nói",

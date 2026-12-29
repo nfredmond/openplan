@@ -548,8 +548,6 @@ export const EN_PORTAL_MESSAGES = {
     "Files you attached are not saved with your answers. You will need to attach them again.",
   "survey.draftDiscard": "Discard saved answers",
   "survey.draftDiscarded": "Your saved answers have been discarded.",
-  "survey.draftLocationKept":
-    "The location you saved earlier is still attached to this answer, even though the map is showing empty. Draw on the map again to replace it.",
 
   // ------------------------------------------------ survey: conditional logic
   "survey.conditionalNote": "Some questions appear only if they apply to your earlier answers.",
@@ -913,8 +911,6 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
     "Los archivos que adjuntó no se guardan con sus respuestas. Tendrá que adjuntarlos otra vez.",
   "survey.draftDiscard": "Descartar las respuestas guardadas",
   "survey.draftDiscarded": "Se han descartado sus respuestas guardadas.",
-  "survey.draftLocationKept":
-    "La ubicación que guardó antes sigue asociada a esta respuesta, aunque el mapa aparezca vacío. Vuelva a dibujar en el mapa para reemplazarla.",
 
   "survey.conditionalNote": "Algunas preguntas solo aparecen si corresponden a sus respuestas anteriores.",
 

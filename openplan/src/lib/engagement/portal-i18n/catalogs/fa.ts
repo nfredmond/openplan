@@ -261,7 +261,6 @@ export const FA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftFilesNotSaved": "فایل‌هایی که پیوست کرده‌اید همراه پاسخ‌هایتان ذخیره نمی‌شوند. باید دوباره آن‌ها را پیوست کنید.",
   "survey.draftDiscard": "حذف پاسخ‌های ذخیره‌شده",
   "survey.draftDiscarded": "پاسخ‌های ذخیره‌شدهٔ شما حذف شد.",
-  "survey.draftLocationKept": "مکانی که پیش‌تر ذخیره کرده بودید هنوز به این پاسخ پیوست است، هرچند نقشه خالی به نظر می‌رسد. برای جایگزین کردن آن، دوباره روی نقشه بکشید.",
   "survey.conditionalNote": "برخی پرسش‌ها فقط در صورتی نمایش داده می‌شوند که با پاسخ‌های قبلی شما مرتبط باشند.",
   "closeLoop.title": "شما گفتید / ما انجام دادیم",
   "closeLoop.youSaid": "شما گفتید",

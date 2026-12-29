@@ -261,7 +261,6 @@ export const HT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftFilesNotSaved": "Fichye ou te tache yo pa sove ak repons ou yo. W ap bezwen tache yo ankò.",
   "survey.draftDiscard": "Efase repons ki sove yo",
   "survey.draftDiscarded": "Repons ou te sove yo efase.",
-  "survey.draftLocationKept": "Kote ou te sove anvan an toujou tache ak repons sa a, menm si kat la parèt vid. Desinen sou kat la ankò pou ranplase l.",
   "survey.conditionalNote": "Gen kèk kesyon ki parèt sèlman si yo aplike pou repons ou te bay anvan.",
   "closeLoop.title": "Ou te di / Nou te fè",
   "closeLoop.youSaid": "Ou te di",

@@ -261,7 +261,6 @@ export const PA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftFilesNotSaved": "ਤੁਹਾਡੀਆਂ ਨੱਥੀ ਕੀਤੀਆਂ ਫ਼ਾਈਲਾਂ ਜਵਾਬਾਂ ਨਾਲ ਸੁਰੱਖਿਅਤ ਨਹੀਂ ਹੁੰਦੀਆਂ। ਤੁਹਾਨੂੰ ਇਨ੍ਹਾਂ ਨੂੰ ਦੁਬਾਰਾ ਨੱਥੀ ਕਰਨਾ ਪਵੇਗਾ।",
   "survey.draftDiscard": "ਸੁਰੱਖਿਅਤ ਜਵਾਬ ਮਿਟਾਓ",
   "survey.draftDiscarded": "ਤੁਹਾਡੇ ਸੁਰੱਖਿਅਤ ਜਵਾਬ ਮਿਟਾ ਦਿੱਤੇ ਗਏ ਹਨ।",
-  "survey.draftLocationKept": "ਤੁਹਾਡੀ ਪਹਿਲਾਂ ਸੁਰੱਖਿਅਤ ਕੀਤੀ ਥਾਂ ਅਜੇ ਵੀ ਇਸ ਜਵਾਬ ਨਾਲ ਨੱਥੀ ਹੈ, ਭਾਵੇਂ ਨਕਸ਼ਾ ਖ਼ਾਲੀ ਦਿਖ ਰਿਹਾ ਹੈ। ਇਸਨੂੰ ਬਦਲਣ ਲਈ ਨਕਸ਼ੇ 'ਤੇ ਦੁਬਾਰਾ ਨਿਸ਼ਾਨ ਬਣਾਓ।",
   "survey.conditionalNote": "ਕੁਝ ਸਵਾਲ ਤਾਂ ਹੀ ਦਿਖਾਈ ਦਿੰਦੇ ਹਨ ਜੇ ਉਹ ਤੁਹਾਡੇ ਪਹਿਲੇ ਜਵਾਬਾਂ 'ਤੇ ਲਾਗੂ ਹੁੰਦੇ ਹਨ।",
   "closeLoop.title": "ਤੁਸੀਂ ਕਿਹਾ / ਅਸੀਂ ਕੀਤਾ",
   "closeLoop.youSaid": "ਤੁਸੀਂ ਕਿਹਾ",

@@ -261,7 +261,6 @@ export const AR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftFilesNotSaved": "الملفات التي أرفقتها لا تُحفظ مع إجاباتك. ستحتاج إلى إرفاقها مرة أخرى.",
   "survey.draftDiscard": "حذف الإجابات المحفوظة",
   "survey.draftDiscarded": "حُذفت إجاباتك المحفوظة.",
-  "survey.draftLocationKept": "لا يزال الموقع الذي حفظته سابقًا مرفقًا بهذه الإجابة، رغم أن الخريطة تبدو فارغة. ارسم على الخريطة مرة أخرى لاستبداله.",
   "survey.conditionalNote": "تظهر بعض الأسئلة فقط إذا كانت تنطبق على إجاباتك السابقة.",
   "closeLoop.title": "قلتم / فعلنا",
   "closeLoop.youSaid": "قلتم",

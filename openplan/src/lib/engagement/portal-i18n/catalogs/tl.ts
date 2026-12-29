@@ -261,7 +261,6 @@ export const TL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftFilesNotSaved": "Hindi kasamang nase-save sa inyong mga sagot ang mga file na inilakip ninyo. Kailangan ninyong ilakip muli ang mga ito.",
   "survey.draftDiscard": "Itapon ang mga naka-save na sagot",
   "survey.draftDiscarded": "Naitapon na ang inyong mga naka-save na sagot.",
-  "survey.draftLocationKept": "Nakalakip pa rin sa sagot na ito ang lokasyong in-save ninyo dati, kahit mukhang walang laman ang mapa. Gumuhit muli sa mapa para palitan ito.",
   "survey.conditionalNote": "May mga tanong na lumalabas lamang kung naaangkop ang mga ito sa inyong mga naunang sagot.",
   "closeLoop.title": "Sinabi ninyo / Ginawa namin",
   "closeLoop.youSaid": "Sinabi ninyo",

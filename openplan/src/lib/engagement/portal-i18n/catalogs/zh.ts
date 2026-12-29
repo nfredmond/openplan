@@ -261,7 +261,6 @@ export const ZH_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftFilesNotSaved": "您附上的文件不会随回答一起保存。您需要重新附上。",
   "survey.draftDiscard": "放弃已保存的回答",
   "survey.draftDiscarded": "您保存的回答已被放弃。",
-  "survey.draftLocationKept": "您之前保存的位置仍附在此回答中，即使地图显示为空白。如要替换，请在地图上重新绘制。",
   "survey.conditionalNote": "部分问题只有在与您之前的回答相关时才会出现。",
   "closeLoop.title": "您的意见 / 我们的行动",
   "closeLoop.youSaid": "您的意见",

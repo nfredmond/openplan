@@ -261,7 +261,6 @@ export const PL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftFilesNotSaved": "Dołączone pliki nie są zapisywane razem z odpowiedziami. Trzeba będzie dołączyć je ponownie.",
   "survey.draftDiscard": "Usuń zapisane odpowiedzi",
   "survey.draftDiscarded": "Zapisane odpowiedzi zostały usunięte.",
-  "survey.draftLocationKept": "Wcześniej zapisane miejsce jest nadal dołączone do tej odpowiedzi, chociaż mapa wygląda na pustą. Aby je zastąpić, proszę ponownie narysować na mapie.",
   "survey.conditionalNote": "Niektóre pytania pojawiają się tylko wtedy, gdy dotyczą wcześniejszych odpowiedzi.",
   "closeLoop.title": "Państwa uwagi / Nasze działania",
   "closeLoop.youSaid": "Państwa uwagi",

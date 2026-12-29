@@ -261,7 +261,6 @@ export const HY_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftFilesNotSaved": "Կցված ֆայլերը չեն պահվում Ձեր պատասխանների հետ։ Դրանք պետք է նորից կցեք։",
   "survey.draftDiscard": "Ջնջել պահված պատասխանները",
   "survey.draftDiscarded": "Ձեր պահված պատասխանները ջնջվեցին։",
-  "survey.draftLocationKept": "Ավելի վաղ պահված վայրը դեռ կցված է այս պատասխանին, թեև քարտեզը դատարկ է երևում։ Այն փոխարինելու համար կրկին գծեք քարտեզի վրա։",
   "survey.conditionalNote": "Որոշ հարցեր հայտնվում են միայն այն դեպքում, եթե վերաբերում են Ձեր նախորդ պատասխաններին։",
   "closeLoop.title": "Դուք ասացիք / Մենք արեցինք",
   "closeLoop.youSaid": "Դուք ասացիք",

@@ -261,7 +261,6 @@ export const SO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftFilesNotSaved": "Faylasha aad lifaaqday laguma kaydin jawaabahaaga. Waa inaad mar kale lifaaqdo.",
   "survey.draftDiscard": "Tirtir jawaabaha la kaydiyay",
   "survey.draftDiscarded": "Jawaabihii aad kaydisay waa la tirtiray.",
-  "survey.draftLocationKept": "Meeshii aad hore u kaydisay weli waxay ku lifaaqan tahay jawaabtan, inkastoo khariidaddu madhan u muuqato. Mar kale khariidadda wax ku sawir si aad u beddesho.",
   "survey.conditionalNote": "Su'aalaha qaarkood waxay soo baxaan oo keliya haddii ay khuseeyaan jawaabihii aad hore u bixisay.",
   "closeLoop.title": "Waxaad tidhi / Waxaan samaynay",
   "closeLoop.youSaid": "Waxaad tidhi",

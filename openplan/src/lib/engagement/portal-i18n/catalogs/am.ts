@@ -261,7 +261,6 @@ export const AM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftFilesNotSaved": "ያያያዟቸው ፋይሎች ከመልሶችዎ ጋር አልተቀመጡም። እንደገና ማያያዝ ያስፈልግዎታል።",
   "survey.draftDiscard": "የተቀመጡ መልሶችን ሰርዝ",
   "survey.draftDiscarded": "የተቀመጡ መልሶችዎ ተሰርዘዋል።",
-  "survey.draftLocationKept": "ካርታው ባዶ ቢመስልም ቀደም ብለው ያስቀመጡት ቦታ አሁንም ከዚህ መልስ ጋር ተያይዟል። እሱን ለመተካት በካርታው ላይ እንደገና ይሳሉ።",
   "survey.conditionalNote": "አንዳንድ ጥያቄዎች የሚታዩት ከቀደሙት መልሶችዎ ጋር የሚገናኙ ከሆነ ብቻ ነው።",
   "closeLoop.title": "እርስዎ ያሉት / እኛ ያደረግነው",
   "closeLoop.youSaid": "እርስዎ ያሉት",

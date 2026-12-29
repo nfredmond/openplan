@@ -261,7 +261,6 @@ export const HMN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftFilesNotSaved": "Cov ntaub ntawv koj txuas tsis raug khaws nrog koj cov lus teb. Koj yuav tsum txuas dua.",
   "survey.draftDiscard": "Muab cov lus teb uas khaws cia pov tseg",
   "survey.draftDiscarded": "Koj cov lus teb uas khaws cia raug muab pov tseg lawm.",
-  "survey.draftLocationKept": "Qhov chaw koj khaws ua ntej tseem txuas nrog cov lus teb no, txawm tias daim ntawv qhia chaw zoo li khoob. Kos rau daim ntawv qhia chaw dua los hloov nws.",
   "survey.conditionalNote": "Muaj qee cov lus nug tsuas tshwm yog lawv haum rau koj cov lus teb ua ntej.",
   "closeLoop.title": "Koj hais / Peb ua",
   "closeLoop.youSaid": "Koj hais",

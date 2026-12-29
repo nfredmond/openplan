@@ -272,7 +272,6 @@ const ENGLISH_OF_2026_10_10: PortalCatalogSources = {
   "survey.draftFilesNotSaved": "2b7698f8",
   "survey.draftDiscard": "70a6fb7d",
   "survey.draftDiscarded": "69175ed5",
-  "survey.draftLocationKept": "0b70756c",
   "survey.conditionalNote": "fa713acd",
   "closeLoop.title": "fe615ced",
   "closeLoop.youSaid": "94fd2601",

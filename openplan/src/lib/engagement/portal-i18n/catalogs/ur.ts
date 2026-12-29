@@ -261,7 +261,6 @@ export const UR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftFilesNotSaved": "آپ کی منسلک کردہ فائلیں جوابات کے ساتھ محفوظ نہیں ہوتیں۔ آپ کو انہیں دوبارہ منسلک کرنا ہوگا۔",
   "survey.draftDiscard": "محفوظ جوابات حذف کریں",
   "survey.draftDiscarded": "آپ کے محفوظ جوابات حذف کر دیے گئے ہیں۔",
-  "survey.draftLocationKept": "آپ کا پہلے محفوظ کیا گیا مقام اب بھی اس جواب کے ساتھ منسلک ہے، اگرچہ نقشہ خالی دکھائی دے رہا ہے۔ اسے بدلنے کے لیے نقشے پر دوبارہ نشان بنائیں۔",
   "survey.conditionalNote": "کچھ سوالات صرف اسی صورت میں ظاہر ہوتے ہیں جب وہ آپ کے پچھلے جوابات پر لاگو ہوں۔",
   "closeLoop.title": "آپ نے کہا / ہم نے کیا",
   "closeLoop.youSaid": "آپ نے کہا",

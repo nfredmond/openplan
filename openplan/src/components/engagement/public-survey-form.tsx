@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import type { EngagementGeometry } from "@/lib/engagement/geometry";
+import { readStoredEngagementGeometry, type EngagementGeometry } from "@/lib/engagement/geometry";
 import {
   SURVEY_DRAFT_RETENTION_DAYS,
   SURVEY_QUESTION_TYPES,
@@ -968,28 +968,12 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
     zoom?: number;
   }>(mapPointConfigSchema, question.config);
   const saved = asAnswerRecord(initialAnswer);
-  /**
-   * A RESTORED LOCATION IS KEPT, EVEN THOUGH THE MAP CANNOT REDRAW IT.
-   *
-   * `GeometryPickerMap` takes a camera but no starting geometry, so a resumed
-   * answer cannot be shown as a shape on the map. Dropping it instead would
-   * throw away the most laborious answer on the form — somebody found their
-   * street on a phone — and, worse, the note field's `emit` would then overwrite
-   * the saved geometry with nothing the moment they typed. So the geometry is
-   * held here and the participant is TOLD it is still attached and how to
-   * replace it. Silence would leave them looking at an empty map believing their
-   * pin was lost.
-   */
-  const [geometry, setGeometry] = useState<EngagementGeometry | null>(
-    (saved?.geometry as EngagementGeometry | undefined) ?? null
-  );
-  const [replaced, setReplaced] = useState(false);
+  const [geometry, setGeometry] = useState(() => readStoredEngagementGeometry(saved?.geometry));
   const [note, setNote] = useState(typeof saved?.note === "string" ? saved.note : "");
   const [canDraw, setCanDraw] = useState(GEOMETRY_PICKER_CAN_DRAW);
   const noteInputId = useId();
 
   const allowedModes = cfg.geometry_types.map((type) => GEO_TYPE_TO_MODE[type]);
-  const keptFromDraft = Boolean(saved?.geometry) && !replaced;
 
   function emit(nextGeometry: EngagementGeometry | null, nextNote: string) {
     // A place described in words is an answer too, with or without a drawing.
@@ -1034,10 +1018,11 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
       ) : null}
       <GeometryPickerMap
         onGeometryChange={(next) => {
-          setReplaced(true);
           setGeometry(next);
           emit(next, note);
         }}
+        // A kind of shape this question no longer takes has no button to change it with.
+        geometry={geometry && cfg.geometry_types.includes(geometry.type) ? geometry : null}
         onUnavailable={() => setCanDraw(false)}
         initialMode={allowedModes[0]}
         allowedModes={allowedModes}
@@ -1049,9 +1034,9 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
         words={buildGeometryPickerWords(translator)}
         lang={translator.bcp47}
       />
-      {keptFromDraft ? (
+      {geometry && !canDraw ? (
         <WidgetHint>
-          <Copy of={portalMessageView(translator, canDraw ? "survey.draftLocationKept" : "portal.locationSet")} />
+          <Copy of={portalMessageView(translator, "portal.locationSet")} />
         </WidgetHint>
       ) : null}
       <label htmlFor={noteInputId} className="block text-sm font-medium text-foreground">

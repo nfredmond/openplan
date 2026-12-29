@@ -261,7 +261,6 @@ export const RU_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftFilesNotSaved": "Прикреплённые файлы не сохраняются вместе с ответами. Их нужно будет прикрепить заново.",
   "survey.draftDiscard": "Удалить сохранённые ответы",
   "survey.draftDiscarded": "Сохранённые ответы удалены.",
-  "survey.draftLocationKept": "Ранее сохранённое место по-прежнему привязано к этому ответу, хотя карта выглядит пустой. Чтобы заменить его, нарисуйте на карте снова.",
   "survey.conditionalNote": "Некоторые вопросы появляются, только если они относятся к Вашим предыдущим ответам.",
   "closeLoop.title": "Вы сказали / Мы сделали",
   "closeLoop.youSaid": "Вы сказали",
