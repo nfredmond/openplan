@@ -434,7 +434,7 @@ export function LocationDisplayMap({
         residentMessage={residentNotice?.message}
         stillWorks={residentNotice ? undefined : "Commenting and surveys work without it."}
       >
-        {cannotStart ? <MapRetryButton label={residentNotice?.retry} onRetry={() => setCannotStart(false)} /> : null}
+        {cannotStart ? <MapRetryButton label={residentNotice?.retry} mapRef={mapContainerRef} onRetry={() => setCannotStart(false)} /> : null}
       </MapUnavailableNotice>
     );
   }

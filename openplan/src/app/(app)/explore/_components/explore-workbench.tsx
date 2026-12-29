@@ -749,7 +749,7 @@ export function ExploreWorkbench({
               cause={mapUnavailableReason === "cannot_start" ? "cannot_start" : "not_set_up"}
               stillWorks="Corridor runs still work. Only the map display is affected."
             >
-              {mapUnavailableReason === "cannot_start" ? <MapRetryButton onRetry={retryMap} /> : null}
+              {mapUnavailableReason === "cannot_start" ? <MapRetryButton mapRef={mapContainerRef} onRetry={retryMap} /> : null}
             </MapUnavailableNotice>
           </div>
         ) : null}

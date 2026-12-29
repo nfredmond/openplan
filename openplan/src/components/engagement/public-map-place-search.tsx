@@ -25,11 +25,14 @@ type Status = "idle" | "loading" | "done" | "failed";
 export function PublicMapPlaceSearch({
   token,
   translator,
+  disabled = false,
   getProximity,
   onChoose,
 }: {
   token: string;
   translator: PortalTranslator;
+  /** The map is still downloading. The box keeps its place so nothing below it jumps. */
+  disabled?: boolean;
   /** The map's centre, to rank nearby places first. */
   getProximity: () => [number, number] | null;
   onChoose: (result: PlaceSearchResult) => void;
@@ -149,6 +152,7 @@ export function PublicMapPlaceSearch({
           aria-activedescendant={showList && active >= 0 ? `${listId}-${active}` : undefined}
           autoComplete="off"
           enterKeyHint="search"
+          disabled={disabled}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);

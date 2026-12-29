@@ -335,6 +335,8 @@ export function PublicMapStage({
   const glRef = useRef<typeof mapboxgl | null>(null);
   /** Bumped when an asynchronously loaded map exists, so the paint runs on it. */
   const [mapGeneration, setMapGeneration] = useState(0);
+  /** Bumped by "Try again", which starts over with a new map. */
+  const [attempt, setAttempt] = useState(0);
   const [draw, setDraw] = useState<DrawState>(() => drawStateFrom(initialGeometry, drawMode));
   const [announcement, setAnnouncement] = useState("");
   const [isFocused, setIsFocused] = useState(false);
@@ -550,10 +552,28 @@ export function PublicMapStage({
 
   useEffect(() => {
     const container = mapContainerRef.current;
-    if (cannotStart || !container || mapRef.current || !MAP_ENGINE || !selectedStyleUrl) return;
+    if (!container || mapRef.current || !MAP_ENGINE || !selectedStyleUrl) return;
+
+    /*
+      AND THE CASE WHERE NOTHING IS REPORTED AT ALL. A request that hangs — a
+      captive portal, a proxy that swallows the connection — fires no `error`
+      and no `style.load`, and the resident waits forever in front of a grey
+      box. It may be the library that hangs or, once that is here, the style, so
+      each gets this long. A late arrival clears the notice, so a bad connection
+      costs a notice rather than the map.
+    */
+    const watch = () =>
+      window.setTimeout(() => {
+        if (everLoadedRef.current) return;
+        if (mapRef.current) setFailedBasemapId(selectedBasemapIdRef.current);
+        else onStartupFailure?.(true);
+        setStyleFailed(true);
+      }, STYLE_LOAD_WATCHDOG_MS);
+    let watchdog = watch();
 
     // Both engines arrive after the shell and its comment list are usable.
-    return startMap(DEPLOYMENT_MAP_ENGINE, (gl) => {
+    const stop = startMap(DEPLOYMENT_MAP_ENGINE, (gl) => {
+      window.clearTimeout(watchdog);
       const map = new gl.Map({
         container,
         style: selectedStyleUrl,
@@ -609,19 +629,6 @@ export function PublicMapStage({
         // alone. Nothing has ever drawn: the stage is blank and must say so.
         if (!everLoadedRef.current) setStyleFailed(true);
       });
-
-      /*
-        AND THE CASE WHERE NOTHING IS REPORTED AT ALL. A request that hangs — a
-        captive portal, a proxy that swallows the connection — fires no `error`
-        and no `style.load`, and the resident waits forever in front of a grey
-        box. After this long, say so; `style.load` clears it if the map is merely
-        slow, so a bad connection costs a notice rather than the map.
-      */
-      const watchdog = window.setTimeout(() => {
-        if (everLoadedRef.current) return;
-        setFailedBasemapId(selectedBasemapIdRef.current);
-        setStyleFailed(true);
-      }, STYLE_LOAD_WATCHDOG_MS);
 
       // The notice about an unframed map is for a resident who has not moved yet.
       map.on("movestart", () => setUnframedNoticeDismissed(true));
@@ -731,6 +738,7 @@ export function PublicMapStage({
         undo();
       });
 
+      watchdog = watch();
       mapRef.current = map;
       glRef.current = gl;
       setMapGeneration((previous) => previous + 1);
@@ -741,7 +749,6 @@ export function PublicMapStage({
       appliedStyleRef.current = selectedStyleUrl;
 
       return () => {
-        window.clearTimeout(watchdog);
         stopSizing();
         map.remove();
         mapRef.current = null;
@@ -749,12 +756,24 @@ export function PublicMapStage({
         buildingsControlRef.current = null;
       };
     }, () => {
+      window.clearTimeout(watchdog);
       setCannotStart(true);
       onStartupFailure?.(true);
     });
-    // Registered once; the handlers above read live state through refs.
+    return () => {
+      window.clearTimeout(watchdog);
+      stop();
+    };
+    // Registered once per attempt; the handlers above read live state through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cannotStart]);
+  }, [attempt]);
+
+  const retry = () => {
+    setCannotStart(false);
+    setStyleFailed(false);
+    setFailedBasemapId(null);
+    setAttempt((previous) => previous + 1);
+  };
 
   /*
     EVERYTHING THAT LIVES ON THE MAP, PAINTED IN ONE PLACE — and re-painted from
@@ -1237,8 +1256,9 @@ export function PublicMapStage({
         className="h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       />
 
-      {isFocused && drawEnabled ? (
-        // The crosshair Enter places a vertex at. Only while focused, because
+      {isFocused && drawEnabled && mapGeneration > 0 ? (
+        // The crosshair Enter places a vertex at. Only once there is a map to
+        // mark, and only while focused, because
         // pointer users aim with the cursor and a permanent reticle in the
         // middle of a full-screen map reads as a defect.
         <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 z-10 h-8 w-8 -translate-x-1/2 -translate-y-1/2">
@@ -1283,11 +1303,12 @@ export function PublicMapStage({
           inert={feed?.open || undefined}
         >
         {/* Place search uses Mapbox's geocoder, so it needs the Mapbox key. */}
-        {placeSearch && mapGeneration > 0 && MAPBOX_ACCESS_TOKEN ? (
+        {placeSearch && MAPBOX_ACCESS_TOKEN ? (
           <div className="pointer-events-auto">
             <PublicMapPlaceSearch
               token={MAPBOX_ACCESS_TOKEN}
               translator={translator}
+              disabled={mapGeneration === 0}
               getProximity={() => {
                 const center = mapRef.current?.getCenter();
                 return center ? [center.lng, center.lat] : null;
@@ -1389,7 +1410,7 @@ export function PublicMapStage({
             title={t("portal.mapMissingTitle")}
             residentMessage={t("portal.mapMissingBody")}
           >
-            {cannotStart ? <MapRetryButton label={t("portal.mapRetry")} onRetry={() => setCannotStart(false)} /> : null}
+            {selectedStyleUrl ? <MapRetryButton label={t("portal.mapRetry")} mapRef={mapContainerRef} onRetry={retry} /> : null}
           </MapUnavailableNotice>
         </div>
       ) : null}

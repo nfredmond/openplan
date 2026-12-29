@@ -217,11 +217,11 @@ export function MissionAoiEditor({
     const container = mapContainerRef.current;
     if (!container || mapRef.current || MAP_ENGINE.kind === "none") return;
 
-    // An existing AOI seeds the first paint (the load handler then fits to its
-    // bbox); a mission without one opens neutral rather than on a guess.
-    const center = initialPolygon ? polygonCenter(initialPolygon.coordinates[0] ?? []) : null;
-
     return startMap(MAP_ENGINE, (gl) => {
+      // The shape on screen now seeds the first paint (the load handler then fits
+      // to its bbox). It may have been loaded while the library downloaded. With
+      // no shape the map opens neutral rather than on a guess.
+      const center = polygonCenter(verticesRef.current);
       const map = new gl.Map({
         container,
         style: styleForEngine(MAP_ENGINE, "mapbox://styles/mapbox/dark-v11") as string,
@@ -278,12 +278,9 @@ export function MissionAoiEditor({
           filter: ["==", ["geometry-type"], "Point"],
         });
 
-        if (initialPolygon && initialPolygon.coordinates[0]) {
-          const bbox = polygonBbox(initialPolygon.coordinates[0]);
-          if (bbox) {
-            map.fitBounds(bbox, { padding: 48, duration: 0 });
-          }
-        }
+        // Not a shape still being drawn: that would move the map mid-drawing.
+        const bbox = statusRef.current === "closed" ? polygonBbox(verticesRef.current) : null;
+        if (bbox) map.fitBounds(bbox, { padding: 48, duration: 0 });
       });
 
       map.on("click", (event) => {
@@ -432,17 +429,16 @@ export function MissionAoiEditor({
     }
   };
 
-  if (MAP_ENGINE.kind === "none" || cannotStart) {
-    return (
-      <MapUnavailableNotice
-        title="Mission area editor unavailable"
-        cause={cannotStart ? "cannot_start" : "not_set_up"}
-        unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
-      >
-        {cannotStart ? <MapRetryButton onRetry={() => setCannotStart(false)} /> : null}
-      </MapUnavailableNotice>
-    );
+  if (MAP_ENGINE.kind === "none") {
+    return <MapUnavailableNotice title="Mission area editor unavailable" unusableToken={MAP_ENGINE.unusableToken} />;
   }
+
+  const shapeStatus =
+    status === "closed"
+      ? `Shape closed (${counted(vertices.length, "point")})`
+      : status === "drawing"
+        ? counted(vertices.length, "point")
+        : "No points yet";
 
   return (
     <div className="space-y-3">
@@ -502,42 +498,45 @@ export function MissionAoiEditor({
           ) : null}
         </div>
       ) : null}
-      <div className="relative overflow-hidden rounded-xl border border-border">
-        <div
-          ref={mapContainerRef}
-          role="application"
-          tabIndex={0}
-          aria-roledescription="Interactive area drawing map"
-          aria-label="Mission area-of-interest drawing map"
-          aria-describedby={instructionsId}
-          onKeyDown={handleMapKeyDown}
-          onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
-          className="h-[420px] w-full bg-muted/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-        />
-        {isFocused ? (
-          <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 z-10 h-6 w-6 -translate-x-1/2 -translate-y-1/2">
-            <span className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary/80 shadow" />
-            <span className="absolute left-1/2 top-1/2 h-4 w-px -translate-x-1/2 -translate-y-1/2 bg-primary/80" />
-            <span className="absolute left-1/2 top-1/2 h-px w-4 -translate-x-1/2 -translate-y-1/2 bg-primary/80" />
+      {cannotStart ? (
+        <MapUnavailableNotice cause="cannot_start">
+          <p className="mt-1.5">{shapeStatus}</p>
+          <MapRetryButton mapRef={mapContainerRef} onRetry={() => setCannotStart(false)} />
+        </MapUnavailableNotice>
+      ) : (
+        <>
+          <div className="relative overflow-hidden rounded-xl border border-border">
+            <div
+              ref={mapContainerRef}
+              role="application"
+              tabIndex={0}
+              aria-roledescription="Interactive area drawing map"
+              aria-label="Mission area-of-interest drawing map"
+              aria-describedby={instructionsId}
+              onKeyDown={handleMapKeyDown}
+              onFocus={() => setIsFocused(true)}
+              onBlur={() => setIsFocused(false)}
+              className="h-[420px] w-full bg-muted/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            />
+            {isFocused ? (
+              <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 z-10 h-6 w-6 -translate-x-1/2 -translate-y-1/2">
+                <span className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary/80 shadow" />
+                <span className="absolute left-1/2 top-1/2 h-4 w-px -translate-x-1/2 -translate-y-1/2 bg-primary/80" />
+                <span className="absolute left-1/2 top-1/2 h-px w-4 -translate-x-1/2 -translate-y-1/2 bg-primary/80" />
+              </div>
+            ) : null}
+            <div className="absolute bottom-3 left-3 max-w-[85%] rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm">
+              {shapeStatus}
+            </div>
           </div>
-        ) : null}
-        <div className="absolute bottom-3 left-3 max-w-[85%] rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm">
-          {status === "idle" && vertices.length === 0
-            ? "No points yet"
-            : null}
-          {status === "drawing"
-            ? counted(vertices.length, "point")
-            : null}
-          {status === "closed" ? `Shape closed (${counted(vertices.length, "point")})` : null}
-        </div>
-      </div>
 
-      <p id={instructionsId} className="text-xs text-muted-foreground">
-        Mouse: click to add a point, double-click to close the shape, right-click to remove the last
-        point. Keyboard: focus the map, use arrow keys to pan and +/− to zoom, Enter to add a point at
-        the center crosshair, Backspace to remove the last, C to close the shape, Escape to clear.
-      </p>
+          <p id={instructionsId} className="text-xs text-muted-foreground">
+            Mouse: click to add a point, double-click to close the shape, right-click to remove the last
+            point. Keyboard: focus the map, use arrow keys to pan and +/− to zoom, Enter to add a point at
+            the center crosshair, Backspace to remove the last, C to close the shape, Escape to clear.
+          </p>
+        </>
+      )}
 
       {error ? (
         <StateBlock title="Editor error" description={error} tone="danger" compact />

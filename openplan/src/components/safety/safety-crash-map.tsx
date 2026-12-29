@@ -578,7 +578,7 @@ export function SafetyCrashMap({
         unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
         stillWorks="The crash counts and rates on this page are unaffected."
       >
-        {cannotStart ? <MapRetryButton onRetry={() => setCannotStart(false)} /> : null}
+        {cannotStart ? <MapRetryButton mapRef={containerRef} onRetry={() => setCannotStart(false)} /> : null}
       </MapUnavailableNotice>
     );
   }

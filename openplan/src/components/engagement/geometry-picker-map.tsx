@@ -605,12 +605,13 @@ export function GeometryPickerMap({
     */
     return (
       <div
+        role="status"
         data-testid="geometry-picker-map-unavailable"
         lang={lang}
         className="w-full rounded-xl border border-dashed border-border bg-secondary text-sm text-foreground p-4 text-center"
       >
         {words.mapUnavailable}
-        {cannotStart ? <MapRetryButton label={words.mapRetry} onRetry={() => setCannotStart(false)} /> : null}
+        {cannotStart ? <MapRetryButton label={words.mapRetry} mapRef={mapContainerRef} onRetry={() => setCannotStart(false)} /> : null}
       </div>
     );
   }

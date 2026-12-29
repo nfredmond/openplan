@@ -476,14 +476,13 @@ export function AerialMissionMap({
           </p>
         </div>
       ) : mapStartupFailed ? (
-        <div className="rounded-[0.5rem] border border-dashed border-border/70 bg-muted/20 px-4 py-6 text-sm text-muted-foreground">
-          <p className="font-medium text-foreground">Mission map unavailable</p>
-          <p className="mt-1.5">
-            The map needs WebGL. The mission&apos;s imagery is still available from the imagery panel
-            and the processing jobs list.
-          </p>
-          <MapRetryButton onRetry={() => setMapStartupFailed(false)} />
-        </div>
+        <MapUnavailableNotice
+          title="Mission map unavailable"
+          cause="cannot_start"
+          stillWorks="The mission's imagery is still available from the imagery panel and the processing jobs list."
+        >
+          <MapRetryButton mapRef={containerRef} onRetry={() => setMapStartupFailed(false)} />
+        </MapUnavailableNotice>
       ) : (
         <div
           ref={attachContainer}

@@ -332,6 +332,59 @@ describe("a Mapbox key still wins", () => {
     }
   });
 
+  it("says so when the library itself never arrives, and draws the map if it comes late", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN", "pk.test-token-for-the-participant-map");
+    const { PublicMapShell } = await import("@/components/engagement/public-map-shell");
+    const { createMapboxGlModuleFake } = await import("@/test/helpers/mapbox-gl-fake");
+    const pending = Promise.withResolvers<void>();
+    vi.doMock("mapbox-gl", async () => {
+      await pending.promise;
+      return createMapboxGlModuleFake();
+    });
+    vi.useFakeTimers();
+    try {
+      render(<PublicMapShell {...shellProps(KEY_BASEMAPS)} />);
+      act(() => vi.advanceTimersByTime(14_999));
+      expect(screen.queryByTestId("portal-map-stage-unavailable")).toBeNull();
+      act(() => vi.advanceTimersByTime(1));
+      expect(screen.getByTestId("portal-map-stage-unavailable")).toBeInTheDocument();
+      expect(screen.getByText(EN_MESSAGES.messages["portal.stepWhereHelpNoMap"])).toBeInTheDocument();
+
+      // Trying again waits as long again, with focus on the map.
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      act(() => vi.advanceTimersByTime(14_999));
+      expect(screen.queryByTestId("portal-map-stage-unavailable")).toBeNull();
+      expect(screen.getByRole("application")).toHaveFocus();
+      act(() => vi.advanceTimersByTime(1));
+      expect(screen.getByTestId("portal-map-stage-unavailable")).toBeInTheDocument();
+
+      pending.resolve();
+      await mapLibraryLoaded();
+      expect(fakeMaps()).toHaveLength(1);
+      act(() => lastFakeMap().loadStyle());
+      expect(screen.queryByTestId("portal-map-stage-unavailable")).toBeNull();
+      expect(screen.queryByText(EN_MESSAGES.messages["portal.stepWhereHelpNoMap"])).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      pending.resolve();
+      vi.doMock("mapbox-gl", createMapboxGlModuleFake);
+      localStorage.clear();
+    }
+  });
+
+  it("starts over with a new map after a background that never loaded", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN", "pk.test-token-for-the-participant-map");
+    await renderShell(KEY_BASEMAPS);
+    await mapLibraryLoaded();
+    act(() => lastFakeMap().failStyle());
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(fakeMaps()).toHaveLength(2));
+    expect(fakeMaps()[0].removed).toBe(true);
+    act(() => lastFakeMap().loadStyle());
+    expect(screen.queryByTestId("portal-map-stage-unavailable")).toBeNull();
+    expect(lastFakeMap().sourceIds()).toContain("engagement-points");
+  });
+
   it("draws with Mapbox and never loads MapLibre", async () => {
     vi.stubEnv("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN", "pk.test-token-for-the-participant-map");
     await renderShell(KEY_BASEMAPS);

@@ -291,6 +291,61 @@ describe("mission area editor", () => {
     expectMapbox(await waitForMap(), MAPBOX_DARK);
   });
 
+  /** The project's own boundary, well away from the saved area above. */
+  const BOUNDARY = [[-90, 30], [-89, 30], [-89, 31]] as [number, number][];
+  async function renderWithBoundary(initialPolygon: unknown) {
+    const { MissionAoiEditor } = await import("@/components/aerial/mission-aoi-editor");
+    render(
+      <MissionAoiEditor
+        missionId="mission-1"
+        initialPolygon={initialPolygon as never}
+        seedSources={[{ key: "b", kind: "project_boundary", label: "Main Street", ring: BOUNDARY, notes: [] } as never]}
+      />,
+    );
+  }
+  function loadBoundary() {
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "b" } });
+    fireEvent.click(screen.getByRole("button", { name: "Load shape" }));
+  }
+
+  it.each([["no saved area", null], ["a saved area", AOI]])(
+    "opens on a shape loaded before the map arrived, with %s",
+    async (_name, saved) => {
+      await renderWithBoundary(saved);
+      expect(fakeMaps()).toHaveLength(0);
+      loadBoundary();
+      const map = await waitForMap();
+      expect(map.options.center).toEqual([(-90 - 89 - 89) / 3, (30 + 30 + 31) / 3]);
+      loadMap(map);
+      expect(map.fitBoundsCalls.at(-1)?.bounds).toEqual([[-90, 30], [-89, 31]]);
+    },
+  );
+
+  it("does not move the map under a shape still being drawn when it finishes loading", async () => {
+    const { MissionAoiEditor } = await import("@/components/aerial/mission-aoi-editor");
+    render(<MissionAoiEditor missionId="mission-1" initialPolygon={null} />);
+    const map = await waitForMap();
+    act(() => map.tap());
+    loadMap(map);
+    expect(map.fitBoundsCalls).toHaveLength(0);
+  });
+
+  it("keeps the shape loader, status and buttons when the map cannot start", async () => {
+    failNextFakeMapConstruction("Failed to initialize WebGL");
+    await renderWithBoundary(null);
+    await screen.findByText("This browser could not start the map.");
+    loadBoundary();
+    expect(screen.getByText("Shape closed (3 points)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save area" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Clear" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    // The button went away with its notice, so focus moves to the map.
+    await waitFor(() => expect(screen.getByRole("application")).toHaveFocus());
+    const map = await waitForMap();
+    loadMap(map);
+    expect(map.fitBoundsCalls.at(-1)?.bounds).toEqual([[-90, 30], [-89, 31]]);
+  });
+
   it("says the browser could not start it when MapLibre fails", async () => {
     failNextFakeMapConstruction("Failed to initialize WebGL");
     await renderEditor();

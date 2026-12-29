@@ -962,7 +962,7 @@ export function FlightPlanEditor({
           unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
           stillWorks={repeat ? "Check the boundary on the mission map before flying." : "Generation, statistics, saving and exports still work."}
         >
-          {mapCannotStart ? <MapRetryButton onRetry={() => setMapCannotStart(false)} /> : null}
+          {mapCannotStart ? <MapRetryButton mapRef={mapContainerRef} onRetry={() => setMapCannotStart(false)} /> : null}
         </MapUnavailableNotice>
       )}
 
