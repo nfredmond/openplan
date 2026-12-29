@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { MapRetryButton } from "@/components/ui/map-unavailable-notice";
+import { MAP_LOADING_SENTENCE, MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { cn } from "@/lib/utils";
@@ -118,6 +118,7 @@ export type GeometryPickerWords = {
   keyboardHelp: string;
   mapUnavailable: string;
   mapRetry: string;
+  mapLoading: string;
 };
 
 export const EN_GEOMETRY_PICKER_WORDS: GeometryPickerWords = {
@@ -150,6 +151,7 @@ export const EN_GEOMETRY_PICKER_WORDS: GeometryPickerWords = {
   keyboardHelp:
     "Use the arrow keys to move the map and the plus and minus keys to zoom. Press Enter to mark the spot in the middle of the map. Press Backspace to undo the last mark. Press C to finish an area. Press Escape to start over.",
   mapRetry: "Try again",
+  mapLoading: MAP_LOADING_SENTENCE,
   mapUnavailable:
     "You can still tell us what you think. Answer the questions below, and describe the place in your own words.",
 };
@@ -448,9 +450,9 @@ export function GeometryPickerMap({
         setBuiltMap(null);
         setMapReady(false);
       };
-    }, () => {
-      setCannotStart(true);
-      onAvailabilityChange?.(false);
+    }, (failed) => {
+      setCannotStart(failed);
+      if (failed) onAvailabilityChange?.(false);
     });
     // Handlers read state via drawRef, so a single registration is safe.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -536,7 +538,13 @@ export function GeometryPickerMap({
     // vertex while cancelling the button's own activation.
     if (event.target !== event.currentTarget) return;
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || !mapReady) {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        announce(words.mapLoading);
+      }
+      return;
+    }
     switch (event.key) {
       case "ArrowUp":
         map.panBy([0, -KEYBOARD_PAN_STEP_PX], { duration: 0 });
@@ -667,20 +675,21 @@ export function GeometryPickerMap({
           tabIndex={0}
           aria-roledescription={words.roleDescription}
           aria-label={words.mapLabel}
-          aria-describedby={instructionsId}
+          aria-describedby={mapReady ? instructionsId : undefined}
           onKeyDown={handleMapKeyDown}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           className="h-[260px] w-full bg-muted/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         />
-        {isFocused ? (
+        {mapReady ? null : <MapUnavailableNotice cause="loading" residentMessage={words.mapLoading} />}
+        {mapReady && isFocused ? (
           <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 z-10 h-6 w-6 -translate-x-1/2 -translate-y-1/2">
             <span className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary/80 shadow" />
             <span className="absolute left-1/2 top-1/2 h-4 w-px -translate-x-1/2 -translate-y-1/2 bg-primary/80" />
             <span className="absolute left-1/2 top-1/2 h-px w-4 -translate-x-1/2 -translate-y-1/2 bg-primary/80" />
           </div>
         ) : null}
-        <div className="absolute bottom-3 left-3 max-w-[55%] rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm">
+        <div hidden={!mapReady} className="absolute bottom-3 left-3 max-w-[55%] rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm">
           <span className="text-muted-foreground">{hint ?? statusCaption(draw, words)}</span>
         </div>
         <ParticipantMapLegend contextLayers={contextLayers} />
@@ -688,7 +697,7 @@ export function GeometryPickerMap({
 
       {/* Always read to a screen reader; shown on screen only while the map has
           keyboard focus, which is when a sighted keyboard user needs it. */}
-      <p id={instructionsId} className={isFocused ? "text-xs text-muted-foreground" : "sr-only"}>
+      <p id={instructionsId} hidden={!mapReady} className={isFocused ? "text-xs text-muted-foreground" : "sr-only"}>
         {words.pointerHelp} {words.keyboardHelp}
       </p>
 

@@ -756,8 +756,9 @@ describe("the map-reading rules in the shell stylesheet", () => {
     );
   });
 
-  it("bounds scrolling notes to the strip above the page until it moves away", () => {
+  it("expands open notes beyond the strip while keeping the return control above them", () => {
     const strip = css.match(/@media \(max-width: 1023px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(strip).toMatch(/\.op-cart-mapdock:has\(\.op-cart-layers__notes\[open\]\)\s*\{[^}]*max-height: 60dvh/);
     expect(strip).toMatch(/\.op-cart-mapdock\s*\{[^}]*max-height: 164px/);
     expect(strip).toMatch(/body\[data-map-reading="true"\] \.op-cart-mapdock\s*\{[^}]*max-height: none/);
     expect(css).toMatch(/@media \(max-width: 1023px\)\s*\{[^{}]*data-surface-beside-map[^{}]*\.op-cart-surface\s*\{\s*top: 244px/);

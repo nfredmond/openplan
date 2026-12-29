@@ -152,6 +152,7 @@ export const UR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.hideForm": "چھپائیں",
   "portal.mapMissingTitle": "نقشہ دستیاب نہیں ہے",
   "portal.mapRetry": "دوبارہ کوشش کریں",
+  "portal.mapLoading": "نقشہ لوڈ ہو رہا ہے…",
   "portal.mapMissingBody": "آپ پھر بھی ہمیں اپنی رائے بتا سکتے ہیں۔ نیچے دیے گئے سوالات کے جواب دیں، اور جگہ کو اپنے الفاظ میں بیان کریں۔",
   "portal.layersHeading": "نقشے پر کیا ہے",
   "portal.layersHint": "چیزیں آن اور آف کریں۔ اس سے صرف وہ بدلتا ہے جو آپ دیکھتے ہیں۔",

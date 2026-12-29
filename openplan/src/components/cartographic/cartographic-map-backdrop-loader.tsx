@@ -24,8 +24,8 @@ function BackdropPlaceholder() {
 }
 
 /*
-  LOADED ONLY WHERE IT DRAWS. The backdrop is about 2,500 lines and brings
-  mapbox-gl with it, but it draws only where `showsSharedMapControls` is true
+  LOADED ONLY WHERE IT DRAWS. The backdrop requests a library when it starts.
+  It draws only where `showsSharedMapControls` is true
   (the Aerial index today). A static import put both in the bundle of every
   signed-in page (two-month review, finding 10).
 */

@@ -324,6 +324,7 @@ export function FlightPlanEditor({
   const mapReadyRef = useRef(false);
   // The browser could not start the map library (no WebGL), or MapLibre never arrived.
   const [mapCannotStart, setMapCannotStart] = useState(false);
+  const [mapDrawn, setMapDrawn] = useState(false);
 
   const aoiRing = hasAoi ? (aoiGeojson as AoiPolygon).coordinates[0] : null;
 
@@ -399,6 +400,7 @@ export function FlightPlanEditor({
           filter: ["==", ["geometry-type"], "Point"],
         });
         mapReadyRef.current = true;
+        setMapDrawn(true);
         const source = map.getSource("flight-plan-grid") as mapboxgl.GeoJSONSource | undefined;
         if (source && displayLinesRef.current) {
           source.setData(gridFeatureCollection(displayLinesRef.current));
@@ -408,10 +410,11 @@ export function FlightPlanEditor({
       return () => {
         stopSizing();
         mapReadyRef.current = false;
+        setMapDrawn(false);
         map.remove();
         mapRef.current = null;
       };
-    }, () => setMapCannotStart(true));
+    }, setMapCannotStart);
   }, [hasAoi, aoiGeojson, editingArea, created, mapCannotStart]);
 
   // The load handler above may run before the first grid exists; keep the
@@ -945,7 +948,7 @@ export function FlightPlanEditor({
             aria-label="Flight plan preview map"
             className="h-[380px] w-full bg-muted/10"
           />
-          {displaySource ? (
+          {!mapDrawn ? <MapUnavailableNotice cause="loading" /> : displaySource ? (
             <div className="absolute bottom-3 left-3 rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm">
               {displaySource === "generated"
                 ? previewStale

@@ -196,7 +196,7 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
     hasAoi,
     packages,
   });
-  const postureDescription = describeAerialProjectPosture(posture);
+  const canWrite = !isReadOnlyWorkspaceRole(membership.role);
   // Read on the server, from the same condition the dispatch route decides on,
   // so this page cannot tell a configured deployment that its worker is a
   // future release. See src/lib/aerial/processing-availability.ts.
@@ -319,12 +319,13 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
   // it is the page stating a finding it does not have.
   const evidenceChain = (
     <Inspector
-      title="Evidence chain"
+      title="Mission imagery"
       subtitle={
         packagesUnreadable
           ? (reads.describe() ?? "Some of this page could not be read.")
-          : (postureDescription ??
-            "Once packages are recorded and marked ready, their verification chain will summarize here.")
+          : !packages.length
+            ? "No imagery is ready to attach to a report yet."
+            : describeAerialProjectPosture(posture) ?? undefined
       }
     >
       {packagesUnreadable ? (
@@ -340,7 +341,6 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
         <InspectorField
           label="Packages recorded"
           value={`${posture.readyPackageCount} ready · ${packages.length} total`}
-          hint={packagePosture.attachmentReadyLabel}
         />
         <InspectorField
           label="Verification"
@@ -356,34 +356,34 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
         />
       </InspectorGroup>
 
-      <InspectorGroup label="Attachment readiness">
-        <InspectorField
-          label="Project / grant / report"
-          // The longest label here ("Ready for project/report/grant attachment")
-          // ran past the column edge on one line.
-          value={
-            <StatusBadge tone={attachmentSummaryTone} className="max-w-full whitespace-normal text-left">
-              {attachmentSummary.label}
-            </StatusBadge>
-          }
-          hint={attachmentSummary.detail}
-        />
-        <InspectorField
-          label="Source context"
-          value={`${attachmentSummary.sourceContextPackageCount}/${Math.max(attachmentSummary.attachmentReadyPackageCount, packages.length)} source-backed`}
-          hint={attachmentSummary.sourceContext}
-        />
-        {attachmentSummary.blockers.length > 0 ? (
-          <div className="rounded-md border border-[color:var(--line)] bg-background/60 p-3 text-xs text-muted-foreground">
-            <p className="font-medium text-foreground">Before attaching downstream</p>
-            <ul className="mt-2 list-disc space-y-1 pl-4">
+      {packages.length > 0 ? (
+        <InspectorGroup label="Use in projects, grants and reports">
+          <InspectorField
+            label="Imagery"
+            value={
+              <StatusBadge tone={attachmentSummaryTone} className="max-w-full whitespace-normal text-left">
+                {attachmentSummary.readiness === "ready"
+                  ? "Ready for review"
+                  : attachmentSummary.readiness === "needs_source_context"
+                    ? "Missing source notes"
+                    : "Not ready to attach"}
+              </StatusBadge>
+            }
+            hint={attachmentSummary.readiness === "ready" ? attachmentSummary.caveat : undefined}
+          />
+          <InspectorField
+            label="Verified packages with source notes"
+            value={`${attachmentSummary.sourceContextPackageCount} of ${packages.length}`}
+          />
+          {canWrite && attachmentSummary.blockers.length > 0 ? (
+            <ul className="list-disc space-y-1 pl-4 text-xs text-muted-foreground">
               {attachmentSummary.blockers.map((blocker) => (
                 <li key={blocker}>{blocker}</li>
               ))}
             </ul>
-          </div>
-        ) : null}
-      </InspectorGroup>
+          ) : null}
+        </InspectorGroup>
+      ) : null}
         </>
       )}
 
@@ -514,7 +514,6 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
     typeof query.tab === "string" ? query.tab : undefined,
     "map"
   );
-  const canWrite = !isReadOnlyWorkspaceRole(membership.role);
 
   return (
     <section className="module-page space-y-6" aria-label={`Aerial mission ${mission.title}`}>
@@ -533,6 +532,12 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
                 {formatAerialMissionStatusLabel(mission.status)}
               </StatusBadge>
             )}
+            {canWrite ? (
+              <MissionDetailsEditor
+                missionId={mission.id}
+                details={{ title: mission.title, geographyLabel: mission.geography_label, notes: mission.notes }}
+              />
+            ) : null}
             <span className="text-xs text-muted-foreground">
               {formatAerialMissionTypeLabel(mission.mission_type)}
               {mission.geography_label ? ` · ${mission.geography_label}` : null}
@@ -540,12 +545,6 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
           </>
         }
       />
-      {canWrite ? (
-        <MissionDetailsEditor
-          missionId={mission.id}
-          details={{ title: mission.title, geographyLabel: mission.geography_label, notes: mission.notes }}
-        />
-      ) : null}
 
       <PageTabNav
         tabs={missionTabs}

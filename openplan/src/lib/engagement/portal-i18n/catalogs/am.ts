@@ -152,6 +152,7 @@ export const AM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.hideForm": "ደብቅ",
   "portal.mapMissingTitle": "ካርታው አይገኝም",
   "portal.mapRetry": "እንደገና ይሞክሩ",
+  "portal.mapLoading": "ካርታው በመጫን ላይ…",
   "portal.mapMissingBody": "አሁንም ሐሳብዎን ሊነግሩን ይችላሉ። ከታች ያሉትን ጥያቄዎች ይመልሱ፣ እና ቦታውን በራስዎ ቃላት ይግለጹ።",
   "portal.layersHeading": "በካርታው ላይ ያለው",
   "portal.layersHint": "ነገሮችን ያብሩ ወይም ያጥፉ። ይህ የሚቀይረው እርስዎ የሚያዩትን ብቻ ነው።",

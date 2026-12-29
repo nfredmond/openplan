@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 
-import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { applyFitInstruction } from "@/lib/cartographic/geometry-bbox";
 import { fitInstructionFromSavedGeometry } from "@/lib/cartographic/saved-geometry-frame";
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
@@ -24,6 +24,7 @@ export function ProjectSavedMap({ collection }: { collection: GeoJSON.FeatureCol
   const latestCollectionRef = useRef(collection);
   const schedulePaintRef = useRef<(() => void) | null>(null);
   const [cannotStart, setCannotStart] = useState(false);
+  const [drawn, setDrawn] = useState(false);
   const hasFeatures = collection.features.length > 0;
 
   useEffect(() => {
@@ -68,6 +69,7 @@ export function ProjectSavedMap({ collection }: { collection: GeoJSON.FeatureCol
           if (instruction) applyFitInstruction(map, instruction);
           framedCollection = current;
         }
+        setDrawn(true);
       };
       const schedulePaint = () => {
         cancelPaint();
@@ -102,8 +104,9 @@ export function ProjectSavedMap({ collection }: { collection: GeoJSON.FeatureCol
         map.off("resize", schedulePaint);
         stopSizing();
         map.remove();
+        setDrawn(false);
       };
-    }, () => setCannotStart(true));
+    }, setCannotStart);
   }, [hasFeatures, cannotStart]);
 
   if (!hasFeatures) return <p className="text-sm text-muted-foreground">No saved project shapes are available to draw.</p>;
@@ -114,13 +117,18 @@ export function ProjectSavedMap({ collection }: { collection: GeoJSON.FeatureCol
         cause={cannotStart ? "cannot_start" : "not_set_up"}
         unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
         stillWorks="The saved layer inventory and GeoPackage download remain available."
-      />
+      >
+        {cannotStart ? <MapRetryButton mapRef={containerRef} onRetry={() => setCannotStart(false)} /> : null}
+      </MapUnavailableNotice>
     );
   }
 
   return (
     <figure className="space-y-2">
-      <div ref={containerRef} className="h-[360px] w-full overflow-hidden rounded-lg border border-border" role="img" aria-label="Saved project study area, site marker and corridors" />
+      <div className="relative">
+        <div ref={containerRef} className="h-[360px] w-full overflow-hidden rounded-lg border border-border" role="img" aria-label="Saved project study area, site marker and corridors" />
+        {drawn ? null : <MapUnavailableNotice cause="loading" />}
+      </div>
       <figcaption className="text-xs text-muted-foreground">
         Saved project shapes: blue project boundary, green site marker, amber corridors.
         These shapes do not establish jurisdiction or surveyed boundaries. Map sources appear on the map.

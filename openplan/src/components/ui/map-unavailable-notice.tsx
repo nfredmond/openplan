@@ -19,19 +19,25 @@ export const MAP_UNAVAILABLE_SENTENCE =
 /** The planner's line when the map is set up but this browser could not start it. */
 export const MAP_CANNOT_START_SENTENCE = "This browser could not start the map.";
 
+/** The line over a map that is on its way. */
+export const MAP_LOADING_SENTENCE = "Loading the map…";
+
 /**
  * Why there is no map. `not_set_up`: no key and no open style. `cannot_start`:
- * the library failed in this browser, usually for want of WebGL.
+ * the library failed in this browser, usually for want of WebGL, or has not
+ * arrived. `loading`: it is on its way, so only one line lies over the map's
+ * box, which must be positioned.
  */
-export type MapUnavailableCause = "not_set_up" | "cannot_start";
+export type MapUnavailableCause = "not_set_up" | "cannot_start" | "loading";
 
 // The button unmounts during a retry. Its map ref survives even on pages
 // that replace the whole canvas with a failure notice.
 const retryingMaps = new WeakSet<React.RefObject<HTMLElement | null>>();
 
 /**
- * Pressing it removes the notice and this button with it, so keyboard focus
- * moves to the map's own box, `mapRef`, instead of the top of the page.
+ * The button goes away when it is pressed, and when a slow map arrives, so
+ * keyboard focus moves to the map's own box, `mapRef`, instead of the top of
+ * the page.
  */
 export function MapRetryButton({
   onRetry,
@@ -43,6 +49,21 @@ export function MapRetryButton({
   label?: string;
 }) {
   const button = React.useRef<HTMLButtonElement>(null);
+  // After the commit, when the map's box is back on the page and not inert.
+  const focusMapSoon = React.useCallback(() => {
+    window.setTimeout(() => {
+      const box = mapRef.current;
+      if (document.activeElement !== document.body && document.activeElement !== box) return;
+      if (box && !box.hasAttribute("tabindex")) box.tabIndex = -1;
+      box?.focus();
+    });
+  }, [mapRef]);
+  React.useLayoutEffect(() => {
+    const shown = button.current;
+    return () => {
+      if (shown && document.activeElement === shown && !retryingMaps.has(mapRef)) focusMapSoon();
+    };
+  }, [mapRef, focusMapSoon]);
   React.useEffect(() => {
     if (!retryingMaps.delete(mapRef)) return;
     // Leave focus alone if the user moved on while the map was starting.
@@ -54,14 +75,7 @@ export function MapRetryButton({
   const retry = () => {
     retryingMaps.add(mapRef);
     onRetry();
-    // After the commit, when the map's box is back on the page and not inert.
-    window.setTimeout(() => {
-      if (!retryingMaps.has(mapRef)) return;
-      const box = mapRef.current;
-      if (document.activeElement !== document.body && document.activeElement !== box) return;
-      if (box && !box.hasAttribute("tabindex")) box.tabIndex = -1;
-      box?.focus();
-    });
+    focusMapSoon();
   };
   return (
     <button ref={button} type="button" className="block min-h-11 font-medium text-foreground underline" onClick={retry}>
@@ -97,6 +111,19 @@ export function MapUnavailableNotice({
   testId?: string;
   children?: React.ReactNode;
 }) {
+  if (cause === "loading") {
+    return (
+      <p
+        role="status"
+        className={cn(
+          "pointer-events-none absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-muted-foreground",
+          className
+        )}
+      >
+        {residentMessage ?? MAP_LOADING_SENTENCE}
+      </p>
+    );
+  }
   return (
     <div
       className={cn(
@@ -119,7 +146,7 @@ export function MapUnavailableNotice({
               see that this is where the variable name lives. */}
           {cause === "cannot_start" ? (
             <p>
-              The map library did not start in this browser. MapLibre needs WebGL2 and Mapbox needs
+              The map library did not arrive or did not start in this browser. MapLibre needs WebGL2 and Mapbox needs
               WebGL; either may be turned off or unsupported. The browser console holds the exact error.
             </p>
           ) : (

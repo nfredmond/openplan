@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import type { HotspotFeatureCollection } from "@/lib/engagement/hotspots";
 import { CONTINENTAL_US_CENTER } from "@/lib/models/study-area";
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
@@ -233,8 +233,8 @@ export function ParticipationHeatmapMap({
         mapRef.current = null;
         setMapReady(false);
       };
-    }, () => setCannotStart(true));
-  }, [dataSig]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, setCannotStart);
+  }, [dataSig, cannotStart]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Mode toggle: swap the heatmap weight expression without a rebuild. It
   // waits for the style rather than asking `isStyleLoaded()` once, which
@@ -256,7 +256,9 @@ export function ParticipationHeatmapMap({
         cause={cannotStart ? "cannot_start" : "not_set_up"}
         unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
         className="text-xs"
-      />
+      >
+        {cannotStart ? <MapRetryButton mapRef={mapContainerRef} onRetry={() => setCannotStart(false)} /> : null}
+      </MapUnavailableNotice>
     );
   }
   if (points.length === 0 && hotspots.features.length === 0) {
@@ -266,6 +268,7 @@ export function ParticipationHeatmapMap({
   return (
     <div className="relative overflow-hidden rounded-[0.5rem] border border-border/70">
       <div ref={mapContainerRef} className="h-[320px] w-full bg-muted/10" />
+      {mapReady ? null : <MapUnavailableNotice cause="loading" />}
       <div className="absolute left-3 top-3 flex items-center gap-2 rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm">
         <span className="font-medium text-foreground">Participation heatmap</span>
         {sentimentAvailable ? (

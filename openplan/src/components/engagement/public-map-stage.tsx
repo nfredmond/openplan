@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { deploymentMapEngine, labelFontsFor, startMap } from "@/lib/maps/map-engine";
+import { deploymentMapEngine, labelFontsFor, MAP_ARRIVAL_LIMIT_MS, startMap } from "@/lib/maps/map-engine";
 import { expandCluster } from "@/lib/maps/expand-cluster";
 import { cn } from "@/lib/utils";
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
@@ -86,14 +86,6 @@ const CLOSE_RING_PIXEL_TOLERANCE = 12;
 const KEYBOARD_PAN_STEP_PX = 64;
 const SEEDED_ZOOM = 11;
 const NEUTRAL_ZOOM = 3.4;
-/**
- * How long a background may take to arrive before the stage says it has not.
- *
- * Generous on purpose: this is a phone on a rural connection, and a notice over
- * a map that was merely slow is a worse mistake than a late one. `style.load`
- * clears it either way.
- */
-const STYLE_LOAD_WATCHDOG_MS = 15_000;
 
 export type ParticipantMapItem = {
   id: string;
@@ -355,7 +347,8 @@ export function PublicMapStage({
     resident is already using over one of those would be its own defect.
   */
   const [cannotStart, setCannotStart] = useState(false);
-  const [styleFailed, setStyleFailed] = useState(false);
+  /** The first background: on its way, on the map, or not coming. */
+  const [style, setStyle] = useState<"loading" | "loaded" | "failed">("loading");
   /** The background whose style reported an error, so the picker can mark it. */
   const [failedBasemapId, setFailedBasemapId] = useState<PublicBasemapId | null>(null);
   /**
@@ -552,28 +545,20 @@ export function PublicMapStage({
 
   useEffect(() => {
     const container = mapContainerRef.current;
-    if (!container || mapRef.current || !MAP_ENGINE || !selectedStyleUrl) return;
+    if (cannotStart || !container || mapRef.current || !MAP_ENGINE || !selectedStyleUrl) return;
 
     /*
       AND THE CASE WHERE NOTHING IS REPORTED AT ALL. A request that hangs — a
       captive portal, a proxy that swallows the connection — fires no `error`
       and no `style.load`, and the resident waits forever in front of a grey
-      box. It may be the library that hangs or, once that is here, the style, so
-      each gets this long. A late arrival clears the notice, so a bad connection
-      costs a notice rather than the map.
+      box. It may be the library that hangs, which `startMap` watches, or, once
+      that is here, the style. A late arrival clears the notice, so a bad
+      connection costs a notice rather than the map.
     */
-    const watch = () =>
-      window.setTimeout(() => {
-        if (everLoadedRef.current) return;
-        if (mapRef.current) setFailedBasemapId(selectedBasemapIdRef.current);
-        else onStartupFailure?.(true);
-        setStyleFailed(true);
-      }, STYLE_LOAD_WATCHDOG_MS);
-    let watchdog = watch();
+    let watchdog: number | undefined;
 
     // Both engines arrive after the shell and its comment list are usable.
     const stop = startMap(DEPLOYMENT_MAP_ENGINE, (gl) => {
-      window.clearTimeout(watchdog);
       const map = new gl.Map({
         container,
         style: selectedStyleUrl,
@@ -616,7 +601,7 @@ export function PublicMapStage({
       map.on("style.load", () => {
         styleLoadedRef.current = true;
         everLoadedRef.current = true;
-        setStyleFailed(false);
+        setStyle("loaded");
         setFailedBasemapId((previous) => (previous === selectedBasemapIdRef.current ? null : previous));
       });
 
@@ -627,7 +612,7 @@ export function PublicMapStage({
         // Something has drawn before, so the resident still has a usable map on
         // the previous background — mark the failed choice and leave the map
         // alone. Nothing has ever drawn: the stage is blank and must say so.
-        if (!everLoadedRef.current) setStyleFailed(true);
+        if (!everLoadedRef.current) setStyle("failed");
       });
 
       // The notice about an unframed map is for a resident who has not moved yet.
@@ -738,7 +723,11 @@ export function PublicMapStage({
         undo();
       });
 
-      watchdog = watch();
+      watchdog = window.setTimeout(() => {
+        if (everLoadedRef.current) return;
+        setFailedBasemapId(selectedBasemapIdRef.current);
+        setStyle("failed");
+      }, MAP_ARRIVAL_LIMIT_MS);
       mapRef.current = map;
       glRef.current = gl;
       setMapGeneration((previous) => previous + 1);
@@ -755,10 +744,10 @@ export function PublicMapStage({
         glRef.current = null;
         buildingsControlRef.current = null;
       };
-    }, () => {
+    }, (failed) => {
       window.clearTimeout(watchdog);
-      setCannotStart(true);
-      onStartupFailure?.(true);
+      setCannotStart(failed);
+      if (failed) onStartupFailure?.(true);
     });
     return () => {
       window.clearTimeout(watchdog);
@@ -766,11 +755,11 @@ export function PublicMapStage({
     };
     // Registered once per attempt; the handlers above read live state through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt]);
+  }, [attempt, cannotStart]);
 
   const retry = () => {
     setCannotStart(false);
-    setStyleFailed(false);
+    setStyle("loading");
     setFailedBasemapId(null);
     setAttempt((previous) => previous + 1);
   };
@@ -1221,7 +1210,7 @@ export function PublicMapStage({
   */
   if (!MAP_ENGINE) return null;
 
-  const mapUnavailable = !selectedStyleUrl || cannotStart || styleFailed;
+  const mapUnavailable = !selectedStyleUrl || cannotStart || style === "failed";
 
   /*
     NOTHING ANYWHERE SAYS WHERE THIS CAMPAIGN IS. Not just "no campaign area":
@@ -1256,9 +1245,12 @@ export function PublicMapStage({
         className="h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       />
 
-      {isFocused && drawEnabled && mapGeneration > 0 ? (
-        // The crosshair Enter places a vertex at. Only once there is a map to
-        // mark, and only while focused, because
+      {!mapUnavailable && style === "loading" ? (
+        <MapUnavailableNotice cause="loading" residentMessage={t("portal.mapLoading")} />
+      ) : null}
+      {isFocused && drawEnabled && style === "loaded" ? (
+        // The crosshair Enter places a vertex at. Only once there is a map to see
+        // and mark, and only while focused, because
         // pointer users aim with the cursor and a permanent reticle in the
         // middle of a full-screen map reads as a defect.
         <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 z-10 h-8 w-8 -translate-x-1/2 -translate-y-1/2">

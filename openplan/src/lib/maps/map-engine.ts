@@ -110,7 +110,14 @@ export function loadMapLibre(): Promise<MapLibrary> {
 }
 
 type BuildMap = (gl: MapLibrary) => () => void;
-type OnCannotStart = (error: unknown) => void;
+type OnCannotStart = (cannotStart: boolean) => void;
+
+/**
+ * How long a map's library, or its background, may take before the page says
+ * the map has not come. Generous on purpose: this may be a phone on a rural
+ * connection, and a message over a map that was only slow is the worse mistake.
+ */
+export const MAP_ARRIVAL_LIMIT_MS = 15_000;
 
 /**
  * Build a map with whichever engine this deployment has, and say so if it
@@ -120,10 +127,14 @@ type OnCannotStart = (error: unknown) => void;
  * map-first screen that already imports Mapbox may pass it as `mapbox`, and
  * then it is built at once. `build` constructs the map and returns its teardown.
  *
- * A construction failure goes to `onCannotStart` instead of the error boundary.
- * Both libraries throw from `new Map()` when the browser has no usable WebGL
- * (MapLibre 5 needs WebGL2), and a notice that says so is better than a broken
- * map or a crashed page. So does a library chunk that never arrives.
+ * A construction failure goes to `onCannotStart(true)` instead of the error
+ * boundary. Both libraries throw from `new Map()` when the browser has no usable
+ * WebGL (MapLibre 5 needs WebGL2), and a notice that says so is better than a
+ * broken map or a crashed page. So does a library chunk that fails, or that is
+ * not here after `MAP_ARRIVAL_LIMIT_MS`.
+ *
+ * A library that arrives after that calls `onCannotStart(false)`. The caller's
+ * effect depends on that state, so it starts again and draws at once.
  *
  * Returns the teardown for the effect that called it.
  */
@@ -146,7 +157,7 @@ export function startMap(
       return build(gl);
     } catch (error) {
       console.error("[map] the map could not start", error);
-      onCannotStart(error);
+      onCannotStart(true);
       return null;
     }
   };
@@ -158,21 +169,31 @@ export function startMap(
   }
 
   let cancelled = false;
+  let late = false;
   let stop: (() => void) | null = null;
+  const limit = setTimeout(() => {
+    late = true;
+    console.error("[map] the map library has not arrived");
+    onCannotStart(true);
+  }, MAP_ARRIVAL_LIMIT_MS);
   (engine.kind === "mapbox" ? loadMapbox() : loadMapLibre()).then(
     (gl) => {
+      clearTimeout(limit);
+      if (late) return onCannotStart(false);
       if (cancelled) return;
       if (engine.kind === "mapbox") gl.accessToken = engine.token;
       stop = attempt(gl);
     },
     (error) => {
-      if (cancelled) return;
+      clearTimeout(limit);
+      if (cancelled || late) return;
       console.error("[map] the map library could not load", error);
-      onCannotStart(error);
+      onCannotStart(true);
     },
   );
   return () => {
     cancelled = true;
+    clearTimeout(limit);
     stop?.();
   };
 }

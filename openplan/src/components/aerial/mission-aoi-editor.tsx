@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import { MAP_LOADING_SENTENCE, MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StateBlock } from "@/components/ui/state-block";
@@ -74,6 +74,7 @@ export function MissionAoiEditor({
   const mapRef = useRef<mapboxgl.Map | null>(null);
   // The browser could not start the map library (no WebGL), or MapLibre never arrived.
   const [cannotStart, setCannotStart] = useState(false);
+  const [mapReady, setMapReady] = useState(false);
   const [vertices, setVertices] = useState<[number, number][]>(() =>
     initialPolygon && initialPolygon.coordinates[0]
       ? dropClosingVertex(initialPolygon.coordinates[0])
@@ -281,6 +282,7 @@ export function MissionAoiEditor({
         // Not a shape still being drawn: that would move the map mid-drawing.
         const bbox = statusRef.current === "closed" ? polygonBbox(verticesRef.current) : null;
         if (bbox) map.fitBounds(bbox, { padding: 48, duration: 0 });
+        setMapReady(true);
       });
 
       map.on("click", (event) => {
@@ -306,8 +308,9 @@ export function MissionAoiEditor({
         stopSizing();
         map.remove();
         mapRef.current = null;
+        setMapReady(false);
       };
-    }, () => setCannotStart(true));
+    }, setCannotStart);
     // Handlers read state via refs, so a single registration is safe.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cannotStart]);
@@ -330,7 +333,13 @@ export function MissionAoiEditor({
     // would commit a stray vertex while cancelling the button's activation.
     if (event.target !== event.currentTarget) return;
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || !mapReady) {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        announce(MAP_LOADING_SENTENCE);
+      }
+      return;
+    }
     switch (event.key) {
       case "ArrowUp":
         map.panBy([0, -KEYBOARD_PAN_STEP_PX]);
@@ -512,29 +521,34 @@ export function MissionAoiEditor({
               tabIndex={0}
               aria-roledescription="Interactive area drawing map"
               aria-label="Mission area-of-interest drawing map"
-              aria-describedby={instructionsId}
+              aria-describedby={mapReady ? instructionsId : undefined}
               onKeyDown={handleMapKeyDown}
               onFocus={() => setIsFocused(true)}
               onBlur={() => setIsFocused(false)}
               className="h-[420px] w-full bg-muted/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             />
-            {isFocused ? (
+            {mapReady ? null : <MapUnavailableNotice cause="loading" />}
+            {mapReady && isFocused ? (
               <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 z-10 h-6 w-6 -translate-x-1/2 -translate-y-1/2">
                 <span className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary/80 shadow" />
                 <span className="absolute left-1/2 top-1/2 h-4 w-px -translate-x-1/2 -translate-y-1/2 bg-primary/80" />
                 <span className="absolute left-1/2 top-1/2 h-px w-4 -translate-x-1/2 -translate-y-1/2 bg-primary/80" />
               </div>
             ) : null}
-            <div className="absolute bottom-3 left-3 max-w-[85%] rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm">
-              {shapeStatus}
-            </div>
+            {mapReady || vertices.length > 0 ? (
+              <div className="absolute bottom-3 left-3 max-w-[85%] rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm">
+                {shapeStatus}
+              </div>
+            ) : null}
           </div>
 
-          <p id={instructionsId} className="text-xs text-muted-foreground">
-            Mouse: click to add a point, double-click to close the shape, right-click to remove the last
-            point. Keyboard: focus the map, use arrow keys to pan and +/− to zoom, Enter to add a point at
-            the center crosshair, Backspace to remove the last, C to close the shape, Escape to clear.
-          </p>
+          {mapReady ? (
+            <p id={instructionsId} className="text-xs text-muted-foreground">
+              Mouse: click to add a point, double-click to close the shape, right-click to remove the last
+              point. Keyboard: focus the map, use arrow keys to pan and +/− to zoom, Enter to add a point at
+              the center crosshair, Backspace to remove the last, C to close the shape, Escape to clear.
+            </p>
+          ) : null}
         </>
       )}
 

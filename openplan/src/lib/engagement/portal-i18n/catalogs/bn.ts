@@ -152,6 +152,7 @@ export const BN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.hideForm": "লুকান",
   "portal.mapMissingTitle": "মানচিত্র পাওয়া যাচ্ছে না",
   "portal.mapRetry": "আবার চেষ্টা করুন",
+  "portal.mapLoading": "মানচিত্র লোড হচ্ছে…",
   "portal.mapMissingBody": "আপনি তবুও আপনার মত আমাদের জানাতে পারেন। নিচের প্রশ্নগুলোর উত্তর দিন, এবং নিজের ভাষায় জায়গাটির বর্ণনা দিন।",
   "portal.layersHeading": "মানচিত্রে কী আছে",
   "portal.layersHint": "বিষয়গুলো চালু বা বন্ধ করুন। এতে কেবল আপনি যা দেখেন তা বদলায়।",

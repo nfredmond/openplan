@@ -210,6 +210,7 @@ export function SafetyCrashMap({
   // The browser could not start the map library (no WebGL), or MapLibre never
   // arrived. Shown as the notice below instead of a blank box.
   const [cannotStart, setCannotStart] = useState(false);
+  const [drawn, setDrawn] = useState(false);
   // Both engines arrive after the first effects run. Bumped when ready, so the
   // framing and focus effects below run again against a map that now exists.
   const [mapGeneration, setMapGeneration] = useState(0);
@@ -395,6 +396,7 @@ export function SafetyCrashMap({
         // earlier is the difference between the agency's parcel fabric sitting
         // under the collisions and sitting over them.
         onMapReadyRef.current?.(map);
+        setDrawn(true);
       };
 
       map.on("style.load", paint);
@@ -498,10 +500,11 @@ export function SafetyCrashMap({
         resizeObserver?.disconnect();
         map.remove();
         mapRef.current = null;
+        setDrawn(false);
         // The binding hook must stop painting into a map that no longer exists.
         onMapReadyRef.current?.(null);
       };
-    }, () => setCannotStart(true));
+    }, setCannotStart);
     // Only a retry rebuilds the map. The effects below apply new data and styles.
   }, [cannotStart]);
 
@@ -583,5 +586,10 @@ export function SafetyCrashMap({
     );
   }
 
-  return <div ref={containerRef} className="h-full w-full" data-testid="safety-crash-map" />;
+  return (
+    <div className="relative h-full w-full">
+      <div ref={containerRef} className="h-full w-full" data-testid="safety-crash-map" />
+      {drawn ? null : <MapUnavailableNotice cause="loading" />}
+    </div>
+  );
 }

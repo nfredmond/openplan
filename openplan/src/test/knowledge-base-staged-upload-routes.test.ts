@@ -487,12 +487,54 @@ describe("POST /api/knowledge-base/documents/upload/complete", () => {
     expect(mocks.upload).toHaveBeenCalledTimes(1);
   });
 
-  it("retains a PDF and queues its reading, with the app's own origin for the callback", async () => {
+  it.each(["docx", "xlsx", "pptx", "odt", "ods", "odp", "rtf"])("rejects text renamed as a .%s document", async (ext) => {
+    const response = await complete(post("complete", completeBody({
+      filename: "renamed." + ext, contentType: "application/octet-stream",
+    })));
+    expect(response.status).toBe(415);
+    expectNothingStored();
+  });
+
+  it.each([
+    ["notes.rtf", "{\\rtf1 Notes}"],
+    ["plan.odt", "PK\x03\x04"],
+    ["list.xlsx", "PK\x03\x04"],
+  ])("retains a recognized envelope for %s without promising a citation", async (filename, header) => {
+    const bytes = new TextEncoder().encode(header);
+    objects.set(STAGED_PATH, bytes);
+    const response = await complete(post("complete", completeBody({
+      filename, contentType: "application/octet-stream", byteSize: bytes.byteLength,
+    })));
+    expect(response.status).toBe(201);
+    expect(inserts[0].rows).toMatchObject({ status: "stored" });
+    expect(mocks.enqueueExtraction).not.toHaveBeenCalled();
+  });
+
+  it("recognizes a PDF filename even when the browser reports text", async () => {
+    const response = await complete(post("complete", completeBody({ filename: "renamed.PDF" })));
+    expect(response.status).toBe(415);
+    expectNothingStored();
+  });
+
+  it.each(["a short text file", "%PDF-1.7\ntruncated"])("refuses a false or incomplete PDF before storage (%s)", async (text) => {
+    const bytes = new TextEncoder().encode(text);
+    objects.set(STAGED_PATH, bytes);
+    const response = await complete(post("complete", completeBody({
+      filename: "fake.pdf", contentType: "application/pdf", byteSize: bytes.byteLength,
+    })));
+    expect(response.status).toBe(415);
+    expect((await response.json()).error).toMatch(/not a readable PDF/i);
+    expectNothingStored();
+    expect(mocks.enqueueExtraction).not.toHaveBeenCalled();
+  });
+
+  it.each(["application/pdf", "text/plain"])("retains and queues a PDF with the app origin (%s)", async (contentType) => {
     objects.set(STAGED_PATH, PDF_BYTES);
     const response = await complete(
-      post("complete", completeBody({ filename: "2045-rtp.pdf", contentType: "application/pdf", byteSize: PDF_BYTES.byteLength }))
+      post("complete", completeBody({ filename: "2045-rtp.pdf", contentType, byteSize: PDF_BYTES.byteLength }))
     );
     expect(response.status).toBe(202);
+    expect((await response.json()).notice).toBe("Waiting to read the PDF text. It cannot be cited yet.");
     expect(inserts[0].rows).toMatchObject({ source_kind: "uploaded_pdf", status: "stored", content_type: "application/pdf" });
     const documentId = (inserts[0].rows as Row).id;
     expect(mocks.enqueueExtraction).toHaveBeenCalledWith(documentId, USER_ID, "text", "https://planning.example.test");

@@ -398,6 +398,8 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   // 2026-12-29: what was written and not sent when comments close; unreviewed machine translations
   "portal.notSent": "e4d48477",
   "recovery.clearSaved": "9f7aefab",
+  // 2026-12-29: the line over a map that is on its way; unreviewed machine translations
+  "portal.mapLoading": "c7f93c4a",
 };
 
 export const PORTAL_CATALOG_TRANSLATED_FROM: Partial<Record<PortalLocale, PortalCatalogSources>> = {

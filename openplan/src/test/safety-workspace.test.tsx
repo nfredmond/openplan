@@ -924,6 +924,13 @@ describe("SafetyWorkspace coverage disclosure", () => {
     await waitFor(() => expect(screen.getByText("Ask an editor to retrieve and save the crashes.")).toHaveFocus());
   });
 
+  it("recognizes saved crashes returned for a viewer without an initial import", async () => {
+    vi.stubGlobal("fetch", routedFetch(mockCrashResponse([], 4)));
+    render(<SafetyWorkspace canWriteReports={false} workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
+    expect(await screen.findByText("See the saved crash results below.")).toBeInTheDocument();
+    expect(screen.queryByText("Ask an editor to retrieve and save the crashes.")).toBeNull();
+  });
+
   it("offers a read-only member no retrieval, because the server would refuse it", async () => {
     vi.stubGlobal("fetch", routedFetch() as unknown as typeof fetch);
     const view = render(<SafetyWorkspace canWriteReports={false} workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
@@ -940,7 +947,8 @@ describe("SafetyWorkspace coverage disclosure", () => {
     const own = render(<SafetyWorkspace canWriteReports={false} workspaceId="ws-1" latestIngest={stored("ready")} studyArea={seededStudyArea()} />);
     expect(screen.queryByRole("button", { name: /Retrieve crash data|Try again/i })).toBeNull();
     expect(screen.queryByLabelText("Years of crashes to retrieve")).toBeNull();
-    expect(screen.getByText("Ask an editor to retrieve and save the crashes.")).toBeInTheDocument();
+    expect(screen.queryByText("Ask an editor to retrieve and save the crashes.")).toBeNull();
+    expect(screen.getByText("See the saved crash results below.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "pick-far-county" }));
     expect(screen.queryByRole("button", { name: /Retrieve crash data/i })).toBeNull();
     own.unmount();

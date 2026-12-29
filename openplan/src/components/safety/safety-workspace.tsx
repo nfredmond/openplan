@@ -757,25 +757,33 @@ export function SafetyWorkspace({
     return params;
   }, [workspaceId, filters, bbox, projectId, place, ingest?.id]);
 
+  /**
+   * `keepShown` looks up more roads for a list already on screen. It leaves that
+   * list alone unless a new one arrives, and answers with the new list or null.
+   */
   const loadCrashes = useCallback(async (signal: AbortSignal, keepShown = false) => {
     const params = buildCrashQueryParams();
     // Pinning the discovered import changes the URL but not the data just read.
     const loaded = resolvedQuery.current;
     resolvedQuery.current = null;
-    if (params && loaded === params.toString()) return;
+    if (params && loaded === params.toString()) return null;
     if (!params || (ingestsReadFailed && !ingest?.id) || onlyAttemptHasNoResult) {
       setResponse(null);
       setLoading(false);
-      return;
+      return null;
     }
     setLoading(true);
-    if (!keepShown) setResponse(null);
-    setError(null);
+    if (!keepShown) {
+      setResponse(null);
+      setError(null);
+    }
     try {
       const res = await fetch(`/api/safety/crashes?${params.toString()}`, { signal });
       if (!res.ok) throw new Error();
       const body = await res.json() as SafetyCrashQueryResponse;
-      if (signal.aborted) return;
+      if (signal.aborted) return null;
+      const ranked = body.highInjuryNetwork?.status === "computed" ? body.highInjuryNetwork : null;
+      if (keepShown && !ranked && !body.custodyWarning) return null;
       if (params.has("matchArea") && body.acquisition?.status === "ready" && !body.custodyWarning) {
         params.delete("matchArea");
         params.set("ingestId", body.acquisition.id);
@@ -784,8 +792,10 @@ export function SafetyWorkspace({
         setIngest(body.acquisition);
       }
       setResponse(body);
+      return ranked;
     } catch {
-      if (!signal.aborted) setError("OpenPlan could not load the stored crashes. Check your connection and reload the page.");
+      if (!signal.aborted && !keepShown) setError("OpenPlan could not load the stored crashes. Check your connection and reload the page.");
+      return null;
     } finally {
       if (!signal.aborted) setLoading(false);
     }
@@ -795,11 +805,11 @@ export function SafetyWorkspace({
   const startCrashLoad = useCallback((keepShown = false) => {
     crashLoad.current?.abort();
     crashLoad.current = new AbortController();
-    void loadCrashes(crashLoad.current.signal, keepShown);
+    return loadCrashes(crashLoad.current.signal, keepShown);
   }, [loadCrashes]);
 
   useEffect(() => {
-    startCrashLoad();
+    void startCrashLoad();
     return () => crashLoad.current?.abort();
   }, [startCrashLoad]);
 
@@ -1657,7 +1667,11 @@ export function SafetyWorkspace({
               </button></>}
             </div>
             {editorMustRetrieve && ingest?.status !== "no_coverage" ? (
-              <p data-focus-key="ask-editor" tabIndex={-1} className="mt-2 text-xs text-muted-foreground">Ask an editor to retrieve and save the crashes.</p>
+              <p data-focus-key="ask-editor" tabIndex={-1} className="mt-2 text-xs text-muted-foreground">
+                {ingest?.status === "ready" || (response?.matchedCount ?? 0) > 0
+                  ? "See the saved crash results below."
+                  : "Ask an editor to retrieve and save the crashes."}
+              </p>
             ) : null}
             {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
             {error === PROJECT_HAS_NO_AREA && projectId ? (

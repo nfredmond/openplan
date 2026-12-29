@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import mapboxgl from "mapbox-gl";
+import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 
@@ -26,7 +27,7 @@ import {
   applyFitInstruction,
   fitInstructionFromGeometry,
   FIT_DURATION_MS,
-  FIT_PADDING,
+  fitPadding,
 } from "@/lib/cartographic/geometry-bbox";
 import {
   deploymentMapEngine,
@@ -470,7 +471,7 @@ export function CartographicMapBackdrop({
   }, []);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   // The library that built `mapRef`: Mapbox, or MapLibre on an open style.
-  const mapLibraryRef = useRef<MapLibrary>(mapboxgl);
+  const mapLibraryRef = useRef<MapLibrary | null>(null);
   // `new Map({ style })` starts the style request itself. The theme effect also
   // runs after that first render; without this ref it immediately called
   // `setStyle` with the same URL, cancelled the first request, and Mapbox logged
@@ -478,8 +479,7 @@ export function CartographicMapBackdrop({
   const appliedStyleRef = useRef<string | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [themeMounted, setThemeMounted] = useState(false);
-  // Already "ready" with no engine: the layer effects then find no map and stop.
-  const [ready, setReady] = useState(() => MAP_ENGINE.kind === "none");
+  const [ready, setReady] = useState(false);
   // The browser could not start the map library (no WebGL), or MapLibre never
   // arrived. The parchment then stays, as it does with no engine.
   const [cannotStart, setCannotStart] = useState(false);
@@ -615,7 +615,7 @@ export function CartographicMapBackdrop({
     const styleUrl = styleForEngine(MAP_ENGINE, mapboxBackdropStyle(backdropTheme)) as string;
     const home = homeMapViewRef.current;
 
-    return startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    return startMap(MAP_ENGINE, (gl) => {
       const map = new gl.Map({
         container,
         style: styleUrl,
@@ -646,13 +646,16 @@ export function CartographicMapBackdrop({
         }
       });
 
-      map.on("load", () => setReady(true));
       mapRef.current = map;
       mapLibraryRef.current = gl;
-      registerMapControls({
-        zoomIn: () => map.zoomIn(),
-        zoomOut: () => map.zoomOut(),
-        view: mapViewCamera(mapRef, () => { didInitialFitRef.current = true; }),
+      map.on("load", () => {
+        if (mapRef.current !== map) return;
+        setReady(true);
+        registerMapControls({
+          zoomIn: () => map.zoomIn(),
+          zoomOut: () => map.zoomOut(),
+          view: mapViewCamera(mapRef, () => { didInitialFitRef.current = true; }),
+        });
       });
 
       return () => {
@@ -660,12 +663,11 @@ export function CartographicMapBackdrop({
         map.remove();
         mapRef.current = null;
         appliedStyleRef.current = null;
-        // MapLibre rebuilds after this effect has run, so the layer effects must
-        // wait for the next map's `load`. Mapbox rebuilds in the same pass.
-        if (gl !== mapboxgl) setReady(false);
+        mapLibraryRef.current = null;
+        setReady(false);
       };
-    }, () => setCannotStart(true));
-  }, [suppressed, themeMounted, backdropTheme, registerMapControls]);
+    }, setCannotStart);
+  }, [suppressed, themeMounted, backdropTheme, registerMapControls, cannotStart]);
 
   // Swap style when theme toggles (without tearing down the whole map).
   useEffect(() => {
@@ -1717,9 +1719,10 @@ export function CartographicMapBackdrop({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    if (didInitialFitRef.current || userMovedMapRef.current) return;
+    if (mapFocus || didInitialFitRef.current || userMovedMapRef.current) return;
 
     // Built by the library that drew the map: MapLibre does not read Mapbox's bounds object.
+    if (!mapLibraryRef.current) return;
     const bounds = new mapLibraryRef.current.LngLatBounds();
     for (const collection of [
       aois,
@@ -1735,11 +1738,11 @@ export function CartographicMapBackdrop({
 
     didInitialFitRef.current = true;
     map.fitBounds(bounds, {
-      padding: FIT_PADDING,
+      padding: fitPadding(surfaceBesideTheMapInsets()),
       maxZoom: INITIAL_FIT_MAX_ZOOM,
       duration: 0,
     });
-  }, [ready, aois, projectMarkers, projectAreas, corridors, rtpCycles, engagementItems]);
+  }, [ready, mapFocus, aois, projectMarkers, projectAreas, corridors, rtpCycles, engagementItems]);
 
   /**
    * TAKE A FOCUS REQUEST AND POINT THE CAMERA — the acting half of the contract
@@ -2072,6 +2075,7 @@ export function CartographicMapBackdrop({
      */
     // Built by the library that drew the map: a Mapbox popup cannot attach to
     // a MapLibre map, which lacks the private methods it calls.
+    if (!mapLibraryRef.current) return;
     const transitPopup = new mapLibraryRef.current.Popup({
       closeButton: true,
       closeOnClick: true,
@@ -2447,6 +2451,18 @@ export function CartographicMapBackdrop({
                 : "saturate(0.7) contrast(0.95)",
           }}
         />
+      ) : null}
+      {!ready ? (
+        <div className="op-map-backdrop__notice">
+          <MapUnavailableNotice
+            cause={cannotStart ? "cannot_start" : drawsMap ? "loading" : "not_set_up"}
+            unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
+            stillWorks="You can still open missions and review their details."
+            className="bg-background"
+          >
+            {cannotStart ? <MapRetryButton mapRef={containerRef} onRetry={() => setCannotStart(false)} /> : null}
+          </MapUnavailableNotice>
+        </div>
       ) : null}
       {/*
         Parchment warm-tint overlay so the light basemap feels cartographic;

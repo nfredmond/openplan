@@ -64,7 +64,7 @@ export function AerialOrthoLayersPanel({
                   data-nothing-to-save
                   type="checkbox"
                   disabled={!mapReady}
-                  checked={selected[layer.custodyId] === true}
+                  checked={mapReady && selected[layer.custodyId] === true}
                   onChange={() => toggleSelected(layer.custodyId)}
                 />
                 <span className="min-w-0 flex-1">
