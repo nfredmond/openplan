@@ -54,7 +54,7 @@ function buildCSV(items: ExportItemRow[], categoryMap: Map<string, string>): str
   const headers = [
     "id", "title", "body", "submitted_by", "status", "source_type",
     "category_id", "category_label", "latitude", "longitude",
-    "moderation_notes", "created_at", "updated_at",
+    "created_at", "updated_at",
   ];
 
   const rows = items.map((item) => [
@@ -68,7 +68,6 @@ function buildCSV(items: ExportItemRow[], categoryMap: Map<string, string>): str
     escapeCsvField(item.category_id ? categoryMap.get(item.category_id) ?? "" : ""),
     item.latitude !== null ? String(item.latitude) : "",
     item.longitude !== null ? String(item.longitude) : "",
-    escapeCsvField(item.moderation_notes),
     escapeCsvField(item.created_at),
     escapeCsvField(item.updated_at),
   ].join(","));
@@ -87,9 +86,7 @@ type GeoJsonFeature = {
  * ArcGIS import natively. Uses the stored geometry (Point / LineString /
  * Polygon) when present, else synthesizes a Point from the representative
  * lat/lng; items with no location are skipped (returned as `skipped`) since a
- * feature without geometry isn't useful in a GIS layer. moderation_notes is
- * deliberately EXCLUDED from properties — it is an internal staff note that
- * should not travel into a portable file an agency may share onward.
+ * feature without geometry isn't useful in a GIS layer.
  */
 function buildGeoJSON(
   items: ExportItemRow[],
@@ -254,10 +251,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
           },
         },
         categories: exportCategories,
-        // Drop metadata_json from the export: it carries internal submission
-        // tracking (source_fingerprint / user_agent / referer_host) that must
-        // not travel into a downloadable file an agency may share onward.
-        items: items.map(({ metadata_json: _metadata, ...item }) => ({
+        // An agency may share these files onward, so none of the three carries
+        // submission tracking (metadata_json) or the private review notes.
+        items: items.map(({ metadata_json: _metadata, moderation_notes: _notes, ...item }) => ({
           ...item,
           categoryLabel: item.category_id ? categoryMap.get(item.category_id) ?? null : null,
         })),

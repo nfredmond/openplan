@@ -288,7 +288,7 @@ describe("GET /api/engagement/campaigns/[campaignId]/export", () => {
     expect(csvText).toContain("'@SUM(1+9)");
     expect(csvText).toContain("\"'=HYPERLINK");
     expect(csvText).toContain("'+1 530 555 0100");
-    expect(csvText).toContain("'-note that starts with a hyphen");
+    expect(csvText).not.toMatch(/moderation_notes|note that starts/);
     // No cell anywhere opens with a live formula character.
     expect(csvText).not.toMatch(/(^|,)=HYPERLINK/m);
     expect(csvText).not.toMatch(/(^|,)@SUM/m);
@@ -354,6 +354,7 @@ describe("GET /api/engagement/campaigns/[campaignId]/export", () => {
     // Internal submission tracking (IP fingerprint / user-agent / referer) must
     // not travel into a downloadable export an agency may share onward.
     expect(json.items[0]).not.toHaveProperty("metadata_json");
+    expect(json.items[0]).not.toHaveProperty("moderation_notes");
     expect(json.meta.handoffReadiness).toMatchObject({
       readyForHandoffCount: 1,
       actionableCount: 0,
