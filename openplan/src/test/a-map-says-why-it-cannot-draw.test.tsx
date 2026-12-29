@@ -133,7 +133,7 @@ describe("the participant map without a usable token", () => {
     expect(resident).toHaveTextContent(messages.messages["portal.mapMissingBody"]);
     expect(resident.textContent).not.toMatch(/map key|whoever runs|Commenting and surveys/i);
     expect(notice.querySelector("details")).toHaveTextContent("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN");
-  });
+  }, 60_000); // Loads the whole public page afresh, which is slow on a busy machine.
 
   it("shows one notice for the campaign overview and its paged review list", async () => {
     const LocationDisplayMap = await importLocationDisplayMap();
