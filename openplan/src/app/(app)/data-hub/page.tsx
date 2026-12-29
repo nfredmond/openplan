@@ -196,7 +196,7 @@ function FoldedRecordList({ rows, limit, noun }: { rows: ReactNode[]; limit: num
 
 export default async function DataHubPage({ searchParams }: {
   searchParams?: Promise<{ checks?: string | string[] }>;
-} = {}) {
+}) {
   const supabase = await createClient();
   const {
     data: { user },

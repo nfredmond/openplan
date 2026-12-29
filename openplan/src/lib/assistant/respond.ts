@@ -293,7 +293,7 @@ function workspaceWaitingLine(context: WorkspaceAssistantContext): string {
 
 /** Each kind of open funding work that is not empty, most urgent first. */
 function workspaceFundingItems(context: WorkspaceAssistantContext): Array<{ key: string; line: string; step: string }> {
-  const { counts } = context.operationsSummary;
+  const { counts, possibleGapProjectCount } = context.operationsSummary;
   const commands = fundingCommands(context.operationsSummary);
   const relinkBadge = commands.invoiceRelinkCommand?.badges[0]?.value;
   const relinks = typeof relinkBadge === "number" ? relinkBadge : 0;
@@ -350,7 +350,7 @@ function workspaceFundingItems(context: WorkspaceAssistantContext): Array<{ key:
     [
       counts.projectFundingGapProjects,
       commands.fundingGapCommand,
-      projects(counts.projectFundingGapProjects, "still has a gap after the grants being pursued.", "still have a gap after the grants being pursued."),
+      (possibleGapProjectCount ? "At most " : "") + projects(counts.projectFundingGapProjects, "still has a gap after the grants being pursued.", "still have a gap after the grants being pursued."),
       "Look at the gap",
     ],
   ];
@@ -360,7 +360,7 @@ function workspaceFundingItems(context: WorkspaceAssistantContext): Array<{ key:
 }
 
 function buildWorkspacePreview(context: WorkspaceAssistantContext): AssistantPreview {
-  const { readNotice, reimbursementNotice, counts, fundingGapUnassessed } = context.operationsSummary;
+  const { readNotice, reimbursementNotice, counts, fundingGapUnassessed, possibleGapProjectCount } = context.operationsSummary;
   const next = workspaceNextItem(context);
   const funding = workspaceFundingItems(context).find((item) => item.key !== context.operationsSummary.nextCommand?.key);
   const latestRun = context.recentRuns[0];
@@ -373,7 +373,7 @@ function buildWorkspacePreview(context: WorkspaceAssistantContext): AssistantPre
       { label: "Workspace", value: context.workspace.name ?? "Current" },
       { label: "Queue", value: queueDepth(context.operationsSummary) },
       { label: "Packet pressure", value: packetPressure(context.operationsSummary) },
-      { label: "Gap projects", value: fundingGapUnassessed ? "Unassessed" : `${counts.projectFundingGapProjects}` },
+      { label: "Gap projects", value: fundingGapUnassessed ? "Unassessed" : `${possibleGapProjectCount ? "At most " : ""}${counts.projectFundingGapProjects}` },
     ],
     facts: [
       context.recentProject ? `Latest project: ${describeProjectState(context.recentProject)}` : "No projects yet.",

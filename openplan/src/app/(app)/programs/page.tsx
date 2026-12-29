@@ -992,7 +992,7 @@ export default async function ProgramsPage({
                   label: "Likely dollars",
                   value: fundingOpportunitiesUnreadable || awardLinksUnreadable
                     ? "—"
-                    : formatMoney(pursuedDollars.amount, { precision: "whole", absent: "Not set" }),
+                    : formatMoney(pursuedDollars.amount, { precision: "whole", absent: "Not recorded" }),
                   note: fundingOpportunitiesUnreadable
                     ? "Unavailable while funding calls cannot be read."
                     : awardLinksUnreadable

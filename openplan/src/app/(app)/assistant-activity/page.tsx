@@ -47,7 +47,7 @@ const AUTHOR_TEXT = {
 
 export default async function AssistantActivityPage({ searchParams }: {
   searchParams?: Promise<ActivitySearch>;
-} = {}) {
+}) {
   const supabase = await createClient();
   const {
     data: { user },
