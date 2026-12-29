@@ -128,7 +128,7 @@ describe("the contract page", () => {
     state.unmappedSpend = [{ id: SPEND_ID, entry_date: "2026-09-10", amount: "1040.00", description: "Traffic counts" }] as ContractState["unmappedSpend"];
     const { container } = render(<ContractManagement initial={state} />);
     expect(screen.getByText("Synthetic staff · 2026-09-08 · Survey plan: check its cost and tasks, then approve it.")).toBeVisible();
-    expect(screen.getByText("Synthetic staff · 2026-09-09 · 2.00 hours · Site visit: not on this contract yet.")).toBeVisible();
+    expect(screen.getByText("Synthetic staff · 2026-09-09 · 2.00 hours · Site visit: not matched to a contract task yet.")).toBeVisible();
     expect(screen.getByText("Traffic counts · 2026-09-10 · $1,040.00: not on this contract yet.")).toBeVisible();
     for (const id of [SOURCE_ID, TIME_ID, SPEND_ID]) expect(container).not.toHaveTextContent(id);
   });
