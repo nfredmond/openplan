@@ -679,8 +679,7 @@ export function RtpPerformanceMeasureEditor({
         <div className="module-section-heading">
           <h2 id={headingId} tabIndex={-1} className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Performance measures</h2>
           <p className="module-section-description">
-            What this plan is trying to change, stated as numbers: where the region stands now, where it intends to
-            be, and where those numbers come from.
+            Baselines and targets, with the source each baseline came from.
           </p>
         </div>
         <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-sky-500/12 text-sky-700 dark:text-sky-300">
@@ -703,17 +702,8 @@ export function RtpPerformanceMeasureEditor({
 
       <div className="mt-5 space-y-4">
         {orderedMeasures.length === 0 ? (
-          <div className="module-empty-state space-y-2 text-sm">
-            <p>No performance measures recorded for this plan yet.</p>
-            <p>
-              A performance measure is how the plan says what it is trying to change and how anyone will know
-              whether it happened: the number today, the number the region is aiming for, the year each of those
-              describes, and where the numbers come from. Safety, pavement and bridge condition, transit ridership,
-              travel time reliability, whichever this region&apos;s goals are actually measured by.
-            </p>
-            {canWrite ? (
-              <p>Add the handful a board or a funder will ask about, and the plan can be checked against them later.</p>
-            ) : null}
+          <div className="module-empty-state text-sm">
+            No performance measures yet. A measure gives the number today, the target and where both numbers come from.
           </div>
         ) : (
           <div className="module-record-list">

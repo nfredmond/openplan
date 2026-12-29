@@ -125,6 +125,11 @@ function renderSection(
 }
 
 describe("the way into the document review", () => {
+  it("names the performance measures once", () => {
+    renderSection();
+    expect(screen.getAllByRole("heading", { name: "Performance measures" })).toHaveLength(1);
+  });
+
   it("links to it from the financial element, where a planner would otherwise retype the table", () => {
     renderSection();
     const link = screen.getByRole("link", { name: /Copy these figures out of the plan document/i });

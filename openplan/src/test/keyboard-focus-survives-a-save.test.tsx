@@ -271,9 +271,17 @@ describe("the regional plan's money lines and periods", () => {
     ok();
     render(<RtpFinancialLedgerEditor rtpCycleId="cycle" bands={BANDS} lines={[line("a", "Sales tax", "far")]} canWrite />);
     fireEvent.click(button("Remove Sales tax"));
+    expect(await screen.findByText("Funding source removal")).toBeInTheDocument();
     await confirmDestructiveAction("Remove this line");
     await waitFor(() => expect(screen.getByText("Far term", { selector: "p" })).toHaveFocus());
     expect(screen.getByRole("status")).toHaveTextContent("Removed.");
+  });
+
+  it("calls a cost a cost when it asks before removing one", async () => {
+    render(<RtpFinancialLedgerEditor rtpCycleId="cycle" bands={BANDS} lines={[{ ...line("a", "Road upkeep"), entryKind: "operations_maintenance" }]} canWrite />);
+    fireEvent.click(button("Remove Road upkeep"));
+    expect(await screen.findByText("Cost removal")).toBeInTheDocument();
+    expect(screen.queryByText("Funding source removal")).toBeNull();
   });
 
   it("keeps the typed line and explains a lost connection in plain words", async () => {

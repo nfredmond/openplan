@@ -368,9 +368,9 @@ describe("what the row says about its own evidence", () => {
   it("explains what a performance measure is when there are none", () => {
     render(<RtpPerformanceMeasureEditor rtpCycleId={CYCLE_ID} measures={[]} canWrite />);
 
-    expect(screen.getByText(/No performance measures recorded/i)).toBeInTheDocument();
+    expect(screen.getByText(/No performance measures yet/i)).toBeInTheDocument();
     // An empty state that only says "none" leaves a planner with nothing to do.
-    expect(screen.getByText(/where the numbers come from/i)).toBeInTheDocument();
+    expect(screen.getByText(/where both numbers come from/i)).toBeInTheDocument();
   });
 
   it("offers a reader no way to author anything", () => {

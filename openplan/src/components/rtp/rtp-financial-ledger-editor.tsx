@@ -522,7 +522,7 @@ export function RtpFinancialLedgerEditor({
     // Asked before, not undone after: the row is deleted outright, and it is
     // money in a financial element a board may already have adopted.
     const confirmed = await confirm({
-      headline: "Funding source removal",
+      headline: isCostKind(line.entryKind) ? "Cost removal" : "Funding source removal",
       prompt: `Remove “${line.sourceName}” (${formatAmount(line.amount)}) from this plan's financial element?`,
       consequence:
         "This cannot be undone, and the comparison of costs and revenue will be recomputed without it.",
