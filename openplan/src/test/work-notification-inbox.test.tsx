@@ -173,6 +173,31 @@ describe("the reminder panel", () => {
     expect(screen.getByText("Award lapse")).toBeTruthy();
   });
 
+  it("orders one run by deadline before the cap and keeps newer notices first", async () => {
+    const older = { ...rows()[0], id: "older", created_at: "2026-08-10T13:00:00Z", due_on: "2026-07-30" };
+    const db = new FakeWorkDb({ maxRows: 1, tables: { work_notifications: [
+      older, { ...rows()[0], id: "a" }, { ...rows()[1], id: "z" }, { ...rows()[0], id: "b", due_on: "2026-08-05" },
+    ] } });
+    expect(await loadWorkNotifications(db, ALICE, { limit: 2 })).toMatchObject({ ok: true, truncated: true, rows: [{ id: "a" }, { id: "b" }] });
+  });
+
+  it("orders same-run notices on the days displayed, including a timed deadline already past today", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-05T02:00:00Z") });
+    try {
+      const common = { ...rows()[0], workspace_id: "west", due_on: "2027-01-04" };
+      const db = new FakeWorkDb({ maxRows: 1, tables: {
+        workspaces: [{ id: "west", time_zone: "America/Los_Angeles" }],
+        work_notifications: [common, { ...common, id: "b" }, { ...common, id: "a", subject_table: "funding_opportunities", subject_id: "call",
+          kind: "grant_application_due", due_on: "2027-01-05" }],
+        funding_opportunities: [{ id: "call", decision_state: "pursue", opportunity_status: "open", closes_at: "2027-01-05T01:00:00Z" }],
+      } });
+      expect(await loadWorkNotifications(db, ALICE, { limit: 1 })).toMatchObject({ ok: true, truncated: true, rows: [{ id: "a", dueOn: "2027-01-04" }] });
+      expect(await loadWorkNotifications(db, ALICE)).toMatchObject({ ok: true, rows: [{ id: "a", dueOn: "2027-01-04" }, { id: "n-overdue" }, { id: "b" }] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("opens the exact changed opportunity in its workspace and labels a cleared date as recorded", async () => {
     const body = "Pursue-or-skip decision deadline recorded in OpenPlan. Previous: 2026-10-18T18:00:00.123456Z. New: not recorded (cleared). Actor unknown.";
     await renderPanel(await inboxFrom([{
@@ -291,7 +316,7 @@ describe("the reminder panel", () => {
     expect(inbox).toMatchObject({ ok: true, truncated: true, rows: [{ id: "d" }, { id: "c" }] });
     const pages = db.reads.filter(read => read.table === "work_notifications");
     expect(pages.map(read => read.range?.[0])).toEqual([0, 25, 50, 75, 100, 125, 150, 175, 200]);
-    expect(pages[0].thenBy).toEqual([{ column: "id", ascending: false }]);
+    expect(pages[0].thenBy).toEqual([{ column: "due_on", ascending: true }, { column: "id", ascending: false }]);
     expect(db.reads.length).toBeLessThan(40);
   });
 

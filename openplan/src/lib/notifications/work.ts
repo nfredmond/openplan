@@ -1933,9 +1933,8 @@ type InboxQuery = PromiseLike<PagedReadPage<Record<string, unknown>>> & {
 };
 
 /**
- * Check the records a page at a time until one more current notice proves there
- * is another page. A scan stopped by its page limit keeps what it found and says
- * there is more.
+ * Read through the dates that can sort into the last place on screen. A scan
+ * stopped by its page limit keeps what it found and says there is more.
  */
 async function currentNotices(supabase: unknown, recipientUserId: string, limit: number, now: Date) {
   const client = supabase as InboxReadClient;
@@ -1944,6 +1943,8 @@ async function currentNotices(supabase: unknown, recipientUserId: string, limit:
   const current = [];
   let from = 0;
   let total = 0;
+  let through: string | null = null;
+  let run: unknown;
   for (let page = 0; page < INBOX_MAX_PAGES; page++) {
     const { data, error, count } = await client
       .from("work_notifications")
@@ -1951,6 +1952,7 @@ async function currentNotices(supabase: unknown, recipientUserId: string, limit:
       .eq("recipient_user_id", recipientUserId)
       .eq("is_read", false)
       .order("created_at", { ascending: false })
+      .order("due_on", { ascending: true })
       .order("id", { ascending: false })
       .range(from, from + ID_FILTER_BATCH_SIZE - 1);
     if (error || !data) throw new Error(error?.message ?? "The reminder read returned no records.");
@@ -1959,11 +1961,12 @@ async function currentNotices(supabase: unknown, recipientUserId: string, limit:
       shownApplications.clear();
       seen.clear();
       current.length = 0;
+      through = null;
       from = total = 0;
       continue;
     }
     total = count ?? total;
-    if (!data.length) return { current, truncated: false };
+    if (!data.length) return { current, truncated: current.length > limit };
     const stored = data.filter(row => !seen.has(String(row.id)));
     const { todayFor, calendarFor } = await loadSweepCalendars(
       supabase as WorkSweepClient,
@@ -1978,15 +1981,22 @@ async function currentNotices(supabase: unknown, recipientUserId: string, limit:
       const id = String(row.id);
       seen.add(id);
       if (awards.obsoleteIds.has(id) || grants.obsoleteIds.has(id)) continue;
+      // UTC keys can move a day in either direction on the displayed calendar.
+      // Finish that overlap within this run before choosing which rows to show.
+      if (current.length >= limit && (!through || row.created_at !== run
+        || !row.due_on || String(row.due_on) > through)) return { current, truncated: true };
       const subject = String(row.subject_id);
       current.push({
         row, calendar: calendarFor(rowWorkspaceId(row) ?? ""),
         grant: grants.byId.get(subject), award: awards.byId.get(subject), report: awards.reports.get(subject),
       });
-      if (current.length > limit) return { current, truncated: true };
+      if (current.length === limit && row.due_on) {
+        run = row.created_at;
+        through = addDays(String(row.due_on), 2);
+      }
     }
     from += data.length;
-    if (from === count) return { current, truncated: false };
+    if (from === count) return { current, truncated: current.length > limit };
   }
   if (current.length) return { current, truncated: true };
   throw new Error("The unread reminders could not all be checked.");
@@ -2013,10 +2023,9 @@ export async function loadWorkNotifications(
   try {
     const now = new Date();
     const { current, truncated } = await currentNotices(supabase, recipientUserId, limit, now);
-    const listed = current.slice(0, limit);
-    const actorName = await loadActorNames(listed.map(item => item.row), recipientUserId, options.loadRoster);
-
-    const rows = listed.map(({ row, calendar, grant, award, report }): WorkNotificationInboxRow => {
+    const actorName = await loadActorNames(current.map(item => item.row), recipientUserId, options.loadRoster);
+    const overdue = new Set<string>();
+    const rows = current.map(({ row, calendar, grant, award, report }): WorkNotificationInboxRow => {
       const kind = asString(row.kind);
       const timeZone = zoneOf(calendar);
       const said = grant && kind === "grant_decision_due"
@@ -2029,6 +2038,7 @@ export async function loadWorkNotifications(
       // The stored balance described the sweep. Later claims can change it without changing the deadline.
       const spendBy = award && kind === "award_expenditure_due" ? awardSpendBy(award, now, calendar) : null;
       const dueOn = said?.dueDay ?? spendBy?.dueDay ?? asString(row.due_on);
+      if (said?.isOverdue ?? spendBy?.isOverdue ?? isDeadlinePast(dueOn, now, calendar)) overdue.add(String(row.id));
       let body = kind === "award_expenditure_due"
         ? spendBy ? spendBySentence(spendBy.dueDay, spendBy.isOverdue) : "Check the award for the current spend-by date."
         : said?.body ?? reminderBody(row, timeZone, actorName);
@@ -2056,7 +2066,10 @@ export async function loadWorkNotifications(
       return { ...common, kind: reminderKind, dueOn };
     });
 
-    return { ok: true, rows, truncated };
+    // Keep new runs first. A timed closing can already be overdue on a day that is still open.
+    rows.sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "")
+      || Number(overdue.has(b.id)) - Number(overdue.has(a.id)) || (a.dueOn ?? "9999-12-31").localeCompare(b.dueOn ?? "9999-12-31"));
+    return { ok: true, rows: rows.slice(0, limit), truncated };
   } catch (error) {
     const message = error instanceof Error ? error.message : "the reminder read threw";
     return { ok: false, pending: looksLikePendingSchema(message), message };
