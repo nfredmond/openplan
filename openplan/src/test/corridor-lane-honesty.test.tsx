@@ -322,6 +322,10 @@ describe("census measurement coverage (real summarizer, real boundary)", () => {
       race: false,
       poverty: false,
       commuteMode: false,
+      transitCommute: false,
+      walkCommute: false,
+      bikeCommute: false,
+      wfhCommute: false,
       vehicleAccess: false,
       income: false,
     });

@@ -4,7 +4,8 @@ import type { ExpressionSpecification } from "mapbox-gl";
 
 const fetchJson = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/data-sources/http", () => ({ fetchJsonWithRetry: fetchJson }));
-import { fetchAcsForCounties, summarizeCensusTracts } from "@/lib/data-sources/census";
+import { withMeasuredFigures } from "@/lib/analysis/run-evidence";
+import { censusReportedFigures, fetchAcsForCounties, summarizeCensusTracts } from "@/lib/data-sources/census";
 import { screenEquity } from "@/lib/data-sources/equity";
 import { buildRepresentativeness } from "@/lib/engagement/representativeness";
 import { fetchTractOverlayFeatures } from "@/lib/data-sources/census-geometry";
@@ -110,6 +111,25 @@ describe("ACS source availability survives into map paint", () => {
     expect(screening).toMatchObject({ highMinorityTracts: 0, highPovertyTracts: 0, disadvantagedTracts: 0, proxyDisadvantagedFlag: null });
     const metric = buildRepresentativeness([tract], new Map([[tract.geoid, 3]])).metrics.find(({ key }) => key === (share === "pctMinority" ? "minority" : "belowPoverty"));
     expect(metric).toMatchObject({ baselinePct: null, respondentPct: null });
+  });
+
+  it.each([
+    ["B08301_010E", "pctTransit"],
+    ["B08301_019E", "pctWalk"],
+    ["B08301_018E", "pctBike"],
+    ["B08301_021E", "pctWfh"],
+  ] as const)("requires a count and a universe in the same tract for %s (%s)", async (column, share) => {
+    const withheld = (await readOverlay({ [column]: "-666666666" })).tract;
+    const noUniverse = (await readOverlay({ B08301_001E: "0", [column]: "20" })).tract;
+    const zero = (await readOverlay({ [column]: "0" })).tract;
+    const reported = (await readOverlay({ [column]: "20" })).tract;
+    const missing = summarizeCensusTracts([withheld, noUniverse]);
+    expect(censusReportedFigures(missing)[share]).toBeNull();
+    const saved = withMeasuredFigures({ censusMeasuredUniverses: missing.measured, [share]: 0, highTransitDependencyTracts: 0 });
+    expect(saved[share]).toBeNull();
+    expect(saved.highTransitDependencyTracts).toBe(share === "pctTransit" ? null : 0);
+    expect(censusReportedFigures(summarizeCensusTracts([zero]))[share]).toBe(0);
+    expect(censusReportedFigures(summarizeCensusTracts([withheld, reported, noUniverse]))[share]).toBe(20);
   });
 
   it("keeps a reported zero, and a burden that was read still flags the tract", async () => {
