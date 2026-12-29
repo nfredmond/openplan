@@ -1047,6 +1047,10 @@ describe("EngagementCampaignDetailPage", () => {
       expect(scroller).toContainElement(table);
       expect(scroller).not.toHaveTextContent("want? × travel?");
       expect(scroller).not.toHaveTextContent("40 approved responses");
+      // The answer names stay put while the counts scroll under them.
+      for (const label of [...within(table).getAllByRole("rowheader"), within(table).getByRole("columnheader", { name: "Answer" })]) {
+        expect(label).toHaveClass("sticky", "left-0", "bg-card");
+      }
     });
 
     it("compares nothing for someone whose role could not be confirmed, or an address from another survey", async () => {
