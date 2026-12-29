@@ -12,7 +12,7 @@ import {
   mergeScenarioLaunchPayload,
 } from "@/lib/models/run-launch";
 import { MANAGED_RUN_MODE_KEYS, getManagedRunModeDefinition } from "@/lib/models/run-modes";
-import { fetchCensusForCorridor } from "@/lib/data-sources/census";
+import { censusIncompleteNote, fetchCensusForCorridor } from "@/lib/data-sources/census";
 import { fetchLODESForCorridor } from "@/lib/data-sources/lodes";
 import { runABM, DEFAULT_ABM_SEED } from "@/lib/models/sketch-abm/abm-runner";
 import {
@@ -935,7 +935,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
           };
           const census = await fetchCensusForCorridor(corridorForApi);
           if (!census.tracts.length) {
-            throw new Error("Census returned no census tracts in the study-area counties; the sketch activity model has no zones to run.");
+            throw new Error(
+              // Withheld figures have their own cause, and some of them a retry fixes.
+              censusIncompleteNote(census.clip) ??
+                "Census returned no census tracts in the study-area counties; the sketch activity model has no zones to run."
+            );
           }
 
           if (census.tracts.length > SKETCH_ABM_MAX_ZONES) {

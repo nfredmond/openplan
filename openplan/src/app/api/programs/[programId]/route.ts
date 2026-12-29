@@ -3,7 +3,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadProgramAccess } from "@/lib/programs/api";
-import { replaceLinkSet, restoreLinkSet } from "@/lib/api/link-replacement";
+import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import {
   buildProgramReadiness,
@@ -13,7 +13,8 @@ import {
   PROGRAM_TYPE_OPTIONS,
   type ProgramLinkType,
 } from "@/lib/programs/catalog";
-import { PROGRAM_LINKS_MAX, readLinkedRecords } from "@/lib/programs/links";
+import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { addProgramLinks, PROGRAM_LINKS_MAX, readLinkedRecords, removeProgramLinks } from "@/lib/programs/links";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 
 const PROGRAM_TYPES = PROGRAM_TYPE_OPTIONS.map((option) => option.value) as [string, ...string[]];
@@ -27,11 +28,11 @@ const paramsSchema = z.object({
 const programLinkInputSchema = z.object({
   linkType: z.enum(PROGRAM_LINK_TYPES),
   linkedId: z.string().uuid(),
-  label: z.string().trim().max(160).optional(),
 });
 
+// Strict: a field this route does not know is refused, never dropped from a save that reports success.
 const patchProgramSchema = z
-  .object({
+  .strictObject({
     projectId: z.union([z.string().uuid(), z.null()]).optional(),
     title: z.string().trim().min(1).max(160).optional(),
     programType: z.enum(PROGRAM_TYPES).optional(),
@@ -43,18 +44,13 @@ const patchProgramSchema = z
     nominationDueAt: z.union([z.string().datetime(), z.null()]).optional(),
     adoptionTargetAt: z.union([z.string().datetime(), z.null()]).optional(),
     summary: z.union([z.string().trim().max(4000), z.null()]).optional(),
-    links: z.array(programLinkInputSchema).max(PROGRAM_LINKS_MAX).optional(),
-    /** The kinds `links` replaces. Every other kind stays as stored. Left out, `links` replaces them all. */
-    replaceLinkTypes: z.array(z.enum(PROGRAM_LINK_TYPES)).min(1).optional(),
+    /** Links to add and links to take out. Every link not named here stays as stored. */
+    addLinks: z.array(programLinkInputSchema).max(PROGRAM_LINKS_MAX).optional(),
+    removeLinks: z.array(programLinkInputSchema).max(PROGRAM_LINKS_MAX).optional(),
   })
   .refine((value) => Object.values(value).some((item) => item !== undefined), {
     message: "At least one field must be updated",
-  })
-  .refine(
-    ({ links, replaceLinkTypes }) =>
-      !replaceLinkTypes || Boolean(links?.every((link) => replaceLinkTypes.includes(link.linkType))),
-    { message: "Links must be of the kinds being replaced" }
-  );
+  });
 
 type RouteContext = {
   params: Promise<{ programId: string }>;
@@ -109,9 +105,7 @@ const LINK_TARGET_CONFIG: Record<
   },
 };
 
-function dedupeLinks(links: LinkInput[] | undefined): LinkInput[] {
-  if (!links?.length) return [];
-
+function dedupeLinks(links: LinkInput[]): LinkInput[] {
   const seen = new Set<string>();
   const deduped: LinkInput[] = [];
 
@@ -166,7 +160,7 @@ async function validateProgramLinks(
     preparedLinks: dedupedLinks.map((link) => ({
       link_type: link.linkType as ProgramLinkType,
       linked_id: link.linkedId,
-      label: link.label?.trim() || labels.get(`${link.linkType}:${link.linkedId}`) || null,
+      label: labels.get(`${link.linkType}:${link.linkedId}`) || null,
     })),
   };
 }
@@ -558,6 +552,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Invalid program id" }, { status: 400 });
     }
 
+    if (readAssistantExecutionSource(request) !== "manual") {
+      audit.warn("planner_agent_execution_refused", { programId: parsedParams.data.programId });
+      return NextResponse.json(
+        { error: "Editing a program is not a registered Planner Agent action. Open the program to edit it." },
+        { status: 403 }
+      );
+    }
+
     const payloadBody = await readJsonOrNullWithLimit(request, BODY_LIMITS.normalJson);
 
     if (!payloadBody.ok) return payloadBody.response;
@@ -568,16 +570,6 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
       return NextResponse.json({ error: "Invalid input" }, { status: 400 });
-    }
-
-    const fiscalYearStart = parsed.data.fiscalYearStart;
-    const fiscalYearEnd = parsed.data.fiscalYearEnd;
-    if (
-      typeof fiscalYearStart === "number" &&
-      typeof fiscalYearEnd === "number" &&
-      fiscalYearEnd < fiscalYearStart
-    ) {
-      return NextResponse.json({ error: "Fiscal year end must be after fiscal year start" }, { status: 400 });
     }
 
     const supabase = await createClient();
@@ -609,6 +601,17 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
     }
 
+    // A save names only the fields that changed, so each year is checked against the stored other one.
+    const { fiscalYearStart = access.program.fiscal_year_start, fiscalYearEnd = access.program.fiscal_year_end } =
+      parsed.data;
+    if (
+      typeof fiscalYearStart === "number" &&
+      typeof fiscalYearEnd === "number" &&
+      fiscalYearEnd < fiscalYearStart
+    ) {
+      return NextResponse.json({ error: "Fiscal year end must be after fiscal year start" }, { status: 400 });
+    }
+
     const detailSupabase = access.supabase as Awaited<ReturnType<typeof createClient>>;
     const projectId = parsed.data.projectId === undefined ? access.program.project_id : parsed.data.projectId;
 
@@ -634,45 +637,27 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
     }
 
-    let preparedLinks: PreparedProgramLink[] | undefined;
-    if (parsed.data.links) {
-      const linkValidation = await validateProgramLinks(detailSupabase, access.program.workspace_id, parsed.data.links);
-
-      if ("error" in linkValidation && linkValidation.error) {
-        audit.error("program_links_validation_failed", {
-          programId: access.program.id,
-          message: linkValidation.error.message,
-          code: linkValidation.error.code ?? null,
-        });
-        return NextResponse.json({ error: "Failed to verify linked records" }, { status: 500 });
-      }
-
-      if ("invalid" in linkValidation && linkValidation.invalid) {
-        return NextResponse.json({ error: "One or more linked records are invalid" }, { status: 400 });
-      }
-
-      preparedLinks = linkValidation.preparedLinks ?? [];
+    const linkValidation = await validateProgramLinks(
+      detailSupabase,
+      access.program.workspace_id,
+      parsed.data.addLinks ?? []
+    );
+    if ("error" in linkValidation && linkValidation.error) {
+      audit.error("program_links_validation_failed", {
+        programId: access.program.id,
+        message: linkValidation.error.message,
+        code: linkValidation.error.code ?? null,
+      });
+      return NextResponse.json({ error: "Failed to verify linked records" }, { status: 500 });
     }
-
-    const { replaceLinkTypes } = parsed.data;
-    if (preparedLinks && replaceLinkTypes) {
-      const stored = await detailSupabase.from("program_links").select("link_type").eq("program_id", access.program.id);
-      if (stored.error || !stored.data) {
-        audit.error("program_links_count_failed", {
-          programId: access.program.id,
-          message: stored.error?.message ?? null,
-          code: stored.error?.code ?? null,
-        });
-        return NextResponse.json({ error: "Failed to load the current program links" }, { status: 500 });
-      }
-      const kept = stored.data.filter((link) => !replaceLinkTypes.includes(link.link_type)).length;
-      if (kept + preparedLinks.length > PROGRAM_LINKS_MAX) {
-        return NextResponse.json(
-          { error: `A program can hold ${PROGRAM_LINKS_MAX} linked records. Nothing was saved.` },
-          { status: 409 }
-        );
-      }
+    if (!linkValidation.preparedLinks) {
+      return NextResponse.json({ error: "One or more linked records are invalid" }, { status: 400 });
     }
+    const linksToAdd = linkValidation.preparedLinks;
+    const linksToRemove = dedupeLinks(parsed.data.removeLinks ?? []).map((link) => ({
+      link_type: link.linkType,
+      linked_id: link.linkedId,
+    }));
 
     const updatePayload: Record<string, unknown> = {};
     if (parsed.data.title !== undefined) updatePayload.title = parsed.data.title.trim();
@@ -687,87 +672,77 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (parsed.data.adoptionTargetAt !== undefined) updatePayload.adoption_target_at = parsed.data.adoptionTargetAt;
     if (parsed.data.summary !== undefined) updatePayload.summary = parsed.data.summary?.trim() || null;
 
-    const linkReplacement =
-      preparedLinks !== undefined
-        ? await replaceLinkSet({
-            supabase: detailSupabase,
-            table: "program_links",
-            ownerColumn: "program_id",
-            ownerId: access.program.id,
-            createdBy: user.id,
-            nextLinks: preparedLinks,
-            linkTypes: replaceLinkTypes,
-          })
-        : null;
+    // The program row goes first. A program deleted meanwhile stops the save before any link changes.
+    const updatedFields = Object.keys(updatePayload);
+    if (updatedFields.length > 0) {
+      const update = await detailSupabase
+        .from("programs")
+        .update(updatePayload)
+        .eq("id", access.program.id)
+        .eq("workspace_id", access.program.workspace_id)
+        .select("id")
+        .maybeSingle();
 
-    if (linkReplacement && !linkReplacement.ok) {
-      audit.error(`program_links_${linkReplacement.stage}_failed`, {
-        programId: access.program.id,
-        message: linkReplacement.error.message,
-        code: linkReplacement.error.code ?? null,
-        rollbackRestored: linkReplacement.rollback?.ok ?? null,
-        rollbackDeleteCode: linkReplacement.rollback?.deleteError?.code ?? null,
-        rollbackInsertCode: linkReplacement.rollback?.insertError?.code ?? null,
-      });
-
-      return NextResponse.json(
-        {
-          error:
-            linkReplacement.stage === "snapshot"
-              ? "Failed to load the current program links"
-              : linkReplacement.stage === "delete"
-                ? "Failed to refresh linked records"
-                : linkReplacement.rollback?.ok
-                  ? "Failed to save linked records. Previous links were restored."
-                  : "Failed to save linked records and restore the previous link set.",
-        },
-        { status: 500 }
-      );
-    }
-
-    if (Object.keys(updatePayload).length > 0) {
-      const { error: updateError } = await detailSupabase.from("programs").update(updatePayload).eq("id", access.program.id);
-
-      if (updateError) {
-        const rollback = linkReplacement?.ok
-          ? await restoreLinkSet({
-              supabase: detailSupabase,
-              table: "program_links",
-              ownerColumn: "program_id",
-              ownerId: access.program.id,
-              createdBy: user.id,
-              links: linkReplacement.previousLinks,
-              linkTypes: replaceLinkTypes,
-            })
-          : null;
-
+      if (isWriteFailure(update.error)) {
         audit.error("program_update_failed", {
           programId: access.program.id,
-          message: updateError.message,
-          code: updateError.code ?? null,
-          linksRestored: rollback?.ok ?? null,
-          rollbackDeleteCode: rollback?.deleteError?.code ?? null,
-          rollbackInsertCode: rollback?.insertError?.code ?? null,
+          message: update.error?.message ?? null,
+          code: update.error?.code ?? null,
         });
-        return NextResponse.json(
-          {
-            error: rollback
-              ? rollback.ok
-                ? "Failed to update program. Previous links were restored."
-                : "Failed to update program after linked records changed."
-              : "Failed to update program",
-          },
-          { status: 500 }
-        );
+        return NextResponse.json({ error: "Failed to update program. Nothing was saved." }, { status: 500 });
       }
+      if (writeMatchedNoRows(update)) {
+        audit.error("program_update_matched_no_rows", { programId: access.program.id, userId: user.id });
+        return noRowsMatchedResponse({ subject: "program", targetWasVerified: true });
+      }
+    }
+    // A refused link change says what the save already kept. Sending the same save again is safe.
+    const detailsKept = updatedFields.length > 0 ? "The details were saved. " : "";
+
+    const addition =
+      linksToAdd.length > 0
+        ? await addProgramLinks(detailSupabase, {
+            programId: access.program.id,
+            userId: user.id,
+            links: linksToAdd,
+            removing: linksToRemove,
+          })
+        : { added: 0, failure: null };
+    if (addition.failure) {
+      const { status, message, cause } = addition.failure;
+      audit.error("program_links_add_failed", {
+        programId: access.program.id,
+        status,
+        message: cause?.message ?? message,
+        code: cause?.code ?? null,
+        updatedFields,
+      });
+      return NextResponse.json({ error: `${detailsKept}${message}` }, { status });
+    }
+
+    const removal = await removeProgramLinks(detailSupabase, { programId: access.program.id, links: linksToRemove });
+    if (removal.error) {
+      audit.error("program_links_remove_failed", {
+        programId: access.program.id,
+        added: addition.added,
+        removed: removal.removed,
+        message: removal.error.message,
+        code: removal.error.code ?? null,
+        updatedFields,
+      });
+      return NextResponse.json(
+        { error: `${detailsKept}Some linked records could not be removed. Save again to finish.` },
+        { status: 500 }
+      );
     }
 
     audit.info("program_updated", {
       userId: user.id,
       programId: access.program.id,
       durationMs: Date.now() - startedAt,
-      updatedFields: Object.keys(updatePayload),
-      linkCount: preparedLinks?.length ?? null,
+      updatedFields,
+      linksAdded: addition.added,
+      linksRemoved: removal.removed,
     });
 
     return NextResponse.json({ ok: true }, { status: 200 });

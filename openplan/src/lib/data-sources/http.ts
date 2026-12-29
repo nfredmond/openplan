@@ -10,6 +10,12 @@ type FetchJsonOptions = {
    * served as the answer until the cache entry expires.
    */
   cacheWhen?: (payload: unknown) => boolean;
+  /**
+   * What a successful answer with no body means for this request. Without it
+   * that answer is null, the same as a failed request. It is cached only when
+   * `cacheWhen` admits it.
+   */
+  emptyBody?: unknown;
   retryNonIdempotentMethods?: boolean;
 };
 
@@ -511,12 +517,13 @@ export async function fetchJsonWithRetry<T>(
         );
       } else {
         if (shouldTreatResponseAsEmptyBody(method, response.status)) {
-          if (shouldUseResponseCache && key) {
-            responseCache.set(key, { payload: null, expiresAt: Date.now() + cacheTtlMs });
+          const empty = (options.emptyBody ?? null) as T | null;
+          if (shouldUseResponseCache && key && (empty === null || !options.cacheWhen || options.cacheWhen(empty))) {
+            responseCache.set(key, { payload: cloneCachedPayload(empty), expiresAt: Date.now() + cacheTtlMs });
             enforceCacheLimit();
           }
 
-          return null;
+          return empty;
         }
 
         let payload: T;
