@@ -249,7 +249,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   spine: 2,
   "study area": 19,
   submission: 3,
-  surface: 4,
+  surface: 3,
   trace: 0,
   upstream: 0,
   // The cross-workspace package notice uses the real membership object three
