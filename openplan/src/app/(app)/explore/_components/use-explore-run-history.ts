@@ -102,6 +102,7 @@ export function useExploreRunHistory({
 
       setAnalysisResult({
         runId: run.id,
+        corridor_geojson: run.corridor_geojson,
         projectId: run.project_id ?? null,
         title: run.title,
         createdAt: run.created_at,

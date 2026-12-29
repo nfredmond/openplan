@@ -176,7 +176,7 @@ function crashCoverage(metrics: MetricsRecord) {
   const unrecorded = !source || ["unknown", "source-unavailable", "out-of-coverage"].includes(source) ? "no crash source recorded"
     : !scope ? "crash severities covered not recorded"
     : !years.length ? "crash years not recorded"
-    : snapshot?.truncated !== false ? "not recorded whether every crash was read"
+    : typeof snapshot?.truncated !== "boolean" ? "not recorded whether every crash was read"
     : null;
   const label = typeof snapshot?.label === "string" && snapshot.label.trim() ? snapshot.label : source;
   // A completed extract says what was read, never that every crash was reported.
@@ -222,9 +222,49 @@ function readMetric(metrics: MetricsRecord, key: string): { value: number | null
   return { value, label: value === null ? absentFigureLabel(metrics, key) : `${value}` };
 }
 
+// Compare the saved footprint exactly. A different first vertex, winding,
+// hole order or multipart order does not change the area. Never round a point.
+function ringKey(ring: unknown): string | null {
+  if (!Array.isArray(ring) || ring.length < 4) return null;
+  const points: string[] = [];
+  for (const point of ring) {
+    if (!Array.isArray(point) || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) return null;
+    const key = `${point[0]},${point[1]}`;
+    if (points.at(-1) !== key) points.push(key);
+  }
+  if (points.pop() !== points[0] || points.length < 3) return null;
+  const start = points.reduce((best, point, i) => point < points[best] ? i : best, 0);
+  const rotated = points.slice(start).concat(points.slice(0, start));
+  const tail = rotated.slice(1);
+  return rotated[0] + "|" + [tail.join("|"), tail.reverse().join("|")].sort()[0];
+}
+
+function areaKey(value: unknown) {
+  const shape = value as { type?: string; coordinates?: unknown } | null;
+  const parts = shape?.type === "Polygon" ? [shape.coordinates]
+    : shape?.type === "MultiPolygon" ? shape.coordinates : null;
+  if (!Array.isArray(parts) || !parts.length) return null;
+  const polygons: string[] = [];
+  for (const polygon of parts) {
+    if (!Array.isArray(polygon) || !polygon.length) return null;
+    const [outer, ...holes] = polygon.map(ringKey);
+    if (!outer || holes.includes(null)) return null;
+    polygons.push([outer, ...holes.sort()].join("/"));
+  }
+  return polygons.sort().join(";");
+}
+
+export function studyAreaRefusal(current: unknown, baseline: unknown): string | null {
+  const a = areaKey(current);
+  const b = areaKey(baseline);
+  if (!a || !b) return "Cannot tell whether the study areas match. A saved boundary is missing or incomplete.";
+  return a === b ? null : "The study areas differ.";
+}
+
 export function buildMetricDeltas(
   currentStored: MetricsRecord,
-  baselineStored: MetricsRecord
+  baselineStored: MetricsRecord,
+  areaRefusal: string | null = null
 ): MetricDelta[] {
   const currentMetrics = presentRunMetrics(currentStored);
   const baselineMetrics = presentRunMetrics(baselineStored);
@@ -243,10 +283,11 @@ export function buildMetricDeltas(
     // A score that carries both kinds of figure can be refused for both reasons,
     // and the reader is owed each one.
     const reasons = [
-      transitRefusal !== null && TRANSIT_SENSITIVE_METRIC_KEYS.has(key) ? transitRefusal : null,
-      censusRefusal !== null && CENSUS_SENSITIVE_METRIC_KEYS.has(key) ? censusRefusal : null,
+      areaRefusal,
       CRASH_METRICS.has(key) && [currentMetrics[key], baselineMetrics[key]].some(value => asNumber(value) !== null)
         ? key === "totalFatalCrashes" ? crash.fatalReason : crash.reason : null,
+      TRANSIT_SENSITIVE_METRIC_KEYS.has(key) ? transitRefusal : null,
+      CENSUS_SENSITIVE_METRIC_KEYS.has(key) ? censusRefusal : null,
     ].filter((reason): reason is string => reason !== null);
     const incomparableReason = reasons.length > 0 ? reasons.join(" ") : null;
 

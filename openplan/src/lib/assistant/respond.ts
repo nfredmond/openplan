@@ -29,7 +29,7 @@ import {
   resolveRtpPacketWorkPostureFromCounts,
   resolveRtpPacketWorkPostureFromFreshnessLabel,
 } from "@/lib/assistant/rtp-packet-posture";
-import { buildMetricDeltas } from "@/lib/analysis/compare";
+import { buildMetricDeltas, studyAreaRefusal } from "@/lib/analysis/compare";
 import { absentFigureLabel } from "@/lib/analysis/run-evidence";
 import { replyLink, withoutRecordLinks } from "@/lib/assistant/reply-links";
 import { buildInvoicingHref } from "@/lib/invoicing/triage-links";
@@ -1948,7 +1948,8 @@ function buildRunResponse(context: RunAssistantContext, workflowId: string): Ass
   const openStep = `Open the run in ${replyLink("Analysis Studio", buildAnalysisHref(run.id, baselineRun?.id ?? null))}.`;
 
   if (workflowId === "run-compare") {
-    const deltas = baselineRun ? buildMetricDeltas(run.metrics, baselineRun.metrics) : [];
+    const area = baselineRun && studyAreaRefusal(run.corridor_geojson, baselineRun.corridor_geojson);
+    const deltas = baselineRun ? buildMetricDeltas(run.metrics, baselineRun.metrics, area) : [];
     const headline = deltas.filter((delta) => ["overallScore", "accessibilityScore", "safetyScore", "equityScore", "totalFatalCrashes"].includes(delta.key));
     // "no change" IS A CLAIM, and it must not be made for a pair that cannot be
     // subtracted. A delta is null either because one run has no value or
@@ -1961,9 +1962,9 @@ function buildRunResponse(context: RunAssistantContext, workflowId: string): Ass
     return {
       ...shared,
       title: `${run.title} compared with its baseline`,
-      summary: baselineRun
+      summary: area ?? (baselineRun
         ? `Change from ${baselineRun.title}: ${headline.map((item) => `${item.label} ${change(item)}`).join(", ")}.`
-        : runFacts(context).at(-1) ?? "No baseline is attached.",
+        : runFacts(context).at(-1) ?? "No baseline is attached."),
       findings: [
         ...headline.filter(item => !item.incomparable).map(item =>
           `${item.label}: ${item.currentLabel} now, ${item.baselineLabel} in the baseline.`),

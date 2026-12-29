@@ -18,6 +18,7 @@ export type CorridorGeometry = Polygon | MultiPolygon;
 
 export type AnalysisResult = {
   runId: string;
+  corridor_geojson?: GeoJSON.Polygon | GeoJSON.MultiPolygon | null;
   /** Exact project attribution restored from the saved run, never browser-local inference. */
   projectId?: string | null;
   title?: string;

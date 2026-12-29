@@ -1,3 +1,4 @@
+import { area } from "./fixtures/comparison-area";
 import { buildJurisdictionReadinessPayload } from "@/lib/jurisdiction-readiness/payload";
 import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
 import { crashes } from "./fixtures/complete-crash-snapshot";
@@ -406,6 +407,7 @@ describe("assistant response builders", () => {
         summary: "Safety and access improved.",
         createdAt: "2026-03-21T15:00:00.000Z",
         queryText: "Evaluate protected bike lane concept.",
+        corridor_geojson: area,
         metrics: {
           overallScore: 67,
           accessibilityScore: 63,
@@ -424,6 +426,7 @@ describe("assistant response builders", () => {
         id: "44444444-4444-4444-8444-444444444444",
         title: "Existing conditions",
         createdAt: "2026-03-20T15:00:00.000Z",
+        corridor_geojson: area,
         metrics: {
           overallScore: 54,
           accessibilityScore: 56,

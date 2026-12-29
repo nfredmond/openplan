@@ -1,3 +1,4 @@
+import { area } from "./fixtures/comparison-area";
 import { crashes } from "./fixtures/complete-crash-snapshot";
 import { describe, expect, it } from "vitest";
 
@@ -220,12 +221,14 @@ function buildRunContext(): RunAssistantContext {
       summary: "Screening-grade corridor scan.",
       createdAt: "2026-07-02T08:00:00.000Z",
       queryText: "Elm Street between 1st and 9th",
+      corridor_geojson: area,
       metrics: { population: 5000, jobs: 1200, crashes: 14 },
     },
     baselineRun: {
       id: "run-0",
       title: "Baseline corridor scan",
       createdAt: "2026-06-01T08:00:00.000Z",
+      corridor_geojson: area,
       metrics: { population: 4800, jobs: 1100 },
     },
   };

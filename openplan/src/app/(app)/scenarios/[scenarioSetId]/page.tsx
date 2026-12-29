@@ -263,7 +263,7 @@ export default async function ScenarioSetDetailPage({
       ? supabase
           .from("model_runs")
           .select(
-            "id, scenario_entry_id, source_analysis_run_id, run_title, engine_key, status, result_summary_json, assumption_snapshot_json, completed_at, config_version:input_snapshot_json->>configVersion, adjustment:input_snapshot_json->scenarioAdjustment"
+            "id, scenario_entry_id, source_analysis_run_id, run_title, engine_key, status, result_summary_json, corridor_geojson, assumption_snapshot_json, completed_at, config_version:input_snapshot_json->>configVersion, adjustment:input_snapshot_json->scenarioAdjustment"
           )
           .eq("workspace_id", scenarioSet.workspace_id)
           .in(column, ids)
@@ -272,7 +272,7 @@ export default async function ScenarioSetDetailPage({
     runIds.length
       ? supabase
           .from("runs")
-          .select("id, title, summary_text, metrics, created_at")
+          .select("id, title, summary_text, metrics, corridor_geojson, created_at")
           .eq("workspace_id", scenarioSet.workspace_id)
           .in("id", runIds)
       : { data: [], error: null },
@@ -309,9 +309,9 @@ export default async function ScenarioSetDetailPage({
   const runMap = new Map((attachedRunsResult.data ?? []).map((run) => [run.id, run]));
   // The entry editor runs in the browser. Launch snapshots stay on the server.
   const attachedModelRunMap = new Map(
-    attachedModelRuns.map(({ id, run_title, engine_key, status, result_summary_json }) => [
+    attachedModelRuns.map(({ id, run_title, engine_key, status, result_summary_json, corridor_geojson }) => [
       id,
-      { id, run_title, engine_key, status, result_summary_json },
+      { id, run_title, engine_key, status, result_summary_json, corridor_geojson },
     ])
   );
   const entries = entryRows.map((entry) => ({

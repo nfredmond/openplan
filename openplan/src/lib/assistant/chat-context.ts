@@ -1,5 +1,5 @@
 import { presentRunMetrics } from "@/lib/analysis/run-evidence";
-import { buildMetricDeltas, compareCrashCoverage } from "@/lib/analysis/compare";
+import { buildMetricDeltas, studyAreaRefusal, compareCrashCoverage } from "@/lib/analysis/compare";
 import { queueDepth } from "@/lib/assistant/workspace-queue";
 import {
   PROJECT_RECENT_RUN_LIMIT,
@@ -356,8 +356,13 @@ function operationsSummaryLines(operationsSummary: WorkspaceAssistantContext["op
 }
 
 /** Give chat the same differences as the card. Keep unsupported operands out of the prompt. */
-function comparisonFacts(current: Record<string, unknown>, baseline: Record<string, unknown>) {
+type RunFacts = { metrics: Record<string, unknown>; corridor_geojson?: unknown };
+function comparisonFacts(a: RunFacts, b: RunFacts) {
+  const current = a.metrics;
+  const baseline = b.metrics;
+  const area = studyAreaRefusal(a.corridor_geojson, b.corridor_geojson);
   const coverage = compareCrashCoverage(current, baseline);
+  if (area) return { current: {}, baseline: {}, crashesWithheld: true, note: [area, coverage.reason].filter(Boolean).join(" ") };
   const rows = buildMetricDeltas(current, baseline);
   const facts = (metrics: Record<string, unknown>) => Object.fromEntries(Object.entries(presentRunMetrics(metrics)).filter(
     ([key, value]) => typeof value !== "object" && !rows.some(row => row.key === key && row.incomparable) &&
@@ -411,7 +416,7 @@ export function buildAssistantChatContextLines(
         );
       }
       const pair = context.currentRun && context.baselineRun
-        ? comparisonFacts(context.currentRun.metrics, context.baselineRun.metrics) : null;
+        ? comparisonFacts(context.currentRun, context.baselineRun) : null;
       if (pair) lines.push(pair.note);
       if (context.currentRun) {
         lines.push(
@@ -591,7 +596,7 @@ export function buildAssistantChatContextLines(
       lines.push(
         `Analysis run: "${context.run.title}" (created ${day(context.run.createdAt) ?? "unknown"})${context.run.queryText ? `, query: ${context.run.queryText}` : ""}`
       );
-      const pair = context.baselineRun ? comparisonFacts(context.run.metrics, context.baselineRun.metrics) : null;
+      const pair = context.baselineRun ? comparisonFacts(context.run, context.baselineRun) : null;
       if (pair) lines.push(pair.note);
       // The saved prose quotes the run's own crash figures, so it goes when they do.
       if (!pair?.crashesWithheld && context.run.summary) lines.push(`Run summary: ${context.run.summary}`);

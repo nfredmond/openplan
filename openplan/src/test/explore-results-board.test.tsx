@@ -1,3 +1,4 @@
+import { area } from "./fixtures/comparison-area";
 import { crashes } from "./fixtures/complete-crash-snapshot";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -36,7 +37,7 @@ const currentMapViewState: MapViewState = {
 
 const resultGeojson: GeoJSON.FeatureCollection = {
   type: "FeatureCollection",
-  features: [],
+  features: [{ type: "Feature", properties: { kind: "analysis_corridor" }, geometry: area }],
 };
 
 function buildAnalysisResult(overrides: Partial<AnalysisResult> = {}): AnalysisResult {
@@ -94,6 +95,7 @@ function buildAnalysisResult(overrides: Partial<AnalysisResult> = {}): AnalysisR
 function buildComparisonRun(overrides: Partial<Run> = {}): Run {
   return {
     id: "run-baseline",
+    corridor_geojson: area,
     title: "Baseline package",
     query_text: "Baseline access check",
     created_at: "2026-04-19T09:00:00.000Z",
@@ -271,6 +273,19 @@ describe("ExploreResultsBoard", () => {
     expect(screen.getAllByText(/Crash source API unavailable, area-based estimate\./).length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/Transit stop inventory unavailable, area-based estimate\./).length).toBeGreaterThanOrEqual(1);
   });
+
+  it.each([null, { type: "Polygon" as const, coordinates: [[[0, 0], [1, 0], [0, 1], [0, 0]]] }])(
+    "refuses every change for a missing or different study area", corridor_geojson => {
+      render(<ExploreResultsBoard analysisResult={buildAnalysisResult()} comparisonRun={buildComparisonRun({ corridor_geojson })}
+        queryText="Access" currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Export Comparison JSON" }));
+      const rows = JSON.parse(downloadMocks.downloadText.mock.calls[0][0]).metricDeltas;
+      expect(rows).toHaveLength(8);
+      for (const row of rows) expect(row).toMatchObject({ delta: null, deltaPct: null,
+        incomparableReason: expect.stringMatching(corridor_geojson ? /^The study areas differ/ : /^Cannot tell/) });
+      expect(screen.queryAllByText(/^(Up|Down)$/)).toHaveLength(0);
+    }
+  );
 
   it("renders comparison context and clears the pinned baseline", () => {
     const onClearComparison = vi.fn();

@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import type { Run } from "@/components/runs/RunHistory";
 import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { runNarrativeSource } from "@/lib/analysis/source-transparency";
-import { buildMetricDeltas, compareCrashCoverage, describeMovement } from "@/lib/analysis/compare";
+import { buildMetricDeltas, studyAreaRefusal, compareCrashCoverage, describeMovement } from "@/lib/analysis/compare";
 import { resolveTransitMethod, transitFrequencyHalfNote } from "@/lib/data-sources/transit/method";
 import { FREQUENT_SERVICE_HEADWAY_MINUTES } from "@/lib/gtfs/service-levels";
 import {
@@ -159,7 +159,9 @@ export function ExploreResultsBoard({
       return [];
     }
 
-    return buildMetricDeltas(analysisResult.metrics, comparisonRun.metrics);
+    const shape = analysisResult.corridor_geojson ??
+      analysisResult.geojson.features.find(feature => feature.properties?.kind === "analysis_corridor")?.geometry;
+    return buildMetricDeltas(analysisResult.metrics, comparisonRun.metrics, studyAreaRefusal(shape, comparisonRun.corridor_geojson));
   }, [analysisResult, comparisonRun]);
 
   const comparisonMapViewState = useMemo(
