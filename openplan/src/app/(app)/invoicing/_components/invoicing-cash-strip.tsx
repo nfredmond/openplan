@@ -1,6 +1,5 @@
 import {
   filterBillingInvoiceRecordsByOverdueStatus,
-  isOutstandingStatus,
   summarizeBillingInvoiceRecords,
   type BillingInvoiceRecordLike,
 } from "@/lib/invoicing/invoice-records";
@@ -39,11 +38,7 @@ export async function InvoicingCashStrip({ workspaceId }: { workspaceId: string 
     ? []
     : ((reimbursementRead.data ?? []) as BillingInvoiceRecordLike[]);
   const reimbursementSummary = summarizeBillingInvoiceRecords(reimbursementRecords);
-  // The amount and the count beside it cover outstanding requests only, so the
-  // overdue ones are split the same way: a draft past its due date is in neither.
-  const overdueRecords = filterBillingInvoiceRecordsByOverdueStatus(reimbursementRecords, "overdue", calendar);
-  const overdueOutstanding = overdueRecords.filter((record) => isOutstandingStatus(record.status ?? ""));
-  const overdueDrafts = overdueRecords.filter((record) => !isOutstandingStatus(record.status ?? ""));
+  const overdue = filterBillingInvoiceRecordsByOverdueStatus(reimbursementRecords, "overdue", calendar);
 
   return (
     <div className={`${insetClass()} grid gap-px bg-border/80 sm:grid-cols-2`}>
@@ -72,12 +67,9 @@ export async function InvoicingCashStrip({ workspaceId }: { workspaceId: string 
             ))}
             <p className="mt-1 text-sm text-muted-foreground">
               {reimbursementSummary.submittedCount} request{reimbursementSummary.submittedCount === 1 ? "" : "s"} in review, submitted or approved for payment
-              {overdueOutstanding.length > 0
-                ? ` · ${overdueOutstanding.length} overdue totaling ${registerFigures(overdueOutstanding, "outstanding").join(" and ")}`
+              {overdue.length > 0
+                ? ` · ${overdue.length} overdue totaling ${registerFigures(overdue, "outstanding").join(" and ")}`
                 : " · none overdue"}
-              {overdueDrafts.length > 0
-                ? ` · ${overdueDrafts.length} draft${overdueDrafts.length === 1 ? "" : "s"} past due totaling ${registerFigures(overdueDrafts, "unsettled").join(" and ")}`
-                : ""}
               .
             </p>
             {registerFigureNotes(reimbursementRecords).map((note) => (

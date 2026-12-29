@@ -75,7 +75,7 @@ function fillRequiredHeader() {
 }
 
 async function pullUnbilledTime() {
-  fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: ENGAGEMENT_ID } });
+  fireEvent.change(screen.getByLabelText("Contract"), { target: { value: ENGAGEMENT_ID } });
   fireEvent.change(screen.getByLabelText("Period start"), { target: { value: "2026-01-01" } });
   fireEvent.change(screen.getByLabelText("Period end"), { target: { value: "2026-01-31" } });
   fireEvent.click(screen.getByRole("button", { name: "Pull unbilled time" }));
@@ -87,16 +87,14 @@ describe("ClientInvoiceComposer", () => {
     stubFetch({ ntePositionSource: { state } });
     render(<ClientInvoiceComposer {...baseProps} />);
     fillRequiredHeader();
-    fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: ENGAGEMENT_ID } });
+    fireEvent.change(screen.getByLabelText("Contract"), { target: { value: ENGAGEMENT_ID } });
     fireEvent.change(screen.getByLabelText(/Description \(line 1\)/), { target: { value: "New work" } });
     fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "1" } });
     fireEvent.change(screen.getByLabelText("Unit rate"), { target: { value: "1" } });
     fireEvent.click(screen.getByRole("button", { name: "Save client invoice" }));
     await waitFor(() => expect(screen.getByText("Client invoice saved as draft.")).toBeInTheDocument());
-    await waitFor(() => expect(screen.queryByText(/Prior and projected gross billing are unknown/) !== null).toBe(true));
-    const notice = screen.getByText(/Prior and projected gross billing are unknown/);
-    expect(notice).toHaveTextContent(state === "pending" ? "pending schema upgrade" : "source unavailable");
-    expect(notice).toHaveTextContent("no ceiling comparison is available");
+    const notice = await screen.findByText(/billing totals could not be read/);
+    expect(notice).toHaveTextContent("this invoice was not compared with the not-to-exceed");
     expect(refreshMock).toHaveBeenCalled();
   });
   beforeEach(() => {
@@ -171,7 +169,7 @@ describe("ClientInvoiceComposer", () => {
   it("does not talk about saved changes when unbilled time cannot be loaded", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
     render(<ClientInvoiceComposer {...baseProps} />);
-    fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: ENGAGEMENT_ID } });
+    fireEvent.change(screen.getByLabelText("Contract"), { target: { value: ENGAGEMENT_ID } });
     fireEvent.click(screen.getByLabelText("Include all service dates"));
     fireEvent.click(screen.getByRole("button", { name: "Pull unbilled time" }));
     expect(await screen.findByText("Could not load the unbilled time. Check your connection and try again.")).toBeInTheDocument();
@@ -221,9 +219,9 @@ describe("ClientInvoiceComposer", () => {
     render(<ClientInvoiceComposer {...baseProps} />);
     fillRequiredHeader();
     await pullUnbilledTime();
-    fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Contract"), { target: { value: "" } });
     expect(screen.queryByText("Rate sources")).toBeNull();
-    fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: ENGAGEMENT_ID } });
+    fireEvent.change(screen.getByLabelText("Contract"), { target: { value: ENGAGEMENT_ID } });
     fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]);
     expect(screen.queryByText(/Senior Planner: \$180/)).toBeNull();
     expect(screen.getByText(/GIS Analyst: no rate found in any table/)).toBeInTheDocument();
@@ -234,7 +232,7 @@ describe("ClientInvoiceComposer", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<ClientInvoiceComposer {...baseProps} />);
     fillRequiredHeader();
-    fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: ENGAGEMENT_ID } });
+    fireEvent.change(screen.getByLabelText("Contract"), { target: { value: ENGAGEMENT_ID } });
     const pull = screen.getByRole("button", { name: "Pull unbilled time" });
     expect(pull).toBeDisabled();
     fireEvent.click(screen.getByLabelText("Include all service dates"));
@@ -257,7 +255,7 @@ describe("ClientInvoiceComposer", () => {
     render(<ClientInvoiceComposer {...baseProps} />);
     fillRequiredHeader();
     await pullUnbilledTime();
-    const manual = screen.getByPlaceholderText("Required: no rate found");
+    const manual = screen.getByPlaceholderText("Rate or amount");
     fireEvent.change(manual, { target: { value: "400" } });
     const save = screen.getByRole("button", { name: "Save client invoice" });
     fireEvent.click(save);
@@ -276,11 +274,12 @@ describe("ClientInvoiceComposer", () => {
 
     // Rated group: 5 hours of Senior Planner priced from the engagement table.
     expect(screen.getByDisplayValue("Senior Planner: Jane Doe")).toBeInTheDocument();
-    expect(screen.getByText("Senior Planner: $180.00/hour from On-call rates (engagement, effective Jan 1, 2026)")).toBeInTheDocument();
+    expect(screen.getByText("Senior Planner: $180.00/hour from On-call rates (contract, effective Jan 1, 2026)")).toBeInTheDocument();
     // Rateless group is flagged, never priced.
     expect(screen.getByDisplayValue("GIS Analyst: Ada Park")).toBeInTheDocument();
-    expect(screen.getByText("GIS Analyst: no rate found in any table in force on the day worked; enter the amount manually")).toBeInTheDocument();
-    expect(screen.getByText("No rate found. Enter the amount manually.")).toBeInTheDocument();
+    expect(screen.getByText("GIS Analyst: no rate found in any table in force on the day worked; enter a rate or an amount")).toBeInTheDocument();
+    expect(screen.getByText("No rate found. Enter a rate or an amount.")).toBeInTheDocument();
+    expect(screen.queryByText(/No single rate/)).not.toBeInTheDocument();
   });
 
   describe("rate changes and deliverables", () => {
@@ -307,7 +306,7 @@ describe("ClientInvoiceComposer", () => {
       vi.stubGlobal("fetch", fetchMock);
       render(<ClientInvoiceComposer {...props} {...overrides} />);
       fillRequiredHeader();
-      fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: ENGAGEMENT_ID } });
+      fireEvent.change(screen.getByLabelText("Contract"), { target: { value: ENGAGEMENT_ID } });
       fireEvent.click(screen.getByLabelText("Include all service dates"));
       fireEvent.click(screen.getByRole("button", { name: "Pull unbilled time" }));
       await screen.findByText(/pulled from 2 unbilled time entries/);
@@ -316,8 +315,8 @@ describe("ClientInvoiceComposer", () => {
 
     it("prices each hour from the table in force that day and saves only deliverables in the invoice's project", async () => {
       const fetchMock = await pull();
-      expect(screen.getByText("Senior Planner: $200.00/hour from Calendar 2027 (engagement, effective Jan 1, 2027)")).toBeInTheDocument();
-      expect(screen.getByText("Senior Planner: $180.00/hour from Calendar 2026 (engagement, effective Jan 1, 2026)")).toBeInTheDocument();
+      expect(screen.getByText("Senior Planner: $200.00/hour from Calendar 2027 (contract, effective Jan 1, 2027)")).toBeInTheDocument();
+      expect(screen.getByText("Senior Planner: $180.00/hour from Calendar 2026 (contract, effective Jan 1, 2026)")).toBeInTheDocument();
       expect(screen.getAllByText("Choose the project to keep this time's deliverable.")).toHaveLength(2);
       expect(screen.queryByText(/deliverable is not listed/)).not.toBeInTheDocument();
 
@@ -337,19 +336,65 @@ describe("ClientInvoiceComposer", () => {
 
     it("asks for an amount when two tables start on the same day, and names both", async () => {
       await pull({ rateTables: [rateTable("Rates A", null, 180), rateTable("Rates B", null, 185)] });
-      expect(screen.getByText("Senior Planner: Rates A and Rates B (no start date) give no single rate; enter the amount manually")).toBeInTheDocument();
-      expect(screen.getAllByPlaceholderText("Required: no rate found")).toHaveLength(2);
+      expect(screen.getByText("Senior Planner: Rates A and Rates B (no start date) give no single rate; enter a rate or an amount")).toBeInTheDocument();
+      expect(screen.getAllByText("No single rate. Enter a rate or an amount.")).toHaveLength(2);
+      expect(screen.queryByText(/^No rate found/)).not.toBeInTheDocument();
+      fireEvent.change(screen.getAllByLabelText("Unit rate")[0], { target: { value: "182" } });
+      expect(screen.getAllByText("No single rate. Enter a rate or an amount.")).toHaveLength(1);
     });
   });
 
   it("does not pull time when the rate tables could not be read", () => {
     const fetchMock = stubFetch();
     render(<ClientInvoiceComposer {...baseProps} rateTables={null} />);
-    fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: ENGAGEMENT_ID } });
+    fireEvent.change(screen.getByLabelText("Contract"), { target: { value: ENGAGEMENT_ID } });
     fireEvent.click(screen.getByLabelText("Include all service dates"));
     fireEvent.click(screen.getByRole("button", { name: "Pull unbilled time" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Rate tables could not be loaded.");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("works the amount out when quantity and rate are filled, and lets it be typed when either is cleared", async () => {
+    const fetchMock = stubFetch();
+    render(<ClientInvoiceComposer {...baseProps} />);
+    fillRequiredHeader();
+    const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    type(/Description \(line 1\)/, "Field visit");
+    type("Amount", "500");
+    type("Quantity", "2");
+    // One of the two leaves the typed amount standing.
+    expect(screen.getByLabelText("Amount")).toHaveValue("500");
+    expect(screen.getByLabelText("Amount")).not.toHaveAttribute("readonly");
+
+    type("Unit rate", "150");
+    expect(screen.getByLabelText("Amount")).toHaveValue("300.00");
+    expect(screen.getByLabelText("Amount")).toHaveAttribute("readonly");
+    type("Unit rate", "15,00");
+    expect(screen.getByLabelText("Amount")).toHaveValue("");
+
+    type("Unit rate", "");
+    type("Amount", "425");
+    expect(screen.getByLabelText("Amount")).toHaveValue("425");
+    type("Unit rate", "150");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save client invoice" }));
+    await screen.findByText("Client invoice saved as draft.");
+    const [, init] = fetchMock.mock.calls.find(([, options]) => (options as { method?: string } | undefined)?.method === "POST") as unknown as [string, { body: string }];
+    const [line] = (JSON.parse(init.body) as { lineItems: Array<Record<string, unknown>> }).lineItems;
+    // The amount typed earlier is not sent beside the quantity and rate that replaced it.
+    expect(line).toMatchObject({ quantity: 2, unitAmount: 150 });
+    expect(line).not.toHaveProperty("amount");
+  });
+
+  it("takes a rate typed for pulled time that had none", async () => {
+    const fetchMock = stubFetch();
+    render(<ClientInvoiceComposer {...baseProps} />);
+    fillRequiredHeader();
+    await pullUnbilledTime();
+    fireEvent.change(screen.getAllByLabelText("Unit rate").find((input) => !(input as HTMLInputElement).value)!, { target: { value: "95" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save client invoice" }));
+    await screen.findByText("Client invoice saved as draft.");
+    expect(fetchMock.mock.calls.some(([, init]) => (init as { method?: string } | undefined)?.method === "POST")).toBe(true);
   });
 
   it("refuses to submit while a rateless pulled line has no manual amount", async () => {
@@ -362,7 +407,7 @@ describe("ClientInvoiceComposer", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByText(/Enter a manual amount for every pulled line without a rate. Rates are never invented/)
+        screen.getByText("Enter a rate or an amount for every pulled line without one.")
       ).toBeInTheDocument()
     );
     // Only the GET for time entries ran; no invoice POST.
@@ -375,7 +420,7 @@ describe("ClientInvoiceComposer", () => {
     fillRequiredHeader();
     await pullUnbilledTime();
 
-    fireEvent.change(screen.getByPlaceholderText("Required: no rate found"), { target: { value: "$400.00" } });
+    fireEvent.change(screen.getByPlaceholderText("Rate or amount"), { target: { value: "$400.00" } });
     fireEvent.click(screen.getByRole("button", { name: "Save client invoice" }));
 
     await waitFor(() =>
@@ -435,7 +480,7 @@ describe("ClientInvoiceComposer", () => {
     render(<ClientInvoiceComposer {...baseProps} />);
     fillRequiredHeader();
     fireEvent.change(screen.getByLabelText("Invoice currency code"), { target: { value: currencyCode } });
-    fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: ENGAGEMENT_ID } });
+    fireEvent.change(screen.getByLabelText("Contract"), { target: { value: ENGAGEMENT_ID } });
     fireEvent.change(screen.getByLabelText(/Description \(line 1\)/), { target: { value: "Known invoice amount" } });
     fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "1" } });
     fireEvent.change(screen.getByLabelText("Unit rate"), { target: { value: "1.01" } });
@@ -444,11 +489,11 @@ describe("ClientInvoiceComposer", () => {
     expect(screen.getByText(/carries a 50,000.00 \(no currency stated\) not-to-exceed/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save client invoice" }));
     await waitFor(() => expect(screen.getByText("Client invoice saved as draft.")).toBeInTheDocument());
-    const notice = screen.getByText(/This invoice takes the engagement to/).textContent!;
+    const notice = screen.getByText(/This invoice takes the contract to/).textContent!;
     expect(notice).toContain("90,999,999,999,999.09 projected gross billing");
     expect(notice).toContain("50,000.01 not-to-exceed");
     expect(notice).toContain("90,999,999,949,999.08 over");
-    expect(notice).toContain("These figures state no currency, and invoices on the engagement may state different ones.");
+    expect(notice).toContain("These figures state no currency, and invoices on the contract may state different ones.");
     expect(notice.match(/no currency/g)).toHaveLength(1);
     expect(notice).not.toMatch(/unassessed|legacy/i);
     expect(notice).toContain("They compare the numbers only, not the terms of the agreement.");
@@ -464,13 +509,13 @@ describe("ClientInvoiceComposer", () => {
     stubFetch({ nteNotCompared: { currencies: ["CAD", "USD"] } });
     render(<ClientInvoiceComposer {...baseProps} />);
     fillRequiredHeader();
-    fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: ENGAGEMENT_ID } });
+    fireEvent.change(screen.getByLabelText("Contract"), { target: { value: ENGAGEMENT_ID } });
     fireEvent.change(screen.getByLabelText(/Description \(line 1\)/), { target: { value: "Known invoice amount" } });
     fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "1" } });
     fireEvent.change(screen.getByLabelText("Unit rate"), { target: { value: "1.01" } });
     fireEvent.click(screen.getByRole("button", { name: "Save client invoice" }));
     await waitFor(() => expect(screen.getByText("Client invoice saved as draft.")).toBeInTheDocument());
-    expect(screen.getByText("Client invoice saved. Invoices on this engagement state more than one currency (CAD, USD), so this one was not compared with the not-to-exceed.")).toBeInTheDocument();
-    expect(screen.queryByText(/This invoice takes the engagement to/)).not.toBeInTheDocument();
+    expect(screen.getByText("Client invoice saved. Invoices on this contract state more than one currency (CAD, USD), so this one was not compared with the not-to-exceed.")).toBeInTheDocument();
+    expect(screen.queryByText(/This invoice takes the contract to/)).not.toBeInTheDocument();
   });
 });

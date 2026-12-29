@@ -206,7 +206,9 @@ const BASELINE: Readonly<Record<string, number>> = {
   basemap: 2,
   // 22 on 2026-12-25: a draft request can now be edited, and its form has the same
   // "Billing basis" field as the form that records one.
-  basis: 20,
+  // 21 on 2026-12-28: the fund page's apportionment table stacks on a phone, where each
+  // row repeats its "Basis" column heading.
+  basis: 21,
   bootstrap: 0,
   cadence: 0,
   campaign: 46,
@@ -241,7 +243,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   // 232 on 2026-11-02, not new copy: an `&mdash;` in rtp-horizon-band-editor.tsx
   // put a `;` in that paragraph, so LOOKS_LIKE_CODE skipped it. Without the dash
   // the scan reads it, and its two uses ("nowhere to record revenue") are the verb.
-  record: 173,
+  record: 172,
   registry: 4,
   resolve: 2,
   scaffold: 2,

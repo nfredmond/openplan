@@ -197,7 +197,7 @@ export async function POST(request: NextRequest) {
         engagementId: parsed.data.engagementId,
         message: engagementError?.message ?? null,
       });
-      return NextResponse.json({ error: "Engagement is not available in the requested workspace" }, { status: 400 });
+      return NextResponse.json({ error: "Contract is not available in the requested workspace" }, { status: 400 });
     }
 
     if (parsed.data.deliverableId) {
@@ -217,7 +217,7 @@ export async function POST(request: NextRequest) {
           deliverableId: parsed.data.deliverableId,
           message: deliverableError?.message ?? null,
         });
-        return NextResponse.json({ error: "Deliverable must belong to the engagement project" }, { status: 400 });
+        return NextResponse.json({ error: "Deliverable must belong to the contract's project" }, { status: 400 });
       }
     }
 

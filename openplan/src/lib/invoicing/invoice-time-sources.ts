@@ -24,7 +24,7 @@ export async function checkInvoiceTimeSources(
     return { status: 400, error: "A time entry may back only one line item" };
   }
   if (!scope.engagementId) {
-    return { status: 400, error: "Time-entry-backed line items require the invoice to reference an engagement" };
+    return { status: 400, error: "Time-entry-backed line items require the invoice to name a contract" };
   }
   const unclearDates = scope.allDates ? scope.periodStart || scope.periodEnd : !scope.periodStart || !scope.periodEnd;
   const lineOf = (id: string) =>
@@ -53,7 +53,7 @@ export async function checkInvoiceTimeSources(
       return {
         status: 400,
         timeLine: lineOf(misplaced.id),
-        error: "Time does not belong to the invoice's engagement. Remove the affected line and pull time again.",
+        error: "Time does not belong to the invoice's contract. Remove the affected line and pull time again.",
       };
     }
     for (const row of data) {

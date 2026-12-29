@@ -45,6 +45,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("stacks each record on a phone, with every amount beside its column's name", () => {
+  render(
+    <MoeEditor
+      measureId="m"
+      summary={buildMeasureMoeSummary({ records: [{ id: "r1", recipient_id: RECIPIENT, fiscal_year_label: "FY26", required_amount: 1200, reported_amount: 1000 }] })}
+      recipients={[{ id: RECIPIENT, name: "City of Osgood" }]}
+      fiscalYearLabels={["FY26"]}
+      currencyCode="USD"
+      canWrite={false}
+    />
+  );
+  expect(screen.getByRole("table").className).not.toMatch(/min-w-/);
+  const cells = [...screen.getByRole("rowheader", { name: "City of Osgood" }).closest("tr")!.querySelectorAll("td")];
+  expect(cells.map((cell) => cell.querySelector("span")!.textContent)).toEqual(["Fiscal year", "Required", "Reported", "Difference", "Status"]);
+  expect(cells[1].textContent).toMatch(/1,200\.00/);
+});
+
 describe("recording one maintenance-of-effort figure leaves the other alone", () => {
   it("sends no required amount when only the reported figure is typed", async () => {
     const send = renderEditor();

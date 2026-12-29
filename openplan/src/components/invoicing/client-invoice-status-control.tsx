@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { describeRequestFailure } from "@/lib/http/request-failure";
+import { useRecordFocus } from "./use-record-focus";
 import { useReimbursementCalendarDay } from "./use-reimbursement-calendar-day";
 
 type ClientInvoiceStatusControlProps = {
@@ -48,6 +49,7 @@ export function ClientInvoiceStatusControl({
   const [error, setError] = useState<string | null>(null);
   const [savingStatus, setSavingStatus] = useState<string | null>(null);
   const [dating, setDating] = useState<"sent" | "paid" | null>(null);
+  const group = useRecordFocus(dating, savingStatus !== null);
   // Null follows the workspace's current day until the planner picks one.
   const [enteredDay, setEnteredDay] = useState<string | null>(null);
   const { today, refreshToday } = useReimbursementCalendarDay(canWrite ? workspaceCalendar : null, dating !== null);
@@ -109,7 +111,7 @@ export function ClientInvoiceStatusControl({
   const calendarNoteId = `client-invoice-calendar-${invoiceId}`;
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div ref={group} tabIndex={-1} role="group" aria-label={`Actions for invoice ${invoiceNumber}`} className="flex flex-wrap items-center gap-2">
       <a
         href={`/api/invoicing/client-invoices/${invoiceId}/pdf`}
         className="openplan-inline-label"

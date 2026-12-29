@@ -153,6 +153,16 @@ describe("historical apportionment figure entry", () => {
     expect(screen.getByRole("button", { name: "Record the figure" })).toBeDisabled();
   });
 
+  it("stacks each figure on a phone, with every value beside its column's name", () => {
+    show();
+    const table = screen.getByRole("table");
+    expect(table.className).not.toMatch(/min-w-/);
+    const row = within(table).getByRole("rowheader", { name: "Synthetic District" }).closest("tr")!;
+    expect([...row.querySelectorAll("td")].map((cell) => cell.textContent)).toEqual([
+      "Basispopulation", "Edition2026 populationIn force", "Figure300", "Stated sourceCertified population source", "Remove",
+    ]);
+  });
+
   it("allows viewers to inspect history without add or remove controls", () => {
     show({ canWrite: false });
     choosePeriod("q1");

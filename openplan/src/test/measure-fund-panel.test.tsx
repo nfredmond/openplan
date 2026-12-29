@@ -50,7 +50,7 @@ const ROWS: Row[] = [
   },
 ];
 
-function panelProps(rows: Row[], allocation: Partial<Pick<MeasurePanelPeriod, "allocationRowCount" | "allocation">> = {}) {
+function panelProps(rows: Row[], allocation: Partial<Pick<MeasurePanelPeriod, "allocationRowCount" | "allocation" | "undistributed">> = {}) {
   const result = buildMeasureReceiptLedger({ periodRead: { ok: true, periods: rows } });
   if (!result.ok) throw new Error("fixture ledger failed");
   const periods: MeasurePanelPeriod[] = result.ledger.lines.map((line) => {
@@ -68,6 +68,7 @@ function panelProps(rows: Row[], allocation: Partial<Pick<MeasurePanelPeriod, "a
       forecastBasisNote: row?.forecast_basis_note ?? null,
       varianceAmount: line.varianceAmount,
       allocationRowCount: 0,
+      undistributed: [],
       allocation: { available: true, vintageDependentCategoryLabels: [] },
       ...allocation,
     };
@@ -305,6 +306,8 @@ describe("the edit form shows only its own outcome", () => {
     fireEvent.click(form.getByRole("button", { name: "Save" }));
     expect(await form.findByRole("alert")).toHaveTextContent("Recorded deductions");
 
+    // The button's words may wrap, so a narrow phone never cuts them off.
+    expect(screen.getByRole("button", { name: "Apply the ordinance" })).toHaveClass("whitespace-normal", "max-w-full");
     fireEvent.click(screen.getByRole("button", { name: "Apply the ordinance" }));
 
     expect(await screen.findByText("Period allocated from the ordinance rule in force.")).toBeInTheDocument();
@@ -616,6 +619,24 @@ describe("the allocation column says little, and says it once", () => {
     expect(screen.getByText("3 allocations")).toBeInTheDocument();
   });
 
+  it("says what a saved allocation could not distribute, to viewers too", () => {
+    render(<MeasureFundPanel measureId="m" currencyCode="USD" canWrite={false} {...panelProps([ROWS[0]], { allocationRowCount: 3,
+      undistributed: [{ periodId: REPORTED, categoryId: "roads", categoryLabel: "Local roads", amount: 1094822.52,
+        reason: "Missing Population figure: Birch." }] })} />);
+    expect(screen.getByRole("row", { name: /FY26 Q1/ })).toHaveTextContent(
+      "Not distributed: Local roads, $1,094,822.52. Missing Population figure: Birch.");
+  });
+
+  it("says what was not distributed beside the result of applying the ordinance", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ undistributed: [
+      { periodId: REPORTED, categoryId: "roads", categoryLabel: "Local roads", amount: 1094822.52,
+        reason: "Missing Population figure (1999): every recipient." }] }), { status: 201 })));
+    show([ROWS[0]], {});
+    fireEvent.click(screen.getByRole("button", { name: "Apply the ordinance" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Not distributed: Local roads, $1,094,822.52. Missing Population figure (1999): every recipient.");
+  });
+
   it("asks for the edition once, however many periods wait on it", () => {
     show(THREE, { allocationRowCount: 3, allocation: needsEdition });
 
@@ -667,6 +688,19 @@ describe("the allocation column says little, and says it once", () => {
     const route = readFileSync(path.join(process.cwd(), "src/app/api/measures/[measureId]/basis-values/route.ts"), "utf8");
     expect(route).toMatch(/"[^"\n]*\bedition\b[^"\n]*"/);
     expect(route).not.toMatch(/"[^"\n]*\bvintage\b[^"\n]*"/i);
+  });
+});
+
+describe("the receipts total before anything is reported", () => {
+  const heading = () => screen.getByRole("heading", { name: "Fund receipts" }).parentElement!;
+
+  it("says so instead of a zero, and keeps a reported zero", () => {
+    const { refreshWith } = renderPanel([ROWS[1]]);
+    expect(heading()).toHaveTextContent(/Not reported yet\s*No receipt has been reported for FY26 Q2\./);
+    expect(heading()).not.toHaveTextContent(/0\.00|or more|floor/);
+    refreshWith([{ ...ROWS[1], received_amount: "0.00" }]);
+    expect(heading()).toHaveTextContent("0.00");
+    expect(heading()).not.toHaveTextContent("Not reported yet");
   });
 });
 

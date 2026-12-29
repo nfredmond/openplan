@@ -45,7 +45,7 @@ const patchEngagementSchema = z
       value.endDate !== undefined ||
       value.status !== undefined ||
       value.notes !== undefined,
-    { message: "At least one engagement patch field is required", path: ["title"] }
+    { message: "Change at least one contract field", path: ["title"] }
   );
 
 type RouteContext = {
@@ -65,7 +65,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const parsedParams = paramsSchema.safeParse(await context.params);
     if (!parsedParams.success) {
       audit.warn("params_validation_failed", { issues: parsedParams.error.issues });
-      return NextResponse.json({ error: "Invalid engagement id" }, { status: 400 });
+      return NextResponse.json({ error: "Invalid contract id" }, { status: 400 });
     }
 
     const payloadBody = await readJsonOrNullWithLimit(request, BODY_LIMITS.normalJson);
@@ -74,7 +74,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      return NextResponse.json({ error: "Invalid engagement patch payload" }, { status: 400 });
+      return NextResponse.json({ error: "Invalid contract details" }, { status: 400 });
     }
 
     const supabase = await createClient();
@@ -120,7 +120,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         workspaceId: parsed.data.workspaceId,
         message: engagementError?.message ?? null,
       });
-      return NextResponse.json({ error: "Engagement is not available in the requested workspace" }, { status: 404 });
+      return NextResponse.json({ error: "Contract is not available in the requested workspace" }, { status: 404 });
     }
 
     if (parsed.data.clientId) {
@@ -156,14 +156,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
             engagementId: parsedParams.data.engagementId,
             message: liveInvoicesError.message,
           });
-          return NextResponse.json({ error: "Failed to verify the engagement's invoices" }, { status: 500 });
+          return NextResponse.json({ error: "Failed to verify the contract's invoices" }, { status: 500 });
         }
 
         if ((liveInvoices ?? []).length > 0) {
           return NextResponse.json(
             {
               error:
-                "This engagement has non-void invoices billed to its current client; void them before moving the engagement to another client",
+                "This contract has non-void invoices billed to its current client; void them before moving the contract to another client",
             },
             { status: 409 }
           );
@@ -214,7 +214,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         workspaceId: parsed.data.workspaceId,
         message: error?.message ?? "invoicing_engagement_update_returned_no_row",
       });
-      return NextResponse.json({ error: "Failed to update engagement" }, { status: 500 });
+      return NextResponse.json({ error: "Failed to update contract" }, { status: 500 });
     }
 
     if (writeMatchedNoRows({ data, error })) {
@@ -226,7 +226,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         workspaceId: parsed.data.workspaceId,
         userId: user.id,
       });
-      return noRowsMatchedResponse({ subject: "engagement", targetWasVerified: true });
+      return noRowsMatchedResponse({ subject: "contract", targetWasVerified: true });
     }
 
     audit.info("invoicing_engagement_updated", {
@@ -239,6 +239,6 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ engagement: data });
   } catch (error) {
     audit.error("invoicing_engagement_patch_unhandled_error", { durationMs: Date.now() - startedAt, error });
-    return NextResponse.json({ error: "Unexpected error while updating engagement" }, { status: 500 });
+    return NextResponse.json({ error: "Unexpected error while updating contract" }, { status: 500 });
   }
 }

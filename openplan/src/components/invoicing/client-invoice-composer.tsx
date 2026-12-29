@@ -61,8 +61,8 @@ type LineDraft = {
   sourceTimeEntryIds: string[];
   source?: { engagementId: string; dates: string[]; rateNotes: string[] };
   staleTime?: boolean;
-  /** True for pulled time that resolved no single rate: a manual amount is REQUIRED. */
-  needsRate: boolean;
+  /** Why pulled time has no rate. The planner must then give a rate or an amount. */
+  rateGap: "No rate found" | "No single rate" | null;
 };
 
 let lineKeyCounter = 0;
@@ -81,13 +81,21 @@ function emptyLine(): LineDraft {
     amount: "",
     deliverableId: "",
     sourceTimeEntryIds: [],
-    needsRate: false,
+    rateGap: null,
   };
+}
+
+/** Quantity and rate together set the amount, so there is none to type. */
+function hasWorkedOutAmount(line: LineDraft) {
+  return line.quantity !== "" && line.unitAmount.trim() !== "";
 }
 
 function readLine(line: LineDraft) {
   const rate = readTypedAmount(line.unitAmount, "unit rate");
   if (!rate.ok) return rate;
+  if (hasWorkedOutAmount(line)) {
+    return { ok: true as const, quantity: line.quantity, unit_amount: rate.value, amount: null };
+  }
   const amount = readTypedAmount(line.amount, "line amount");
   if (!amount.ok) return amount;
   return { ok: true as const, quantity: line.quantity || null, unit_amount: rate.value, amount: amount.value };
@@ -96,16 +104,21 @@ function readLine(line: LineDraft) {
 /** Where a pulled hour's rate came from, or why it has none. A rate is never invented. */
 function rateNoteFor(entry: TimeEntryLike, rateTables: RateTableLike[]): string {
   const category = entry.labor_category?.trim();
-  if (!category) return "Uncategorized time: no labor category, so no rate; enter the amount manually";
+  if (!category) return "Uncategorized time: no labor category, so no rate; enter a rate or an amount";
   const { rate, tables } = resolveHourlyRate(entry, rateTables);
   if (tables.length === 0) {
-    return `${category}: no rate found in any table in force on the day worked; enter the amount manually`;
+    return `${category}: no rate found in any table in force on the day worked; enter a rate or an amount`;
   }
   const starts = tables[0].effectiveDate ? `effective ${formatWorkDeadlineDate(tables[0].effectiveDate)}` : "no start date";
   const names = tables.map((table) => table.name).join(" and ");
-  if (rate === null) return `${category}: ${names} (${starts}) give no single rate; enter the amount manually`;
-  const scope = tables[0].engagementId ? "engagement" : "workspace default";
+  if (rate === null) return `${category}: ${names} (${starts}) give no single rate; enter a rate or an amount`;
+  const scope = tables[0].engagementId ? "contract" : "workspace default";
   return `${category}: ${formatMoney(rate, { precision: "cents" })}/hour from ${names} (${scope}, ${starts})`;
+}
+
+function workedOutAmount(line: LineDraft): string {
+  const parsed = readLine(line);
+  return parsed.ok ? computeLineItemAmount(parsed).toFixed(2) : "";
 }
 
 function lineAmountPreview(line: LineDraft, currencyCode: string) {
@@ -121,7 +134,7 @@ function lineAmountPreview(line: LineDraft, currencyCode: string) {
  * Rates are only ever looked up from the table in force on the day worked: the
  * engagement's own first, then the workspace default. Pulled time with no
  * single rate comes in flagged, and this composer refuses to submit until each
- * such line gets a manual amount. The server recomputes every amount and total; the previews
+ * such line gets a rate or an amount. The server recomputes every amount and total; the previews
  * here use the same pure helpers so the numbers cannot drift.
  */
 export function ClientInvoiceComposer({
@@ -195,7 +208,7 @@ export function ClientInvoiceComposer({
   const timeProblems = lineItems.map(({ source, staleTime }) => {
     if (!source) return null;
     if (staleTime) return "This time changed. Remove this line and pull time again.";
-    if (source.engagementId !== engagementId) return "This time belongs to another engagement. Restore it or remove this line.";
+    if (source.engagementId !== engagementId) return "This time belongs to another contract. Restore it or remove this line.";
     if (!readyToPull) return "Check both period dates or choose all service dates.";
     const outside = !allDates && source.dates.find((date) => date < periodStart || date > periodEnd);
     return outside ? `Time on ${outside} falls outside this period. Adjust the dates or remove this line and pull again.` : null;
@@ -295,7 +308,12 @@ export function ClientInvoiceComposer({
             dates: sources.map((entry) => entry.entry_date),
             rateNotes: [...new Set(sources.map((entry) => rateNoteFor(entry, rateTables)))],
           },
-          needsRate: draft.unit_amount === null,
+          rateGap:
+            draft.unit_amount !== null
+              ? null
+              : sources.some((entry) => resolveHourlyRate(entry, rateTables).tables.length > 0)
+                ? "No single rate"
+                : "No rate found",
         };
       });
 
@@ -341,10 +359,8 @@ export function ClientInvoiceComposer({
       setError(invalid?.message ?? "Check the invoice amounts.");
       return;
     }
-    if (activeLines.some((line, index) => line.needsRate && lines[index].amount === null)) {
-      setError(
-        "Enter a manual amount for every pulled line without a rate. Rates are never invented, so those hours have no price until you set one."
-      );
+    if (activeLines.some((line, index) => line.rateGap && !hasWorkedOutAmount(line) && lines[index].amount === null)) {
+      setError("Enter a rate or an amount for every pulled line without one.");
       return;
     }
 
@@ -404,12 +420,12 @@ export function ClientInvoiceComposer({
       }
 
       if (payload.ntePositionSource && payload.ntePositionSource.state !== "complete") {
-        setNteNotice(`Client invoice saved. Engagement invoice summary ${payload.ntePositionSource.state === "pending" ? "pending schema upgrade" : "source unavailable"}. Prior and projected gross billing are unknown; no ceiling comparison is available.`);
+        setNteNotice(`Client invoice saved. The contract's billing totals could not be read, so this invoice was not compared with the not-to-exceed.`);
       } else if (payload.nteNotCompared) {
-        setNteNotice(`Client invoice saved. Invoices on this engagement state more than one currency (${payload.nteNotCompared.currencies.join(", ")}), so this one was not compared with the not-to-exceed.`);
+        setNteNotice(`Client invoice saved. Invoices on this contract state more than one currency (${payload.nteNotCompared.currencies.join(", ")}), so this one was not compared with the not-to-exceed.`);
       } else if (payload.nteWarning) {
         setNteNotice(
-          `This invoice takes the engagement to ${formatInvoiceFigure(payload.nteWarning.projectedBilledToDate)} projected gross billing against its ${formatInvoiceFigure(payload.nteWarning.notToExceed)} not-to-exceed, ${formatInvoiceFigure(payload.nteWarning.overBy)} over. ${ENGAGEMENT_CURRENCY_DISCLOSURE} Recorded as a warning; nothing was blocked.`
+          `This invoice takes the contract to ${formatInvoiceFigure(payload.nteWarning.projectedBilledToDate)} projected gross billing against its ${formatInvoiceFigure(payload.nteWarning.notToExceed)} not-to-exceed, ${formatInvoiceFigure(payload.nteWarning.overBy)} over. ${ENGAGEMENT_CURRENCY_DISCLOSURE} Recorded as a warning; nothing was blocked.`
         );
       }
 
@@ -454,10 +470,6 @@ export function ClientInvoiceComposer({
             </div>
           </div>
 
-          <p className="mt-4 text-sm text-muted-foreground">
-            Draft an invoice to one of this workspace&apos;s clients, line by line or pulled from the engagement&apos;s unbilled time ledger.
-          </p>
-
           <form className="mt-5" onSubmit={handleSubmit}>
           <fieldset disabled={isPulling || isSaving} className="min-w-0 space-y-5">
             <div className="grid gap-4 md:grid-cols-3">
@@ -482,7 +494,7 @@ export function ClientInvoiceComposer({
               </div>
               <div className="space-y-2">
                 <label htmlFor="client-invoice-engagement" className="text-sm font-medium">
-                  Engagement
+                  Contract
                 </label>
                 <select
                   id="client-invoice-engagement"
@@ -490,7 +502,7 @@ export function ClientInvoiceComposer({
                   value={engagementId}
                   onChange={(event) => handleEngagementChange(event.target.value)}
                 >
-                  <option value="">No linked engagement</option>
+                  <option value="">No linked contract</option>
                   {visibleEngagements.map((engagement) => (
                     <option key={engagement.id} value={engagement.id}>
                       {engagement.title}
@@ -603,7 +615,7 @@ export function ClientInvoiceComposer({
               </div>
               {!engagementId ? (
                 <p className="text-xs text-muted-foreground">
-                  Choose an engagement to pull its unbilled time into draft lines.
+                  Choose a contract to pull its unbilled time.
                 </p>
               ) : null}
               {engagementId && !periodStart && !periodEnd ? (
@@ -646,7 +658,7 @@ export function ClientInvoiceComposer({
                   <li
                     key={line.key}
                     className={`space-y-2 border px-3 py-3 ${
-                      line.needsRate
+                      line.rateGap
                         ? "border-amber-300/80 bg-amber-50/40 dark:border-amber-700/60 dark:bg-amber-950/15"
                         : "border-border/50 bg-background/80"
                     }`}
@@ -699,9 +711,11 @@ export function ClientInvoiceComposer({
                           id={`line-amount-${line.key}`}
                           type="text"
                           inputMode="decimal"
-                          value={line.amount}
+                          readOnly={hasWorkedOutAmount(line)}
+                          className="read-only:bg-muted/60"
+                          value={hasWorkedOutAmount(line) ? workedOutAmount(line) : line.amount}
                           onChange={(event) => updateLine(line.key, { amount: event.target.value })}
-                          placeholder={line.needsRate ? "Required: no rate found" : "Or quantity × rate"}
+                          placeholder={line.rateGap ? "Rate or amount" : "Or quantity × rate"}
                         />
                       </div>
                     </div>
@@ -726,7 +740,7 @@ export function ClientInvoiceComposer({
                         </select>
                         {line.sourceTimeEntryIds.length > 0 ? (
                           <span className="text-xs text-muted-foreground">
-                            From {line.sourceTimeEntryIds.length} time entr{line.sourceTimeEntryIds.length === 1 ? "y" : "ies"}. Saving stamps them billed.
+                            From {line.sourceTimeEntryIds.length} time entr{line.sourceTimeEntryIds.length === 1 ? "y" : "ies"}.
                           </span>
                         ) : null}
                         {line.source && line.deliverableId && !shownDeliverableId(line) ? (
@@ -736,9 +750,9 @@ export function ClientInvoiceComposer({
                               : "Choose the project to keep this time's deliverable."}
                           </span>
                         ) : null}
-                        {line.needsRate ? (
+                        {line.rateGap && !hasWorkedOutAmount(line) && !line.amount.trim() ? (
                           <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-                            No rate found. Enter the amount manually.
+                            {line.rateGap}. Enter a rate or an amount.
                           </span>
                         ) : null}
                       </div>
@@ -816,9 +830,6 @@ export function ClientInvoiceComposer({
 
         <aside className="border border-border/60 bg-background/70 px-4 py-4" aria-live="polite">
           <p className="text-label font-semibold text-muted-foreground">Invoice totals</p>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Live from the line items and retention. The server recomputes the same math on save.
-          </p>
           <dl className="mt-4 space-y-3 text-sm text-muted-foreground">
             <div className="flex items-center justify-between gap-3 border-b border-border/50 pb-3">
               <dt>Subtotal</dt>

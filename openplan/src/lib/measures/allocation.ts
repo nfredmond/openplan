@@ -1366,7 +1366,7 @@ export function allocateMeasureReceipt(input: MeasureAllocationInput): MeasureAl
           detail:
             reason === "missing_basis_values"
               ? `${category.label} could not be distributed: ${counted(missing.length, "active recipient has", "active recipients have")} no ` +
-                `${namedBases} figure recorded for vintage "${vintageLabel}". The money is allocated to the ` +
+                `${namedBases} figure recorded for edition "${vintageLabel}". The money is allocated to the ` +
                 "category and held undistributed rather than being split among the rest."
               : reason === "no_active_recipients"
                 ? `${category.label} returns to source but the measure has no active recipients.`

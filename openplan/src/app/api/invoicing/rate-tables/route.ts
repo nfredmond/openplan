@@ -169,7 +169,7 @@ export async function POST(request: NextRequest) {
           engagementId: parsed.data.engagementId,
           message: engagementError?.message ?? null,
         });
-        return NextResponse.json({ error: "Engagement is not available in the requested workspace" }, { status: 400 });
+        return NextResponse.json({ error: "That contract is not in this workspace" }, { status: 400 });
       }
     }
 

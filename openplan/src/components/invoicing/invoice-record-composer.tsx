@@ -189,7 +189,7 @@ function InvoiceRecordComposerSession({
       <p>Saving will assign this invoice to the award’s project, {projects.find((project) => project.id === current.award.project_id)?.name ?? "name unavailable"}.</p>
     ) : null;
     if (!current.award.latest_handoff_revision_id) {
-      return <>{projectNotice}<p>No retained award conditions are recorded. OpenPlan cannot tell whether this award covers the request.</p></>;
+      return <>{projectNotice}<p>This award has no recorded terms to check the request against.</p></>;
     }
     if (!current.award.current_handoff_revision_id) {
       return <p role="alert">No effective award terms are available. Reimbursement cannot be saved against this managed award.</p>;
@@ -375,10 +375,6 @@ function InvoiceRecordComposerSession({
               >
                 <p className="text-label font-semibold text-muted-foreground">
                   Net request preview
-                </p>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Updates live from the gross amount and retention fields so the billing request
-                  math stays visible before save.
                 </p>
                 <dl className="mt-4 space-y-3 text-sm text-muted-foreground">
                   <div className="flex items-center justify-between gap-3 border-b border-border/50 pb-3">

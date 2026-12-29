@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { STACKED_CELL, StackedCellLabel } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { MeasureField, MeasureSubmitFeedback, useMeasureSubmit } from "./measure-form-shell";
@@ -245,38 +246,60 @@ function BasisValueFields({
           ))}
       </div>
 
-      <div className="mt-4 overflow-x-auto" role="region" aria-labelledby="measure-apportionment" tabIndex={0}>
-        <table className="w-full min-w-[44rem] text-sm">
-          <thead>
-            <tr className="border-b border-border/70 text-left text-label text-muted-foreground">
-              <th className="py-2 pr-3">Recipient</th>
-              <th className="py-2 pr-3">Basis</th>
-              <th className="py-2 pr-3">Edition</th>
-              <th className="py-2 pr-3 text-right">Figure</th>
-              <th className="py-2 pr-3">Stated source</th>
-              {canWrite ? <th className="py-2" /> : null}
+      <div className="@container mt-4 overflow-x-auto" role="region" aria-labelledby="measure-apportionment" tabIndex={0}>
+        <table role="table" className="block w-full text-sm @4xl:table">
+          <thead role="rowgroup" className="hidden @4xl:table-header-group">
+            <tr role="row" className="border-b border-border/70 text-left text-label text-muted-foreground">
+              <th role="columnheader" scope="col" className="py-2 pr-4">Recipient</th>
+              <th role="columnheader" scope="col" className="py-2 pr-4">Basis</th>
+              <th role="columnheader" scope="col" className="py-2 pr-4">Edition</th>
+              <th role="columnheader" scope="col" className="py-2 pr-4 text-right">Figure</th>
+              <th role="columnheader" scope="col" className="py-2 pr-4">Stated source</th>
+              {canWrite ? (
+                <th role="columnheader" scope="col" className="py-2">
+                  <span className="sr-only">Remove</span>
+                </th>
+              ) : null}
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup" className="block @4xl:table-row-group">
             {basisValues.map((value) => (
-              <tr key={value.id} className="border-b border-border/40">
-                <td className="py-2 pr-3">{nameById.get(value.recipientId) ?? value.recipientId}</td>
-                <td className="py-2 pr-3">{value.basisId}</td>
-                <td className="py-2 pr-3">
-                  {value.vintageLabel}
-                  {/* Badged against THIS row's own basis. A single page-wide
-                      vintage would mark a road-mileage row "In force" because
-                      the population basis happened to name the same label. */}
-                  {vintageInForceByBasis.get(value.basisId) === value.vintageLabel ? (
-                    <StatusBadge tone="success" className="ml-2">
-                      In force
-                    </StatusBadge>
-                  ) : null}
+              <tr
+                key={value.id}
+                role="row"
+                className="grid gap-2 border-b border-border/40 py-3 align-top @4xl:table-row @4xl:py-0"
+              >
+                <th role="rowheader" scope="row" className="block text-left font-medium [overflow-wrap:anywhere] @4xl:table-cell @4xl:py-3 @4xl:pr-4">
+                  {nameById.get(value.recipientId) ?? value.recipientId}
+                </th>
+                <td role="cell" className={STACKED_CELL}>
+                  <StackedCellLabel>Basis</StackedCellLabel>
+                  <span className="break-words">{value.basisId}</span>
                 </td>
-                <td className="py-2 pr-3 text-right tabular-nums">{value.basisValue.toLocaleString("en-US")}</td>
-                <td className="py-2 pr-3 text-xs text-muted-foreground">{value.basisSourceNote}</td>
+                <td role="cell" className={STACKED_CELL}>
+                  <StackedCellLabel>Edition</StackedCellLabel>
+                  <div className="break-words">
+                    {value.vintageLabel}
+                    {/* Badged against THIS row's own basis. A single page-wide
+                        vintage would mark a road-mileage row "In force" because
+                        the population basis happened to name the same label. */}
+                    {vintageInForceByBasis.get(value.basisId) === value.vintageLabel ? (
+                      <StatusBadge tone="success" className="ml-2">
+                        In force
+                      </StatusBadge>
+                    ) : null}
+                  </div>
+                </td>
+                <td role="cell" className={`${STACKED_CELL} tabular-nums @4xl:text-right`}>
+                  <StackedCellLabel>Figure</StackedCellLabel>
+                  <span>{value.basisValue.toLocaleString("en-US")}</span>
+                </td>
+                <td role="cell" className={`${STACKED_CELL} text-xs text-muted-foreground`}>
+                  <StackedCellLabel>Stated source</StackedCellLabel>
+                  <span className="break-words">{value.basisSourceNote}</span>
+                </td>
                 {canWrite ? (
-                  <td className="py-2 text-right">
+                  <td role="cell" className="block @4xl:table-cell @4xl:py-3 @4xl:text-right">
                     <Button
                       type="button"
                       size="sm"
@@ -291,8 +314,8 @@ function BasisValueFields({
               </tr>
             ))}
             {basisValues.length === 0 ? (
-              <tr>
-                <td colSpan={canWrite ? 6 : 5} className="py-4 text-sm text-muted-foreground">
+              <tr role="row" className="block @4xl:table-row">
+                <td role="cell" colSpan={canWrite ? 6 : 5} className="block py-4 text-muted-foreground @4xl:table-cell">
                   No apportionment figures recorded yet.
                 </td>
               </tr>

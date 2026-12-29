@@ -442,6 +442,48 @@ beforeEach(() => {
   notFoundMock.mockClear();
 });
 
+describe("money a purpose holds that no area was given", () => {
+  function holdStreets() {
+    const [version] = tableData.measure_allocation_rules as Array<{ rule: { categories: Array<{ distribution: unknown }>; basisDefinitions: unknown[] } }>;
+    version.rule.categories[0].distribution = { kind: "return_to_source", basisId: "population" };
+    version.rule.basisDefinitions = [{ id: "population", label: "Population", statedSourceNote: "PRIVATE source note" }];
+    const [before, saved] = ["2025-10-01T09:00:00+00:00", "2025-10-02T09:00:00+00:00"];
+    for (const row of tableData.measure_recipients as Array<Record<string, unknown>>) row.created_at = row.updated_at = before;
+    for (const row of tableData.measure_allocations as Array<Record<string, unknown>>) row.created_at = saved;
+    tableData.measure_recipient_basis_values = [{ id: "b1", recipient_id: "r-city", basis_id: "population",
+      vintage_label: "2025", basis_value: "100", basis_source_note: "PRIVATE", created_at: before }];
+  }
+
+  it("says how much, for which purpose, and which area has no figure", async () => {
+    holdStreets();
+    await renderPage();
+    expect(plain(purposeRow("Local streets and roads", "FY26 Q1").textContent)).toContain(
+      "Not distributed: USD 1,905,686.71. Missing Population figure: Example Valley Transit District.");
+    expect(document.body.textContent).not.toContain("PRIVATE");
+    // What changed after the money was held is told apart by these dates, so each read must ask for them.
+    for (const [table, dates] of [["measure_allocations", ["created_at"]], ["measure_recipient_basis_values", ["created_at"]],
+      ["measure_recipients", ["created_at", "updated_at"]]] as const) {
+      expect(readLog.find((read) => read.table === table)!.columns.split(/,\s*/)).toEqual(expect.arrayContaining([...dates]));
+    }
+  });
+
+  it("still states the amount when the figures cannot be read, and names nobody", async () => {
+    holdStreets();
+    tableErrors.measure_recipient_basis_values = { message: "PRIVATE-FAILURE" };
+    await renderPage();
+    const row = plain(purposeRow("Local streets and roads", "FY26 Q1").textContent);
+    expect(row).toContain("Not distributed: USD 1,905,686.71.");
+    expect(row).not.toContain("Missing");
+    expect(screen.getByText(/Part of this page could not be loaded/)).toBeInTheDocument();
+  });
+
+  it("reads no figures and says nothing when every purpose is held in common", async () => {
+    await renderPage();
+    expect(document.body.textContent).not.toContain("Not distributed");
+    expect(readLog.some((read) => read.table === "measure_recipient_basis_values")).toBe(false);
+  });
+});
+
 describe("the public measure oversight page", () => {
   function retentionClaims() {
     const base = (tableData.measure_claims as Array<Record<string, unknown>>)[1];
@@ -648,6 +690,8 @@ describe("the public measure oversight page", () => {
     periods.push({ ...periods[3], id: "p4", period_label: "FY27 Q1", fiscal_year_label: "FY 2027",
       period_start: "2026-07-01", period_end: "2026-09-30" });
     await renderPage("FY 2027");
+    const receipts = screen.getByText("Recorded receipts").closest("div")!;
+    expect(receipts.textContent).toBe("Recorded receiptsNot reported yetNo amount has been recorded yet for FY27 Q1.");
     expect(screen.getByText("No claims are recorded for FY 2027.")).toBeTruthy();
     expect(screen.getByText("No local-spending commitments are recorded for FY 2027.")).toBeTruthy();
     expect(screen.getByText(
@@ -657,6 +701,15 @@ describe("the public measure oversight page", () => {
       /filed a claim against this measure|recorded for this measure|taken out of this measure|divided up under the ordinance yet/
     );
     expect(document.body.textContent).not.toMatch(/FY26|FY25|Administration|Rainy-day|465,000/);
+  });
+
+  it("keeps a reported zero as an amount", async () => {
+    const periods = tableData.measure_fund_periods as Record<string, unknown>[];
+    periods.push({ ...periods[3], id: "p4", period_label: "FY27 Q1", fiscal_year_label: "FY 2027",
+      period_start: "2026-07-01", period_end: "2026-09-30", received_amount: "0.00" });
+    await renderPage("FY 2027");
+    const receipts = screen.getByText("Recorded receipts").closest("div")!;
+    expect(receipts.textContent).toContain("USD 0.00Adds up the 1 reporting period");
   });
 
   it("keeps the whole-measure wording when All years has nothing recorded", async () => {
@@ -974,6 +1027,37 @@ describe("the public measure oversight page", () => {
     // would pass on any of them — including one in a different section about a
     // different amount.
     expect(within(coverage.closest("div") as HTMLElement).getByText("At least this much")).toBeTruthy();
+  });
+
+  it("gives every headline amount a card wide enough on paper, and never cuts the number", async () => {
+    seedTwoDividedQuarters();
+    await renderPage();
+    for (const heading of ["Recorded receipts", "Revenue for these periods"]) {
+      const card = screen.getByText(heading).closest("div") as HTMLElement;
+      // A printed page is wide enough for the sm: layout and too narrow for three cards.
+      expect(card.parentElement!.className).toMatch(/\bsm:grid-cols-2\b/);
+      expect(card.parentElement!.className).not.toMatch(/\bsm:grid-cols-[3-9]|\blg:grid-cols-[4-9]/);
+      // The line may break after the currency code, so a long number keeps to its card.
+      expect(card.querySelector(".tabular-nums")!.textContent).toMatch(/^USD [\d,]+\.\d{2}$/);
+    }
+  });
+
+  it("stacks every table on a phone, with each value beside its column's name", async () => {
+    seedTwoDividedQuarters();
+    await renderPage();
+    const tables = screen.getAllByRole("table");
+    expect(tables).toHaveLength(6);
+    for (const table of tables) {
+      // A least width is what pushed the money columns past the edge of a phone.
+      expect(table.className).not.toMatch(/min-w-/);
+      expect(table.className).toMatch(/\bblock\b/);
+      const headings = [...table.querySelectorAll("thead th")].map((cell) => cell.textContent);
+      for (const row of table.querySelectorAll("tbody tr")) {
+        const cells = [...row.querySelectorAll("td")];
+        expect(cells).toHaveLength(headings.length);
+        expect(cells.slice(1).map((cell) => cell.dataset.label)).toEqual(headings.slice(1));
+      }
+    }
   });
 
   it("names an unreported period as unreported rather than as zero", async () => {

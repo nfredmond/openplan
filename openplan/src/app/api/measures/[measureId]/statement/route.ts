@@ -10,10 +10,12 @@ import {
   MEASURE_FUND_PERIOD_COLUMNS,
   MEASURE_OFF_THE_TOP_COLUMNS,
   MEASURE_RECEIPT_CADENCES,
+  MEASURE_RECIPIENT_BASIS_VALUE_COLUMNS,
   MEASURE_RECIPIENT_KINDS,
   MEASURE_RESERVE_COLUMNS,
   type MeasureFundPeriodRecord,
   type MeasureAllocationRecord,
+  type MeasureRecipientBasisValueRecord,
 } from "@/lib/measures/fund";
 import {
   MEASURE_CLAIM_COLUMNS,
@@ -31,8 +33,9 @@ import {
   toMeasureOffTheTopTakeRead,
   toMeasureReserveRead,
 } from "@/lib/measures/receipts";
-import { readFundRecipients, readFundRules, readMeasureBatches, readMeasureRows } from "@/lib/measures/fund-reads";
+import { readFundRecipients, readFundRules, readMeasureBatches, readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
 import { statementPurposes } from "@/lib/measures/statement-purposes";
+import { undistributedMoney } from "@/lib/measures/undistributed";
 import { buildMeasureOversightModel, formatOversightSpan } from "@/lib/measures/oversight";
 import {
   buildMeasureAnnualStatementHtml,
@@ -285,12 +288,28 @@ export async function GET(request: NextRequest, context: { params: Promise<{ mea
       );
     }
 
+    // Which recipients had no figure is read only for a year that left money undistributed.
+    const rules = rulesResult.data ?? [];
+    let undistributed = undistributedMoney(allocations, rules);
+    if (undistributed.length > 0) {
+      const fundRecipients = recipientsResult.data ?? [];
+      const basisResult = await readMeasureLinks<MeasureRecipientBasisValueRecord>(supabase,
+        "measure_recipient_basis_values", MEASURE_RECIPIENT_BASIS_VALUE_COLUMNS, fundRecipients.map((recipient) => recipient.id));
+      const basisFailure = classifyRouteReadFailure("the apportionment figures", basisResult);
+      if (basisFailure) {
+        audit.error("basis_read_failed", { measureId: fund.id, fiscalYearLabel, message: basisFailure.message });
+        return NextResponse.json(basisFailure.body, { status: basisFailure.status });
+      }
+      undistributed = undistributedMoney(allocations, rules, { recipients: fundRecipients, basisValues: basisResult.data ?? [] });
+    }
+
     const periodPurposes = statementPurposes({
       periods: periodRows,
       allocations,
       claims,
-      rules: rulesResult.data ?? [],
+      rules,
       currencyCode: fund.currency_code || "USD",
+      undistributed,
     });
     if (!periodPurposes) {
       audit.warn("period_rule_mismatch", { measureId: fund.id, fiscalYearLabel });

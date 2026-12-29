@@ -21,7 +21,7 @@ function contractReadRefusedReader(error: { code?: string; message: string }): b
  return error.code === "42501" && error.message === "Contract access denied";
 }
 export async function contractAccess(engagementId: string) {
- if (!isUuid(engagementId)) return { response: NextResponse.json({ error: "Invalid engagement id" }, { status: 400 }), refusedReader: false };
+ if (!isUuid(engagementId)) return { response: NextResponse.json({ error: "Invalid contract id" }, { status: 400 }), refusedReader: false };
  const client = await createClient();
  const { data: { user } } = await client.auth.getUser();
  if (!user) return { response: NextResponse.json({ error: "Sign in to manage this contract" }, { status: 401 }), refusedReader: false };

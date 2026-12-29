@@ -31,7 +31,10 @@ export function useMeasureSubmit() {
   });
 
   async function submit(
-    input: { url: string; method: "POST" | "PATCH" | "DELETE"; body?: unknown; successMessage: string },
+    input: { url: string; method: "POST" | "PATCH" | "DELETE"; body?: unknown; successMessage: string;
+      /** What a saved change still left undone, read from the server's own answer. */
+      successDetails?: (payload: unknown) => string | null;
+    },
     onDone?: () => void
   ): Promise<boolean> {
     setState({ busy: true, error: null, details: null, message: null });
@@ -53,7 +56,12 @@ export function useMeasureSubmit() {
         return false;
       }
 
-      setState({ busy: false, error: null, details: null, message: input.successMessage });
+      setState({
+        busy: false,
+        error: null,
+        details: input.successDetails?.(payload) ?? null,
+        message: input.successMessage,
+      });
       onDone?.();
       router.refresh();
       return true;

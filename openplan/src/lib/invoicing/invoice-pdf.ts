@@ -184,7 +184,7 @@ export function buildClientInvoiceHtml(data: ClientInvoicePdfData): string {
       ntePart = `<p>Not-to-exceed ${esc(formatInvoiceFigure(billed?.notToExceed ?? nte, billed?.byCurrency ? NO_CURRENCY_STATED : ""))}.</p>`;
     }
     if (billed?.source && billed.source.state !== "complete") {
-      ntePart += `<p>Engagement invoice summary ${billed.source.state === "pending" ? "pending schema upgrade" : "source unavailable"}. Gross billed, remaining and draft positions are unknown.</p>`;
+      ntePart += `<p>This contract's billing totals could not be read. Gross billed, remaining and draft amounts are unknown.</p>`;
     } else if (billed?.byCurrency) {
       // More than one currency: a subtotal for each, and no total or remaining amount.
       const billedPart = formatCurrencySubtotals(billed.byCurrency, "billedToDate");
@@ -207,7 +207,7 @@ export function buildClientInvoiceHtml(data: ClientInvoicePdfData): string {
     }
 
     engagementContext = `<div class="engagement-context">
-      <p>Engagement: ${esc(title)}${referencePart}</p>
+      <p>Contract: ${esc(title)}${referencePart}</p>
       ${ntePart}
       ${billed?.byCurrency ? "" : `<p>${esc(ENGAGEMENT_CURRENCY_DISCLOSURE)}</p>`}
     </div>`;

@@ -25,7 +25,7 @@ import {
   insetClass,
   looksLikePendingSchema,
   panelClass,
-  titleCase,
+  sentenceCase,
 } from "./invoicing-page-helpers";
 
 type ClientRow = {
@@ -264,7 +264,7 @@ export async function ReceivablesLane({
             <h2 className="text-lg font-semibold tracking-tight text-foreground">Receivable register</h2>
           </div>
           {receivableCorePending ? (
-            <SetupPendingNotice className="mt-4" consequence="Clients, engagements and client invoices are not shown.">
+            <SetupPendingNotice className="mt-4" consequence="Clients, contracts and client invoices are not shown.">
               The client invoicing tables are pending in this database. Apply the latest migrations.
             </SetupPendingNotice>
           ) : (
@@ -311,8 +311,7 @@ export async function ReceivablesLane({
       <article className={panelClass()}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-4">
           <div className="space-y-1">
-            <p className="text-xs font-semibold text-muted-foreground">Clients &amp; engagements</p>
-            <h3 className="text-lg font-semibold tracking-tight text-foreground">Clients and engagements</h3>
+            <h3 className="text-lg font-semibold tracking-tight text-foreground">Clients and contracts</h3>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <ClientComposer workspaceId={workspaceId} canWrite={canWriteInvoices} />
@@ -327,7 +326,7 @@ export async function ReceivablesLane({
 
         {!canWriteInvoices ? (
           <p className="mt-3 text-xs text-muted-foreground">
-            Members review this register; owner or admin role is required to write clients, engagements, invoices, or time.
+            Members review this register; owner or admin role is required to write clients, contracts, invoices, or time.
           </p>
         ) : null}
 
@@ -354,7 +353,7 @@ export async function ReceivablesLane({
                 <li key={client.id} className="border border-border/60 bg-background/70 px-4 py-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <h4 className="text-base font-semibold tracking-tight text-foreground [overflow-wrap:anywhere]">{client.name}</h4>
-                    <StatusBadge tone="neutral">{titleCase(client.client_kind)}</StatusBadge>
+                    <StatusBadge tone="neutral">{sentenceCase(client.client_kind)}</StatusBadge>
                     {client.contact_email ? (
                       <span className="text-xs text-muted-foreground">
                         {client.contact_name ? `${client.contact_name} · ` : ""}
@@ -393,10 +392,10 @@ export async function ReceivablesLane({
                               <p className="text-sm font-semibold text-foreground">{engagement.title}</p>
                               {canOpenContracts && engagement.project_id && <Link className="text-sm underline" href={`/invoicing/engagements/${engagement.id}`}>Manage contract</Link>}
                               <StatusBadge tone="info">
-                                {ENGAGEMENT_KIND_LABELS[engagement.engagement_kind] ?? titleCase(engagement.engagement_kind)}
+                                {ENGAGEMENT_KIND_LABELS[engagement.engagement_kind] ?? sentenceCase(engagement.engagement_kind)}
                               </StatusBadge>
                               <StatusBadge tone={engagement.status === "active" ? "success" : "neutral"}>
-                                {titleCase(engagement.status)}
+                                {sentenceCase(engagement.status)}
                               </StatusBadge>
                               {engagement.reference_code ? (
                                 <span className="text-xs text-muted-foreground">Ref {engagement.reference_code}</span>
@@ -422,7 +421,7 @@ export async function ReceivablesLane({
                       })}
                     </ul>
                   ) : (
-                    <p className="mt-3 text-xs text-muted-foreground">No engagements recorded for this client yet.</p>
+                    <p className="mt-3 text-xs text-muted-foreground">No contracts with this client yet.</p>
                   )}
 
                   {clientInvoices.length > 0 ? (
@@ -432,10 +431,10 @@ export async function ReceivablesLane({
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2">
                               <p className="text-sm font-semibold text-foreground">{invoice.invoice_number}</p>
-                              <StatusBadge tone={toneForClientInvoiceStatus(invoice.status)}>{titleCase(invoice.status)}</StatusBadge>
+                              <StatusBadge tone={toneForClientInvoiceStatus(invoice.status)}>{sentenceCase(invoice.status)}</StatusBadge>
                               {invoice.engagement_id ? (
                                 <span className="text-xs text-muted-foreground">
-                                  {engagementTitleById.get(invoice.engagement_id) ?? "Engagement"}
+                                  {engagementTitleById.get(invoice.engagement_id) ?? "Unknown contract"}
                                 </span>
                               ) : null}
                             </div>
@@ -549,7 +548,7 @@ export async function ReceivablesLane({
                       <th className="px-3 py-2">Staff</th>
                       <th className="px-3 py-2">Date</th>
                       <th className="px-3 py-2">Hours</th>
-                      <th className="px-3 py-2">Engagement</th>
+                      <th className="px-3 py-2">Contract</th>
                       <th className="px-3 py-2">Deliverable</th>
                       <th className="px-3 py-2">Billable</th>
                       <th className="px-3 py-2">Billing state</th>

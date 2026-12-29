@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const refreshMock = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshMock }) }));
 
+import { RequestRegister } from "@/components/invoicing/request-register";
 import { InvoiceRequestEditor, type EditableInvoiceRequest } from "@/components/invoicing/invoice-request-editor";
 
 const openedAt = "2026-12-20T18:00:00.123456+00:00";
@@ -166,10 +167,10 @@ describe("correcting a saved reimbursement request", () => {
     };
 
     it("deletes the version on screen only after the planner confirms", async () => {
-      render(
-        <article data-request-register tabIndex={-1} aria-label="Reimbursement requests">
+      const view = render(
+        <RequestRegister>
           <InvoiceRequestEditor workspaceId="w1" request={request} canWrite />
-        </article>
+        </RequestRegister>
       );
       fireEvent.click((await openDialog()).getByRole("button", { name: "Keep it" }));
       await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
@@ -177,7 +178,7 @@ describe("correcting a saved reimbursement request", () => {
 
       answer({ deleted: true });
       fireEvent.click((await openDialog()).getByRole("button", { name: "Delete draft" }));
-      expect(await screen.findByText("Draft deleted.")).toBeInTheDocument();
+      expect(await screen.findByText("Draft INV-1 deleted.")).toBeInTheDocument();
       const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
       expect(init.method).toBe("DELETE");
       const target = new URL(url, "http://localhost");
@@ -186,6 +187,11 @@ describe("correcting a saved reimbursement request", () => {
       expect(refreshMock).toHaveBeenCalledTimes(1);
       expect(screen.getByRole("article")).toHaveFocus();
       expect(screen.queryByRole("button", { name: "Edit INV-1" })).toBeNull();
+
+      // The refresh takes the row away. What happened stays on the page.
+      view.rerender(<RequestRegister>No requests yet.</RequestRegister>);
+      expect(screen.getByRole("status")).toHaveTextContent("Draft INV-1 deleted.");
+      expect(screen.getByRole("article")).toHaveFocus();
     });
 
     it("keeps the draft and says why when the server refuses", async () => {

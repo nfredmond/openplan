@@ -235,7 +235,7 @@ describe("the totals above requests bound to award terms", () => {
     expect(document.body).toHaveTextContent(/EUR\s100\.01 net requested, EUR\s100\.01 outstanding\./);
     cleanup();
     await lane([invoice({ status: "submitted", due_date: "2020-01-01" })], { overdue: "overdue" });
-    expect(document.body).toHaveTextContent(/EUR\s100\.01 net past due\./);
+    expect(document.body).toHaveTextContent(/EUR\s100\.01 net overdue\./);
     cleanup();
     await lane([invoice()], { linkage: "unlinked" });
     expect(document.body).toHaveTextContent("No requests match these filters.");
@@ -290,6 +290,10 @@ describe("actual reimbursement register row",()=>{
     }));
   }
 
+  it("writes a request's status in sentence case", async () => {
+    const item = await row({ status: "approved_for_payment" });
+    expect(item.getByText("Approved for payment")).toBeInTheDocument();
+  });
   it("describes supporting document status and separately prepared funder forms", async () => {
     await row();
     const view = within(document.body);
@@ -299,7 +303,7 @@ describe("actual reimbursement register row",()=>{
   });
   it("explains the recorded deferred-forms process instead of its internal label", async () => {
     const item = await row({ reimbursement_profile_id: "us_ca_lapm_reimbursement_v1", reimbursement_posture: "deferred_exact_forms" });
-    expect(item.getByText("Recorded reimbursement process: The reimbursement record is tracked now; the exact LAPM exhibit and form ids are attached later.")).toBeInTheDocument();
+    expect(item.getByText("The reimbursement record is tracked now; the exact LAPM exhibit and form ids are attached later.")).toBeInTheDocument();
     expect(item.queryByText(/Reimbursement posture:|Exact forms deferred/)).toBeNull();
     const projection = sources.selects.find((read) => read.table === "billing_invoice_records")!.columns.split(",").map((part) => part.trim());
     for (const field of ["notes", "reimbursement_profile_id", "reimbursement_posture", "caltrans_posture"]) expect(projection).toContain(field);
@@ -307,7 +311,7 @@ describe("actual reimbursement register row",()=>{
   it("uses the saved record process even when workspace guidance differs", async () => {
     sources.calendarRow = californiaCounty;
     const item = await row({ reimbursement_profile_id: "us_federal_generic_reimbursement_v1", reimbursement_posture: "final_only", caltrans_posture: "deferred_exact_forms" });
-    expect(item.getByText("Recorded reimbursement process: One reimbursement invoice at project completion. Honest for small awards, but the agency carries every cost until closeout. Name that cash-flow risk before choosing this posture.")).toBeInTheDocument();
+    expect(item.getByText("One reimbursement invoice at project completion. Honest for small awards, but the agency carries every cost until closeout. Name that cash-flow risk before choosing this posture.")).toBeInTheDocument();
     expect(item.queryByText(/exact LAPM exhibit/)).toBeNull();
     expectCaliforniaGuidance();
   });
@@ -318,20 +322,21 @@ describe("actual reimbursement register row",()=>{
   ])("keeps unavailable process details distinct without borrowing another process: %j", async ({ label, ...saved }) => {
     sources.calendarRow = californiaCounty;
     const item = await row(saved);
-    expect(item.getByText(`Recorded reimbursement process: ${label}. Process details are unavailable for this record.`)).toBeInTheDocument();
+    expect(item.getByText(`${label}. Process details are unavailable for this record.`)).toBeInTheDocument();
     expect(item.queryByText(/exact LAPM exhibit/)).toBeNull();
     expectCaliforniaGuidance();
   });
   it.each([null, undefined, ""])("keeps an unrecorded reimbursement process unknown: %s", async (posture) => {
     const item = await row({ reimbursement_profile_id: "us_ca_lapm_reimbursement_v1", reimbursement_posture: posture, caltrans_posture: null });
     expect(item.getByText("Reimbursement process not recorded.")).toBeInTheDocument();
-    expect(item.queryByText(/Recorded reimbursement process:/)).toBeNull();
+    expect(item.queryByText("Reimbursement process")).toBeNull();
   });
-  it.each(["us_ca_lapm_reimbursement_v1", "retired_process_v1"])("preserves staff notes ahead of the process explanation for %s", async (profileId) => {
+  it.each(["us_ca_lapm_reimbursement_v1", "retired_process_v1"])("shows staff notes and keeps the process explanation closed for %s", async (profileId) => {
     const notes = "Staff checked the claim against the executed agreement. Retain the signed worksheet.";
     const item = await row({ notes, reimbursement_profile_id: profileId, reimbursement_posture: "deferred_exact_forms" });
     expect(item.getByText(notes, { exact: true })).toBeInTheDocument();
-    expect(item.queryByText(/Recorded reimbursement process:/)).toBeNull();
+    // The process is one closed line on every row, not a paragraph on each.
+    expect(item.getByText("Reimbursement process").closest("details")).not.toHaveAttribute("open");
   });
   it.each([
     ["America/Los_Angeles", "2026-12-14", "workspace_setting"],

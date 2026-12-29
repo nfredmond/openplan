@@ -47,9 +47,10 @@ export function ActionFeedback({ state }: { state: ActionFeedbackState }) {
   }
   if (state.message) {
     return (
-      <p className="text-sm text-emerald-700 dark:text-emerald-300" role="status">
-        {state.message}
-      </p>
+      <div className="space-y-1 text-sm" role="status">
+        <p className="text-emerald-700 dark:text-emerald-300">{state.message}</p>
+        {state.details ? <p className="text-foreground [overflow-wrap:anywhere]">{state.details}</p> : null}
+      </div>
     );
   }
   return null;
