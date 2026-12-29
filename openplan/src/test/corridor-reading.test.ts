@@ -1,0 +1,10 @@
+import { readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+
+const source = (file: string) => readFileSync("src/" + file, "utf8");
+const css = source("app/globals.css");
+
+it("sizes run controls by the width of their own panel", () => {
+  expect(css).toMatch(/@container run-history[^{}]*\{\s*\.module-run-history-layout/);
+  expect(css).not.toContain("flex: 0 0 15rem;");
+});
