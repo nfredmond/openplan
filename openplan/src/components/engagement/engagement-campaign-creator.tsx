@@ -66,6 +66,7 @@ type CampaignFlowValues = {
   title: string;
   engagementType: (typeof ENGAGEMENT_TYPES)[number];
   summary: string;
+  publicDescription: string;
 };
 
 const INITIAL_VALUES: CampaignFlowValues = {
@@ -74,6 +75,7 @@ const INITIAL_VALUES: CampaignFlowValues = {
   title: "",
   engagementType: "comment_collection",
   summary: "",
+  publicDescription: "",
 };
 
 export function EngagementCampaignCreator({
@@ -99,52 +101,62 @@ export function EngagementCampaignCreator({
         id: "template",
         title: "Campaign template",
         hint: "Start with suggested questions and categories. You can edit them later.",
-        fields: [{ name: "templateId", label: "Template" }],
+        fields: [
+          { name: "templateId", label: "Template" },
+          { name: "publicDescription", label: "Public description", maxLength: 4000 },
+        ],
         render: (flowState) => {
           const selectedTemplate = flowState.values.templateId
             ? getCampaignTemplate(flowState.values.templateId)
             : null;
           return (
-            <GuidedFlowRow flow={flowState} name="templateId" label="Start from a template (optional)">
-              <select
-                {...flowState.fieldProps("templateId")}
-                className={SELECT_CLASS}
-                value={flowState.values.templateId}
-                onChange={(event) => {
-                  const nextTemplateId = event.target.value;
-                  const template = nextTemplateId ? getCampaignTemplate(nextTemplateId) : null;
-                  // Prefill, not lock: both fields stay editable, and what the
-                  // planner types is what the server keeps.
-                  flowState.setValues(
-                    template
-                      ? {
-                          templateId: nextTemplateId,
-                          engagementType: template.engagementType,
-                          summary: template.suggestedSummary,
-                        }
-                      : { templateId: nextTemplateId }
-                  );
-                }}
+            <>
+              <GuidedFlowRow flow={flowState} name="templateId" label="Start from a template (optional)">
+                <select
+                  {...flowState.fieldProps("templateId")}
+                  className={SELECT_CLASS}
+                  value={flowState.values.templateId}
+                  onChange={(event) => {
+                    const nextTemplateId = event.target.value;
+                    const template = nextTemplateId ? getCampaignTemplate(nextTemplateId) : null;
+                    const { publicDescription } = flowState.values;
+                    flowState.setValues({
+                      templateId: nextTemplateId,
+                      ...(template ? { engagementType: template.engagementType, summary: template.suggestedSummary } : {}),
+                      publicDescription: publicDescription === (selectedTemplate?.suggestedPublicDescription ?? "")
+                        ? template?.suggestedPublicDescription ?? ""
+                        : publicDescription,
+                    });
+                  }}
+                >
+                  <option value="">Start from scratch</option>
+                  {CAMPAIGN_TEMPLATES.map((template) => (
+                    <option key={template.id} value={template.id}>
+                      {template.label}
+                    </option>
+                  ))}
+                </select>
+                {selectedTemplate ? (
+                  <div className="rounded-[0.5rem] border border-input bg-muted/40 px-4 py-3 text-compact text-muted-foreground">
+                    <p>{selectedTemplate.description}</p>
+                    <p className="mt-1.5">
+                      Creates {selectedTemplate.categories.length} starter categories and{" "}
+                      {selectedTemplate.questions.length} survey questions. The questions arrive as
+                      drafts. Nothing is shown to the public until you publish it from the survey
+                      builder.
+                    </p>
+                  </div>
+                ) : null}
+              </GuidedFlowRow>
+              <GuidedFlowRow
+                flow={flowState}
+                name="publicDescription"
+                label="What residents will read"
+                hint="If you leave this blank, the public page shows the summary."
               >
-                <option value="">Start from scratch</option>
-                {CAMPAIGN_TEMPLATES.map((template) => (
-                  <option key={template.id} value={template.id}>
-                    {template.label}
-                  </option>
-                ))}
-              </select>
-              {selectedTemplate ? (
-                <div className="rounded-[0.5rem] border border-input bg-muted/40 px-4 py-3 text-compact text-muted-foreground">
-                  <p>{selectedTemplate.description}</p>
-                  <p className="mt-1.5">
-                    Creates {selectedTemplate.categories.length} starter categories and{" "}
-                    {selectedTemplate.questions.length} survey questions. The questions arrive as
-                    drafts. Nothing is shown to the public until you publish it from the survey
-                    builder.
-                  </p>
-                </div>
-              ) : null}
-            </GuidedFlowRow>
+                <Textarea {...flowState.text("publicDescription")} rows={6} maxLength={4000} />
+              </GuidedFlowRow>
+            </>
           );
         },
       },
@@ -239,6 +251,7 @@ export function EngagementCampaignCreator({
           templateId: values.templateId || undefined,
           title: values.title,
           summary: values.summary,
+          publicDescription: values.publicDescription,
           engagementType: values.engagementType,
         }),
       });
