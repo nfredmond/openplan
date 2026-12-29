@@ -42,9 +42,11 @@ vi.mock("@/lib/workspaces/storage-quota", async (importOriginal) => ({
     checkWorkspaceStorageRoomMock(...args) ?? Promise.resolve({ status: "room", usedBytes: 0, quotaBytes: 5 * 1024 ** 3 }),
 }));
 
+const networkRoadsMock = vi.hoisted(() => vi.fn());
 const tigerRoadsMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/safety/us-road-context-adapter", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/safety/us-road-context-adapter")>()),
+  loadUsTigerRoadLinesNearCrashes: networkRoadsMock,
   loadUsTigerRoadContext: (...args: unknown[]) => tigerRoadsMock(...args),
 }));
 const safetyRoadReadMock = vi.fn();
@@ -761,6 +763,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     verifyGuidedReportMock.mockReset();
     safetyRoadReadMock.mockReset().mockResolvedValue({ data: [], error: null });
     safetyRoadWriteMock.mockReset().mockResolvedValue({ error: null });
+    networkRoadsMock.mockReset().mockResolvedValue({ status: "failed" });
     tigerRoadsMock.mockReset().mockResolvedValue({ roads: [], coverageLimit: "No source road fixture", sourceVintage: null });
     engagementItemsPaging.reset();
     executionInsertMock.mockReset().mockResolvedValue({ error: null });
@@ -1544,7 +1547,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     // They do not assert that a real acquisition contains out-of-period rows.
     const crashRows = [2019, 2020, 2021, 2022, 2023, null].map((year, index) => ({
       id: `crash-${index}`, workspace_id: workspaceId, ingest_id: fixture.acquisition.id,
-      longitude: 0, latitude: 0, severity: "fatal", collision_year: year,
+      longitude: -115, latitude: 37, severity: "fatal", collision_year: year,
     }));
     const predicates: Array<{ method: string; column: string; value: unknown }> = [];
     const crashSelect = vi.fn((_columns: string, _options?: { count: "exact" }) => {
@@ -1592,11 +1595,16 @@ describe("POST /api/reports/[reportId]/generate", () => {
       : table === "safety_crash_ingests" ? { select: ingestSelect } : fromMock(table) });
     const projectRow = { ...(await projectMaybeSingleMock()).data, ...SEED_PROJECT_PLACE, place_geometry_geojson: null };
     projectMaybeSingleMock.mockResolvedValue({ data: projectRow, error: null });
-    const acquisition: typeof fixture.acquisition = { ...fixture.acquisition, project_id: projectId, min_lon: -1, min_lat: -1, max_lon: 1, max_lat: 1,
+    const acquisition: typeof fixture.acquisition = { ...fixture.acquisition, project_id: projectId, source_id: "fars-national", min_lon: -116, min_lat: 36, max_lon: -114, max_lat: 38,
       years_requested: requestedYears, crash_count: crashRows.length, geocoded_count: crashRows.length, stored_count: crashRows.length };
     safetyIngestOrderMock.mockResolvedValueOnce({ data: [acquisition], error: null });
     rpcMock.mockImplementation(async (name: string) => ({ data: name === "safety_crash_evidence_counts"
       ? [{ ingest_id: acquisition.id, dimension: "severity", value: "fatal", record_count: crashRows.length }] : [], error: null }));
+    networkRoadsMock.mockResolvedValue({ status: "read", roads: [{
+      id: "tiger-0-1-0", name: "Report Road", vintage: "2025-01-01",
+      sourceId: "us-census-tiger-line-cache", sourceLabel: "U.S. Census TIGER/Line roads",
+      geometry: { type: "LineString", coordinates: [[-115.01, 37], [-114.99, 37]] },
+    }] });
     const effects: string[] = [];
     const persisted: Array<{ artifact: { id: string; report_id: string; generated_at: string; metadata_json: Record<string, unknown> }; reportUpdatedAt: string; projectUpdatedAt: string; persistence: SafetyPlanPersistence }> = [];
     const service = createServiceRoleClientMock.getMockImplementation()!();
@@ -1643,6 +1651,14 @@ describe("POST /api/reports/[reportId]/generate", () => {
         expect(builder.mock.calls.at(-1)![0].network).toMatchObject({ status: "computed", years: selectedYears, crashesConsidered: count });
         const network = snapshot.draft.network;
         if (network.kind !== "computed") throw new Error("expected generated network");
+        if (count) {
+          expect(networkRoadsMock).toHaveBeenCalledWith([
+            expect.objectContaining({ id: "crash-1" }), expect.objectContaining({ id: "crash-3" }),
+          ]);
+          expect(safetyRoadWriteMock).toHaveBeenCalledOnce();
+          expect(builder.mock.calls.at(-1)![0].network).toMatchObject({ method: "road_segments", crashesPlaced: 2 });
+          expect(result.artifact.metadata_json.htmlContent).toContain("Report Road");
+        } else expect(networkRoadsMock).not.toHaveBeenCalled();
         expect(network.years).toBe(`Requested crash years: ${selectedYears.join(", ")}`);
         expect(network.rows.reduce((sum, row) => sum + row.crashCount, 0)).toBe(count);
         expect(network.coverage).toContain("do not establish complete observation coverage or an annual denominator");

@@ -58,7 +58,7 @@ function roadFeatures(
   vintage: string,
 ): SafetyRoadContextFeature[] {
   if (payload.error || !Array.isArray(payload.features)) return [];
-  return payload.features.flatMap((feature, featureIndex) => {
+  return payload.features.flatMap((feature) => {
     const name = typeof feature.properties?.NAME === "string"
       ? feature.properties.NAME.trim()
       : "";
@@ -72,7 +72,7 @@ function roadFeatures(
           }))
         : [feature.geometry];
     const sourceFeatureId = String(
-      feature.properties?.OID ?? feature.properties?.OBJECTID ?? featureIndex,
+      feature.properties?.OID ?? feature.properties?.OBJECTID,
     );
     return geometries.flatMap((geometry, partIndex) => {
       if (!isCorridorLineGeoJson(geometry)) return [];
@@ -88,7 +88,7 @@ function roadFeatures(
   });
 }
 
-function queryUrl(longitude: number, latitude: number, layerId: number, recordCount = 25): URL {
+function queryUrl(longitude: number, latitude: number, layerId: number): URL {
   const url = new URL(`${TIGERWEB_ROOT}/${layerId}/query`);
   const envelope = [
     longitude - POINT_BUFFER_DEGREES,
@@ -105,7 +105,7 @@ function queryUrl(longitude: number, latitude: number, layerId: number, recordCo
     outFields: "NAME,OID,OBJECTID",
     returnGeometry: "true",
     outSR: "4326",
-    resultRecordCount: String(recordCount),
+    resultRecordCount: String(PAGE_SIZE),
     f: "geojson",
   }).toString();
   return url;
@@ -133,35 +133,21 @@ export async function loadUsTigerRoadContext(
     };
   }
 
-  try {
-    const metadataResponse = await fetcher(`${TIGERWEB_ROOT}/2?f=pjson`, fetchOptions());
-    if (!metadataResponse.ok) throw new Error("TIGERweb metadata did not answer");
-    const vintage = readVintage(await metadataResponse.json());
-    if (!vintage) throw new Error("TIGERweb did not publish a readable vintage");
-
-    const requests = usablePoints.flatMap((point) =>
-      ROAD_LAYER_IDS.map(async (layerId) => {
-        const response = await fetcher(queryUrl(point.longitude, point.latitude, layerId), fetchOptions());
-        if (!response.ok) return [];
-        return roadFeatures(await response.json() as TigerGeoJsonResponse, layerId, vintage);
-      })
-    );
-    const roads = (await Promise.all(requests)).flat();
-    const deduped = Array.from(new Map(roads.map((road) => [road.id, road])).values());
-    return {
-      roads: deduped,
-      coverageLimit: deduped.length > 0
-        ? "Road names are nearest-line matches within 150 meters against cached U.S. Census TIGER/Line road responses. Unnamed roads and roads outside the queried concentration buffers are excluded."
-        : "The U.S. Census TIGER/Line road service answered, but returned no named road geometry near these KSI concentrations. Coordinates remain the source location.",
-      sourceVintage: vintage,
-    };
-  } catch {
+  const load = await loadUsTigerRoadLinesNearCrashes(usablePoints, fetcher);
+  if (load.status !== "read") {
     return {
       roads: [],
-      coverageLimit: "U.S. Census TIGER/Line road context could not be read. Coordinates remain the source location; no road name was inferred.",
+      coverageLimit: "Census roads could not be read in full. Locations are shown by coordinates.",
       sourceVintage: null,
     };
   }
+  return {
+    roads: load.roads,
+    coverageLimit: load.roads.length
+      ? "Road names show the nearest named Census road within 150 meters. Some roads may be missing."
+      : "The Census service returned no named roads near these concentrations. Locations are shown by coordinates.",
+    sourceVintage: load.sourceVintage,
+  };
 }
 
 // One pass is at most 12 seconds, 42 layer requests and three at a time.
@@ -231,9 +217,10 @@ export async function loadUsTigerRoadLinesNearCrashes(
     for (const group of groups) {
       const answers = await Promise.all(ROAD_LAYER_IDS.map(async (layerId) => {
         let offset = 0;
+        const seen = new Set<unknown>();
         while (!deadline.aborted && !stop.signal.aborted) {
           if (++requests > MAX_REQUESTS) return "too_many_lines";
-          const url = queryUrl(group[0].longitude, group[0].latitude, layerId, PAGE_SIZE);
+          const url = queryUrl(group[0].longitude, group[0].latitude, layerId);
           url.searchParams.set("orderByFields", "OBJECTID");
           url.searchParams.set("resultOffset", String(offset));
           const init: RequestInit = options();
@@ -251,11 +238,14 @@ export async function loadUsTigerRoadLinesNearCrashes(
           if (payload.error || !Array.isArray(page)) return "failed";
           const more = payload.exceededTransferLimit || payload.properties?.exceededTransferLimit;
           if (!page.length) return more ? "failed" : "read";
-          if (page.some((feature) => (feature.properties?.OID ?? feature.properties?.OBJECTID) == null)) return "failed";
-          const lines = roadFeatures(payload, layerId, vintage);
-          const before = roads.size;
-          for (const road of lines) roads.set(road.id, road);
-          if (roads.size > MAX_LINES || (offset && lines.length && before === roads.size)) return "too_many_lines";
+          for (const feature of page) {
+            const id = feature.properties?.OID ?? feature.properties?.OBJECTID;
+            if (id == null) return "failed";
+            if (seen.has(id)) return "too_many_lines";
+            seen.add(id);
+          }
+          for (const road of roadFeatures(payload, layerId, vintage)) roads.set(road.id, road);
+          if (roads.size > MAX_LINES) return "too_many_lines";
           if (!more && page.length < PAGE_SIZE) return "read";
           offset += page.length;
         }

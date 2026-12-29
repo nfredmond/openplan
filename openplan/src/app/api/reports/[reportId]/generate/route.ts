@@ -28,7 +28,7 @@ import {
   matchSafetyRoadIdentity,
   type SafetyRoadContextFeature,
 } from "@/lib/safety/road-context";
-import { readProjectRoads } from "@/lib/safety/network-roads";
+import { loadNetworkRoads, readProjectRoads, storeRoadLines } from "@/lib/safety/network-roads";
 import { loadUsTigerRoadContext, roadContextForFrozenPacket } from "@/lib/safety/us-road-context-adapter";
 import { retainedCrashRoadProvider } from "@/lib/safety/road-provider";
 import { readReportSafetyIngestSelections } from "@/lib/reports/safety-evidence-selection";
@@ -2444,59 +2444,24 @@ export async function POST(request: NextRequest, context: RouteContext) {
       safetyKsiEquityTracts = null;
     }
 
-    let safetyRoadContext: SafetyRoadContextFeature[] | null = await readProjectRoads(supabase, {
+    const savedSafetyActionPlan = readReportSafetyActionPlan(report.metadata_json);
+    const roadWriter = {
       workspaceId: report.workspace_id, projectId: projectRow.id,
-    });
-    if (
-      safetyRoadContext
-      && safetyRoadContext.length === 0
-      && safetyKsiConcentrations
-      && safetyKsiConcentrations.length > 0
-      && safetyRoadProvider === "us-census-tiger-line"
-    ) {
-      const tigerContext = await loadUsTigerRoadContext(safetyKsiConcentrations);
-      if (tigerContext.roads.length > 0) {
-        try {
-          const serviceSupabase = createServiceRoleClient();
-          const { error: cacheError } = await serviceSupabase
-            .from("safety_road_context_features")
-            .upsert(
-              tigerContext.roads.map((road) => ({
-                workspace_id: report.workspace_id,
-                project_id: projectRow.id,
-                country_code: "US",
-                source_id: road.sourceId,
-                source_label: road.sourceLabel,
-                source_vintage: road.vintage,
-                source_feature_id: road.id,
-                road_name: road.name,
-                geometry_geojson: road.geometry,
-              })),
-              { onConflict: "workspace_id,project_id,source_id,source_vintage,source_feature_id" },
-            );
-          safetyRoadContext = roadContextForFrozenPacket(tigerContext.roads, cacheError);
-        } catch {
-          // A packet may use only road geometry that was frozen successfully.
-          safetyRoadContext = [];
-        }
-      }
-    }
-    if (safetyKsiConcentrations) {
-      safetyKsiConcentrations = safetyKsiConcentrations.map((concentration) => ({
-        ...concentration,
-        roadIdentity: matchSafetyRoadIdentity(
-          concentration.longitude,
-          concentration.latitude,
-          safetyRoadContext ?? []
-        ),
-      }));
+      service: () => createServiceRoleClient(), warn: audit.warn,
+    };
+    let safetyRoadContext: SafetyRoadContextFeature[] | null = await readProjectRoads(supabase, roadWriter);
+    // With a plan, match concentrations after the network has frozen its lines.
+    if (!savedSafetyActionPlan && safetyRoadContext?.length === 0 && safetyKsiConcentrations?.length
+      && safetyRoadProvider === "us-census-tiger-line") {
+      const { roads } = await loadUsTigerRoadContext(safetyKsiConcentrations);
+      const stored = await storeRoadLines(roadWriter, roads);
+      safetyRoadContext = roadContextForFrozenPacket(roads, !stored);
     }
     /**
      * The safety action plan draft, only when a planner saved one. It must use
      * the acquisition this report cites; a plan saved against another one is
      * reported as stale rather than printed.
      */
-    const savedSafetyActionPlan = readReportSafetyActionPlan(report.metadata_json);
     let safetyPlanSnapshotV1: SafetyPlanSnapshot | null = null;
     let safetyActionPlan: SafetyActionPlanSectionDraft | { kind: "stale_acquisition" } | null = null;
     let safetyActionPlanSupport: SafetyPlanSupport | null = null;
@@ -2509,6 +2474,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
           (row) => (row as { id?: unknown } | null)?.id === savedSafetyActionPlan.ingestId
         );
         const planBounds = planIngestRow ? readSafetyKsiBounds([planIngestRow]) : null;
+        const planIngest = planIngestRow ? readSafetyCrashEvidenceIngest(planIngestRow as Record<string, unknown>) : null;
+        const fetchPlanRoads = planIngest && retainedCrashRoadProvider([planIngest], [savedSafetyActionPlan.ingestId]) === "us-census-tiger-line";
         const network = planEvidence && planBounds
           ? await buildHighInjuryNetworkForIngest(
               supabase as unknown as HighInjuryNetworkSupabaseLike,
@@ -2519,6 +2486,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
                 bbox: planBounds,
                 years: planEvidence.years,
                 roads: safetyRoadContext,
+                loadRoads: fetchPlanRoads ? async (crashes) => {
+                  const additions = await loadNetworkRoads(roadWriter, crashes);
+                  if (additions && safetyRoadContext) safetyRoadContext = [...safetyRoadContext, ...additions];
+                  return additions;
+                } : undefined,
               }
             )
           : { status: "unavailable" as const, reason: "crash_read_failed" as const, basis: null };
@@ -2562,6 +2534,17 @@ export async function POST(request: NextRequest, context: RouteContext) {
           });
         }
       }
+    }
+
+    if (safetyKsiConcentrations) {
+      safetyKsiConcentrations = safetyKsiConcentrations.map((concentration) => ({
+        ...concentration,
+        roadIdentity: matchSafetyRoadIdentity(
+          concentration.longitude,
+          concentration.latitude,
+          safetyRoadContext ?? []
+        ),
+      }));
     }
 
     evidenceChainSummary = {

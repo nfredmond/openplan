@@ -37,6 +37,21 @@ describe("US TIGER/Line road-context adapter", () => {
     expect(fetcher).toHaveBeenCalledTimes(4);
   });
 
+  it("does not freeze a partial concentration response for a later network", async () => {
+    const fetcher = vi.fn((input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes("?f=pjson")) return response({ description: "Roads as of January 1, 2025" });
+      if (url.includes("/1/query")) return response({ error: "busy" }, false);
+      return response({ features: [{
+        properties: { NAME: "Road", OID: 1 },
+        geometry: { type: "LineString", coordinates: [[-121.5, 38.5], [-121.49, 38.51]] },
+      }] });
+    });
+    const load = await loadUsTigerRoadContext([{ longitude: -121.5, latitude: 38.5 }], fetcher);
+    expect(load.roads).toEqual([]);
+    expect(load.coverageLimit).toContain("could not be read");
+  });
+
   it("fails closed when the source has no readable vintage", async () => {
     const fetcher = vi.fn(() => response({ description: "Current roads" }));
     const result = await loadUsTigerRoadContext([{ longitude: -121.5, latitude: 38.5 }], fetcher);
