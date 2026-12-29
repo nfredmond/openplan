@@ -244,11 +244,13 @@ describe("the cutoff of a period not saved yet", () => {
     expect(money()).not.toContain("after this time");
 
     type(CUTOFF_BOX, "2026-10-01T18:00");
+    expect(money()).not.toContain("Cost$");
     click("Preview current budget position");
     // Entry 2 is new and entry 1 changed. Entry 3 is dated after the period, so no cutoff would include it.
     expect(screen.getByText("2 entries were saved or changed after this time. Those are left out.")).toBeInTheDocument();
 
     click("Include entries saved until now");
+    expect(money()).not.toContain("Cost$");
     expect(screen.getByLabelText(CUTOFF_BOX)).toHaveValue("");
     click("Preview current budget position");
     expect(money()).not.toContain("after this time");
