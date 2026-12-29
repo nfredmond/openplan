@@ -705,6 +705,8 @@ function InvoiceRecordComposerSession({
       <div className="flex flex-wrap items-center gap-3">
         <Button
           type="button"
+          // A long label wraps inside a narrow box instead of running past its edge.
+          className="h-auto min-h-10 max-w-full whitespace-normal"
           onClick={() => {
             setMessage(null);
             invalidateSelection();

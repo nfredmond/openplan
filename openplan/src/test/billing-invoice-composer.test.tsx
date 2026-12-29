@@ -127,6 +127,12 @@ describe("InvoiceRecordComposer", () => {
     expect(screen.getByLabelText("Backup documents")).toHaveValue("pending");
   });
 
+  it("lets a long button label wrap inside a narrow box", () => {
+    render(<InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} workspaceId="w1" canWrite projects={[]} reimbursementProfile={resolvedBinding()} />);
+    expect(screen.getByTestId("invoice-record-composer-open")).toHaveClass("h-auto", "max-w-full", "whitespace-normal");
+    expect(screen.getByTestId("invoice-record-composer-open")).not.toHaveClass("whitespace-nowrap");
+  });
+
   it("explains read-only access without offering invoice entry", () => {
     render(<InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} workspaceId="w1" canWrite={false} projects={[]} />);
     expect(screen.getByText("Read-only invoice access")).toBeInTheDocument();
