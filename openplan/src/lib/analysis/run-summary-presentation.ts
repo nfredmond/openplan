@@ -3,7 +3,7 @@ import { notDeterminedJustice40 } from "@/lib/data-sources/equity-designation/ty
 import { withoutZeroDensities } from "./density-figure";
 import { resolveEstimatedDomains } from "./estimated-source";
 import { presentRunGeojson, presentRunMetrics, unmeasuredCensusFigures, withMeasuredFigures } from "./run-evidence";
-import { scoreValueForPresentation } from "./score-presentation";
+import { NESTED_OVERALL_REASON, scoreValueForPresentation } from "./score-presentation";
 
 /** Jobs an older run "estimated" from a population nobody read. */
 const JOBS_FROM_NOBODY = /(Employment:\**) ~0 jobs in the corridor area \(0 jobs per resident\)\. Source: acs-estimate\./g;
@@ -20,20 +20,32 @@ function withoutUnreadTracts(text: string): string {
     );
 }
 
+/** One missing census read leaves several figures unmeasured. Its reason is given once, on the first of them. */
+function withoutRepeatedReasons(text: string): string {
+  const given = new Set<string>();
+  return text.replace(/^([^:\n]+: Not measured\.) (\S[^\n]*)$/gm, (line, figure: string, reason: string) => {
+    if (given.has(reason)) return figure;
+    given.add(reason);
+    return line;
+  });
+}
+
 /**
  * Run prose as plain sentences. Runs saved earlier hold markdown marks, and
  * instructions that were meant for the AI rather than for a reader.
  */
 export function plainRunText(text: string): string {
-  return withoutZeroDensities(withoutUnreadTracts(text))
+  const plain = withoutZeroDensities(withoutUnreadTracts(text))
     .replace(JOBS_FROM_NOBODY, "$1 Not measured. The ACS estimate requires population data that is unavailable.")
     .replace(/\*\*/g, "")
     .replace(/^[ \t]*(?:#{1,6}|>)[ \t]*/gm, "")
     .replace(/\u26a0\ufe0f?[ \t]*/g, "")
     .replace(/[ \t]*\bDo not state or imply\b[^.\n]*(?:\.|$)/gm, "")
+    .replace(NESTED_OVERALL_REASON, "withheld. ")
     .replace(/[ \t]+$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+  return withoutRepeatedReasons(plain);
 }
 
 // Match readings in either order ("0% walk", "Walk: 0%"). Thresholds

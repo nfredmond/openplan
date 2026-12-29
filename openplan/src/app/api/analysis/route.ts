@@ -271,7 +271,7 @@ function generateSummary(
     `**OpenPlan screening scores:** Accessibility: ${scoreOrWithheld(scorePresentation.accessibility.value)}, ` +
       `Safety: ${scoreOrWithheld(scorePresentation.safety.value)}, ` +
       `Equity: ${scoreOrWithheld(scorePresentation.equity.value)}. ` +
-      `Overall: ${scorePresentation.overall.withheldReason ?? `${scorePresentation.overall.value}/100.`} No low, medium, or high bands have been validated.`
+      `Overall: ${scorePresentation.overall.withheldReason === null ? `${scorePresentation.overall.value}/100.` : `withheld. ${scorePresentation.overall.withheldReason}`} No low, medium, or high bands have been validated.`
   );
 
   return plainRunText(lines.join("\n"));

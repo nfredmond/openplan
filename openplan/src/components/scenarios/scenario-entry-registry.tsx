@@ -711,7 +711,7 @@ function ScenarioEntryCard({
             >
               <option value="">No run attached yet</option>
               {runs.length > 0 ? (
-                <optgroup label="Analysis Studio runs">
+                <optgroup label="Corridor analysis runs">
                   {runs.map((run) => (
                     <option key={run.id} value={`run:${run.id}`}>
                       {run.title}
@@ -731,7 +731,7 @@ function ScenarioEntryCard({
               ) : null}
             </select>
             <p className="text-xs text-muted-foreground">
-              An entry carries exactly one attachment: an Analysis Studio run or a worker model run.
+              An entry carries exactly one attachment: a corridor analysis run or a worker model run.
               Clear it here if the evidence is stale or the wrong run was linked.
             </p>
           </div>

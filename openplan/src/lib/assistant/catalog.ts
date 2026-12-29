@@ -425,16 +425,16 @@ const ACTIONS_BY_KIND: Record<AssistantTargetKind, AssistantAction[]> = {
     {
       id: "analysis-focus",
       label: "Analysis",
-      description: "What to read next in Analysis Studio.",
+      description: "What to read next in Corridor analysis.",
       prompt: "Which analysis should I look at next, and why?",
     },
   ],
   analysis_studio: [
     {
       id: "analysis-focus",
-      label: "Studio brief",
+      label: "Analysis brief",
       description: "The run you have open and what to check next.",
-      prompt: "What should I review next in Analysis Studio?",
+      prompt: "What should I review next in Corridor analysis?",
     },
     {
       id: "run-compare",
@@ -571,8 +571,8 @@ const ACTIONS_BY_KIND: Record<AssistantTargetKind, AssistantAction[]> = {
     {
       id: "scenario-handoff",
       label: "Handoff path",
-      description: "Explain what is ready for Analysis Studio or reporting handoff.",
-      prompt: "What scenario evidence is actually ready to hand off into studio or reporting?",
+      description: "What is ready for Corridor analysis or a report.",
+      prompt: "What scenario evidence is ready for Corridor analysis or a report?",
     },
   ],
   model: [
