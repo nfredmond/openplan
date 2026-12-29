@@ -220,6 +220,21 @@ describe("a correction", () => {
     expect(screen.getByRole("button", { name: "Save correction" })).toBeDisabled();
   });
 
+  it("does not offer a kept entry whose amount was saved with commas", async () => {
+    for (const [amount, offered] of [["$1,000.00", false], ["$1,000.01", true]] as const) {
+      const { state, open } = page(), expense = { category: "expense" as const, hours: null };
+      state.actuals = [actual(1, "0", { ...expense, amount: "20.00" }), actual(2, "0", { ...expense, amount: "1000.00" })];
+      localStorage.setItem(COPY, JSON.stringify({ ...state.actuals[1].command, amount, draftVersion: 1 }));
+      const view = open();
+      await openActuals();
+      await correct();
+      expect(!!screen.queryByText(MOVED)).toBe(offered);
+      expect(localStorage.getItem(COPY) !== null).toBe(offered);
+      view.unmount();
+      localStorage.clear();
+    }
+  });
+
   it.each(["retry", "edited again", "another tab"])("compares a settlement correction with the saved version after %s", async (scenario) => {
     const conflict=scenario==="another tab", edited=scenario==="edited again";
     const { state, sent } = page(...(conflict?[]:[lost]), () => {
@@ -338,6 +353,14 @@ describe("what differs from the saved version", () => {
   });
 });
 
+  it("reads a typed amount as the figure it is, and still lists a cent of difference", () => {
+    const saved = { amount: "1000.00", hours: "3.00", description: "1000.00" };
+    expect(changes(saved, { ...saved, amount: "$1,000", hours: "3" }, names)).toEqual([]);
+    expect(changes(saved, { ...saved, amount: "$1,000.01", description: "$1,000" }, names)).toEqual([
+      { label: "Amount", saved: "1000.00", mine: "$1,000.01" },
+      { label: "Description", saved: "1000.00", mine: "$1,000" },
+    ]);
+  });
 describe("a save sent after someone else signs in", () => {
   const unsure = () => screen.queryByText(/may have gone through/), dismiss = () => screen.queryByRole("button", { name: "I checked, dismiss it" });
   const other = () => Response.json({ code: "signed_in_as_another", error: "Someone else is now signed in on this browser, so this was refused." }, { status: 409 });

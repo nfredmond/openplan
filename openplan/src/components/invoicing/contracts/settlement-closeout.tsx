@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Field,RecordedAt,actualName,sameContent,inputClass,type CommandSender } from "./fields";
 import { TechnicalDetails } from "@/components/programs/work-program/display";
 import { contractMoney } from "@/lib/invoicing/contracts/money";
-import { decimal, cents } from "@/lib/programs/work-program/reporting";
 import { plainRefusal } from "@/lib/programs/work-program/refusals";
 import { todayIn,UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { settlementPosition,closeoutPosition,splitBalance } from "@/lib/invoicing/contracts/closeout";
@@ -49,8 +48,7 @@ export function SettlementManagement({state,send,busy,timeZone=UTC_TIME_ZONE}:{s
  const checkSaved=useEffectEvent(()=>{
   const typed=formRef.current&&entry(formRef.current);
   if(!current||!typed||current.id===correcting?.id)return;
-  const amount=decimal.safeParse(typed.amount);
-  if(amount.success&&cents(amount.data)===cents(current.content.amount)&&sameContent({...typed,amount:current.content.amount},current.content))setCorrecting(null);
+  if(sameContent(typed,current.content))setCorrecting(null);
  });
  useEffect(()=>{if(current)checkSaved();},[current]);
  return <section className="space-y-5"><h2 className="text-xl font-semibold">Invoice settlement</h2><p>Payments and credits here update invoice balances. They do not add costs, revenue or a reimbursement claim. Your accounting system stays official.</p>{error&&<p role="alert">{error}</p>}{!error&&!positions.length&&<p>No sent or approved invoices yet.</p>}{positions.length>0&&<InvoiceBalances positions={positions}/>}{positions.flatMap(i=>{const {overpaid,creditBalance,warnings}=splitBalance(i);return [...(overpaid?[`Overpaid by ${contractMoney(overpaid,i.currency)}. Record a refund when it is returned.`]:[]),...(creditBalance?[`Credit balance of ${contractMoney(creditBalance,i.currency)}. Credits and adjustments are more than the invoice. Review the credit.`]:[]),...warnings].map((w,index)=><p key={`${i.id}:${index}`} role="alert">{i.number}: {w}</p>);})}
