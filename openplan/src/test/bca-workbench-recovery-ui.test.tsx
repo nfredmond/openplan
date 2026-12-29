@@ -136,7 +136,16 @@ it("shows stale retained place and malformed current place without enabling a ne
   expect(screen.getByRole("button", { name: "Save a version" })).toBeDisabled();
 });
 
-it.each(["saved", "moved", "lost reply", "second conflict"])("retries only a revision-only place conflict once: %s", async (outcome) => {
+it("points a reader who cannot save to the place without a leading review button", () => {
+  sessionStorage.setItem(key, JSON.stringify({ document: exampleBcaDocument(project), pending: null }));
+  const view = render(<BcaWorkbench {...props} canSave={false}/>);
+  expect(screen.getByRole("button", { name: "Use the current project place" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Review the project place" })).toBeNull();
+  view.unmount();
+  render(<BcaWorkbench {...props}/>);
+  expect(screen.getByRole("button", { name: "Review the project place" })).toBeVisible();
+});
+it.each(["saved", "moved", "moved during the retry", "lost reply", "second conflict"])("retries only a revision-only place conflict once: %s", async (outcome) => {
   const doc = reviewBcaProjectPlace(exampleBcaDocument(project), bcaProjectPlace());
   const snapshot = { ...bcaProjectPlace(), projectUpdatedAt: "2026-10-19T01:02:03.123457+00:00",
     ...(outcome === "moved" ? moved : {}) };
@@ -147,19 +156,20 @@ it.each(["saved", "moved", "lost reply", "second conflict"])("retries only a rev
     const request = JSON.parse(String(init.body));
     calls.push(request);
     retained.push(JSON.parse(sessionStorage.getItem(key)!).pending);
-    if (calls.length === 1 || (outcome === "second conflict" && calls.length === 2)) {
-      const current = calls.length === 1 ? snapshot : { ...snapshot, projectUpdatedAt: "2026-10-19T01:02:04Z" };
+    if (calls.length === 1 || (["second conflict", "moved during the retry"].includes(outcome) && calls.length === 2)) {
+      const current = calls.length === 1 ? snapshot : { ...snapshot, projectUpdatedAt: "2026-10-19T01:02:04Z", ...(outcome === "second conflict" ? {} : moved) };
       return Response.json({ error: "Review place", projectPlace: { status: "available", snapshot: current } }, { status: 409 });
     }
     if (outcome === "lost reply") throw new Error("Offline");
     return Response.json({ version: { id: request.id, created_at: "2026-10-20T01:00:00Z", created_by: user, document_json: request.document } });
   });
+  const placeMoved = outcome.startsWith("moved");
   render(<BcaWorkbench {...props}/>);
   fireEvent.click(screen.getByRole("button", { name: "Retry the save" }));
-  const notice = await screen.findByText(outcome === "saved" ? /place is unchanged/i : outcome === "moved" ? /nothing was saved/i : /request is kept/i);
+  const notice = await screen.findByText(outcome === "saved" ? /place is unchanged/i : placeMoved ? /nothing was saved/i : /request is kept/i);
   expect(notice.textContent).not.toMatch(/\.\./);
   expect(calls).toHaveLength(outcome === "moved" ? 1 : 2);
-  if (outcome === "moved") {
+  if (placeMoved) {
     // One instruction: review, then save. The refused request cannot succeed, so nothing offers to retry it.
     expect(notice).toHaveTextContent("Nothing was saved, because the project's place changed. Review the place, then save.");
     expect(screen.queryByRole("button", { name: "Retry the save" })).toBeNull();
@@ -177,5 +187,5 @@ it.each(["saved", "moved", "lost reply", "second conflict"])("retries only a rev
     expect(calls[1].document).toEqual({ ...doc, projectPlace: snapshot });
   }
   // React flushes the draft-storage effect after rendering the confirmation.
-  await waitFor(() => expect(JSON.parse(sessionStorage.getItem(key)!).pending).toEqual(outcome === "saved" || outcome === "moved" ? null : calls.at(-1)));
+  await waitFor(() => expect(JSON.parse(sessionStorage.getItem(key)!).pending).toEqual(outcome === "saved" || placeMoved ? null : calls.at(-1)));
 });

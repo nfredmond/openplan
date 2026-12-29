@@ -270,28 +270,27 @@ export function BcaWorkbench({
       let payload = await response.json();
       // Only a definitive place refusal permits changing a retained request.
       // An unknown outcome always keeps the exact id and document for replay.
-      if (response.status === 409 && payload.projectPlace?.status === "available") {
+      while (response.status === 409 && payload.projectPlace?.status === "available") {
         const snapshot = bcaProjectPlaceSchema.safeParse(payload.projectPlace.snapshot);
-        if (snapshot.success && snapshot.data.projectId === projectId) {
-          const current = { status: "available" as const, snapshot: snapshot.data };
-          setCurrentPlace(current);
-          const review = bcaPlaceReview(request.document, current);
-          if (review.status !== "matched-at-read") {
-            // Refused before anything was written, so sending the same request again cannot succeed.
-            setPending(null);
-            setNotice(`Nothing was saved, because ${review.status === "unbound" ? "this analysis has no project place" : "the project's place changed"}. Review the place, then save.`);
-            return;
-          }
-          if ( review.retained?.projectUpdatedAt !== snapshot.data.projectUpdatedAt) {
-            const document = reviewBcaProjectPlace(request.document, snapshot.data);
-            request = { id: crypto.randomUUID(), document };
-            const draft = canonicalBcaJson(doc) === canonicalBcaJson(initial.document) ? document : doc;
-            retain(request, draft);
-            setDoc(draft);
-            response = await send(request);
-            payload = await response.json();
-          }
+        if (!snapshot.success || snapshot.data.projectId !== projectId) break;
+        const current = { status: "available" as const, snapshot: snapshot.data };
+        setCurrentPlace(current);
+        const review = bcaPlaceReview(request.document, current);
+        if (review.status !== "matched-at-read") {
+          // Refused before anything was written, so sending the same request again cannot succeed.
+          setPending(null);
+          setNotice(`Nothing was saved, because ${review.status === "unbound" ? "this analysis has no project place" : "the project's place changed"}. Review the place, then save.`);
+          return;
         }
+        // The same place under a newer project revision is sent again once.
+        if (request !== initial || review.retained?.projectUpdatedAt === snapshot.data.projectUpdatedAt) break;
+        const document = reviewBcaProjectPlace(request.document, snapshot.data);
+        request = { id: crypto.randomUUID(), document };
+        const draft = canonicalBcaJson(doc) === canonicalBcaJson(initial.document) ? document : doc;
+        retain(request, draft);
+        setDoc(draft);
+        response = await send(request);
+        payload = await response.json();
       }
       if (response.status === 409 && !payload.projectPlace) {
         // Another version holds this request's id, so it can never be saved.
@@ -385,7 +384,7 @@ export function BcaWorkbench({
         </p>
       </header>
       <div className="flex flex-wrap gap-2">
-        {canReviewPlace && <button className={buttonClass} onClick={() => reviewPlace.current?.focus()}>Review the project place</button>}
+        {canSave && canReviewPlace && <button className={buttonClass} onClick={() => reviewPlace.current?.focus()}>Review the project place</button>}
         <button
           className={buttonClass}
           disabled={invalidMoney || busy || !!storageProblem || !canSave || (!pending && (blankUnchosen || !parsed.success || placeReview.status !== "matched-at-read"))}
