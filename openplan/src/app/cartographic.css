@@ -161,6 +161,41 @@
   background: var(--line);
 }
 
+/* A short window scrolls the menu. A faded edge with an arrow says so on each
+   side that hides entries, and takes no height of its own. The rail component
+   sets the two attributes. */
+@media (min-width: 721px) {
+  .op-cart-rail__nav {
+    /* Keeps the current or focused entry clear of the faded edges. */
+    scroll-padding-block: 24px;
+  }
+  .op-cart-rail__nav[data-more-above]::before,
+  .op-cart-rail__nav[data-more-below]::after {
+    position: sticky;
+    z-index: 1;
+    flex: 0 0 24px;
+    text-align: center;
+    font-size: var(--fs-label);
+    line-height: 24px;
+    color: var(--ink);
+    pointer-events: none;
+  }
+  .op-cart-rail__nav[data-more-above]::before {
+    content: "▴";
+    content: "▴" / "";
+    top: 0;
+    margin-bottom: -24px;
+    background: linear-gradient(to top, transparent, var(--panel-solid) 60%);
+  }
+  .op-cart-rail__nav[data-more-below]::after {
+    content: "▾";
+    content: "▾" / "";
+    bottom: 0;
+    margin-top: -24px;
+    background: linear-gradient(to bottom, transparent, var(--panel-solid) 60%);
+  }
+}
+
 .op-cart-rail__group {
   display: flex;
   flex-direction: column;
@@ -298,7 +333,7 @@ html.dark .op-cart-rail__btn.is-active:hover {
   /* Workspace, search, appearance. The workspace name takes the room it needs
      first, at every width, and search takes what is left. */
   display: grid;
-  grid-template-columns: fit-content(22rem) minmax(44px, 1fr) auto;
+  grid-template-columns: minmax(0, max-content) minmax(44px, 1fr) auto;
   gap: 12px;
   align-items: center;
   transition: left 0.22s cubic-bezier(0.2, 0.7, 0.3, 1);
@@ -311,7 +346,6 @@ html.dark .op-cart-rail__btn.is-active:hover {
      lets the name's existing ellipsis actually engage. */
   justify-self: stretch;
   min-width: 0;
-  max-width: 22rem;
 }
 .op-cart-hdr__actions {
   display: flex;
@@ -2146,7 +2180,6 @@ body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdr
     display: none;
   }
   body .op-cart-shell.op-cart-shell .op-cart-hdr > .op-cart-pill:first-child {
-    max-width: none;
     border: 0;
     background: transparent;
     backdrop-filter: none;
