@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { offerRecordWorkspaceSwitch } from "@/components/workspaces/linked-record-workspace";
 import { notFound, redirect } from "next/navigation";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
 import { ArrowLeft, FileStack, FolderKanban, MessageSquare } from "lucide-react";
@@ -185,9 +186,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   }
 
   const cycle = cycleResult.data as RtpCycleRow | null;
-  if (!cycle) {
-    notFound();
-  }
+  if (!cycle) return offerRecordWorkspaceSwitch("rtp_cycles", rtpCycleId, user.id, membership.workspace_id);
 
   // Every read below is classified and, where it is a real failure, collected —
   // so the page can render what loaded and disclose the rest by name instead of

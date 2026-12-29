@@ -82,11 +82,12 @@ function createFakeStorage(options: FakeStorageOptions = {}) {
 }
 
 let storage: ReturnType<typeof createFakeStorage>;
+const heartbeat = vi.fn(async () => ({ error: null }));
 const auditCalls: Array<{ level: string; event: string; detail: unknown }> = [];
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(),
-  createServiceRoleClient: () => storage.client,
+  createServiceRoleClient: () => ({ ...storage.client, from: () => ({ upsert: heartbeat }) }),
 }));
 vi.mock("@/lib/observability/audit", () => ({
   createApiAuditLogger: () => ({
@@ -305,6 +306,7 @@ describe("GET /api/cron/sweep-staged-uploads", () => {
   beforeEach(() => {
     seed();
     auditCalls.length = 0;
+    heartbeat.mockClear();
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     process.env.CRON_SECRET = "cron-secret-value";
@@ -336,6 +338,7 @@ describe("GET /api/cron/sweep-staged-uploads", () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body).toMatchObject({ removed: 4, failed: false, more: false });
+    expect(heartbeat).toHaveBeenCalledWith(expect.objectContaining({ job_name: "sweep-staged-uploads" }), expect.anything());
     expect(storage.objects(AERIAL_IMAGERY_BUCKET)).not.toContain(AERIAL_OLD);
     expect(auditCalls).toEqual([
       { level: "info", event: "cron_sweep_staged_uploads_completed", detail: expect.objectContaining({ removed: 4 }) },
@@ -348,6 +351,7 @@ describe("GET /api/cron/sweep-staged-uploads", () => {
     expect(response.status).toBe(500);
     const body = await response.json();
     expect(body).toMatchObject({ removed: 3, failed: true });
+    expect(heartbeat).not.toHaveBeenCalled();
     expect(body.buckets[2].failure).toMatch(/storage timeout/);
     expect(auditCalls).toEqual([
       { level: "error", event: "cron_sweep_staged_uploads_failed", detail: expect.objectContaining({ removed: 3, failed: true }) },

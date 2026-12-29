@@ -28,7 +28,7 @@ afterEach(async () => {
   }
 });
 
-async function fixture(stall?: "database" | "storage" | "processes") {
+async function fixture(stall?: "database" | "storage" | "processes" | "jobs") {
   const queries: Array<{ path: string; select: string | null }> = [];
   const rpcBodies: unknown[] = [];
   let entered!: () => void, closed!: () => void;
@@ -38,6 +38,7 @@ async function fixture(stall?: "database" | "storage" | "processes") {
     const url = new URL(request.url!, "http://fixture.invalid");
     queries.push({ path: url.pathname, select: url.searchParams.get("select") });
     const kind = url.pathname === "/rest/v1/modeling_worker_heartbeats" ? "database"
+      : url.pathname === "/rest/v1/cron_job_heartbeats" ? "jobs"
       : url.pathname === "/storage/v1/bucket" ? "storage"
       : url.pathname === "/rest/v1/rpc/read_node_queue_process_observations" ? "processes" : null;
     response.setHeader("Content-Type", "application/json");
@@ -94,7 +95,7 @@ async function inheritedCancellation(useRequest: boolean) {
   expect(f.queries, "Inherited cancellation must preserve the one original request").toHaveLength(1);
 }
 
-async function deadlineCancellation(kind: "database" | "storage" | "processes") {
+async function deadlineCancellation(kind: "database" | "storage" | "processes" | "jobs") {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const f = await fixture(kind); const response = f.run(); await f.started;
   await vi.advanceTimersByTimeAsync(8000);
@@ -106,14 +107,16 @@ describe("deep health actual SDK transport", () => {
   it("reads the exact heartbeat projection and Storage with distinct transports", async () => {
     const f = await fixture(); const response = await f.run();
     expect(response.status, "Actual health reads must succeed").toBe(200);
-    expect(f.queries, "Actual health query projection differs").toEqual([
+    expect(f.queries, "Actual health query projection differs").toEqual(expect.arrayContaining([
       { path: "/rest/v1/modeling_worker_heartbeats", select: "worker_kind,last_successful_heartbeat_at" },
       { path: "/storage/v1/bucket", select: null },
       { path: "/rest/v1/rpc/read_node_queue_process_observations", select: null },
-    ]);
+      { path: "/rest/v1/cron_job_heartbeats", select: "job_name,last_succeeded_at" },
+    ]));
+    expect(f.queries).toHaveLength(4);
     expect(f.rpcBodies, "Node process reader must keep empty RPC parameters").toEqual([{}]);
-    expect(state.transports, "Each probe needs its own SDK cancellation transport").toHaveLength(3);
-    expect(new Set(state.transports).size, "Every health probe retains a separate transport").toBe(3);
+    expect(state.transports, "Each probe needs its own SDK cancellation transport").toHaveLength(4);
+    expect(new Set(state.transports).size, "Every health probe retains a separate transport").toBe(4);
   });
   it("refuses pre-cancelled probes before constructing a client", async () => {
     const f = await fixture(); f.ending.abort(new Error("Health caller ended"));
@@ -137,9 +140,10 @@ describe("deep health actual SDK transport", () => {
     const options = { get signal(): AbortSignal { throw new Error("Retired probe inspected another signal"); } };
     await expect(transport(`${state.target}/extra`, options), "Retired probe must refuse before inspecting another signal")
       .rejects.toMatchObject({ name: "AbortError" });
-    expect(f.queries).toHaveLength(3);
+    expect(f.queries).toHaveLength(4);
   });
   it("closes the actual database read at its deadline", async () => deadlineCancellation("database"));
   it("closes the actual Storage read at its deadline", async () => deadlineCancellation("storage"));
+  it("closes the scheduled job read at its deadline", async () => deadlineCancellation("jobs"));
   it("closes the actual Node process read at its deadline", async () => deadlineCancellation("processes"));
 });

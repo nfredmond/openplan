@@ -28,6 +28,7 @@ export interface ReaperClient {
 
 export interface ReapResult {
   scanned: number;
+  failed: number;
   reapedRunIds: string[];
   details: Array<{ id: string; liveness: Exclude<RunLiveness, "ok"> }>;
 }
@@ -47,6 +48,7 @@ export async function reapStaleRuns(
   opts?: { workerLikelyAlive?: boolean }
 ): Promise<ReapResult> {
   const workerLikelyAlive = opts?.workerLikelyAlive ?? isWorkerLikelyAlive(runs, now);
+  let failed = 0;
   const reapedRunIds: string[] = [];
   const details: ReapResult["details"] = [];
 
@@ -66,11 +68,15 @@ export async function reapStaleRuns(
       p_message: message,
     });
 
-    if (error || data !== true) continue;
+    if (error || typeof data !== "boolean") {
+      failed++;
+      continue;
+    }
+    if (!data) continue;
 
     reapedRunIds.push(run.id);
     details.push({ id: run.id, liveness });
   }
 
-  return { scanned: runs.length, reapedRunIds, details };
+  return { scanned: runs.length, failed, reapedRunIds, details };
 }

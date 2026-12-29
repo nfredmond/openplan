@@ -24,6 +24,7 @@
  * may not make it.
  */
 import Link from "next/link";
+import { offerRecordWorkspaceSwitch } from "@/components/workspaces/linked-record-workspace";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Quote } from "lucide-react";
 
@@ -147,9 +148,7 @@ export default async function RtpTranscribedChaptersPage({ params }: RouteContex
   }
 
   const cycle = cycleResult.data as { id: string; workspace_id: string; title: string } | null;
-  if (!cycle) {
-    notFound();
-  }
+  if (!cycle) return offerRecordWorkspaceSwitch("rtp_cycles", rtpCycleId, user.id, membership.workspace_id);
 
   const canWrite = canAccessWorkspaceAction("plans.write", membership.role);
   const reads = new ReadFailureLog();

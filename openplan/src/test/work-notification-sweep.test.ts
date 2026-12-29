@@ -529,6 +529,21 @@ describe("the daily deadline sweep", () => {
     expect(result.workspacesWithoutRoster).toEqual([]);
   });
 
+  it("counts a workspace whose only assignee has left as departed, not as an unread roster", async () => {
+    // Removing a member leaves their assignments in place, and an overdue row
+    // is a candidate forever. That is an answered question, not a failed read:
+    // the daily sweep must still count as a completed run.
+    const { db, tables } = makeDbWithFixtures();
+    tables.workspace_members = tables.workspace_members.filter((row) => row.workspace_id !== WORKSPACE_TWO);
+
+    const result = await run(db);
+
+    expect(result.workspacesWithoutRoster).toEqual([]);
+    expect(result.departedRecipients).toBe(3);
+    expect(db.notifications.some((row) => row.workspace_id === WORKSPACE_TWO)).toBe(false);
+    expect(db.notifications.some((row) => row.workspace_id === WORKSPACE_ONE)).toBe(true);
+  });
+
   it("runs twice and creates nothing, and mails nothing, the second time", async () => {
     const db = makeDb();
     const first = await run(db);
