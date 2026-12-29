@@ -1,3 +1,4 @@
+import { singleParam } from "@/lib/http/search-params";
 import Link from "next/link";
 import { readReportSafetyActionPlan } from "@/lib/reports/safety-action-plan";
 import { redirect } from "next/navigation";
@@ -53,11 +54,6 @@ const INGEST_SUMMARY_COLUMNS = "id,project_id,source_id,source_label,attribution
 type SafetyPageSearchParams = Promise<{ projectId?: string | string[] }>;
 
 /** First value of a repeatable query parameter, trimmed, or null. */
-function singleParam(value: string | string[] | undefined): string | null {
-  const first = Array.isArray(value) ? value[0] : value;
-  return first?.trim() || null;
-}
-
 type ProjectPlaceRowWithIdentity = Parameters<typeof placeOfRecordFromProject>[0] & {
   id: string;
   name: string | null;
