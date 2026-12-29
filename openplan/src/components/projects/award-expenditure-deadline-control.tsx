@@ -176,7 +176,7 @@ export function AwardExpenditureDeadlineControl({
             {saving ? "Saving…" : "Save lapse date"}
           </button>
           {state.kind === "saved" ? (
-            <span className="text-label text-muted-foreground">Saved.</span>
+            <span role="status" className="text-xs text-muted-foreground">Saved.</span>
           ) : null}
         </div>
       ) : null}

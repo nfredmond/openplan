@@ -574,7 +574,7 @@ describe("POST /api/invoicing/invoices", () => {
       {
         code: "costs_before_obligation",
         message:
-          "This request's period starts 2026-01-15, before the award was obligated on 2026-06-30. Costs before that date are generally not reimbursable unless the agreement allows them.",
+          "This request's period starts Jan 15, 2026, before the award was obligated on Jun 30, 2026. Costs before that date are generally not reimbursable unless the agreement allows them.",
       },
     ]);
   });

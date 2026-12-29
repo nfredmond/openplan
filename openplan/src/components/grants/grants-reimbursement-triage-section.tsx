@@ -1,4 +1,5 @@
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -192,7 +193,7 @@ export function GrantsReimbursementTriageSection({
                     {!invoice.funding_award_id && exactMatchFundingAward ? (
                       <span className="module-record-chip">Possible award match {exactMatchFundingAward.title} (not linked)</span>
                     ) : null}
-                    <span className="module-record-chip">Due {invoice.due_date ?? "Not set"}</span>
+                    <span className="module-record-chip">Due {formatWorkDeadlineDate(invoice.due_date) ?? "Not set"}</span>
                     <span className="module-record-chip">Net {formatCurrency(invoice.net_amount ?? invoice.amount)}</span>
                   </div>
 

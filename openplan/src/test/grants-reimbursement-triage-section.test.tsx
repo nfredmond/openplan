@@ -102,9 +102,9 @@ describe("Grants reimbursement triage counts and linkage copy", () => {
     const records = [invoice({ due_date: "2026-12-01" })];
     const view = render(<GrantsReimbursementTriageSection {...props(records)}
       workspaceCalendar={{ timeZone: "America/Los_Angeles", source: "workspace_setting" }} />);
-    expect(screen.getByText("Due 2026-12-01")).toBeInTheDocument();
+    expect(screen.getByText("Due Dec 1, 2026")).toBeInTheDocument();
     view.rerender(<GrantsReimbursementTriageSection {...props(records)} workspaceCalendar={null} />);
-    expect(screen.getByText("Due 2026-12-01")).toBeInTheDocument();
+    expect(screen.getByText("Due Dec 1, 2026")).toBeInTheDocument();
     view.rerender(<GrantsReimbursementTriageSection {...props()} />);
     expect(screen.getByText("Due Not set")).toBeInTheDocument();
   });
