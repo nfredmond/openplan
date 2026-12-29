@@ -1,5 +1,6 @@
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
+import {submitPortalInput} from '@/lib/engagement/submit-portal-input';
 import {PublicMapSidebar} from '@/components/engagement/public-map-sidebar';
 import {createPortalTranslator} from '@/lib/engagement/portal-i18n/translator';
 import {buildPortalMessageBundle} from '@/lib/engagement/portal-i18n/messages';
@@ -9,8 +10,47 @@ function setup(){render(<PublicMapSidebar shareToken="retry-photo-test" acceptin
 const next=()=>fireEvent.click(screen.getByRole('button',{name:'Next'}));
 beforeEach(()=>{localStorage.clear();vi.stubGlobal('URL',Object.assign(URL,{createObjectURL:vi.fn(()=> 'blob:photo'),revokeObjectURL:vi.fn()}));});
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
+function mockPhotoCanvas() {
+ const bitmap = { width: 3000, height: 4000, close: vi.fn() };
+ const decode = vi.fn(async () => bitmap);
+ vi.stubGlobal("createImageBitmap", decode);
+ const drawImage = vi.fn();
+ vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({drawImage,fillRect:vi.fn()} as unknown as CanvasRenderingContext2D);
+ vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done, type) => done(new Blob(["pixels"], {type})));
+ return { bitmap, decode, drawImage };
+}
+
+it("re-encodes an oriented phone photo, retries under the size ceiling and handles a plain 413", async () => {
+ const {bitmap,decode,drawImage} = mockPhotoCanvas();
+ vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementationOnce((done) => done(new Blob([new Uint8Array(4_000_000)], {type:"image/jpeg"})));
+ const fetchPhoto = vi.fn(async (_url:string, _init:RequestInit) => new Response("Request too large", {status:413}));
+ vi.stubGlobal("fetch",fetchPhoto);
+ const photoFile = new File([new Uint8Array(6_000_000)], "phone.png", {type:"image/png"});
+ const result = await submitPortalInput({shareToken:"photo-test", photoFile, body:"Crossing", website:""});
+ expect(result).toMatchObject({ok:false,stage:"photo",photoError:"tooLarge"});
+ expect(decode).toHaveBeenCalledWith(photoFile,{imageOrientation:"from-image"});
+ expect(drawImage).toHaveBeenCalledWith(bitmap,0,0,1800,2400);
+ expect(bitmap.close).toHaveBeenCalled();
+ expect(fetchPhoto).toHaveBeenCalledTimes(1);
+ const init = fetchPhoto.mock.calls[0][1];
+ expect(init.headers).toMatchObject({"content-type":"image/jpeg"});
+ expect(init.body).toMatchObject({type:"image/jpeg",size:6});
+});
+
+it("does not send an unreadable photo or its comment", async () => {
+ const {decode} = mockPhotoCanvas();
+ decode.mockRejectedValueOnce(new Error("decode"));
+ const send = vi.fn();
+ vi.stubGlobal("fetch", send);
+ const photoFile = new File(["corrupt"], "phone.jpg", {type:"image/jpeg"});
+ const result = await submitPortalInput({shareToken:"photo-test",photoFile,body:"Crossing",website:""});
+ expect(result).toMatchObject({ok:false,stage:"photo",photoError:"unreadable"});
+ expect(send).not.toHaveBeenCalled();
+});
+
 describe('photograph choices after an interrupted submission',()=>{
  for(const action of ['remove','replace'])it(`honors ${action} after the first upload succeeds but submission fails`,async()=>{
+  mockPhotoCanvas();
   const bodies:Record<string,unknown>[]=[],uploads:string[]=[];
   vi.stubGlobal('fetch',vi.fn(async(url:string,init:RequestInit)=>{
    if(url.endsWith('/photo-upload')){uploads.push((init.body as File).name);return new Response(JSON.stringify({photoPath:`campaign/photo-${uploads.length}.png`}),{status:201});}
