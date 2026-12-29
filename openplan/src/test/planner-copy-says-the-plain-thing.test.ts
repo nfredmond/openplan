@@ -209,7 +209,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   basis: 20,
   bootstrap: 0,
   cadence: 0,
-  campaign: 47,
+  campaign: 46,
   "claim tier": 1,
   compose: 1,
   deterministic: 0,
@@ -226,7 +226,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   legible: 1,
   migration: 0,
   mode: 9,
-  "moderation queue": 1,
+  "moderation queue": 0,
   // 15 on 2026-12-28: the application screen says a Safety seed "requires staff review".
   operator: 15,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
@@ -249,7 +249,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   signal: 2,
   spine: 2,
   "study area": 19,
-  submission: 3,
+  submission: 2,
   surface: 3,
   trace: 0,
   upstream: 0,
