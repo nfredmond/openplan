@@ -13,6 +13,7 @@ import {
   listGrantProgramsWithBundle,
   listStateAdministrationFor,
 } from "@/lib/grants/program-catalog";
+import { fundingClosing } from "@/lib/operations/funding-decision-status";
 import { MILESTONE_AWARD_SELECT, withAwardObligation } from "@/lib/projects/award-obligation";
 import { createPacketReader, type PacketReader } from "./packet-reader";
 import {
@@ -1697,7 +1698,7 @@ export function buildAssistantChatTools(params: BuildAssistantChatToolsParams): 
             hasSourceBackedIssuance: typeof row.has_source_backed_issuance === "boolean" ? row.has_source_backed_issuance : null,
             decisionState: row.decision_state,
             expectedAwardAmount: typeof row.expected_award_amount === "number" ? row.expected_award_amount : null,
-            closesAt: isoOrNull(row.closes_at),
+            closesAt: fundingClosing(isoOrNull(row.closes_at)),
             decisionDueAt: isoOrNull(row.decision_due_at),
             updatedAt: isoOrNull(row.updated_at),
           })),

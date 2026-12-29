@@ -333,6 +333,7 @@ describe("buildAssistantChatTools", () => {
           updated_at: "2026-07-01T00:00:00Z",
           fit_notes: "must not leak",
         },
+        { id: "f2", title: "Listing", opportunity_status: "open", decision_state: "monitor", closes_at: "2026-09-01T23:59:59+00:00", decision_due_at: "2026-08-20T23:59:59+00:00" },
       ],
     });
     const { tools } = buildTools({ supabase });
@@ -353,6 +354,8 @@ describe("buildAssistantChatTools", () => {
         decisionDueAt: null,
         updatedAt: "2026-07-01T00:00:00Z",
       },
+      // A listing's closing is a day, not a time. The decision keeps its time.
+      expect.objectContaining({ id: "f2", closesAt: "2026-09-01", decisionDueAt: "2026-08-20T23:59:59+00:00" }),
     ]);
 
     const query = supabase.queries.find((entry) => entry.table === "funding_opportunities");

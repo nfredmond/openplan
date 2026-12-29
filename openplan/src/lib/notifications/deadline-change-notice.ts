@@ -1,4 +1,4 @@
-import { GRANT_DECISION_LABEL } from "@/lib/operations/funding-decision-status";
+import { fundingClosing, GRANT_DECISION_LABEL } from "@/lib/operations/funding-decision-status";
 import { formatRecordedMoment } from "@/lib/time/workspace-calendar";
 
 /**
@@ -37,9 +37,11 @@ export function parseDeadlineChange(body: string): DeadlineChange | null {
 
 /** "Application closes Jan 5, 2027, 2:00 PM CST. Changed by …" */
 export function describeDeadlineChange(change: DeadlineChange, timeZone: string, actor: string | null): string {
-  const previous = formatRecordedMoment(change.previousAt, timeZone);
-  const next = formatRecordedMoment(change.nextAt, timeZone);
   const closing = change.field === "closing";
+  // A listing's closing day is said as that day; a time somebody entered stays exact.
+  const said = (at: string | null) => formatRecordedMoment(closing ? fundingClosing(at) : at, timeZone);
+  const previous = said(change.previousAt);
+  const next = said(change.nextAt);
   const did = !next ? "Removed" : previous ? "Changed" : "Recorded";
   return [
     closing
@@ -51,7 +53,7 @@ export function describeDeadlineChange(change: DeadlineChange, timeZone: string,
   ].filter(Boolean).join(" ");
 }
 
-/** Any stored text with its raw timestamps written as dates and times on the workspace's calendar. */
-export function withReadableTimes(text: string, timeZone: string): string {
-  return text.replace(new RegExp(INSTANT, "g"), (value) => formatRecordedMoment(value, timeZone) ?? value);
+/** Any stored text with its raw timestamps written as dates and times on the workspace's calendar. `closings` when they are a call's closing. */
+export function withReadableTimes(text: string, timeZone: string, closings = false): string {
+  return text.replace(new RegExp(INSTANT, "g"), (value) => formatRecordedMoment(closings ? fundingClosing(value) : value, timeZone) ?? value);
 }

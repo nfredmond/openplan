@@ -158,7 +158,7 @@ describe("recorded grant deadline notifications", () => {
     expect(reminders.every((r) => r.recipient_user_id === creator && r.due_on === "2026-10-19")).toBe(true);
     expect(reminders[0].body).toContain("Application closes Oct 18, 2026, 3:30 PM HST.");
     expect(reminders[0].body).toContain("no assignee");
-    expect(loadRoster).toHaveBeenCalledWith(expect.anything(), creator, workspace);
+    expect(loadRoster).toHaveBeenCalledWith(expect.anything(), creator, workspace, { everyMember: true });
     expect(result.emailDigestsDisabled).toBe(1);
     expect(db.outbox).toEqual([]);
     const sourceRead = db.reads.find((r) => r.table === "funding_opportunities" && r.filters.some((filter) => filter.kind === "notNull" && filter.column === "closes_at"));

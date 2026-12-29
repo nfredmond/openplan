@@ -758,7 +758,7 @@ const grantApplicationsSource: SweepSource = {
     const dueOn = workDeadlineDueOn(asString(row.closes_at));
     const recipient = asString(row.created_by);
     if (!workspaceId || !dueOn || !recipient) return [];
-    if (wasPastWhenEntered(asString(row.closes_at), asString(row.created_at))) return [];
+    if (wasPastWhenEntered(fundingClosing(asString(row.closes_at)), asString(row.created_at))) return [];
     const reminder = grantApplicationReminder(row, now, zoneOf(calendarFor(workspaceId)));
     if (!reminder) return [];
     return [{
@@ -2100,7 +2100,7 @@ async function loadActorNames(
 function reminderBody(row: Record<string, unknown>, timeZone: string, actorName: ActorName): string {
   const body = asString(row.body) ?? "";
   const change = row.kind === "grant_deadline_changed" ? parseDeadlineChange(body) : null;
-  if (!change) return withReadableTimes(body, timeZone);
+  if (!change) return withReadableTimes(body, timeZone, row.kind === "grant_application_due");
   return describeDeadlineChange(
     change,
     timeZone,
