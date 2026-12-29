@@ -191,7 +191,7 @@ describe("buildRtpPublicReviewSummary", () => {
 
     expect(summary.label).toBe("Public review not set up");
     expect(summary.actionItems).toContain("Set the opening and closing dates for public review.");
-    expect(summary.actionItems).toContain("Create and generate a current RTP packet before board or public review begins.");
+    expect(summary.actionItems).toContain("Create and generate a current RTP packet.");
   });
 
   /** A plan in public review with a current packet: the page the board packet's next step is read on. */
@@ -270,7 +270,7 @@ describe("buildRtpPublicReviewSummary", () => {
       cycleLevelCampaignCount: 1, chapterCampaignCount: 0, reviewNow: none,
       packets: { examined: true, recordCount: 1, generatedCount: 0 },
       waitingCommentCount: 0, approvedCommentCount: 0, readyCommentCount: 0,
-    }).actionItems).toEqual(["Create and generate a current RTP packet before board or public review begins."]);
+    }).actionItems).toEqual(["Create and generate a current RTP packet."]);
   });
 
   /**
@@ -296,11 +296,15 @@ describe("buildRtpPublicReviewSummary", () => {
       readyCommentCount: 2,
     };
 
+    const open = buildRtpPublicReviewSummary({
+      ...inputs, status: "public_review", packets: { examined: true, recordCount: 0, generatedCount: 0 },
+    });
+    expect(open.actionItems).toContain("Create and generate a current RTP packet.");
     const unexamined = buildRtpPublicReviewSummary({ ...inputs, packets: { examined: false } });
     expect(unexamined.detail).toContain("did not examine packet records");
     // Never the instruction, because this caller cannot know one is needed.
     expect(unexamined.actionItems).not.toContain(
-      "Create and generate a current RTP packet before board or public review begins."
+      "Create and generate a current RTP packet."
     );
     // And never the assertion that one is in place.
     expect(unexamined.label).not.toBe("Public review set up");
@@ -312,7 +316,7 @@ describe("buildRtpPublicReviewSummary", () => {
       packets: { examined: true, recordCount: 0, generatedCount: 0 },
     });
     expect(examinedEmpty.actionItems).toContain(
-      "Create and generate a current RTP packet before board or public review begins."
+      "Create and generate a current RTP packet."
     );
     expect(examinedEmpty.detail).not.toContain("did not examine packet records");
   });

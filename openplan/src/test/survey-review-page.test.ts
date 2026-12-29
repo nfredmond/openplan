@@ -21,7 +21,13 @@ function client(tables: Record<string, Row[]>, failing?: string) {
     let countOnly = false;
     const answer = (data: Row[]) => (failing === table ? { data: null, count: null, error: { message: `${table} failed` } } : { data: countOnly ? null : data, count: rows.length, error: null });
     const builder: Record<string, unknown> = {
-      select: (_: string, options?: { head?: boolean }) => { countOnly = Boolean(options?.head); return builder; },
+      select: (columns: string, options?: { head?: boolean }) => {
+        countOnly = Boolean(options?.head);
+        if (table === "engagement_survey_response_sessions" && !countOnly) {
+          expect(columns.split(/,\s*/)).toEqual(expect.arrayContaining(["source_type", "submitted_by", "created_at", "configuration_version_id"]));
+        }
+        return builder;
+      },
       eq: (column: string, value: unknown) => { rows = rows.filter((row) => row[column] === value); return builder; },
       in: (column: string, values: unknown[]) => { rows = rows.filter((row) => values.includes(row[column])); return builder; },
       order: () => builder,

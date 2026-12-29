@@ -119,8 +119,37 @@ describe("survey response review", () => {
     fireEvent.change(first.getByLabelText("Review reason"), { target: { value: "Read in full" } });
     fireEvent.click(first.getByRole("button", { name: "Approve" }));
     await screen.findByRole("heading", { name: /2 waiting/ });
+    const result = screen.getByText("Response approved.");
+    expect(result).toHaveFocus();
+    expect(result.parentElement?.nextElementSibling).toBe(cards()[0]);
+    expect(cards()[0].querySelector("input,button,summary")).toHaveAttribute("type", "checkbox");
     expect(patches).toEqual([{ sessionId: uuid(1), expectedUpdatedAt: "2026-10-11T21:00:00.123456+00:00", status: "approved", reason: "Read in full", redactions: { [uuid(501)]: "[Name removed]" } }]);
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a reviewer in the next response when the list reloads slowly", async () => {
+    show();
+    await screen.findByRole("heading", { name: /3 waiting/ });
+    let release!: () => void;
+    const slow = new Promise<void>((resolve) => { release = resolve; });
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (!init?.method) await slow;
+      return route(url, init);
+    }));
+    const first = within(card(11));
+    fireEvent.click(first.getByRole("button", { name: "Review this response" }));
+    fireEvent.change(first.getByLabelText("Review reason"), { target: { value: "Read in full" } });
+    fireEvent.click(first.getByRole("button", { name: "Approve" }));
+    // Said at once, not when the list comes back.
+    expect(await screen.findByText("Response approved.")).toHaveFocus();
+    fireEvent.click(within(card(13)).getByRole("button", { name: "Review this response" }));
+    const reason = within(card(13)).getByLabelText("Review reason");
+    reason.focus();
+    fireEvent.change(reason, { target: { value: "Half a sen" } });
+    release();
+    await screen.findByRole("heading", { name: /2 waiting/ });
+    expect(reason).toHaveFocus();
+    expect(reason).toHaveValue("Half a sen");
   });
 
   it("keeps the typed reason when a review is refused", async () => {

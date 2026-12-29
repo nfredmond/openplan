@@ -1212,7 +1212,7 @@ export default async function EngagementCampaignDetailPage({
                     </div>
                     <MetaList>
                       <MetaItem>{source.categorizedCount} categorized</MetaItem>
-                      <MetaItem>{source.nonGeolocatedCount} non-geolocated</MetaItem>
+                      <MetaItem>{source.nonGeolocatedCount} without a location</MetaItem>
                       <MetaItem>{source.flaggedCount} flagged</MetaItem>
                       <MetaItem>Last activity {formatWorkspaceRecordTime(source.lastActivityAt, workspaceCalendar)}</MetaItem>
                     </MetaList>
@@ -1346,6 +1346,7 @@ export default async function EngagementCampaignDetailPage({
         />
         <div className="mt-6 min-w-0 space-y-6">
         <CampaignHandoffReadinessSection
+          surveyWaitingCount={surveyWaitingCount}
           calendar={workspaceCalendar}
           handoffReadiness={handoffReadiness}
           publicReviewCopyGuard={publicReviewCopyGuard}

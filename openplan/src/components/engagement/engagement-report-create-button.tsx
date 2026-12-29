@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { buildEngagementHandoffProvenance } from "@/lib/reports/engagement";
 
 type EngagementReportCreateButtonProps = {
+  surveyWaitingCount?: number | null;
   coveredProjects?: Array<{ id: string; name: string }>;
   campaign: {
     id: string;
@@ -43,24 +44,29 @@ function buildReportSummary({
   summary,
   readyForHandoffCount,
   actionableCount,
+  surveyWaitingCount,
   uncategorizedItemsNeedingCategory,
 }: {
   campaignTitle: string;
   summary: string | null;
   readyForHandoffCount: number;
   actionableCount: number;
+  surveyWaitingCount: number | null;
   uncategorizedItemsNeedingCategory: number;
 }) {
   return [
     `Engagement report for ${campaignTitle}.`,
     summary?.trim() || null,
-    `${readyForHandoffCount} approved and categorized items are ready for planning review.`,
+    `${readyForHandoffCount} approved and categorized comment${readyForHandoffCount === 1 ? " is" : "s are"} ready for planning review.`,
     actionableCount > 0
-      ? `${actionableCount} item${actionableCount === 1 ? " still needs" : "s still need"} review.`
-      : "No items are waiting for review.",
+      ? `${actionableCount} comment${actionableCount === 1 ? " still needs" : "s still need"} review.`
+      : "No comments are waiting for review.",
+    surveyWaitingCount === null
+      ? "The number of survey responses waiting for review was unavailable."
+      : `${surveyWaitingCount} survey response${surveyWaitingCount === 1 ? " is" : "s are"} waiting for review.`,
     uncategorizedItemsNeedingCategory > 0
-      ? `${uncategorizedItemsNeedingCategory} item${uncategorizedItemsNeedingCategory === 1 ? " still needs" : "s still need"} a category.`
-      : "Every item a report can include has a category.",
+      ? `${uncategorizedItemsNeedingCategory} comment${uncategorizedItemsNeedingCategory === 1 ? " still needs" : "s still need"} a category.`
+      : "Every comment a report can include has a category.",
   ]
     .filter(Boolean)
     .join(" ");
@@ -77,11 +83,12 @@ function buildSnapshotPreview({
   actionableCount: number;
   uncategorizedItems: number;
 }) {
-  return `${readyForHandoffCount} ready for a report • ${totalItems} total items • ${actionableCount} to review • ${uncategorizedItems} uncategorized`;
+  return `${readyForHandoffCount} ready for a report • ${totalItems} total comments • ${actionableCount} to review • ${uncategorizedItems} uncategorized`;
 }
 
 export function EngagementReportCreateButton({
   campaign,
+  surveyWaitingCount = null,
   coveredProjects,
   counts,
   existingReportGuidance = null,
@@ -174,6 +181,7 @@ export function EngagementReportCreateButton({
           title: `${campaign.title} Engagement Report`,
           summary: buildReportSummary({
             campaignTitle: campaign.title,
+            surveyWaitingCount,
             summary: campaign.summary,
             readyForHandoffCount: counts.moderationQueue.readyForHandoffCount,
             actionableCount: counts.moderationQueue.actionableCount,
@@ -204,7 +212,7 @@ export function EngagementReportCreateButton({
         <p className="mt-1">
           {projectId
             ? "A project status report that keeps a copy of this campaign's counts as they are now."
-            : "A status report on this campaign that keeps a copy of its counts as they are now. This campaign has no linked project."}
+            : "An engagement report that keeps a copy of its counts as they are now. This campaign has no linked project."}
         </p>
         <p className="mt-1">
           {buildSnapshotPreview({
@@ -214,6 +222,7 @@ export function EngagementReportCreateButton({
             uncategorizedItems: counts.uncategorizedItems,
           })}
         </p>
+        {surveyWaitingCount !== null && <p>{surveyWaitingCount} survey response{surveyWaitingCount === 1 ? "" : "s"} waiting for review</p>}
         {existingReportGuidance && projectId === campaign.project_id ? (
           <div
             className={`mt-3 rounded-xl border px-3 py-2 ${

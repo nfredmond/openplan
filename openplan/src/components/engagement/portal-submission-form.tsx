@@ -432,6 +432,10 @@ export function PortalSubmissionForm({
   const stepCounterId = useId();
   const nameHintId = useId();
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
+  const replyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (parentItemId) replyRef.current?.focus();
+  }, [parentItemId]);
   const [focusStepHeading, setFocusStepHeading] = useState(false);
   useEffect(() => {
     if (!focusStepHeading) return;
@@ -449,7 +453,10 @@ export function PortalSubmissionForm({
   const topicDisclosures = useMemo(() => {
     const seen = new Map<string, PortalDisclosureView>();
     for (const category of categories) {
-      const view = portalTextDisclosureView(category.labelText, translator);
+      // The page notice explains untranslated text, so the menu only labels it.
+      const view = category.labelText.provenance === "untranslated" && translator.locale !== "en"
+        ? portalMessageView(translator, "provenance.untranslated.label")
+        : portalTextDisclosureView(category.labelText, translator);
       if (view && !seen.has(view.sentence)) seen.set(view.sentence, view);
     }
     return [...seen.values()];
@@ -934,6 +941,8 @@ export function PortalSubmissionForm({
       {replyingToLabel ? (
         <div
           className="flex items-start justify-between gap-3 rounded-lg border border-[color:var(--pine)]/40 bg-[color:var(--pine)]/5 px-3.5 py-2.5"
+          ref={replyRef}
+          tabIndex={-1}
           data-testid="portal-replying-to"
         >
           <p className="text-sm text-foreground">
@@ -946,7 +955,10 @@ export function PortalSubmissionForm({
             <button
               type="button"
               disabled={isSubmitting}
-              onClick={onCancelReply}
+              onClick={() => {
+                onCancelReply();
+                setFocusStepHeading(true);
+              }}
               className="min-h-11 shrink-0 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:opacity-60"
             >
               {t("portal.cancelReply")}
