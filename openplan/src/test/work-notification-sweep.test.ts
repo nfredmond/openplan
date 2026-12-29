@@ -51,7 +51,7 @@ import {
  *      merely checked "is this a real user" would pass one fixture and this one
  *      catches it.
  *   3. OVERDUE IS NOT REDEFINED HERE. Replacing `isDeadlinePast` with a local
- *      comparison, or `invoicePriority(...) === 0` with a date test, changes the
+ *      comparison, or `isInvoiceOverdue(...)` with a date test, changes the
  *      digest's counts and fails.
  *   4. NO TRANSPORT STILL RECORDS. Skipping `enqueueEmail` when email is
  *      unconfigured — the tempting "why write a row nobody will read" —
@@ -867,17 +867,18 @@ describe("the daily deadline sweep", () => {
     expect(result.perSource.award_expenditure_due.candidates).toBe(1);
   });
 
-  it("treats a capped invoice read as unread, because a partial register overstates what is left", async () => {
-    // Two of the four invoices — which would leave out claims and make the
-    // award look richer than it is. The wrong direction to be wrong in, so no
-    // figure is printed at all.
-    const db = makeDb();
-    const result = await run(db, { limitPerSource: 2 });
+  it("reads every invoice behind the figure when the server caps a page", async () => {
+    // Two of the four invoices would leave out claims and make the award look
+    // richer than it is. The wrong direction to be wrong in.
+    const db = new FakeWorkDb({ tables: fixtures(), maxRows: 2 });
+    const result = await run(db);
+    const whole = makeDb();
+    await run(whole);
 
-    expect(result.perSource.award_expenditure_due.contextUnavailable).toBe(true);
+    expect(result.perSource.award_expenditure_due.contextUnavailable).toBe(false);
     const lapse = db.notifications.find((row) => row.subject_id === "fa-lapse");
-    expect(String(lapse?.body)).toContain("could not read this award's invoices");
-    expect(String(lapse?.body)).not.toContain("$");
+    expect(lapse?.body).toMatch(/USD\s136,666\.67/);
+    expect(lapse?.body).toBe(whole.notifications.find((row) => row.subject_id === "fa-lapse")?.body);
   });
 
   it("writes the lapse reminder once when the sweep runs twice", async () => {
@@ -942,12 +943,14 @@ describe("the daily deadline sweep", () => {
     expect(result.perSource.deliverable_due.failed).toBe(false);
   });
 
-  it("discloses a capped read rather than absorbing it", async () => {
-    const db = makeDb();
-    const result = await run(db, { limitPerSource: 2 });
-
+  it("says when the page ceiling stopped a read, and only then", async () => {
+    const result = await run(makeDb(), { paging: { pageSize: 2, maxPages: 2 } });
     expect(result.perSource.deliverable_due.truncated).toBe(true);
+    // One row: its page is followed by an empty one, inside the ceiling.
     expect(result.perSource.milestone_due.truncated).toBe(false);
+    // Pages that come back full are not a stopped read when nothing follows them.
+    const whole = await run(makeDb(), { paging: { pageSize: 1 } });
+    expect(Object.values(whole.perSource).some((outcome) => outcome.truncated)).toBe(false);
   });
 
   it("never writes when a workspace's roster cannot be read", async () => {
@@ -1142,7 +1145,7 @@ describe("the reminder window on each workspace's calendar", () => {
     const calendarRead = db.reads.find(
       (read) => read.table === "workspaces" && read.select === "id, time_zone, home_country_code"
     );
-    expect(calendarRead?.filters).toContainEqual({ kind: "in", column: "id", values: [WORKSPACE_ONE, WORKSPACE_TWO] });
+    expect(calendarRead?.filters).toContainEqual({ kind: "in", column: "id", values: expect.arrayContaining([WORKSPACE_ONE, WORKSPACE_TWO]) });
   });
 
   it("reports empty calendar results while retaining reminders on UTC days", async () => {
@@ -1188,6 +1191,55 @@ describe("the reminder window on each workspace's calendar", () => {
     const body = (id: string) => String(db.notifications.find((row) => row.subject_id === id)?.body);
     expect(body("claim-tokyo")).toContain("It has been waiting 1 day.");
     expect(body("claim-pacific")).toContain("It arrived today.");
+  });
+
+  it("reminds about today's work however long the overdue backlog is", async () => {
+    // More than both the old 2,000 row limit and the server's 1,000 row page, all older than the live one.
+    const backlog = Array.from({ length: 2100 }, (_, index) => ({
+      id: `old-${String(index).padStart(4, "0")}`,
+      workspace: "two" as const,
+      due: "2025-01-15",
+    }));
+    const { db } = calendarDb({ one: "America/Los_Angeles", two: null }, [
+      ...backlog,
+      { id: "due-soon", workspace: "one", due: "2026-10-16" },
+    ]);
+    const result = await run(db, { now: new Date("2026-10-14T20:00:00Z") });
+
+    expect(result.perSource.deliverable_due).toMatchObject({ scanned: 2101, truncated: false, failed: false });
+    expect(result.writeError).toBeNull();
+    expect(result.notificationsCreated).toBe(2101);
+    expect(new Set(reminded(db))).toContain("due-soon");
+    // Written in bounded pieces, so a backlog cannot grow past what one statement can finish.
+    expect(db.reminderWriteCalls.map((call) => call.rows.length)).toEqual([500, 500, 500, 500, 101]);
+  });
+
+  it("leaves out the oldest rows, not the coming ones, if the page ceiling is ever reached", async () => {
+    const { db } = calendarDb({ one: null, two: null }, [
+      { id: "old-1", workspace: "one", due: "2025-01-15" },
+      { id: "old-2", workspace: "one", due: "2025-01-16" },
+      { id: "due-soon", workspace: "one", due: "2026-10-16" },
+    ]);
+    const result = await run(db, { now: new Date("2026-10-14T20:00:00Z"), paging: { pageSize: 1, maxPages: 2 } });
+    expect(reminded(db)).toEqual(["due-soon", "old-2"]);
+    expect(result.perSource.deliverable_due).toMatchObject({ truncated: true, failed: false });
+  });
+
+  it("still mails the reminders already stored when a later write fails", async () => {
+    const { db } = calendarDb({ one: null, two: null },
+      Array.from({ length: 600 }, (_, index) => ({ id: `d-${index}`, workspace: "one" as const, due: "2026-10-16" })));
+    const write = db.rpc.bind(db);
+    let writes = 0;
+    db.rpc = (async (name: string, args?: never) => {
+      if (name === "insert_work_notification_reminders" && ++writes === 2) return { data: null, error: { message: "connection reset" } };
+      return write(name, args);
+    }) as typeof db.rpc;
+    const result = await run(db, { now: new Date("2026-10-14T20:00:00Z") });
+
+    expect(result.writeError).toBe("connection reset");
+    expect(result.notificationsCreated).toBe(500);
+    expect(db.outbox).toHaveLength(1);
+    expect(String(db.outbox[0].body)).toContain("(500):");
   });
 });
 

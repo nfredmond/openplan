@@ -109,6 +109,8 @@ import {
 } from "@/lib/measures/claims";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
 import { GRANT_DECISION_LABEL, fundingAwardEndsWork, fundingClosingText, fundingDeadlineFacts, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
+import { awardSpendByDue } from "@/lib/my-work/sources";
+import { inBatches, readEveryPage, readEveryPageByIds, type PagedReadOptions, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
   CLOSED_DELIVERABLE_STATUS,
@@ -187,14 +189,8 @@ export const WORK_NOTIFICATION_IDEMPOTENCY_COLUMNS = [
 /** How far ahead a reminder looks. Everything already overdue is included regardless. */
 export const WORK_DEADLINE_HORIZON_DAYS = 7;
 
-/**
- * Per-source read cap for one sweep. This is a cross-workspace read, so it is
- * the only place in the product where one query spans every tenant — a cap is
- * not optional. Hitting it is DISCLOSED (`truncated`) rather than absorbed: a
- * reminder sweep that silently stopped halfway is worse than one that says it
- * did.
- */
-export const WORK_SWEEP_SOURCE_LIMIT = 2000;
+/** Reminders per write, so a long backlog is not one very large request. */
+const REMINDER_WRITE_BATCH = 500;
 
 export type WorkNotificationRow = {
   workspace_id: string;
@@ -309,7 +305,11 @@ export type WorkSweepSourceOutcome = {
   pending: boolean;
   failed: boolean;
   message: string | null;
-  /** The read filled its cap, so this sweep saw a floor and not the total. */
+  /**
+   * The read stopped at the page ceiling with rows still coming. The rows are
+   * read latest date first, so what it left out is the oldest overdue work,
+   * reminded long ago, and never a date still ahead.
+   */
   truncated: boolean;
   /**
    * A source that needs a SECOND read (see `loadContext`) could not get it, so
@@ -344,7 +344,7 @@ export type WorkSweepResult = {
   departedRecipients: number;
   /** Workspaces skipped because no roster read succeeded — named, never silent. */
   workspacesWithoutRoster: string[];
-  /** A refused write or untrusted response; no inserted count or digest is claimed. */
+  /** A refused write or untrusted response. Reminders in that batch and later ones are not counted or mailed. */
   writeError: string | null;
   /**
    * The digest names the workspace it is about. True when that read failed, so
@@ -444,8 +444,7 @@ type SweepSource = {
    */
   loadContext?: (
     client: WorkSweepClient,
-    rows: Array<Record<string, unknown>>,
-    limit: number
+    rows: Array<Record<string, unknown>>
   ) => Promise<SweepSourceContext>;
   /**
    * Rows → candidates. Per-source because two sources filter on shared
@@ -839,8 +838,7 @@ const AWARD_LEDGER_INVOICE_COLUMNS =
 
 async function loadAwardDrawdownLedgers(
   client: WorkSweepClient,
-  rows: Array<Record<string, unknown>>,
-  limit: number
+  rows: Array<Record<string, unknown>>
 ): Promise<SweepSourceContext> {
   const unavailable: SweepSourceContext = {
     awardLedgers: new Map(),
@@ -852,7 +850,7 @@ async function loadAwardDrawdownLedgers(
   if (awardIds.length === 0) return EMPTY_SWEEP_CONTEXT;
 
   try {
-    const result = await client
+    const result = await readEveryPageByIds<Record<string, unknown>>(awardIds, (batch, from, to) => client
       .from("billing_invoice_records")
       // Deliberately NOT `DRAWDOWN_INVOICE_COLUMNS`: this read needs only the
       // four fields the claimed total is built from, and asking for a column
@@ -860,21 +858,18 @@ async function loadAwardDrawdownLedgers(
       // deployment that has one of the two 2026-08-12 migrations and not the
       // other.
       .select(AWARD_LEDGER_INVOICE_COLUMNS)
-      .in("funding_award_id", awardIds)
-      .limit(limit);
+      .in("funding_award_id", batch)
+      .order("id", { ascending: true })
+      .range(from, to), "award invoices have more rows than could be read");
 
     const read = toDrawdownInvoiceRead({
       data: (result.data ?? null) as DrawdownInvoiceLike[] | null,
       error: result.error,
     });
+    // An unfinished invoice read understates what has been claimed and
+    // therefore OVERSTATES what is left to spend. Wrong in the direction that
+    // tells an agency it has money it does not, so it is reported as unread.
     if (!read.ok) return unavailable;
-    // A capped invoice read understates what has been claimed and therefore
-    // OVERSTATES what is left to spend. Wrong in the direction that tells an
-    // agency it has money it does not, so it is reported as unread instead.
-    // The cap counts only the invoices of awards whose lapse date falls inside
-    // the seven-day window — a handful on any ordinary day — so reaching it is
-    // remarkable, and on the day it happens the sweep says so.
-    if (read.invoices.length >= limit) return unavailable;
 
     const byAward = new Map<string, DrawdownInvoiceLike[]>();
     for (const invoice of read.invoices) {
@@ -938,10 +933,12 @@ async function loadAwardCurrencyCodes(
   if (workspaceIds.length === 0) return byAward;
 
   try {
-    const result = await client
+    const result = await readEveryPageByIds<Record<string, unknown>>(workspaceIds, (batch, from, to) => client
       .from("workspaces")
       .select("id, home_geography_source, home_geography_kind, home_geography_ref, home_country_code, home_subdivision_code")
-      .in("id", workspaceIds);
+      .in("id", batch)
+      .order("id", { ascending: true })
+      .range(from, to), "workspaces have more rows than could be read");
 
     if (result.error || !result.data) return byAward;
 
@@ -1182,8 +1179,7 @@ export function measureClaimWaitingSentence(input: {
  */
 async function loadMeasureFundCurrencies(
   client: WorkSweepClient,
-  rows: Array<Record<string, unknown>>,
-  limit: number
+  rows: Array<Record<string, unknown>>
 ): Promise<SweepSourceContext> {
   const unavailable: SweepSourceContext = {
     awardLedgers: new Map(),
@@ -1197,11 +1193,12 @@ async function loadMeasureFundCurrencies(
   if (fundIds.length === 0) return EMPTY_SWEEP_CONTEXT;
 
   try {
-    const result = await client
+    const result = await readEveryPageByIds<Record<string, unknown>>(fundIds, (batch, from, to) => client
       .from("measure_funds")
       .select("id, currency_code")
-      .in("id", fundIds)
-      .limit(limit);
+      .in("id", batch)
+      .order("id", { ascending: true })
+      .range(from, to), "measure funds have more rows than could be read");
     if (result.error) return unavailable;
 
     const measureCurrencyCodes = new Map<string, string>();
@@ -1336,7 +1333,7 @@ type SweepQuery = PromiseLike<SweepReadResult> & {
   lte(column: string, value: string): SweepQuery;
   in(column: string, values: readonly string[]): SweepQuery;
   order(column: string, options: { ascending: boolean }): SweepQuery;
-  limit(count: number): SweepQuery;
+  range(from: number, toInclusive: number): SweepQuery;
 };
 
 /**
@@ -1359,7 +1356,8 @@ export type WorkSweepClient = {
 export type SweepWorkDeadlinesOptions = {
   now?: Date;
   horizonDays?: number;
-  limitPerSource?: number;
+  /** Page size and ceiling of each source read. Production uses the shared defaults. */
+  paging?: PagedReadOptions;
   /** Where the email's link points. Taken from the cron request, so no new env var. */
   appOrigin?: string | null;
   /** Injected by the tests; production uses the real roster helper. */
@@ -1378,15 +1376,20 @@ function emptyOutcome(): WorkSweepSourceOutcome {
   };
 }
 
+/**
+ * Every row of one source that is due by the horizon, whichever workspace it
+ * belongs to. A fixed number of the oldest rows once stood in for all of them,
+ * so a long overdue backlog kept every later deadline from being read.
+ */
 async function readSource(
   client: WorkSweepClient,
   source: SweepSource,
   now: Date,
   horizonDays: number,
-  limit: number
+  paging: PagedReadOptions | undefined
 ): Promise<{ rows: Array<Record<string, unknown>>; outcome: WorkSweepSourceOutcome }> {
   const outcome = emptyOutcome();
-  try {
+  const dueByHorizon = () => {
     let query = client
       .from(source.table)
       .select(source.select)
@@ -1404,19 +1407,31 @@ async function readSource(
               ? query.is(filter.column, null)
               : query.not(filter.column, "in", `(${filter.values.join(",")})`);
     }
-
-    if (source.kind === "award_obligation_due") query = query.or(unsettledObligationFilter(now));
-    const result = await query.order(source.dateColumn, { ascending: true }).limit(limit);
-    if (result.error) {
-      const message = result.error.message ?? "the database returned no reason";
+    return source.kind === "award_obligation_due" ? query.or(unsettledObligationFilter(now)) : query;
+  };
+  try {
+    // Latest first: if the page ceiling ever stops the read, what is left out is
+    // the oldest overdue work, which was reminded long ago.
+    const read = await readEveryPage<Record<string, unknown>, { message?: string | null }>(
+      (from, to) =>
+        dueByHorizon()
+          .order(source.dateColumn, { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to) as PromiseLike<PagedReadPage<Record<string, unknown>, { message?: string | null }>>,
+      paging
+    );
+    if (read.error) {
+      const message = read.error.message ?? "the database returned no reason";
       if (looksLikePendingSchema(message)) outcome.pending = true;
       else outcome.failed = true;
       outcome.message = message;
       return { rows: [], outcome };
     }
-    const rows = (result.data ?? []) as Array<Record<string, unknown>>;
+    // A record added while the pages were read can put one row on two of them.
+    // Turned round, because reminders and digests list the oldest date first.
+    const rows = [...new Map(read.rows.map((row) => [String(row.id), row])).values()].reverse();
     outcome.scanned = rows.length;
-    outcome.truncated = rows.length >= limit;
+    outcome.truncated = !read.complete;
     return { rows, outcome };
   } catch (error) {
     // A thrown read is a failed read, not an empty source.
@@ -1532,12 +1547,16 @@ export async function sweepWorkDeadlines(
   const preferences = new Map<string, WorkspaceReminderPreference>();
   if (options.horizonDays === undefined) {
     try {
-      const read = await client
-        .from("workspace_reminder_preferences")
-        .select("workspace_id, advance_days, email_digest_enabled");
-      if (read.error) preferencesUnavailable = true;
+      const read = await readEveryPage<Record<string, unknown>>((from, to) =>
+        client
+          .from("workspace_reminder_preferences")
+          .select("workspace_id, advance_days, email_digest_enabled")
+          .order("workspace_id", { ascending: true })
+          .range(from, to) as PromiseLike<PagedReadPage<Record<string, unknown>>>
+      );
+      if (!read.complete) preferencesUnavailable = true;
       else {
-        for (const row of (read.data ?? []) as Array<Record<string, unknown>>) {
+        for (const row of read.rows) {
           const workspaceId = typeof row.workspace_id === "string" ? row.workspace_id : null;
           if (workspaceId) preferences.set(workspaceId, parseReminderPreference(row, workspaceId));
         }
@@ -1550,7 +1569,6 @@ export async function sweepWorkDeadlines(
     DEFAULT_REMINDER_ADVANCE_DAYS,
     ...[...preferences.values()].map((preference) => preference.advanceDays)
   );
-  const limit = options.limitPerSource ?? WORK_SWEEP_SOURCE_LIMIT;
   const appOrigin = options.appOrigin ?? null;
   const loadRoster = options.loadRoster ?? loadWorkspaceRoster;
 
@@ -1589,13 +1607,13 @@ export async function sweepWorkDeadlines(
         continue;
       }
     }
-    const { rows, outcome } = await readSource(client, source, now, horizonDays, limit);
+    const { rows, outcome } = await readSource(client, source, now, horizonDays, options.paging);
     // The second read, when a source declares one, and only when the first
     // found something: a failure here costs the reminder its figure, never the
     // reminder itself.
     const context =
       source.loadContext && rows.length > 0
-        ? await source.loadContext(client, rows, limit)
+        ? await source.loadContext(client, rows)
         : EMPTY_SWEEP_CONTEXT;
     outcome.contextUnavailable = context.unavailable;
     reads.push({ source, rows, outcome, context });
@@ -1674,34 +1692,37 @@ export async function sweepWorkDeadlines(
 
   if (eligible.length === 0) return result;
 
-  // Classify the complete batch before trusting any inserted count or digest.
-  let created: ReminderWriteOutcome[] = [];
+  // Classify each complete batch before trusting any inserted count or digest.
+  // A batch that fails stops the write, and the reminders already stored are
+  // still mailed: the next sweep finds them present and would never mail them.
+  const outcomes: ReminderWriteOutcome[] = [];
   try {
     const requested = eligible.map(({ isOverdue: _isOverdue, needsReview: _needsReview, dueDay: _dueDay, otherDate: _otherDate, ...row }) => row);
     if (new Set(requested.map(reminderIdentity)).size !== requested.length) {
       throw new Error("The reminder request contains duplicate identities.");
     }
-    const write = await client.rpc("insert_work_notification_reminders", { p_rows: requested });
-    if (write.error) {
-      result.writeError = write.error.message ?? "the database returned no reason";
-      return result;
-    }
-    const outcomes = readReminderWriteOutcomes(write.data, requested);
-    created = outcomes.filter((row) => row.classification === "inserted");
-    result.notificationsAlreadyPresent = outcomes.filter((row) => row.classification === "duplicate").length;
-    result.deferredByOldKey = outcomes.flatMap((row) => row.classification === "deferred_old_key" && row.blocking_kind ? [{
-      workspace_id: row.workspace_id, recipient_user_id: row.recipient_user_id, kind: row.kind,
-      subject_table: row.subject_table, subject_id: row.subject_id, due_on: row.due_on, blockingKind: row.blocking_kind,
-    }] : []);
-    for (const kind of new Set(result.deferredByOldKey.map((row) => row.kind))) {
-      result.perSource[kind].pending = true;
-      result.perSource[kind].message = "Reminders blocked by an existing opposite kind await the separate reminder-kind activation.";
+    for (const batch of inBatches(requested, REMINDER_WRITE_BATCH)) {
+      const write = await client.rpc("insert_work_notification_reminders", { p_rows: batch });
+      if (write.error) {
+        result.writeError = write.error.message ?? "the database returned no reason";
+        break;
+      }
+      outcomes.push(...readReminderWriteOutcomes(write.data, batch));
     }
   } catch (error) {
     result.writeError = error instanceof Error ? error.message : "the reminder write threw";
-    return result;
   }
 
+  const created = outcomes.filter((row) => row.classification === "inserted");
+  result.notificationsAlreadyPresent = outcomes.filter((row) => row.classification === "duplicate").length;
+  result.deferredByOldKey = outcomes.flatMap((row) => row.classification === "deferred_old_key" && row.blocking_kind ? [{
+    workspace_id: row.workspace_id, recipient_user_id: row.recipient_user_id, kind: row.kind,
+    subject_table: row.subject_table, subject_id: row.subject_id, due_on: row.due_on, blockingKind: row.blocking_kind,
+  }] : []);
+  for (const kind of new Set(result.deferredByOldKey.map((row) => row.kind))) {
+    result.perSource[kind].pending = true;
+    result.perSource[kind].message = "Reminders blocked by an existing opposite kind await the separate reminder-kind activation.";
+  }
   result.notificationsCreated = created.length;
   if (created.length === 0) return result;
 
@@ -2033,9 +2054,14 @@ async function loadWorkspaceNames(
   const names = new Map<string, string>();
   if (workspaceIds.length === 0) return { names, failed: false };
   try {
-    const { data, error } = await client.from("workspaces").select("id, name").in("id", workspaceIds);
-    if (error) return { names, failed: true };
-    for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+    const { data, error } = await readEveryPageByIds<Record<string, unknown>>(
+      workspaceIds,
+      (batch, from, to) =>
+        client.from("workspaces").select("id, name").in("id", batch).order("id", { ascending: true }).range(from, to),
+      "workspaces have more rows than could be read"
+    );
+    if (error || !data) return { names, failed: true };
+    for (const row of data) {
       const id = asString(row.id);
       const name = asString(row.name);
       if (id && name) names.set(id, name);
