@@ -221,6 +221,19 @@ describe("the regional plan's money lines and periods", () => {
   const button = (name: string | RegExp) => screen.getByRole("button", { name });
   const ok = () => vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ projectLinksUnassigned: 0 }), { status: 200 })));
 
+  it("returns focus to the period where a new line was saved", async () => {
+    ok();
+    render(<RtpFinancialLedgerEditor rtpCycleId="cycle" bands={BANDS} lines={[]} canWrite />);
+    const far = () => screen.getAllByRole("button", { name: "Add a line" })[1];
+    fireEvent.click(far());
+    fireEvent.change(screen.getByLabelText("Source or cost name"), { target: { value: "Sales tax" } });
+    fireEvent.change(screen.getByLabelText("Amount (US dollars)"), { target: { value: "12.34" } });
+    fireEvent.change(screen.getByLabelText(/^Base year of this amount/), { target: { value: "2026" } });
+    fireEvent.click(button("Add line"));
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
+    expect(far()).toHaveFocus();
+  });
+
   it("returns to the line that was edited, says Saved., and comes back on Escape", async () => {
     ok();
     render(<RtpFinancialLedgerEditor rtpCycleId="cycle" bands={BANDS} lines={[line("a", "Sales tax"), line("b", "Gas tax")]} canWrite />);
