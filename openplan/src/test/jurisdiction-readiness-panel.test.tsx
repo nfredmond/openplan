@@ -31,11 +31,9 @@ describe("JurisdictionReadinessPanel", () => {
     const selected = payload.reports.find(report => report.job.id === "land-use-plan");
     expect(selected?.sources.length).toBeGreaterThan(0);
     for (const source of selected!.sources) {
-      const evidenceHash = screen.getByText(`sha256:${source.sha256}`);
-      expect(evidenceHash.previousElementSibling).toHaveTextContent(source.path);
-      expect(evidenceHash.previousElementSibling).toHaveClass("break-all");
+      expect(screen.getByText(source.path)).toHaveClass("break-all");
     }
-    expect(screen.getByRole("link", { name: /download exact local support json/i })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Download local support (JSON)" })).toHaveAttribute(
       "href",
       "/api/workspaces/jurisdiction-readiness?download=1",
     );
@@ -63,7 +61,7 @@ describe("JurisdictionReadinessPanel", () => {
     );
 
     expect(screen.getByText("Not assessed here")).toBeInTheDocument();
-    expect(screen.getByText(/no evidence-backed claim is registered/i)).toBeInTheDocument();
+    expect(screen.getByText("No sources listed for this place.")).toBeInTheDocument();
     expect(screen.queryByText(/California/)).not.toBeInTheDocument();
   });
 
@@ -83,9 +81,11 @@ describe("JurisdictionReadinessPanel", () => {
     // The default job is explicitly not assessed, and it names what was examined.
     expect(screen.getByText("Not assessed here")).toBeInTheDocument();
     expect(screen.getByText(/did not assemble an evidence package/)).toBeInTheDocument();
-    expect(screen.queryByText(/no evidence-backed claim is registered/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("No sources listed for this place.")).not.toBeInTheDocument();
     const handoff = payload.reports.find((report) => report.job.id === "project-evidence-handoff")!;
-    expect(screen.getByText(`sha256:${handoff.sources[0].sha256}`)).toBeInTheDocument();
+    expect(screen.getByText(handoff.sources[0].path)).toBeInTheDocument();
+    // The fingerprints are in the download, not on the page.
+    expect(document.body).not.toHaveTextContent(/sha256/i);
     expect(screen.queryByText(/California/)).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByRole("combobox", { name: "Planning job" }), {

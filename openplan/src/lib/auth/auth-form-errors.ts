@@ -36,6 +36,13 @@ function isWeakPassword(error: ProviderError): boolean {
   return code === "weak_password" || /password should|weak password|password is (too )?(weak|short)/.test(message);
 }
 
+/** Says nothing about who has an account: the address itself was refused. */
+export function isInvalidEmail(error: ProviderError): boolean {
+  const { code, message } = parts(error);
+  return code === "email_address_invalid" || /email address.*invalid|invalid email/.test(message);
+}
+
+export const INVALID_EMAIL = "That is not a valid email address. Check it and try again.";
 const TOO_MANY_TRIES = "Too many tries. Wait a few minutes, then try again.";
 const WEAK_PASSWORD = "That password is not strong enough. Use a longer or less common one.";
 const WEAK_PASSWORD_CHARACTERS =
@@ -84,9 +91,7 @@ export function signUpFailureMessage(error: ProviderError): string {
   if (code === "signup_disabled" || /signups? (are )?(not allowed|disabled)/.test(message)) {
     return "New accounts are turned off on this site.";
   }
-  if (code === "email_address_invalid" || /email address .*invalid|invalid email/.test(message)) {
-    return "Check the email address and try again.";
-  }
+  if (isInvalidEmail(error)) return INVALID_EMAIL;
   return SIGN_UP_FAILED;
 }
 

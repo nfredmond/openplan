@@ -47,6 +47,15 @@ describe("ForgotPasswordPage", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("says an address is not valid instead of saying a link is on its way", async () => {
+    resetPasswordForEmailMock.mockResolvedValue({
+      error: { status: 400, code: "validation_failed", message: "Unable to validate email address: invalid format" },
+    });
+    await request("planner@agency");
+    expect(await screen.findByRole("alert")).toHaveTextContent("That is not a valid email address.");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
   it("still reports a failure the person can act on", async () => {
     resetPasswordForEmailMock.mockResolvedValue({ error: { status: 500, message: "Error sending recovery email" } });
     await request("planner@example.invalid");

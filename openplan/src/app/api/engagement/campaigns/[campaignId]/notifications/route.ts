@@ -72,7 +72,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const access = await loadCampaignAccess(supabase, routeParams.data.campaignId, user.id, "engagement.read");
+    // The read mark is one flag on the campaign's row, shared by the whole team.
+    const access = await loadCampaignAccess(supabase, routeParams.data.campaignId, user.id, "engagement.write");
     if (access.error) return NextResponse.json({ error: "Failed to verify engagement campaign access" }, { status: 500 });
     if (!access.campaign) return NextResponse.json({ error: "Engagement campaign not found" }, { status: 404 });
     if (!access.allowed) return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });

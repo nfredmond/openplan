@@ -124,6 +124,21 @@ describe("an invitation can be refused", () => {
     expect(document.body).not.toHaveTextContent(/everyone in it/);
   });
 
+  it.each([
+    [{ time_zone: "America/Denver" }, "January 11, 2027"],
+    [{ time_zone: "Pacific/Auckland" }, "January 12, 2027"],
+    // No zone of its own: the day is UTC's, as on the team list, and says so.
+    [{ time_zone: null }, "January 12, 2027 (UTC)"],
+  ])("gives the closing day on the workspace's calendar, not the reader's: %o", async (workspace, day) => {
+    workspaceMaybeSingleMock.mockResolvedValue({ data: { name: "City of Example", ...workspace }, error: null });
+    loadInvitationByTokenMock.mockResolvedValue({
+      ok: true,
+      invitation: { ...INVITATION, expires_at: "2027-01-12T03:00:00.000Z" },
+    });
+    await renderPage();
+    expect(screen.getByText("Open until").nextElementSibling?.textContent).toBe(day);
+  });
+
   it("writes nothing merely because the invitation was opened", async () => {
     await renderPage();
 

@@ -67,8 +67,8 @@ function EmailDeliveryPanel({ delivery }: { delivery: DeliveryState }) {
       <div className="rounded-[0.5rem] border border-amber-300/80 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
         <p className="font-semibold">The email delivery record could not be read</p>
         <p className="mt-1">
-          {maskEmailAddresses(delivery.message)}, so OpenPlan cannot tell you what was or was not sent. That is not the
-          same as no emails having been sent; do not read this as an empty outbox.
+          {maskEmailAddresses(delivery.message).replace(/\.$/, "")}. OpenPlan cannot tell you what was or was not sent.
+          That is not the same as no emails having been sent; do not read this as an empty outbox.
         </p>
       </div>
     );
@@ -133,9 +133,12 @@ function EmailDeliveryPanel({ delivery }: { delivery: DeliveryState }) {
 export function EngagementNotificationsInbox({
   campaignId,
   initialNotifications,
+  canWrite,
 }: {
   campaignId: string;
   initialNotifications: EngagementNotificationRow[];
+  /** The read mark is shared by the team, and the delivery record is refused below member. */
+  canWrite: boolean;
 }) {
   const [items, setItems] = useState<EngagementNotificationRow[]>(initialNotifications);
   const [busy, setBusy] = useState(false);
@@ -144,6 +147,7 @@ export function EngagementNotificationsInbox({
 
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
+    if (!canWrite) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -155,12 +159,12 @@ export function EngagementNotificationsInbox({
         };
         if (cancelled) return;
         if (!res.ok) {
-          setDelivery({ state: "error", message: payload.error ?? `the request failed (${res.status})` });
+          setDelivery({ state: "error", message: payload.error ?? `The request failed (${res.status})` });
           return;
         }
         const summary = payload.emailDelivery;
         if (!summary) {
-          setDelivery({ state: "error", message: "the server did not report a delivery record" });
+          setDelivery({ state: "error", message: "The server did not report a delivery record" });
           return;
         }
         if (!summary.ok) {
@@ -181,7 +185,7 @@ export function EngagementNotificationsInbox({
     return () => {
       cancelled = true;
     };
-  }, [campaignId, refresh]);
+  }, [campaignId, canWrite, refresh]);
 
   async function patch(body: Record<string, unknown>): Promise<boolean> {
     const res = await fetch(`/api/engagement/campaigns/${campaignId}/notifications`, {
@@ -215,25 +219,27 @@ export function EngagementNotificationsInbox({
             {unread > 0 ? ` ${unread} unread.` : " All caught up."}
           </p>
         </div>
-        {unread > 0 ? (
+        {canWrite && unread > 0 ? (
           <Button type="button" variant="outline" size="sm" onClick={() => void markAll()} disabled={busy}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Mark all read
           </Button>
         ) : null}
       </div>
 
-      <div id="email-delivery-panel" className="mt-5 rounded-xl border border-border/60 p-3" data-testid="email-delivery-panel">
-        <p className="flex flex-wrap items-center gap-2 text-compact font-semibold text-foreground">
-          <Mail className="h-4 w-4" /> Email delivery
-          <Button type="button" variant="outline" size="sm" disabled={delivery.state === "loading"} onClick={() => { setDelivery({ state: "loading" }); setRefresh(value => value + 1); }}>Refresh email status</Button>
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          What became of the update emails and confirmations OpenPlan queued for this campaign.
-        </p>
-        <div className="mt-3">
-          <EmailDeliveryPanel delivery={delivery.state === "ready" && delivery.summary.campaignId !== campaignId ? { state: "loading" } : delivery} />
+      {canWrite ? (
+        <div id="email-delivery-panel" className="mt-5 rounded-xl border border-border/60 p-3" data-testid="email-delivery-panel">
+          <p className="flex flex-wrap items-center gap-2 text-compact font-semibold text-foreground">
+            <Mail className="h-4 w-4" /> Email delivery
+            <Button type="button" variant="outline" size="sm" disabled={delivery.state === "loading"} onClick={() => { setDelivery({ state: "loading" }); setRefresh(value => value + 1); }}>Refresh email status</Button>
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            What became of the update emails and confirmations OpenPlan queued for this campaign.
+          </p>
+          <div className="mt-3">
+            <EmailDeliveryPanel delivery={delivery.state === "ready" && delivery.summary.campaignId !== campaignId ? { state: "loading" } : delivery} />
+          </div>
         </div>
-      </div>
+      ) : null}
 
       <div className="mt-5 space-y-2">
         {items.length === 0 ? (
@@ -250,7 +256,7 @@ export function EngagementNotificationsInbox({
               </div>
               <p className="mt-1 font-medium text-foreground">{n.title}</p>
               {n.body ? <p className="text-sm text-muted-foreground">{n.body}</p> : null}
-              {!n.is_read ? (
+              {canWrite && !n.is_read ? (
                 <button
                   type="button"
                   onClick={() => void markRead(n.id)}

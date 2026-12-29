@@ -918,6 +918,36 @@ describe("SafetyWorkspace coverage disclosure", () => {
     const failure = await screen.findByTestId("safety-retrieval-failed");
     expect(failure).toHaveTextContent("Ask an editor to run the acquisition.");
     expect(within(failure).queryByRole("button", { name: "Try again" })).toBeNull();
+    // The button is replaced by who can do it, and the keyboard goes there.
+    expect(screen.queryByRole("button", { name: /Retrieve crash data/i })).toBeNull();
+    await waitFor(() => expect(screen.getByText("Ask an editor to retrieve and save the crashes.")).toHaveFocus());
+  });
+
+  it("offers a read-only member no retrieval, because the server would refuse it", async () => {
+    vi.stubGlobal("fetch", routedFetch() as unknown as typeof fetch);
+    const view = render(<SafetyWorkspace canWriteReports={false} workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
+    expect(screen.queryByRole("button", { name: /Retrieve crash data/i })).toBeNull();
+    expect(screen.getByText("Ask an editor to retrieve and save the crashes.")).toBeInTheDocument();
+    expect(screen.queryByText(/retrieval button/)).toBeNull();
+    view.unmount();
+
+    const stored = (status: string): SafetyIngestSummary => ({
+      id: "ingest-1", sourceId: "ccrs-ca", sourceLabel: "CCRS", attribution: null, coverageState: "covered", severityCompleteness: "fatal_injury_only",
+      status, crashCount: 0, geocodedCount: 0, truncated: false, yearsRequested: [2025], publishedThrough: null, publishedThroughProvenance: null,
+      fetchError: null, createdAt: "2026-01-01T00:00:00Z", dimensionCoverage: null,
+    });
+    const own = render(<SafetyWorkspace canWriteReports={false} workspaceId="ws-1" latestIngest={stored("ready")} studyArea={seededStudyArea()} />);
+    expect(screen.queryByRole("button", { name: /Retrieve crash data|Try again/i })).toBeNull();
+    expect(screen.queryByLabelText("Years of crashes to retrieve")).toBeNull();
+    expect(screen.getByText("Ask an editor to retrieve and save the crashes.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "pick-far-county" }));
+    expect(screen.queryByRole("button", { name: /Retrieve crash data/i })).toBeNull();
+    own.unmount();
+
+    // No source covers this area, so an editor could not retrieve it either.
+    render(<SafetyWorkspace canWriteReports={false} workspaceId="ws-1" latestIngest={stored("no_coverage")} studyArea={seededStudyArea()} />);
+    expect(screen.queryByRole("button", { name: /Retrieve crash data/i })).toBeNull();
+    expect(screen.queryByText("Ask an editor to retrieve and save the crashes.")).toBeNull();
   });
 
   // KI-2026-11-02-025: the window was fixed at four years.
