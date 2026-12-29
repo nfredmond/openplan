@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { formatShortMoment, loadWorkspaceCalendar, workspaceZoneLabel } from "@/lib/time/workspace-calendar";
+import { formatRecordStamp, loadWorkspaceCalendar, workspaceZoneLabel } from "@/lib/time/workspace-calendar";
 import { redirect } from "next/navigation";
 import { SetupPendingNotice } from "@/components/ui/setup-pending-notice";
 import { ApprovedHoldRecovery, ApprovedSubmittalRecovery } from "@/components/assistant/approved-hold-recovery";
@@ -215,7 +215,7 @@ export default async function AssistantActivityPage({ searchParams }: {
               };
               // A member's own save needed nobody's approval, so it says nothing about one.
               const approvalText = consent && approver
-                ? `Approved by ${approver.email ?? (approver.former ? "a former member" : "a member (name unavailable)")} at ${formatShortMoment(consent.at, calendar.timeZone)}`
+                ? `Approved by ${approver.email ?? (approver.former ? "a former member" : "a member (name unavailable)")} at ${formatRecordStamp(consent.at, calendar.timeZone)}`
                 : author === "member" ? null
                   : approvalNeeded(execution) === false ? "No approval needed" : "Approval not recorded";
 
@@ -233,8 +233,8 @@ export default async function AssistantActivityPage({ searchParams }: {
                       <div className="space-y-1">
                         <h3 className="module-record-title [overflow-wrap:anywhere]">{formatActionKindLabel(execution.action_kind)}</h3>
                         <p className="text-label text-muted-foreground">
-                          Started {formatShortMoment(execution.started_at, calendar.timeZone)} ·
-                          Completed {formatShortMoment(execution.completed_at, calendar.timeZone)}
+                          Started {formatRecordStamp(execution.started_at, calendar.timeZone)} ·
+                          Completed {formatRecordStamp(execution.completed_at, calendar.timeZone)}
                         </p>
                         <p className="text-label text-muted-foreground [overflow-wrap:anywhere]">
                           {[author ? AUTHOR_TEXT[author] : "Authorship not recorded", approvalText].filter(Boolean).join(" · ")}
