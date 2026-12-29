@@ -312,9 +312,9 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
         </p>
         <h1 className="min-w-0 break-words [overflow-wrap:anywhere] mt-3 text-[2rem] font-semibold leading-tight tracking-tight sm:text-[2.35rem]">{cycle.title}</h1>
         <p className={`mt-4 ${READING_PROSE} text-muted-foreground`}>
-          The whole plan on one page: what it covers, the projects it pays for, where the public
-          was asked, and every chapter written so far. To change any of it, go back to the plan&apos;s
-          working page.
+          What this plan covers, its projects, where the public was asked, and every chapter written
+          so far. The financial element is on the plan&apos;s working page and in the web page and PDF
+          versions. To change any of it, go back to the working page.
         </p>
 
         <div className="mt-6 flex flex-wrap gap-2">
@@ -405,7 +405,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
           <section id="projects" className={SECTION_SPACING}>
             <h2 className={SECTION_HEADING}>Plan projects</h2>
             <p className={`mt-3 ${READING_PROSE} text-muted-foreground`}>
-              The projects this plan pays for, and the reason each one is on the list.
+              The projects linked to this plan, each with its role and the reason it is listed.
             </p>
 
             {linksState === "failed" ? (
