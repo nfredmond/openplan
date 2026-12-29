@@ -45,7 +45,7 @@ import { createClient } from "@/lib/supabase/server";
 
 const markReadSchema = z.union([
   z.object({ notificationId: z.string().uuid() }),
-  z.object({ markAll: z.literal(true) }),
+  z.object({ notificationIds: z.array(z.string().uuid()).min(1).max(50) }),
 ]);
 
 export async function POST(request: NextRequest) {
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         error: "Tell this endpoint which reminder to mark read",
-        details: "Send either { notificationId } or { markAll: true }.",
+        details: "Send one notificationId or the notificationIds shown in the inbox.",
       },
       { status: 400 }
     );
@@ -75,10 +75,9 @@ export async function POST(request: NextRequest) {
 
   const readAt = new Date().toISOString();
 
-  if ("markAll" in parsed.data) {
+  if ("notificationIds" in parsed.data) {
     // `.select("id")` rather than a bare update, so this write can SEE what it
-    // changed. Zero rows is not an error here — "mark everything read" over an
-    // already-empty inbox legitimately matches nothing — but the count is the
+    // changed. The listed notices may already have been read. The count is the
     // difference between reporting what happened and reporting that a request
     // was received. The recipient filter is redundant with the RLS policy and
     // kept anyway: it is what makes the statement correct on its own terms.
@@ -87,6 +86,7 @@ export async function POST(request: NextRequest) {
       .update({ is_read: true, read_at: readAt })
       .eq("recipient_user_id", user.id)
       .eq("is_read", false)
+      .in("id", parsed.data.notificationIds)
       .select("id");
     if (error) {
       audit.error("work_notifications_mark_all_failed", { message: error.message });

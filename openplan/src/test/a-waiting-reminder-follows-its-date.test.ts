@@ -72,10 +72,10 @@ describe("an application reminder already waiting", () => {
     expect((await swept([{ ...told, recipient_user_id: "someone-else" }])).sent).toHaveLength(1);
   });
 
-  it("is shown once when it was already stored under two days", async () => {
+  it("is shown once when stored under two days on separate pages", async () => {
     vi.setSystemTime(new Date("2027-01-01T18:00:00Z"));
-    const read = await loadWorkNotifications(new FakeWorkDb({ tables: { work_notifications: [byLocalDay, told], funding_opportunities: [{ id: "record", ...call }], workspaces: [{ id: WS, time_zone: ZONE }] } }), ME);
-    expect(read.ok && read.rows.map((row) => row.dueOn)).toEqual(["2027-01-04"]);
+    const read = await loadWorkNotifications(new FakeWorkDb({ maxRows: 1, tables: { work_notifications: [byLocalDay, told, { ...told, id: "a", kind: "invoice_due", subject_table: "billing_invoice_records" }], funding_opportunities: [{ id: "record", ...call }], workspaces: [{ id: WS, time_zone: ZONE }] } }), ME);
+    expect(read.ok && read.rows.map((row) => row.dueOn)).toEqual(["2027-01-04", "2027-01-05"]);
   });
 
   it.each<[string, Row, Row]>([

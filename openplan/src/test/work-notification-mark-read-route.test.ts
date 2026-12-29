@@ -52,6 +52,10 @@ function chain(result: { data: unknown; error: unknown }) {
       calls.push([column, value]);
       return self;
     },
+    in(column: string, values: string[]) {
+      calls.push([column, values]);
+      return self;
+    },
     lte(column: string, value: unknown) {
       calls.push([`${column} <=`, value]);
       return self;
@@ -147,11 +151,18 @@ describe("marking a reminder read", () => {
     expect(response.status).toBe(500);
   });
 
-  it("marks all read for the caller only, and counts what it changed", async () => {
+  it("refuses an unbounded request to clear the inbox", async () => {
+    const response = await POST(request({ markAll: true }));
+    expect(response.status).toBe(400);
+    expect(supabase.from).not.toHaveBeenCalled();
+  });
+
+  it("marks only the caller's listed notices and counts what it changed", async () => {
     const update = chain({ data: [{ id: "n-1" }, { id: "n-2" }], error: null });
     supabase.from.mockReturnValue({ update: () => update });
 
-    const response = await POST(request({ markAll: true }));
+    const notificationIds = [NOTIFICATION, "11111111-2222-4333-8444-555555555556"];
+    const response = await POST(request({ notificationIds }));
     const body = (await response.json()) as { marked?: number };
 
     expect(response.status).toBe(200);
@@ -159,6 +170,7 @@ describe("marking a reminder read", () => {
     expect(update.calls).toEqual([
       ["recipient_user_id", USER],
       ["is_read", false],
+      ["id", notificationIds],
     ]);
   });
 });

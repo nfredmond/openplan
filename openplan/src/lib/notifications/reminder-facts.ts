@@ -205,7 +205,8 @@ const GRANT_DATE_KINDS = ["grant_deadline_changed", "grant_application_due", "gr
 export async function loadGrantReminderFacts(
   client: unknown,
   rows: readonly Row[],
-  calendarFor: (workspaceId: string) => WorkspaceCalendar | null
+  calendarFor: (workspaceId: string) => WorkspaceCalendar | null,
+  shownApplications: Set<string>
 ): Promise<{ byId: ReadonlyMap<string, Row>; obsoleteIds: ReadonlySet<string> }> {
   const ids = subjectIds(rows, GRANT_DATE_KINDS, "funding_opportunities");
   if (ids.length === 0) return { byId: new Map(), obsoleteIds: new Set() };
@@ -213,7 +214,6 @@ export async function loadGrantReminderFacts(
     (client as FactClient).from("funding_opportunities").select("id, created_at, agency_name, closes_at, decision_due_at, opportunity_status, decision_state, has_source_backed_issuance, funding_awards(id)").in("id", ids)
   );
   const byId = new Map(grants.map((grant) => [String(grant.id), grant]));
-  const shownApplications = new Set<unknown>();
   const obsoleteIds = new Set(
     rows
       .filter((row) => {
@@ -230,8 +230,8 @@ export async function loadGrantReminderFacts(
           if (facts.opportunityStatus && facts.decisionState && !isApplicationOutstanding(facts)) return true;
           if (grant.closes_at !== undefined && (!facts.closesAt || !isApplicationReminderFor(row, facts.closesAt, calendar))) return true;
           // One closing could be stored under two days when the workspace's time zone changed.
-          if (shownApplications.has(row.subject_id)) return true;
-          shownApplications.add(row.subject_id);
+          if (shownApplications.has(String(row.subject_id))) return true;
+          shownApplications.add(String(row.subject_id));
         }
         const entered = grant.created_at;
         if (typeof entered !== "string") return false;
