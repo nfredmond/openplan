@@ -96,7 +96,8 @@ const projectSelectMock = vi.fn((_columns: string) => ({ eq: projectEqMock }));
 
 const sectionsOrderMock = vi.fn();
 const sectionsEqMock = vi.fn(() => ({ order: sectionsOrderMock }));
-const sectionsSelectMock = vi.fn(() => ({ eq: sectionsEqMock }));
+const sectionsSelectMock = vi.fn((_columns: string, options?: { count: string }) => options?.count
+  ? pagingFake(() => sectionsOrderMock()).chain : ({ eq: sectionsEqMock }));
 
 const reportRunsOrderMock = vi.fn();
 const reportRunsEqMock = vi.fn(() => ({ order: reportRunsOrderMock }));
@@ -225,7 +226,9 @@ const runsSelectMock = vi.fn(
 );
 
 const rtpChaptersOrderMock = vi.fn();
-const rtpChaptersEqMock = vi.fn(() => ({ order: rtpChaptersOrderMock }));
+const rtpChaptersEqMock = vi.fn(() => ({ order: () => ({ order: () => ({
+  range: (from: number) => from ? { data: [], error: null } : rtpChaptersOrderMock(),
+}) }) }));
 const rtpChaptersSelectMock = vi.fn(() => ({ eq: rtpChaptersEqMock }));
 
 const projectRtpLinksReadMock = vi.fn();
@@ -296,11 +299,11 @@ const distributedWorkLoadingCustodyInMock = vi.fn(() => ({ order: distributedWor
 const distributedWorkLoadingCustodySelectMock = vi.fn(() => ({ in: distributedWorkLoadingCustodyInMock }));
 
 const modelingSourcesOrderMock = vi.fn();
-const modelingSourcesEqMock = vi.fn(() => ({ order: modelingSourcesOrderMock }));
+const modelingSourcesEqMock = vi.fn(() => pagingFake(() => modelingSourcesOrderMock()).chain);
 const modelingSourcesSelectMock = vi.fn(() => ({ eq: modelingSourcesEqMock }));
 
 const modelingValidationsOrderMock = vi.fn();
-const modelingValidationsEqTrackMock = vi.fn(() => ({ order: modelingValidationsOrderMock }));
+const modelingValidationsEqTrackMock = vi.fn(() => pagingFake(() => modelingValidationsOrderMock()).chain);
 const modelingValidationsEqCountyRunMock = vi.fn(() => ({ eq: modelingValidationsEqTrackMock }));
 const modelingValidationsSelectMock = vi.fn(() => ({ eq: modelingValidationsEqCountyRunMock }));
 
@@ -3402,11 +3405,11 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const sourceContext = generatedArtifact?.metadata_json?.sourceContext as Record<string, unknown>;
     // Later pages judge the packet by this record of what it printed.
     expect(sourceContext.planRecord).toMatchObject({
-      schema: "openplan.rtp-packet-plan.v1",
-      plan: [{ id: "77777777-7777-4777-8777-777777777777" }],
-      chapters: expect.any(Array),
-      financialLines: expect.any(Array),
-      projects: [{ id: "link-1", name: "Nevada County Safety Action Program", values: { role: "constrained" } }],
+      schema: "openplan.rtp-packet-plan.v2",
+      groups: expect.objectContaining({
+        header: { label: "Plan details", digest: expect.stringMatching(/^[a-f0-9]{64}$/), rows: [] },
+        sections: expect.objectContaining({ label: "Sections" }),
+      }),
     });
 
     expect(sourceContext.rtpFundingSnapshot).toMatchObject({
@@ -3729,7 +3732,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       // The projection carries the columns the counts are computed from, the
       // order is total (`id` breaks ties) so no comment is read twice or
       // skipped, and the read asked for every page until one came back empty.
-      expect(engagementItemsSelectMock).toHaveBeenCalledWith(ITEM_COLUMNS);
+      expect(engagementItemsSelectMock).toHaveBeenCalledWith(ITEM_COLUMNS, { count: "exact" });
       expect(engagementItemsInMock).toHaveBeenCalledWith("campaign_id", [FIRST_CAMPAIGN, SECOND_CAMPAIGN]);
       expect(engagementItemsInRangeMock.mock.calls.map(([from, toInclusive]) => [from, toInclusive])).toEqual([
         [0, 499],
@@ -3780,7 +3783,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       expect(await response.json()).toMatchObject({ error: "Failed to load RTP packet engagement records" });
       expect(mockAudit.error).toHaveBeenCalledWith(
         "rtp_report_engagement_load_failed",
-        expect.objectContaining({ message: expect.stringContaining("could not be completed"), code: null })
+        expect.objectContaining({ message: expect.stringContaining("could not be read in full"), code: null })
       );
       expect(artifactsInsertMock).not.toHaveBeenCalled();
       expect(reportUpdateMock).not.toHaveBeenCalled();

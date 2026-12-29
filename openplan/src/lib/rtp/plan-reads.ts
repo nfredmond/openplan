@@ -30,12 +30,12 @@ export async function readPlanProjectLinks<Row extends { id: string }>(
     (ids, from, to) =>
       supabase
         .from("project_rtp_cycle_links")
-        .select(columns)
+        .select(columns, { count: "exact" })
         .in("rtp_cycle_id", ids)
         .order("created_at", { ascending: false })
         .order("id", { ascending: true })
         .range(from, to) as PlanPage<Row>,
-    "the plan's project list has more rows than could be read"
+    "the plan's project list has more rows than could be read", { exactCount: true }
   );
   return links.data ? { ...links, data: [...new Map(links.data.map((link) => [link.id, link])).values()] } : links;
 }
@@ -78,13 +78,13 @@ export function readPlanCampaigns<Row>(
     (from, to) =>
       supabase
         .from("engagement_campaigns")
-        .select(columns)
+        .select(columns, { count: "exact" })
         .eq("workspace_id", plan.workspace_id)
         .eq("rtp_cycle_id", plan.id)
         .order("updated_at", { ascending: false })
         .order("id", { ascending: true })
         .range(from, to) as PlanPage<Row>,
-    "the plan's engagement campaigns have more rows than could be read"
+    "the plan's engagement campaigns have more rows than could be read", { exactCount: true }
   );
 }
 
@@ -108,53 +108,54 @@ export type PlanFundingReads = {
 /** Every funding record behind these projects. Each read is complete or carries its own error. */
 export async function readPlanFunding(
   supabase: PlanReadClient,
-  projectIds: readonly string[]
+  projectIds: readonly string[],
+  joinedProfiles?: PlanFundingProfileRow[]
 ): Promise<PlanFundingReads> {
   const incomplete = "the funding records have more rows than could be read";
   const [profiles, awards, opportunities, invoices] = await Promise.all([
-    readEveryPageByIds<PlanFundingProfileRow, PlanReadError>(
+    joinedProfiles ? { data: joinedProfiles, error: null } : readEveryPageByIds<PlanFundingProfileRow, PlanReadError>(
       projectIds,
       (ids, from, to) =>
         supabase
           .from("project_funding_profiles")
-          .select("project_id, funding_need_amount, local_match_need_amount, updated_at")
+          .select("project_id, funding_need_amount, local_match_need_amount, updated_at", { count: "exact" })
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),
-      incomplete
+      incomplete, { exactCount: true }
     ),
     readEveryPageByIds<PlanFundingAwardRow, PlanReadError>(
       projectIds,
       (ids, from, to) =>
         supabase
           .from("funding_awards")
-          .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id")
+          .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id", { count: "exact" })
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),
-      incomplete
+      incomplete, { exactCount: true }
     ),
     readEveryPageByIds<PlanFundingOpportunityRow, PlanReadError>(
       projectIds,
       (ids, from, to) =>
         supabase
           .from("funding_opportunities")
-          .select("id, project_id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance")
+          .select("id, project_id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance", { count: "exact" })
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),
-      incomplete
+      incomplete, { exactCount: true }
     ),
     readEveryPageByIds<PlanFundingInvoiceRow, PlanReadError>(
       projectIds,
       (ids, from, to) =>
         supabase
           .from("billing_invoice_records")
-          .select("project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id")
+          .select("project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id", { count: "exact" })
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),
-      incomplete
+      incomplete, { exactCount: true }
     ),
   ]);
   return { profiles, awards, opportunities, invoices };

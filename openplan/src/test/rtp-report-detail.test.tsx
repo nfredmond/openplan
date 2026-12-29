@@ -31,7 +31,7 @@ const OUT_OF_DATE = { label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED, tone: 
 function livePlan(overrides: Partial<RtpLivePlan>): RtpLivePlan {
   return {
     rows: { plan: [], chapters: [], periods: [], financialLines: [], projects: [], campaigns: [] },
-    cycleUpdatedAt: null, sectionKeys: ["project_pipeline"], preset: null, readiness: null, workflow: null,
+    cycleUpdatedAt: null, sectionKeys: ["cycle_overview", "portfolio_posture", "engagement_posture"], preset: null, readiness: null, workflow: null,
     publicReview: null, campaignCounts: null, comments: null, funding: null, ...overrides,
   };
 }
@@ -117,12 +117,12 @@ describe("RtpReportDetail", () => {
         latestHtml={html}
         packetFreshness={CURRENT}
         planChanges={compareRtpPacketWithPlan({
-          metadata: { sourceContext: { enabledSectionKeys: ["project_pipeline"], engagementPendingCommentCount: 0 } },
+          metadata: { sourceContext: { enabledSectionKeys: ["cycle_overview", "portfolio_posture", "engagement_posture"], engagementPendingCommentCount: 0 } },
           generatedAt: "2026-03-28T18:00:00.000Z", live: livePlan({ comments: { pending: 0, approved: 2, ready: 2 }, funding: buildFundingSnapshot({}) }),
         })}
         generationContext={{
           generatedAt: "2026-03-28T18:00:00.000Z",
-          enabledSectionKeys: ["project_pipeline"],
+          enabledSectionKeys: ["cycle_overview", "portfolio_posture", "engagement_posture"],
           readinessLabel: "Ready",
           readinessReason: "Earlier readiness wording.",
           workflowLabel: "On track",
@@ -141,7 +141,7 @@ describe("RtpReportDetail", () => {
           publicReviewTone: "success",
         }}
         currentContext={{
-          enabledSectionKeys: ["project_pipeline"],
+          enabledSectionKeys: ["cycle_overview", "portfolio_posture", "engagement_posture"],
           cycleUpdatedAt: "2026-03-28T17:30:00.000Z",
           presetLabel: null,
           presetStatusLabel: null,
@@ -176,7 +176,7 @@ describe("RtpReportDetail", () => {
 
 
     expect(screen.queryByText("Generated with 0, current source is 0.")).not.toBeInTheDocument();
-    expect(screen.getByText("No changes found")).toBeInTheDocument();
+    expect(screen.getByText("Partly compared")).toBeInTheDocument();
     expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Release review ready").length).toBeGreaterThan(0);
     expect(screen.getByText(/Next step: Open release review\./i)).toBeInTheDocument();
@@ -206,7 +206,7 @@ describe("RtpReportDetail", () => {
             ...(changed ? { unfundedAfterLikelyAmount: 2500000 } : {}), ...ceiling("250.00") });
     const planChanges = compareRtpPacketWithPlan({
       metadata: { sourceContext: {
-        enabledSectionKeys: ["project_pipeline"], workflow: { label: "On track" },
+        enabledSectionKeys: ["cycle_overview", "portfolio_posture", "engagement_posture"], workflow: { label: "On track" },
         engagementPendingCommentCount: changed ? 0 : 1, rtpFundingSnapshot: savedFunding,
       } },
       generatedAt: "2026-03-28T18:00:00.000Z",
@@ -266,7 +266,7 @@ describe("RtpReportDetail", () => {
         planChanges={planChanges}
         generationContext={{
           generatedAt: "2026-03-28T18:00:00.000Z",
-          enabledSectionKeys: ["project_pipeline"],
+          enabledSectionKeys: ["cycle_overview", "portfolio_posture", "engagement_posture"],
           readinessLabel: "Ready",
           readinessReason: "Packet is aligned.",
           workflowLabel: "On track",
@@ -285,7 +285,7 @@ describe("RtpReportDetail", () => {
           publicReviewTone: "success",
         }}
         currentContext={{
-          enabledSectionKeys: ["project_pipeline"],
+          enabledSectionKeys: ["cycle_overview", "portfolio_posture", "engagement_posture"],
           cycleUpdatedAt: "2026-03-28T17:30:00.000Z",
           presetLabel: null,
           presetStatusLabel: null,

@@ -70,6 +70,9 @@ const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>> 
   project_issues: { projects: { fk: "project_id", parent: "projects" } },
   stage_gate_decisions: { projects: { fk: "project_id", parent: "projects" } },
   funding_opportunities: { projects: { fk: "project_id", parent: "projects" } },
+  rtp_cycles: { workspaces: { fk: "workspace_id", parent: "workspaces" } },
+  rtp_extraction_candidates: { rtp_extraction_runs: { fk: "run_id", parent: "rtp_extraction_runs" } },
+  rtp_extraction_runs: { kb_documents: { fk: "kb_document_id", parent: "kb_documents" } },
   project_rtp_cycle_links: { projects: { fk: "project_id", parent: "projects" } },
   funding_awards: { projects: { fk: "project_id", parent: "projects" } },
   billing_invoice_records: { projects: { fk: "project_id", parent: "projects" } },
@@ -100,6 +103,7 @@ const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>> 
  * the listed columns, ordered and limited per parent by `referencedTable`.
  */
 const CHILD_RELATIONS: Record<string, Record<string, { fk: string }>> = {
+  projects: { project_funding_profiles: { fk: "project_id" } },
   funding_opportunities: { funding_awards: { fk: "funding_opportunity_id" } },
   funding_awards: { project_milestones: { fk: "funding_award_id" } },
   model_runs: { model_run_stages: { fk: "run_id" } },
@@ -184,6 +188,13 @@ function projectRow(
   for (const node of nodes) {
     if (node.kind === "column") {
       // `alias:column->key::text`: NULL for a missing key, the text "null" for a stored null.
+      const scalar = /^(\w+):(\w+)->>(\w+)$/.exec(node.name);
+      if (scalar) {
+        const [, alias, column, key] = scalar;
+        const value = (row[column] as Row | undefined)?.[key];
+        out[alias] = value == null ? null : String(value);
+        continue;
+      }
       const jsonText = /^(\w+):(\w+)->(\w+)::text$/.exec(node.name);
       if (jsonText) {
         const [, alias, column, key] = jsonText;
