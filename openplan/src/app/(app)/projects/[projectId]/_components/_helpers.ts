@@ -5,8 +5,10 @@ export { formatRecordStamp as fmtDateTime } from "@/lib/time/workspace-calendar"
 
 export { recordCodeLabel } from "@/lib/projects/project-record-fields";
 
-/** Said on a row whose award terms changed and no longer hold it. */
-export const WITHDRAWN_LABEL = "No longer in award terms";
+/** Said on a row its award no longer makes due. */
+export function withdrawnLabel(withdrawn: true | "rescinded"): string {
+  return withdrawn === "rescinded" ? "Award rescinded by the funder" : "No longer in award terms";
+}
 
 export type Tone = "info" | "success" | "warning" | "danger" | "neutral";
 

@@ -25,7 +25,7 @@ import { UTC_TIME_ZONE, calendarDayOf, todayIn, type WorkspaceCalendar } from "@
 import { projectPhaseText } from "@/lib/projects/status-report";
 import { RETURNED_SUBMITTAL_STATUS, formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import {
-  WITHDRAWN_LABEL,
+  withdrawnLabel,
   buildProjectControlHref,
   projectControlLinkLabel,
   fmtCurrency,
@@ -525,7 +525,7 @@ export function ProjectDeliveryBoard({
                 <div key={milestone.id} id={`project-milestone-${milestone.id}`} className="module-record-row scroll-mt-24">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      {milestone.withdrawn ? <StatusBadge tone="neutral">{WITHDRAWN_LABEL}</StatusBadge> : null}
+                      {milestone.withdrawn ? <StatusBadge tone="neutral">{withdrawnLabel(milestone.withdrawn)}</StatusBadge> : null}
                       <StatusBadge tone={milestone.withdrawn ? "neutral" : toneForMilestoneStatus(milestone.status)}>{recordCodeLabel(milestone.status)}</StatusBadge>
                       <StatusBadge tone="neutral">{recordCodeLabel(milestone.phase_code)}</StatusBadge>
                       <StatusBadge tone="info">{recordCodeLabel(milestone.milestone_type)}</StatusBadge>
@@ -641,7 +641,7 @@ export function ProjectDeliveryBoard({
                 <div key={submittal.id} id={`project-submittal-${submittal.id}`} className="module-record-row scroll-mt-24">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      {submittal.withdrawn ? <StatusBadge tone="neutral">{WITHDRAWN_LABEL}</StatusBadge> : null}
+                      {submittal.withdrawn ? <StatusBadge tone="neutral">{withdrawnLabel(submittal.withdrawn)}</StatusBadge> : null}
                       <StatusBadge tone={submittal.withdrawn ? "neutral" : toneForSubmittalStatus(submittal.status)}>{recordCodeLabel(submittal.status)}</StatusBadge>
                       <StatusBadge tone="info">{recordCodeLabel(submittal.submittal_type)}</StatusBadge>
                       {/* agency_label (below) names the REVIEWING agency; this

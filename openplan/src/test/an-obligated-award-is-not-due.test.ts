@@ -5,8 +5,12 @@ vi.mock("server-only", () => ({}));
 
 import { loadProjectScheduleLanes } from "@/app/(app)/projects/[projectId]/_components/_record-lanes";
 import { loadWorkNotifications, sweepWorkDeadlines, type WorkSweepClient } from "@/lib/notifications/work";
+import { withdrawnLabel } from "@/app/(app)/projects/[projectId]/_components/_helpers";
 import { buildProjectControlsSummary } from "@/lib/projects/controls";
+import { buildProjectPortfolioSummary } from "@/lib/projects/portfolio";
 import { loadProjectPortfolioInputs } from "@/lib/projects/portfolio-queries";
+import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
+import { MILESTONE_AWARD_SELECT } from "@/lib/projects/award-obligation";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
   AWARD_MIRRORED,
@@ -208,5 +212,78 @@ describe("an obligated award on the project's own pages", () => {
     expect(await overdue()).toBe(0);
     expect(await portfolio()).toBe("complete");
     expect((await lanes()).milestones.find((row) => row.id === "m-obligation")).toMatchObject({ status: "complete", actual_date: "2026-07-28" });
+  });
+});
+
+describe("an award the funder rescinded", () => {
+  const TERMS = "terms-1";
+  /** Give the mirrored award recorded terms in this state, or terms that cannot be read. */
+  function withTerms(state: string | null) {
+    const { db, award, milestone } = overdueDb();
+    award.current_handoff_revision_id = TERMS;
+    db.funding_award_handoff_revisions = state ? [{ id: TERMS, terms: { issuanceDisposition: { state } } }] : [];
+    return { db, milestone };
+  }
+
+  it("is read with the award's own terms", () => {
+    expect(MILESTONE_AWARD_SELECT).toContain(CURRENT_TERMS_SELECT);
+  });
+
+  it("leaves My Work and its counts, and stays while its terms stand or cannot be read", async () => {
+    expect(await listed(withTerms("rescinded").db)).toEqual([AWARD_PLAIN]);
+    for (const state of ["issued", null]) expect(await listed(withTerms(state).db)).toEqual([AWARD_PLAIN, "m-obligation"].sort());
+    // Every milestone of the award ends, not only the obligation.
+    const { db, milestone } = withTerms("rescinded");
+    milestone.milestone_type = "construction";
+    expect(await listed(db)).toEqual([AWARD_PLAIN]);
+  });
+
+  it("stays on the project schedule saying why, and is no project's next or overdue date", async () => {
+    const read = async (state: string | null) => {
+      const { db } = withTerms(state);
+      const { client } = createFakeSupabase(db);
+      const { milestones } = await loadProjectScheduleLanes(client as never, P1, new ReadFailureLog());
+      const row = milestones.find((item) => item.id === "m-obligation")!;
+      const inputs = await loadProjectPortfolioInputs(client, { workspaceId: WS_A, projectIds: [P1] });
+      const [{ deadlines }] = buildProjectPortfolioSummary({
+        projects: [{ id: P1, name: "Corridor" }] as never, inputs, now: NOW, calendar: { timeZone: "UTC", source: "workspace_setting" },
+      }).rows;
+      return {
+        withdrawn: row.withdrawn,
+        overdue: buildProjectControlsSummary(milestones, [], [], null, NOW).overdueMilestoneCount,
+        next: deadlines.next?.title,
+        openDated: deadlines.openDatedCount,
+      };
+    };
+    const standing = await read("issued");
+    const rescinded = await read("rescinded");
+    expect(standing).toMatchObject({ withdrawn: undefined, overdue: 1 });
+    expect(rescinded).toMatchObject({ withdrawn: "rescinded", overdue: 0, openDated: standing.openDated - 1 });
+    expect(rescinded.next).not.toBe(standing.next);
+    expect(await read(null)).toEqual(standing);
+    expect(withdrawnLabel("rescinded")).toBe("Award rescinded by the funder");
+  });
+
+  const ofAward = (id: string, state: string | null) => ({
+    id, project_id: P1, title: id, target_date: "2026-07-30", status: "scheduled", milestone_type: "obligation", assignee_user_id: ME,
+    funding_awards: { obligated_on: null, current_handoff_revision_id: TERMS, current_terms: state ? { state } : null },
+    projects: { id: P1, name: "Corridor", workspace_id: WS_A },
+  });
+  const rows = [ofAward("m-rescinded", "rescinded"), ofAward("m-issued", "issued"), ofAward("m-unread", null)];
+
+  it("gets no new reminder, and one already waiting is left out", async () => {
+    const db = new FakeWorkDb({ tables: { workspaces: [{ id: WS_A, time_zone: "UTC", name: "Agency" }], active_project_milestones: rows } });
+    await sweepWorkDeadlines(db as unknown as WorkSweepClient, {
+      now: NOW,
+      loadRoster: async () => ({ ok: true as const, members: [{ userId: ME, email: null, role: "member" }] }),
+    });
+    expect(db.notifications.map((row) => row.subject_id).sort()).toEqual(["m-issued", "m-unread"]);
+
+    const waiting = rows.map(({ id }) => ({
+      id: `n-${id}`, recipient_user_id: ME, is_read: false, kind: "milestone_due", title: id, body: "", due_on: "2026-07-30",
+      subject_table: "project_milestones", subject_id: id, workspace_id: WS_A, created_at: "2026-08-01T13:00:00Z",
+    }));
+    const inbox = await loadWorkNotifications(new FakeWorkDb({ tables: { work_notifications: waiting, project_milestones: rows } }), ME, {});
+    expect(inbox.ok && inbox.rows.map((row) => row.title).sort()).toEqual(["m-issued", "m-unread"]);
   });
 });

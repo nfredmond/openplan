@@ -1,6 +1,6 @@
 import { fundingAwardEndsWork, fundingDeadlineFacts, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import { FUNDING_AWARD_CLOSED_SPENDING_STATUS, fundingAwardObligationStanding } from "@/lib/programs/catalog";
-import { awardRowObligationMet, milestoneObligationMetOn } from "@/lib/projects/award-obligation";
+import { awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded } from "@/lib/projects/award-obligation";
 import { calendarDayOf } from "@/lib/time/workspace-calendar";
 import { CLOSED_MILESTONE_STATUS, isDraftInvoice, SETTLED_INVOICE_STATUSES, SUBMITTAL_STATUSES_NOT_OURS } from "@/lib/work/deadlines";
 
@@ -61,7 +61,7 @@ const AWARD_DATE_COLUMNS: Readonly<Record<string, string>> = {
 
 /**
  * The awards behind stored reminders as they stand now, and the reminders to
- * leave out: an obligation already met, an award closed before its date, an
+ * leave out: an obligation already met, a milestone of an award the funder rescinded, an award closed before its date, an
  * award whose money is all spent, dates now kept by a reviewed award notice, or
  * a date since moved or cleared. My Work leaves out the same awards. So does a
  * submittal reminder once the packet is sent, returned or accepted, and an
@@ -85,7 +85,7 @@ export async function loadAwardReminderFacts(
       : [],
     milestoneIds.length
       ? readRows(() =>
-          db.from("project_milestones").select("id, milestone_type, status, actual_date, funding_awards(obligated_on)").in("id", milestoneIds)
+          db.from("project_milestones").select(`id, milestone_type, status, actual_date, ${MILESTONE_AWARD_SELECT}`).in("id", milestoneIds)
         )
       : [],
     submittalIds.length
@@ -111,10 +111,8 @@ export async function loadAwardReminderFacts(
     }
     const milestone = row.kind === "milestone_due" ? milestoneById.get(String(row.subject_id)) : undefined;
     if (milestone) {
-      return milestone.milestone_type === "obligation" && Boolean(
-        milestoneObligationMetOn(milestone, today) ||
-        (milestone.status === CLOSED_MILESTONE_STATUS && typeof milestone.actual_date === "string" && milestone.actual_date <= today)
-      );
+      return milestoneDateEnded(milestone, today) || (milestone.milestone_type === "obligation" &&
+        milestone.status === CLOSED_MILESTONE_STATUS && typeof milestone.actual_date === "string" && milestone.actual_date <= today);
     }
     const dateColumn = AWARD_DATE_COLUMNS[String(row.kind)];
     const award = dateColumn ? byId.get(String(row.subject_id)) : undefined;

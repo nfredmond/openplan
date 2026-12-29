@@ -753,11 +753,11 @@ export default async function ProjectDetailPage({
   const firstBlockedMilestone = prioritizedMilestones.find((milestone) => milestone.status === "blocked" && !milestone.withdrawn) ?? null;
   const firstOverdueMilestone =
     prioritizedMilestones.find(
-      (milestone) => milestone.status !== "complete" && isDeadlinePast(milestone.target_date, now, workspaceCalendar)
+      (milestone) => milestone.status !== "complete" && !milestone.withdrawn && isDeadlinePast(milestone.target_date, now, workspaceCalendar)
     ) ?? null;
   const firstOverdueSubmittal =
     prioritizedSubmittals.find(
-      (submittal) => isDeadlinePast(submittalDeadline(submittal), now, workspaceCalendar)
+      (submittal) => !submittal.withdrawn && isDeadlinePast(submittalDeadline(submittal), now, workspaceCalendar)
     ) ?? null;
   const firstOverdueInvoice =
     prioritizedProjectInvoices.find(
