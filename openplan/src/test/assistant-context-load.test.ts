@@ -1282,7 +1282,7 @@ describe("program award coverage across projects", () => {
     expect(context.fundingSummary).toMatchObject({ requestedReimbursementAmount: null, uninvoicedAwardAmount: null });
     const response = buildAssistantResponse(context, `${kind}-funding`);
     expect(response.evidence).toContain("Uninvoiced awards: Unassessed");
-    expect(response.findings.join(" ")).toContain("Legacy project-wide totals cannot establish comparable award coverage");
+    expect(response.findings.join(" ")).toContain("reimbursement is tracked on each award");
     expect(response.quickLinks?.flatMap((link) => link.executeAction ? [link.executeAction.kind] : []))
       .toEqual(kind === "project" ? ["record_stage_gate_hold"] : []);
   });

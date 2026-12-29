@@ -640,7 +640,7 @@ vi.mock("@/lib/stage-gates/project-runs", async (importOriginal) => ({
 }));
 
 vi.mock("@/lib/workspaces/current", () => ({
-  loadCurrentWorkspaceMembership: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
+  loadWorkspaceContext: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
 }));
 
 vi.mock("@/components/workspaces/workspace-membership-required", () => ({

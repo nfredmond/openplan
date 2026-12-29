@@ -329,7 +329,7 @@ export function buildProjectFundingStackSummary(
       status: "unknown" as ProjectFundingStackStatus, label: "Recorded award ceilings; coverage unassessed",
       reason: "Use the exact version/currency snapshot. Target currency and cost basis are not established for comparison.",
       pipelineStatus: "unknown" as ProjectFundingPipelineStatus, pipelineLabel: "Pipeline comparison unassessed", pipelineReason: "Issued opportunity estimates are excluded. Any remaining tranche needs its own source.",
-      reimbursementStatus: "unknown" as ProjectFundingReimbursementStatus, reimbursementLabel: "Review version-bound award ledger", reimbursementReason: "Legacy project-wide totals cannot establish comparable award coverage.",
+      reimbursementStatus: "unknown" as ProjectFundingReimbursementStatus, reimbursementLabel: "See each award's reimbursements", reimbursementReason: "These awards have conditions, so reimbursement is tracked on each award.",
       pursuedWithoutAmountCount: 0, gapAtMost: false,
       hasTargetNeed: false, coverageRatio:null, pipelineCoverageRatio:null, reimbursementCoverageRatio:null, paidReimbursementCoverageRatio:null,
     };

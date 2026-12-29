@@ -105,7 +105,7 @@ describe("atomic plan freeze route", () => {
   });
   it.each(["comprehensive", "area"])("reports required %s rules absent from an older saved checklist before preparing a snapshot", async planKindKey => {
     const current = getPlanKindDescriptor("us-ca-general-plan", planKindKey)!;
-    const required = current.requirements.filter(rule => rule.applicability === "required").map(rule => rule.key);
+    const requiredRules = current.requirements.filter(rule => rule.applicability === "required"), required = requiredRules.map(rule => rule.key);
     mocks.access.mockResolvedValue({ ok: true, access: { supabase: client, userId: actorId, canWrite: true,
       plan: { id: planId, workspace_id: workspaceId, descriptor_id: current.id, plan_kind_key: planKindKey } } });
     mocks.working.mockResolvedValue({ id: versionId, draft_revision: 7, applicable_requirement_keys: ["prior_rule"] });
@@ -115,7 +115,7 @@ describe("atomic plan freeze route", () => {
     const requestText = JSON.stringify({ ...command, expectedDescriptorHash: hashFrozenRecord(current) });
     const response = await post(requestText);
     expect(response.status).toBe(409);
-    expect(await response.json()).toMatchObject({ blockers: [`Complete applicable sections: ${required.join(", ")}`] });
+    expect(await response.json()).toMatchObject({ blockers: [`Complete applicable sections: ${requiredRules.map(rule => rule.label).join(", ")}`] });
     expect(mocks.snapshot).not.toHaveBeenCalled(); expect(mocks.rpc).not.toHaveBeenCalled();
     expect(queries.find(query => query.table === "land_use_plan_content_nodes")).toEqual({ table: "land_use_plan_content_nodes", projection: "requirement_key, body", filters: [["version_id", versionId], ["node_kind", "section"]] });
 

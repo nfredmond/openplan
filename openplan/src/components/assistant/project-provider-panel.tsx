@@ -1,6 +1,7 @@
 "use client";
 
 import { useRecordDay } from "@/components/workspaces/workspace-time-zone-context";
+import { errorText } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { navLabel } from "@/components/nav/nav-registry";
@@ -134,7 +135,7 @@ export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }:
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
-      try { await refresh(); } catch (failure) { if (!stopped) setError(failure instanceof Error ? failure.message : "Saved requests could not be read."); }
+      try { await refresh(); } catch (failure) { if (!stopped) setError(errorText(failure, "Saved requests could not be read.")); }
       if (!stopped) timer = setTimeout(() => void poll(), 3000);
     }
     void poll();
@@ -179,14 +180,14 @@ export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }:
       confirmed = true; setSetup(data.setup); setConnectionId(data.connection.id);
       setNotice("Connection created. Download its file, then start the local connector. The token is shown only in that file.");
       await refresh();
-    } catch (failure) { setError(confirmed ? "The connection was created, but the list could not be refreshed. Download its file before closing this panel." : failure instanceof Error ? failure.message : "Connection could not be created. Check the list before trying again."); }
+    } catch (failure) { setError(confirmed ? "The connection was created, but the list could not be refreshed. Download its file before closing this panel." : errorText(failure, "Connection could not be created. Check the list before trying again.")); }
     finally { setSaving(false); }
   }
   async function mutate(url: string, body: unknown) {
     setSaving(true); setError(null);
     let confirmed = false;
     try { await requestJson(url, { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }); confirmed = true; await refresh(); }
-    catch (failure) { setError(confirmed ? "The change was saved, but the list could not be refreshed. Reopen this panel to read the latest status." : failure instanceof Error ? failure.message : "The change could not be confirmed."); }
+    catch (failure) { setError(confirmed ? "The change was saved, but the list could not be refreshed. Reopen this panel to read the latest status." : errorText(failure, "The change could not be confirmed.")); }
     finally { setSaving(false); }
   }
   async function send(body: RequestBody) {
@@ -204,7 +205,7 @@ export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }:
       if (settled) {
         setPending(current => current?.requestId === body.requestId ? null : current); setError(null);
         setNotice(settled === "cancelled" ? "Request cancelled. No automatic retry will start." : "The request had already finished. Its saved result was kept.");
-      } else setError(confirmed ? "The request was saved, but its history could not be refreshed. Reopen this panel to read the retained result; do not send it again." : failure instanceof Error ? failure.message : "The request could not be confirmed.");
+      } else setError(confirmed ? "The request was saved, but its history could not be refreshed. Reopen this panel to read the retained result; do not send it again." : errorText(failure, "The request could not be confirmed."));
     } finally { if (activeRequest.current?.requestId === body.requestId) { activeRequest.current = null; setSaving(false); } }
   }
   async function cancelTurn(turn: Turn) {
@@ -220,7 +221,7 @@ export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }:
       setPending(current => current?.requestId === turn.request_id ? null : current);
       setNotice(result.cancelled ? "Request cancelled. No automatic retry will start." : "The request had already finished. Its saved result was kept.");
       await refresh();
-    } catch (failure) { setError(confirmed ? "The final request state was confirmed, but its history could not be refreshed. Reopen this panel to read it." : failure instanceof Error ? failure.message : "Cancellation could not be confirmed."); }
+    } catch (failure) { setError(confirmed ? "The final request state was confirmed, but its history could not be refreshed. Reopen this panel to read it." : errorText(failure, "Cancellation could not be confirmed.")); }
     finally { setCancelling(null); }
   }
   const providerConnections = connections.filter(connection => connection.provider === provider);
@@ -305,7 +306,7 @@ export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }:
           const saved = rows.find(row => matchesRequest(row, pending));
           if (saved) { setPending(null); setQuestion(""); setNotice("The original request was recovered without another generation."); setError(null); void refresh().catch(() => setError("The request was recovered, but the recent history could not be refreshed.")); }
           else setNotice("No saved request is visible yet. Retry the same request to avoid creating a different one.");
-        }).catch(failure => setError(failure.message)); }}>Check saved request</Button>
+        }).catch(failure => setError(errorText(failure, "Saved requests could not be read."))); }}>Check saved request</Button>
       </div>}
       <div className="space-y-3 border-t border-border pt-3"><h3 className="text-sm font-semibold">Saved project requests</h3>
         <p className="text-xs">The latest 20 requests stay here after reloading. Failed or interrupted attempts never restart automatically.</p>

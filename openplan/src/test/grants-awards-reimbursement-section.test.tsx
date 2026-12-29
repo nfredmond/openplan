@@ -228,7 +228,7 @@ describe("Grants reimbursement closure presentation", () => {
     // A stale finite legacy total cannot authorize comparison of version-bound terms.
     expect(summarizeGrantsReimbursement({ ...item, summary: { ...item.summary, outstandingReimbursementAmount: 0 } }).financiallyClosed).toBe(false);
     render(<GrantsAwardsReimbursementSection {...props(item)} />);
-    expect(screen.getByText("Review version-bound award ledger")).toBeInTheDocument();
+    expect(screen.getByText("See each award's reimbursements")).toBeInTheDocument();
     expect(screen.getByText("Check obligation dates in the award conditions")).toBeInTheDocument();
     expect(screen.queryByText("Next obligation date not recorded")).toBeNull();
     expect(screen.queryByText(/Check currency, cost year and award terms/)).toBeNull();

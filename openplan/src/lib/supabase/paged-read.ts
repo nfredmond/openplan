@@ -199,7 +199,8 @@ export async function readEveryPageByIds<Row, Err extends { message: string } = 
     inBatches([...new Set(ids)]).map((batch) =>
       readEveryPageAsResult<Row, Err>(
         (from, to) => read(batch, from, to) as PromiseLike<PagedReadPage<Row, Err>>,
-        incompleteMessage, options
+        incompleteMessage,
+        options
       )
     )
   );

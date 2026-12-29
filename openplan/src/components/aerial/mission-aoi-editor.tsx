@@ -417,10 +417,10 @@ export function MissionAoiEditor({
         const body = await response.json().catch(() => ({}));
         throw new Error(body?.error ?? `Save failed (${response.status})`);
       }
-      setSavedMessage(polygon ? "AOI saved." : "AOI cleared.");
+      setSavedMessage(polygon ? "Area saved." : "Area cleared.");
       onSaved?.(polygon);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unknown error while saving AOI.");
+      setError(err instanceof Error ? err.message : "Unknown error while saving the area.");
     } finally {
       setSaving(false);
     }
@@ -500,7 +500,7 @@ export function MissionAoiEditor({
           ref={mapContainerRef}
           role="application"
           tabIndex={0}
-          aria-roledescription="Interactive AOI drawing map"
+          aria-roledescription="Interactive area drawing map"
           aria-label="Mission area-of-interest drawing map"
           aria-describedby={instructionsId}
           onKeyDown={handleMapKeyDown}
@@ -541,7 +541,7 @@ export function MissionAoiEditor({
 
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" onClick={save} disabled={saving}>
-          {onApply ? "Use this boundary" : saving ? "Saving…" : status === "closed" ? "Save AOI" : "Save (closes polygon)"}
+          {onApply ? "Use this boundary" : saving ? "Saving…" : status === "closed" ? "Save area" : "Save (closes polygon)"}
         </Button>
         <Button type="button" variant="outline" onClick={clear} disabled={saving}>
           Clear

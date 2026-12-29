@@ -51,7 +51,7 @@ const LEGEND_ENTRIES: Record<LegendLayerKey, LegendEntry> = {
   // site belong to the same project, and the area is the quieter of the two.
   projectAreas: { kind: "swatch", color: "#4f8a7b", label: "Project areas" },
   engagement: { kind: "swatch", color: "#c24a7f", label: "Community input" },
-  aerial: { kind: "swatch", color: "#e45635", label: "Aerial AOIs" },
+  aerial: { kind: "swatch", color: "#e45635", label: "Aerial mission areas" },
   corridors: {
     kind: "ramp",
     label: "Corridors by LOS",

@@ -338,11 +338,11 @@ ratchet(
  * error is read and the empty answer given anyway. Every other detector treats
  * a `.error` read as disclosure; this spelling defeats that assumption and was
  * invisible to every guard. The grants overview still reads a failed workspace
- * home geography query as missing geography in two places. Project detail
+ * home geography query as missing geography. Project detail
  * now checks the fallback read and withholds its review board on failure.
  */
 const KNOWN_ERROR_TERNARY: ReadonlyArray<readonly [string, number]> = [
-  ["src/app/(app)/grants/(overview)/page.tsx", 2],
+  ["src/app/(app)/grants/(overview)/page.tsx", 1],
 ];
 
 ratchet(
