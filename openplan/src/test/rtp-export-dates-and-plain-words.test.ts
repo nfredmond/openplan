@@ -84,14 +84,13 @@ describe("the RTP document's dates", () => {
     expect(text).not.toContain("May 21");
   });
 
-  it("says UTC out loud when the workspace has no time zone, and when the calendar could not be read", () => {
-    expect(readerText(render(NO_ZONE_SET))).toContain(
-      "May 1, 2027, 3:00 PM UTC to May 21, 2027, 6:59 AM UTC (no workspace time zone set)"
-    );
-    for (const unread of [null, undefined]) {
-      const text = readerText(render(unread));
-      expect(text).toContain("May 1, 2027, 3:00 PM UTC to May 21, 2027, 6:59 AM UTC (workspace calendar unavailable)");
-      expect(text).toContain("Generated Dec 25, 2026, 4:10 AM UTC (workspace calendar unavailable)");
+  it("states UTC once on the cover and leaves setup reminders on staff screens", () => {
+    for (const calendar of [NO_ZONE_SET, null, undefined]) {
+      const text = readerText(render(calendar));
+      expect(text.match(/\bUTC\b/g)).toHaveLength(1);
+      expect(text).not.toMatch(/workspace calendar unavailable|no workspace time zone set/);
+      expect(text).toContain("May 1, 2027, 3:00 PM to May 21, 2027, 6:59 AM");
+      expect(text).toContain("Generated Dec 25, 2026, 4:10 AM UTC");
     }
   });
 
@@ -101,8 +100,8 @@ describe("the RTP document's dates", () => {
     expect(text).toContain("Plan last updated: Dec 19, 2026, 5:30 PM PST");
   });
 
-  it("prints no time of day without a zone after it", () => {
-    for (const calendar of [PACIFIC, NO_ZONE_SET, null]) {
+  it("labels each local time when the workspace observes clock changes", () => {
+    for (const calendar of [PACIFIC]) {
       const text = readerText(render(calendar));
       const times = [...text.matchAll(/\b\d{1,2}:\d{2}(?::\d{2})?(?:\s?[AP]M)?/g)];
       expect(times.length).toBeGreaterThanOrEqual(4);

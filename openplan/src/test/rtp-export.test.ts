@@ -99,7 +99,7 @@ describe("buildRtpExportHtml", () => {
     expect(html).toContain('<p class="eyebrow">At a glance</p>');
     // A note to staff does not belong on a board copy.
     expect(html).not.toContain("completeness pass");
-    expect(html).toContain("1/1</strong> chapters complete or ready");
+    expect(html).toContain("1/1</strong> chapter complete or ready");
     expect(html).toContain("Sections:</strong> Plan overview · Adoption status");
     expect(html.indexOf("At a glance")).toBeLessThan(html.indexOf("Plan overview</h2>"));
   });
@@ -618,7 +618,7 @@ describe("the document a board reads", () => {
   it("keeps a printed project card whole, and lets a chapter run over pages", () => {
     const html = render();
     expect(html).toContain(".card, li { break-inside: avoid; }");
-    expect(html).toContain(".card.chapter { break-inside: auto; }");
+    expect(html).toContain(".card.chapter, .card.funding { break-inside: auto; }");
   });
 
   it("keeps a heading and its introduction with the table or card after them", () => {
@@ -641,6 +641,7 @@ describe("the document a board reads", () => {
 
   it("counts one project as one project", () => {
     const summary = (html: string) => new DOMParser().parseFromString(html, "text/html").body.textContent;
+    expect(summary(packetCountMarkup({ chapterCompleteCount: 1, chapterReadyForReviewCount: 0 } as never, [{}] as never, [], []))).toContain("1/1 chapter complete or ready");
     expect(summary(packetCountMarkup({} as never, [], [{}] as never, [{}] as never))).toMatch(/1 project\s+1 engagement campaign\s/);
     expect(summary(packetCountMarkup({} as never, [], [{}, {}] as never, []))).toMatch(/2 projects\s+0 engagement campaigns\s/);
   });

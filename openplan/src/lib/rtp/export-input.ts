@@ -634,9 +634,7 @@ export async function buildRtpCycleExportInput(input: {
     capturedAt,
   });
 
-  // The calendar the document's dates are read on. Not a refusal when it
-  // fails: the document prints UTC and says the workspace calendar was
-  // unavailable, which is true, instead of a clock with no zone named.
+  // Use the same workspace calendar for day counts and printed times.
   const workspaceCalendar = await loadWorkspaceCalendar(supabase, cycle.workspace_id);
   if (workspaceCalendar.readError) {
     audit.warn("rtp_export_workspace_calendar_unreadable", { rtpCycleId: cycle.id });

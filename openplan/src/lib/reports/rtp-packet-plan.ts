@@ -19,7 +19,7 @@ import type { RtpCommentResponseSummary } from "@/lib/rtp/comment-response";
  * words cannot be compared digest by digest: the words changed, not the plan.
  * `rtp-packet-words.test.ts` fails, and gives the new value, when a packet reads differently.
  */
-export const PACKET_WORDS = "29ae9a76e3855071f72f3640695efa5ba9d7b9aa8dc91714a079a661105d3732";
+export const PACKET_WORDS = "a726f22007bab90c53a126f4cd52307d2878704632c0ef7c7bcd809bdca7c5e2";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const fact = z.object({ label: z.string(), digest: hash });

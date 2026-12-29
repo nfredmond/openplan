@@ -54,7 +54,7 @@ import {
 } from "@/lib/projects/funding";
 import { formatMoney } from "@/lib/money/format";
 import {
-  formatWorkspaceRecordTime,
+  formatWorkspaceTime,
   type WorkspaceCalendar,
 } from "@/lib/time/workspace-calendar";
 
@@ -235,7 +235,11 @@ type RtpExportCalendar = WorkspaceCalendar | null;
 
 /** An instant with its clock and zone named: "May 20, 2027, 11:59 PM PDT". */
 function formatRtpExportMoment(value: string | null | undefined, calendar: RtpExportCalendar): string {
-  return value ? formatWorkspaceRecordTime(value, calendar) : "Not set";
+  if (!value) return "Not set";
+  const stamp = formatWorkspaceTime(value, calendar);
+  // The cover states UTC for the whole document. Local stamps keep their
+  // offset names because a review can cross a daylight saving change.
+  return !calendar || calendar.timeZone === "UTC" ? stamp.replace(/ UTC$/, "") : stamp;
 }
 
 function formatRtpExportCurrency(value: number | null | undefined): string {
@@ -367,7 +371,7 @@ export function packetCountMarkup(
   linkedProjects: RtpExportNormalizedLinkedProject[], campaigns: RtpExportCampaign[]
 ) {
   return `<div class="grid">
-      <div class="card"><strong>${esc(`${stats.chapterCompleteCount + stats.chapterReadyForReviewCount}/${chapters.length}`)}</strong> chapters complete or ready</div>
+      <div class="card"><strong>${esc(`${stats.chapterCompleteCount + stats.chapterReadyForReviewCount}/${chapters.length}`)}</strong> ${chapters.length === 1 ? "chapter" : "chapters"} complete or ready</div>
       <div class="card"><strong>${linkedProjects.length}</strong> ${linkedProjects.length === 1 ? "project" : "projects"}</div>
       <div class="card"><strong>${campaigns.length}</strong> engagement ${campaigns.length === 1 ? "campaign" : "campaigns"}</div>
     </div>`;
@@ -557,9 +561,7 @@ export type RtpExportOptions = {
   /**
    * The workspace calendar every date and time in this document is read on.
    *
-   * `null` means it could not be read. Times are then printed in UTC and the
-   * document says the workspace calendar was unavailable, so a board never
-   * reads a UTC clock as its own.
+   * With no calendar, the cover names UTC for all times.
    */
   calendar: WorkspaceCalendar | null;
 };
@@ -619,7 +621,7 @@ export function buildRtpExportParts(input: RtpExportHtmlInput, capture?: {
     cycle.public_review_open_at,
     cycle.public_review_close_at,
     calendar,
-    formatWorkspaceRecordTime
+    formatRtpExportMoment
   );
   const adoptionRecordChecklist = buildRtpAdoptionRecordChecklist({ cycle, chapters, stats, reviewWindow });
   const documentTitle = options?.documentTitle?.trim() || cycle.title;
@@ -974,10 +976,10 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
     .chapter-markdown a { color: #34404a; text-decoration: underline; text-underline-offset: 2px; }
     .chapter-markdown strong { font-weight: 600; color: #16202a; }
     .chapter-markdown hr { border: 0; border-top: 1px solid #dadfe4; margin: 1.2em 0; }
-    /* A chapter runs over many pages. Every other card stays whole. */
+    /* The funding group can split between figures. Individual cards stay whole. */
     @media print {
       .card, li { break-inside: avoid; }
-      .card.chapter { break-inside: auto; }
+      .card.chapter, .card.funding { break-inside: auto; }
       .financial-table, .financial-table tbody { font-size: 12px; }
     }
     /* Too narrow for eight columns: each period becomes a labeled block. */
@@ -995,7 +997,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
 <body>
   <main>
 ${packetHeader(cycle, documentTitle)}
-      <div><dt>Generated</dt><dd>${esc(formatRtpExportMoment(generatedAt, calendar))}</dd></div>
+      <div><dt>Generated</dt><dd>${esc(formatWorkspaceTime(generatedAt, calendar))}</dd></div>
     </dl>
   </header>
   ${buildRtpPacketScanSummary({ printedSections, enabledSectionKeys, composition, stats, chapters, linkedProjects, campaigns })}
