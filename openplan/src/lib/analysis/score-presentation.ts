@@ -1,4 +1,5 @@
 import type { CorridorScores } from "@/lib/data-sources/scoring";
+import { crashEvidenceState } from "./estimated-source";
 
 export type PresentedScore = {
   value: number | null;
@@ -80,6 +81,12 @@ export function scoreValueForPresentation(
   key: HeadlineScoreKey
 ): number | null {
   if (!metrics) return null;
+  // The safety score and the composite read the crash counts, so they go where
+  // the counts go, whatever an older run stored beside a cut-off or missing read.
+  const crashRead = crashEvidenceState(metrics);
+  if ((key === "safetyScore" || key === "overallScore") && (crashRead === "withheld" || crashRead === "unavailable")) {
+    return null;
+  }
   const presentation = metrics.scorePresentation as Partial<Record<string, { value?: unknown; eligible?: unknown }>> | undefined;
   const presentationKey = key.replace("Score", "") as "accessibility" | "safety" | "equity" | "overall";
   const recorded = presentation?.[presentationKey];

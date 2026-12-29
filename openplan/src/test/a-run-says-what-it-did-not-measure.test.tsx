@@ -5,7 +5,9 @@ import { ExploreResultsBoard } from "@/app/(app)/explore/_components/explore-res
 import type { AnalysisResult } from "@/app/(app)/explore/_components/_types";
 import { buildMetricDeltas } from "@/lib/analysis/compare";
 import { crashEvidenceState, resolveEstimatedDomains } from "@/lib/analysis/estimated-source";
-import { presentRunMetrics, withMeasuredFigures } from "@/lib/analysis/run-evidence";
+import { absentFigureLabel, presentRunMetrics, withMeasuredFigures } from "@/lib/analysis/run-evidence";
+import { scoreValueForPresentation } from "@/lib/analysis/score-presentation";
+import { serializeMetricsToCsv } from "@/lib/export/download";
 import { plainRunText, presentRunResult, presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { buildSourceTransparency } from "@/lib/analysis/source-transparency";
 import { compactModelRunKpiLine } from "@/lib/reports/html";
@@ -203,6 +205,29 @@ describe("a run says what it did not measure", () => {
     expect(crashEvidenceState({ sourceSnapshots: { crashes: { state: "source-unavailable" } } })).toBe("unavailable");
     expect(crashEvidenceState({})).toBe("not_recorded");
     expect(crashEvidenceState(measuredMetrics)).toBe("measured");
+  });
+
+  it("withholds a cut-off crash read an older run saved without a completeness flag", () => {
+    const cut = {
+      totalFatalCrashes: 3, crashReportedTotal: 5200, safetyScore: 70, overallScore: 60, equityScore: 40,
+      sourceSnapshots: { crashes: { source: "state", label: "State records", truncated: true } },
+    };
+    expect(crashEvidenceState(cut)).toBe("withheld");
+    // The partial count and the two scores that read it go. What the source reported stays.
+    expect(presentRunMetrics(cut)).toMatchObject({
+      totalFatalCrashes: null, safetyScore: null, overallScore: null, equityScore: 40, crashReportedTotal: 5200,
+    });
+    expect(absentFigureLabel(cut, "totalFatalCrashes")).toBe("Withheld");
+    expect(buildSourceTransparency(cut).find((item) => item.key === "crashes")?.status).toBe("Withheld");
+    expect(csvRow(serializeMetricsToCsv(presentRunMetrics(cut)))).toMatchObject({ totalFatalCrashes: "", safetyScore: "" });
+    // A score the run itself marked as shown does not outrank the cut-off read.
+    const marked = { ...cut, scorePresentation: { safety: { eligible: true, value: 70 }, overall: { eligible: true, value: 60 } } };
+    expect(scoreValueForPresentation(marked, "safetyScore")).toBeNull();
+    expect(scoreValueForPresentation(marked, "overallScore")).toBeNull();
+    expect(scoreValueForPresentation(marked, "equityScore")).toBe(40);
+
+    const whole = { ...cut, sourceSnapshots: { crashes: { ...cut.sourceSnapshots.crashes, truncated: false } } };
+    expect(presentRunMetrics(whole)).toMatchObject({ totalFatalCrashes: 3, safetyScore: 70, overallScore: 60 });
   });
 
   it("does not call jobs estimated when there was nothing to estimate them from", () => {
