@@ -253,6 +253,10 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - The cost and revenue sentence names the price year when every amount is in the same year's dollars, and names each source without a price year once.
 - A plan's funding gap reads Not known when none of its projects has a funding need. Counts of projects with a gap also say how many have no need set.
 - The plan list and overview count linked projects whose funding could not be assessed, so the groups add up to the total.
+- When a period has no revenue estimate, the plan shows how much recorded costs exceed recorded revenue and leaves its balance undetermined.
+- A period that is short of money with no operations costs recorded shows its cost and shortfall as "at least" in the table too.
+- Older board packets no longer ask for a refresh only because ready comments are counted another way.
+- The Still unfunded card says when funding covers every project, or when that could not be assessed.
 
 **Programs**
 

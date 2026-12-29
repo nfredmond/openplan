@@ -141,6 +141,8 @@ export function parseStoredDraft(value: unknown): DocumentNarrativeDraft | null 
  * The WORDING of every claim built below is therefore stored data: accepted
  * drafts keep this hash, so rewording a claim (even "run(s)" to "runs") makes
  * every accepted narrative print "Underlying data changed since acceptance."
+ * A report section's hash comes from `reportSectionFactsHash`, which reads each
+ * run's summary as saved, so how a summary is shown may change.
  * `accepted-narratives-outlive-copy-edits.test.ts` holds the saved hashes.
  */
 export function factsHash(facts: NarrativeFact[]): string {
@@ -185,6 +187,8 @@ export type ReportSectionFactsInput = {
   projectFundingSnapshot: ProjectFundingSnapshot | null;
 };
 
+type RunSummaryText = (run: ReportSectionFactsRun) => string | null;
+
 /** Whole dollars is part of the stored wording (see factsHash). Printing cents here would flag accepted narratives as changed. */
 function formatAmount(value: number | null): string {
   return formatMoney(value, { precision: "whole", absent: "Unassessed" });
@@ -211,7 +215,7 @@ function fundingSnapshotClaims(snapshot: ProjectFundingSnapshot, projectName: st
   ].filter((claim): claim is string => claim !== null);
 }
 
-function legacyRunClaims(runs: ReportSectionFactsRun[]): string[] {
+function legacyRunClaims(runs: ReportSectionFactsRun[], summaryText: RunSummaryText): string[] {
   return runs.map((run) => {
     const metrics = run.metrics ?? {};
     const score =
@@ -220,7 +224,7 @@ function legacyRunClaims(runs: ReportSectionFactsRun[]): string[] {
         : `${scoreValueForPresentation(metrics, "overallScore")}/100`;
     const confidence =
       typeof metrics.confidence === "string" ? titleize(metrics.confidence) : "not recorded";
-    const savedSummary = presentedSummaryText(run);
+    const savedSummary = summaryText(run);
     const summary = savedSummary
       ? ` Saved run summary: ${savedSummary}`
       : " No run summary is saved.";
@@ -276,7 +280,8 @@ function citedCountyRunClaims(citedCountyRuns: ReportCitedCountyRun[]): string[]
  */
 export function buildReportSectionFacts(
   data: ReportSectionFactsInput,
-  sectionKey: string
+  sectionKey: string,
+  summaryText: RunSummaryText = presentedSummaryText
 ): NarrativeFact[] {
   const projectName = `The ${data.project.name} project`;
 
@@ -300,13 +305,18 @@ export function buildReportSectionFacts(
   if (sectionKey === "run_summaries") {
     return buildNarrativeFactList([
       `${data.runs.length} analysis run(s), ${data.citedModelRuns.length} cited worker model run(s), and ${data.citedCountyRuns.length} cited county validation run(s) are attached to this report.`,
-      ...legacyRunClaims(data.runs),
+      ...legacyRunClaims(data.runs, summaryText),
       ...citedModelRunClaims(data.citedModelRuns),
       ...citedCountyRunClaims(data.citedCountyRuns),
     ]);
   }
 
   return [];
+}
+
+/** The hash an accepted narrative keeps. A run's summary counts as it was saved, not as it is shown today. */
+export function reportSectionFactsHash(data: ReportSectionFactsInput, sectionKey: string): string {
+  return factsHash(buildReportSectionFacts(data, sectionKey, (run) => run.summary_text?.trim() || null));
 }
 
 /**
