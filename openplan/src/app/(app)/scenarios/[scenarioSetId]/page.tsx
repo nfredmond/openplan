@@ -406,13 +406,6 @@ export default async function ScenarioSetDetailPage({
     baselineEntry,
     alternativeEntries,
   });
-  const comparisonRefusal = comparisonRefusalFor(comparisonBoard);
-  const comparisonSummary = buildScenarioComparisonSummary({
-    baselineEntryId: baselineEntry?.id,
-    baselineRunId: baselineEntry?.attached_run_id ?? baselineEntry?.attached_model_run_id ?? null,
-    refusals: alternativeEntries.map(comparisonRefusal),
-    candidateRunIds: alternativeEntries.map((entry) => entry.attached_run_id ?? entry.attached_model_run_id ?? null),
-  });
   // Narrow model_runs lookup for the trip-gen comparison save affordance: the
   // newest succeeded ite_trip_generation run per entry. Degrades to "no
   // affordance" on any lookup failure (e.g. the model_runs module migration is
@@ -494,6 +487,28 @@ export default async function ScenarioSetDetailPage({
     guidedCandidateEntry &&
     comparisonSnapshots.some((snapshot) => snapshot.status === "ready" && snapshot.baseline_entry_id === baselineEntry.id && snapshot.candidate_entry_id === guidedCandidateEntry.id && snapshot.metadata_json?.kind === "guided_project_comparison")
   );
+  // Runs without corridor scores have no comparison card, but these two kinds
+  // are compared on the Comparisons tab.
+  const canSaveComparison = canWrite && !comparisonSnapshotsSchemaPending;
+  const tripGenReadyReason = (entry: (typeof entries)[number]) =>
+    entry.id === tripGenCandidateEntry?.id &&
+    [entry, baselineEntry].every((side) => side?.attachedModelRun?.engine_key === "ite_trip_generation")
+      ? `Both have a completed trip generation run.${canSaveComparison ? " Compare them under Comparisons and reports." : ""}`
+      : null;
+  const corridorRefusal = comparisonRefusalFor(comparisonBoard);
+  const comparisonRefusal = (entry: (typeof entries)[number]) => {
+    if (tripGenReadyReason(entry)) return null;
+    const refusal = corridorRefusal(entry);
+    const fourRun = canSaveComparison && guidedProjectComparison && entry.id === guidedCandidateEntry?.id &&
+      !comparisonBoard.some((card) => card.entryId === entry.id);
+    return fourRun ? `${refusal} Use the four-run comparison under Comparisons and reports.` : refusal;
+  };
+  const comparisonSummary = buildScenarioComparisonSummary({
+    baselineEntryId: baselineEntry?.id,
+    baselineRunId: baselineEntry?.attached_run_id ?? baselineEntry?.attached_model_run_id ?? null,
+    refusals: alternativeEntries.map(comparisonRefusal),
+    candidateRunIds: alternativeEntries.map((entry) => entry.attached_run_id ?? entry.attached_model_run_id ?? null),
+  });
   const comparisonSnapshotIds = comparisonSnapshots.map((snapshot) => snapshot.id);
   const comparisonIndicatorDeltasResult = comparisonSnapshotIds.length
     ? await supabase
@@ -629,7 +644,7 @@ export default async function ScenarioSetDetailPage({
   // alternative is ready to compare", which is a finding about the planner's
   // work rather than about this render.
   const comparisonEvidenceUnreadable =
-    entriesUnreadable || attachedRunsUnreadable || attachedModelRunsUnreadable;
+    entriesUnreadable || attachedRunsUnreadable || attachedModelRunsUnreadable || attachedClassification.schemaPending;
   /*
     A RECORD HUB: breadcrumb, title, one status line, then tabs. The page used to
     be one scroll of eight section cards under a two-card header.
@@ -727,7 +742,9 @@ export default async function ScenarioSetDetailPage({
           <p className="text-label text-muted-foreground">
             {entriesUnreadable
               ? "Alternative readiness is unavailable: this set's entries could not be read."
-              : `${comparisonSummary.readyAlternatives}/${comparisonSummary.totalAlternatives} alternative${comparisonSummary.totalAlternatives === 1 ? "" : "s"} ready`}
+              : comparisonEvidenceUnreadable
+                ? "Alternative readiness is unavailable: some attached runs could not be read."
+                : `${comparisonSummary.readyAlternatives}/${comparisonSummary.totalAlternatives} alternative${comparisonSummary.totalAlternatives === 1 ? "" : "s"} ready`}
           </p>
           <div className="module-summary-grid cols-4">
             <div className="module-summary-card">
@@ -909,6 +926,7 @@ export default async function ScenarioSetDetailPage({
             entries={entries.map(entry => ({
               ...entry,
               comparisonRefusal: comparisonRefusal(entry),
+              comparisonReadyReason: tripGenReadyReason(entry),
               attachedRun: entry.attachedRun && {
                 id: entry.attachedRun.id, title: entry.attachedRun.title,
                 summary_text: entry.attachedRun.summary_text, created_at: entry.attachedRun.created_at,
@@ -941,6 +959,7 @@ export default async function ScenarioSetDetailPage({
             // the page contradicting itself, with the actionable half wrong.
             unreadable={{
               entries: entriesUnreadable,
+              comparisons: comparisonEvidenceUnreadable,
               linkedReports: linkedReportsUnreadable,
               models: modelsUnreadable,
             }}

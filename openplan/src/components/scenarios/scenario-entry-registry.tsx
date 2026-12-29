@@ -47,6 +47,7 @@ type ScenarioEntry = {
   summary: string | null;
   assumptions_json: Record<string, unknown>;
   comparisonRefusal?: string | null;
+  comparisonReadyReason?: string | null;
   attached_run_id: string | null;
   attached_model_run_id?: string | null;
   status: string;
@@ -119,6 +120,8 @@ const RECORDED_ONLY_ENGINE_KEYS: ReadonlySet<string> = new Set(["sketch_abm", "i
 export type ScenarioRegistryReadFailures = {
   /** This set's `scenario_entries` read failed: baseline and alternatives are unknown. */
   entries?: boolean;
+  /** The entries or their attached runs could not be read: what can be compared is unknown. */
+  comparisons?: boolean;
   /** The reports (or their run links) behind entry-level linkage could not be read. */
   linkedReports?: boolean;
   /** The models anchored to this scenario set could not be read. */
@@ -313,6 +316,12 @@ function ScenarioEntryLaunchButton({
   );
 }
 
+/** Null only when nothing is attached. An attached run that did not load is not missing. */
+function attachedRunTitle(entry: ScenarioEntry): string | null {
+  return entry.attachedRun?.title ?? entry.attachedModelRun?.run_title ??
+    (entry.attached_run_id || entry.attached_model_run_id ? "Attached run unavailable" : null);
+}
+
 function ScenarioEntryCard({
   calendar,
   scenarioSetId,
@@ -389,7 +398,7 @@ function ScenarioEntryCard({
     : null;
   const attachedEvidenceTitle = attachedModelRunAsOption
     ? formatModelRunOptionLabel(attachedModelRunAsOption)
-    : entry.attachedRun?.title ?? null;
+    : attachedRunTitle(entry);
   // Runs launched from this entry first, then the rest of the workspace's
   // recent succeeded runs; the currently attached run always stays listed.
   const entryModelRunOptions = [
@@ -405,6 +414,8 @@ function ScenarioEntryCard({
           baselineEntryId,
           baselineRunId: baselineRunId ?? baselineModelRunId,
           refusal: entry.comparisonRefusal,
+          readyReason: entry.comparisonReadyReason,
+          unreadable: unreadable.comparisons,
           candidateRunId: entry.attached_run_id ?? entry.attached_model_run_id,
         })
       : null;
@@ -615,7 +626,7 @@ function ScenarioEntryCard({
             <>
               <p className="text-sm font-medium">No linked reports yet</p>
               <p className="text-sm text-muted-foreground">
-                {canWrite && comparisonReadiness?.ready
+                {canWrite && comparisonReadiness?.ready && reportDraft
                   ? "Create an analysis summary report from this ready comparison."
                   : "Reports will appear here after they reference this entry's attached run."}
               </p>
@@ -885,11 +896,13 @@ export function ScenarioEntryRegistry({
             {/* A readiness count of 0 built from entries that were never read is
                 a finding about the planner's work, invented by a broken query. */}
             <p className="mt-2 text-3xl font-semibold tracking-tight">
-              {unreadable.entries ? "—" : comparisonSummary.readyAlternatives}
+              {unreadable.entries || unreadable.comparisons ? "—" : comparisonSummary.readyAlternatives}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
               {unreadable.entries
                 ? "This set's entries could not be read, so readiness cannot be counted. This is not a count of zero."
+                : unreadable.comparisons
+                  ? "Some attached runs could not be read, so readiness is unknown."
                 : comparisonSummary.totalAlternatives > 0
                   ? `${comparisonSummary.readyAlternatives} of ${comparisonSummary.totalAlternatives} alternative${comparisonSummary.totalAlternatives === 1 ? "" : "s"} can be compared.`
                   : "No alternatives are registered yet."}
@@ -919,11 +932,13 @@ export function ScenarioEntryRegistry({
           <div className="rounded-[0.5rem] border border-border/70 bg-background/80 p-4">
             <p className="text-sm font-semibold tracking-tight">Blocked alternatives</p>
             <p className="mt-2 text-3xl font-semibold tracking-tight">
-              {unreadable.entries ? "—" : comparisonSummary.blockedAlternatives}
+              {unreadable.entries || unreadable.comparisons ? "—" : comparisonSummary.blockedAlternatives}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
               {unreadable.entries
                 ? "Blockers cannot be detected for this render: this set's entries could not be read."
+                : unreadable.comparisons
+                  ? "Some attached runs could not be read, so blockers are unknown."
                 : comparisonSummary.primaryBlocker
                   ? `${comparisonSummary.primaryBlocker.label}: ${comparisonSummary.primaryBlocker.reason}`
                   : !alternativeEntries.length
@@ -940,6 +955,8 @@ export function ScenarioEntryRegistry({
                 baselineEntryId: baselineEntry?.id ?? null,
                 baselineRunId: baselineEntry?.attached_run_id ?? baselineEntry?.attached_model_run_id ?? null,
                 refusal: entry.comparisonRefusal,
+                readyReason: entry.comparisonReadyReason,
+                unreadable: unreadable.comparisons,
                 candidateRunId: entry.attached_run_id ?? entry.attached_model_run_id ?? null,
               });
 
@@ -949,7 +966,7 @@ export function ScenarioEntryRegistry({
                     <div className="space-y-1">
                       <p className="text-sm font-semibold tracking-tight">{entry.label}</p>
                       <p className="text-sm text-muted-foreground">
-                        Baseline run: {baselineEntry?.attachedRun?.title ?? "Missing"} · Alternative run: {entry.attachedRun?.title ?? "Missing"}
+                        Baseline run: {(baselineEntry && attachedRunTitle(baselineEntry)) ?? "Missing"} · Alternative run: {attachedRunTitle(entry) ?? "Missing"}
                       </p>
                       <p className="text-sm text-muted-foreground">{readiness.reason}</p>
                     </div>
