@@ -11,6 +11,9 @@ import { MyWorkByPerson } from "@/components/my-work/my-work-by-person";
 import { loadTeamWork, MY_WORK_DEFAULT_LIMIT_PER_SOURCE } from "@/lib/my-work/query";
 import { MY_WORK_SOURCES } from "@/lib/my-work/sources";
 import { groupTeamWorkByPerson, normalizeTeamWorkInterval, type TeamWorkLine } from "@/lib/my-work/types";
+import { loadProjectAssigneeRoster, type ProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
+import { ReadFailureLog } from "@/lib/ui/read-failures";
+import { WORKSPACE_ROSTER_LIMIT } from "@/lib/workspaces/roster";
 import {
   buildDb,
   createFakeSupabase,
@@ -223,14 +226,16 @@ describe("team work by person, the complete read", () => {
 });
 
 describe("team work by person, on the page", () => {
-  async function renderPage(options: { db?: Db; failures?: Record<string, string>; selected?: { who: string; bucket: string }; rosterOk?: boolean } = {}) {
+  async function renderPage(
+    options: { db?: Db; failures?: Record<string, string>; selected?: { who: string; bucket: string }; rosterOk?: boolean; roster?: ProjectAssigneeRoster } = {}
+  ) {
     const { work } = await load(options.db, options.failures);
     return render(
       <MyWorkByPerson
         items={work.items}
         unread={work.unread}
         unreadDetail={work.reads.messages()}
-        roster={options.rosterOk === false ? { ok: false } : ROSTER}
+        roster={options.roster ?? (options.rosterOk === false ? { ok: false } : ROSTER)}
         viewerId={ME}
         days={14}
         throughDay={THROUGH}
@@ -299,6 +304,42 @@ describe("team work by person, on the page", () => {
     const records = screen.getByRole("heading", { level: 2, name: "Contract staff without an account: due (1)" }).closest("article")!;
     expect(within(records).getByRole("link", { name: "Traffic counts" })).toBeInTheDocument();
     expect(within(records).queryByText("Unassigned")).toBeNull();
+  });
+
+  it("shows no table when the team list reached its limit, so nobody current is called gone", async () => {
+    // 201 members. The roster read stops at its limit, and the colleague joined last.
+    const memberIds = [ME, ...Array.from({ length: WORKSPACE_ROSTER_LIMIT - 1 }, (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`), TEAMMATE];
+    expect(memberIds).toHaveLength(WORKSPACE_ROSTER_LIMIT + 1);
+    const rosterQuery = {
+      eq: () => rosterQuery,
+      order: () => rosterQuery,
+      maybeSingle: async () => ({ data: { user_id: ME }, error: null }),
+      limit: async (count: number) => ({ data: memberIds.slice(0, count).map((user_id) => ({ user_id, role: "member" })), error: null }),
+    };
+    const service = {
+      from: () => ({ select: () => rosterQuery }),
+      auth: { admin: { getUserById: async (id: string) => ({ data: { user: { email: `${id}@example.gov` } } }) } },
+    };
+    const roster = await loadProjectAssigneeRoster(service, ME, WS_A, new ReadFailureLog());
+    expect(roster.ok && roster.members.some((member) => member.userId === TEAMMATE)).toBe(false);
+
+    await renderPage({ roster });
+
+    expect(screen.getByText("This team is too large to count by person")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByText("No longer on the team")).toBeNull();
+  });
+
+  it("still counts a team one short of the limit", async () => {
+    const members = Array.from({ length: WORKSPACE_ROSTER_LIMIT - 1 }, (_, index) => ({
+      userId: index === 0 ? TEAMMATE : `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      email: `person-${String(index).padStart(3, "0")}@example.gov`,
+      role: "member",
+    }));
+    await renderPage({ roster: { ok: true, members } });
+
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getAllByRole("row")).toHaveLength(1 + members.length + 3);
   });
 
   it("shows no counts when the team list could not be read", async () => {

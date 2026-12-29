@@ -16,6 +16,7 @@ import {
   type TeamWorkLine,
 } from "@/lib/my-work/types";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
+import { WORKSPACE_ROSTER_LIMIT } from "@/lib/workspaces/roster";
 
 /**
  * The team's open work, counted for each person. Read-only.
@@ -28,6 +29,10 @@ import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
  * records have no assignee at all.
  * When a source could not be read, every count is marked as a floor and the
  * source is named, because a short count looks exactly like a complete one.
+ *
+ * The team list stops at a fixed number of people. A full list may be cut
+ * short, and anyone cut from it would be shown as gone, so a list that long
+ * gets no table.
  */
 
 export type MyWorkByPersonProps = {
@@ -82,7 +87,8 @@ export function MyWorkByPerson({
   selected,
 }: MyWorkByPersonProps) {
   const incomplete = unread.length > 0;
-  const lines = roster.ok ? groupTeamWorkByPerson(items, roster.members) : [];
+  const teamTooLarge = roster.ok && roster.members.length >= WORKSPACE_ROSTER_LIMIT;
+  const lines = roster.ok && !teamTooLarge ? groupTeamWorkByPerson(items, roster.members) : [];
   const href = (query: string) => `/my-work/by-person?days=${days}${query}`;
 
   const countColumn = (bucket: TeamWorkBucket): DataTableColumn<TeamWorkLine> => ({
@@ -149,7 +155,12 @@ export function MyWorkByPerson({
         ))}
       </nav>
 
-      {roster.ok ? (
+      {teamTooLarge ? (
+        <ErrorState
+          title="This team is too large to count by person"
+          description={`This view lists fewer than ${WORKSPACE_ROSTER_LIMIT} people. Use All my projects to see the work.`}
+        />
+      ) : roster.ok ? (
         <article className="module-section-surface">
           <h2 className="module-section-title">{`Due through ${through}`}</h2>
           <p className="module-section-description">Only work you can open is counted.</p>
