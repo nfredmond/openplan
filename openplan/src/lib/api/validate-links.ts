@@ -1,6 +1,7 @@
 import type { createClient } from "@/lib/supabase/server";
 import { dedupeLinks, readLinkedRecords } from "@/lib/api/link-changes";
 
+// A target's `labelField` says which of title and name its row carries.
 export type LinkTargetRow = {
   id: string;
   workspace_id: string;
@@ -12,7 +13,7 @@ type Target = { table: string; identitySelect: string; labelField: "title" | "na
 type LinkInput = { linkType: string; linkedId: string; label?: string };
 
 // The route schemas have checked linkType. Keep catalog order for reads and
-// first occurrence order for writes. Only creation accepts a supplied label.
+// first occurrence order for writes. Only the create schemas accept a label.
 export function linkValidator<T extends string>(
   options: readonly { value: T }[],
   targets: Record<T, Target>,
@@ -23,8 +24,7 @@ export function linkValidator<T extends string>(
   return async function validateLinks(
     supabase: Awaited<ReturnType<typeof createClient>>,
     workspaceId: string,
-    links: LinkInput[],
-    operation: "create" | "update"
+    links: LinkInput[]
   ) {
     const unique = dedupeLinks(links);
     const labels = new Map<string, string | null>();
@@ -50,7 +50,7 @@ export function linkValidator<T extends string>(
     const preparedLinks = unique.map((link): PreparedLink => ({
       link_type: link.linkType as T,
       linked_id: link.linkedId,
-      label: (operation === "create" && link.label?.trim()) || labels.get(`${link.linkType}:${link.linkedId}`) || null,
+      label: link.label?.trim() || labels.get(`${link.linkType}:${link.linkedId}`) || null,
     }));
     return { preparedLinks };
   };

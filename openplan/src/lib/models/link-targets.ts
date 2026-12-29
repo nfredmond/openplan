@@ -78,10 +78,3 @@ export const MODEL_LINK_TARGETS: Record<ModelLinkType, ModelLinkTarget> = {
     detailSelect: "id, workspace_id, title, created_at",
   },
 };
-
-/**
- * What `identitySelect` returns. `title` and `name` are both optional because
- * which one a row carries is decided by that target's `labelField` — the row is
- * read as `row[config.labelField]`, never as `row.title` directly.
- */
-export type { LinkTargetRow as ModelLinkIdentityRow } from "@/lib/api/validate-links";

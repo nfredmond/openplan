@@ -822,7 +822,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
     }
 
-    const linkValidation = await validatePlanLinks(supabase, access.plan.workspace_id, parsed.data.addLinks ?? [], "update");
+    const linkValidation = await validatePlanLinks(supabase, access.plan.workspace_id, parsed.data.addLinks ?? []);
 
     if ("error" in linkValidation && linkValidation.error) {
       audit.error("plan_links_validation_failed", {

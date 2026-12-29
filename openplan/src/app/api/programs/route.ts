@@ -441,7 +441,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
     }
 
-    const linkValidation = await validateProgramLinks(supabase, context.workspaceId, parsed.data.links ?? [], "create");
+    const linkValidation = await validateProgramLinks(supabase, context.workspaceId, parsed.data.links ?? []);
 
     if ("error" in linkValidation && linkValidation.error) {
       audit.error("program_links_validation_failed", {

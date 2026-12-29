@@ -518,8 +518,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const linkValidation = await validateProgramLinks(
       detailSupabase,
       access.program.workspace_id,
-      parsed.data.addLinks ?? [],
-      "update"
+      parsed.data.addLinks ?? []
     );
     if ("error" in linkValidation && linkValidation.error) {
       audit.error("program_links_validation_failed", {

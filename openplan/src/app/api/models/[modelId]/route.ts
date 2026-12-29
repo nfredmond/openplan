@@ -392,7 +392,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
     }
 
-    const validatedLinks = await validateModelLinks(supabase, workspaceId, parsed.data.addLinks ?? [], "update");
+    const validatedLinks = await validateModelLinks(supabase, workspaceId, parsed.data.addLinks ?? []);
 
     if ("error" in validatedLinks && validatedLinks.error) {
       audit.error("model_link_validation_failed", {
