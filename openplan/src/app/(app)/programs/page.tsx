@@ -13,22 +13,20 @@ import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { likelyFundingOpportunities } from "@/lib/projects/funding";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { createClient } from "@/lib/supabase/server";
 import { formatDeadline } from "@/lib/grants/deadline-edit";
 import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import {
-  formatFundingOpportunityDecisionLabel,
+  fundingOpportunityBadges,
   buildProgramReadiness,
   buildProgramWorkflowSummary,
-  formatFundingOpportunityStatusLabel,
   formatFiscalWindow,
   formatProgramFundingClassificationLabel,
   formatProgramStatusLabel,
   formatProgramTypeLabel,
-  fundingOpportunityDecisionTone,
-  fundingOpportunityStatusTone,
   programStatusTone,
   summarizePursuedDollars,
 } from "@/lib/programs/catalog";
@@ -654,8 +652,7 @@ export default async function ProgramsPage({
             ? "The linked program has no reports yet. Open the program to create or attach the first one."
             : "Link this opportunity to a program so you can see, in one place, which reports are ready and what is still outstanding.",
         badges: [
-          { label: formatFundingOpportunityStatusLabel(opportunity.opportunity_status) },
-          { label: formatFundingOpportunityDecisionLabel(opportunity.decision_state) },
+          ...fundingOpportunityBadges(opportunity).map(({ label }) => ({ label })),
           ...(packetSummary
             ? [
                 { label: "Program reports", value: packetSummary.linkedReportCount },
@@ -669,7 +666,22 @@ export default async function ProgramsPage({
     });
   const openOpportunityCount = fundingOpportunities.filter((opportunity) => opportunity.opportunity_status === "open").length;
   const upcomingOpportunityCount = fundingOpportunities.filter((opportunity) => opportunity.opportunity_status === "upcoming").length;
-  const pursuedDollars = summarizePursuedDollars(fundingOpportunities);
+  // A pursued call with a recorded award is committed money, not likely money, the
+  // same as on the project page. Only awards naming a pursued call can change the total.
+  const pursuedCallIds = likelyFundingOpportunities(fundingOpportunities, []).map((opportunity) => opportunity.id);
+  const awardLinksResult =
+    pursuedCallIds.length > 0 && !fundingOpportunitiesUnreadable
+      ? await supabase
+          .from("funding_awards")
+          .select("funding_opportunity_id", { count: "exact" })
+          .eq("workspace_id", membership.workspace_id)
+          .in("funding_opportunity_id", pursuedCallIds)
+      : { data: [], error: null, count: 0 };
+  // A failed or cut-short read cannot say which calls have an award.
+  const awardLinksUnreadable =
+    reads.check("awards recorded for funding calls", awardLinksResult) ||
+    awardLinksResult.count !== (awardLinksResult.data ?? []).length;
+  const pursuedDollars = summarizePursuedDollars(fundingOpportunities, awardLinksResult.data ?? []);
 
   return (
     <section className="module-page">
@@ -977,12 +989,14 @@ export default async function ProgramsPage({
                 {
                   // A failed read used to print $0 here, which reads as a finding.
                   label: "Likely dollars",
-                  value: fundingOpportunitiesUnreadable
+                  value: fundingOpportunitiesUnreadable || awardLinksUnreadable
                     ? "—"
                     : formatMoney(pursuedDollars.amount, { precision: "whole", absent: "Not set" }),
                   note: fundingOpportunitiesUnreadable
                     ? "Unavailable while funding calls cannot be read."
-                    : `${pursuedDollars.note} ${ROUNDED_MONEY_NOTE}`,
+                    : awardLinksUnreadable
+                      ? "Unavailable while awards cannot be read."
+                      : `${pursuedDollars.note} ${ROUNDED_MONEY_NOTE}`,
                 },
                 {
                   label: "Missing a report",
@@ -1027,12 +1041,9 @@ export default async function ProgramsPage({
                   <div className="module-record-head">
                     <div className="module-record-main">
                       <div className="module-record-kicker">
-                        <StatusBadge tone={fundingOpportunityStatusTone(opportunity.opportunity_status)}>
-                          {formatFundingOpportunityStatusLabel(opportunity.opportunity_status)}
-                        </StatusBadge>
-                        <StatusBadge tone={fundingOpportunityDecisionTone(opportunity.decision_state)}>
-                          {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}
-                        </StatusBadge>
+                        {fundingOpportunityBadges(opportunity).map((badge) => (
+                          <StatusBadge key={badge.label} tone={badge.tone}>{badge.label}</StatusBadge>
+                        ))}
                         {opportunity.program ? (
                           <StatusBadge tone="info">{opportunity.program.title}</StatusBadge>
                         ) : (

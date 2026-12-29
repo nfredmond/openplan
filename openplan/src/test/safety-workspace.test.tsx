@@ -335,7 +335,27 @@ describe("SafetyWorkspace coverage disclosure", () => {
     }]} />);
     expect(screen.getByLabelText("Import history")).toHaveTextContent("Recorded file update: 2026-09-05");
     expect(screen.getByLabelText("Import history")).toHaveTextContent("not a crash-coverage cutoff");
+    // The same two counts, in the coverage card's words, and the result in words.
+    expect(screen.getByLabelText("Import history")).toHaveTextContent(/[\d,]+ reported, [\d,]+ mappable/);
+    expect(screen.getByLabelText("Import history")).toHaveTextContent("Retrieved");
+    expect(screen.getByLabelText("Import history")).not.toHaveTextContent(/ingested|geocoded|\bready\b/);
     expect(screen.queryByText(/published data runs through 2026-09-05/)).not.toBeInTheDocument();
+  });
+
+  // Nobody counted where no source covers the area. "0 reported" beside that
+  // result would read as a finding that no crashes were reported there.
+  it("shows no counts for an import no source covered", () => {
+    const uncovered = ingest({ id: "ingest-uncovered", status: "no_coverage", coverageState: "out_of_coverage", crashCount: 0, geocodedCount: 0 });
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={uncovered} ingestHistory={[
+      { ...uncovered, projectId: null, scope: null },
+      { ...ingest(), projectId: null, scope: null },
+    ]} />);
+    const [uncoveredRow, retrievedRow] = within(screen.getByLabelText("Import history")).getAllByRole("listitem", { hidden: true });
+    expect(uncoveredRow).toHaveTextContent("No source covers it");
+    expect(uncoveredRow).not.toHaveTextContent(/reported|mappable/);
+    expect(retrievedRow).toHaveTextContent(/[\d,]+ reported, [\d,]+ mappable/);
+    // The coverage card above shows the same import, and no zeros either.
+    expect(screen.queryByText(/\b0 reported/)).not.toBeInTheDocument();
   });
 
   it("computes the geocoded share from THIS extract, not from a constant", async () => {
@@ -720,9 +740,10 @@ describe("SafetyWorkspace coverage disclosure", () => {
       />
     );
     const history = screen.getByLabelText("Import history");
-    expect(history).toHaveTextContent("failed");
-    expect(history).toHaveTextContent("fetching");
-    expect(history).not.toHaveTextContent(/0 crashes ingested/);
+    // Said in words, never as the stored status value.
+    expect(history).toHaveTextContent("Failed");
+    expect(history).toHaveTextContent("Not finished");
+    expect(history).not.toHaveTextContent(/fetching|\b0 reported/);
   });
 
   // The host stops a retrieval at the route's time limit without marking its

@@ -1,3 +1,5 @@
+import { titleize } from "@/lib/ui/value-label";
+
 export const PLAN_TYPE_OPTIONS = [
   { value: "corridor", label: "Corridor Plan" },
   { value: "atp", label: "Active Transportation Plan" },
@@ -72,27 +74,16 @@ export type PlanWorkflowSummary = {
   reviewNotes: string[];
 };
 
-export function titleizePlanValue(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
 export function formatPlanTypeLabel(value: string | null | undefined): string {
-  return PLAN_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleizePlanValue(value);
+  return PLAN_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatPlanStatusLabel(value: string | null | undefined): string {
-  return PLAN_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleizePlanValue(value);
+  return PLAN_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatPlanLinkTypeLabel(value: string | null | undefined): string {
-  return PLAN_LINK_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleizePlanValue(value);
+  return PLAN_LINK_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function planStatusTone(status: string | null | undefined): "info" | "success" | "warning" | "danger" | "neutral" {
@@ -100,12 +91,6 @@ export function planStatusTone(status: string | null | undefined): "info" | "suc
   if (status === "archived") return "warning";
   if (status === "draft") return "neutral";
   return "neutral";
-}
-
-export function formatPlanDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
 }
 
 export function buildPlanReadiness({

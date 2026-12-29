@@ -77,6 +77,8 @@ describe("the run refusal names what is missing", () => {
     expect(reason).toMatch(/study area/i);
     // ...and does not blame the question, which is present.
     expect(reason).not.toMatch(/write the question/i);
+    // Drawing happens in the study area card, not on the large map.
+    expect(reason).not.toMatch(/on the map/i);
   });
 
   it("names both when a planner has only just arrived", () => {

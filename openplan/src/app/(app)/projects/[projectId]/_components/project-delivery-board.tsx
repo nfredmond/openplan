@@ -25,7 +25,7 @@ import {
   projectControlLinkLabel,
   fmtCurrency,
   fmtDateTime,
-  titleize,
+  recordCodeLabel,
   toneForDeliverableStatus,
   toneForMilestoneStatus,
   toneForSubmittalStatus,
@@ -82,8 +82,9 @@ type ProjectDeliveryBoardProps = {
   /**
    * The workspace's calendar: the day a submittal was sent is read on it, and
    * its source says whether "today" there can be trusted to prefill a date.
+   * Without one the board reads UTC.
    */
-  calendar?: WorkspaceCalendar;
+  calendar?: WorkspaceCalendar | null;
   deliverables: DeliverableRow[] | null;
   /** Per-deliverable budget/burn summaries keyed by deliverable id (may be empty pre-migration). */
   budgetSummaryByDeliverableId: Map<string, DeliverableBudgetSummary>;
@@ -130,7 +131,7 @@ export function ProjectDeliveryBoard({
   invoiceTotalsWithheldReason = null,
   prioritizedSubmittals,
   truncated,
-  calendar = { timeZone: UTC_TIME_ZONE, source: "utc_fallback" },
+  calendar,
   deliverables,
   budgetSummaryByDeliverableId,
   assigneeRoster,
@@ -143,10 +144,10 @@ export function ProjectDeliveryBoard({
     (left, right) => Number(left.status === "complete") - Number(right.status === "complete")
   );
 
-  const timeZone = calendar.timeZone;
+  const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
   // A workspace with no zone of its own falls back to UTC, whose day is already
   // tomorrow on an American evening. The date prompts then use the browser's day.
-  const today = calendar.source === "utc_fallback" ? undefined : todayIn(timeZone);
+  const today = !calendar || calendar.source === "utc_fallback" ? undefined : todayIn(timeZone);
   /** A submittal past draft and review has gone out, whether or not its date was kept. */
   const wasSent = (submittal: SubmittalRow) =>
     Boolean(submittal.submitted_at) || ["submitted", "accepted", "revise_and_resubmit"].includes(submittal.status);
@@ -184,8 +185,7 @@ export function ProjectDeliveryBoard({
         <div className="module-summary-grid cols-5 mt-5">
           <div className="module-summary-card">
             <p className="module-summary-label">Delivery phase</p>
-            <p className="module-summary-value text-base leading-tight">{titleize(project.delivery_phase)}</p>
-            <p className="module-summary-detail">Current top-level phase on the project record.</p>
+            <p className="module-summary-value text-base leading-tight">{recordCodeLabel(project.delivery_phase)}</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Milestones</p>
@@ -198,17 +198,17 @@ export function ProjectDeliveryBoard({
             <p className="module-summary-detail">{projectControlsSummary.overdueSubmittalCount} overdue to send.</p>
           </div>
           <div className="module-summary-card">
-            <p className="module-summary-label">Overdue controls</p>
+            <p className="module-summary-label">Overdue</p>
             <p className="module-summary-value">{atLeast(projectControlsSummary.overdueMilestoneCount + projectControlsSummary.overdueSubmittalCount, truncated?.milestones || truncated?.submittals)}</p>
-            <p className="module-summary-detail">Milestones + submittals currently behind target dates.</p>
+            <p className="module-summary-detail">Milestones and submittals past their dates.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Outstanding invoices</p>
             <p className="module-summary-value text-base leading-tight">{invoiceTotalsWithheldReason ? "Withheld" : fmtCurrency(invoiceSummary.outstandingNetAmount)}</p>
-            <p className="module-summary-detail">{invoiceTotalsWithheldReason ?? `${invoiceSummary.submittedCount} invoice record(s) still in review or payment flow.`}</p>
+            <p className="module-summary-detail">{invoiceTotalsWithheldReason ?? `${invoiceSummary.submittedCount} ${invoiceSummary.submittedCount === 1 ? "invoice" : "invoices"} in review or awaiting payment.`}</p>
           </div>
           <div className="module-summary-card">
-            <p className="module-summary-label">Control deadlines</p>
+            <p className="module-summary-label">Deadlines</p>
             <p className="module-summary-value">{projectControlsSummary.deadlineSummary.totalCount}</p>
             <p className="module-summary-detail">
               {projectControlsSummary.deadlineSummary.overdueCount} overdue · {projectControlsSummary.deadlineSummary.upcomingCount} upcoming
@@ -246,8 +246,8 @@ export function ProjectDeliveryBoard({
             <p className="mt-2 text-sm text-muted-foreground">{projectControlsSummary.nextMilestone?.title ?? "No upcoming milestone recorded"}</p>
             <p className="mt-2 text-sm text-muted-foreground">
               {projectControlsSummary.nextMilestone
-                ? `${titleize(projectControlsSummary.nextMilestone.phase_code)} · target ${fmtDateTime(projectControlsSummary.nextMilestone.target_date, timeZone)}`
-                : "Add the next phase checkpoint or approval target to make schedule pressure visible."}
+                ? `${recordCodeLabel(projectControlsSummary.nextMilestone.phase_code)} · target ${fmtDateTime(projectControlsSummary.nextMilestone.target_date, timeZone)}`
+                : "Add a milestone with a target date to track it here."}
             </p>
             <div className="mt-3">
               <Link
@@ -264,7 +264,7 @@ export function ProjectDeliveryBoard({
             <p className="mt-2 text-sm text-muted-foreground">{projectControlsSummary.nextSubmittal?.title ?? "No upcoming submittal recorded"}</p>
             <p className="mt-2 text-sm text-muted-foreground">
               {projectControlsSummary.nextSubmittal
-                ? `${titleize(projectControlsSummary.nextSubmittal.submittal_type)} · due ${fmtDateTime(projectControlsSummary.nextSubmittal.due_date, timeZone)}`
+                ? `${recordCodeLabel(projectControlsSummary.nextSubmittal.submittal_type)} · due ${fmtDateTime(projectControlsSummary.nextSubmittal.due_date, timeZone)}`
                 : "Add a packet, reimbursement claim or agency submittal to track its review dates."}
             </p>
             <div className="mt-3">
@@ -279,7 +279,7 @@ export function ProjectDeliveryBoard({
           </div>
           <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
             <h3 className="text-sm font-semibold text-foreground">Invoices</h3>
-            <p className="mt-2 text-sm text-muted-foreground">{invoiceTotalsWithheldReason ? "Invoice totals withheld" : invoiceSummary.totalCount ? `${invoiceSummary.totalCount} invoice record(s)` : invoicesReadFailed ? "Invoice records unavailable" : "No invoice records yet"}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{invoiceTotalsWithheldReason ? "Invoice totals withheld" : invoiceSummary.totalCount ? `${invoiceSummary.totalCount} ${invoiceSummary.totalCount === 1 ? "invoice" : "invoices"}` : invoicesReadFailed ? "Invoices unavailable" : "No invoices yet"}</p>
             <p className="mt-2 text-sm text-muted-foreground">
               {invoiceTotalsWithheldReason
                 ? invoiceTotalsWithheldReason
@@ -297,7 +297,7 @@ export function ProjectDeliveryBoard({
           <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
             <h3 className="text-sm font-semibold text-foreground">Next deadline</h3>
             <p className="mt-2 text-sm text-muted-foreground">
-              {projectControlsSummary.deadlineSummary.nextDeadline?.title ?? "No control deadlines recorded"}
+              {projectControlsSummary.deadlineSummary.nextDeadline?.title ?? "No deadlines recorded"}
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               {projectControlsSummary.deadlineSummary.nextDeadline
@@ -363,10 +363,10 @@ export function ProjectDeliveryBoard({
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge tone={item.tone}>{item.label}</StatusBadge>
-                      <StatusBadge tone="neutral">{titleize(item.kind)}</StatusBadge>
+                      <StatusBadge tone="neutral">{recordCodeLabel(item.kind)}</StatusBadge>
                     </div>
                     <p className="mt-2 text-sm font-medium text-foreground">{item.title}</p>
-                    <p className="mt-1 text-sm text-muted-foreground">{item.detail}</p>
+                    {item.detail ? <p className="mt-1 text-sm text-muted-foreground">{item.detail}</p> : null}
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-medium text-foreground">{fmtDateTime(item.deadlineAt, timeZone)}</p>
@@ -430,7 +430,7 @@ export function ProjectDeliveryBoard({
                 >
                   <p className="text-label font-semibold text-muted-foreground">Overdue milestones</p>
                   <p className="mt-2 text-lg font-semibold tracking-tight text-foreground">{projectControlsSummary.attentionSummary.overdueMilestones.count}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">Rebaseline checkpoints that are already behind target.</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Set a new target date or mark them complete.</p>
                   {firstOverdueMilestone ? (
                     <p className="mt-2 text-xs text-muted-foreground">First: {firstOverdueMilestone.title}</p>
                   ) : null}
@@ -446,7 +446,7 @@ export function ProjectDeliveryBoard({
                 >
                   <p className="text-label font-semibold text-muted-foreground">Overdue submittals</p>
                   <p className="mt-2 text-lg font-semibold tracking-tight text-foreground">{projectControlsSummary.attentionSummary.overdueSubmittals.count}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">Bring late packets back into explicit review cadence.</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Send them or set a new due date.</p>
                   {firstOverdueSubmittal ? (
                     <p className="mt-2 text-xs text-muted-foreground">First: {firstOverdueSubmittal.title}</p>
                   ) : null}
@@ -510,9 +510,9 @@ export function ProjectDeliveryBoard({
                 <div key={milestone.id} id={`project-milestone-${milestone.id}`} className="module-record-row scroll-mt-24">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      <StatusBadge tone={toneForMilestoneStatus(milestone.status)}>{titleize(milestone.status)}</StatusBadge>
-                      <StatusBadge tone="neutral">{titleize(milestone.phase_code)}</StatusBadge>
-                      <StatusBadge tone="info">{titleize(milestone.milestone_type)}</StatusBadge>
+                      <StatusBadge tone={toneForMilestoneStatus(milestone.status)}>{recordCodeLabel(milestone.status)}</StatusBadge>
+                      <StatusBadge tone="neutral">{recordCodeLabel(milestone.phase_code)}</StatusBadge>
+                      <StatusBadge tone="info">{recordCodeLabel(milestone.milestone_type)}</StatusBadge>
                       {/* The teammate lane. owner_label — the external-party
                           lane — still renders in its own line below. */}
                       <RecordAssigneeChip roster={assigneeRoster} assigneeUserId={milestone.assignee_user_id} />
@@ -625,8 +625,8 @@ export function ProjectDeliveryBoard({
                 <div key={submittal.id} id={`project-submittal-${submittal.id}`} className="module-record-row scroll-mt-24">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      <StatusBadge tone={toneForSubmittalStatus(submittal.status)}>{titleize(submittal.status)}</StatusBadge>
-                      <StatusBadge tone="info">{titleize(submittal.submittal_type)}</StatusBadge>
+                      <StatusBadge tone={toneForSubmittalStatus(submittal.status)}>{recordCodeLabel(submittal.status)}</StatusBadge>
+                      <StatusBadge tone="info">{recordCodeLabel(submittal.submittal_type)}</StatusBadge>
                       {/* agency_label (below) names the REVIEWING agency; this
                           names the teammate who owes the packet. */}
                       <RecordAssigneeChip roster={assigneeRoster} assigneeUserId={submittal.assignee_user_id} />
@@ -728,7 +728,7 @@ export function ProjectDeliveryBoard({
                 <div key={deliverable.id} className="module-record-row">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      <StatusBadge tone={toneForDeliverableStatus(deliverable.status)}>{titleize(deliverable.status)}</StatusBadge>
+                      <StatusBadge tone={toneForDeliverableStatus(deliverable.status)}>{recordCodeLabel(deliverable.status)}</StatusBadge>
                       {deliverable.owner_label ? <StatusBadge tone="neutral">{deliverable.owner_label}</StatusBadge> : null}
                       {/* Both lanes, side by side: the free-text owner above,
                           the accountable teammate here. */}

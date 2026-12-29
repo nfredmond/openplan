@@ -13,7 +13,7 @@ import {
   type AerialMissionStatus,
   type AerialProjectPosture,
 } from "@/lib/aerial/public";
-import { fmtDateTime, titleize, toneForDatasetStatus } from "./_helpers";
+import { fmtDateTime, recordCodeLabel, toneForDatasetStatus } from "./_helpers";
 import type {
   AerialMission,
   AerialPackage,
@@ -117,8 +117,8 @@ export function ProjectEvidenceAndActivity({
                 <div key={dataset.datasetId} className="module-record-row">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      <StatusBadge tone={toneForDatasetStatus(dataset.status)}>{titleize(dataset.status)}</StatusBadge>
-                      <StatusBadge tone="info">{titleize(dataset.relationshipType)}</StatusBadge>
+                      <StatusBadge tone={toneForDatasetStatus(dataset.status)}>{recordCodeLabel(dataset.status)}</StatusBadge>
+                      <StatusBadge tone="info">{recordCodeLabel(dataset.relationshipType)}</StatusBadge>
                       {dataset.connectorLabel ? <StatusBadge tone="neutral">{dataset.connectorLabel}</StatusBadge> : null}
                     </div>
                     <div className="space-y-1.5">

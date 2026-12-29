@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Archive, Check, Copy, Download, Loader2, ShieldAlert } from "lucide-react";
 import { ModalDialog } from "@/components/ui/modal-dialog";
+import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 import type {
   ProjectEvidenceCandidate,
   ProjectEvidenceCandidateInventory,
@@ -21,11 +22,6 @@ function formatBytes(bytes: number | null): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function formatDate(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString("en-US");
 }
 
 /** Identify the retained file without treating generation order as source freshness. */
@@ -379,7 +375,7 @@ function BundleReviewDialog({
   );
 }
 
-export function ProjectEvidenceBundlePanel({ projectId, canGenerate }: { projectId: string; canGenerate: boolean }) {
+export function ProjectEvidenceBundlePanel({ projectId, canGenerate, timeZone }: { projectId: string; canGenerate: boolean; timeZone: string }) {
   const [inventory, setInventory] = useState<InventoryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -446,7 +442,7 @@ export function ProjectEvidenceBundlePanel({ projectId, canGenerate }: { project
             <div key={bundle.id} className="flex min-w-0 flex-col items-stretch gap-2 rounded-[0.4rem] border border-border bg-background px-3 py-2 text-sm sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0 flex-1">
                 <p>
-                  {formatDate(bundle.generatedAt)} · {formatBytes(bundle.byteCount)} · {bundle.selectedCount} optional selected · {bundle.status}
+                  {formatRecordStamp(bundle.generatedAt, timeZone)} · {formatBytes(bundle.byteCount)} · {bundle.selectedCount} optional selected · {bundle.status}
                   {bundle.failureCode ? ` · ${bundle.failureCode}` : ""}
                 </p>
                 {bundle.manifestSha256 ? <ManifestHash value={bundle.manifestSha256} /> : null}

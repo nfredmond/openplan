@@ -16,10 +16,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import type { ProjectBcaScreeningSummary } from "@/lib/grants/bca-evidence";
 import type { ProjectEngagementEvidence } from "@/lib/grants/engagement-evidence";
 import {
-  formatFundingOpportunityDecisionLabel,
-  formatFundingOpportunityStatusLabel,
-  fundingOpportunityDecisionTone,
-  fundingOpportunityStatusTone,
+  fundingOpportunityBadges,
 } from "@/lib/programs/catalog";
 import {
   buildGrantDecisionModelingSupport,
@@ -75,6 +72,7 @@ export function GrantsOpportunityRegistryCard({
   draftUnavailable = false,
   projectLinkOptions = null,
   calendar,
+  viewerId = null,
 }: {
   opportunity: NormalizedOpportunity;
   activeFocusedOpportunityId: string | null;
@@ -89,6 +87,8 @@ export function GrantsOpportunityRegistryCard({
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
   /** The workspace's calendar. Dates and times are shown and edited on its clock. */
   calendar?: WorkspaceCalendar | null;
+  /** The signed-in person, so unsaved application text can be kept for them alone. */
+  viewerId?: string | null;
 }) {
   const timeZone = calendar?.timeZone;
   const projectHref = opportunity.project
@@ -136,15 +136,10 @@ export function GrantsOpportunityRegistryCard({
           <StatusBadge tone={pursuitKind === "proposal" ? "info" : "neutral"}>
             {PURSUIT_KIND_LABELS[pursuitKind]}
           </StatusBadge>
-          {opportunity.awardRecorded ? <StatusBadge tone="success">Award linked</StatusBadge> : <>
-          <StatusBadge tone={fundingOpportunityStatusTone(opportunity.opportunity_status)}>
-            {formatFundingOpportunityStatusLabel(opportunity.opportunity_status)}
-          </StatusBadge>
-          <StatusBadge tone={fundingOpportunityDecisionTone(opportunity.decision_state)}>
-            {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}
-          </StatusBadge>
-          </>}
-          {isFocused ? <StatusBadge tone="info">Selected workspace priority</StatusBadge> : null}
+          {fundingOpportunityBadges(opportunity).map((badge) => (
+            <StatusBadge key={badge.label} tone={badge.tone}>{badge.label}</StatusBadge>
+          ))}
+          {isFocused ? <StatusBadge tone="info">Selected</StatusBadge> : null}
           {closesSoon ? <StatusBadge tone="warning">Closing soon</StatusBadge> : null}
           {decisionTiming === "soon" ? <StatusBadge tone="warning">Decision due soon</StatusBadge> : null}
           {decisionTiming === "overdue" ? <StatusBadge tone="danger">Decision overdue</StatusBadge> : null}
@@ -160,7 +155,7 @@ export function GrantsOpportunityRegistryCard({
           {/* Beside the title: one program can be tracked for several projects. */}
           <p className="text-sm font-semibold text-foreground">Project {opportunity.project?.name ?? "Not linked"}</p>
           <p className="module-record-summary">
-            {opportunity.summary || "No summary recorded yet for this funding opportunity."}
+            {opportunity.summary || "No summary yet."}
           </p>
         </div>
 
@@ -265,7 +260,7 @@ export function GrantsOpportunityRegistryCard({
 
         {projectGrantDualDemandAgreementEvidence ? (
           <div className="mt-4 border-t border-border/60 pt-4 text-sm">
-            <p className="font-semibold text-foreground">Frozen dual-model agreement evidence</p>
+            <p className="font-semibold text-foreground">Two-model comparison</p>
             <p className="mt-1 text-muted-foreground">
               {projectGrantDualDemandAgreementEvidence.leadReport.title} carries {projectGrantDualDemandAgreementEvidence.leadReport.agreements.length} verified comparison{projectGrantDualDemandAgreementEvidence.leadReport.agreements.length === 1 ? "" : "s"}. {AGREEMENT_METHOD_SENSITIVITY_STATEMENT}
             </p>
@@ -324,8 +319,8 @@ export function GrantsOpportunityRegistryCard({
           )
         ) : null}
 
-        {pursuitKind === "grant" && opportunity.project ? <Link className="text-sm font-semibold underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>{canWrite ? "Save award conditions" : "Award conditions"}</Link> : null}
-        {opportunity.has_source_backed_issuance ? <p className="text-sm">Source-backed award issuance is documented. Pursuit and administrative status remain separate.</p> : null}
+        {pursuitKind === "grant" && opportunity.project ? <Link className="text-sm font-semibold underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Award conditions</Link> : null}
+        {opportunity.has_source_backed_issuance ? <p className="text-sm">An award notice is on file. It does not change the status or decision above.</p> : null}
         <FundingOpportunityApplicationWorkspace
           opportunityId={opportunity.id}
           pursuitKind={pursuitKind}
@@ -333,6 +328,7 @@ export function GrantsOpportunityRegistryCard({
           // A proposal has no template picker and its set-up refuses a catalog key (review 76).
           trackedCatalogKey={trackedCatalogKey}
           canWrite={canWrite}
+          viewerId={viewerId}
         />
 
         {projectHref || programHref || projectGrantModelingEvidence || projectGrantDualDemandAgreementEvidence ? (

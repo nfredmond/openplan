@@ -5,6 +5,8 @@ import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdicti
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
 import { pagingFake } from "./helpers/paging-fake";
 import { projectBudgetSnapshotFixture, type BudgetAnswer } from "./helpers/project-budget-snapshot";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { isValidElement, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1560,6 +1562,23 @@ describe("ProjectDetailPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("prints its times on the workspace clock", async () => {
+    workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null });
+    await renderPage();
+    // Saved at 21:10 UTC.
+    expect(document.body).toHaveTextContent("Updated Mar 28, 2026, 2:10 PM PDT");
+  });
+
+  it("hands the workspace zone to every section that prints a time", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/app/(app)/projects/[projectId]/page.tsx"), "utf8");
+    for (const section of ["ProjectFundingPanel", "ProjectEvidenceAndActivity", "ProjectDocumentsPanel", "ProjectActivityTimeline"]) {
+      expect(source, section).toMatch(new RegExp(`<${section}\\s+timeZone=\\{timeZone\\}`));
+    }
+    // The record log reads and types its days on the whole calendar.
+    const recordLog = source.slice(source.indexOf("<ProjectRiskAndDecisionLog"));
+    expect(recordLog.slice(0, recordLog.indexOf("/>"))).toContain("calendar={workspaceCalendar}");
+  });
+
   it("names the workspace's home geography when the project has no study area", async () => {
     workspaceSingleMock.mockResolvedValueOnce({
       data: {
@@ -1680,10 +1699,10 @@ describe("ProjectDetailPage", () => {
     // The registered profile's own label for the recorded posture — the fix
     // for every new invoice showing the DB default's vocabulary instead.
     expect(screen.getByText(/Local-agency consulting/)).toBeInTheDocument();
-    // The un-backfilled row's legacy value, humanized via titleize.
-    expect(screen.getByText(/Federal Aid Candidate/)).toBeInTheDocument();
+    // The un-backfilled row's legacy value, as words in sentence case.
+    expect(screen.getByText(/Federal aid candidate/)).toBeInTheDocument();
     // Neither row shows the DB default's label.
-    expect(screen.queryByText(/Deferred Exact Forms/)).toBeNull();
+    expect(screen.queryByText(/Deferred exact forms/i)).toBeNull();
     expect(screen.queryByText(/Exact forms deferred/)).toBeNull();
   });
 
@@ -2161,7 +2180,7 @@ describe("ProjectDetailPage", () => {
     expect(screen.getAllByText(/Refresh recommended/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Suggested Monitor/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/operators should refresh the supporting packet before leaning on it for final pursue language/i)
+      screen.getByText(/staff should refresh the supporting packet before leaning on it for final pursue language/i)
     ).toBeInTheDocument();
     expect(
       screen.getAllByText(/not proof of award likelihood/i).length
@@ -2794,7 +2813,7 @@ describe("ProjectDetailPage", () => {
       // on every tab, as the single-scroll page did.
       await expectOnEveryTab(() => {
         expect(screen.queryByText(/Partial project data unavailable/i)).toBeNull();
-        expect(screen.queryByText(/could not be read, so this panel is unavailable/i)).toBeNull();
+        expect(screen.queryByText(/could not be read(?:, so this panel is unavailable|\. This does not mean none are recorded)/i)).toBeNull();
       });
       // The header count is on the "overview" tab.
       await rerenderOnTab("overview");
@@ -3349,6 +3368,15 @@ describe("ProjectDetailPage", () => {
       expect(screen.getByText("Obligated on 2026-03-15.")).toBeInTheDocument();
       expect(screen.getByText("Obligated on 2026-03-15. No obligation deadline is ahead.")).toBeInTheDocument();
       expect(screen.queryByText(/days? overdue/)).toBeNull();
+    });
+
+    it("shows an obligation deadline on the workspace's clock and offers the award's editor to its owner", async () => {
+      seedOverdueAward();
+      await renderPage("funding");
+      expect(screen.getAllByText(/Obligation deadline Mar 31, 2026, 5:00\sPM UTC/)).toHaveLength(1);
+      expect(screen.getByText(/^Obligation due Mar 31, 2026, 5:00\sPM UTC/)).toBeInTheDocument();
+      fireEvent.click(screen.getByText("Edit award"));
+      expect(screen.getByLabelText("Award amount")).toHaveValue("200000");
     });
 
     it("reads the award's obligated-on date on the card, the scan and the award row when the two dates differ (review 95)", async () => {
@@ -4133,6 +4161,26 @@ describe("ProjectDetailPage", () => {
     // Once in its own list and once in the activity feed. A decision is a day in both.
     expect(screen.getAllByText(meetingTime)).toHaveLength(2);
     expect(screen.getAllByText(decisionDay)).toHaveLength(2);
+  });
+
+  // A failed read, and a saved zone the runtime rejects even though the home
+  // country has a zone of its own. The add form says UTC for both, so the list,
+  // the activity feed and the edit form must too.
+  it.each([
+    ["the calendar cannot be read", { data: null, error: { message: "timeout" } }],
+    ["the saved zone is not a real one", { data: { time_zone: "Mars/Base", home_country_code: "JP" }, error: null }],
+  ])("keeps every meeting time on UTC and says why when %s", async (_case, calendarRead) => {
+    workspaceCalendarMock.mockResolvedValueOnce(calendarRead);
+    meetingsLimitMock.mockResolvedValue({
+      data: [{ id: "meeting-1", title: "Design sync", notes: null, meeting_at: "2026-12-10T22:00:00+00:00", attendees_summary: null, created_at: "2026-12-01T00:00:00+00:00" }],
+      error: null,
+    });
+
+    await renderPage("record");
+
+    expect(screen.getAllByText("Dec 10, 2026, 10:00 PM UTC")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Edit Design sync" }));
+    expect(screen.getByLabelText("Date and time (UTC, workspace calendar unavailable)")).toHaveValue("2026-12-10T22:00");
   });
 
   // A US workspace has several zones, so until someone saves one its calendar

@@ -3,32 +3,14 @@ import type { RtpEvidenceRunRow } from "@/lib/rtp/modeling-evidence";
 
 import type { RecentRun } from "./_types";
 import { formatMoney } from "@/lib/money/format";
-import { calendarDayOf, formatShortMoment } from "@/lib/time/workspace-calendar";
+import { calendarDayOf } from "@/lib/time/workspace-calendar";
+
+/** A recorded time on the workspace's clock with its zone named, or a stored day as that day. */
+export { formatRecordStamp as fmtDateTime } from "@/lib/time/workspace-calendar";
+
+export { recordCodeLabel } from "@/lib/projects/project-record-fields";
 
 export type Tone = "info" | "success" | "warning" | "danger" | "neutral";
-
-export function titleize(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
-/**
- * A recorded time on the workspace's clock, with its zone named. The zone is
- * required: without it the server's own clock printed a 2 p.m. meeting as
- * 10 p.m. A calendar-only value has no time to convert and stays its day.
- */
-export function fmtDateTime(value: string | null | undefined, timeZone: string): string {
-  if (!value) return "Unknown";
-  // A day that does not exist is shown as stored rather than rolled forward.
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime()) || (/^\d{4}-\d{2}-\d{2}$/.test(value) && parsed.toISOString().slice(0, 10) !== value)) return value;
-  return formatShortMoment(value, timeZone) ?? value;
-}
 
 /** Project money retains exact decimal strings and uses the shared absent-value contract. */
 export function fmtCurrency(value: number | string | null | undefined): string {

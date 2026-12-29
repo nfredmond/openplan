@@ -19,6 +19,7 @@ import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
@@ -26,7 +27,6 @@ import {
   buildPlanArtifactCoverage,
   buildPlanReadiness,
   buildPlanWorkflowSummary,
-  formatPlanDateTime,
   formatPlanStatusLabel,
   formatPlanTypeLabel,
   PLAN_STATUS_OPTIONS,
@@ -113,6 +113,7 @@ export default async function PlansPage({
   // purpose: `a-page-may-not-discard-a-read-error` scans file TEXT, and a guard
   // that its own explanatory comment trips is a guard nobody keeps.)
   const reads = new ReadFailureLog();
+  const calendarRead = loadWorkspaceCalendar(supabase, membership.workspace_id);
 
   const [plansResult, projectsResult] = await Promise.all([
     supabase
@@ -128,6 +129,7 @@ export default async function PlansPage({
       .eq("workspace_id", membership.workspace_id)
       .order("updated_at", { ascending: false }),
   ]);
+  const workspaceCalendar = verifiedCalendar(await calendarRead);
 
   const plansUnreadable = reads.check("your plans", plansResult);
   reads.check("the list of projects to choose from", projectsResult);
@@ -420,7 +422,7 @@ title="Plan records unavailable"
                         <h3 className="min-w-0 break-words [overflow-wrap:anywhere] module-record-title transition group-hover:text-primary">
                           {plan.title}
                         </h3>
-                        <p className="module-record-stamp shrink-0">Updated {formatPlanDateTime(plan.updated_at)}</p>
+                        <p className="module-record-stamp shrink-0">Updated {formatWorkspaceRecordTime(plan.updated_at, workspaceCalendar)}</p>
                       </div>
                       <p className="module-record-summary line-clamp-2">
                         {plan.summary || "No summary yet."}

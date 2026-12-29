@@ -295,12 +295,6 @@ export async function GET(request: NextRequest) {
       openCount: opportunities.filter((item) => item.opportunity_status === "open").length,
       upcomingCount: opportunities.filter((item) => item.opportunity_status === "upcoming").length,
       pursueCount: opportunities.filter((item) => item.decision_state === "pursue").length,
-      likelyAmount: opportunities.reduce((sum, item) => {
-        if (item.decision_state !== "pursue" || item.opportunity_status === "awarded" || item.opportunity_status === "archived") {
-          return sum;
-        }
-        return sum + Number(item.expected_award_amount ?? 0);
-      }, 0),
     };
 
     audit.info("funding_opportunities_listed", {

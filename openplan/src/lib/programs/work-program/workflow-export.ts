@@ -1,8 +1,9 @@
 import * as XLSX from "xlsx";
 import { workProgramDifferences, workProgramDifferenceLabel, workProgramDifferenceValue, workflowLabels, type WorkflowEvent } from "./workflow";
 import type { WorkProgramRevision } from "./types";
+import { escOr } from "@/lib/export/html-escape";
 export type WorkProgramPacket = { id: string; snapshot_hash: string; created_at: string; snapshot: { revisionId: string; revisionHash: string; sequence: number; audience: "public" | "internal"; baseline: WorkProgramRevision | null; events: WorkflowEvent[] } };
-const escape = (value: unknown) => String(value ?? "Unresolved").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const escape = (value: unknown) => escOr(value, "Unresolved");
 
 /** Keep each wrapped review cell below a printed page and Excel's row-height limit. */
 function reviewTextChunks(value: string): string[] {

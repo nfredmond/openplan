@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildProjectControlsSummary } from "@/lib/projects/controls";
+import { recordCodeLabel } from "@/lib/projects/project-record-fields";
 import { SUBMITTAL_STATUSES_NOT_OURS, submittalHolder } from "@/lib/work/deadlines";
 
 /**
@@ -10,7 +12,7 @@ function withSubmittal(status: string | null, extra: Array<Record<string, unknow
   return buildProjectControlsSummary(
     [{ id: "milestone-next", title: "Design review", status: "scheduled", target_date: "2026-03-20" }],
     [
-      { id: "packet", title: "Authorization packet", status, due_date: "2026-02-28", submittal_type: "authorization", agency_label: "the state office" },
+      { id: "packet", title: "Authorization packet", status, due_date: "2026-02-28", submittal_type: "authorization_packet", agency_label: "the state office" },
       ...extra,
     ] as Parameters<typeof buildProjectControlsSummary>[1],
     [],
@@ -55,7 +57,8 @@ describe("project controls, a sent submittal past its due date", () => {
       deadlineAt: "2026-02-28",
       targetRowId: "project-submittal-packet",
     });
-    expect(item?.detail).toBe("authorization packet for the state office is with the reviewer. Due date 2026-02-28.");
+    // The label says who holds it and `deadlineAt` carries the date, so the detail repeats neither.
+    expect(item?.detail).toBe("Authorization packet for the state office");
     expect(summary.deadlineSummary.overdueCount).toBe(0);
     expect(JSON.stringify(summary).toLowerCase()).not.toContain("on time");
   });
@@ -94,6 +97,66 @@ describe("project controls, a sent submittal past its due date", () => {
     expect(summary.overdueSubmittalCount).toBe(1);
     expect(summary.attentionSummary.overdueSubmittals.targetRowId).toBe("project-submittal-late-draft");
     expect(summary.nextSubmittal?.title).toBe("Late progress report");
+  });
+});
+
+describe("a stored record code as a planner reads it", () => {
+  it("is sentence case, with the names that are not their own words", () => {
+    expect(recordCodeLabel("ps_e")).toBe("PS&E");
+    expect(recordCodeLabel("revise_and_resubmit")).toBe("Revise and resubmit");
+    expect(recordCodeLabel("not_started")).toBe("Not started");
+    expect(recordCodeLabel("progress_report")).toBe("Progress report");
+    expect(recordCodeLabel(null)).toBe("Unknown");
+  });
+
+  it("matches the label the record form offers for every value it offers", () => {
+    const form = readFileSync("src/components/projects/project-record-composer.tsx", "utf8");
+    const options = [...form.matchAll(/<option value="([a-z_]+)">([^<]+)<\/option>/g)];
+
+    expect(options.length).toBeGreaterThan(50);
+    for (const [, value, label] of options) {
+      expect(recordCodeLabel(value), value).toBe(label.replaceAll("&amp;", "&"));
+    }
+  });
+});
+
+describe("project controls, what a deadline row says", () => {
+  const rows = (...args: Parameters<typeof buildProjectControlsSummary>) =>
+    buildProjectControlsSummary(...args).deadlineSummary.items.map((item) => [item.title, item.detail]);
+  const NOW = "2026-03-10T00:00:00.000Z";
+
+  it("names the phase, type and agency in labels, never a stored code or a raw date", () => {
+    const items = [
+      ...rows(
+        [
+          { id: "m1", title: "Programming approval", status: "scheduled", target_date: "2026-09-30", phase_code: "programming" },
+          { id: "m2", title: "Plans complete", status: "not_started", target_date: "2026-10-30", phase_code: "ps_e" },
+          { id: "m3", title: "Kickoff", status: "scheduled", target_date: "2026-11-30" },
+        ],
+        [], [], undefined, NOW
+      ),
+      ...rows(
+        [],
+        [
+          { id: "s1", title: "Plans package", status: "draft", due_date: "2026-12-11", submittal_type: "ps_e", agency_label: "State DOT local projects office" },
+          { id: "s2", title: "Quarter 4 report", status: "submitted", due_date: "2027-01-15", submittal_type: "progress_report" },
+          { id: "s3", title: "Cover letter", status: "draft", due_date: "2027-02-01", agency_label: "the county" },
+        ],
+        [{ id: "i1", invoice_number: "7", status: "submitted", due_date: "2026-12-20", submitted_to: "State DOT", amount: 100, net_amount: 100 }],
+        undefined, NOW
+      ),
+    ];
+
+    expect(items).toEqual([
+      ["Programming approval", "Programming phase"],
+      ["Plans complete", "PS&E phase"],
+      ["Kickoff", ""],
+      ["Plans package", "PS&E for State DOT local projects office"],
+      ["Invoice 7", "Submitted to State DOT"],
+      ["Cover letter", "For the county"],
+      ["Quarter 4 report", "Progress report"],
+    ]);
+    expect(JSON.stringify(items)).not.toMatch(/ps_e|progress_report|\d{4}-\d{2}-\d{2}/);
   });
 });
 

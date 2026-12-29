@@ -113,9 +113,8 @@ export function FundingOpportunityNarrativeDraftPanel({
         <div>
           <h4 className="font-semibold text-foreground">Grant narrative draft</h4>
           <p className="mt-1 text-muted-foreground">
-            Drafts a 3-5 paragraph need/readiness narrative grounded in this opportunity, its linked
-            project funding summary, and stored modeling evidence. Always operator-reviewed before it
-            leaves OpenPlan.
+            Drafts three to five paragraphs on need and readiness from this opportunity, the
+            funding of its project and saved modeling evidence. Review it before you use it.
           </p>
         </div>
         <StatusBadge tone="warning">AI draft: review before use</StatusBadge>

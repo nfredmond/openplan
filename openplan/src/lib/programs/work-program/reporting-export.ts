@@ -3,7 +3,8 @@ import { utils, type WorkBook } from "xlsx";
 import { summarizeReport, type PeriodReport, type ReportRollup } from "./reporting";
 import { writeWorkProgramWorkbook } from "./export";
 import { renderReportPdf } from "@/lib/reports/pdf";
-const escape = (value: unknown) => String(value ?? "Unresolved").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+import { escOr } from "@/lib/export/html-escape";
+const escape = (value: unknown) => escOr(value, "Unresolved");
 type Cell = string | number | null;
 export function reportTables(report: PeriodReport): { name: string; rows: Cell[][] }[] {
  const s = report.snapshot, totals = summarizeReport(s);

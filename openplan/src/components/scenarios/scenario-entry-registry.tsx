@@ -21,11 +21,12 @@ import {
   buildScenarioComparisonSummary,
   getScenarioComparisonReadiness,
   scenarioStatusTone,
-  titleizeScenarioValue,
   type ScenarioLinkedReport,
   type ScenarioEntryStatus,
   type ScenarioEntryType,
 } from "@/lib/scenarios/catalog";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { titleize } from "@/lib/ui/value-label";
 
 type RunOption = {
   id: string;
@@ -68,7 +69,7 @@ type ModelRunOption = {
 };
 
 function formatModelRunOptionLabel(option: ModelRunOption): string {
-  return `${option.title} (${getManagedRunModeDefinition(option.engineKey).engineLabel} · ${titleizeScenarioValue(option.status)})`;
+  return `${option.title} (${getManagedRunModeDefinition(option.engineKey).engineLabel} · ${titleize(option.status)})`;
 }
 
 type ModelOption = {
@@ -118,6 +119,8 @@ export type ScenarioRegistryReadFailures = {
 };
 
 type ScenarioEntryRegistryProps = {
+  /** Null when the workspace calendar could not be read. Times then say UTC. */
+  calendar: WorkspaceCalendar | null;
   scenarioSetId: string;
   scenarioSetTitle: string;
   planningQuestion: string | null;
@@ -132,12 +135,6 @@ type ScenarioEntryRegistryProps = {
   /** scenarios.write, as the entry, run launch and report routes check. False shows the entries only. */
   canWrite: boolean;
 };
-
-function fmtDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
 
 function FormError({ error }: { error: string | null }) {
   if (!error) return null;
@@ -323,6 +320,7 @@ function ScenarioEntryLaunchButton({
 }
 
 function ScenarioEntryCard({
+  calendar,
   scenarioSetId,
   scenarioSetTitle,
   planningQuestion,
@@ -339,6 +337,7 @@ function ScenarioEntryCard({
   unreadable,
   canWrite,
 }: {
+  calendar: WorkspaceCalendar | null;
   scenarioSetId: string;
   scenarioSetTitle: string;
   planningQuestion: string | null;
@@ -484,9 +483,9 @@ function ScenarioEntryCard({
         <div className="module-record-main">
           <div className="module-record-kicker">
             <StatusBadge tone={entry.entry_type === "baseline" ? "success" : "info"}>
-              {titleizeScenarioValue(entry.entry_type)}
+              {titleize(entry.entry_type)}
             </StatusBadge>
-            <StatusBadge tone={scenarioStatusTone(entry.status)}>{titleizeScenarioValue(entry.status)}</StatusBadge>
+            <StatusBadge tone={scenarioStatusTone(entry.status)}>{titleize(entry.status)}</StatusBadge>
             {comparisonReadiness ? (
               <StatusBadge tone={comparisonReadiness.tone}>{comparisonReadiness.label}</StatusBadge>
             ) : (
@@ -502,7 +501,7 @@ function ScenarioEntryCard({
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <h3 className="module-record-title text-[1.05rem]">{entry.label}</h3>
-              <p className="module-record-stamp">Updated {fmtDateTime(entry.updated_at)}</p>
+              <p className="module-record-stamp">Updated {formatWorkspaceRecordTime(entry.updated_at, calendar)}</p>
             </div>
             <p className={`module-record-summary ${canWrite ? "line-clamp-3" : "whitespace-pre-wrap"}`}>
               {entry.summary || (canWrite ? "No summary yet. Add one so this entry stays decision-legible later." : "No summary yet.")}
@@ -526,7 +525,7 @@ function ScenarioEntryCard({
             {attachedModelRunAsOption
               ? getManagedRunModeDefinition(attachedModelRunAsOption.engineKey).caveatSummary
               : entry.attachedRun?.created_at
-                ? `Run saved ${fmtDateTime(entry.attachedRun.created_at)}`
+                ? `Run saved ${formatWorkspaceRecordTime(entry.attachedRun.created_at, calendar)}`
                 : "Comparison stays blocked until the needed run is attached."}
           </p>
         </div>
@@ -655,7 +654,7 @@ function ScenarioEntryCard({
                 >
                   {entryTypeOptions.map((option) => (
                     <option key={option} value={option}>
-                      {titleizeScenarioValue(option)}
+                      {titleize(option)}
                     </option>
                   ))}
                 </select>
@@ -673,7 +672,7 @@ function ScenarioEntryCard({
                 >
                   {SCENARIO_ENTRY_STATUSES.map((option) => (
                     <option key={option} value={option}>
-                      {titleizeScenarioValue(option)}
+                      {titleize(option)}
                     </option>
                   ))}
                 </select>
@@ -777,6 +776,7 @@ function ScenarioEntryCard({
 }
 
 export function ScenarioEntryRegistry({
+  calendar,
   scenarioSetId,
   scenarioSetTitle,
   planningQuestion,
@@ -826,6 +826,7 @@ export function ScenarioEntryRegistry({
           <div className="mt-5">
             <ScenarioEntryCard
               scenarioSetId={scenarioSetId}
+              calendar={calendar}
               scenarioSetTitle={scenarioSetTitle}
               planningQuestion={planningQuestion}
               projectId={projectId}
@@ -868,6 +869,7 @@ export function ScenarioEntryRegistry({
               <ScenarioEntryCard
                 key={entry.id}
                 scenarioSetId={scenarioSetId}
+                calendar={calendar}
                 scenarioSetTitle={scenarioSetTitle}
                 planningQuestion={planningQuestion}
                 projectId={projectId}

@@ -5,7 +5,7 @@ import {
   guidedComparisonClaimStatus,
   type GuidedComparisonResult,
 } from "@/lib/models/guided-comparison-results";
-import { titleizeScenarioValue } from "@/lib/scenarios/catalog";
+import { titleize } from "@/lib/ui/value-label";
 
 export function GuidedComparisonResultsPanel({
   snapshotId,
@@ -86,7 +86,7 @@ export function GuidedComparisonResultsPanel({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="font-medium text-foreground">{label} validation</p>
                   <StatusBadge tone={run.claimStatus === "validated" ? "success" : "warning"}>
-                    {run.claimStatus ? titleizeScenarioValue(run.claimStatus) : "Unknown"}
+                    {run.claimStatus ? titleize(run.claimStatus) : "Unknown"}
                   </StatusBadge>
                 </div>
                 <p className="mt-2 text-muted-foreground">

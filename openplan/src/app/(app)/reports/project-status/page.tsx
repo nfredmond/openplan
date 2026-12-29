@@ -17,7 +17,7 @@ import {
   statusReportOverLimit,
 } from "@/lib/projects/status-report-data";
 import { createClient } from "@/lib/supabase/server";
-import { formatWorkspaceRecordTime, timeZoneInputLabel } from "@/lib/time/workspace-calendar";
+import { formatHandoutDay } from "@/lib/time/workspace-calendar";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 
@@ -70,10 +70,6 @@ export default async function ProjectStatusReportPage({
   reads.check("project decisions", { error: decisionsError });
   const { overdue, all } = arrangeProjectStatus(rows);
   const since = decisionsSince((await searchParams).since, calendar.today);
-  // A date on UTC can be a day off the workspace's own, so the page says so.
-  const zoneNote = calendar.readError
-    ? " (UTC, workspace calendar unavailable)"
-    : calendar.source === "utc_fallback" ? ` (${timeZoneInputLabel(calendar)})` : "";
 
   return (
     <section className="module-page">
@@ -83,7 +79,7 @@ export default async function ProjectStatusReportPage({
       <div className="safety-print-sheet space-y-6">
         <PageHeader
           title={TITLE}
-          description={`${workspace.name ?? "Workspace"} · ${formatWorkspaceRecordTime(calendar.today, calendar)}${zoneNote}`}
+          description={`${workspace.name ?? "Workspace"} · ${formatHandoutDay(calendar.today, calendar)}`}
           actions={all.length > 0 ? (
             <>
               <PrintButton />

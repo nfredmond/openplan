@@ -4,6 +4,7 @@ import { createServiceRoleClient } from "@/lib/supabase/server";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { normalizeShareToken } from "@/lib/engagement/public-portal";
 import { isPublicSlugCandidate, normalizePublicSlugInput } from "@/lib/engagement/campaign-slugs";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { loadSurveyDefinition } from "@/lib/engagement/survey-responses";
 import { loadPublishedCloseLoopEntries } from "@/lib/engagement/close-loop";
 import { isEmailTransportConfigured } from "@/lib/notifications/email";
@@ -816,6 +817,8 @@ export type PublicPortalProps = {
   // Only true when an email transport is actually configured — the "notify me"
   // affordance is hidden otherwise so the UI never promises email it can't send.
   emailUpdatesAvailable: boolean;
+  /** The agency's calendar zone, for every date on the public record. UTC when it cannot be read. */
+  timeZone: string;
   /**
    * Where the resident-facing map opens and why — resolved here rather than in
    * the browser, because the operator console has to be shown the same answer
@@ -1139,6 +1142,7 @@ async function buildPublicPortalBundle(
     surveyDefinition,
     closeLoopResult,
     translationIndex,
+    workspaceCalendar,
   ] = await Promise.all([
     campaign.project_id
       ? supabase.from("projects").select("id, name, summary").eq("id", campaign.project_id).maybeSingle()
@@ -1189,6 +1193,8 @@ async function buildPublicPortalBundle(
     // that chose not to translate are different facts, and only one of them is
     // about this campaign.
     loadPortalTranslationIndex(supabase, { campaignId: campaign.id, locale: locale.locale }),
+    // Answers UTC, never an error, when the row cannot be read.
+    loadWorkspaceCalendar(supabase, campaign.workspace_id),
   ]);
 
   const project = (projectResult.data ?? null) as PublicPortalProject | null;
@@ -1381,6 +1387,7 @@ async function buildPublicPortalBundle(
     surveyQuestions,
     closeLoopEntries,
     emailUpdatesAvailable: isEmailTransportConfigured(),
+    timeZone: workspaceCalendar.timeZone,
     mapFraming,
     // The operator's published context layers — the alignment, the parcels, the
     // existing bike network — on the map a resident draws on. The portal
