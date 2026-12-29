@@ -197,8 +197,8 @@ describe("RtpReportDetail", () => {
     expect(screen.getByText("Approved and sorted by topic.")).toBeInTheDocument();
   });
 
-  it.each([true, false, "ceiling", "possible"] as const)("keeps grant actions available with changed review counts: %s", (variant) => {
-    const possible = variant === "possible";
+  it.each([true, false, "ceiling", "possible", "older"] as const)("keeps grant actions available with changed review counts: %s", (variant) => {
+    const possible = variant === "possible" || variant === "older";
     const changed = variant === true || possible;
     // Awards with managed terms carry a recorded ceiling and no assessed dollars.
     const ceiling = (amount: string) => variant === "ceiling" ? {
@@ -207,7 +207,7 @@ describe("RtpReportDetail", () => {
     } : {};
     const savedFunding = buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains.",
             ...(changed ? { unfundedAfterLikelyAmount: 3975000.50 } : {}),
-            ...(possible ? { gapAtMost: true, possibleGapProjectCount: 1, gapWithoutAmountCount: 1, pursuedWithoutAmountCount: 3 } : {}), ...ceiling("100.00") });
+            ...(possible ? { gapAtMost: true, possibleGapProjectCount: 1, gapWithoutAmountCount: variant === "older" ? undefined : 1, pursuedWithoutAmountCount: 3 } : {}), ...ceiling("100.00") });
     const liveFunding = buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains.",
             ...(changed ? { unfundedAfterLikelyAmount: 2500000 } : {}), ...ceiling("250.00") });
     const planChanges = compareRtpPacketWithPlan({
@@ -320,7 +320,10 @@ describe("RtpReportDetail", () => {
       expect(screen.getByText(/Next step: Close pending comment review\./i)).toBeInTheDocument();
     }
     const gapCard = screen.getByText("Funding gap after likely, not counting local match").parentElement!;
-    if (possible) {
+    if (variant === "older") {
+      expect(gapCard).toHaveTextContent("At most $3,975,000.50");
+      expect(gapCard).not.toHaveTextContent(/No amount on/);
+    } else if (possible) {
       expect(gapCard).toHaveTextContent("At most $3,975,000.50No amount on 1 pursued call.");
       expect(document.body).toHaveTextContent("Generated as Partially funded with at most 1 gap project. The current source is Partially funded with 1 gap project.");
     } else {
