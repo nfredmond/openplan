@@ -22,7 +22,7 @@ stable enough to promise smooth upgrades indefinitely.
 
 ### Named roads, faster crash maps and clearer comparisons (December 29, 2026)
 
-Install the 14 database changes in this order, then deploy. They change no saved record. After `20261229000800_private_comment_codes.sql`, an app older than the release below cannot open comment review or comment history, so install and deploy in one sitting. Run the last two when no crash retrieval is running.
+Install the 15 database changes in this order, then deploy. They change no saved record. After `20261229000800_private_comment_codes.sql`, an app older than the release below cannot open comment review or comment history, so install and deploy in one sitting. Run `20261229030000` and `20261229030100` when no crash retrieval is running.
 
 - `20261229000100_model_links_same_workspace.sql`
 - `20261229000200_record_links_same_workspace.sql`
@@ -38,6 +38,7 @@ Install the 14 database changes in this order, then deploy. They change no saved
 - `20261229020000_safety_road_cells_near_points.sql`
 - `20261229030000_nearby_crashes_by_place.sql`
 - `20261229030100_tract_crash_counts_by_place.sql`
+- `20261229040000_application_closing_reminders.sql`
 
 Before you install, run the check in `docs/ops/hosted-install-windows/20261229-same-workspace-links`. It lists saved links between workspaces that the new rules would refuse.
 
@@ -120,6 +121,8 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - My Work shows the latest change to each grant date you have not read, and drops notices for grants you stop pursuing.
 - Program and report details no longer replace a colleague's change to the same field, and saving report details says so when nothing was saved.
 - The Reports list no longer calls a packet current when its funding was not compared. A Funding not checked filter finds those.
+- You now get an Application closing reminder for each grant call you recorded and are pursuing. These reminders were built in October but were never switched on. The first daily run also reminds you of pursued calls that have already closed, so their decisions can be updated.
+- An award whose obligation and spend-by dates fall on the same day gets both reminders.
 
 **Plans**
 
