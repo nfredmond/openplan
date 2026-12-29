@@ -45,7 +45,7 @@ const SELECTS: Record<EvidenceDescriptor["id"], string> = {
   report_artifacts:
     "id, report_id, artifact_kind, storage_path, generated_at, metadata_json, updated_at, reports!inner(workspace_id, project_id, engagement_campaign_id, title)",
   grant_application_exports:
-    "id, opportunity_id, page_count, pdf_engine, generated_at, funding_opportunities!inner(project_id, title)",
+    "id, opportunity_id, page_count, pdf_engine, generated_at, sha256, funding_opportunities!inner(project_id, title)",
   invoice_pdfs:
     "id, project_id, invoice_number, status, invoice_date, created_at, updated_at",
   aerial_imagery:
@@ -203,7 +203,7 @@ function grantCandidate(row: Record<string, unknown>, projectId: string): Projec
     originalFilename: null,
     contentType: "application/pdf",
     byteSize: null,
-    recordedChecksumSha256: null,
+    recordedChecksumSha256: text(row.sha256),
     createdAt: text(row.generated_at),
     updatedAt: null,
     sourceKind: "application_pdf",
