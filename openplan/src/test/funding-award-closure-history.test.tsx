@@ -47,7 +47,7 @@ describe("discoverable retained award transition reader", () => {
       id: AWARD, title: "Open award", spendingStatus: "active",
     }]} canClose={false} workspaceCalendar={{ timeZone: "Pacific/Auckland", source: "workspace_setting" }} />);
     showHistory();
-    await screen.findByText("Reopened (reopen)");
+    await screen.findByText("Reopened");
     const rows = within(section()).getAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("Oct 20, 2026, 12:01 AM GMT+13");
     expect(rows[1]).toHaveTextContent("Oct 20, 2026, 12:02 AM GMT+13");
@@ -64,7 +64,7 @@ describe("discoverable retained award transition reader", () => {
     const view = render(<FundingAwardClosureHistory awardId={AWARD} refreshKey="initial" />);
     expect(fetchMock).not.toHaveBeenCalled();
     showHistory();
-    expect(await screen.findByText("Closed on recorded paid coverage (earned_coverage)")).toBeInTheDocument();
+    expect(await screen.findByText("Closed based on payments")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(`/api/funding-awards/${AWARD}/closure-history`, { cache: "no-store", signal: expect.any(AbortSignal) });
     const rows = within(section()).getAllByRole("listitem");
     expect(rows).toHaveLength(2);
@@ -73,15 +73,15 @@ describe("discoverable retained award transition reader", () => {
     expect(rows[0]).toHaveTextContent(receipt.created_at);
     expect(rows[0]).toHaveTextContent(REVISION);
     expect(rows[0]).toHaveTextContent(ACTOR);
-    expect(rows[0]).toHaveTextContent("Retained ceiling: USD 100.01");
-    expect(rows[0]).toHaveTextContent("Retained paid amount: USD 100.01");
+    expect(rows[0]).toHaveTextContent("Award limit: USD 100.01");
+    expect(rows[0]).toHaveTextContent("Paid at close-out: USD 100.01");
     expect(rows[0]).toHaveTextContent(receipt.basis.note);
     expect(rows[1]).toHaveTextContent("Selected destination: Delayed");
     expect(rows[1]).toHaveTextContent("Retained reopen reason");
     expect(view.container.querySelector("img")).toBeNull();
     expect(view.container.querySelector("script")).toBeNull();
     expect(rows[0].querySelector("pre")?.textContent).toBe(JSON.stringify(receipt.basis, null, 2));
-    expect(section()).toHaveTextContent("500-receipt limit");
+    expect(section()).toHaveTextContent("Amounts reflect the day of each decision");
   });
 
   it("shows an old receipt's missing destination as not recorded, without guessing active", async () => {
@@ -89,7 +89,7 @@ describe("discoverable retained award transition reader", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(history([{ ...reopen, basis }]))));
     render(<FundingAwardClosureHistory awardId={AWARD} refreshKey="legacy" />);
     showHistory();
-    await screen.findByText("Reopened (reopen)");
+    await screen.findByText("Reopened");
     expect(section()).toHaveTextContent("Selected destination: Not recorded");
     expect(section()).not.toHaveTextContent("Selected destination: Active");
     expect(section()).not.toHaveTextContent("Selected destination: Delayed");
@@ -99,9 +99,9 @@ describe("discoverable retained award transition reader", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(history([{ ...receipt, basis }]))));
     const view = render(<FundingAwardClosureHistory awardId={AWARD} refreshKey="legacy-basis" />);
     showHistory();
-    await screen.findByText("Closed on recorded paid coverage (earned_coverage)");
-    expect(section()).toHaveTextContent("Retained closure details are unassessed");
-    expect(section()).not.toHaveTextContent("Retained paid amount:");
+    await screen.findByText("Closed based on payments");
+    expect(section()).toHaveTextContent("The details of this decision could not be read");
+    expect(section()).not.toHaveTextContent("Paid at close-out:");
     expect(view.container.querySelector("pre")?.textContent).toBe(JSON.stringify(basis, null, 2));
   });
 
@@ -110,12 +110,12 @@ describe("discoverable retained award transition reader", () => {
     vi.stubGlobal("fetch", fetchMock);
     const view = render(<FundingAwardClosureHistory awardId={AWARD} refreshKey="reload" />);
     showHistory();
-    expect(await screen.findByText(/No retained close or reopen receipts/)).toBeInTheDocument();
-    expect(section()).not.toHaveTextContent("history unavailable");
+    expect(await screen.findByText(/No close or reopen records were found/)).toBeInTheDocument();
+    expect(section()).not.toHaveTextContent("Could not load the full history");
     view.unmount();
     render(<FundingAwardClosureHistory awardId={AWARD} refreshKey="reload" />);
     showHistory();
-    await screen.findByText(/No retained close or reopen receipts/);
+    await screen.findByText(/No close or reopen records were found/);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -131,8 +131,8 @@ describe("discoverable retained award transition reader", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(result));
     render(<FundingAwardClosureHistory awardId={AWARD} refreshKey="failure" />);
     showHistory();
-    await screen.findByText(/Award transition history unavailable/);
-    expect(section()).not.toHaveTextContent("No retained close or reopen receipts");
+    await screen.findByText(/Could not load the full history/);
+    expect(section()).not.toHaveTextContent("No close or reopen records were found");
     expect(section()).not.toHaveTextContent("100.01");
   });
 
@@ -141,9 +141,9 @@ describe("discoverable retained award transition reader", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<FundingAwardClosureHistory awardId={AWARD} refreshKey="retry" />);
     showHistory();
-    await screen.findByText(/Award transition history unavailable/);
+    await screen.findByText(/Could not load the full history/);
     fireEvent.click(screen.getByRole("button", { name: "Refresh history" }));
-    await screen.findByText("Closed on recorded paid coverage (earned_coverage)");
+    await screen.findByText("Closed based on payments");
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -156,11 +156,11 @@ describe("discoverable retained award transition reader", () => {
     showHistory();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     view.rerender(<FundingAwardClosureHistory awardId={OTHER} refreshKey="selection" />);
-    await screen.findByText(/No retained close or reopen receipts/);
+    await screen.findByText(/No close or reopen records were found/);
     await act(async () => { resolveOld(response(history())); await pending; });
     expect(section()).not.toHaveTextContent(receipt.id);
     expect(section()).not.toHaveTextContent(receipt.basis.note);
-    expect(section()).toHaveTextContent("No retained close or reopen receipts");
+    expect(section()).toHaveTextContent("No close or reopen records were found");
     expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
   });
 
@@ -171,14 +171,14 @@ describe("discoverable retained award transition reader", () => {
     const onCommit = (text: string) => { commits.push(text); };
     const view = render(<CommitTextProbe onCommit={onCommit}><FundingAwardClosureHistory awardId={AWARD} refreshKey="v1" /></CommitTextProbe>);
     showHistory();
-    await screen.findByText("Closed on recorded paid coverage (earned_coverage)");
+    await screen.findByText("Closed based on payments");
     commits.length = 0;
     view.rerender(<CommitTextProbe onCommit={onCommit}><FundingAwardClosureHistory awardId={OTHER} refreshKey="v2" /></CommitTextProbe>);
     expect(commits.length).toBeGreaterThan(0);
     expect(commits.every((text) => !text.includes(receipt.id))).toBe(true);
-    expect(commits[0]).toContain("Loading award transition history");
+    expect(commits[0]).toContain("Loading history");
     expect(section()).not.toHaveTextContent(receipt.id);
-    expect(screen.getByRole("status")).toHaveTextContent("Loading award transition history");
+    expect(screen.getByRole("status")).toHaveTextContent("Loading history");
   });
 });
 
@@ -193,14 +193,14 @@ describe("existing award-home integration", () => {
     render(panel(award, false));
     expect(screen.queryByRole("button", { name: "Close out award" })).not.toBeInTheDocument();
     showHistory();
-    await screen.findByText("Closed on recorded paid coverage (earned_coverage)");
+    await screen.findByText("Closed based on payments");
   });
 
   it("keeps a dedicated history failure from blocking ordinary close-out", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({ error: "Unavailable" }, false)));
     render(panel());
     showHistory();
-    await screen.findByText(/Award transition history unavailable/);
+    await screen.findByText(/Could not load the full history/);
     fireEvent.click(screen.getByRole("button", { name: "Close out award" }));
     expect(screen.getByRole("button", { name: "Confirm close-out" })).toBeEnabled();
     expect(screen.getByText(award.title)).toBeInTheDocument();
@@ -223,10 +223,10 @@ describe("existing award-home integration", () => {
     vi.stubGlobal("fetch", fetchMock);
     const view = render(panel());
     showHistory();
-    await screen.findByText(/No retained close or reopen receipts/);
+    await screen.findByText(/No close or reopen records were found/);
     fireEvent.click(screen.getByRole("button", { name: "Close out award" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm close-out" }));
-    await screen.findByText("Closed on recorded paid coverage (earned_coverage)");
+    await screen.findByText("Closed based on payments");
     const historyReadsAfterClose = fetchMock.mock.calls.filter(([url]) => url.endsWith("/closure-history")).length;
     expect(historyReadsAfterClose).toBe(2);
     view.rerender(panel({ ...award, spendingStatus: "fully_spent", closedAt: receipt.created_at }));
@@ -235,7 +235,7 @@ describe("existing award-home integration", () => {
     fireEvent.change(screen.getByLabelText("Status it returns to"), { target: { value: "delayed" } });
     fireEvent.change(screen.getByLabelText("Reason (required)"), { target: { value: reopen.basis.note } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm re-open" }));
-    await screen.findByText("Reopened (reopen)");
+    await screen.findByText("Reopened");
     expect(section()).toHaveTextContent("Selected destination: Delayed");
     expect(section()).toHaveTextContent(receipt.id);
     expect(section()).toHaveTextContent(reopen.id);
