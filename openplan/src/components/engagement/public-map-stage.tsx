@@ -259,8 +259,7 @@ function overlayPadding(container: HTMLElement | null): { top: number; right: nu
  * `.mapboxgl-map { position: relative }` at equal specificity and loads later,
  * which cancels the absolute positioning and yields a zero-height map. The
  * height comes from the shell's grid row and from nowhere else; this component
- * declares no pixel height of its own, which is the mistake that left
- * `.public-map-frame--editor`'s `min-height` dead behind a child's `h-[260px]`.
+ * declares no pixel height of its own.
  *
  * WHAT NO TEST HERE CAN PROVE: jsdom applies no stylesheet, has no box model,
  * and does not run Mapbox GL at all. That the map actually fills the viewport is
@@ -1213,16 +1212,7 @@ export function PublicMapStage({
   */
   if (!MAP_ENGINE) return null;
 
-  /*
-    THE TWO WAYS A TOKEN CAN BE PRESENT AND THE MAP STILL ABSENT. Both end in
-    the same thing for a resident — a stage that will never show a map — so both
-    say the same sentence to them, and differ only in the operator's detail.
-  */
-  const mapUnavailable: "no-background" | "load-failed" | null = !selectedStyleUrl
-    ? "no-background"
-    : styleFailed
-      ? "load-failed"
-      : null;
+  const mapUnavailable = !selectedStyleUrl || styleFailed;
 
   /*
     NOTHING ANYWHERE SAYS WHERE THIS CAMPAIGN IS. Not just "no campaign area":
@@ -1236,13 +1226,6 @@ export function PublicMapStage({
     Boolean(initialView) ||
     items.some(hasEngagementLocation) ||
     (contextLayers?.layers ?? []).some((layer) => Boolean(layer.bbox));
-
-  const mapOperatorDetail =
-    mapUnavailable === "no-background"
-      ? "This site offers no map background, so no map can be drawn. Check OPENPLAN_PUBLIC_BASEMAPS (every id it names is one OpenPlan does not know) or unset it to use the default set."
-      : MAP_ENGINE === "maplibre"
-        ? "The map style in NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL did not load, or the map library itself did not. Check that the style address opens in a browser, and that its tile, font and sprite hosts are listed in OPENPLAN_MAP_EXTRA_ORIGINS when they differ from the style's own host. A browser without WebGL2 cannot start MapLibre at all. The browser console holds the exact error."
-        : "Mapbox reported an error loading the map background, or it never arrived. The usual causes are an access token that has been revoked, restricted to another site's URL, or scoped without styles:read, and a network that blocks api.mapbox.com. The browser console holds Mapbox's own message.";
 
   const showUnframedNotice = !mapUnavailable && !hasSomethingToShow && !unframedNoticeDismissed;
 
@@ -1411,8 +1394,7 @@ export function PublicMapStage({
           <MapUnavailableNotice
             className="max-w-md"
             title={t("portal.mapMissingTitle")}
-            message={t("portal.mapMissingBody")}
-            operatorDetail={mapOperatorDetail}
+            residentMessage={t("portal.mapMissingBody")}
           />
         </div>
       ) : null}

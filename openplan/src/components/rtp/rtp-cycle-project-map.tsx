@@ -34,7 +34,7 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { Map as MapIcon } from "lucide-react";
 
-import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import { MAP_CANNOT_START_SENTENCE, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
 import { hasInvalidPublicMapboxToken, resolvePublicMapboxToken } from "@/lib/mapbox/public-token";
 import { deploymentMapEngine, startMap, styleForEngine, type MapEngine } from "@/lib/maps/map-engine";
@@ -535,7 +535,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
           {MAP_ENGINE.kind === "none" ? (
             <MapUnavailableNotice
               unusableToken={MAP_ENGINE.unusableToken}
-              message={isPublic ? "The map cannot be shown right now." : undefined}
+              residentMessage={isPublic ? "The map cannot be shown right now." : undefined}
             >
               {drawnCount > 0 ? (
                 <p className="mt-1.5">
@@ -573,7 +573,10 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
           ) : MAP_ENGINE.kind === "none" ? null : (
             <div className="space-y-3">
               {mapStartupFailed ? (
-                <MapUnavailableNotice cause="cannot_start">
+                <MapUnavailableNotice
+                  cause="cannot_start"
+                  residentMessage={isPublic ? MAP_CANNOT_START_SENTENCE : undefined}
+                >
                   <p className="mt-1.5">
                     The {drawnCount.toLocaleString("en-US")} located{" "}
                     {drawnCount === 1 ? "project" : "projects"} in this plan are still listed on this page.

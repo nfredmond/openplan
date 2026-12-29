@@ -33,8 +33,7 @@ export type MapUnavailableCause = "not_set_up" | "cannot_start";
 export function MapUnavailableNotice({
   title = "Map unavailable",
   id,
-  message,
-  operatorDetail,
+  residentMessage,
   stillWorks,
   unusableToken = false,
   cause = "not_set_up",
@@ -44,9 +43,8 @@ export function MapUnavailableNotice({
 }: {
   title?: string;
   id?: string;
-  /** The public portal supplies translated text and specific startup diagnostics. */
-  message?: string;
-  operatorDetail?: string;
+  /** Public pages supply resident copy and omit staff setup instructions. */
+  residentMessage?: string;
   stillWorks?: string;
   unusableToken?: boolean;
   cause?: MapUnavailableCause;
@@ -66,31 +64,31 @@ export function MapUnavailableNotice({
     >
       <p className="font-medium text-foreground">{title}</p>
       <p className="mt-1.5">
-        {message ?? (cause === "cannot_start" ? MAP_CANNOT_START_SENTENCE : MAP_UNAVAILABLE_SENTENCE)}
+        {residentMessage ?? (cause === "cannot_start" ? MAP_CANNOT_START_SENTENCE : MAP_UNAVAILABLE_SENTENCE)}
         {stillWorks ? ` ${stillWorks}` : ""}
       </p>
       {children}
-      <OperatorDetail summary="Details for the site administrator">
-        {/* Written inline, inside the disclosure, so the build-notes guard can
-            see that this is where the variable name lives. */}
-        {operatorDetail ? (
-          <p>{operatorDetail}</p>
-        ) : cause === "cannot_start" ? (
-          <p>
-            The map library did not start in this browser. MapLibre needs WebGL2 and Mapbox needs
-            WebGL; either may be turned off or unsupported. The browser console holds the exact error.
-          </p>
-        ) : (
-          <p>
-            {unusableToken
-              ? "A Mapbox token is set but is not a public key. Set NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN to a token beginning with pk. and rebuild. A secret sk. token is refused rather than sent to the browser."
-              : "Set NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN to a public Mapbox token (it begins with pk.) and rebuild."}{" "}
-            {/* Only maps built through src/lib/maps/map-engine.ts can use the open style. */}
-            Maps that can draw without a key use a MapLibre style named in
-            NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL instead; see docs/SELF_HOSTING.md.
-          </p>
-        )}
-      </OperatorDetail>
+      {residentMessage === undefined ? (
+        <OperatorDetail summary="Details for the site administrator">
+          {/* Written inline, inside the disclosure, so the build-notes guard can
+              see that this is where the variable name lives. */}
+          {cause === "cannot_start" ? (
+            <p>
+              The map library did not start in this browser. MapLibre needs WebGL2 and Mapbox needs
+              WebGL; either may be turned off or unsupported. The browser console holds the exact error.
+            </p>
+          ) : (
+            <p>
+              {unusableToken
+                ? "A Mapbox token is set but is not a public key. Set NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN to a token beginning with pk. and rebuild. A secret sk. token is refused rather than sent to the browser."
+                : "Set NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN to a public Mapbox token (it begins with pk.) and rebuild."}{" "}
+              {/* Only maps built through src/lib/maps/map-engine.ts can use the open style. */}
+              Maps that can draw without a key use a MapLibre style named in
+              NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL instead; see docs/SELF_HOSTING.md.
+            </p>
+          )}
+        </OperatorDetail>
+      ) : null}
     </div>
   );
 }

@@ -237,9 +237,7 @@ describe("the map with no Mapbox key", () => {
     await renderShell();
     await waitFor(() => expect(screen.getByTestId("portal-map-stage-unavailable")).toBeInTheDocument());
     expect(screen.getByTestId("portal-map-stage-unavailable").textContent).toContain(EN_MESSAGES.messages["portal.mapMissingTitle"]);
-    // The operator is pointed at their style setting, not at a Mapbox key they never had.
-    expect(screen.getByTestId("portal-map-stage-unavailable").textContent).toContain("NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL");
-    expect(screen.getByTestId("portal-map-stage-unavailable").textContent).not.toContain("Mapbox");
+    expect(screen.getByTestId("portal-map-stage-unavailable").textContent).not.toMatch(/NEXT_PUBLIC|Mapbox|WebGL/);
     expect(fakeMaps()).toHaveLength(0);
   });
 
@@ -248,7 +246,7 @@ describe("the map with no Mapbox key", () => {
     failNextFakeMapConstruction("Failed to initialize WebGL");
     await renderShell();
     await waitFor(() => expect(screen.getByTestId("portal-map-stage-unavailable")).toBeInTheDocument());
-    expect(screen.getByTestId("portal-map-stage-unavailable").textContent).toContain("WebGL2");
+    expect(screen.getByTestId("portal-map-stage-unavailable").textContent).not.toContain("WebGL2");
     expect(fakeMaps()).toHaveLength(0);
     quiet.mockRestore();
   });

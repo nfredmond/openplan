@@ -3430,8 +3430,7 @@
 .public-hero,
 .public-surface,
 .public-form-shell,
-.public-success-state,
-.public-map-frame {
+.public-success-state {
   min-width: 0;
   border: 1px solid rgba(199, 210, 220, 0.74);
   background:
@@ -3980,18 +3979,6 @@
   }
 }
 
-.public-map-frame {
-  overflow: hidden;
-}
-
-.public-map-frame--editor {
-  min-height: 18rem;
-}
-
-.public-map-frame--display {
-  min-height: 22rem;
-}
-
 .public-success-state {
   text-align: center;
 }
@@ -4006,8 +3993,7 @@
 .dark .public-hero,
 .dark .public-surface,
 .dark .public-form-shell,
-.dark .public-success-state,
-.dark .public-map-frame {
+.dark .public-success-state {
   border-color: rgba(64, 82, 96, 0.78);
   background:
     linear-gradient(180deg, rgba(17, 28, 38, 0.96), rgba(11, 18, 25, 0.98)),
