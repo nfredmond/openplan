@@ -1,6 +1,6 @@
 "use client";
 
-import { readTypedAmount } from "@/lib/money/typed-amount";
+import { readTypedAmount, readTypedNumber } from "@/lib/money/typed-amount";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Save } from "lucide-react";
@@ -121,9 +121,8 @@ type ParsedInput = { value: number | null; invalid: boolean };
 function parseOptionalInput(raw: string): ParsedInput {
   const trimmed = raw.trim();
   if (!trimmed) return { value: null, invalid: false };
-  // Accept natural "$2,500,000" formatting.
-  const value = Number(trimmed.replace(/[$,\s]/g, ""));
-  return Number.isFinite(value) ? { value, invalid: false } : { value: null, invalid: true };
+  const value = readTypedNumber(trimmed);
+  return { value, invalid: value === null };
 }
 
 function formatNumber(value: number, digits = 1): string {

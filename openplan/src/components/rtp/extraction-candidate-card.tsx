@@ -35,7 +35,7 @@
  *     "midpoint assumed" caveat survives.
  */
 
-import { readTypedAmount } from "@/lib/money/typed-amount";
+import { readTypedAmount, readTypedNumber } from "@/lib/money/typed-amount";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, FileText, Loader2, PencilLine, X } from "lucide-react";
@@ -81,6 +81,8 @@ type FieldSpec = {
   options?: Array<{ value: string; label: string }>;
   /** Sent as a number when set; omitted entirely when blank. */
   numeric?: boolean;
+  /** What a refused dollar entry is called. Set only on dollar boxes. */
+  money?: string;
   hint?: string;
 };
 
@@ -139,7 +141,7 @@ function fieldsForKind(
       return [
         { key: "entryKind", label: "Kind", kind: "select", required: true, options: ENTRY_KIND_OPTIONS },
         { key: "sourceName", label: "Name", kind: "text", required: true },
-        { key: "amount", label: "Amount (whole dollars)", kind: "number", required: true, numeric: true },
+        { key: "amount", label: "Amount (whole dollars)", kind: "number", required: true, money: "amount" },
         {
           key: "amountBasisYear",
           label: "Dollar year",
@@ -196,7 +198,7 @@ function fieldsForKind(
           options: projects.map((project) => ({ value: project.id, label: project.name })),
           hint: "The document names a project; you choose which project in OpenPlan it is. Nothing here matches names for you.",
         },
-        { key: "estimatedCost", label: "Programmed cost", kind: "number", numeric: true },
+        { key: "estimatedCost", label: "Programmed cost", kind: "number", money: "programmed cost" },
         { key: "costBasisYear", label: "Dollar year", kind: "number", numeric: true },
         { key: "portfolioRole", label: "Role in the plan", kind: "select", options: PORTFOLIO_ROLE_OPTIONS },
         { key: "horizonBandId", label: "Period", kind: "select", options: bandOptions(bands) },
@@ -250,13 +252,13 @@ function buildAcceptRequest(
       // nothing", and an unstated cost is not a zero.
       continue;
     }
-    if (field.key === "amount" || field.key === "estimatedCost") {
-      const parsed = readTypedAmount(raw, field.label.toLowerCase());
+    if (field.money) {
+      const parsed = readTypedAmount(raw, field.money);
       if (!parsed.ok) return { error: parsed.message };
       payload[field.key] = parsed.value;
     } else if (field.numeric) {
-      const parsed = Number(raw.replace(/[$,\s]/g, ""));
-      if (!Number.isFinite(parsed)) {
+      const parsed = readTypedNumber(raw);
+      if (parsed === null) {
         return { error: `${field.label} must be a number.` };
       }
       payload[field.key] = parsed;

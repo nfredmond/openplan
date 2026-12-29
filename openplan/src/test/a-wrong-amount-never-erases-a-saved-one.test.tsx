@@ -5,9 +5,11 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 import { FundingOpportunityCreator } from "@/components/programs/funding-opportunity-creator";
 import { FundingOpportunityDecisionControls } from "@/components/programs/funding-opportunity-decision-controls";
+import { EngagementComposer } from "@/components/invoicing/engagement-composer";
+import { ExtractionCandidateCard } from "@/components/rtp/extraction-candidate-card";
 import { ProjectFundingProfileEditor } from "@/components/projects/project-funding-profile-editor";
 import { MoneyField } from "@/components/programs/work-program/fields";
-import { readTypedAmount } from "@/lib/money/typed-amount";
+import { readTypedAmount, readTypedDecimal, readTypedNumber } from "@/lib/money/typed-amount";
 
 /**
  * With $250,000 saved as the likely award, a planner typed -5000 and saved.
@@ -36,7 +38,10 @@ describe("a money box as typed", () => {
     render(<MoneyField label="Prior balance" value={50} onChange={update} />);
     const field = screen.getByLabelText("Prior balance");
     fireEvent.change(field, { target: { value: "$50,00" } });
+    // Said once the box is left, because $50,000 passes through $50,00 on the way.
+    expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.blur(field);
+    expect(screen.getByRole("alert")).toHaveTextContent("Give the amount in dollars and cents");
     expect(update).not.toHaveBeenCalled();
     expect(field).toHaveValue("$50,00");
     expect(field).toBeInvalid();
@@ -52,6 +57,9 @@ describe("a money box as typed", () => {
     expect(readTypedAmount(" $ 1,250.75 ", "amount")).toEqual({ ok: true, value: 1250.75 });
     expect(readTypedAmount("9007199254740993.01", "amount").ok).toBe(false);
     expect(readTypedAmount(".75", "amount")).toEqual({ ok: true, value: 0.75 });
+    // An exact decimal route refuses a leading zero, so it never reaches one.
+    expect(readTypedDecimal("007.50", "amount")).toEqual({ ok: true, value: "7.50" });
+    expect(readTypedDecimal("0.50", "amount")).toEqual({ ok: true, value: "0.50" });
   });
 
   it("refuses every other entry with its own reason, and never reads one as blank", () => {
@@ -66,6 +74,68 @@ describe("a money box as typed", () => {
       ok: false,
       message: "Give the amount to the cent, with no more than two decimal places.",
     });
+  });
+});
+
+describe("a count, share or measure as typed", () => {
+  it("shares the grouping rule, allows a minus sign and takes no dollar sign", () => {
+    expect(readTypedNumber("1,250.5")).toBe(1250.5);
+    expect(readTypedNumber("-3.2")).toBe(-3.2);
+    for (const wrong of ["", "1,00", "1.000,50", "$5", "1e6", "0x64", "+5"]) expect(readTypedNumber(wrong), wrong).toBeNull();
+  });
+});
+
+describe("a contract ceiling", () => {
+  const engagement = {
+    id: "eng-1", clientId: "client-1", projectId: "project-1", title: "On-call", referenceCode: "TO-3", engagementKind: "on_call",
+    billingBasis: "lump_sum", notToExceedAmount: 250000, startDate: "2026-01-01", endDate: "2026-12-31", status: "active", notes: "Signed",
+  };
+  function mount(record: typeof engagement | null) {
+    render(<EngagementComposer workspaceId="ws-1" canWrite clients={[{ id: "client-1", name: "City" }]} projects={[{ id: "project-1", name: "Main St" }]} defaultClientId="client-1" engagement={record} />);
+    fireEvent.click(screen.getByRole("button", { name: record ? "Edit engagement" : "Add engagement" }));
+    return screen.getByLabelText("Not-to-exceed") as HTMLInputElement;
+  }
+
+  it("is cleared when the planner empties the box, and leaves the rest as saved", async () => {
+    const box = mount(engagement);
+    fireEvent.change(box, { target: { value: "" } });
+    fireEvent.submit(box.form!);
+    await waitFor(() => expect(transport).toHaveBeenCalledOnce());
+    expect(sent()).toMatchObject({ notToExceedAmount: null, projectId: "project-1", referenceCode: "TO-3", billingBasis: "lump_sum", startDate: "2026-01-01", endDate: "2026-12-31", notes: "Signed" });
+  });
+
+  it("is left out of a new engagement when blank", async () => {
+    const box = mount(null);
+    fireEvent.change(screen.getByLabelText("Engagement title"), { target: { value: "Task order 1" } });
+    fireEvent.submit(box.form!);
+    await waitFor(() => expect(transport).toHaveBeenCalledOnce());
+    expect(sent()).not.toHaveProperty("notToExceedAmount");
+  });
+});
+
+describe("a figure read from an adopted plan", () => {
+  function save(targetKind: string, proposedJson: Record<string, unknown>, typed: Record<string, string>) {
+    render(
+      <ExtractionCandidateCard
+        rtpCycleId="cycle-1" bands={[{ id: "band-1", label: "Near term", startYear: 2026, endYear: 2035 }]} projects={[]} documentHref={null} canWrite blastRadius={null}
+        candidate={{ id: "c-1", targetKind, proposedJson, page: 4, quote: "Quote", status: "proposed", reconciliation: { verdict: "new", matches: [], identityNote: "" } as never }}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: /change/i }));
+    for (const [label, value] of Object.entries(typed)) fireEvent.change(screen.getByLabelText(new RegExp("^" + label)), { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: /save/i }));
+  }
+
+  it("names the dollar box plainly when it refuses it", () => {
+    save("financial_line", { entryKind: "revenue", sourceName: "Measure R", amount: 100, horizonBandId: "band-1" }, { Amount: "1,00" });
+    expect(transport).not.toHaveBeenCalled();
+    expect(screen.getByText("Give the amount in dollars and cents, such as $1,250.50.")).toBeInTheDocument();
+  });
+
+  it("refuses unclear grouping in a measure too", () => {
+    save("performance_measure", { label: "Trips", measureKey: "trips", baselineValue: 100 }, { "Baseline(?! year)": "1,00" });
+    expect(transport).not.toHaveBeenCalled();
+    expect(screen.getByText("Baseline must be a number.")).toBeInTheDocument();
   });
 });
 

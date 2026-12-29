@@ -96,19 +96,21 @@ export function EngagementComposer({
     setIsSaving(true);
 
     try {
+      // An emptied box clears what was saved. A new engagement leaves it out.
+      const blank = isEdit ? null : undefined;
       const body = {
         workspaceId,
         clientId,
-        projectId: projectId || undefined,
+        projectId: projectId || blank,
         title,
-        referenceCode: referenceCode || undefined,
+        referenceCode: referenceCode || blank,
         engagementKind,
-        billingBasis: billingBasis || undefined,
-        notToExceedAmount: typedAmountOrThrow(notToExceedAmount, "contract ceiling") ?? undefined,
-        startDate: startDate || undefined,
-        endDate: endDate || undefined,
+        billingBasis: billingBasis || blank,
+        notToExceedAmount: typedAmountOrThrow(notToExceedAmount, "contract ceiling") ?? blank,
+        startDate: startDate || blank,
+        endDate: endDate || blank,
         status,
-        notes: notes || undefined,
+        notes: notes || blank,
       };
       const response = await fetch(
         isEdit ? `/api/invoicing/engagements/${engagement!.id}` : "/api/invoicing/engagements",

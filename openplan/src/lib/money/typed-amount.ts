@@ -3,15 +3,31 @@ import { compareExactDecimals, moneyCents, moneyFromCents, parseExactDecimal } f
 type AmountResult<T> = { ok: true; value: T | null } | { ok: false; message: string };
 export type TypedAmount = AmountResult<number>;
 
+// One spelling for every typed figure: plain digits, or commas in groups of three.
+const FIGURE = "(?:\\d+|\\d{1,3}(?:,\\d{3})+)(?:\\.\\d+)?|\\.\\d+";
+const MONEY = new RegExp("^([-\u2212]?)\\s*\\$?\\s*(" + FIGURE + ")$");
+const NUMBER = new RegExp("^([-\u2212]?)(" + FIGURE + ")$");
+
+/** A count, share or measure, which takes no dollar sign. Null when the entry cannot be read. */
+export function readTypedNumber(raw: string): number | null {
+  const match = NUMBER.exec(raw.trim());
+  if (!match) return null;
+  const value = Number((match[1] && "-") + match[2].replaceAll(",", ""));
+  return Number.isFinite(value) ? value : null;
+}
+
 // Use text inputs. A number input can turn an invalid entry into a request to clear it.
 // Check grouping before removing punctuation and keep exact digits for decimal APIs.
 export function readTypedDecimal(raw: string, label: string, precision: "cents" | "unitRate" = "cents"): AmountResult<string> {
   const text = raw.trim();
   if (!text) return { ok: true, value: null };
-  const match = /^([-\u2212]?)\s*\$?\s*((?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?|\.\d+)$/.exec(text);
-  if (!match) return { ok: false, message: "Give the " + label + " in dollars and cents, such as $1,250.50." };
+  const match = MONEY.exec(text);
+  if (!match) {
+    const example = precision === "unitRate" ? " as a dollar rate, such as $0.0125." : " in dollars and cents, such as $1,250.50.";
+    return { ok: false, message: "Give the " + label + example };
+  }
   if (match[1]) return { ok: false, message: "The " + label + " cannot be less than zero." };
-  const digits = match[2].replaceAll(",", "");
+  const digits = match[2].replaceAll(",", "").replace(/^0+(?=\d)/, "");
   if (precision === "cents" && (digits.split(".")[1] ?? "").length > 2) {
     return { ok: false, message: "Give the " + label + " to the cent, with no more than two decimal places." };
   }

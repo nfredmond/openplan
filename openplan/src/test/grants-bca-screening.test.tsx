@@ -96,6 +96,14 @@ describe("BcaScreeningBody", () => {
     expect(screen.queryByTestId("bca-determination")).toBeNull();
   });
 
+  it.each(["2,00", "$20000"])("refuses %s in a count and blocks a result", (typed) => {
+    render(<BcaScreeningBody projects={PROJECTS} canSave />);
+    setInput("Capital cost in dollars", "2,500,000");
+    setInput("Annual commuter person-hours saved", typed);
+    expect(screen.getByTestId("bca-input-issues")).toHaveTextContent("is not a number.");
+    expect(screen.queryByTestId("bca-determination")).toBeNull();
+  });
+
   it.each(["Capital cost in dollars", "Annual operations and maintenance cost", "Other annual benefit in dollars"])(
     "keeps unclear grouping in %s and blocks a result",
     (label) => {

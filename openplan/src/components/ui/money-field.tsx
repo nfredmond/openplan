@@ -23,6 +23,8 @@ export function MoneyField({ label, value, onChange, precision = "cents" }: {
   label: string; value: number | null; onChange: (value: number | null) => void;
 }) {
   const [text, setText] = useState<string | null>(null);
+  // Typing 1,000 passes through 1, and 1,0. Say what is wrong once the box is left.
+  const [left, setLeft] = useState(false);
   const raw = text ?? String(value ?? "");
   // A calculated quantity may have sub-cent precision. Only parse typed edits.
   const parsed = text === null ? { ok: true as const } : readTypedAmount(raw, "amount", precision);
@@ -39,10 +41,12 @@ export function MoneyField({ label, value, onChange, precision = "cents" }: {
         const next = event.target.value;
         setText(next);
         const amount = readTypedAmount(next, "amount", precision);
-        if (amount.ok) onChange(amount.value);
+        if (!amount.ok) return;
+        setLeft(false);
+        onChange(amount.value);
       }}
-      onBlur={() => { if (parsed.ok) setText(null); }}
+      onBlur={() => { if (parsed.ok) setText(null); else setLeft(true); }}
     />
-    {!parsed.ok && <span role="alert">{parsed.message}</span>}
+    {!parsed.ok && left && <span role="alert">{parsed.message}</span>}
   </label>;
 }

@@ -229,6 +229,8 @@ const PENDING_PORTAL_COPY = {
   budgetAllocated: (allocated: string, total: string) => `Allocated ${allocated} of ${total}.`,
   /** → survey.budgetOver */
   budgetOver: (amount: string) => `That is ${amount} more than the total.`,
+  /** → survey.budgetUnreadable */
+  budgetUnreadable: "Check the dollar amounts.",
   /** → survey.textMinLength */
   textMinLength: (count: string) => `At least ${count} characters.`,
   /** → survey.fileHint (the max_files === 1 case reuses portal.photoHint) */
@@ -1205,7 +1207,7 @@ function BudgetWidget({ question, translator, initialAnswer, onChange }: WidgetP
         </div>
       ))}
       <p className={cn("text-xs", remaining < 0 ? "text-red-600 dark:text-red-400" : "text-muted-foreground")}>
-        {!Number.isFinite(sum) ? <span role="alert" lang="en">Check the dollar amounts.</span> : <>
+        {!Number.isFinite(sum) ? <span role="alert"><PendingCopy>{PENDING_PORTAL_COPY.budgetUnreadable}</PendingCopy></span> : <>
         <PendingCopy>{PENDING_PORTAL_COPY.budgetAllocated(amount(sum), amount(total))}</PendingCopy>{" "}
         {remaining < 0 ? (
           <PendingCopy>{PENDING_PORTAL_COPY.budgetOver(amount(Math.abs(remaining)))}</PendingCopy>
