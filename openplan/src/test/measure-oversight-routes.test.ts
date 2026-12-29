@@ -716,7 +716,7 @@ describe("the annual statement route", () => {
     const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
     const html = await response.text();
     const [first, second] = purposeRows(html).map((row) => (row.textContent ?? "").replaceAll("\u00a0", " "));
-    expect(first).toContain("Not distributed: USD 1,000.00. Missing Population figure: City of Example Falls.");
+    expect(first).toContain("Not distributed: USD 1,000.00. Missing Population figure in every edition: City of Example Falls.");
     expect(second).not.toContain("Not distributed");
     expect(html.replace(/ <strong class="undistributed">.*?<\/strong>/, "").replace(/\s+/g, " "))
       .toBe(before.replace(/\s+/g, " "));
