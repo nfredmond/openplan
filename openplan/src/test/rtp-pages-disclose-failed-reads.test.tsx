@@ -1330,6 +1330,7 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     await open();
     if (name === "cycle detail") {
       expect(screen.getByText("Still unfunded").parentElement).toHaveTextContent("Still unfundedNot assessed1 with no funding need set.");
+      expect(screen.getByText("Still unfunded").parentElement).not.toHaveTextContent("Coverage could not be assessed");
     } else {
       // Once in the page figures and once in the plan's own row.
       expect(screen.getAllByText("0 funded, 0 likely, 0 with a gap, 1 with no funding need set")).toHaveLength(2);
@@ -1465,6 +1466,14 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
     const card = screen.getByText("Still unfunded").parentElement;
     expect(card).toHaveTextContent("Still unfundedNot assessedCoverage could not be assessed for 1 project.");
     expect(card).not.toHaveTextContent(/gap remains|cover every project/i);
+
+    // A second project with no need set gets its own note and is not counted in both.
+    cleanup();
+    const [link] = tableResults.project_rtp_cycle_links.data as Array<Record<string, unknown>>;
+    tableResults.project_rtp_cycle_links = { data: [link, { ...link, id: "link-2", project_id: "project-2", projects: { ...link.projects as object, id: "project-2", name: "Second project" } }], error: null };
+    await renderDetail("projects");
+    expect(screen.getByText("Still unfunded").parentElement).toHaveTextContent(
+      "Still unfundedNot assessed1 with no funding need set. Coverage could not be assessed for 1 project.");
   });
 
   it("adds reimbursements across projects to the cent, with no stray remainder", async () => {

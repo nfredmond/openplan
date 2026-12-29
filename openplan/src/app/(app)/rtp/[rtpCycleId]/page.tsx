@@ -556,10 +556,12 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     (link) => !link.fundingStack.comparableFunding && !link.fundingStack.hasTargetNeed
   ).length;
   const unassessedCount = projectLinksWithFunding.filter((link) => link.fundingStack.pipelineStatus === "unknown").length;
+  // A project with no need set is also unassessed, and the note names it once.
+  const otherUnassessedCount = unassessedCount - needNotSetProjectCount;
   const gapNote = [
     gapCountAtMost ? `${noAmountNote(possibleGaps.gapWithoutAmountCount)}.` : "",
     needNotSetProjectCount > 0 ? `${needNotSetProjectCount} with no funding need set.` : "",
-    unassessedCount > 0 ? `Coverage could not be assessed for ${counted(unassessedCount, "project")}.` : "",
+    otherUnassessedCount > 0 ? `Coverage could not be assessed for ${counted(otherUnassessedCount, "project")}.` : "",
   ].filter(Boolean).join(" ");
   const paidReimbursementTotal = projectLinksWithFunding.reduce(
     (sum, link) => roundCurrencyAmount(sum + link.fundingStack.paidReimbursementAmount),
