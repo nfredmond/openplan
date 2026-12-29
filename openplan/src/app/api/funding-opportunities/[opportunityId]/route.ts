@@ -34,9 +34,6 @@ const FUNDING_OPPORTUNITY_DECISIONS = FUNDING_OPPORTUNITY_DECISION_OPTIONS.map((
 const FUNDING_OPPORTUNITY_PROJECTION =
   "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, fit_notes, readiness_notes, decision_rationale, decided_at, summary, created_at, updated_at";
 
-/** Asked for only when one is being saved, so a database without the columns keeps every other edit. */
-const PURSUIT_PROJECTION = `${FUNDING_OPPORTUNITY_PROJECTION}, solicitation_number, submission_format_note, questions_due_at`;
-
 const paramsSchema = z.object({
   opportunityId: z.string().uuid(),
 });
@@ -242,11 +239,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (parsed.data.summary !== undefined) updates.summary = parsed.data.summary?.trim() || null;
 
     const { solicitationNumber, submissionFormatNote, questionsDueAt } = parsed.data;
-    if (solicitationNumber !== undefined) updates.solicitation_number = solicitationNumber?.trim() || null;
-    if (submissionFormatNote !== undefined) updates.submission_format_note = submissionFormatNote?.trim() || null;
-    if (questionsDueAt !== undefined) updates.questions_due_at = questionsDueAt;
-    const changesSolicitation = [solicitationNumber, submissionFormatNote, questionsDueAt].some((value) => value !== undefined);
-    const projection = changesSolicitation ? PURSUIT_PROJECTION : FUNDING_OPPORTUNITY_PROJECTION;
+    // Kept out of the shared column list, so a database without these columns
+    // still takes every other edit. The saved values go back with the row.
+    const solicitation: Record<string, string | null> = {};
+    if (solicitationNumber !== undefined) solicitation.solicitation_number = solicitationNumber?.trim() || null;
+    if (submissionFormatNote !== undefined) solicitation.submission_format_note = submissionFormatNote?.trim() || null;
+    if (questionsDueAt !== undefined) solicitation.questions_due_at = questionsDueAt;
+    Object.assign(updates, solicitation);
 
     const shouldAuditAsDecision = parsed.data.decisionState !== undefined;
     const serviceSupabase = shouldAuditAsDecision ? createServiceRoleClient() : null;
@@ -280,13 +279,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
             .update(updates)
             .eq("id", access.opportunity!.id)
             .filter("project_id", projectLinkChange.from === null ? "is" : "eq", projectLinkChange.from)
-            .select(projection)
+            .select(FUNDING_OPPORTUNITY_PROJECTION)
             .single()
         : await supabase
             .from("funding_opportunities")
             .update(updates)
             .eq("id", access.opportunity!.id)
-            .select(projection)
+            .select(FUNDING_OPPORTUNITY_PROJECTION)
             .single();
 
       if (isWriteFailure(error)) {
@@ -347,7 +346,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         return noRowsMatchedResponse({ subject: "funding opportunity", targetWasVerified: true });
       }
       const message = updateErr instanceof Error ? updateErr.message : String(updateErr);
-      if (changesSolicitation && looksLikePendingPursuitSchema(message)) {
+      if (Object.keys(solicitation).length > 0 && looksLikePendingPursuitSchema(message)) {
         return NextResponse.json({ error: PURSUIT_SCHEMA_PENDING_MESSAGE }, { status: 503 });
       }
       audit.error("funding_opportunity_update_failed", {
@@ -366,7 +365,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       durationMs: Date.now() - startedAt,
     });
 
-    return NextResponse.json({ opportunity: updatedOpportunity });
+    return NextResponse.json({ opportunity: { ...updatedOpportunity, ...solicitation } });
   } catch (error) {
     audit.error("funding_opportunity_patch_unhandled_error", { error, durationMs: Date.now() - startedAt });
     return NextResponse.json({ error: "Unexpected error while updating funding opportunity" }, { status: 500 });

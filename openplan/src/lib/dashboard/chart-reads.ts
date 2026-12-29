@@ -114,10 +114,13 @@ export function noDashboardChartRows(): DashboardChartRows {
  * ceiling means more rows may remain: that is `truncated`, which blocks the
  * figure.
  */
-async function readUpToCap<Row>(query: () => ChartFilterChain, cap: number): Promise<ChartReadOutcome<Row>> {
+async function readUpToCap<Row>(
+  query: (from: number, toInclusive: number) => PromiseLike<ReadResult>,
+  cap: number
+): Promise<ChartReadOutcome<Row>> {
   const read = await readEveryPage<Row, NonNullable<ReadResult["error"]>>(
     (from, toInclusive) =>
-      query().range(from, toInclusive) as PromiseLike<{ data: Row[] | null; error: ReadResult["error"] }>,
+      query(from, toInclusive) as PromiseLike<{ data: Row[] | null; error: ReadResult["error"] }>,
     { pageSize: READ_PAGE_SIZE, maxPages: cap / READ_PAGE_SIZE }
   );
   if (read.error) return outcome<Row>({ data: null, error: read.error }, cap);
@@ -142,14 +145,15 @@ export async function loadDashboardChartRows(
 
   const [comments, awardsResult, invoices, runsResult] = await Promise.all([
     readUpToCap<EngagementCommentRow>(
-      () =>
+      (from, toInclusive) =>
         supabase
           .from("engagement_items")
           .select("created_at, engagement_campaigns!inner(workspace_id)")
           .eq("engagement_campaigns.workspace_id", workspaceId)
           .gte("created_at", since.toISOString())
           .order("created_at", { ascending: true })
-          .order("id", { ascending: true }),
+          .order("id", { ascending: true })
+          .range(from, toInclusive),
       COMMENT_READ_CAP
     ),
     supabase
@@ -160,12 +164,13 @@ export async function loadDashboardChartRows(
       .limit(AWARD_READ_CAP),
     // Ordered by id alone, so an edit between two pages cannot move a row across them.
     readUpToCap<AwardInvoiceRow>(
-      () =>
+      (from, toInclusive) =>
         supabase
           .from("billing_invoice_records")
           .select("funding_award_id, amount, status")
           .eq("workspace_id", workspaceId)
-          .order("id", { ascending: true }),
+          .order("id", { ascending: true })
+          .range(from, toInclusive),
       INVOICE_READ_CAP
     ),
     // The workspace's analysis runs. This read used to sit inline on the

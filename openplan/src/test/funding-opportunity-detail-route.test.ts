@@ -146,18 +146,18 @@ describe("/api/funding-opportunities/[opportunityId]", () => {
         context
       );
       expect(response.status).toBe(200);
-      expect(fundingOpportunitiesUpdateMock).toHaveBeenCalledWith({
+      const saved = {
         solicitation_number: "RFP-2026-015",
         submission_format_note: null,
         questions_due_at: "2027-03-05T21:30:00.000Z",
-      });
-      expect(fundingOpportunitiesSelectMock).toHaveBeenCalledWith(
-        expect.stringContaining("solicitation_number, submission_format_note, questions_due_at")
-      );
+      };
+      expect(fundingOpportunitiesUpdateMock).toHaveBeenCalledWith(saved);
+      expect((await response.json()).opportunity).toMatchObject({ id: OPPORTUNITY_ID, ...saved });
     });
 
-    it("does not ask for the columns when another field is saved", async () => {
-      expect((await patchFundingOpportunity(jsonRequest({ title: "New title" }), context)).status).toBe(200);
+    it("leaves them out of the response when another field is saved", async () => {
+      const response = await patchFundingOpportunity(jsonRequest({ title: "New title" }), context);
+      expect((await response.json()).opportunity).not.toHaveProperty("questions_due_at");
       expect(fundingOpportunitiesSelectMock).toHaveBeenCalledWith(expect.not.stringContaining("questions_due_at"));
     });
 
