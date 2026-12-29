@@ -60,7 +60,6 @@ function renderPanel(canWriteAwards: boolean) {
       pursueFundingCount={1}
       monitorFundingCount={0}
       skipFundingCount={0}
-      pursuedFundingAmount={250000}
       openFundingCount={1}
       invoiceSummaryByFundingAwardId={new Map()}
       invoiceRecordsByFundingAwardId={new Map()}

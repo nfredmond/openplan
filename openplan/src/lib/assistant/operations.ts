@@ -910,7 +910,7 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
                 : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
                   ? `Uninvoiced ${formatCurrency(uninvoicedAwardAmount ?? 0)}`
                   : (projectGapAmount ?? 0) > 0
-                    ? `Gap ${formatCurrency(projectGapAmount)}`
+                    ? `Gap ${context.fundingSummary.gapAtMost ? "at most " : ""}${formatCurrency(projectGapAmount)}`
                     : `${context.fundingSummary.opportunityCount} linked`,
           reason:
             (context.fundingSummary.closingSoonCount ?? 0) > 0
@@ -922,7 +922,7 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
                 : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
                   ? `Part of this project's awards is not invoiced yet.${comparisonEvidenceReason}`
                   : (projectGapAmount ?? 0) > 0
-                    ? `Awards and grants being pursued do not cover this project's funding need.${comparisonEvidenceReason}`
+                    ? `Awards and grants being pursued ${context.fundingSummary.gapAtMost ? "may" : "do"} not cover this project's funding need.${comparisonEvidenceReason}`
                     : `Grants are linked to this project.${comparisonEvidenceReason}`,
           approval: "review",
           auditEvent: "assistant.operation.project.funding_agent",
@@ -1037,7 +1037,7 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
               : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
                 ? `Uninvoiced ${formatCurrency(uninvoicedAwardAmount ?? 0)}`
                 : (projectGapAmount ?? 0) > 0
-                  ? `Gap ${formatCurrency(projectGapAmount)}`
+                  ? `Gap ${context.fundingSummary.gapAtMost ? "at most " : ""}${formatCurrency(projectGapAmount)}`
                   : (context.fundingSummary.pursueCount ?? 0) > 0
                     ? `${context.fundingSummary.pursueCount} pursue`
                     : "Funding linked",
@@ -1593,7 +1593,7 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
                 : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
                   ? `Uninvoiced ${formatCurrency(uninvoicedAwardAmount ?? 0)}`
                   : (programGapAmount ?? 0) > 0
-                    ? `Gap ${formatCurrency(programGapAmount)}`
+                    ? `Gap ${context.fundingSummary.gapAtMost ? "at most " : ""}${formatCurrency(programGapAmount)}`
                     : `${context.fundingSummary.opportunityCount} linked`,
           reason:
             (context.fundingSummary.closingSoonCount ?? 0) > 0
@@ -1605,7 +1605,7 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
                 : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
                   ? "Some program awards remain uninvoiced. Review each award and its invoices in Grants."
                   : (programGapAmount ?? 0) > 0
-                    ? "This program's awards and expected funding do not cover the recorded project need. Check other funding on the project."
+                    ? `This program's awards and expected funding ${context.fundingSummary.gapAtMost ? "may" : "do"} not cover the recorded project need. Check other funding on the project.`
                     : "Grants are linked to this program.",
           approval: "review",
           auditEvent: "assistant.operation.program.funding_agent",
@@ -1669,7 +1669,7 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
               : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
                 ? `Uninvoiced ${formatCurrency(uninvoicedAwardAmount ?? 0)}`
                 : (programGapAmount ?? 0) > 0
-                  ? `Gap ${formatCurrency(programGapAmount)}`
+                  ? `Gap ${context.fundingSummary.gapAtMost ? "at most " : ""}${formatCurrency(programGapAmount)}`
                   : (context.fundingSummary.pursueCount ?? 0) > 0
                     ? `${context.fundingSummary.pursueCount} pursue`
                     : "Funding linked",

@@ -108,7 +108,6 @@ function renderPanel(params: { workspaceId: string; awardId: string; awardTitle:
       pursueFundingCount={0}
       monitorFundingCount={0}
       skipFundingCount={0}
-      pursuedFundingAmount={0}
       openFundingCount={0}
       invoiceSummaryByFundingAwardId={new Map()}
       invoiceRecordsByFundingAwardId={new Map()}

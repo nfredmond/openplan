@@ -19,7 +19,7 @@ import { loadAerialMissionsAndPackagesForProject, loadAerialProjectPosture } fro
 import { buildProjectBudgetSnapshot, type DeliverableBudgetSummary } from "@/lib/projects/budget";
 import { loadProjectBudgetInputs, projectDeliverableReadState, type ProjectBudgetQuerySupabaseLike } from "@/lib/projects/budget-queries";
 import { buildProjectControlsSummary } from "@/lib/projects/controls";
-import { awardForNextObligation, buildProjectFundingStackSummary, sumLikelyFunding } from "@/lib/projects/funding";
+import { amountsLeftOut, awardForNextObligation, buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { buildProjectSpineCrosslinkSummary, geographyLaneInput } from "@/lib/projects/project-spine-crosslinks";
 import { buildProjectSpineReadinessRollup } from "@/lib/projects/spine-readiness";
 import {
@@ -764,6 +764,7 @@ export default async function ProjectDetailPage({
     prioritizedProjectInvoices.find(
       (invoice) => !["paid", "rejected"].includes(invoice.status) && isDeadlinePast(invoice.due_date, now)
     ) ?? null;
+  const submittalAwards = fundingAwards.map(({ id, title }) => ({ id, title }));
   if(fundingAwards.some((a)=>a.latest_handoff_revision_id) && (awardInvoicesResult.error || awardInvoicesResult.count!==awardInvoicesResult.data?.length))return <p>Complete managed award invoice history is unavailable. Claim coverage remains unassessed.</p>;
   // Every award total on the Funding tab sums this read, never the six-row
   // display list (KI-2026-11-16-132). A failed read or a length that differs
@@ -791,7 +792,10 @@ export default async function ProjectDetailPage({
     awardsWithObligations,
     fundingOpportunities,
     awardInvoiceRows,
-    { reimbursementWithheldReason: awardInvoiceTotalsWithheldReason }
+    {
+      reimbursementWithheldReason: awardInvoiceTotalsWithheldReason,
+      opportunitiesUnread: fundingOpportunitiesPending || fundingOpportunitiesReadFailed,
+    }
   );
   // One destructure of one object, rather than six aliasing assignments. Two of
   // them rename (`unfundedAfterLikelyAmount` is the gap the panel calls
@@ -803,7 +807,6 @@ export default async function ProjectDetailPage({
   const monitorFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.decision_state === "monitor").length;
   const skipFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.decision_state === "skip").length;
   const openFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.opportunity_status === "open").length;
-  const pursuedFundingAmount = sumLikelyFunding(fundingOpportunities, fundingAwards);
   const linkedRtpCycleCount = existingRtpLinks.length;
   const constrainedRtpLinkCount = existingRtpLinks.filter((link) => link.portfolioRole === "constrained").length;
   const illustrativeRtpLinkCount = existingRtpLinks.filter((link) => link.portfolioRole === "illustrative").length;
@@ -1018,6 +1021,7 @@ export default async function ProjectDetailPage({
       opportunityCount: fundingStackSummary.opportunityCount,
       reimbursementPacketCount: fundingStackSummary.reimbursementPacketCount,
       unfundedAfterLikelyAmount: fundingStackSummary.unfundedAfterLikelyAmount,
+      ...amountsLeftOut(fundingStackSummary),
       awardRiskCount: fundingStackSummary.awardRiskCount,
     },
     engagement: {
@@ -1284,7 +1288,7 @@ export default async function ProjectDetailPage({
       </PageTabPanel>
 
       <PageTabPanel tabKey="delivery" active={activeTab === "delivery"}>
-          {canAccessWorkspaceAction("plans.write", projectRole) ? <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} calendar={workspaceCalendar} recordTypes={deliverableReadState === "readable" ? ["milestone", "submittal", "deliverable"] : ["milestone", "submittal"]} /> : null}
+          {canAccessWorkspaceAction("plans.write", projectRole) ? <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} calendar={workspaceCalendar} recordTypes={deliverableReadState === "readable" ? ["milestone", "submittal", "deliverable"] : ["milestone", "submittal"]} awards={submittalAwards} /> : null}
 
           <ProjectDeliveryBoard
             project={project}
@@ -1310,6 +1314,7 @@ export default async function ProjectDetailPage({
             deliverables={deliverables}
             deliverableReadState={deliverableReadState}
             budgetSummaryByDeliverableId={budgetSummaryByDeliverableId}
+            awards={submittalAwards}
             assigneeRoster={assigneeRoster}
             deliverableAssigneeColumnPending={budgetInputs.pending.deliverableAssigneeColumn}
             canWrite={canAccessWorkspaceAction("plans.write", projectRole)}
@@ -1363,7 +1368,6 @@ export default async function ProjectDetailPage({
             pursueFundingCount={pursueFundingCount}
             monitorFundingCount={monitorFundingCount}
             skipFundingCount={skipFundingCount}
-            pursuedFundingAmount={pursuedFundingAmount}
             openFundingCount={openFundingCount}
             invoiceSummaryByFundingAwardId={invoiceSummaryByFundingAwardId}
             invoiceRecordsByFundingAwardId={invoiceRecordsByFundingAwardId}

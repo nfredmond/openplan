@@ -10,6 +10,7 @@ import { HoldReceiptError } from "@/lib/assistant/stage-gate-hold-receipt";
 import { submittalApprovalHeaders, readSubmittalReceipt, recordSubmittalWithReceipt, type ProjectSubmittalAction } from "@/lib/assistant/project-submittal-receipt";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { futureOutcomeRefusal, recordDaySchema } from "@/lib/projects/record-outcome-day";
+import { submittalAwardRefusal } from "@/lib/projects/submittal-award";
 import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
 import { refuseOutOfScopeAgentRequest } from "@/lib/assistant/agent-request-scope";
 import { isBudgetClear } from "@/lib/projects/budget-history";
@@ -106,6 +107,7 @@ const createRecordSchema = z.discriminatedUnion("recordType", [
     agencyLabel: z.string().trim().max(160).optional(),
     assigneeUserId: z.string().uuid().nullable().optional(),
     referenceNumber: z.string().trim().max(160).optional(),
+    fundingAwardId: z.string().uuid().nullable().optional(),
     dueDate: z.string().trim().max(30).optional(),
     submittedAt: z.string().datetime({ offset: true }).optional(),
     reviewCycle: z.number().int().min(1).max(10).optional(),
@@ -273,6 +275,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Clear the budget on the Funding tab. That records the decision." }, { status: 400 });
     }
 
+    if (parsed.data.recordType === "submittal" && parsed.data.fundingAwardId) {
+      const refusal = await submittalAwardRefusal(supabase, project, parsed.data.fundingAwardId);
+      if (refusal) {
+        audit.warn("submittal_award_refused", { projectId: project.id, fundingAwardId: parsed.data.fundingAwardId, status: refusal.status });
+        return NextResponse.json({ error: refusal.error }, { status: refusal.status });
+      }
+    }
+
     const performInsert = async (): Promise<{ recordType: string; record: unknown }> => {
       if (parsed.data.recordType === "milestone") {
         const { data, error } = await supabase
@@ -310,13 +320,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
             agency_label: parsed.data.agencyLabel?.trim() || null,
             ...(parsed.data.assigneeUserId !== undefined ? { assignee_user_id: parsed.data.assigneeUserId } : {}),
             reference_number: parsed.data.referenceNumber?.trim() || null,
+            ...(parsed.data.fundingAwardId ? { funding_award_id: parsed.data.fundingAwardId } : {}),
             due_date: parsed.data.dueDate?.trim() || null,
             submitted_at: parsed.data.submittedAt?.trim() || null,
             review_cycle: parsed.data.reviewCycle ?? 1,
             notes: parsed.data.notes?.trim() || null,
             created_by: user.id,
           })
-          .select("id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, due_date, submitted_at, review_cycle, notes, created_at")
+          .select("id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, funding_award_id, due_date, submitted_at, review_cycle, notes, created_at")
           .single();
         if (error) throw new Error(error.message, { cause: error });
         return { recordType: "submittal", record: data };

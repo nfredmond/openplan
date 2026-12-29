@@ -231,7 +231,6 @@ function renderFundingPanel({
       pursueFundingCount={0}
       monitorFundingCount={0}
       skipFundingCount={0}
-      pursuedFundingAmount={0}
       openFundingCount={0}
       awardInvoiceTotalsWithheldReason={withheld}
       invoiceSummaryByFundingAwardId={new Map([[AWARD_ID, summarizeBillingInvoiceRecords(invoices)]])}

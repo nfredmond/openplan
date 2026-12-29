@@ -168,7 +168,7 @@ describe("PATCH a project record's wording and dates", () => {
       const response = await patch(payload);
       expect(response.status, JSON.stringify(payload)).toBe(409);
       expect((await response.json()).error).toBe(
-        "This record comes from the award terms, so its title and dates cannot be edited here."
+        "This record comes from the award terms, so its title, dates and award cannot be edited here."
       );
     }
     expect(updates).toEqual([]);

@@ -2,7 +2,9 @@ import { isWriteFailure, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { assessedFundingNumber } from "@/lib/grants/award-handoff";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  amountsLeftOut,
   buildProjectFundingStackSummary,
+  type FundingAmountsLeftOut,
   type FundingAwardLike,
   type FundingInvoiceLike,
   type FundingOpportunityLike,
@@ -12,7 +14,7 @@ import {
   type ProjectFundingStackStatus,
 } from "@/lib/projects/funding";
 
-export type ProjectRtpPosture = {
+export type ProjectRtpPosture = FundingAmountsLeftOut & {
   sourceEpoch: number | string;
   comparableFunding?: import("@/lib/grants/award-handoff").ComparableFunding;
   status: ProjectFundingStackStatus;
@@ -162,6 +164,7 @@ export async function rebuildProjectRtpPosture({
     remainingFundingGap: assessedFundingNumber(summary.remainingFundingGap),
     remainingMatchGap: assessedFundingNumber(summary.remainingMatchGap),
     unfundedAfterLikelyAmount: assessedFundingNumber(summary.unfundedAfterLikelyAmount),
+    ...amountsLeftOut(summary),
     nextObligationAt: summary.nextObligationAt,
     awardRiskCount: summary.awardRiskCount,
     awardCount: awards.length,

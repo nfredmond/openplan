@@ -997,7 +997,7 @@ export default async function ReportsPage({
                       </span>
                       {(report.fundingSnapshot.unfundedAfterLikelyAmount ?? 0) > 0 ? (
                         <span className="module-record-chip">
-                          Uncovered {formatMoney(report.fundingSnapshot.unfundedAfterLikelyAmount, { precision: "whole" })}
+                          Uncovered {report.fundingSnapshot.gapAtMost ? "at most " : ""}{formatMoney(report.fundingSnapshot.unfundedAfterLikelyAmount, { precision: "whole" })}
                         </span>
                       ) : report.fundingSnapshot.hasTargetNeed &&
                         report.fundingSnapshot.unfundedAfterLikelyAmount === null ? (

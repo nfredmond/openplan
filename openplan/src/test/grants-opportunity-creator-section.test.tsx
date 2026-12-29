@@ -91,6 +91,24 @@ describe("GrantsOpportunityCreatorSection", () => {
     expect(screen.getByText(/Need \$200,000/)).toBeInTheDocument();
   });
 
+  it("says the gap is at most that figure when a pursued call has no amount", () => {
+    render(
+      <GrantsOpportunityCreatorSection
+        calendar={null}
+        fundingOpportunityCreatorProject={baseProject}
+        fundingOpportunityCreatorMode="gap"
+        focusedFundingGapProject={{
+          summary: { unfundedAfterLikelyAmount: 120000, likelyFundingAmount: 80000, fundingNeedAmount: 200000, pursuedWithoutAmountCount: 1, gapAtMost: true },
+        }}
+        focusedFundingSourcingProject={null}
+        activeFocusedProjectId="project-1"
+        programOptions={emptyOptions.programs}
+        projectOptions={emptyOptions.projects}
+      />
+    );
+    expect(screen.getByText("Remaining gap at most $120,000.00 (no amount on 1 pursued call) · Pursued at least $80,000.00 · Need $200,000.00")).toBeInTheDocument();
+  });
+
   it("does not show focused callout when creator project is not the active focused project", () => {
     render(
       <GrantsOpportunityCreatorSection

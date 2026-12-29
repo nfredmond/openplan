@@ -2,7 +2,7 @@ import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/wo
 import type { createClient } from "@/lib/supabase/server";
 import { assertCompleteFundingRead, readComparableFunding } from "@/lib/grants/award-handoff";
 import type { ReportNarrativeDraftRow } from "@/components/reports/report-narrative-draft-panel";
-import type { PortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { amountsLeftOut, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { sectionSupportsAiNarrative } from "@/lib/reports/catalog";
 import type { ReportScenarioSetLink } from "@/lib/reports/scenario-provenance";
 import type {
@@ -254,6 +254,10 @@ export function asPortfolioFundingSnapshot(
       asNullableNumber(record.totalPotentialFundingAmount),
     unfundedAfterLikelyAmount:
       asNullableNumber(record.unfundedAfterLikelyAmount),
+    ...amountsLeftOut({
+      pursuedWithoutAmountCount: asNullableNumber(record.pursuedWithoutAmountCount) ?? 0,
+      gapAtMost: record.gapAtMost === true,
+    }),
     paidReimbursementAmount:
       asNullableNumber(record.paidReimbursementAmount),
     outstandingReimbursementAmount:

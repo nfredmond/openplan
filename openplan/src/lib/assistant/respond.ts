@@ -42,6 +42,7 @@ import type { WorkspaceCommandQueueItem, WorkspaceOperationsSummary } from "@/li
 import { getReportPacketFreshness } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { formatMoney } from "@/lib/money/format";
+import { fundingGapText, noAmountNote } from "@/lib/projects/funding";
 import { scoreValueForPresentation } from "@/lib/analysis/score-presentation";
 
 function asNumber(value: unknown): number | null {
@@ -508,7 +509,7 @@ function fundingLines(context: FundingRecordContext): string[] {
       : funding.gapAmount === null
         ? "The funding gap could not be worked out."
         : funding.gapAmount > 0
-          ? `Still uncovered after ${context.kind === "program" ? "this program's " : ""}awards and grants being pursued: ${formatCurrency(funding.gapAmount)}.`
+          ? `Still uncovered after ${context.kind === "program" ? "this program's " : ""}awards and grants being pursued: ${fundingGapText(formatCurrency(funding.gapAmount), funding)}.`
           : null,
   ].filter((line): line is string => Boolean(line));
 }
@@ -576,8 +577,10 @@ function fundingStep(context: FundingRecordContext): NextStep | null {
   }
   if (funding.gapAmount !== null && funding.gapAmount > 0) {
     return {
-      title: `Close the ${formatCurrency(funding.gapAmount)} funding gap`,
-      detail: "This is what is left after awards and grants being pursued.",
+      title: funding.gapAtMost
+        ? `Close a funding gap of at most ${formatCurrency(funding.gapAmount)}`
+        : `Close the ${formatCurrency(funding.gapAmount)} funding gap`,
+      detail: `This is what is left after awards and grants being pursued.${funding.pursuedWithoutAmountCount ? ` ${noAmountNote(funding.pursuedWithoutAmountCount)}.` : ""}`,
       href: opportunities,
     };
   }
@@ -1527,7 +1530,7 @@ function buildProjectResponse(context: ProjectAssistantContext, workflowId: stri
       opportunitiesUnavailable
         ? fundingOpportunityFallback
         : (funding.opportunityCount ?? 0) > 0
-          ? `${counted(funding.opportunityCount ?? 0, "funding opportunity", "funding opportunities")} linked.${funding.gapAmount !== null && funding.gapAmount > 0 ? ` ${formatCurrency(funding.gapAmount)} is still uncovered.` : ""}`
+          ? `${counted(funding.opportunityCount ?? 0, "funding opportunity", "funding opportunities")} linked.${funding.gapAmount !== null && funding.gapAmount > 0 ? ` ${funding.gapAtMost ? "At most " : ""}${formatCurrency(funding.gapAmount)} is still uncovered.` : ""}`
           : "No funding opportunities are linked.",
       controlFailure
         ? unknownBecauseUnread(controlFailure, "the open risks and issues")

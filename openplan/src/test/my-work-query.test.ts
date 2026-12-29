@@ -210,6 +210,15 @@ describe("my work — the union read", () => {
     expect(idsOf(blocks.deadlines)).not.toContain("s-accepted");
   });
 
+  it("names the award a submittal goes out under, and says nothing when it names none", async () => {
+    const detail = async (db = buildDb()) => (await load({ db })).result.items.find((item) => item.id === "s-mine")?.detail;
+    expect(await detail()).not.toMatch(/award/i);
+    const db = buildDb();
+    const submittal = db.project_submittals.find((row) => row.id === "s-mine")!;
+    submittal.funding_award_id = db.funding_awards.find((row) => row.title === "Construction award")!.id;
+    expect(await detail(db)).toContain("award Construction award");
+  });
+
   it("leaves out a submittal that has been sent, and lists it again when it comes back", async () => {
     // `s-sent` was due August 3 and NOW is August 11. It is with the reviewer.
     expect(idsOf((await load({ scope: "all_projects" })).result.items)).not.toContain("s-sent");

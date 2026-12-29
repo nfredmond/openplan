@@ -403,17 +403,21 @@ describe("buildAcceptedSectionNarratives", () => {
 
 describe("the funding note in a printed report", () => {
   it("does not report a missing funding need as no remaining gap", () => {
-    const html = (need: number | null) =>
+    const html = (need: number | null, opportunities: Array<{ decision_state: string; expected_award_amount: number | null }> = []) =>
       buildReportHtml(baseData({
         sections: [{ id: "section-1", section_key: "project_overview", title: "Project", enabled: true, sort_order: 0, config_json: {} }],
         projectFundingSnapshot: buildProjectFundingSnapshot({
           profile: need === null ? null : { funding_need_amount: need },
           awards: [{ awarded_amount: 100 }],
+          opportunities,
         }),
       }));
 
     expect(html(null)).toContain("Funding need not set, so the remaining gap is not known.");
     expect(html(null)).not.toContain("No remaining funding gap");
     expect(html(100)).toContain("No remaining funding gap was recorded in this snapshot.");
+    // A pursued call with no amount could still close the gap.
+    expect(html(300, [{ decision_state: "pursue", expected_award_amount: 0 }])).toContain("Uncovered after likely dollars: $200 •");
+    expect(html(300, [{ decision_state: "pursue", expected_award_amount: null }])).toContain("Uncovered after likely dollars: at most $200 (no amount on 1 pursued call) •");
   });
 });

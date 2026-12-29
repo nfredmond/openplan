@@ -19,6 +19,7 @@ type Props = {
   fundedProjectCount: number;
   likelyCoveredProjectCount: number;
   unfundedProjectCount: number;
+  gapCountAtMost: boolean;
   paidReimbursementTotal: number;
   outstandingReimbursementTotal: number;
   uninvoicedAwardTotal: number;
@@ -36,6 +37,7 @@ export function RtpRegistryOverview({
   fundedProjectCount,
   likelyCoveredProjectCount,
   unfundedProjectCount,
+  gapCountAtMost,
   paidReimbursementTotal,
   outstandingReimbursementTotal,
   uninvoicedAwardTotal,
@@ -64,7 +66,7 @@ export function RtpRegistryOverview({
               {
                 label: "Linked projects",
                 value: linkedProjectCount,
-                note: `${fundedProjectCount} funded, ${likelyCoveredProjectCount} likely, ${unfundedProjectCount} with a gap`,
+                note: `${fundedProjectCount} funded, ${likelyCoveredProjectCount} likely, ${gapCountAtMost ? "at most " : ""}${unfundedProjectCount} with a gap`,
               },
               {
                 label: "Reimbursement outstanding",

@@ -13,6 +13,7 @@ type FundingSnapshotLike = {
   reimbursementPacketCount: number;
   committedFundingAmount: number | null;
   unfundedAfterLikelyAmount: number | null;
+  gapAtMost?: boolean;
   uninvoicedAwardAmount: number | null;
   label: string;
   pipelineLabel: string;
@@ -82,7 +83,7 @@ export function buildFundingPostureDriftItem(
     liveFundingSnapshot.unfundedAfterLikelyAmount
   ) {
     fundingValueChanges.push(
-      `Uncovered after likely dollars: ${formatRecordedAmount(storedFundingSnapshot.unfundedAfterLikelyAmount)} -> ${formatRecordedAmount(liveFundingSnapshot.unfundedAfterLikelyAmount)}.`
+      `Uncovered after likely dollars: ${storedFundingSnapshot.gapAtMost ? "at most " : ""}${formatRecordedAmount(storedFundingSnapshot.unfundedAfterLikelyAmount)} -> ${liveFundingSnapshot.gapAtMost ? "at most " : ""}${formatRecordedAmount(liveFundingSnapshot.unfundedAfterLikelyAmount)}.`
     );
   }
   if (
