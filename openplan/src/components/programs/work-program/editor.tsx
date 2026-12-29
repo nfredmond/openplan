@@ -127,7 +127,7 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
   const coverage = workProgramCoverage(draft, preparation.sources);
   return <div className="min-w-0 space-y-6">
     <div className="rounded-lg border p-4 text-sm">{!canWrite && <ReadOnlyAccessNote />}<p>This is a draft. It does not adopt a program, approve spending, assign work or record costs.</p><p className="mt-2">{preparation.latest ? `You are ${canWrite ? "editing" : "reading"} version ${baseRevision}. The latest saved version is ${preparation.latest.revision}.` : "Nothing saved yet."}{dirty ? " You have unsaved changes." : ""}{recovered ? " Unsaved changes from this tab were brought back." : ""}</p></div>
-    <WorkProgramWorkflow programId={programId} workspaceId={workspaceId} userId={userId} preparation={preparation} dirty={dirty} canWrite={canWrite} saving={busy} documents={evidenceDocuments} onAmendment={loadLatest} />
+    <WorkProgramWorkflow programId={programId} workspaceId={workspaceId} userId={userId} preparation={preparation} dirty={dirty} behind={baseRevision !== (preparation.latest?.revision ?? 0)} canWrite={canWrite} saving={busy} documents={evidenceDocuments} onAmendment={loadLatest} />
     <WorkProgramSources programId={programId} workspaceId={workspaceId} sources={selectedSources} documents={documents} canWrite={canWrite && !busy} onAttached={refreshSources} onSelectVersion={(sourceId, versionId) => {
       const converted = upgradeWorkProgramDraft(draft);
       const p = converted.preparation!;

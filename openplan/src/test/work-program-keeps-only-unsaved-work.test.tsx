@@ -12,7 +12,7 @@ vi.mock("@/components/programs/work-program/sources", () => ({
   WorkProgramSources: ({ onAttached }: { onAttached: () => Promise<void> }) => <button type="button" onClick={() => void onAttached()}>Attach</button>,
 }));
 
-const KEY = "openplan-work-program:workspace:planner:program", BACK = /Your unsaved changes are back/;
+const KEY = "openplan-work-program:workspace:planner:program", BACK = /Your unsaved changes are back/, NEWER = "A newer version was saved. Load it before you save a review action.";
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const saved = (revision: number, introduction: string) => ({
   id: id(revision), revision, created_by: id(90), content_sha256: String(revision).repeat(64), created_at: "2026-12-01T00:00:00Z",
@@ -50,6 +50,22 @@ describe("the work program editor", () => {
     expect(document.body.textContent).not.toContain("You have unsaved changes.");
     first.unmount();
     expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("takes no review action on a newer version until that version is loaded", async () => {
+    open(preparation(v3));
+    await screen.findByText(/Review status: Draft/);
+    const note = () => screen.getByLabelText("Review note or requested changes"), action = () => screen.getByRole("button", { name: "Save selected action" });
+    fireEvent.change(note(), { target: { value: "Adopted by the board" } });
+    expect(action()).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Attach" }));
+    await screen.findByText(NEWER);
+    expect(action()).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes and load the saved version" }));
+    await waitFor(() => expect(narrative()).toHaveValue("A colleague's version four"));
+    expect(screen.queryByText(NEWER)).toBeNull();
+    expect(note()).toHaveValue("Adopted by the board");
+    await waitFor(() => expect(action()).toBeEnabled());
   });
 
   it("says nothing about a copy that matches the saved version", async () => {
