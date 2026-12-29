@@ -177,6 +177,62 @@ export function startMap(
   };
 }
 
+export type MapViewState = "loading" | "switching" | "loaded" | "failed" | "switchFailed";
+
+/**
+ * Install layers on style.load, but wait for the map's first frame and sources
+ * before allowing interaction. load fires once per map. On later backgrounds
+ * wait for idle after the new style has installed, even if the old map was idle.
+ * startMap owns the initial deadline. A failed switch can still arrive late.
+ */
+export function trackMapView(map: mapboxgl.Map, firstDraw: () => void, report: (state: MapViewState) => void) {
+  let installed = false;
+  let loadedOnce = false;
+  let ready = false;
+  let disposed = false;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+
+  const fail = () => {
+    if (disposed || ready) return;
+    clearTimeout(deadline);
+    report(loadedOnce ? "switchFailed" : "failed");
+  };
+  const finish = () => {
+    if (disposed || !installed || ready) return;
+    clearTimeout(deadline);
+    if (!loadedOnce) firstDraw();
+    loadedOnce = true;
+    ready = true;
+    report("loaded");
+  };
+  map.on("style.load", () => { installed = true; });
+  map.on("load", () => { if (!loadedOnce) finish(); });
+  map.on("idle", () => { if (loadedOnce) finish(); });
+  map.on("error", fail);
+
+  return {
+    get ready() { return ready && !disposed; },
+    get installed() { return installed && !disposed; },
+    switchStyle(url: string) {
+      ready = false;
+      installed = false;
+      clearTimeout(deadline);
+      report(loadedOnce ? "switching" : "loading");
+      if (loadedOnce) deadline = setTimeout(fail, MAP_ARRIVAL_LIMIT_MS);
+      try {
+        // A style diff can finish without emitting style.load.
+        map.setStyle(url, { diff: false });
+      } catch {
+        fail();
+      }
+    },
+    dispose() {
+      disposed = true;
+      clearTimeout(deadline);
+    },
+  };
+}
+
 /**
  * Fonts for a text layer drawn on top of the basemap.
  *

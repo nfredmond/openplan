@@ -207,7 +207,7 @@ describe("the map with no Mapbox key", () => {
     map.renderedFeatures = [
       { layer: { id: "engagement-clusters" }, properties: { cluster_id: 7 }, geometry: { type: "Point", coordinates: [-121.05, 39.2] } },
     ];
-    act(() => map.tap());
+    act(() => { map.emit("load"); map.tap(); });
     await waitFor(() => expect(map.easeToCalls).toContainEqual({ center: [-121.05, 39.2], zoom: 16 }));
   });
 
@@ -374,6 +374,8 @@ describe("a Mapbox key still wins", () => {
       await mapLibraryLoaded();
       expect(fakeMaps()).toHaveLength(1);
       act(() => lastFakeMap().loadStyle());
+      expect(screen.getByTestId("portal-map-stage-unavailable")).toBeInTheDocument();
+      act(() => lastFakeMap().emit("load"));
       expect(screen.queryByTestId("portal-map-stage-unavailable")).toBeNull();
       expect(screen.queryByText(EN_MESSAGES.messages["portal.stepWhereHelpNoMap"])).toBeNull();
     } finally {

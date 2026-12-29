@@ -41,7 +41,7 @@
  * OpenPlan's side of the boundary: which layers exist after which lifecycle
  * event, and what the popup node actually contains.
  */
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resolvePublicBasemapConfig } from "@/lib/cartographic/basemaps";
@@ -94,7 +94,7 @@ async function renderMap(styleUrl: string) {
   );
   await mapLibraryLoaded();
   const map = lastFakeMap();
-  act(() => map.loadStyle());
+  act(() => { map.loadStyle(); map.emit("load"); });
   return { view, map };
 }
 
@@ -118,14 +118,58 @@ describe("the crash layers and a background switch", () => {
     vi.useFakeTimers();
     try {
       const { SafetyCrashMap } = await import("@/components/safety/safety-crash-map");
-      const view = render(<SafetyCrashMap collection={COLLECTION} bbox={null} styleUrl={styleUrlFor("streets")} />);
+      const ready = vi.fn();
+      const select = vi.fn();
+      const view = render(<SafetyCrashMap collection={COLLECTION} bbox={null} styleUrl={styleUrlFor("streets")}
+        onMapReady={ready} onSelect={select} />);
       await act(async () => { await vi.dynamicImportSettled(); });
       const map = lastFakeMap();
       act(() => { vi.advanceTimersByTime(15_000); });
       expect(view.getByRole("button", { name: "Try again" })).toBeInTheDocument();
-      act(() => map.loadStyle());
+      act(() => map.loadStyleWhileTilesStream());
+      expect(map.sourceIds()).toContain("safety-crashes");
+      act(() => map.tap());
+      expect(select).not.toHaveBeenCalled();
+      expect(ready).not.toHaveBeenCalled();
+      expect(view.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+      act(() => map.emit("load"));
+      expect(ready).toHaveBeenCalledWith(map);
+      act(() => map.tap());
+      expect(select).toHaveBeenCalledWith(null);
       expect(view.queryByRole("button", { name: "Try again" })).toBeNull();
       expect(map.removed).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["error", "stall"])("retries a background %s and ignores the retired map", async (failure) => {
+    vi.useFakeTimers();
+    try {
+      const { SafetyCrashMap } = await import("@/components/safety/safety-crash-map");
+      const select = vi.fn();
+      const ready = vi.fn();
+      const props = { collection: COLLECTION, bbox: null, onMapReady: ready, onSelect: select };
+      const view = render(<SafetyCrashMap {...props} styleUrl={styleUrlFor("streets")} />);
+      await mapLibraryLoaded();
+      const old = lastFakeMap();
+      act(() => { old.loadStyle(); old.emit("load"); });
+      view.rerender(<SafetyCrashMap {...props} styleUrl={styleUrlFor("satellite")} />);
+      if (failure === "error") act(() => old.failStyle());
+      else act(() => vi.advanceTimersByTime(15_000));
+      fireEvent.click(view.getByRole("button", { name: "Try again" }));
+      await mapLibraryLoaded();
+      const current = lastFakeMap();
+      expect(current.options.style).toBe(styleUrlFor("satellite"));
+      expect(old.removed).toBe(true);
+      ready.mockClear();
+      act(() => { old.loadStyle(); old.emit("load"); old.settleTiles(); old.failStyle(); old.tap(); });
+      expect(ready).not.toHaveBeenCalled();
+      expect(select).not.toHaveBeenCalled();
+      expect(view.getByText("Loading the map…")).toBeInTheDocument();
+      act(() => { current.loadStyle(); current.emit("load"); });
+      expect(ready).toHaveBeenCalledWith(current);
+      expect(current.sourceData("safety-crashes")).toEqual(COLLECTION);
     } finally {
       vi.useRealTimers();
     }

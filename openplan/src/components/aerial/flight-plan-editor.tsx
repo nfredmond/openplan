@@ -34,6 +34,7 @@ import {
   returnHomeNote,
   type ParsedFlightSnapshot,
 } from "@/lib/aerial/flight-exports";
+import { useMapStartup } from "@/lib/maps/use-map-startup";
 import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
 import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
@@ -323,7 +324,7 @@ export function FlightPlanEditor({
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const mapReadyRef = useRef(false);
   // The browser could not start the map library (no WebGL), or MapLibre never arrived.
-  const [mapCannotStart, setMapCannotStart] = useState(false);
+  const { attempt, cannotStart, delayed, retry, startup } = useMapStartup();
   const [mapDrawn, setMapDrawn] = useState(false);
 
   const aoiRing = hasAoi ? (aoiGeojson as AoiPolygon).coordinates[0] : null;
@@ -338,7 +339,7 @@ export function FlightPlanEditor({
     if (!hasAoi || !container || mapRef.current || MAP_ENGINE.kind === "none") return;
     const ring = (aoiGeojson as AoiPolygon).coordinates[0];
     const bounds = ringBounds(ring);
-    return startMap(MAP_ENGINE, (gl) => {
+    return startMap(MAP_ENGINE, (gl, firstDraw) => {
       const map = new gl.Map({
         container,
         style: styleForEngine(MAP_ENGINE, "mapbox://styles/mapbox/dark-v11") as string,
@@ -354,6 +355,7 @@ export function FlightPlanEditor({
       // Mapbox, OpenStreetMap and any open style's sources require visible attribution.
       map.addControl(new gl.AttributionControl({ compact: true }), "bottom-right");
       map.on("load", () => {
+        if (mapRef.current !== map) return;
         // Same visual family as mission-aoi-editor: sky-blue AOI; the flight
         // grid gets amber lines and small amber trigger points over it.
         map.addSource("flight-plan-aoi", {
@@ -399,23 +401,24 @@ export function FlightPlanEditor({
           },
           filter: ["==", ["geometry-type"], "Point"],
         });
-        mapReadyRef.current = true;
-        setMapDrawn(true);
         const source = map.getSource("flight-plan-grid") as mapboxgl.GeoJSONSource | undefined;
         if (source && displayLinesRef.current) {
           source.setData(gridFeatureCollection(displayLinesRef.current));
         }
+        mapReadyRef.current = true;
+        firstDraw();
+        setMapDrawn(true);
       });
       mapRef.current = map;
       return () => {
         stopSizing();
         mapReadyRef.current = false;
         setMapDrawn(false);
-        map.remove();
         mapRef.current = null;
+        map.remove();
       };
-    }, setMapCannotStart);
-  }, [hasAoi, aoiGeojson, editingArea, created, mapCannotStart]);
+    }, startup);
+  }, [hasAoi, aoiGeojson, editingArea, created, cannotStart, attempt, startup]);
 
   // The load handler above may run before the first grid exists; keep the
   // latest lines in a ref so either side (map ready / lines changed) can draw.
@@ -651,6 +654,18 @@ export function FlightPlanEditor({
       : null;
 
   const fieldClass = "flex flex-col gap-1 text-xs text-muted-foreground";
+
+  const mapNotice = (
+    <MapUnavailableNotice
+      title="Map preview unavailable"
+      cause={cannotStart || delayed ? "cannot_start" : "not_set_up"}
+      className={delayed && !cannotStart ? "absolute inset-0 overflow-auto bg-background" : undefined}
+      unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
+      stillWorks={repeat ? "Check the boundary on the mission map before flying." : "Generation, statistics, saving and exports still work."}
+    >
+      {cannotStart || delayed ? <MapRetryButton mapRef={mapContainerRef} onRetry={retry} /> : null}
+    </MapUnavailableNotice>
+  );
 
   const form = (
     <div className="space-y-4">
@@ -941,14 +956,14 @@ export function FlightPlanEditor({
         />
       ) : null}
 
-      {editingArea ? null : MAP_ENGINE.kind !== "none" && !mapCannotStart ? (
+      {editingArea ? null : MAP_ENGINE.kind !== "none" && !cannotStart ? (
         <div className="relative overflow-hidden rounded-xl border border-border">
           <div
             ref={mapContainerRef}
             aria-label="Flight plan preview map"
             className="h-[380px] w-full bg-muted/10"
           />
-          {!mapDrawn ? <MapUnavailableNotice cause="loading" /> : displaySource ? (
+          {!mapDrawn ? delayed ? mapNotice : <MapUnavailableNotice cause="loading" /> : displaySource ? (
             <div className="absolute bottom-3 left-3 rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm">
               {displaySource === "generated"
                 ? previewStale
@@ -959,14 +974,7 @@ export function FlightPlanEditor({
           ) : null}
         </div>
       ) : (
-        <MapUnavailableNotice
-          title="Map preview unavailable"
-          cause={mapCannotStart ? "cannot_start" : "not_set_up"}
-          unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
-          stillWorks={repeat ? "Check the boundary on the mission map before flying." : "Generation, statistics, saving and exports still work."}
-        >
-          {mapCannotStart ? <MapRetryButton mapRef={mapContainerRef} onRetry={() => setMapCannotStart(false)} /> : null}
-        </MapUnavailableNotice>
+        mapNotice
       )}
 
       {stats ? (

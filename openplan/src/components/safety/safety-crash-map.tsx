@@ -15,7 +15,7 @@ import { isCrashSeverity } from "@/lib/safety/vocabulary";
 // The casualty sentence is SHARED with the shell map's inspector. Both used to
 // own a copy and both got it wrong the same way — a null count rendered as 0.
 import { describeCrashCasualtyLine } from "@/lib/cartographic/crash-feature-to-selection";
-import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
+import { deploymentMapEngine, startMap, styleForEngine, trackMapView } from "@/lib/maps/map-engine";
 import { whenStyleAccepts } from "@/lib/maps/when-style-accepts";
 import { CONTINENTAL_US_CENTER } from "@/lib/models/study-area";
 import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
@@ -212,6 +212,7 @@ export function SafetyCrashMap({
   // The browser could not start the map library (no WebGL), or MapLibre never
   // arrived. Shown as the notice below instead of a blank box.
   const { attempt, cannotStart, delayed, retry, startup } = useMapStartup();
+  const viewRef = useRef<ReturnType<typeof trackMapView> | null>(null);
   const [drawn, setDrawn] = useState(false);
   // Both engines arrive after the first effects run. Bumped when ready, so the
   // framing and focus effects below run again against a map that now exists.
@@ -391,21 +392,20 @@ export function SafetyCrashMap({
 
         const source = map.getSource(CRASH_SOURCE_ID) as mapboxgl.GeoJSONSource | undefined;
         source?.setData(collectionRef.current ?? EMPTY_COLLECTION);
-
-        // ANNOUNCED AFTER THE CRASH LAYERS EXIST, not before. Whoever is binding
-        // workspace layers to this map resolves its anchor by looking for a crash
-        // layer, and an anchor resolved against an empty style returns
-        // `undefined` — which Mapbox reads as "on top". Saying "ready" one line
-        // earlier is the difference between the agency's parcel fabric sitting
-        // under the collisions and sitting over them.
-        onMapReadyRef.current?.(map);
-        firstDraw();
-        setDrawn(true);
       };
 
       map.on("style.load", paint);
+      // Bind workspace layers only after their crash-layer anchors are drawn.
+      const view = trackMapView(map, firstDraw, (state) => {
+        const ready = state === "loaded";
+        setDrawn(ready);
+        if (state !== "loading") startup.onDelayed(state === "failed" || state === "switchFailed");
+        onMapReadyRef.current?.(ready ? map : null);
+      });
+      viewRef.current = view;
 
       map.on("mouseenter", CRASH_CORE_LAYER_ID, (event) => {
+        if (!view.ready) return;
         map.getCanvas().style.cursor = "pointer";
         const feature = event.features?.[0];
         if (!feature) return;
@@ -452,17 +452,20 @@ export function SafetyCrashMap({
       // omitted — that distinction needs the acquisition's coverage declaration,
       // which lives on the page, not on the point.
       map.on("click", CRASH_CORE_LAYER_ID, (event) => {
+        if (!view.ready) return;
         const feature = event.features?.[0];
         const id = feature?.properties?.id;
         if (typeof id === "string") onSelectRef.current?.(id);
       });
 
       map.on("click", (event) => {
+        if (!view.ready) return;
         const hits = map.queryRenderedFeatures(event.point, { layers: [CRASH_CORE_LAYER_ID] });
         if (hits.length === 0) onSelectRef.current?.(null);
       });
 
       map.on("mouseleave", CRASH_CORE_LAYER_ID, () => {
+        if (mapRef.current !== map) return;
         map.getCanvas().style.cursor = "";
         popup.remove();
       });
@@ -501,9 +504,11 @@ export function SafetyCrashMap({
       resizeObserver?.observe(map.getContainer());
 
       return () => {
+        view.dispose();
+        viewRef.current = null;
+        mapRef.current = null;
         resizeObserver?.disconnect();
         map.remove();
-        mapRef.current = null;
         setDrawn(false);
         // The binding hook must stop painting into a map that no longer exists.
         onMapReadyRef.current?.(null);
@@ -521,7 +526,7 @@ export function SafetyCrashMap({
     styleUrlRef.current = styleUrl;
     // MapLibre draws the operator's one style; the picker offers nothing to swap to.
     if (MAP_ENGINE.kind !== "mapbox") return;
-    map.setStyle(styleUrl);
+    viewRef.current?.switchStyle(styleUrl);
   }, [styleUrl, mapGeneration]);
 
   useEffect(() => {
