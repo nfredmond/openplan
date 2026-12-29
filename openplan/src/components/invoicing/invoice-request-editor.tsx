@@ -13,7 +13,7 @@ import { readRequestAmounts } from "@/lib/invoicing/typed-request-amounts";
 import { formatMoney } from "@/lib/money/format";
 import { moneyCents } from "@/lib/money/optional-amount";
 import { describeRequestFailure } from "@/lib/http/request-failure";
-import { useRegisterNotice } from "./request-register";
+import { useRegisterNotice } from "./register-with-notice";
 
 /** The saved request, as the register read it. */
 export type EditableInvoiceRequest = {
