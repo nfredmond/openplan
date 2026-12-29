@@ -1,3 +1,4 @@
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 /**
  * THE MAP'S ONE LINK OPENS WHAT ITS LABEL NAMES.
  *

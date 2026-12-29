@@ -1,3 +1,5 @@
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refresh }) }));
 import { readFileSync } from "node:fs";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -403,6 +405,28 @@ describe("PublicSurveyForm", () => {
       { questionId: "q-map", answer: { note: "Main Street at the school" } },
     ]);
     await screen.findByText("Thank you. Your survey response has been received.");
+  });
+
+  it("refreshes a changed survey in place, keeping words and omitting deleted questions", async () => {
+    const send = vi.spyOn(global, "fetch").mockResolvedValueOnce(new Response("{}", { status: 409 })).mockResolvedValue(mockOkResponse());
+    const text = SOURCE_QUESTIONS.filter((question) => question.questionType === "free_text");
+    const props = { shareToken: "token12345678", messages: EN_BUNDLE };
+    const view = render(<PublicSurveyForm {...props} questions={await englishQuestions([SOURCE_QUESTIONS[0], ...text])} configurationVersionId="a" />);
+    fireEvent.click(screen.getByRole("radio", { name: "Bike lane" }));
+    fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "More trees" } });
+    const submit = () => fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
+    submit();
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    view.rerender(<PublicSurveyForm {...props} questions={await englishQuestions([...text, SOURCE_QUESTIONS[1]])} configurationVersionId="b" />);
+    expect(await screen.findByRole("status")).toHaveTextContent("The survey changed");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("Which modes do you use?")).toBeTruthy();
+    expect(screen.getByPlaceholderText("Type your response")).toHaveValue("More trees");
+    submit();
+    await screen.findByText("Thank you. Your survey response has been received.");
+    expect(JSON.parse(String(send.mock.calls[1][1]?.body))).toMatchObject({
+      configurationVersionId: "b", answers: [{ questionId: text[0].id, answer: { text: "More trees" } }],
+    });
   });
 
   it("moves the resident to the receipt after sending, and not after a reload", async () => {

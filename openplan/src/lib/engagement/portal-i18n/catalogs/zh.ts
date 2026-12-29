@@ -252,6 +252,7 @@ export const ZH_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.saveForLater": "保存，稍后完成",
   "survey.savingDraft": "正在保存…",
   "survey.draftDeviceOnly": "您的回答会留在此设备的此浏览器中。选择“{save}”后，本站还会将草稿保留 {days} 天。",
+  "survey.changed": "问卷已更新，您的答案已恢复，请在提交前核对。",
   "survey.answersRestored": "我们已恢复您保存的回答。",
   "survey.notYours": "如果不是您的，请开始新草稿。",
   "survey.sharedComputer": "您的回答仍保存在此浏览器中。在共用电脑上，请使用下方按钮将其清除。",

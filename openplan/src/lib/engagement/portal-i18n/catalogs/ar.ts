@@ -252,6 +252,7 @@ export const AR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.saveForLater": "حفظ وإكمال لاحقًا",
   "survey.savingDraft": "جارٍ الحفظ…",
   "survey.draftDeviceOnly": "تبقى إجاباتك في هذا المتصفح على هذا الجهاز. كما يحتفظ خيار «{save}» بمسودة على هذا الموقع لمدة {days} يومًا.",
+  "survey.changed": "تغيّر الاستبيان واستعدنا إجاباتك، لذا راجعها قبل الإرسال.",
   "survey.answersRestored": "استعدنا إجاباتك المحفوظة.",
   "survey.notYours": "إذا لم تكن إجاباتك، فابدأ مسودة جديدة.",
   "survey.sharedComputer": "لا تزال إجاباتك محفوظة في هذا المتصفح. على جهاز مشترك، استخدم الزر أدناه لمسحها.",

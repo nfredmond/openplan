@@ -535,6 +535,7 @@ export const EN_PORTAL_MESSAGES = {
   "survey.savingDraft": "Saving…",
   "survey.draftDeviceOnly":
     "Your answers stay in this browser on this device. “{save}” also keeps a draft on this site for {days} days.",
+  "survey.changed": "The survey changed and we brought back your answers, so check them before sending.",
   "survey.answersRestored": "We brought back your saved answers.",
   "survey.notYours": "If they are not yours, start a new draft.",
   "survey.sharedComputer":
@@ -908,6 +909,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.savingDraft": "Guardando…",
   "survey.draftDeviceOnly":
     "Sus respuestas se quedan en este navegador y en este dispositivo. «{save}» también guarda un borrador en este sitio durante {days} días.",
+  "survey.changed": "La encuesta cambió y recuperamos sus respuestas, así que revíselas antes de enviarlas.",
   "survey.answersRestored": "Hemos recuperado sus respuestas guardadas.",
   "survey.notYours": "Si no son suyas, empiece un nuevo borrador.",
   "survey.sharedComputer":

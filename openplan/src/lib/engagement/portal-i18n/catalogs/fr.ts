@@ -252,6 +252,7 @@ export const FR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.saveForLater": "Enregistrer et terminer plus tard",
   "survey.savingDraft": "Enregistrement…",
   "survey.draftDeviceOnly": "Vos réponses restent dans ce navigateur, sur cet appareil. « {save} » conserve aussi un brouillon sur ce site pendant {days} jours.",
+  "survey.changed": "Le questionnaire a changé et nous avons rétabli vos réponses, vérifiez-les avant l’envoi.",
   "survey.answersRestored": "Nous avons récupéré vos réponses enregistrées.",
   "survey.notYours": "Si elles ne sont pas de vous, commencez un nouveau brouillon.",
   "survey.sharedComputer": "Vos réponses sont encore enregistrées dans ce navigateur. Sur un ordinateur partagé, utilisez le bouton ci-dessous pour les effacer.",

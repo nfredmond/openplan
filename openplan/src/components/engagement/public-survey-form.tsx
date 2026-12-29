@@ -4,7 +4,8 @@ import { PORTAL_PHOTO_BYTES, uploadPortalPhoto } from "@/lib/engagement/portal-p
 
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { PortalPriorReceipt, type PriorReceipt, PortalRecoveryCopy } from "./portal-recovery-copy";
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
 import { CheckCircle2, History, Loader2, Save, Send, Star, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -1728,7 +1729,10 @@ export function PublicSurveyForm({
 
   const translator = useMemo(() => createPortalTranslator(messages), [messages]);
   // While answers are on their way they stay as they were sent.
-  const held = isSubmitting || isSavingDraft;
+  const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
+  const [rejectedQuestions, setRejectedQuestions] = useState<PortalSurveyQuestion[] | null>(null);
+  const held = isSubmitting || isSavingDraft || refreshing;
   useEffect(() => {
     if (!held) return;
     onSendingChange?.(true);
@@ -1809,6 +1813,20 @@ export function PublicSurveyForm({
       kept.askedAs[questionId] = typeof asked === "string" && stillOffered(question, answer) ? asked : "";
     }
     return kept;
+  }
+
+  // A router refresh preserves client state, including words that could not be saved.
+  // Re-seed each widget against the new question list before it can be submitted.
+  if (rejectedQuestions && rejectedQuestions !== questions) {
+    const kept = keptAnswers(Object.entries(answers).map(([questionId, answer]) => ({
+      questionId, answer, asked: askedAs[questionId],
+    })));
+    setRejectedQuestions(null);
+    setAnswers(resolveSurveyVisibility(visibilityQuestions, kept.answers).answers);
+    setAskedAs({ ...askedAs, ...kept.askedAs });
+    setFormNonce(formNonce + 1);
+    setDraftNotice({ kind: "changed" });
+    setFocusTitle(true);
   }
 
   /** Put brought-back answers in the form and its widgets, and say so. */
@@ -2190,6 +2208,11 @@ export function PublicSurveyForm({
       });
       const payload = (await response.json()) as { error?: string; questionId?: string; sessionId?: string; success?: boolean; previousReceipt?: PriorReceipt };
       if(response.status === 409 && payload.previousReceipt) { setFocusReceipt(true); setPriorReceipt(payload.previousReceipt); return; }
+      if (response.status === 409) {
+        setRejectedQuestions(questions);
+        startRefresh(() => router.refresh());
+        return;
+      }
       if (!response.ok || payload.success !== true || !payload.sessionId) {
         // The route's validation messages are English literals (it returns a
         // `code` beside them, but the catalog has no key per
@@ -2307,7 +2330,7 @@ export function PublicSurveyForm({
       case "gone":
         return portalMessageView(translator, "survey.draftGone");
       case "changed":
-        return portalMessageView(translator, "recovery.changed");
+        return portalMessageView(translator, "survey.changed");
       case "checkFailed":
         return portalMessageView(translator, "survey.draftCheckFailed");
       case "discarded":

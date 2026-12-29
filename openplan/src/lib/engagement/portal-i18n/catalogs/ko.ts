@@ -252,6 +252,7 @@ export const KO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.saveForLater": "저장하고 나중에 마치기",
   "survey.savingDraft": "저장 중…",
   "survey.draftDeviceOnly": "답변은 이 기기의 이 브라우저에 남습니다. ‘{save}’를 선택하시면 이 사이트에도 초안이 {days}일 동안 보관됩니다.",
+  "survey.changed": "설문이 변경되어 답변을 복원했으니 제출하기 전에 확인해 주세요.",
   "survey.answersRestored": "저장된 답변을 불러왔습니다.",
   "survey.notYours": "본인의 답변이 아니면 새로 작성해 주십시오.",
   "survey.sharedComputer": "답변이 아직 이 브라우저에 저장되어 있습니다. 공용 컴퓨터에서는 아래 버튼을 눌러 답변을 지우십시오.",

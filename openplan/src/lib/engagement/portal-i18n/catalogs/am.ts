@@ -252,6 +252,7 @@ export const AM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.saveForLater": "አስቀምጠው በኋላ ይጨርሱ",
   "survey.savingDraft": "በማስቀመጥ ላይ…",
   "survey.draftDeviceOnly": "መልሶችዎ በዚህ መሣሪያ ላይ ባለው በዚህ አሳሽ ውስጥ ይቆያሉ። «{save}» በተጨማሪም ረቂቅዎን በዚህ ድረ ገጽ ላይ ለ{days} ቀናት ያስቀምጣል።",
+  "survey.changed": "የዳሰሳ ጥናቱ ተቀይሯል፣ መልሶችዎንም መልሰናል፣ እባክዎ ከመላክዎ በፊት ያረጋግጡ።",
   "survey.answersRestored": "የተቀመጡ መልሶችዎን መልሰናል።",
   "survey.notYours": "የእርስዎ ካልሆኑ አዲስ ረቂቅ ይጀምሩ።",
   "survey.sharedComputer": "መልሶችዎ አሁንም በዚህ አሳሽ ውስጥ ተቀምጠዋል። በጋራ ኮምፒውተር ላይ ከሆኑ እነሱን ለማጥፋት ከታች ያለውን ቁልፍ ይጠቀሙ።",

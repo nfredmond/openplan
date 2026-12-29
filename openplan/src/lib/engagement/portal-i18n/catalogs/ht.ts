@@ -252,6 +252,7 @@ export const HT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.saveForLater": "Sove epi fini pita",
   "survey.savingDraft": "N ap sove…",
   "survey.draftDeviceOnly": "Repons ou yo rete nan navigatè sa a sou aparèy sa a. « {save} » kenbe yon bouyon sou sit sa a tou pandan {days} jou.",
+  "survey.changed": "Sondaj la chanje e nou remete repons ou yo, kidonk verifye yo anvan ou voye yo.",
   "survey.answersRestored": "Nou remete repons ou te sove yo.",
   "survey.notYours": "Si se pa pa ou yo, kòmanse yon nouvo bouyon.",
   "survey.sharedComputer": "Repons ou yo toujou sove nan navigatè sa a. Sou yon òdinatè plizyè moun itilize, sèvi ak bouton ki anba a pou efase yo.",

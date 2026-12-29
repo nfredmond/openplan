@@ -1,3 +1,4 @@
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PublicEngagementPortal } from "@/components/engagement/public-engagement-portal";
@@ -452,7 +453,7 @@ describe("the copy this browser keeps without being asked", () => {
       version: 1, answers: { [Q_MODE]: { option_id: OPT_BUS } }, submittedBy: "", configurationVersionId: "previous",
     }));
     await openSurveyTab();
-    expect(await screen.findByRole("status")).toHaveTextContent(EN.messages.messages["recovery.changed"]);
+    expect(await screen.findByRole("status")).toHaveTextContent(EN.messages.messages["survey.changed"]);
   });
 
   it("offers another response in the selected language", async () => {
@@ -665,7 +666,7 @@ describe("a survey kept and sent as the resident gave it", () => {
   });
 
   describe("when the survey changed since it was answered", () => {
-    const changed = EN.messages.messages["recovery.changed"];
+    const changed = EN.messages.messages["survey.changed"];
     const REWORDED = "What should we take away?";
     /** Answer both questions under version A, then come back to version B. */
     const comeBackToB = async (sources = [CONDITIONAL_SURVEY[0], wish(REWORDED)]) => {
@@ -691,7 +692,7 @@ describe("a survey kept and sent as the resident gave it", () => {
         expect(screen.getByRole("radio", { name: /Bus/ })).toBeChecked();
         expect(screen.getAllByRole("button", { name: "Keep this answer" })).toHaveLength(1);
         press("Submit survey");
-        expect(await screen.findByRole("alert")).toHaveTextContent(changed);
+        expect(await screen.findByRole("alert")).toHaveTextContent(EN.messages.messages["recovery.changed"]);
         expect(document.activeElement).toContainElement(wishBox(REWORDED));
         expect(send).not.toHaveBeenCalled();
         view.unmount();
@@ -740,7 +741,7 @@ describe("a survey kept and sent as the resident gave it", () => {
         expect(screen.getByRole("radio", { name: /Car/ })).not.toBeChecked();
         expect(screen.queryByRole("button", { name: "Keep this answer" })).toBeNull();
         press("Submit survey");
-        expect(await screen.findByRole("alert")).toHaveTextContent(changed);
+        expect(await screen.findByRole("alert")).toHaveTextContent(EN.messages.messages["recovery.changed"]);
         expect(document.activeElement).toContainElement(screen.getByRole("radio", { name: /Car/ }));
         expect(send.mock.calls.filter(([url]) => url.endsWith("/submit"))).toEqual([]);
       };

@@ -252,6 +252,7 @@ export const HMN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.saveForLater": "Khaws thiab ua kom tiav tom qab",
   "survey.savingDraft": "Tab tom khaws…",
   "survey.draftDeviceOnly": "Koj cov lus teb nyob hauv browser no ntawm lub cuab yeej no. “{save}” kuj khaws ib daim ntawv qauv rau ntawm lub vev xaib no tau {days} hnub.",
+  "survey.changed": "Daim ntawv nug tau hloov lawm thiab peb tau muab koj cov lus teb rov qab, thov tshuaj xyuas ua ntej xa.",
   "survey.answersRestored": "Peb muab koj cov lus teb uas khaws cia rov qab los lawm.",
   "survey.notYours": "Yog lawv tsis yog koj li, pib daim ntawv qauv tshiab.",
   "survey.sharedComputer": "Koj cov lus teb tseem khaws cia hauv browser no. Yog siv lub computer uas sib koom, siv lub khawm hauv qab no kom lwv lawv.",

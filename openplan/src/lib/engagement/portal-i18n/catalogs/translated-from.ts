@@ -335,6 +335,7 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   "survey.submitAnother": "89f7f73d",
   // Unreviewed machine translations of where survey answers are kept.
   "survey.draftDeviceOnly": "8a3c3362",
+  "survey.changed": "f2b4573a",
   "survey.answersRestored": "e3325724",
   "survey.sharedComputer": "d23e9d00",
   // Agent translation of the line that says an uploaded photo is still attached after a reload.
