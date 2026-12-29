@@ -28,7 +28,7 @@ import { ModelRunEngagementPanel } from "@/components/models/model-run-engagemen
 import { ModelRunScreeningGradeNote } from "@/components/models/model-run-screening-grade-note";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
 import { formatDurationSeconds, formatFileSize, labelForArtifactType, labelForEngineKey } from "@/lib/models/evidence-packet";
-import { MANAGED_RUN_MODE_DEFINITIONS, getManagedRunModeDefinition, isWorkerExecutedRunMode, type ManagedRunModeKey } from "@/lib/models/run-modes";
+import { MANAGED_RUN_MODE_DEFINITIONS, getManagedRunModeDefinition, isWorkerExecutedRunMode, launchAttachesToScenarioEntry, type ManagedRunModeKey } from "@/lib/models/run-modes";
 import { resolveVmtDeterminationRunEligibility } from "@/lib/planner-pack/vmt-determination-inputs";
 import {
   IN_PROCESS_ENGINE_KEYS,
@@ -539,6 +539,7 @@ export function ModelRunManager({
   // The transit skim runs in the AequilibraE worker, so only the two engines
   // that reach it may name a feed. Offering the control on an engine whose run
   // never skims transit would be a setting with no effect.
+  const attachesResults = launchAttachesToScenarioEntry(engineKey);
   const usesStudyArea = engineKey !== "ite_trip_generation";
   const supportsTransitFeed = engineKey === "aequilibrae" || engineKey === "behavioral_demand";
   const selectedTransitFeed = useMemo(
@@ -640,7 +641,7 @@ export function ModelRunManager({
           queryText: usesStudyArea ? queryText.trim() || undefined : undefined,
           corridorGeojson: parsedCorridorGeojson || undefined,
           scenarioEntryId: scenarioEntryId || undefined,
-          attachToScenarioEntry: attachToScenarioEntry && Boolean(scenarioEntryId),
+          attachToScenarioEntry: attachesResults && attachToScenarioEntry && Boolean(scenarioEntryId),
           engineKey,
           zoneGeography: engineKey === "aequilibrae" ? zoneGeography : undefined,
           // Sent for the worker-backed engines that can calibrate; other engines
@@ -860,7 +861,7 @@ export function ModelRunManager({
           <div>
             <h3 className="text-sm font-semibold text-foreground">Run setup</h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              Use the model&apos;s defaults, then optionally attach the results to a specific scenario entry.
+              Starts from the model&apos;s defaults.
             </p>
           </div>
 
@@ -1090,23 +1091,20 @@ export function ModelRunManager({
                 </option>
               ))}
             </select>
-            {selectedScenarioEntry ? (
-              <p className="text-xs text-muted-foreground">
-                Selected entry is currently {selectedScenarioEntry.status}. If attach is enabled, the completed run will become its attached evidence.
-              </p>
-            ) : null}
           </div>
 
-          <label className="module-note flex items-center gap-3 text-sm text-foreground">
-            <input
-              type="checkbox"
-              className="h-4 w-4 rounded border-border"
-              checked={attachToScenarioEntry}
-              onChange={(event) => setAttachToScenarioEntry(event.target.checked)}
-              disabled={!scenarioEntryId}
-            />
-            Attach completed run to selected scenario entry
-          </label>
+          {attachesResults ? (
+            <label className="module-note flex items-center gap-3 text-sm text-foreground">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-border"
+                checked={attachToScenarioEntry}
+                onChange={(event) => setAttachToScenarioEntry(event.target.checked)}
+                disabled={!scenarioEntryId}
+              />
+              Attach completed run to selected scenario entry
+            </label>
+          ) : null}
 
           {usesStudyArea ? (
             <>

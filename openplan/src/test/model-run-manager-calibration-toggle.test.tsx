@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ModelRunManager, type ModelRunStage, type ModelRunArtifact } from "@/components/models/model-run-manager";
@@ -15,7 +16,7 @@ vi.mock("@/components/models/study-area-picker", () => ({
 
 const MODEL_ID = "11111111-1111-4111-8111-111111111111";
 
-function renderManager() {
+function renderManager(props: Partial<ComponentProps<typeof ModelRunManager>> = {}) {
   return render(
     <ModelRunManager canWrite
       modelId={MODEL_ID}
@@ -25,6 +26,7 @@ function renderManager() {
       scenarioEntries={[]}
       modelRuns={[]}
       schemaPending={false}
+      {...props}
     />
   );
 }
@@ -50,6 +52,16 @@ describe("ModelRunManager per-run calibration toggle", () => {
     selectRunMode("aequilibrae");
     expect(screen.getByTestId("study-area-picker")).toBeInTheDocument();
     expect(document.getElementById("managed-run-query")).toHaveValue("Screening run");
+  });
+
+  it("offers to attach the result only for the method that attaches it", () => {
+    renderManager();
+    const attach = () => screen.queryByRole("checkbox", { name: /Attach completed run/i });
+    expect(attach()).toBeInTheDocument();
+    for (const method of ["ite_trip_generation", "sketch_abm", "aequilibrae", "behavioral_demand"]) {
+      selectRunMode(method);
+      expect(attach(), method).toBeNull();
+    }
   });
 
   it("hides the calibration checkbox for engines that cannot calibrate", () => {

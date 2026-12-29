@@ -29,7 +29,7 @@ const SAVED = {
   tripGenProgram: { lineItems: [{ rateKey: "hotel", quantity: 10, phase: 2 }, "odd"], peakHourNote: "x", avgTripLengthMiles: 5, comparisonBasis: "no_build_zero" },
 };
 
-function renderEntry(assumptions: Record<string, unknown>, options: { canWrite?: boolean; type?: string; run?: string | null } = {}) {
+function renderEntry(assumptions: Record<string, unknown>, options: { canWrite?: boolean; type?: string; run?: string | null; models?: Array<{ id: string; title: string }> } = {}) {
   render(
     <ScenarioEntryRegistry
       calendar={null}
@@ -43,7 +43,7 @@ function renderEntry(assumptions: Record<string, unknown>, options: { canWrite?:
         attachedRun: options.run ? { id: options.run, title: "Counts" } : null,
       }]}
       runs={[]}
-      models={[]}
+      models={options.models ?? []}
       baselineEntryId="entry"
       linkedReports={[]}
       canWrite={options.canWrite ?? true}
@@ -57,6 +57,20 @@ const add = (name: string, value: string) => {
   fireEvent.change(screen.getAllByLabelText("Name").at(-1)!, { target: { value: name } });
   fireEvent.change(screen.getAllByLabelText("Value").at(-1)!, { target: { value } });
 };
+
+describe("a run launched from a scenario entry", () => {
+  const models = [{ id: "model", title: "Travel model" }];
+  const engine = (value: string) => fireEvent.change(screen.getByLabelText("Run engine"), { target: { value } });
+  const launch = () => fireEvent.click(screen.getByRole("button", { name: "Launch managed run" }));
+
+  it("promises an attached run only for the method that attaches one", () => {
+    renderEntry({}, { models });
+    expect(screen.getByText("A completed run is attached to this entry.")).toBeInTheDocument();
+    engine("aequilibrae");
+    expect(screen.getByText("The run is saved with the model, not attached to this entry.")).toBeInTheDocument();
+  });
+
+});
 
 describe("the scenario entry form edits assumptions line by line", () => {
   it("changes only the line that was edited and keeps every other key and value as stored", async () => {

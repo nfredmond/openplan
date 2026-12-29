@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   MANAGED_RUN_MODE_DEFINITIONS,
   getManagedRunModeDefinition,
+  launchAttachesToScenarioEntry,
   type ManagedRunModeKey,
 } from "@/lib/models/run-modes";
 import {
@@ -93,11 +94,6 @@ type ModelOption = {
 const LAUNCHABLE_RUN_MODES = MANAGED_RUN_MODE_DEFINITIONS.filter(
   (definition) => definition.availability === "launchable"
 );
-
-/** In-process engines record the run only — they deliberately do NOT attach it
- * as scenario-entry evidence (the sketch/trip-gen branches are recorded-only).
- * The launch card must say so instead of implying promotion. */
-const RECORDED_ONLY_ENGINE_KEYS: ReadonlySet<string> = new Set(["sketch_abm", "ite_trip_generation"]);
 
 /**
  * WHICH OF THIS PANEL'S INPUTS COULD NOT BE READ.
@@ -225,6 +221,7 @@ function ScenarioEntryLaunchButton({
       return;
     }
 
+
     setError(null);
     setIsLaunching(true);
 
@@ -235,7 +232,7 @@ function ScenarioEntryLaunchButton({
         body: JSON.stringify({
           scenarioEntryId: entry.id,
           title: `${entry.label} managed run`,
-          attachToScenarioEntry: true,
+          attachToScenarioEntry: launchAttachesToScenarioEntry(selectedEngineKey),
           engineKey: selectedEngineKey,
         }),
       });
@@ -303,9 +300,9 @@ function ScenarioEntryLaunchButton({
         ))}
       </select>
       <p className="text-xs text-muted-foreground">
-        {RECORDED_ONLY_ENGINE_KEYS.has(selectedEngineKey)
-          ? "The run is saved with the model, not attached to this entry."
-          : "A completed run is attached to this entry."}
+        {launchAttachesToScenarioEntry(selectedEngineKey)
+          ? "A completed run is attached to this entry."
+          : "The run is saved with the model, not attached to this entry."}
         {selectedEngineKey === "ite_trip_generation" ? " It uses the trip generation land uses saved with this entry." : ""}
       </p>
       <Button type="button" variant="outline" size="sm" onClick={() => void handleLaunch()} disabled={isLaunching || !selectedModelId}>

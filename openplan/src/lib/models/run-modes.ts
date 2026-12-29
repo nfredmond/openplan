@@ -37,6 +37,16 @@ export function isWorkerExecutedRunMode(engineKey: string | null | undefined): b
 }
 
 /**
+ * Whether launching this method from a scenario entry attaches the finished run
+ * to it. The launch route attaches the corridor analysis it runs itself. Every
+ * other method saves the run with the model, and the scenario entry's own form
+ * attaches it.
+ */
+export function launchAttachesToScenarioEntry(engineKey: string): boolean {
+  return engineKey === "deterministic_corridor_v1";
+}
+
+/**
  * Statuses the launch route REFUSES, and the boundary every human control
  * shares with it.
  *
