@@ -8,7 +8,7 @@ import { ENGAGEMENT_CAMPAIGN_STATUSES, ENGAGEMENT_TYPES } from "@/lib/engagement
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { isWriteFailure, linkedRecordRefusal, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { placeGeoidStringSchema, placeKindSchema, refinePlaceReference } from "@/lib/api/place-geographies";
 import { corridorGeojsonSchema } from "@/lib/models/run-launch";
 import { resolvePlaceBoundary } from "@/lib/geographies/place-resolver";
@@ -965,7 +965,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           message: updateError?.message ?? "unknown",
           code: updateError?.code ?? null,
         });
-        return NextResponse.json({ error: "Failed to update engagement campaign" }, { status: 500 });
+        return linkedRecordRefusal(updateError) ?? NextResponse.json({ error: "Failed to update engagement campaign" }, { status: 500 });
       }
 
       if (writeMatchedNoRows({ data: updated, error: updateError })) {

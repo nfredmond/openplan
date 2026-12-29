@@ -11,7 +11,7 @@ import {
 } from "@/lib/assistant/action-approval-server";
 import { loadFundingOpportunityAccess } from "@/lib/programs/api";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { isWriteFailure, linkedRecordRefusal, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import {
   FUNDING_OPPORTUNITY_DECISION_OPTIONS,
   FUNDING_OPPORTUNITY_STATUS_OPTIONS,
@@ -346,7 +346,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         userId: user.id,
         message: updateErr instanceof Error ? updateErr.message : String(updateErr),
       });
-      return NextResponse.json({ error: "Failed to update funding opportunity" }, { status: 500 });
+      return linkedRecordRefusal(updateErr as Error) ?? NextResponse.json({ error: "Failed to update funding opportunity" }, { status: 500 });
     }
 
     audit.info("funding_opportunity_updated", {

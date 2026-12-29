@@ -15,6 +15,7 @@ import {
 } from "@/lib/programs/catalog";
 import { calendarDayOf, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { actOnFundingAwardClosure, obligationMilestoneRow, type CloseableFundingAward } from "./[awardId]/award-closure";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 const FUNDING_AWARD_MATCH_POSTURES = FUNDING_AWARD_MATCH_POSTURE_OPTIONS.map((option) => option.value) as [
   string,
@@ -333,7 +334,7 @@ export async function POST(request: NextRequest) {
         message: error?.message ?? "unknown",
         code: error?.code ?? null,
       });
-      return NextResponse.json({ error: "Failed to create funding award" }, { status: 500 });
+      return linkedRecordRefusal(error) ?? NextResponse.json({ error: "Failed to create funding award" }, { status: 500 });
     }
 
     audit.info("funding_award_created", {

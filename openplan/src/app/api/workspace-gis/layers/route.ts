@@ -21,6 +21,7 @@ import {
 } from "@/lib/workspace-gis/store";
 import { describeWorkspaceLayerVersion } from "@/lib/workspace-gis/coverage";
 import type { WorkspaceGisLayerListing } from "@/lib/workspace-gis/types";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 const createLayerSchema = z
   .object({
@@ -163,7 +164,7 @@ export async function POST(request: NextRequest) {
         message: error.message,
         code: error.code ?? null,
       });
-      return NextResponse.json({ error: "Failed to create the map layer" }, { status: 500 });
+      return linkedRecordRefusal(error) ?? NextResponse.json({ error: "Failed to create the map layer" }, { status: 500 });
     }
 
     audit.info("workspace_gis_layer_created", {

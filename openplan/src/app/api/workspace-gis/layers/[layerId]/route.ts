@@ -19,6 +19,7 @@ import {
   isWriteFailure,
   noRowsMatchedResponse,
   writeMatchedNoRows,
+  linkedRecordRefusal,
 } from "@/lib/http/write-outcome";
 import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
@@ -199,7 +200,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         message: error?.message ?? null,
         code: error?.code ?? null,
       });
-      return NextResponse.json({ error: "Failed to change the map layer" }, { status: 500 });
+      return linkedRecordRefusal(error) ?? NextResponse.json({ error: "Failed to change the map layer" }, { status: 500 });
     }
 
     // The route wrote straight at an id from the URL without reading the row

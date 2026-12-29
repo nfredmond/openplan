@@ -16,6 +16,7 @@ import {
   RUN_TARGET_PROBLEM,
   WEB_ADDRESS_PROBLEM,
 } from "@/lib/data-sources/record-input";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 const DUPLICATE_KEY_CODE = "23505";
 
@@ -414,7 +415,7 @@ export async function POST(request: NextRequest) {
           return schemaPendingResponse(datasetError?.message ?? "Schema is missing.");
         }
 
-        return NextResponse.json(
+        return linkedRecordRefusal(datasetError) ?? NextResponse.json(
           { error: "Failed to create dataset", details: datasetError?.message ?? "Unknown error" },
           { status: 500 }
         );
@@ -440,7 +441,7 @@ export async function POST(request: NextRequest) {
             return schemaPendingResponse(linkError.message);
           }
 
-          return NextResponse.json(
+          return linkedRecordRefusal(linkError, "The dataset was created without its project. ") ?? NextResponse.json(
             { error: "Dataset created but linking failed", details: linkError.message, datasetId: dataset.id },
             { status: 500 }
           );

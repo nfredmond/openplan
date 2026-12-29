@@ -1,3 +1,4 @@
+import { LINKED_RECORD_NOT_FOUND } from "@/lib/http/write-outcome";
 import { inBatches, readEveryPage } from "@/lib/supabase/paged-read";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -5,7 +6,7 @@ type LinkSupabase = Awaited<ReturnType<typeof createClient>>;
 type QueryError = { message: string; code?: string | null };
 
 type LinkKey = { link_type: string; linked_id: string };
-type LinkWriteFailure = { status: 409 | 500; message: string; cause: QueryError | null };
+type LinkWriteFailure = { status: 404 | 409 | 500; message: string; cause: QueryError | null };
 
 /**
  * The records that hold links, where each keeps them, and the most linked
@@ -72,7 +73,7 @@ export async function addLinks(
 ): Promise<{ added: number; failure: null } | { added: 0; failure: LinkWriteFailure }> {
   const { owner, userId, links, removing = [] } = options;
   const { table, column, max } = LINK_OWNERS[owner.kind];
-  const refuse = (status: 409 | 500, message: string, cause: QueryError | null = null) => ({
+  const refuse = (status: 404 | 409 | 500, message: string, cause: QueryError | null = null) => ({
     added: 0 as const,
     failure: { status, message, cause },
   });
@@ -114,6 +115,9 @@ export async function addLinks(
       { onConflict: `${column},link_type,linked_id`, ignoreDuplicates: true }
     )
     .select("id");
+  if (inserted.error?.message === LINKED_RECORD_NOT_FOUND) {
+    return refuse(404, "A linked record was not found in this workspace. Nothing was added.", inserted.error);
+  }
   if (inserted.error || !inserted.data) {
     return refuse(500, "Failed to save the links. Nothing was added.", inserted.error);
   }

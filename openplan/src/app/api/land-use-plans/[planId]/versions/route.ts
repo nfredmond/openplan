@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
+import { readLinkedRecords } from "@/lib/api/link-changes";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { loadLandUsePlanAccess } from "@/lib/land-use-plans/api";
 import { createApiAuditLogger } from "@/lib/observability/audit";
@@ -73,14 +74,31 @@ export async function POST(request: NextRequest, context: Context) {
   ]);
   if (nodesResult.error || relationshipsResult.error || designationsResult.error || actionsResult.error) return abandon("Failed to read the version being revised");
 
+  // An older version can hold a link to a record outside this workspace. The
+  // database refuses to store one again, so the copy leaves that link out
+  // instead of leaving the plan with no way to be amended.
+  const nodes = nodesResult.data ?? [];
+  const actions = actionsResult.data ?? [];
+  const inWorkspace = (table: string, ids: Array<string | null>) =>
+    readLinkedRecords<{ id: string }, { message: string }>(ids.filter((id) => id !== null), (batch) =>
+      access.supabase.from(table).select("id").eq("workspace_id", access.plan.workspace_id).in("id", batch));
+  const [documents, projects, programs] = await Promise.all([
+    inWorkspace("kb_documents", [...nodes, ...actions].map((row) => row.evidence_document_id)),
+    inWorkspace("projects", actions.map((action) => action.project_id)),
+    inWorkspace("programs", actions.map((action) => action.program_id)),
+  ]);
+  if (documents.error || projects.error || programs.error) return abandon("Failed to check the records this version links to");
+  const keep = (records: { data: Array<{ id: string }> | null }, id: string | null) =>
+    records.data?.some((record) => record.id === id) ? id : null;
+
   const nodeIdMap = new Map<string, string>();
-  for (const node of nodesResult.data ?? []) nodeIdMap.set(node.id, randomUUID());
-  if ((nodesResult.data ?? []).length) {
-    const { error } = await access.supabase.from("land_use_plan_content_nodes").insert((nodesResult.data ?? []).map((node) => ({
+  for (const node of nodes) nodeIdMap.set(node.id, randomUUID());
+  if (nodes.length) {
+    const { error } = await access.supabase.from("land_use_plan_content_nodes").insert(nodes.map((node) => ({
       id: nodeIdMap.get(node.id), workspace_id: access.plan.workspace_id, version_id: versionId,
       parent_node_id: node.parent_node_id ? nodeIdMap.get(node.parent_node_id) ?? null : null,
       node_kind: node.node_kind, requirement_key: node.requirement_key, title: node.title, body: node.body,
-      sort_order: node.sort_order, evidence_document_id: node.evidence_document_id, evidence_url: node.evidence_url,
+      sort_order: node.sort_order, evidence_document_id: keep(documents, node.evidence_document_id), evidence_url: node.evidence_url,
       created_by: access.userId,
     })));
     if (error) return abandon("Failed to copy plan content into the amendment");
@@ -110,10 +128,12 @@ export async function POST(request: NextRequest, context: Context) {
       if (linksError) return abandon("Failed to copy designation policy links into the amendment");
     }
   }
-  if ((actionsResult.data ?? []).length) {
-    const { error } = await access.supabase.from("land_use_plan_implementation_actions").insert((actionsResult.data ?? []).map((item) => ({
+  if (actions.length) {
+    const { error } = await access.supabase.from("land_use_plan_implementation_actions").insert(actions.map((item) => ({
       ...item, workspace_id: access.plan.workspace_id, version_id: versionId,
       content_node_id: item.content_node_id ? nodeIdMap.get(item.content_node_id) ?? null : null,
+      project_id: keep(projects, item.project_id), program_id: keep(programs, item.program_id),
+      evidence_document_id: keep(documents, item.evidence_document_id),
       status: "not_started", created_by: access.userId,
     })));
     if (error) return abandon("Failed to copy implementation actions into the amendment");

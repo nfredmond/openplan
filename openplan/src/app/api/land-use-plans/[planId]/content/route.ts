@@ -6,7 +6,7 @@ import { loadLandUsePlanAccess, loadWorkingVersion } from "@/lib/land-use-plans/
 import { getPlanKindDescriptor } from "@/lib/land-use-plans/registry";
 import { PLAN_CONTENT_NODE_KINDS } from "@/lib/land-use-plans/contracts";
 import { createApiAuditLogger } from "@/lib/observability/audit";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { isWriteFailure, linkedRecordRefusal, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 
 const nodeKinds = [...PLAN_CONTENT_NODE_KINDS] as [string, ...string[]];
 const paramsSchema = z.object({ planId: z.string().uuid() });
@@ -99,7 +99,7 @@ export async function POST(request: NextRequest, context: Context) {
       })
       .select("id")
       .single();
-    if (error) return NextResponse.json({ error: "Failed to create content node" }, { status: 500 });
+    if (error) return linkedRecordRefusal(error) ?? NextResponse.json({ error: "Failed to create content node" }, { status: 500 });
     return NextResponse.json({ nodeId: data.id }, { status: 201 });
   }
 
@@ -132,7 +132,7 @@ export async function POST(request: NextRequest, context: Context) {
     .eq("version_id", version.id)
     .select("id")
     .maybeSingle();
-  if (isWriteFailure(error)) return NextResponse.json({ error: "Failed to update content node" }, { status: 500 });
+  if (isWriteFailure(error)) return linkedRecordRefusal(error) ?? NextResponse.json({ error: "Failed to update content node" }, { status: 500 });
   if (writeMatchedNoRows({ data, error })) return noRowsMatchedResponse({ subject: "plan content", targetWasVerified: false });
   return NextResponse.json({ updated: true });
 }

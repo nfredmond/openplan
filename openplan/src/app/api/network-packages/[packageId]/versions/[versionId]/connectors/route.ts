@@ -4,6 +4,7 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { requireNetworkPackageWriteAccess } from "@/lib/network-packages/access";
 import { isUuid } from "@/lib/uuid";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 // GET /api/network-packages/[packageId]/versions/[versionId]/connectors
 export async function GET(
@@ -95,7 +96,7 @@ export async function POST(
       message: error.message,
       code: error.code ?? null,
     });
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return linkedRecordRefusal(error) ?? NextResponse.json({ error: error.message }, { status: 500 });
   }
   return NextResponse.json(data, { status: 201 });
 }

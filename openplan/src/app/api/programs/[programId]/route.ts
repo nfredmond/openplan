@@ -13,7 +13,7 @@ import {
   PROGRAM_TYPE_OPTIONS,
   type ProgramLinkType,
 } from "@/lib/programs/catalog";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { isWriteFailure, linkedRecordRefusal, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { addLinks, LINK_OWNERS, readLinkedRecords, removeLinks, type LinkOwner } from "@/lib/api/link-changes";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 
@@ -689,7 +689,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           message: update.error?.message ?? null,
           code: update.error?.code ?? null,
         });
-        return NextResponse.json({ error: "Failed to update program. Nothing was saved." }, { status: 500 });
+        return linkedRecordRefusal(update.error) ?? NextResponse.json({ error: "Failed to update program. Nothing was saved." }, { status: 500 });
       }
       if (writeMatchedNoRows(update)) {
         audit.error("program_update_matched_no_rows", { programId: access.program.id, userId: user.id });

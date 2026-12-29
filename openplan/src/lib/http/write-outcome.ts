@@ -180,3 +180,21 @@ export function unconfirmedInsertResponse(options: { subject: string }): NextRes
     { status: 500 },
   );
 }
+
+/** What the `refuse_cross_workspace_link` trigger raises. Keep the two in step. */
+export const LINKED_RECORD_NOT_FOUND = "Linked record not found in this workspace";
+
+/**
+ * The answer when the database refuses a link because the linked record is not
+ * in the same workspace, or null when `error` is something else.
+ *
+ * Routes check their links before writing, so this is met when the linked
+ * record went away in between, or when an older row already held such a link.
+ * The database gives a missing record and another workspace's record the same
+ * message, so this answer cannot tell anyone that an id is real elsewhere.
+ * `kept` says what an earlier step of the same request already saved.
+ */
+export function linkedRecordRefusal(error: { message?: string | null } | null | undefined, kept = ""): NextResponse | null {
+  if (error?.message !== LINKED_RECORD_NOT_FOUND) return null;
+  return NextResponse.json({ error: `${kept}A linked record was not found in this workspace.` }, { status: 404 });
+}
