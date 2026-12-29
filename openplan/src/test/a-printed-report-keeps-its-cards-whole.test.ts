@@ -103,7 +103,9 @@ describe("a printed project status report", () => {
     expect(note.textContent).toContain("a".repeat(64));
     expect(note.querySelector("a[href*='#project-meetings']")).toBeTruthy();
     expect(note.querySelector("a[href*='#project-governance']")).toBeTruthy();
-    expect(doc.body.textContent).not.toMatch(/Payload schema|internal actor identifier|registered for this cell|Legacy study-place context|No crash acquisition|operator control profile/);
+    // What the checksum was taken over stays beside it.
+    expect(note.textContent).toMatch(/Jurisdiction record SHA-256: [a-f0-9]{64}Registry SHA-256: a{64}Payload schema: openplan\.project-jurisdiction-readiness-export\.v4\. Scope: external handoff\. Registry version: \S+\./);
+    expect(doc.body.textContent).not.toMatch(/internal actor identifier|registered for this cell|Legacy study-place context|No crash acquisition|operator control profile/);
     expect(note.querySelectorAll(".metric-card, .run-card")).toHaveLength(0);
   });
 

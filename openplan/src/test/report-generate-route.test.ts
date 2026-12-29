@@ -3135,12 +3135,12 @@ describe("POST /api/reports/[reportId]/generate", () => {
 
     // The packet IS a packet record and is generating that record's artifact,
     // so it must not borrow the whole-plan export's "not examined" answer — the
-    // same falsehood in the other direction. (Mutation-checked: without the
-    // review window and campaign above, flipping the packet route to
-    // `{ examined: false }` left the suite green — neither answer reached the
-    // rendered page, so the assertion could not fail.)
-    expect(html).toContain("1 packet record (1 generated)");
-    expect(html).not.toContain("did not examine packet records");
+    // same falsehood in the other direction. The answer is staff review, so it
+    // lives in the saved record and not in the document.
+    expect(artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.sourceContext).toMatchObject({
+      publicReviewSummary: { detail: expect.stringContaining("1 packet record (1 generated)") },
+    });
+    expect(html).not.toContain("packet record");
   });
 
   it("adds modeling evidence claim posture to RTP packet artifacts", async () => {

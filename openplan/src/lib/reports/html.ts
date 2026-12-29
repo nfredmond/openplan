@@ -466,14 +466,27 @@ function listMarkup(items: ProjectItem[], emptyMessage: string): string {
     .join("")}</ul>`;
 }
 
+/**
+ * What a jurisdiction checksum was taken over. A reviewer needs the schema,
+ * its scope and the registry version to check the saved record against the
+ * hash printed beside this line.
+ */
+function jurisdictionPayloadLine(payload: Exclude<NonNullable<ReportGenerationData["jurisdictionReadiness"]>, JurisdictionReadinessPayload>): string {
+  return [
+    `Payload schema: ${payload.schema}.`,
+    "scope" in payload ? `Scope: ${payload.scope.replace(/_/g, " ")}.` : "",
+    "registryVersion" in payload ? `Registry version: ${payload.registryVersion}.` : "",
+  ].filter(Boolean).map(esc).join(" ");
+}
+
 function jurisdictionReadinessMarkup(payload: ReportGenerationData["jurisdictionReadiness"], nested = false): string {
   if (!payload) return "";
 
   if (payload.schema === "openplan.report-project-jurisdiction-schema-pending.v1") {
     return `<div id="project-jurisdiction-context"><h3>Project jurisdiction</h3>
       <p>The project jurisdiction could not be read. The adopting authority, legal requirements and local support remain unknown.</p>
-      <p>Study area: ${esc(payload.studyAreaReadState)}. Project revision: ${esc(payload.projectRevision ? formatDateTime(payload.projectRevision) : "Unavailable")}.</p>
-      <p>Jurisdiction record SHA-256: ${esc(payload.payloadSha256)}. Registry SHA-256: ${esc(payload.registrySha256)}.</p></div>`;
+      <p>Study area: ${payload.studyAreaReadState === "ok" ? "read" : "could not be read"}. Project revision: ${esc(payload.projectRevision ? formatDateTime(payload.projectRevision) : "Unavailable")}.</p>
+      <p>Jurisdiction record SHA-256: ${esc(payload.payloadSha256)}<br/>Registry SHA-256: ${esc(payload.registrySha256)}<br/>${jurisdictionPayloadLine(payload)}</p></div>`;
   }
 
   if ("entries" in payload) {
@@ -481,13 +494,14 @@ function jurisdictionReadinessMarkup(payload: ReportGenerationData["jurisdiction
       <p>${payload.context
         ? "The recorded jurisdiction does not establish adopting authority or legal requirements."
         : "No separate jurisdiction has been declared. Adopting authority and legal requirements remain unresolved."}
+        OpenPlan support is assessed at state level only, not for a local agency or authority.
         ${payload.context?.recordedAt ? `Recorded ${esc(formatDateTime(payload.context.recordedAt))}.` : ""}
         ${"projectRevision" in payload && payload.projectRevision ? `Project revision: ${esc(formatDateTime(payload.projectRevision))}.` : ""}</p>
       ${payload.entries.length ? payload.entries.map(entry => `<div>
-        ${entry.declaration ? `<p><strong>${esc(entry.declaration.label)}</strong> · ${esc(entry.declaration.kind)} · ${esc(entry.declaration.scope)} · ${esc(entry.declaration.countryCode ?? "Country unspecified")} · ${esc(entry.declaration.subdivisionCode ?? "Subdivision unspecified")}. ${esc(entry.assessmentScope)}. Source: ${esc(entry.declaration.reference ?? "Not recorded")}.</p>` : ""}
+        ${entry.declaration ? `<p><strong>${esc(entry.declaration.label)}</strong> · ${esc(entry.declaration.kind)} · ${esc(entry.declaration.scope)} · ${esc(entry.declaration.countryCode ?? "Country unspecified")} · ${esc(entry.declaration.subdivisionCode ?? "Subdivision unspecified")}. ${esc(entry.assessmentScope)}. Source reference: ${esc(entry.declaration.reference ?? "Not recorded")}.</p>` : ""}
         ${jurisdictionReadinessMarkup(entry.assessment, true)}
         ${entry.administrativeGuidance ? `<p>Separate state guidance only. Identity unverified.</p>${jurisdictionReadinessMarkup(entry.administrativeGuidance, true)}` : ""}</div>`).join("") : "<p>Jurisdiction explicitly unresolved.</p>"}
-      <p>Jurisdiction record SHA-256: ${esc(payload.payloadSha256)}<br/>Registry SHA-256: ${esc(payload.registrySha256)}</p>
+      <p>Jurisdiction record SHA-256: ${esc(payload.payloadSha256)}<br/>Registry SHA-256: ${esc(payload.registrySha256)}<br/>${jurisdictionPayloadLine(payload)}</p>
       </div>`;
   }
   // Jobs with the same answer share one card. A place OpenPlan has not
@@ -507,7 +521,7 @@ function jurisdictionReadinessMarkup(payload: ReportGenerationData["jurisdiction
     .join("");
   return `<div><h3>OpenPlan support for ${esc(payload.jurisdiction.label)}</h3>
     ${reports}
-    ${nested ? "" : `<p>Registry ${esc(payload.registryVersion ?? "unknown")} · sha256:${esc(payload.registrySha256)}</p>`}
+    ${nested ? "" : `<p>Registry ${esc(payload.registryVersion ?? "unknown")} · sha256:${esc(payload.registrySha256)}<br/>Payload schema: ${esc(payload.schema)}.</p>`}
   </div>`;
 }
 
