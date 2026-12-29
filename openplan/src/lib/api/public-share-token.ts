@@ -1,0 +1,71 @@
+import { NextResponse } from "next/server";
+import { mintPublicShareToken } from "@/lib/engagement/public-portal";
+import type { createClient } from "@/lib/supabase/server";
+
+type AuditLike = Record<"info" | "warn" | "error", (event: string, payload: Record<string, unknown>) => void>;
+
+// The token column is unique. A collision is practically impossible, and a
+// fresh token on retry settles a real one.
+const MAX_MINT_ATTEMPTS = 3;
+const UNIQUE_VIOLATION = "23505";
+
+/**
+ * Give a plan or a measure fund a new public link.
+ *
+ * Only the token changes, never whether the page is public, so replacing the
+ * link of an unpublished page leaves it unpublished. The old link stops working
+ * as soon as the row updates. The caller has already checked the role and the
+ * workspace. The token is a credential and is never logged.
+ */
+export async function replacePublicShareToken({
+  supabase,
+  audit,
+  table,
+  id,
+  workspaceId,
+  userId,
+}: {
+  supabase: Awaited<ReturnType<typeof createClient>>;
+  audit: AuditLike;
+  table: "rtp_cycles" | "measure_funds";
+  id: string;
+  workspaceId: string;
+  userId: string;
+}): Promise<{ ok: true; token: string; enabled: boolean } | { ok: false; response: NextResponse }> {
+  for (let attempt = 1; attempt <= MAX_MINT_ATTEMPTS; attempt += 1) {
+    const token = mintPublicShareToken();
+    const { data, error } = await supabase
+      .from(table)
+      .update({ public_share_token: token })
+      .eq("id", id)
+      .eq("workspace_id", workspaceId)
+      // An update that matched no row answers without an error. Read the row
+      // back so a link that was not replaced is never reported as replaced.
+      .select("id, public_share_enabled");
+
+    if (error?.code === UNIQUE_VIOLATION) {
+      audit.warn("share_token_collision_retry", { id, attempt });
+      continue;
+    }
+    if (error) {
+      audit.error("update_failed", { id, error: error.message, code: error.code ?? null });
+      return { ok: false, response: NextResponse.json({ error: "Failed to replace the public link" }, { status: 500 }) };
+    }
+    if (!data || data.length === 0) {
+      audit.warn("update_matched_no_rows", { id });
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: "The link was not replaced. The current link still works. Reload the page and try again." },
+          { status: 409 }
+        ),
+      };
+    }
+
+    audit.info("replaced", { id, workspaceId, userId });
+    return { ok: true, token, enabled: Boolean(data[0].public_share_enabled) };
+  }
+
+  audit.error("share_token_mint_exhausted", { id });
+  return { ok: false, response: NextResponse.json({ error: "Failed to replace the public link" }, { status: 500 }) };
+}

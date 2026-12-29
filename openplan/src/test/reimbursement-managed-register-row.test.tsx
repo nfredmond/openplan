@@ -65,7 +65,7 @@ describe("reviewing award suggestions in the reimbursement register", () => {
     sources.awards = [{ ...award, spending_status: status, latest_handoff_revision_id: "pending" }];
     const item = await row(draft);
     expect(caller.projection).toHaveBeenCalledWith("funding_awards",
-      "id, project_id, title, spending_status, closure_basis, current_handoff_revision_id, latest_handoff_revision_id, currency_code", { count: "exact" });
+      "id, project_id, title, spending_status, closure_basis, current_handoff_revision_id, latest_handoff_revision_id, currency_code, obligated_on", { count: "exact" });
     expect(caller.projection).toHaveBeenCalledWith("billing_invoice_records", expect.stringContaining("id, project_id, funding_award_id, invoice_number"), { count: "exact" });
     const options = [{ id: "a1", projectId: "p1", title: "Synthetic assistance", managed: true, spendingStatus: status, closureBasis: null }];
     expect(caller.linker).toHaveBeenCalledWith(expect.objectContaining({ exactMatchFundingAwardId: "a1", currentFundingAwardId: null, fundingAwards: options }));
@@ -355,6 +355,37 @@ describe("actual reimbursement register row",()=>{
     expect(item.getByLabelText("Period start")).toHaveValue("2026-10-01");
     const columns = sources.selects.find((read) => read.table === "billing_invoice_records")!.columns.split(",").map((part) => part.trim());
     for (const field of ["updated_at", "period_start", "period_end", "retention_percent", "consultant_name"]) expect(columns).toContain(field);
+  });
+  describe("costs before the award's obligated date", () => {
+    const flag = /before the award was obligated on 2026-03-01/;
+    const january = { status: "submitted", period_start: "2026-01-01", period_end: "2026-01-31", invoice_date: "2026-04-05" };
+    const obligate = (on: string | null) => { sources.awards = [{ ...sources.awards[0], obligated_on: on }]; };
+
+    it("names both dates on a request logged before the obligated date was entered", async () => {
+      obligate("2026-03-01");
+      const item = await row(january);
+      expect(item.getByText(
+        "This request's period starts 2026-01-01, before the award was obligated on 2026-03-01. Costs before that date are generally not reimbursable unless the agreement allows them."
+      )).toBeInTheDocument();
+      expect(item.getByText("Period 2026-01-01 to 2026-01-31")).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent(/ineligible/i);
+    });
+    it("falls back to the invoice date when no period was recorded", async () => {
+      obligate("2026-03-01");
+      const item = await row({ status: "draft", period_start: null, invoice_date: "2026-02-28" });
+      expect(item.getByText(/^This request is dated 2026-02-28, before the award was obligated on 2026-03-01\./)).toBeInTheDocument();
+    });
+    it.each([
+      ["starts on the obligated date", "2026-03-01", { ...january, period_start: "2026-03-01", period_end: "2026-03-31" }],
+      ["was rejected", "2026-03-01", { ...january, status: "rejected" }],
+      ["is on an award with no obligated date", null, january],
+      ["has no award", "2026-03-01", { ...january, funding_award_id: null, funding_awards: null }],
+    ])("does not flag a request that %s", async (_why, on, request) => {
+      obligate(on);
+      const item = await row(request);
+      expect(item.queryByText(flag)).toBeNull();
+      expect(document.body).not.toHaveTextContent(flag);
+    });
   });
   it.each(["error","missing","invalid"])("blocks payment for an unavailable %s calendar",async(kind)=>{
     sources.calendarRow=kind==="missing"?null:kind==="invalid"?{time_zone:"Invalid/Unknown",home_country_code:"US"}:{};

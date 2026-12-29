@@ -96,6 +96,10 @@ const DYNAMIC_TABLE_PROJECTIONS: Record<string, { tables: string[]; reason: stri
     ],
     reason: "source.table comes from DOCUMENT_LIBRARY_SOURCES, whose entries are these.",
   },
+  "src/lib/api/public-share-token.ts": {
+    tables: ["measure_funds", "rtp_cycles"],
+    reason: "replacePublicShareToken's `table` parameter is typed as exactly these two, one per share-token route.",
+  },
   "src/lib/api/link-replacement.ts": {
     tables: ["model_links", "plan_links", "program_links"],
     reason:
