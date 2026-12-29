@@ -699,6 +699,12 @@ export default async function ScenarioSetDetailPage({
 
       <PageTabPanel tabKey="overview" active={activeTab === "overview"}>
         <div className="space-y-6">
+          {scenarioSet.planning_question ? (
+            <div>
+              <h2 className="text-label font-semibold text-muted-foreground">Planning question</h2>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-foreground">{scenarioSet.planning_question}</p>
+            </div>
+          ) : null}
           <p className="text-label text-muted-foreground">
             {entriesUnreadable
               ? "Alternative readiness is unavailable: this set's entries could not be read."

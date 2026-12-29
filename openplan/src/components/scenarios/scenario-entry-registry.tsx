@@ -504,7 +504,7 @@ function ScenarioEntryCard({
               <h3 className="module-record-title text-[1.05rem]">{entry.label}</h3>
               <p className="module-record-stamp">Updated {fmtDateTime(entry.updated_at)}</p>
             </div>
-            <p className="module-record-summary line-clamp-3">
+            <p className={`module-record-summary ${canWrite ? "line-clamp-3" : "whitespace-pre-wrap"}`}>
               {entry.summary || (canWrite ? "No summary yet. Add one so this entry stays decision-legible later." : "No summary yet.")}
             </p>
           </div>
@@ -535,11 +535,12 @@ function ScenarioEntryCard({
           <p className="mt-2 text-sm font-medium">
             {assumptions.length > 0 ? `${assumptions.length} explicit assumptions` : "No structured assumptions yet"}
           </p>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 break-words text-sm text-muted-foreground">
             {assumptions.length > 0
               ? assumptions
-                  .slice(0, 3)
-                  .map(([key, value]) => `${key}: ${String(value)}`)
+                  // An editor reads the rest under Manage entry. A read-only member has no form.
+                  .slice(0, canWrite ? 3 : undefined)
+                  .map(([key, value]) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
                   .join(" · ")
               : canWrite ? "Add JSON assumptions so reviewers can see what changed without reading prose." : null}
           </p>

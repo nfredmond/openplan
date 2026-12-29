@@ -236,10 +236,13 @@ describe("the scenario entry registry, rendered for real, never restates a faile
   });
 
   it("keeps the registry readable for a read-only member and leaves every control out", async () => {
-    setTable("scenario_entries", { data: [ALTERNATIVE_ENTRY_ROW], error: null });
+    const summary = "Adds separated lanes on the full corridor.";
+    const assumptions_json = { lanes: 2, speed: "25 mph", growth: 0.01, parking: { removed: 40 } };
+    setTable("scenario_entries", { data: [{ ...ALTERNATIVE_ENTRY_ROW, summary, assumptions_json }], error: null });
 
     await renderDetailPage("alternatives");
     expect(screen.getByText("Manage entry")).toBeInTheDocument();
+    expect(screen.queryByText(/lanes: 2 · speed: 25 mph · growth: 0\.01$/)).toBeInTheDocument();
     expect(screen.getByText("Managed execution")).toBeInTheDocument();
     cleanup();
 
@@ -249,10 +252,17 @@ describe("the scenario entry registry, rendered for real, never restates a faile
     expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
     expect(screen.queryByText("Manage entry")).not.toBeInTheDocument();
     expect(screen.queryByText("Managed execution")).not.toBeInTheDocument();
+    // The form held the rest of the entry, so the card shows all of it.
+    expect(screen.getByText(summary)).not.toHaveClass("line-clamp-3");
+    expect(screen.getByText('lanes: 2 · speed: 25 mph · growth: 0.01 · parking: {"removed":40}')).toBeInTheDocument();
     // Opening the evidence is not a write.
     expect(screen.queryAllByRole("button").map((button) => button.textContent?.trim())).toEqual(["Review in Studio"]);
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Edit scenario set" })).not.toBeInTheDocument();
+    cleanup();
+    setTable("scenario_sets", { data: SCENARIO_SET_ROW as never, error: null });
+    await renderDetailPage("overview");
+    expect(screen.getByText(SCENARIO_SET_ROW.planning_question)).toBeInTheDocument();
   });
 
   it("does not say no model is anchored when the models read failed", async () => {
