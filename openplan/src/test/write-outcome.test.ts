@@ -169,6 +169,11 @@ describe("saying why a save failed", () => {
     }
   });
 
+  it("offers a retry only when the same save could go through", () => {
+    expect(saveFailureDetails({ code: "40001", message: "could not serialize access" })).toBe("Nothing was saved. Try again.");
+    expect(saveFailureDetails({ code: "P0001", message: "Managed model KPI requires an attempt command" })).toBe("Nothing was saved.");
+  });
+
   it("does not claim nothing was saved when the answer never came back", () => {
     for (const error of [null, { message: "TypeError: fetch failed" }, { code: "PGRST116", message: "x" }, { code: "08006", message: "x" }]) {
       expect(saveFailureDetails(error)).toMatch(/could not confirm/i);

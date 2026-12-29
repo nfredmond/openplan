@@ -793,6 +793,27 @@ describe("/api/models/[modelId]/runs", () => {
     comparisonBasis: "no_build_zero",
   };
 
+  it.each([
+    ["sketch_abm", {}],
+    ["ite_trip_generation", { tripGenProgram: TRIP_GEN_PROGRAM }],
+  ])("keeps the database's words out of a %s run whose results were not saved", async (engineKey, extra) => {
+    const raw = 'new row violates row-level security policy for table "model_run_kpis"';
+    modelRunKpisInsertMock.mockResolvedValue({ error: { code: "42501", message: raw } });
+
+    const response = await postModelRun(launchRequest({ engineKey, ...extra }), {
+      params: Promise.resolve({ modelId: MODEL_ID }),
+    });
+
+    const said = "The results of this run could not be saved. Start the run again.";
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: said });
+    expect(modelRunUpdateMock).toHaveBeenCalledWith(expect.objectContaining({ status: "failed", error_message: said }));
+    expect(mockAudit.error).toHaveBeenCalledWith(
+      expect.stringMatching(/_kpi_insert_failed$/),
+      expect.objectContaining({ message: raw, code: "42501" })
+    );
+  });
+
   it("runs the trip-generation engine in-process with no corridor and records namespaced KPIs", async () => {
     const response = await postModelRun(
       launchRequest({ engineKey: "ite_trip_generation", tripGenProgram: TRIP_GEN_PROGRAM }),

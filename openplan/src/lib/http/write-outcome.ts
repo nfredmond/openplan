@@ -215,7 +215,8 @@ export function saveFailureDetails(error: PostgrestLikeError): string {
   if (code.startsWith("22") || code.startsWith("23")) {
     return "Nothing was saved. One of the answers is not allowed. Check each one, then try again.";
   }
-  return "Nothing was saved. Try again.";
+  // A timeout, a lock or a busy database can pass. Any other refusal comes back the same.
+  return /^(40|53|55P03|57)/.test(code) ? "Nothing was saved. Try again." : "Nothing was saved.";
 }
 
 /** The reply for a failed save. Log the database error before calling this. */
