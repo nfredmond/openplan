@@ -70,6 +70,8 @@ export type TimelineItem = {
   description: string;
   /** Where the whole run is, when the description is a short form of its summary. */
   runHref?: string;
+  /** The figures the run did not measure, in words. */
+  notMeasured?: string | null;
   at: string | null;
   /** The moment stands for a day somebody named, so its time of day is not shown. */
   dayOnly?: boolean;
@@ -379,6 +381,8 @@ export type RecentRun = {
   title: string;
   created_at: string;
   summary_text: string | null;
+  /** The figures the run did not measure, in words. Shown in full beside a shortened summary. */
+  not_measured?: string | null;
 };
 
 export type DeliverableRow = {

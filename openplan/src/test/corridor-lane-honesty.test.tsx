@@ -423,8 +423,8 @@ describe("POST /api/analysis with nothing measured", () => {
 
     // Walk, bike and vehicle figures were read, so the walk/bike tier stands and is not listed.
     expect(summary).toContain("Walk/Bike Access (baseline): Tier");
-    expect(short.split("\n")).toHaveLength(2);
-    expect(short.split("\n")[1]).toBe(
+    expect(short.text).not.toContain("\n");
+    expect(short.notMeasured).toBe(
       "Not measured: Median household income, Minority share, transit commute share, Transit Access, " +
         "Crash data, Equity, Federal Justice40 / CEJST determination."
     );
@@ -434,7 +434,7 @@ describe("POST /api/analysis with nothing measured", () => {
     fetchLODESForCorridorMock.mockResolvedValue({ totalJobs: 40, jobsPerResident: 0, source: "lodes" });
     const { summary_text: summary, metrics } = await runAnalysisWithNoCensusData();
 
-    expect(shortRunSummary(presentedSummaryText({ summary_text: summary, metrics }) ?? "").split("\n")[1]).toBe(
+    expect(shortRunSummary(presentedSummaryText({ summary_text: summary, metrics }) ?? "").notMeasured).toBe(
       "Not measured: Demographics, Commute Mode Share, Vehicle Access, Jobs per resident, Transit Access, " +
         "Walk/Bike Access, Crash data, Equity, Federal Justice40 / CEJST determination."
     );

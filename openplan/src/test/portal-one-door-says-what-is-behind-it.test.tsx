@@ -160,6 +160,19 @@ describe("the one door names what is actually behind it", () => {
     });
   }
 
+  it("says the survey could not be loaded, and still leads to it", async () => {
+    const PublicMapShell = await importShell();
+    const { buildPortalMapShellProps } = await import("@/lib/engagement/portal-surface-props");
+    const { detailsContents } = buildPortalMapShellProps({
+      campaign: {}, campaignText: {}, locale: EN_LOCALE, messages: EN_MESSAGES,
+      portalProps: { surveyQuestions: [], closeLoopEntries: [], approvedItems: [], categories: [], readFailures: { survey: true } },
+    } as unknown as Parameters<typeof buildPortalMapShellProps>[0]);
+    const { readFailures } = shellProps();
+    render(<PublicMapShell {...shellProps({ detailsContents, readFailures: { ...readFailures, survey: true } })} />);
+    expect(screen.getAllByRole("status").some((note) => note.textContent?.startsWith("This survey could not be loaded. Try again in a few minutes."))).toBe(true);
+    expect(screen.getByTestId("portal-details-link")).toHaveTextContent(EN_MESSAGES.messages["portal.openDetailsSurvey"]);
+  });
+
   it("names the team's response only when there is one, and never above a survey", async () => {
     const PublicMapShell = await importShell();
     const hint = EN_MESSAGES.messages["portal.openDetailsHint"];

@@ -11,7 +11,7 @@ import { assistantActionAuditIdentity, withAssistantActionAudit } from "@/lib/ob
 import { refuseOutOfScopeAgentRequest } from "@/lib/assistant/agent-request-scope";
 import { USER_AUTHORED } from "@/lib/assistant/agent-principal";
 import { loadCampaignAccess, validateCampaignCategoryAccess } from "@/lib/engagement/api";
-import { loadSurveyConditionRefs, loadSurveyDefinition } from "@/lib/engagement/survey-responses";
+import { loadSurveyDefinition, readSurveyConditionRefs } from "@/lib/engagement/survey-responses";
 import {
   isSurveyQuestionType,
   surveyHelpTextSchema,
@@ -23,6 +23,7 @@ import {
   type SurveyQuestionType,
 } from "@/lib/engagement/survey";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
 
 const paramsSchema = z.object({ campaignId: z.string().uuid() });
 
@@ -72,7 +73,13 @@ export async function GET(request: NextRequest, context: RouteContext) {
     if (!access.campaign) return NextResponse.json({ error: "Engagement campaign not found" }, { status: 404 });
     if (!access.allowed) return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
 
-    const { questions, optionsByQuestion } = await loadSurveyDefinition(supabase, access.campaign.id);
+    const definition = await loadSurveyDefinition(supabase, access.campaign.id);
+    const failure = classifyRouteReadFailure("this campaign's survey", definition);
+    if (failure) {
+      audit.error("survey_read_failed", { campaignId: access.campaign.id, message: failure.message });
+      return NextResponse.json(failure.body, { status: failure.status });
+    }
+    const { questions, optionsByQuestion } = definition;
     return NextResponse.json({
       questions: questions.map((q) => ({ ...q, options: optionsByQuestion.get(q.id) ?? [] })),
     });
@@ -166,7 +173,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
       optionIds: [],
       sortOrder,
     };
-    const existingRefs = await loadSurveyConditionRefs(supabase, access.campaign.id);
+    const conditionGraph = await readSurveyConditionRefs(supabase, access.campaign.id);
+    const conditionGraphFailure = classifyRouteReadFailure("this campaign's survey", conditionGraph);
+    if (conditionGraphFailure) {
+      audit.error("question_condition_graph_read_failed", { campaignId: access.campaign.id, message: conditionGraphFailure.message });
+      return NextResponse.json(conditionGraphFailure.body, { status: conditionGraphFailure.status });
+    }
+    const existingRefs = conditionGraph.refs;
     const proposed = [...existingRefs, candidate].sort((left, right) =>
       left.sortOrder === right.sortOrder
         ? (left.id === "__new_question__" ? 1 : right.id === "__new_question__" ? -1 : 0)

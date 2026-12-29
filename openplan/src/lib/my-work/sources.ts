@@ -58,6 +58,7 @@ import {
   CLOSED_MILESTONE_STATUS,
   formatWorkDeadlineDate,
   isDeadlinePast,
+  invoiceDatePassedNote,
   invoiceRecipient,
   isDraftInvoice,
   isInvoiceOverdue,
@@ -1502,24 +1503,24 @@ const invoiceWindowsSource: MyWorkSource = {
       const status = asString(row.status);
       const recipient = invoiceRecipient(status, asString(row.submitted_to));
       const overdue = isInvoiceOverdue(status, dueOn, now, calendar);
-      // A draft past its date is open work, not a late payment.
-      const staleDraft = isDraftInvoice(status) && isDeadlinePast(dueOn, now, calendar);
+      const datePassedNote = invoiceDatePassedNote(status, dueOn, now, calendar);
       const dueDate = formatWorkDeadlineDate(dueOn, timeZone);
       return {
         sourceId: "invoice_windows",
-        block: staleDraft ? "undated" : "workspace_deadlines",
+        block: "workspace_deadlines",
         id: String(row.id),
         title: `Invoice ${asString(row.invoice_number) ?? "(unnumbered)"}`,
         projectId: asString(row.project_id),
         projectName: asString(project?.name),
-        dueOn: staleDraft ? null : dueOn,
+        dueOn,
         isOverdue: overdue,
+        datePassedNote,
         ownerLabel: null,
-        badge: staleDraft ? { label: "Draft invoice", tone: "neutral" } : deadlineBadge("Invoice", overdue),
+        badge: datePassedNote ? { label: datePassedNote, tone: "neutral" } : deadlineBadge("Invoice", overdue),
         detail: [
           recipient ?? (isDraftInvoice(status) ? null : "Review and payment lane"),
-          staleDraft ? null : humanizeStatus(status),
-          staleDraft ? `due date ${dueDate}` : `due ${dueDate}`,
+          datePassedNote ? null : humanizeStatus(status),
+          datePassedNote ? `due date ${dueDate}` : `due ${dueDate}`,
         ]
           .filter(Boolean)
           .join(" · "),

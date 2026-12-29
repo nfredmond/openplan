@@ -234,6 +234,7 @@ export const BN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.required": "আবশ্যক",
   "survey.optional": "ঐচ্ছিক",
   "survey.closed": "জরিপ বন্ধ",
+  "survey.unavailable": "এই জরিপটি লোড করা যায়নি। কয়েক মিনিট পরে আবার চেষ্টা করুন।",
   "survey.submit": "জরিপ জমা দিন",
   "survey.submitting": "জমা দেওয়া হচ্ছে…",
   "survey.submitFailed": "জরিপ জমা দেওয়া যায়নি",

@@ -103,8 +103,13 @@ function submitClient() {
       },
       gt: () => chain,
       lt: () => chain,
+      in: () => chain,
       order: () => chain,
       limit: () => chain,
+      range: async (start: number, end: number) => {
+        const { data, error } = answerFor(op);
+        return { data: Array.isArray(data) ? data.slice(start, end + 1) : data, error };
+      },
       maybeSingle: async () => answerFor(op),
       single: async () => answerFor(op),
       then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>

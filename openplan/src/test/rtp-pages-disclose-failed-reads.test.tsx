@@ -753,6 +753,13 @@ describe("the map and the comment-response record are reachable on the cycle pag
     expect(screen.getByText("Public comments and responses")).toBeInTheDocument();
   });
 
+  it("prints the next steps in the page's own text colour, not the dark card's", async () => {
+    await renderDetail("comments");
+    const step = screen.getByText("Create a campaign for comments on the whole plan.");
+    expect(step.closest(".text-foreground")).not.toBeNull();
+    expect(step.closest(".module-operator-item")).toBeNull();
+  });
+
   it("does NOT report an empty comment record when the consultations could not be read", async () => {
     tableResults.engagement_campaigns = { data: null, error: { message: "permission denied" } };
 
@@ -908,6 +915,23 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
     expect(selectCalls.engagement_items?.[0]).toBe(
       "id, campaign_id, category_id, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at"
     );
+  });
+
+  it("shows flagged comments beside the pending count, and asks for their review", async () => {
+    tableResults.engagement_campaigns = {
+      data: [{ id: "campaign-1", title: "Plan review", status: "closed", engagement_type: "comment_collection", rtp_cycle_chapter_id: null, projects: null }],
+      error: null,
+    };
+    tableResults.engagement_items = {
+      data: [{ id: "item-1", campaign_id: "campaign-1", category_id: null, status: "flagged", source_type: "public", latitude: null, longitude: null, moderation_notes: null, created_at: "2026-03-28T17:20:00.000Z", updated_at: "2026-03-28T18:10:00.000Z" }],
+      error: null,
+    };
+
+    await renderDetail("comments");
+
+    expect(screen.getByText("Pending comments").parentElement).toHaveTextContent("Pending comments0Flagged comments: 1");
+    expect(screen.getByText("Review 1 waiting public comment before finalizing the packet.")).toBeInTheDocument();
+    expect(selectCalls.engagement_campaigns?.join(" ")).toContain("participation_ends_at");
   });
 
   it("dates a packet and marks its comparison from the newest file only", async () => {

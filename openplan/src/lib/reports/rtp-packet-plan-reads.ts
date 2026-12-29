@@ -98,7 +98,7 @@ export async function loadRtpLivePlans(
     children<RtpExportChapter>(all, "rtp_cycle_chapters", needs("chapter_digest", "adoption_readiness").length
       ? "id, title, section_type, status, sort_order" : "id, status, sort_order", "sort_order"),
     readPlanProjectLinks<RtpExportLinkedProject & OfPlan>(client, all, projects + ", rtp_cycle_id, updated_at"),
-    children<RtpExportCampaign>(all, "engagement_campaigns", needs("engagement_posture").length
+    children<RtpExportCampaign>(all, "engagement_campaigns", needs(...engagement).length
       ? RTP_EXPORT_CAMPAIGN_COLUMNS : "id, rtp_cycle_chapter_id", "updated_at"),
     children<RtpHorizonBandRow>(costed, "rtp_horizon_bands", RTP_HORIZON_BAND_COLUMNS, "sort_order"),
     children<RtpFinancialAssumptionRow>(needs("financial_element"), "rtp_financial_assumptions", RTP_FINANCIAL_ASSUMPTION_COLUMNS, "created_at"),
@@ -229,6 +229,7 @@ export async function loadRtpLivePlans(
     const wholePlan = linked.length - oneChapter;
     const counts = !campaigns.error && !comments.error && (keys.has("engagement_posture") || keys.has("comment_response")) ? {
       pending: items.filter((c) => c.status === "pending").length,
+      flagged: items.filter((c) => c.status === "flagged").length,
       approved: items.filter((c) => c.status === "approved").length,
       ready: items.filter((c) => c.status === "approved" && c.category_id).length,
     } : null;
@@ -238,9 +239,9 @@ export async function loadRtpLivePlans(
     });
     const publicReview = counts && buildRtpPublicReviewSummary({
       status: cycle.status, publicReviewOpenAt: cycle.public_review_open_at, publicReviewCloseAt: cycle.public_review_close_at,
-      cycleLevelCampaignCount: wholePlan, chapterCampaignCount: oneChapter,
+      cycleLevelCampaignCount: wholePlan, chapterCampaignCount: oneChapter, campaigns: linked,
       packets: { examined: true, recordCount: 1, generatedCount: targets.some((t) => t.cycle.id === id && t.generated) ? 1 : 0 },
-      pendingCommentCount: counts.pending, approvedCommentCount: counts.approved, readyCommentCount: counts.ready,
+      waitingCommentCount: counts.pending + counts.flagged, approvedCommentCount: counts.approved, readyCommentCount: counts.ready,
     });
     const fund = (awardsOf: (id: string) => PlanFundingAwardRow[]) => fundingUnread || !keys.has("portfolio_posture") ? null : buildPortfolioFundingSnapshot({
       projects: projects.flatMap(({ project }) => project ? [{
@@ -270,7 +271,7 @@ export async function loadRtpLivePlans(
       cycle, chapters: contents, linkedProjects: projects, campaigns: linked, priorityCriteria,
       options: {
         sectionKeys: [...keys], calendar, fundingSnapshot: snapshot, financialLines: ledger, horizonBands: periods,
-        publicReviewSummary: publicReview && counts && { ...publicReview, pendingCommentCount: counts.pending, readyCommentCount: counts.ready },
+        publicReviewSummary: publicReview && counts && { ...publicReview, waitingCommentCount: counts.pending + counts.flagged, readyCommentCount: counts.ready },
         fiscalConstraint: keys.has("financial_element") ? packetFiscalConstraint(cycle, projects, periods, ledger) : null,
         transcriptions: packetCitations(loadedTranscriptions(copied, copied.flatMap((c) => c.rtp_extraction_runs ?? [])), cycle, projects, periods, ledger),
         commentResponse,

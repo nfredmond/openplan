@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { pagingFake } from "@/test/helpers/paging-fake";
 import { buildPortalMessageBundle, portalMessageCoverage } from "@/lib/engagement/portal-i18n/messages";
 import { resolvePortalLocale } from "@/lib/engagement/portal-i18n/locales";
 
@@ -152,37 +153,19 @@ const itemsEqStatusMock = vi.fn(() => ({ order: itemsOrderMock }));
 const itemsEqCampaignMock = vi.fn(() => ({ eq: itemsEqStatusMock }));
 const itemsSelectMock = vi.fn(() => ({ eq: itemsEqCampaignMock }));
 
-// loadSurveyDefinition — questions:
-//   select → eq(campaign) → eq(is_active) → eq(status) → order → order.
-// The `.eq()` links chain into themselves rather than being counted, so adding
-// a filter to the live-survey read is not a reason for this file to fail. The
-// arguments each filter was called with are recorded and asserted below —
-// which is the part that actually matters, and which a fixed-length chain was
-// not doing.
-const surveyQuestionsOrderCreatedMock = vi.fn().mockResolvedValue({ data: [], error: null });
-const surveyQuestionsOrderSortMock = vi.fn(() => ({ order: surveyQuestionsOrderCreatedMock }));
-const surveyQuestionsEqMock = vi.fn(() => surveyQuestionsChain);
-const surveyQuestionsChain = {
-  eq: surveyQuestionsEqMock,
-  order: surveyQuestionsOrderSortMock,
-};
-const surveyQuestionsSelectMock = vi.fn(() => surveyQuestionsChain);
-
-// loadSurveyDefinition, options: select → eq(campaign) → eq(is_active) → order
-// (position) → order (added) → order (id). The double records each key and
-// answers when awaited, so a dropped tie-breaker shows up as a missing call.
-const surveyOptionsOrderMock = vi.fn((key: string) => {
-  void key;
-  return surveyOptionsOrderChain;
-});
-const surveyOptionsOrderChain: { order: typeof surveyOptionsOrderMock; then: PromiseLike<unknown>["then"] } = {
-  order: surveyOptionsOrderMock,
-  then: (resolve, reject) => surveyOptionsResult().then(resolve, reject),
-};
+// loadSurveyDefinition reads questions, then the options of the ones that take
+// them, a page at a time. The double answers pages and records every filter and
+// order, which are asserted below: a double answers its fixture whether a filter
+// was applied or not.
+const surveyQuestionsResult = vi.fn().mockResolvedValue({ data: [], error: null });
 const surveyOptionsResult = vi.fn().mockResolvedValue({ data: [], error: null });
-const surveyOptionsEqActiveMock = vi.fn(() => surveyOptionsOrderChain);
-const surveyOptionsEqCampaignMock = vi.fn(() => ({ eq: surveyOptionsEqActiveMock }));
-const surveyOptionsSelectMock = vi.fn(() => ({ eq: surveyOptionsEqCampaignMock }));
+const surveyQuestionsRead = pagingFake(surveyQuestionsResult, { serverCap: 1000 });
+const surveyOptionsRead = pagingFake(surveyOptionsResult, { serverCap: 1000 });
+const surveyCalls = (read: typeof surveyOptionsRead, method: string) =>
+  read.calls.filter(([name]) => name === method).map(([, ...args]) => args);
+/** One published question with one option. */
+const CHOICE = { id: "choice", question_type: "single_choice", prompt: "How do you travel?", help_text: null, required: true, config_json: {} };
+const CHOICE_OPTION = { id: "bus", question_id: "choice", label: "Bus", value: null, sort_order: 0, metadata_json: {} };
 
 // The public response loader uses one complete, published-only snapshot RPC.
 const closeLoopRpcMock = vi.fn();
@@ -231,10 +214,10 @@ const fromMock = vi.fn((table: string) => {
     return { select: itemsSelectMock };
   }
   if (table === "engagement_survey_questions") {
-    return { select: surveyQuestionsSelectMock };
+    return surveyQuestionsRead.chain;
   }
   if (table === "engagement_survey_question_options") {
-    return { select: surveyOptionsSelectMock };
+    return surveyOptionsRead.chain;
   }
   if (table === "engagement_closeloop_entries") {
     throw new Error("Response reads must use the complete snapshot RPC");
@@ -279,6 +262,8 @@ vi.mock("@/lib/engagement/portal-i18n/catalogs/zh", () => ({ ZH_PORTAL_MESSAGES:
 describe("PublicEngagementPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    surveyQuestionsRead.reset();
+    surveyOptionsRead.reset();
     createServiceRoleClientMock.mockReturnValue({ from: fromMock, rpc: closeLoopRpcMock });
 
     campaignMaybeSingleMock.mockResolvedValue({
@@ -634,13 +619,13 @@ describe("PublicEngagementPage", () => {
     // gets asserted — not the absence of drafts from a fixture that has none.
     await renderPage();
 
-    const filters = surveyQuestionsEqMock.mock.calls.map((call) => call as unknown as [string, unknown]);
+    const filters = surveyCalls(surveyQuestionsRead, "eq");
     expect(filters).toContainEqual(["is_active", true]);
     expect(filters).toContainEqual(["status", "published"]);
   });
 
   it.each([null, { message: "timeout" }])("never offers a published choice without options (read error %j)", async (error) => {
-    surveyQuestionsOrderCreatedMock.mockResolvedValueOnce({ data: [
+    surveyQuestionsResult.mockResolvedValueOnce({ data: [
       { id: "choice", question_type: "single_choice", prompt: "How?", config_json: {}, status: "published" },
       { id: "text", question_type: "free_text", prompt: "Why?", config_json: {}, status: "published" },
     ], error: null });
@@ -656,9 +641,13 @@ describe("PublicEngagementPage", () => {
     // Options added before the builder sent a position all hold position 0.
     // Ordered by position alone, residents could see those choices in a
     // different order after any edit to one of them.
+    surveyQuestionsResult.mockResolvedValueOnce({ data: [CHOICE], error: null });
+    surveyOptionsResult.mockResolvedValueOnce({ data: [CHOICE_OPTION], error: null });
     await renderPage();
 
-    expect(surveyOptionsOrderMock.mock.calls.map(([key]) => key)).toEqual(["sort_order", "created_at", "id"]);
+    const keys = surveyCalls(surveyOptionsRead, "order").map(([key]) => key);
+    expect(keys.slice(0, 3)).toEqual(["sort_order", "created_at", "id"]);
+    expect(surveyCalls(surveyOptionsRead, "in")).toContainEqual(["question_id", ["choice"]]);
   });
 
   it("says nothing about translation on the page it is written in", async () => {
@@ -893,11 +882,30 @@ describe("PublicEngagementPage", () => {
     expect(screen.getByText(/Anything that looks empty below may not be empty/i)).toBeInTheDocument();
   });
 
-  it("warns residents when the survey could not be loaded", async () => {
-    surveyOptionsResult.mockResolvedValueOnce({ data: null, error: { message: "private detail" } });
-    await renderPage();
+  it("says the survey could not be loaded, and offers no form, when a page of it failed", async () => {
+    surveyQuestionsResult.mockResolvedValueOnce({
+      data: [CHOICE, { ...CHOICE, id: "why", question_type: "free_text", prompt: "Why?" }],
+      error: null,
+    });
+    surveyOptionsResult.mockResolvedValueOnce({ data: [CHOICE_OPTION], error: null });
+    surveyOptionsRead.failPage(2, { message: "private detail" });
+    await renderPage({ view: "survey" });
     expect(screen.getByText(/Part of this page could not be loaded/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/This survey could not be loaded. Try again in a few minutes./).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Why?")).toBeNull();
+    expect(screen.queryByRole("button", { name: EN_MESSAGES["survey.submit"] })).toBeNull();
     expect(screen.queryByText(/private detail/)).toBeNull();
+  });
+
+  it("asks a required question whose only choice sits past the first 1,000 choices", async () => {
+    surveyQuestionsResult.mockResolvedValueOnce({ data: [CHOICE], error: null });
+    surveyOptionsResult.mockResolvedValueOnce({
+      data: [...Array.from({ length: 1000 }, (_, n) => ({ ...CHOICE_OPTION, id: `draft-${n}`, question_id: "draft" })), CHOICE_OPTION],
+      error: null,
+    });
+    await renderPage({ view: "survey" });
+    expect(screen.getByText("How do you travel?")).toBeInTheDocument();
+    expect(screen.getByLabelText("Bus")).toBeInTheDocument();
   });
 
   it("discloses a failed category read as well, not only comments", async () => {

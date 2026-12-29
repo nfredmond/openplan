@@ -7,13 +7,14 @@ import {
   findSurveyQuestionsDependingOn,
   surveyHelpTextSchema,
   surveyPromptSchema,
+  surveyQuestionProblem,
   typedFieldProblem,
   validateSurveyConditionGraph,
   validateSurveyConfig,
   type SurveyConditionQuestionRef,
   type SurveyQuestionType,
 } from "@/lib/engagement/survey";
-import { readSurveyConditionRefs } from "@/lib/engagement/survey-responses";
+import { isPublishedSurveyQuestion, readSurveyConditionRefs } from "@/lib/engagement/survey-responses";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
@@ -80,7 +81,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     // campaign one call above.
     const existingResult = await supabase
       .from("engagement_survey_questions")
-      .select("id, question_type, prompt, sort_order, config_json")
+      .select("id, question_type, prompt, sort_order, config_json, is_active, status")
       .eq("id", routeParams.data.questionId)
       .eq("campaign_id", campaign.id)
       .maybeSingle();
@@ -254,6 +255,38 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           { error: conditionProblems[0].message, code: conditionProblems[0].code },
           { status: 400 }
         );
+      }
+    }
+
+    /**
+     * NOTHING NOBODY COULD ANSWER GOES IN FRONT OF RESIDENTS. Checked when a
+     * question goes live (published, or restored while published) and when a
+     * live one's settings change. A draft may be unfinished, and a live question
+     * that already has a problem may be edited on the way to fixing it.
+     */
+    const wasLive = existing.is_active && isPublishedSurveyQuestion(existing);
+    const willBeLive =
+      (parsed.data.isActive ?? existing.is_active) && isPublishedSurveyQuestion({ status: parsed.data.status ?? existing.status });
+    if (willBeLive && (!wasLive || parsed.data.config !== undefined)) {
+      const type = existing.question_type as SurveyQuestionType;
+      const optionCount = await supabase
+        .from("engagement_survey_question_options")
+        .select("id", { count: "exact", head: true })
+        .eq("campaign_id", campaign.id)
+        .eq("question_id", routeParams.data.questionId)
+        .eq("is_active", true);
+      const optionFailure = classifyRouteReadFailure("survey options", optionCount);
+      if (optionFailure || optionCount.count === null) {
+        audit.error("question_option_count_failed", {
+          campaignId: campaign.id,
+          questionId: routeParams.data.questionId,
+          message: optionFailure?.message ?? "no count",
+        });
+        return NextResponse.json(optionFailure?.body ?? { error: "Failed to load survey options" }, { status: optionFailure?.status ?? 500 });
+      }
+      const problem = surveyQuestionProblem(type, updates.config_json ?? existing.config_json, optionCount.count);
+      if (problem && !(wasLive && surveyQuestionProblem(type, existing.config_json, optionCount.count))) {
+        return NextResponse.json({ error: `Residents could not answer this question. ${problem}`, code: "UNANSWERABLE" }, { status: 409 });
       }
     }
 

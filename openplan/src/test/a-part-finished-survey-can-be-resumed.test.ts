@@ -76,8 +76,13 @@ function makeClient(respond: (op: RecordedOp) => Answer) {
         op.filters.push([`lt:${column}`, value]);
         return chain;
       },
+      in: () => chain,
       order: () => chain,
       limit: () => chain,
+      range: async (start: number, end: number) => {
+        const { data, error } = answer();
+        return { data: Array.isArray(data) ? data.slice(start, end + 1) : data, error };
+      },
       maybeSingle: async () => answer(),
       single: async () => answer(),
       then: (resolve: (value: Answer) => unknown, reject?: (reason: unknown) => unknown) =>
@@ -207,6 +212,24 @@ beforeEach(() => {
 });
 
 describe("saving a part-finished survey", () => {
+  it("saves nothing when the survey could not be read to its end", async () => {
+    const { supabase, ops } = standardClient();
+    const read = supabase.from.bind(supabase);
+    const answer = { data: null, error: { message: "private detail" } };
+    const failed: object = new Proxy({}, {
+      get: (_target, key) =>
+        key === "range" ? async () => answer : key === "then" ? (resolve: (value: typeof answer) => void) => resolve(answer) : () => failed,
+    });
+    createServiceRoleClientMock.mockReturnValue({ from: (table: string) => (table === "engagement_survey_question_options" ? failed : read(table)) });
+
+    const response = await saveDraft(draftRequest("POST", { answers: [{ questionId: Q_WHY, answer: { text: "The bus is late" } }] }), CONTEXT);
+
+    expect(response.status).toBe(500);
+    const { error } = (await response.json()) as { error: string };
+    expect(error).toBe("We could not load this survey just now, so your answers were not saved. Please try again in a few minutes.");
+    expect(ops.filter((op) => op.kind === "insert" || op.kind === "update")).toEqual([]);
+  });
+
   it("hands the browser a resume credential and stores only its digest", async () => {
     const { supabase, ops } = standardClient();
     createServiceRoleClientMock.mockReturnValue(supabase);

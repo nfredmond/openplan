@@ -154,9 +154,11 @@ export const PLAIN_REFUSALS: Readonly<Record<string, string | readonly [string, 
  "Select approved incurred costs within this report": "Choose approved costs from this report.", "Reviewed positive share, treatment and evidence required": "Each funding share needs an amount above zero and a reason.", "Source cost is already reserved by another reimbursement packet": "Another reimbursement packet already claims one of these costs.", "Source cost changed; correct and reissue the management report": "A cost changed after the report was issued. Issue a corrected report first.",
  "Reconcile and approve the current shared contract cost before packet review": "A contract cost behind this packet changed. Approve it on the contract first.",
 };
+/** The database's own wording for a value it could not take. It names tables and rules, never a box. */
+const DATABASE_WORDING = /violates .* constraint|invalid input (syntax|value)|out of range|value too long/i;
 /** A check's own text as the sentence to show, and the box it is about. */
 export function plainRefusal(message: string): RefusedEntry {
  const plain = PLAIN_REFUSALS[message];
- if (!plain) return { error: message };
+ if (!plain) return { error: DATABASE_WORDING.test(message) ? "This was not saved because something in it is not allowed. Check each box and try again." : message };
  return typeof plain === "string" ? { error: plain } : { error: plain[0], field: plain[1] };
 }
