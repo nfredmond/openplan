@@ -90,6 +90,19 @@ describe("a refused contract entry", () => {
     expect(alert).toHaveFocus();
   });
 
+  it("asks before opening an excessive dispute and keeps the figures on cancellation",async()=>{
+    const state=contract();
+    server(state);
+    render(<ContractManagement userId="planner" initial={state}/>);
+    const form=settlement();
+    type(form,{kind:"dispute_open",amount:"$5,000.00"});
+    fireEvent.submit(form);
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("$5,000.00 in dispute");
+    tab("Go back");
+    expect(box(form,"amount")).toHaveValue("$5,000.00");
+    expect(vi.mocked(fetch).mock.calls.some(([,init])=>init?.method==="POST")).toBe(false);
+  });
+
   it("asks before a payment over the balance, and says a refusal by the save button and not by the question", async () => {
     const state = contract();
     server(state, () => Response.json(plainRefusal("Contract delivery authority required"), { status: 403 }));
