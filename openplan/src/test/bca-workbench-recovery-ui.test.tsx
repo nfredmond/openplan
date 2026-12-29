@@ -100,11 +100,15 @@ it("loads legacy history without binding it and requires explicit review for a s
   expect(screen.getByRole("button", { name: "Save a version" })).toBeEnabled();
   expect(JSON.stringify(legacy)).toBe(original);
 });
+const moved = {
+  status: "drawn" as const, placeSetAt: "2026-10-19T01:02:03Z",
+  place: { ...bcaProjectPlace().place, source: "drawn", bbox: { minLon: -120, minLat: 37, maxLon: -119, maxLat: 38 } },
+};
 it("shows stale retained place and malformed current place without enabling a new save", () => {
   const retained = reviewBcaProjectPlace(exampleBcaDocument(project), bcaProjectPlace());
   sessionStorage.setItem(key, JSON.stringify({ document: retained, pending: null }));
   const view = render(<BcaWorkbench {...props} projectPlace={{ status: "available", snapshot: {
-    ...bcaProjectPlace(), projectUpdatedAt: "2026-10-19T01:02:03.123457+00:00",
+    ...bcaProjectPlace(), ...moved, projectUpdatedAt: "2026-10-19T01:02:03.123457+00:00",
   } }}/>);
   expect(screen.getByText("Analysis place status: Project changed since place review.")).toBeVisible();
   expect(screen.getByRole("button", { name: "Save a version" })).toBeDisabled();

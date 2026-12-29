@@ -138,6 +138,10 @@ export async function POST(
     return NextResponse.json({ error: projectPlace.message, projectPlace }, { status: 409 });
   if (bcaPlaceReview(parsed.data.document, projectPlace).status !== "matched-at-read")
     return NextResponse.json({ error: "The project changed since place review. Preserve this request, refresh the project place and explicitly review a new version.", projectPlace }, { status: 409 });
+  // The insert trigger also requires the exact aggregate revision. Keep this
+  // separate from place review so an unrelated edit never invalidates history.
+  if (parsed.data.document.projectPlace.projectUpdatedAt !== projectPlace.snapshot.projectUpdatedAt)
+    return NextResponse.json({ error: "The place is unchanged. Refresh the project revision and try again.", projectPlace }, { status: 409 });
   const audit = createApiAuditLogger("projects.bca-analyses.save", request);
   const { data, error } = await access.supabase
     .from("project_bca_versions")
