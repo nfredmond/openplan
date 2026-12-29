@@ -98,10 +98,10 @@ export function ProjectJurisdictionEditor({ projectId, context, revision, userId
           setLabel(""); setKind(""); setReference("");
         }}>Add staff declaration</Button>
       </fieldset>
-      <p className="text-sm">Development limit: up to 12 declarations. Each receives a separate jurisdiction assessment. File labels and feature properties do not author jurisdiction.</p>
+      <p className="text-sm">You can add up to 12 jurisdictions. Each is assessed separately. Uploaded files do not set the jurisdiction.</p>
       <div className="flex flex-wrap gap-2">
         <Button type="button" disabled={saving || draft.length === 0 || draft.length > 12} onClick={() => void save(draft)}>Save jurisdiction context</Button>
-        <Button type="button" disabled={saving} onClick={() => void save([])}>Clear to unresolved</Button>
+        <Button type="button" disabled={saving} onClick={() => void save([])}>Clear jurisdictions</Button>
         <Button type="button" disabled={saving} onClick={close}>Cancel jurisdiction edit</Button>
       </div>
     </fieldset>}

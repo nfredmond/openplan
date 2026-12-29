@@ -57,7 +57,8 @@ it("retains the draft on conflict and clears only to explicit unresolved", async
   vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ error: "The project changed. Keep your draft." }), { status: 409 }));
   edit(); fireEvent.click(screen.getByText("Resolve jurisdiction")); fireEvent.click(screen.getByText("Save jurisdiction context"));
   await screen.findByRole("alert"); expect(screen.queryByText(/county 06045/), "The exact selected jurisdiction draft remains after a conflict").toBeTruthy(); expect(refresh).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText("Clear to unresolved"));
+  expect(screen.getByText(/You can add up to 12 jurisdictions/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Clear jurisdictions"));
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
   expect(JSON.parse(vi.mocked(fetch).mock.calls[1][1]!.body as string).jurisdiction).toEqual({ version: 1, state: "unresolved", entries: [] });
 });
@@ -80,7 +81,7 @@ for (const [name, change] of [
     view.rerender(<ProjectJurisdictionEditor {...props} {...change} />);
     expect(screen.queryByText(/county 06045/), "Retained draft survives changed props").toBeTruthy();
     expect((screen.getByText("Save jurisdiction context").closest("fieldset") as HTMLFieldSetElement).disabled, "Stale draft submission blocked").toBe(true);
-    fireEvent.click(screen.getByText("Save jurisdiction context")); fireEvent.click(screen.getByText("Clear to unresolved"));
+    fireEvent.click(screen.getByText("Save jurisdiction context")); fireEvent.click(screen.getByText("Clear jurisdictions"));
     expect(fetch, "Stale draft emits no request").not.toHaveBeenCalled();
     if (name !== "permission") {
       fireEvent.click(screen.getByText("Compare saved context and restart"));
