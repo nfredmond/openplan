@@ -58,10 +58,16 @@ const ACTIVITYSIM_HEADLINE_FIGURES: ReadonlyArray<HeadlineFigureDefinition> = [
   },
 ];
 
+const TRIP_GENERATION_FIGURES: ReadonlyArray<HeadlineFigureDefinition> = [
+  { kpiName: "project_daily_trip_ends", label: "Daily vehicle trip ends (net external)", unit: "trip ends" },
+  { kpiName: "project_daily_vmt_screen", label: "Daily VMT (rate-based screening)", unit: "vehicle-miles" },
+];
+
 function headlineFiguresForEngine(engineKey: string) {
-  return engineKey === "behavioral_demand"
-    ? ACTIVITYSIM_HEADLINE_FIGURES
-    : ASSIGNMENT_HEADLINE_FIGURES;
+  if (engineKey === "ite_trip_generation") return TRIP_GENERATION_FIGURES;
+  if (engineKey === "behavioral_demand") return ACTIVITYSIM_HEADLINE_FIGURES;
+  if (engineKey === "aequilibrae" || engineKey === "sketch_abm") return ASSIGNMENT_HEADLINE_FIGURES;
+  return [];
 }
 
 type Figure = { label: string; unit: string; value: number };
@@ -73,6 +79,7 @@ type PanelState =
   | { status: "ready"; figures: Figure[] };
 
 function asNumber(value: unknown): number | null {
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return null;
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -89,6 +96,8 @@ export function ModelRunHeadlineAnswer({
   const [state, setState] = useState<PanelState>({ status: "loading" });
 
   useEffect(() => {
+    const definitions = headlineFiguresForEngine(engineKey);
+    if (!definitions.length) return;
     let cancelled = false;
 
     void (async () => {
@@ -104,7 +113,7 @@ export function ModelRunHeadlineAnswer({
 
         const rows = payload.kpis ?? [];
         const figures: Figure[] = [];
-        for (const figure of headlineFiguresForEngine(engineKey)) {
+        for (const figure of definitions) {
           const row = rows.find((kpi) => kpi.kpi_name === figure.kpiName);
           const value = row ? asNumber(row.value) : null;
           // Absent stays absent. A run that measured nothing must not be
@@ -148,17 +157,7 @@ export function ModelRunHeadlineAnswer({
     );
   }
 
-  if (state.status === "none") {
-    return (
-      <section className="rounded-xl border border-border/70 p-5" aria-label="Run findings">
-        <h4 className="text-sm font-semibold text-foreground">Run findings</h4>
-        <p className="mt-2 text-sm text-muted-foreground">
-          This run did not measure daily trips or miles driven. Engines measure different things, so
-          this is expected for some of them rather than a sign that anything failed.
-        </p>
-      </section>
-    );
-  }
+  if (state.status === "none") return null;
 
   return (
     <section className="rounded-xl border border-border/70 p-5" aria-label="Run findings">
@@ -168,7 +167,7 @@ export function ModelRunHeadlineAnswer({
           <div key={figure.label}>
             <dt className="text-xs text-muted-foreground">{figure.label}</dt>
             <dd className="text-xl font-semibold tabular-nums text-foreground">
-              {Math.round(figure.value).toLocaleString("en-US")}{" "}
+              {figure.value.toLocaleString("en-US", { maximumFractionDigits: engineKey === "ite_trip_generation" ? 10 : 0 })}{" "}
               <span className="block text-sm font-normal text-muted-foreground">{figure.unit}</span>
             </dd>
           </div>

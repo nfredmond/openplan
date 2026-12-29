@@ -1495,14 +1495,9 @@ export function ModelRunManager({
                               : `This run failed ${failureSummary.repeat.priorFailures} ${failureSummary.repeat.priorFailures === 1 ? "time" : "times"} before, with a different recorded reason.`}
                           </p>
                         ) : null}
-                        {failureSummary ? null : (
-                          <p className="module-record-summary">
-                            {run.error_message ||
-                              (run.source_analysis_run_id
-                                ? `Backed by analysis run ${run.source_analysis_run_id}.`
-                                : "Run recorded: no linked analysis results yet.")}
-                          </p>
-                        )}
+                        {!failureSummary && (run.error_message || run.source_analysis_run_id) ? (
+                          <p className="module-record-summary">{run.error_message || "Linked to Corridor Analysis."}</p>
+                        ) : null}
                         {/*
                           A RUN THAT HAS STOPPED MAKES NO PROMISES ABOUT WHAT
                           HAPPENS NEXT. `runtimeExpectation` reads "Keeps
@@ -2119,6 +2114,7 @@ function ModelRunStagingAndArtifacts({
           the run did not measure. */}
       {run.status === "succeeded" ? (
         <ModelRunHeadlineAnswer
+          key={run.id}
           modelId={modelId}
           modelRunId={run.id}
           engineKey={run.engine_key}

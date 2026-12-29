@@ -176,6 +176,19 @@ describe("model-run credibility evidence contract", () => {
     expect(markdown).toContain("Supports a count-backed accuracy statement: no");
   });
 
+  it("keeps the worksheet evidence without unrelated traffic calibration fields", async () => {
+    const packet = normalized({ engine: "ite_trip_generation" });
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => packet })));
+    render(<ModelRunEvidencePanel canWrite modelId={MODEL_ID} modelRunId={MODEL_RUN_ID}
+      runTitle="Worksheet" runStatus="succeeded" engineKey="ite_trip_generation"
+      comparisonCandidates={[]} claimStatus="prototype_only" />);
+    fireEvent.click(screen.getByRole("button", { name: /inspect evidence/i }));
+    await screen.findByText("Refresh evidence");
+    expect(screen.queryByTestId("model-run-credibility-evidence")).toBeNull();
+    expect(screen.queryByText("Zones")).toBeNull();
+    expect(screen.queryByText("Corridor hash")).toBeNull();
+  });
+
   it("shows the evidence and its limitations on the run page", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => CREDIBILITY_PACKET })));
     render(

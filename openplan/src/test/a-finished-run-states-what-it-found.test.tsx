@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ModelRunHeadlineAnswer } from "@/components/models/model-run-headline-answer";
@@ -38,6 +38,15 @@ describe("a finished run states what it found", () => {
       new Response(JSON.stringify({ kpis }), { status: 200 })
     );
   }
+
+  it("reads the worksheet trip ends and VMT without rounding or borrowing assignment trips", async () => {
+    mockKpis([{ kpi_name: "project_daily_trip_ends", value: 3307.5 },
+      { kpi_name: "project_daily_vmt_screen", value: "18191.25" }, { kpi_name: "total_trips", value: 99 }]);
+    render(<ModelRunHeadlineAnswer modelId="m" modelRunId="r" engineKey="ite_trip_generation" />);
+    const panel = await screen.findByLabelText("Run findings");
+    expect(panel).toHaveTextContent(/3,307.5.*trip ends.*18,191.25/);
+    expect(panel).not.toHaveTextContent("99");
+  });
 
   it("states the traffic and the driving the run was started for", async () => {
     mockKpis([
@@ -115,13 +124,11 @@ describe("a finished run states what it found", () => {
     expect(panel.textContent).not.toMatch(/did not measure/i);
   });
 
-  it("says so plainly when the engine measured neither figure", async () => {
-    mockKpis([{ kpi_name: "zone_count", value: 26 }]);
-
-    render(<ModelRunHeadlineAnswer modelId="m1" modelRunId="r1" engineKey="aequilibrae" />);
-
-    const panel = (await screen.findByLabelText(/run findings/i)) as HTMLElement;
-    await waitFor(() => expect(panel.textContent).toMatch(/did not measure/i));
-    expect(panel.textContent).toMatch(/expected for some of them/i);
+  it("leaves the line out when neither figure was recorded", async () => {
+    mockKpis([{ kpi_name: "zone_count", value: 26 }, { kpi_name: "daily_vmt", value: null }]);
+    await act(async () => {
+      render(<ModelRunHeadlineAnswer modelId="m1" modelRunId="r1" engineKey="aequilibrae" />);
+    });
+    expect(screen.queryByLabelText(/run findings/i)).toBeNull();
   });
 });
