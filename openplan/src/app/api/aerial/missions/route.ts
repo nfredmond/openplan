@@ -72,10 +72,11 @@ export async function POST(request: NextRequest) {
     // Repeat visits use the same project write permission as new missions.
     const { repeat } = parsed.data;
     let missionType = parsed.data.missionType;
+    let placeLabel = parsed.data.geographyLabel?.trim() || null;
     if (repeat) {
       const { data: source, error: sourceError } = await supabase
         .from("aerial_missions")
-        .select("mission_type, aerial_flight_plans!inner(id)")
+        .select("mission_type, geography_label, aoi_geojson, aerial_flight_plans!inner(id)")
         .eq("id", repeat.missionId)
         .eq("workspace_id", access.project.workspace_id)
         .eq("project_id", access.project.id)
@@ -88,6 +89,11 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "No saved flight plan found in this project. Reload the mission." }, { status: 404 });
       }
       missionType = source.mission_type;
+      // The place name describes the area, so it follows an unchanged boundary only.
+      const sourceRings = (source.aoi_geojson as { coordinates?: unknown } | null)?.coordinates;
+      if (JSON.stringify(sourceRings) === JSON.stringify(repeat.aoiGeojson.coordinates)) {
+        placeLabel ??= source.geography_label;
+      }
     }
 
     const { data: mission, error } = await supabase
@@ -99,7 +105,7 @@ export async function POST(request: NextRequest) {
         status: parsed.data.status,
         mission_type: missionType,
         ...(repeat ? { aoi_geojson: repeat.aoiGeojson } : {}),
-        geography_label: parsed.data.geographyLabel?.trim() || null,
+        geography_label: placeLabel,
         collected_at: parsed.data.collectedAt ?? null,
         notes: parsed.data.notes?.trim() || null,
       })

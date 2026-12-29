@@ -350,6 +350,24 @@ describe("Plan a repeat aerial visit", () => {
     expect(missionInsertSingleMock).not.toHaveBeenCalled();
   });
 
+  it("keeps the place name with an unchanged boundary and drops it with a changed one", async () => {
+    const source = { mission_type: "general", geography_label: "North lot", aerial_flight_plans: { id: "original" } };
+    // Stored JSON comes back with its keys in another order.
+    readSource.mockResolvedValue({ data: { ...source, aoi_geojson: { coordinates: aoiGeojson.coordinates, type: "Polygon" } }, error: null });
+    await postMission(createRequest(payload));
+    expect(insertMission).toHaveBeenLastCalledWith(expect.objectContaining({ geography_label: "North lot" }));
+    expect(readSource).toHaveBeenCalledWith(expect.stringMatching(/geography_label, aoi_geojson/));
+
+    await postMission(createRequest({ ...payload, geographyLabel: "South lot" }));
+    expect(insertMission).toHaveBeenLastCalledWith(expect.objectContaining({ geography_label: "South lot" }));
+
+    readSource.mockResolvedValue({
+      data: { ...source, aoi_geojson: { type: "Polygon", coordinates: [[[5, 5], [6, 5], [6, 6], [5, 5]]] } }, error: null,
+    });
+    await postMission(createRequest(payload));
+    expect(insertMission).toHaveBeenLastCalledWith(expect.objectContaining({ geography_label: null, aoi_geojson: aoiGeojson }));
+  });
+
   it("does not read the source or write as a viewer", async () => {
     loadProjectAccessMock.mockResolvedValue({ ...access, membership: { role: "viewer" }, allowed: false });
     expect((await postMission(createRequest(payload))).status).toBe(403);
