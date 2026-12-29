@@ -252,6 +252,8 @@ describe("an Explore run hands the route its place identity", () => {
     await choose("project-b");
     expect(await screen.findByText(/Prefilled from the study area of River Road/)).toBeInTheDocument();
     expect((await run()).corridorGeojson).toEqual(OTHER_BOUNDARY);
+    await choose("project-a");
+    expect(await screen.findByText(/Prefilled from the study area of Main Street/)).toBeInTheDocument();
   });
 
   it("says when the chosen project has no study area, and links to where it is set", async () => {
