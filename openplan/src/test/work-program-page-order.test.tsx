@@ -26,6 +26,7 @@ const orderedRead = () => ({
   select: () => ({ eq: () => ({ order: () => Promise.resolve(emptyPage) }) }),
 });
 
+let role = "owner";
 let workspaceCalendarRow: { time_zone: string | null; home_country_code: string | null } | null = null;
 const calendarEqMock = vi.fn(() => ({ maybeSingle: async () => ({ data: workspaceCalendarRow, error: null }) }));
 
@@ -48,7 +49,7 @@ vi.mock("@/lib/programs/api", () => ({
   loadProgramAccess: async () => ({
     error: null,
     allowed: true,
-    membership: { role: "owner" },
+    membership: { role },
     program: { id: "73000000-0000-4000-8000-000000000001", workspace_id: "workspace-1", title: "FY 2026-27 work program", sponsor_agency: "Regional agency" },
   }),
 }));
@@ -59,11 +60,11 @@ vi.mock("@/lib/programs/work-program/server", () => ({
 
 // The zone each panel reads is exposed so the page's calendar wiring can be checked.
 vi.mock("@/components/programs/work-program/reporting-panel", () => ({
-  ReportingPanel: () => <div data-testid="reporting-panel" data-time-zone={useEntryZone().zoneLabel} />,
+  ReportingPanel: ({ canWrite }: { canWrite: boolean }) => <div data-testid="reporting-panel" data-can-write={canWrite} data-time-zone={useEntryZone().zoneLabel} />,
 }));
 
 vi.mock("@/components/programs/work-program/editor", () => ({
-  WorkProgramEditor: () => <div data-testid="preparation-editor" data-time-zone={useEntryZone().zoneLabel} />,
+  WorkProgramEditor: ({ canWrite }: { canWrite: boolean }) => <div data-testid="preparation-editor" data-can-write={canWrite} data-time-zone={useEntryZone().zoneLabel} />,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -121,6 +122,15 @@ describe("work program page order", () => {
     workspaceCalendarRow = null;
     await renderPage();
     expect(screen.getByTestId("reporting-panel")).toHaveAttribute("data-time-zone", "UTC, workspace calendar unavailable");
+  });
+
+  it.each([["owner", "true"], ["admin", "true"], ["member", "true"], ["viewer", "false"]])("tells both panels whether a %s may enter anything", async (as, canWrite) => {
+    workflowMaybeSingleMock.mockResolvedValue({ data: null, error: null });
+    role = as;
+    await renderPage();
+    role = "owner";
+    expect(screen.getByTestId("reporting-panel")).toHaveAttribute("data-can-write", canWrite);
+    expect(screen.getByTestId("preparation-editor")).toHaveAttribute("data-can-write", canWrite);
   });
 
   it("shows preparation before reporting while nothing is adopted", async () => {

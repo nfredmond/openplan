@@ -48,7 +48,7 @@ describe("private closeout HTTP boundary", () => {
  it("refuses unregistered agent writes and malformed approval, preserving actor, command and conflicts", async () => {
   access(); const command = { kind: "approve", requestId: randomUUID(), reportId, expectedVersion: 1, sourceHash: "a".repeat(64), note: "Synthetic approval" };
   mocks.source.mockReturnValue("planner_agent"); expect((await POST(request(command), context)).status).toBe(403);
-  mocks.source.mockReturnValue("manual"); expect((await POST(request({ ...command, note: "" }), context)).status).toBe(400);
+  mocks.source.mockReturnValue("manual"); const incomplete = await POST(request({ ...command, note: "" }), context); expect(incomplete.status).toBe(400); expect(await incomplete.json()).toEqual({ error: "Note: Fill this in.", problem: "Fill this in.", field: "note" });
   expect(mocks.service).not.toHaveBeenCalled();
   const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: "PT409", message: "Closeout sources changed" } }); mocks.service.mockReturnValue({ rpc });
   expect((await POST(request(command), context)).status).toBe(409);

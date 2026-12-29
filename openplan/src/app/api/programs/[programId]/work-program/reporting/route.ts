@@ -4,6 +4,7 @@ import { authorizeWorkProgram } from "@/lib/programs/work-program/server";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
 import { managementCommandSchema } from "@/lib/programs/work-program/reporting";
 import { loadActualVersions, reportingRows, reportingError, saveWorkProgramActual } from "@/lib/programs/work-program/reporting-server";
 type Context = { params: Promise<{ programId: string }> };
@@ -57,7 +58,7 @@ export async function POST(request: NextRequest, context: Context) {
  if (access.response) return access.response;
  if (readAssistantExecutionSource(request) !== "manual") return NextResponse.json({ error: "Management reporting is not a registered agent action." }, { status: 403 });
  const command = managementCommandSchema.safeParse(input);
- if (!command.success) return NextResponse.json({ error: "Complete the reporting command and valid dates.", issues: command.error.issues }, { status: 400 });
+ if (!command.success) return NextResponse.json(refusedForm(command.error.issues), { status: 400 });
  const result = await createServiceRoleClient().rpc("work_program_management_command", { p_program_id: programId, p_actor_id: access.user.id, p_command: command.data });
  if (result.error) audit.warn("management_refused", { programId, code: result.error.code });
  else audit.info("management_saved", { programId, kind: command.data.kind });

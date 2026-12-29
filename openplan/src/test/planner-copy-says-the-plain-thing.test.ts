@@ -208,7 +208,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   // "Billing basis" field as the form that records one.
   // 21 on 2026-12-28: the fund page's apportionment table stacks on a phone, where each
   // row repeats its "Basis" column heading.
-  basis: 21,
+  basis: 20,
   bootstrap: 0,
   cadence: 0,
   campaign: 46,
@@ -232,7 +232,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   // 15 on 2026-12-28: the application screen says a Safety seed "requires staff review".
   operator: 14,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
-  packet: 46,
+  packet: 44,
   payload: 2,
   populate: 0,
   posture: 5,

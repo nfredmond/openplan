@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeWorkProgram } from "@/lib/programs/work-program/server";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
 import { reportingError, reportingRows } from "@/lib/programs/work-program/reporting-server";
 import { closeoutCommandSchema } from "@/lib/programs/work-program/closeout";
 import { createServiceRoleClient } from "@/lib/supabase/server";
@@ -39,7 +40,7 @@ export async function POST(request: NextRequest, context: Context) {
   const body = await readJsonOrNullWithLimit(request, 1_000_000);
   if (!body.ok) return body.response;
   const command = closeoutCommandSchema.safeParse(body.data);
-  if (!command.success) return NextResponse.json({ error: "Complete the reconciliation fields using whole cents.", issues: command.error.issues }, { status: 400 });
+  if (!command.success) return NextResponse.json(refusedForm(command.error.issues), { status: 400 });
   const rpc = ["close_period", "reopen_period"].includes(command.data.kind) ? "work_program_period_closure_command" : "work_program_closeout_command";
   const result = await createServiceRoleClient().rpc(rpc, { p_program_id: access.programId, p_actor_id: access.user!.id, p_command: command.data });
   if (result.error) audit.warn("closeout_refused", { programId: access.programId, code: result.error.code });
