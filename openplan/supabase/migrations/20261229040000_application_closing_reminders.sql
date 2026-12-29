@@ -1,14 +1,9 @@
--- PROPOSAL ONLY. Outside supabase/migrations, never part of migration up.
--- Root must admit this in a later release, after the corrected 000001 and
--- bridge application have deployed and every four-column writer has drained.
--- Record web/cron/worker/in-flight/rollback inventory and recovery capture first.
--- 000003 belongs to the award-condition lane. Recheck 000004 before promotion.
--- Once active, the bridge is the application rollback floor. Do not restore
--- the four-column index or deploy a four-column writer over distinct-kind rows.
+-- "Application closing" reminders were never sent: they waited until nothing
+-- wrote reminders with the old four-column key, which kept one reminder a day
+-- for each record. The daily check now writes only through
+-- insert_work_notification_reminders, so this drops that key and turns them on.
 BEGIN;
 LOCK TABLE public.work_notifications IN ACCESS EXCLUSIVE MODE;
--- Refuse the historical, already-installed OLD000001 shape as well as drift.
--- This validates schema prerequisites, not retirement of deployed writers.
 DO $$ BEGIN
   IF public.work_notification_kind_activation() IS DISTINCT FROM false OR NOT EXISTS (
     SELECT 1 FROM pg_catalog.pg_index i
