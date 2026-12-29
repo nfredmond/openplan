@@ -82,7 +82,7 @@ export async function GET(request: NextRequest, context: Context) {
   if (records.response) return records.response;
   const issuance=opportunityId ? await client!.from("funding_opportunity_issuance").select("opportunity_id, source_backed_award_count, award_ids").eq("opportunity_id",opportunityId).maybeSingle() : {data:null,error:null};
   if(issuance.error)return handoffFailure(issuance.error);
-  const titles = await noticeTitles(client!, award!.workspace_id, history.data);
+  const titles = await noticeTitles(client!, award!.workspace_id, history.data ?? []);
   return NextResponse.json({ award, application, titles, history: history.data, ...records, issuance: issuance.data, sourceLimits: "Use a notice PDF uploaded to this workspace. A PDF exported from an OpenPlan application cannot be used." });
 }
 
