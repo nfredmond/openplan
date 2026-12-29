@@ -143,6 +143,10 @@ describe("/api/assistant", () => {
     ["report", "What is this report based on?", "report-audit", true],
     ["report", "Is this report ready to share?", "report-release", true],
     ["report", "Who should I share this report with?", "report-release", false],
+    ["rtp_packet_report", "What is this report based on?", "rtp-packet-audit", true],
+    ["rtp_packet_report", "Is this report ready to share?", "rtp-packet-release", true],
+    ["rtp_packet_report", "Who should I share this report with?", "rtp-packet-release", false],
+    ["rtp_cycle", "Is this report ready to share?", "rtp-packet-release", false],
     ["run", "What does this run show?", "run-brief", true],
   ] as const)("distinguishes a built-in answer from a nearby summary for %s: %s", async (kind, question, id, answered) => {
     resolveAssistantWorkflowIdMock.mockReturnValue(id);
