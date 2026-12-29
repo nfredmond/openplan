@@ -12,7 +12,7 @@ function withSubmittal(status: string | null, extra: Array<Record<string, unknow
   return buildProjectControlsSummary(
     [{ id: "milestone-next", title: "Design review", status: "scheduled", target_date: "2026-03-20" }],
     [
-      { id: "packet", title: "Authorization packet", status, due_date: "2026-02-28", submittal_type: "authorization", agency_label: "the state office" },
+      { id: "packet", title: "Authorization packet", status, due_date: "2026-02-28", submittal_type: "authorization_packet", agency_label: "the state office" },
       ...extra,
     ] as Parameters<typeof buildProjectControlsSummary>[1],
     [],
@@ -58,7 +58,7 @@ describe("project controls, a sent submittal past its due date", () => {
       targetRowId: "project-submittal-packet",
     });
     // The label says who holds it and `deadlineAt` carries the date, so the detail repeats neither.
-    expect(item?.detail).toBe("Authorization for the state office");
+    expect(item?.detail).toBe("Authorization packet for the state office");
     expect(summary.deadlineSummary.overdueCount).toBe(0);
     expect(JSON.stringify(summary).toLowerCase()).not.toContain("on time");
   });

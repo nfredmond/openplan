@@ -2,8 +2,12 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/components/projects/project-funding-profile-editor", () => ({
-  ProjectFundingProfileEditor: (props: { projectId: string }) => (
-    <div data-testid="funding-profile-editor" data-project-id={props.projectId} />
+  ProjectFundingProfileEditor: (props: { projectId: string; initialLocalMatchNeedAmount?: number | null }) => (
+    <div
+      data-testid="funding-profile-editor"
+      data-project-id={props.projectId}
+      data-local-match={JSON.stringify(props.initialLocalMatchNeedAmount)}
+    />
   ),
 }));
 
@@ -32,11 +36,23 @@ describe("GrantsFundingNeedEditorSection", () => {
         name: /Funding need for Grass Valley Corridor/,
       })
     ).toBeInTheDocument();
-    expect(screen.getByText("4 missing anchors")).toBeInTheDocument();
+    expect(screen.getByText("4 projects without a funding need")).toBeInTheDocument();
     expect(screen.getByTestId("funding-profile-editor")).toHaveAttribute(
       "data-project-id",
       "project-1"
     );
+  });
+
+  it("leaves a match nobody entered blank instead of zero", () => {
+    render(
+      <GrantsFundingNeedEditorSection
+        fundingNeedEditorProject={{ ...baseProject, localMatchNeedAmount: null }}
+        fundingNeedAnchorProjectsCount={1}
+        activeFocusedProjectId="project-1"
+      />
+    );
+    expect(screen.getByTestId("funding-profile-editor")).toHaveAttribute("data-local-match", "null");
+    expect(screen.queryByText(/Local match/)).toBeNull();
   });
 
   it("uses singular label when only one project missing an anchor", () => {
@@ -48,7 +64,7 @@ describe("GrantsFundingNeedEditorSection", () => {
       />
     );
 
-    expect(screen.getByText("1 missing anchor")).toBeInTheDocument();
+    expect(screen.getByText("1 project without a funding need")).toBeInTheDocument();
   });
 
   it("omits the focused callout when the project is not the focused one", () => {
@@ -60,7 +76,7 @@ describe("GrantsFundingNeedEditorSection", () => {
       />
     );
 
-    expect(screen.queryByText("Selected workspace priority")).not.toBeInTheDocument();
+    expect(screen.queryByText("Selected")).not.toBeInTheDocument();
   });
 
   it("renders the focused callout with opportunity count and local match when focused", () => {
@@ -72,7 +88,7 @@ describe("GrantsFundingNeedEditorSection", () => {
       />
     );
 
-    expect(screen.getByText("Selected workspace priority")).toBeInTheDocument();
+    expect(screen.getByText("Selected")).toBeInTheDocument();
     expect(
       screen.getByText(/3 linked opportunities/)
     ).toBeInTheDocument();

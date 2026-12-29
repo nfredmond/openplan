@@ -18,6 +18,7 @@
  * directly labelled, so identity never rests on colour alone.
  */
 import { CHART_PALETTE, type ChartMode } from "./palette";
+import { escapeXml } from "@/lib/export/html-escape";
 
 export type RoadClassShare = {
   label: string;
@@ -36,12 +37,6 @@ export type RoadClassBarsOptions = {
   modelLabel?: string;
   publishedLabel?: string;
 };
-
-function escapeXml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) =>
-    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[char] ?? char
-  );
-}
 
 // `right` reserves room for the value label drawn past the bar end; at 16px
 // the widest bar's "45%" was clipped by the viewBox.

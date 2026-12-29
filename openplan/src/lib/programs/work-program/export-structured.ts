@@ -2,8 +2,9 @@ import * as XLSX from "xlsx";
 import type { WorkProgramRevision, WorkProgramSource } from "./types";
 import { fundCoversWorkProgram, reconcileStructuredWorkProgram } from "./reconciliation";
 import { selectWorkProgramSources, workProgramCoverage } from "./source-review";
+import { esc as escapeText } from "@/lib/export/html-escape";
 
-const esc = (value: unknown) => String(value ?? "Unresolved").replace(/\uf0b7/g, "•").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const esc = (value: unknown) => escapeText(String(value ?? "Unresolved").replace(/\uf0b7/g, "•"));
 const paragraph = (value: unknown) => `<p>${esc(value).replaceAll("\n", "<br>")}</p>`;
 const table = (headings: string[], rows: unknown[][]) => `<table><thead><tr>${headings.map((value) => `<th>${esc(value)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((value) => `<td>${esc(value).replaceAll("\n", "<br>")}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 const notice = "Engineering preparation proposal using retained sources. No agency approval, adoption, spending authorization or submission is established. Blank or unsupported figures remain unresolved.";

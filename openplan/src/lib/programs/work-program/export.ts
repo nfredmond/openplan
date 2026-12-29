@@ -4,8 +4,9 @@ import { formatWorkProgramWorkbook } from "./workbook-layout";
 import { buildStructuredWorkProgramHtml, buildStructuredWorkProgramWorkbook } from "./export-structured";
 import { reconcileWorkProgram } from "./schema";
 import type { WorkProgramRevision, WorkProgramSource } from "./types";
+import { escOr } from "@/lib/export/html-escape";
 
-const escape = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!);
+const escape = (value: unknown) => escOr(value, "");
 const paragraph = (value: string) => `<p>${escape(value || "Unresolved / not entered").replaceAll("\n", "<br>")}</p>`;
 const heading = (title: string, value: string) => `<h3>${escape(title)}</h3>${paragraph(value)}`;
 const notice = "Preparation draft for review. No adoption, spending authority, actual cost or live assignment is established by this document. Missing figures remain unresolved. Prior balances are reference information and are not added to proposed revenue.";

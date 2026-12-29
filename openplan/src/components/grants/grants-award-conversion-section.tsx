@@ -74,6 +74,7 @@ export function GrantsAwardConversionSection({
             defaultTitle={`${awardConversionOpportunity.title} award`}
             canRecordClosure={canRecordClosure}
             calendar={workspaceCalendar}
+            confirmInGrants
             titleLabel="Record the award"
             description={awardConversionOpportunity.title}
           />

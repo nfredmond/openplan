@@ -53,6 +53,8 @@ import { loadAerialArtifactCustodyForMission, loadAerialProcessingJobsForMission
 import { loadAerialOrthoPreview, type AerialOrthoPreviewResult } from "@/lib/aerial/ortho-preview";
 import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, UTC_TIME_ZONE, verifiedCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { ReadFailureNotice } from "@/components/ui/read-failure-notice";
@@ -70,30 +72,6 @@ type PackageRow = {
   created_at: string;
   updated_at: string;
 };
-
-function formatDate(value: string | null): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
-
-function formatDateTime(value: string | null): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
 
 type AerialMissionDetailPageProps = {
   params: Promise<{ missionId: string }>;
@@ -126,6 +104,8 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
   }
 
   const workspaceId = membership.workspace_id;
+  const workspaceCalendar = verifiedCalendar(await loadWorkspaceCalendar(supabase, workspaceId));
+  const timeZone = workspaceCalendar?.timeZone ?? UTC_TIME_ZONE;
 
   const { data: mission, error: missionErr } = await supabase
     .from("aerial_missions")
@@ -332,7 +312,7 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
       id: "updated",
       header: "Updated",
       align: "right",
-      cell: (row) => formatDate(row.updated_at),
+      cell: (row) => formatWorkDeadlineDate(row.updated_at, timeZone) ?? "—",
     },
   ];
 
@@ -503,7 +483,7 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
               />
               <InspectorField
                 label="Posture cached"
-                value={formatDateTime(projectAerialPostureUpdatedAt)}
+                value={projectAerialPostureUpdatedAt ? formatWorkspaceRecordTime(projectAerialPostureUpdatedAt, workspaceCalendar) : "—"}
                 hint="Saved on the project and refreshed when a mission is logged, a mission's status changes, or an evidence package changes."
               />
             </>
@@ -517,9 +497,9 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
       ) : null}
 
       <InspectorGroup label="Timing">
-        <InspectorField label="Collected" value={formatDate(mission.collected_at)} />
-        <InspectorField label="Created" value={formatDate(mission.created_at)} />
-        <InspectorField label="Updated" value={formatDate(mission.updated_at)} />
+        <InspectorField label="Collected" value={formatWorkDeadlineDate(mission.collected_at, timeZone) ?? "—"} />
+        <InspectorField label="Created" value={formatWorkDeadlineDate(mission.created_at, timeZone) ?? "—"} />
+        <InspectorField label="Updated" value={formatWorkDeadlineDate(mission.updated_at, timeZone) ?? "—"} />
       </InspectorGroup>
 
       {mission.notes ? (

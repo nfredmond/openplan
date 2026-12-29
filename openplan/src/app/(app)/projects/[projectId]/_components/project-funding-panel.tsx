@@ -10,8 +10,10 @@ import { ProjectFundingAwardCreator } from "@/components/projects/project-fundin
 import { ProjectFundingProfileEditor } from "@/components/projects/project-funding-profile-editor";
 import { ReimbursementWorksheetDownload } from "@/components/invoicing/reimbursement-worksheet-download";
 import { AwardExpenditureDeadlineControl } from "@/components/projects/award-expenditure-deadline-control";
+import { AwardDetailsEditor } from "@/components/projects/award-details-editor";
 import { AwardObligatedOnControl } from "@/components/projects/award-obligated-on-control";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { formatDeadline } from "@/lib/grants/deadline-edit";
 import { buildFocusedGrantsAwardConversionHref } from "@/lib/grants/page-helpers";
 import type { BillingInvoiceSummary } from "@/lib/invoicing/invoice-records";
 import {
@@ -21,15 +23,12 @@ import {
   formatFundingAwardMatchPostureLabel,
   formatFundingAwardRiskFlagLabel,
   formatFundingAwardSpendingStatusLabel,
-  formatFundingOpportunityDecisionLabel,
-  formatFundingOpportunityStatusLabel,
+  fundingOpportunityBadges,
   fundingAwardClosureBasisTone,
   fundingAwardMatchPostureTone,
   fundingAwardMatchZeroOrBlankText,
   fundingAwardRiskFlagTone,
   fundingAwardSpendingStatusTone,
-  fundingOpportunityDecisionTone,
-  fundingOpportunityStatusTone,
   isFundingAwardMatchZeroOrBlank,
 } from "@/lib/programs/catalog";
 import { buildAwardDrawdownLedger, type AwardDrawdownLedger } from "@/lib/invoicing/drawdown-ledger";
@@ -305,7 +304,7 @@ export function ProjectFundingPanel({
           <div className="module-section-heading">
             <h2 className="module-section-title">Funding needs and awards</h2>
             <p className="module-section-description">
-              Compare funding needs with commitments and candidate opportunities. Record whether to pursue, monitor or skip each opportunity and explain the decision.
+              What the project needs, what is committed and what you are pursuing.
             </p>
           </div>
         </div>
@@ -330,32 +329,29 @@ export function ProjectFundingPanel({
               <p className="module-summary-label">Funding need</p>
               {/* A need nobody entered is not a zero need (lane 84). */}
               <p className="module-summary-value text-base leading-tight">{fundingStackSummary.comparableFunding || projectFundingProfile?.funding_need_amount != null ? fmtCurrency(fundingNeedAmount) : "Not recorded"}</p>
-              <p className="module-summary-detail">Current project-level target need for funding stack planning.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Committed awards</p>
               <p className="module-summary-value text-base leading-tight">{fmtCurrency(committedFundingAmount)}</p>
-              <p className="module-summary-detail">Awarded dollars already attached to this project.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Likely pursued</p>
               <p className="module-summary-value text-base leading-tight">{fmtCurrency(likelyFundingAmount)}</p>
-              <p className="module-summary-detail">Expected dollars tied to opportunities currently marked pursue.</p>
+              <p className="module-summary-detail">Pursued calls with no award yet.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Still unfunded</p>
               <p className="module-summary-value text-base leading-tight">{fundingStackSummary.comparableFunding || projectFundingProfile?.funding_need_amount != null ? fmtCurrency(remainingFundingGap) : "Not assessed"}</p>
-              <p className="module-summary-detail">Gap still remaining after committed awards and likely pursued dollars.</p>
+              <p className="module-summary-detail">After committed awards and likely dollars.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Match tracked</p>
               <p className="module-summary-value text-base leading-tight">{fmtCurrency(committedMatchAmount)}</p>
-              <p className="module-summary-detail">Local or partner match currently attached to awards.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Award risk</p>
               <p className="module-summary-value">{awardWatchCount}</p>
-              <p className="module-summary-detail">Award record(s) flagged watch or critical.</p>
+              <p className="module-summary-detail">Flagged watch or critical.</p>
             </div>
           </div>
 
@@ -483,12 +479,6 @@ export function ProjectFundingPanel({
             <div className="module-note mt-5 text-sm">Funding notes: {projectFundingProfile.notes}</div>
           ) : null}
 
-          {unlinkedProjectInvoices.length > 0 ? (
-            <div className="module-alert mt-5 text-sm">
-              {unlinkedProjectInvoices.length} project invoice record{unlinkedProjectInvoices.length === 1 ? " is" : "s are"} not yet linked to a funding award. The figures above only count invoices linked to an award, so check the register below and connect them.
-            </div>
-          ) : null}
-
           {fundingAwards.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">No funding awards are recorded for this project yet.</div>
           ) : (
@@ -534,7 +524,7 @@ export function ProjectFundingPanel({
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <h3 className="module-record-title">{award.title}</h3>
-                          <Link className="text-sm underline" href={`/grants/award-conditions?awardId=${award.id}`}>Save award conditions and view history</Link>
+                          <Link className="text-sm underline" href={`/grants/award-conditions?awardId=${award.id}`}>Award conditions</Link>
                           <p className="module-record-stamp">Updated {fmtDateTime(award.updated_at, timeZone)}</p>
                         </div>
                         <p className="module-record-summary">{award.notes || "No award notes recorded yet."}</p>
@@ -556,12 +546,13 @@ export function ProjectFundingPanel({
                         and silence about that is indistinguishable from having
                         one.
                       */}
-                      {award.latest_handoff_revision_id ? <Link className="text-sm underline" href={`/grants/award-conditions?awardId=${award.id}`}>Review source-defined obligation, expenditure and report clocks</Link> : <AwardExpenditureDeadlineControl
+                      {award.latest_handoff_revision_id ? <Link className="text-sm underline" href={`/grants/award-conditions?awardId=${award.id}`}>Obligation, spending and report dates</Link> : <AwardExpenditureDeadlineControl
                         awardId={award.id}
                         expenditureDeadlineAt={award.expenditure_deadline_at}
                         canWrite={canWriteAwards}
                       />}
                       <AwardObligatedOnControl timeZone={timeZone} awardId={award.id} obligatedOn={award.obligated_on} canWrite={canWriteAwards} />
+                      {canWriteAwards ? <AwardDetailsEditor award={award} calendar={calendar} /> : null}
 
                       {/*
                         Gross claimed beside net paid, each labelled, because
@@ -663,32 +654,29 @@ export function ProjectFundingPanel({
             <div className="module-summary-card">
               <p className="module-summary-label">Tracked</p>
               <p className="module-summary-value">{fundingOpportunities.length}</p>
-              <p className="module-summary-detail">Open and upcoming opportunities linked to this project.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Pursue</p>
               <p className="module-summary-value">{pursueFundingCount}</p>
-              <p className="module-summary-detail">Opportunities the team intends to actively package.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Monitor</p>
               <p className="module-summary-value">{monitorFundingCount}</p>
-              <p className="module-summary-detail">Watchlist opportunities not yet fully committed.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Likely dollars</p>
-              <p className="module-summary-value text-base leading-tight">{fmtCurrency(pursuedFundingAmount)}</p>
-              <p className="module-summary-detail">Expected dollars attached to pursue decisions.</p>
+              <p className="module-summary-value text-base leading-tight">{fundingAwardsReadFailed ? "Unknown" : fmtCurrency(pursuedFundingAmount)}</p>
+              <p className="module-summary-detail">
+                {fundingAwardsReadFailed ? "The awards for these calls could not be read." : "Pursued calls with no award yet."}
+              </p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Skip</p>
               <p className="module-summary-value">{skipFundingCount}</p>
-              <p className="module-summary-detail">Intentionally declined opportunities with rationale recorded.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Open now</p>
               <p className="module-summary-value">{openFundingCount}</p>
-              <p className="module-summary-detail">Current calls that can move into active pursuit.</p>
             </div>
           </div>
 
@@ -704,14 +692,9 @@ export function ProjectFundingPanel({
                 <div key={opportunity.id} className="module-record-row">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      {opportunity.awardRecorded ? <StatusBadge tone="success">Award linked</StatusBadge> : <>
-                      <StatusBadge tone={fundingOpportunityStatusTone(opportunity.opportunity_status)}>
-                        {formatFundingOpportunityStatusLabel(opportunity.opportunity_status)}
-                      </StatusBadge>
-                      <StatusBadge tone={fundingOpportunityDecisionTone(opportunity.decision_state)}>
-                        {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}
-                      </StatusBadge>
-                      </>}
+                      {fundingOpportunityBadges(opportunity).map((badge) => (
+                        <StatusBadge key={badge.label} tone={badge.tone}>{badge.label}</StatusBadge>
+                      ))}
                       {opportunity.program ? <StatusBadge tone="info">{opportunity.program.title}</StatusBadge> : null}
                     </div>
 
@@ -721,12 +704,12 @@ export function ProjectFundingPanel({
                         <p className="module-record-stamp">Updated {fmtDateTime(opportunity.updated_at, timeZone)}</p>
                       </div>
                       <p className="module-record-summary">
-                        {opportunity.summary || "No summary recorded yet for this funding opportunity."}
+                        {opportunity.summary || "No summary yet."}
                       </p>
                     </div>
 
                     <p className="mt-1.5 text-label text-muted-foreground">
-                      {fmtCurrency(opportunity.expected_award_amount)} likely · Closes {fmtDateTime(opportunity.closes_at, timeZone)}{opportunity.agency_name ? ` · ${opportunity.agency_name}` : ""}
+                      {fmtCurrency(opportunity.expected_award_amount)} likely · Closes {formatDeadline(opportunity.closes_at, "closes", timeZone)}{opportunity.agency_name ? ` · ${opportunity.agency_name}` : ""}
                     </p>
 
                     <div className="mt-4 grid gap-3 md:grid-cols-3">

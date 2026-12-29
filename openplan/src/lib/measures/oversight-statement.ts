@@ -1,4 +1,4 @@
-import { esc } from "@/lib/invoicing/html-escape";
+import { esc } from "@/lib/export/html-escape";
 import {
   MEASURE_OVERSIGHT_COPY,
   noClaimsSentence,
