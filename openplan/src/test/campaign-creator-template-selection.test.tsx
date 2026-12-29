@@ -116,6 +116,25 @@ describe("EngagementCampaignCreator template selection", () => {
     await waitFor(() => expect(sentBody().publicDescription).toBe("Tell us where you walk."));
   });
 
+  it("identifies and clears a suggestion and keeps staff edits through template changes", async () => {
+    render(<EngagementCampaignCreator projects={[]} />);
+    openFlow();
+    fireEvent.change(screen.getByLabelText(/Start from a template/), { target: { value: TEMPLATE_BINDINGS[0].id } });
+    next();
+    fireEvent.change(screen.getByLabelText(/^Title$/), { target: { value: "Walk study" } });
+    next();
+    expect(screen.getByText(/Suggested by the template/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear summary" }));
+    expect(screen.getByLabelText(/Summary/)).toHaveValue("");
+    fireEvent.change(screen.getByLabelText(/Summary/), { target: { value: "Staff text" } });
+    expect(screen.queryByText(/Suggested by the template/)).toBeNull();
+    for (let step = 0; step < 2; step++) fireEvent.click(screen.getByRole("button", { name: /^back$/i }));
+    fireEvent.change(screen.getByLabelText(/Start from a template/), { target: { value: TEMPLATE_BINDINGS[1].id } });
+    next();
+    next();
+    expect(screen.getByLabelText(/Summary/)).toHaveValue("Staff text");
+  });
+
   it("sends no templateId for the default blank campaign", async () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ campaignId: "campaign-2" }) });
 

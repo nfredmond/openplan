@@ -141,6 +141,11 @@ describe.each(TEMPLATE_BINDINGS)("creating from the %s template", (templateId) =
     expect(insertsByTable.size).toBe(0);
   });
 
+  it("does not restore a summary the planner cleared", async () => {
+    await post({ title: "Meeting", templateId, summary: "" });
+    expect(recordedInserts("engagement_campaigns")[0].summary).toBeNull();
+  });
+
   it("keeps the planner's own summary when they typed one", async () => {
     await post({ title: "Custom summary wins", templateId, summary: "What the planner wrote." });
     const [campaignRow] = recordedInserts("engagement_campaigns");

@@ -119,10 +119,13 @@ export function EngagementCampaignCreator({
                   onChange={(event) => {
                     const nextTemplateId = event.target.value;
                     const template = nextTemplateId ? getCampaignTemplate(nextTemplateId) : null;
-                    const { publicDescription } = flowState.values;
+                    const { publicDescription, summary } = flowState.values;
                     flowState.setValues({
                       templateId: nextTemplateId,
-                      ...(template ? { engagementType: template.engagementType, summary: template.suggestedSummary } : {}),
+                      ...(template ? { engagementType: template.engagementType } : {}),
+                      summary: !summary || summary === selectedTemplate?.suggestedSummary
+                        ? template?.suggestedSummary ?? ""
+                        : summary,
                       publicDescription: publicDescription === (selectedTemplate?.suggestedPublicDescription ?? "")
                         ? template?.suggestedPublicDescription ?? ""
                         : publicDescription,
@@ -235,6 +238,17 @@ export function EngagementCampaignCreator({
                 rows={4}
                 placeholder="What kind of input is this campaign collecting, and how will operators use it?"
               />
+              {flowState.values.summary && flowState.values.summary === getCampaignTemplate(flowState.values.templateId)?.suggestedSummary ? (
+                <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                  <span>Suggested by the template. Edit or clear it.</span>
+                  <button type="button" className="min-h-11 text-foreground underline" onClick={() => flowState.setValue("summary", "")}>
+                    Clear summary
+                  </button>
+                </div>
+              ) : null}
+              {!flowState.values.publicDescription.trim() && flowState.values.summary.trim() ? (
+                <p className="text-sm text-muted-foreground">Residents will see this summary because the public description is blank.</p>
+              ) : null}
             </GuidedFlowRow>
           </>
         ),

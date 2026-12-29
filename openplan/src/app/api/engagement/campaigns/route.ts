@@ -340,9 +340,8 @@ export async function POST(request: NextRequest) {
         rtp_cycle_id: nextRtpCycleId,
         rtp_cycle_chapter_id: nextRtpCycleChapterId,
         title: parsed.data.title.trim(),
-        // The template's suggested texts are FALLBACKS: anything the planner
-        // typed (the creator prefills these fields for editing) wins over them.
-        summary: parsed.data.summary?.trim() || template?.suggestedSummary || null,
+        // An explicitly cleared summary must stay blank, including on the public page.
+        summary: parsed.data.summary === undefined ? template?.suggestedSummary ?? null : parsed.data.summary || null,
         // A template id alone does not authorize a public statement.
         ...(parsed.data.publicDescription ? { public_description: parsed.data.publicDescription } : {}),
         engagement_type: parsed.data.engagementType ?? template?.engagementType ?? "comment_collection",
