@@ -80,6 +80,10 @@ const BUILD_NOTES: ReadonlyArray<{ pattern: RegExp; why: string }> = [
     pattern: /\b(?:this|it|the (?:feed|page|panel|section)) (?:is|stays) (?:intentionally|deliberately|lightweight|metadata-first)\b|\bstays lightweight\b/i,
     why: "a sentence about the page's own design is a note to other developers",
   },
+  // December 28, 2026: the project Delivery tab told every agency that "Exact
+  // CALTRANS/LAPM exhibit/form IDs ... remain deferred. What works now is the
+  // operator control surface".
+  { pattern: /\bremains? deferred\b|\bwhat works now\b|\bcontrol surface\b/i, why: "a status note about the build, not the planner's work" },
 ];
 
 /**
@@ -257,6 +261,30 @@ describe("planner pages carry no build notes", () => {
       }
     }
     expect(findings).toEqual([]);
+  });
+
+  it("names no one state's agency or manual on the project Delivery and Record tabs", () => {
+    // Every state's agencies use these two tabs. Other pages still name them:
+    // the review process on Overview prints its California template's
+    // references, which this does not read.
+    const everyState = [
+      "src/app/(app)/projects/[projectId]/_components/project-delivery-board.tsx",
+      "src/app/(app)/projects/[projectId]/_components/project-risk-decision-log.tsx",
+      "src/app/(app)/projects/[projectId]/_components/project-activity-timeline.tsx",
+      "src/app/(app)/projects/[projectId]/_components/_timeline.ts",
+      "src/components/projects/project-record-composer.tsx",
+      "src/lib/projects/controls.ts",
+    ];
+    const oneState = /\b(?:caltrans|lapm)\b/i;
+    const named = everyState.flatMap((file) =>
+      renderableText(readFileSync(path.join(process.cwd(), file), "utf8"))
+        .filter((text) => oneState.test(text))
+        .map((text) => `${file}: ${text.trim().slice(0, 100)}`)
+    );
+
+    expect(named).toEqual([]);
+    expect(oneState.test("LAPM authorization checklist packet ready")).toBe(true);
+    expect(oneState.test("caltrans_posture")).toBe(false);
   });
 
   it("puts operator vocabulary only where the operator reads it", () => {
