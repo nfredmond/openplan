@@ -1,4 +1,4 @@
-import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatRecordStamp, formatWorkspaceRecordTime, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { awardsLeftOutText, comparableAwardFunding, comparableFundingTotals, isRescindedAward } from "@/lib/grants/award-handoff";
 import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
@@ -73,7 +73,7 @@ function obligationLabel(
     return `Next obligation ${nextObligationAward.title} · ${formatWorkspaceRecordTime(summary.nextObligationAt, workspaceCalendar)}`;
   }
   if (summary.obligationMetCount === awards.length && summary.latestObligationMetOn) {
-    return `${awards.length === 1 ? "Obligated" : "All obligated, latest"} on ${summary.latestObligationMetOn}`;
+    return `${awards.length === 1 ? "Obligated" : "All obligated, latest"} on ${formatRecordStamp(summary.latestObligationMetOn, UTC_TIME_ZONE)}`;
   }
   return "Next obligation date not recorded";
 }

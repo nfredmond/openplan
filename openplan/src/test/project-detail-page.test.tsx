@@ -3471,8 +3471,8 @@ describe("ProjectDetailPage", () => {
       await renderPage("funding");
 
       expect(obligationMilestonesEqMock).toHaveBeenCalledWith("milestone_type", "obligation");
-      expect(screen.getByText("Obligated on 2026-03-15.")).toBeInTheDocument();
-      expect(screen.getByText("Obligated on 2026-03-15. No obligation deadline is ahead.")).toBeInTheDocument();
+      expect(screen.getByText("Obligated on Mar 15, 2026.")).toBeInTheDocument();
+      expect(screen.getByText("Obligated on Mar 15, 2026. No obligation deadline is ahead.")).toBeInTheDocument();
       expect(screen.queryByText(/days? overdue/)).toBeNull();
     });
 
@@ -3496,8 +3496,8 @@ describe("ProjectDetailPage", () => {
 
       await renderPage("funding");
 
-      expect(screen.getByText("Obligated on 2026-03-10. No obligation deadline is ahead.")).toBeInTheDocument();
-      expect(screen.getByText("Obligated on 2026-03-10.")).toBeInTheDocument();
+      expect(screen.getByText("Obligated on Mar 10, 2026. No obligation deadline is ahead.")).toBeInTheDocument();
+      expect(screen.getByText("Obligated on Mar 10, 2026.")).toBeInTheDocument();
       expect(screen.getByLabelText("Date the award was obligated, authorized or allocated")).toHaveValue("2026-03-10");
       expect(screen.queryByText(/2026-03-15/)).toBeNull();
     });
@@ -3513,7 +3513,7 @@ describe("ProjectDetailPage", () => {
       await renderPage("funding");
 
       const card = within(screen.getByText("Next obligation").parentElement!);
-      expect(card.getByText("Obligated on 2026-03-31. No obligation deadline is ahead.")).toBeInTheDocument();
+      expect(card.getByText("Obligated on Mar 31, 2026. No obligation deadline is ahead.")).toBeInTheDocument();
       expect(card.queryByText(award.title)).toBeNull();
       expect(screen.queryByText(/Obligation (due )?Unknown/i)).toBeNull();
       expect(fundingAwardsSelectMock.mock.calls[0][0].split(/,\s*/)).toContain("obligated_on");

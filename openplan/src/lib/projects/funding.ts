@@ -1,4 +1,4 @@
-import { isTimestampPast, latestTodayAnywhere } from "@/lib/time/workspace-calendar";
+import { formatRecordStamp, isTimestampPast, latestTodayAnywhere, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { reportReviewSuffix } from "@/lib/projects/report-review-scope";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, type ComparableFunding, type ComparableAward } from "@/lib/grants/award-handoff";
@@ -321,7 +321,7 @@ export function buildProjectFundingStackSummary(
       status: "unknown" as ProjectFundingStackStatus, label: "Recorded award ceilings; coverage unassessed",
       reason: "Use the exact version/currency snapshot. Target currency and cost basis are not established for comparison.",
       pipelineStatus: "unknown" as ProjectFundingPipelineStatus, pipelineLabel: "Pipeline comparison unassessed", pipelineReason: "Issued opportunity estimates are excluded. Any remaining tranche needs its own source.",
-      reimbursementStatus: "unknown" as ProjectFundingReimbursementStatus, reimbursementLabel: "Review version-bound award ledger", reimbursementReason: "Legacy project-wide totals cannot establish comparable award coverage.",
+      reimbursementStatus: "unknown" as ProjectFundingReimbursementStatus, reimbursementLabel: "See each award's reimbursements", reimbursementReason: "These awards have conditions, so reimbursement is tracked on each award.",
       pursuedWithoutAmountCount: 0, gapAtMost: false,
       hasTargetNeed: false, coverageRatio:null, pipelineCoverageRatio:null, reimbursementCoverageRatio:null, paidReimbursementCoverageRatio:null,
     };
@@ -700,7 +700,7 @@ export function buildProjectFundingProfileScan(input: {
       status: metAll ? "ready" : "attention",
       statusLabel: metAll ? "Obligated" : "Date missing",
       detail: metAll
-        ? `${summary.obligationMetCount === 1 ? "Obligated" : `All ${summary.obligationMetCount} awards obligated; latest`} on ${summary.latestObligationMetOn}.`
+        ? `${summary.obligationMetCount === 1 ? "Obligated" : `All ${summary.obligationMetCount} awards obligated; latest`} on ${formatRecordStamp(summary.latestObligationMetOn, UTC_TIME_ZONE)}.`
         : `${summary.obligationMetCount} of ${summary.awardCount} awards obligated; the rest have no obligation date.`,
       nextAction: metAll
         ? "No obligation deadline is ahead."

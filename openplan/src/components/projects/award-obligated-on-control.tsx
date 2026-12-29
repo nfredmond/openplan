@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { OBLIGATION_DATE_MESSAGE } from "@/lib/projects/award-obligation";
-import { todayIn } from "@/lib/time/workspace-calendar";
+import { formatRecordStamp, todayIn } from "@/lib/time/workspace-calendar";
 import { describeRequestFailure } from "@/lib/http/request-failure";
 
 /**
@@ -70,7 +70,7 @@ export function AwardObligatedOnControl({
   return (
     <div className="mt-1.5">
       <p className="text-label text-muted-foreground">
-        {obligatedOn && obligatedOn > today ? "Check future obligation date" : "Obligated on"} <span className="font-semibold text-foreground">{obligatedOn ?? "Not recorded"}</span>
+        {obligatedOn && obligatedOn > today ? "Check future obligation date" : "Obligated on"} <span className="font-semibold text-foreground">{obligatedOn ? formatRecordStamp(obligatedOn, timeZone) : "Not recorded"}</span>
       </p>
       {canWrite ? (
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
