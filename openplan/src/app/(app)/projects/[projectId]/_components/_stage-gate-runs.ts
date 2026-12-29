@@ -18,17 +18,20 @@ export function readStageGateRuns(supabase: Pick<SupabaseClient, "from">, projec
 
 /**
  * Those runs, reshaped for the stage-gate decision recorder's picker. County
- * validation runs are not loaded, so that kind keeps its id field. Each run
+ * validation runs are not loaded, so they are not offered. Each run
  * carries the day it was made on the workspace's calendar.
  */
 export function buildStageGateRunOptions(reads: ReadFailureLog, [modelRuns, analysisRuns]: Reads, timeZone: string): StageGateRunOptions {
-  const options = (label: string, result: Reads[number]) =>
-    (laneRows(reads, label, result) as CitableProjectRun[]).map((run) => ({
+  const options = (label: string, result: Reads[number]) => {
+    const rows = laneRows(reads, label, result) as CitableProjectRun[];
+    if (result.error || !result.data) return undefined;
+    return rows.map((run) => ({
       id: run.id,
       title: run.title,
       status: run.status,
       createdAt: calendarDayOf(run.created_at, timeZone),
     }));
+  };
   return {
     modelRunId: options("the model runs this project can cite", modelRuns),
     runId: options("the analysis runs this project can cite", analysisRuns),
