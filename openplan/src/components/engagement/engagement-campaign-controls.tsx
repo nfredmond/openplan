@@ -164,15 +164,17 @@ export function EngagementCampaignControls({
     Boolean(areaText || pickedPlace)
   );
 
-  const loadFraming = useCallback(async () => {
+  const loadFraming = useCallback(async (mapOnly = false) => {
     setFramingError(null);
     try {
       const response = await fetch(`/api/engagement/campaigns/${campaign.id}`);
       if (!response.ok) {
         const body = (await response.json().catch(() => ({}))) as { error?: string };
         setFramingError(body.error ?? "Could not read where the public map opens.");
-        setRtpTargets({ state: "unavailable" });
-        setLinkedProjects({ state: "unavailable" });
+        if (!mapOnly) {
+          setRtpTargets({ state: "unavailable" });
+          setLinkedProjects({ state: "unavailable" });
+        }
         return;
       }
       const body = (await response.json()) as {
@@ -182,17 +184,20 @@ export function EngagementCampaignControls({
         linkedProjectIds?: string[] | null;
       };
       setGeofence(body.submissionGeofence ?? null);
-      // `null` from the server means the cycle read FAILED there — the server
-      // says so rather than sending an empty list, and this stays honest to it.
-      setRtpTargets(body.rtpTargets ? { state: "ready", cycles: body.rtpTargets.cycles } : { state: "unavailable" });
-      // Same contract: `null` means the covered-project read failed (or the
-      // deployment has not run its migration yet), never "covers nothing".
-      setSavedProjectIds(body.linkedProjectIds ?? []);
-      setLinkedProjects(
-        Array.isArray(body.linkedProjectIds)
-          ? { state: "ready", ids: body.linkedProjectIds }
-          : { state: "unavailable" }
-      );
+      // A map save must not reset selections or their saved baseline.
+      if (!mapOnly) {
+        // `null` from the server means the cycle read FAILED there — the server
+        // says so rather than sending an empty list, and this stays honest to it.
+        setRtpTargets(body.rtpTargets ? { state: "ready", cycles: body.rtpTargets.cycles } : { state: "unavailable" });
+        // Same contract: `null` means the covered-project read failed (or the
+        // deployment has not run its migration yet), never "covers nothing".
+        setSavedProjectIds(body.linkedProjectIds ?? []);
+        setLinkedProjects(
+          Array.isArray(body.linkedProjectIds)
+            ? { state: "ready", ids: body.linkedProjectIds }
+            : { state: "unavailable" }
+        );
+      }
       if (!body.mapFraming) {
         setFramingError("The campaign loaded, but it did not say where the public map opens.");
         return;
@@ -200,8 +205,10 @@ export function EngagementCampaignControls({
       setFraming(body.mapFraming);
     } catch {
       setFramingError("Could not reach the server to read where the public map opens.");
-      setRtpTargets({ state: "unavailable" });
-      setLinkedProjects({ state: "unavailable" });
+      if (!mapOnly) {
+        setRtpTargets({ state: "unavailable" });
+        setLinkedProjects({ state: "unavailable" });
+      }
     }
   }, [campaign.id]);
 
@@ -228,7 +235,7 @@ export function EngagementCampaignControls({
       setEditingArea(false);
       setAreaText("");
       setPickedPlace(null);
-      await loadFraming();
+      await loadFraming(true);
       router.refresh();
     } catch {
       setAreaError("Could not reach the server to save this area.");
@@ -255,7 +262,7 @@ export function EngagementCampaignControls({
         return;
       }
 
-      await loadFraming();
+      await loadFraming(true);
       router.refresh();
     } catch {
       setGeofenceError("Could not reach the server to change the location check.");
