@@ -132,7 +132,6 @@ export default async function EditMissionAoiPage({ params, searchParams }: EditM
           <ReadOnlyAccessNote />
         ) : (
           <p className="text-sm text-muted-foreground">
-            Click to add a point. Double-click to close the shape. Right-click to remove the last point.
             Save the area to use it in the flight plan.
           </p>
         )}
