@@ -2520,7 +2520,6 @@
 
   .analysis-comparison-narrative-copy,
   .analysis-comparison-section-copy,
-  .analysis-comparison-evidence-group-copy,
   .analysis-comparison-support-copy,
   .analysis-comparison-headline-detail {
     font-size: var(--fs-compact);
@@ -2534,7 +2533,6 @@
     max-width: 46rem;
   }
 
-  .analysis-comparison-narrative-badges,
   .analysis-comparison-action-buttons {
     display: flex;
     flex-wrap: wrap;
@@ -2617,8 +2615,7 @@
   }
 
   .analysis-comparison-support-row,
-  .analysis-comparison-evidence-row,
-  .analysis-comparison-evidence-empty {
+  .analysis-comparison-evidence-row {
     border-radius: calc(0.375rem * var(--corner-scale));
     border: 1px solid rgba(255, 255, 255, 0.08);
     background: rgba(2, 8, 15, 0.3);
@@ -2713,12 +2710,6 @@
 
   .analysis-comparison-evidence-row.is-aligned {
     border-color: rgba(148, 163, 184, 0.14);
-  }
-
-  .analysis-comparison-evidence-empty p {
-    font-size: var(--fs-compact);
-    line-height: 1.58;
-    color: rgba(226, 232, 240, 0.72);
   }
 
   .analysis-comparison-actions {
@@ -5189,7 +5180,6 @@
 
 :root:not(.dark) .analysis-comparison-narrative-copy,
 :root:not(.dark) .analysis-comparison-section-copy,
-:root:not(.dark) .analysis-comparison-evidence-group-copy,
 :root:not(.dark) .analysis-comparison-support-copy,
 :root:not(.dark) .analysis-comparison-headline-detail {
   color: var(--muted-foreground);
@@ -5232,8 +5222,7 @@
 }
 
 :root:not(.dark) .analysis-comparison-support-row,
-:root:not(.dark) .analysis-comparison-evidence-row,
-:root:not(.dark) .analysis-comparison-evidence-empty {
+:root:not(.dark) .analysis-comparison-evidence-row {
   border: 1px solid var(--border);
   background: color-mix(in srgb, var(--foreground) 4%, transparent);
   box-shadow: none;
@@ -5271,10 +5260,6 @@
 
 :root:not(.dark) .analysis-comparison-evidence-row.is-aligned {
   border-color: var(--border);
-}
-
-:root:not(.dark) .analysis-comparison-evidence-empty p {
-  color: var(--muted-foreground);
 }
 
 :root:not(.dark) .analysis-comparison-actions {
