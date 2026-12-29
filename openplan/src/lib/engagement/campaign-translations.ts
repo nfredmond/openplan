@@ -62,7 +62,7 @@ import {
 import { looksLikePendingSchema } from "@/lib/workspaces/membership";
 // One answer to "does this deployment have the survey draft column?", shared
 // with the portal loader this inventory is pinned to.
-import { looksLikePendingSurveyStatusColumn } from "./survey-responses";
+import { looksLikePendingSurveyStatusColumn, publishedSurveyOptions } from "./survey-responses";
 
 /**
  * Only `from` is used, so a caller-RLS client and a service-role client both
@@ -414,7 +414,7 @@ async function readCompleteTranslationRows<Row>(
 async function readTranslatableQuestions(
   supabase: QueryClient,
   campaignId: string
-): Promise<{ data: unknown; error: { message: string } | null }> {
+) {
   const base = () =>
     supabase
       .from("engagement_survey_questions")
@@ -430,20 +430,21 @@ async function readTranslatableQuestions(
     .order("id", { ascending: true })
     .range(from, to));
 
-  if (!filtered.error || !looksLikePendingSurveyStatusColumn(filtered.error.message)) return filtered;
+  if (!looksLikePendingSurveyStatusColumn(filtered.error?.message)) return { ...filtered, hasStatus: true };
 
-
-  return readCompleteTranslationRows((from, to) => base()
+  const legacy = await readCompleteTranslationRows((from, to) => base()
     .order("sort_order", { ascending: true })
     .order("created_at", { ascending: true })
     .order("id", { ascending: true })
     .range(from, to));
+  return { ...legacy, hasStatus: false };
 }
 
 export async function loadCampaignTranslatableFields(
   supabase: QueryClient,
   campaign: CampaignTranslatableSource["campaign"]
 ): Promise<{ fields: CampaignTranslatableField[]; readFailures: CampaignTranslationReadFailure[] }> {
+  const questionRead = readTranslatableQuestions(supabase, campaign.id);
   const [categories, questions, options, closeLoop] = await Promise.all([
     readCompleteTranslationRows((from, to) => supabase
       .from("engagement_categories")
@@ -453,15 +454,12 @@ export async function loadCampaignTranslatableFields(
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
       .range(from, to)),
-    readTranslatableQuestions(supabase, campaign.id),
-    readCompleteTranslationRows((from, to) => supabase
-      .from("engagement_survey_question_options")
-      .select("id, question_id, label")
-      .eq("campaign_id", campaign.id)
-      .eq("is_active", true)
-      .order("sort_order", { ascending: true })
-      .order("id", { ascending: true })
-      .range(from, to)),
+    questionRead,
+    questionRead.then(({ hasStatus }) => readCompleteTranslationRows((from, to) =>
+      publishedSurveyOptions(supabase, campaign.id, hasStatus, true)
+        .order("sort_order", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to))),
     loadPublishedCloseLoopEntries(supabase, campaign.id),
   ]);
 

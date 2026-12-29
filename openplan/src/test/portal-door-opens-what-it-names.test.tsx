@@ -17,6 +17,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
  * WHAT THIS CANNOT PROVE: jsdom does not scroll, so the "#portal-sections" part
  * of the address is only checked to name an element that exists.
  */
+import { surveyAnswersKey, surveyDraftTokenKey } from "@/lib/engagement/held-text";
 import type { ComponentProps } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -66,6 +67,7 @@ afterAll(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   refresh.mockReset();
   window.localStorage.clear();
 });
@@ -189,11 +191,102 @@ describe("the page behind the link", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     view.rerender(portal({ initialView: "survey", surveyQuestions: [] }));
     expect(await screen.findByRole("list", { name: words["survey.notSent"] })).toHaveTextContent("What would make this street safer?Fix the crossing");
+    fireEvent.click(tab(words["portal.tab.feedback"])!);
+    expect(screen.queryByRole("list", { name: words["survey.notSent"] })).toBeNull();
+    expect(tab(words["portal.tab.survey"])).toBeEnabled();
+    fireEvent.click(tab(words["portal.tab.survey"])!);
+    expect(screen.getByRole("list", { name: words["survey.notSent"] })).toHaveTextContent("Fix the crossing");
     expect(screen.getByRole("button", { name: "Copy" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: /Submit survey/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Clear the saved copy" }));
     await waitFor(() => expect(screen.queryByText("Fix the crossing")).toBeNull());
     expect(send).toHaveBeenCalledOnce();
+  });
+
+  it("recovers a token-only save with no current questions and retains it until discard succeeds", async () => {
+    const share = "share-token-12345";
+    const key = surveyDraftTokenKey(share);
+    const token = "r".repeat(43);
+    const store = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, name, value) {
+      if (name === surveyAnswersKey(share)) throw new DOMException("Full", "QuotaExceededError");
+      store.call(this, name, value);
+    });
+    const copied = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText: copied } });
+    const send = vi.spyOn(global, "fetch")
+      .mockResolvedValueOnce(Response.json({ saved: true, resumeToken: token, expiresAt: "2027-01-20T00:00:00Z" }));
+    const view = renderPortal({ initialView: "survey", surveyQuestions: [SURVEY_QUESTION] });
+    fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "More shade" } });
+    fireEvent.click(screen.getByRole("button", { name: words["survey.saveForLater"] }));
+    await waitFor(() => expect(localStorage.getItem(key)).toBe(token));
+    expect(localStorage.getItem(surveyAnswersKey(share))).toBeNull();
+    const saved = JSON.parse(String(send.mock.calls[0][1]?.body));
+    expect(saved.answers[0].answer.text).toBe("More shade");
+    view.unmount();
+
+    send.mockResolvedValueOnce(Response.json({ answers: saved.answers }))
+      .mockResolvedValueOnce(Response.json({ error: "Unavailable" }, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ discarded: true }));
+    renderPortal({ surveyQuestions: [] });
+    expect(send).toHaveBeenCalledOnce();
+    fireEvent.click(await screen.findByRole("button", { name: /Survey/ }));
+    expect(await screen.findByRole("list", { name: words["survey.notSent"] })).toHaveTextContent("More shade");
+    expect(screen.queryByRole("button", { name: /Submit survey/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(copied).toHaveBeenCalledWith("What would make this street safer?\nMore shade");
+    const clear = () => fireEvent.click(screen.getByRole("button", { name: "Clear the saved copy" }));
+    clear();
+    expect(await screen.findByText(words["survey.draftDiscardFailed"])).toBeVisible();
+    expect(screen.getByText("More shade")).toBeVisible();
+    expect(localStorage.getItem(key)).toBe(token);
+    expect(send).toHaveBeenCalledTimes(3);
+    clear();
+    await waitFor(() => expect(screen.queryByText("More shade")).toBeNull());
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(send.mock.calls.slice(1).map(([url, init]) => [String(url), init?.method, JSON.parse(String(init?.body))])).toEqual([
+      ["/api/engage/" + share + "/survey/draft/resume", "POST", { resumeToken: token }],
+      ["/api/engage/" + share + "/survey/draft", "DELETE", { resumeToken: token }],
+      ["/api/engage/" + share + "/survey/draft", "DELETE", { resumeToken: token }],
+    ]);
+  });
+
+  it.each(["resume failed", "already closed"])("clears only visible answers with a separate site draft (%s)", async (when) => {
+    const share = "share-token-12345";
+    const token = "s".repeat(43);
+    localStorage.setItem(surveyDraftTokenKey(share), token);
+    localStorage.setItem(surveyAnswersKey(share), JSON.stringify({
+      version: 1, answers: { [SURVEY_QUESTION.id]: { text: "Local answer" } }, submittedBy: "", siteDraft: null,
+    }));
+    const send = vi.spyOn(global, "fetch");
+    const open = when === "resume failed";
+    if (open) send.mockResolvedValueOnce(Response.json({ error: "Unavailable" }, { status: 503 }));
+    send.mockResolvedValueOnce(Response.json({ answers: [{ questionId: SURVEY_QUESTION.id, answer: { text: "Separate site answer" } }] }));
+    const props = { initialView: "survey" as const, surveyQuestions: [SURVEY_QUESTION] };
+    const view = renderPortal({ ...props, acceptingSubmissions: open });
+    if (open) {
+      await screen.findByText(words["survey.draftCheckFailed"]);
+      view.rerender(portal({ ...props, acceptingSubmissions: false }));
+    }
+    expect(await screen.findByText("Local answer")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Clear the saved copy" }));
+    await waitFor(() => expect(screen.queryByText("Local answer")).toBeNull());
+    expect(send).toHaveBeenCalledTimes(open ? 1 : 0);
+    expect(localStorage.getItem(surveyDraftTokenKey(share))).toBe(token);
+    expect(screen.queryByText("Separate site answer")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: words["survey.draftOpen"] }));
+    expect(await screen.findByText("Separate site answer")).toBeVisible();
+    expect(send.mock.calls.map(([url]) => String(url))).toEqual(Array(open ? 2 : 1).fill("/api/engage/" + share + "/survey/draft/resume"));
+  });
+
+  it("keeps token-only recovery out of previews and other campaigns", () => {
+    localStorage.setItem(surveyDraftTokenKey("share-token-12345"), "r".repeat(43));
+    const send = vi.spyOn(global, "fetch").mockRejectedValue(new Error("Unexpected request"));
+    const view = renderPortal({ previewMode: true });
+    expect(tab(words["portal.tab.survey"])).toBeNull();
+    view.rerender(portal({ shareToken: "other-campaign" }));
+    expect(tab(words["portal.tab.survey"])).toBeNull();
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("opens on the survey for a resident who pressed Take the survey", () => {

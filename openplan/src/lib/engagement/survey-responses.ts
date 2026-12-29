@@ -207,7 +207,7 @@ const INCOMPLETE_SURVEY_READ = "The survey read stopped before its last page.";
 async function readPublishedQuestions(
   supabase: QueryClient,
   campaignId: string
-): Promise<{ data: SurveyQuestionRow[] | null; error: { message: string } | null }> {
+) {
   const read = (publishedOnly: boolean) =>
     readEveryPageAsResult<SurveyQuestionRow>(
       (from, toInclusive) => {
@@ -227,7 +227,9 @@ async function readPublishedQuestions(
     );
 
   const filtered = await read(true);
-  return looksLikePendingSurveyStatusColumn(filtered.error?.message) ? read(false) : filtered;
+  return looksLikePendingSurveyStatusColumn(filtered.error?.message)
+    ? { ...await read(false), hasStatus: false }
+    : { ...filtered, hasStatus: true };
 }
 
 /**
@@ -254,6 +256,29 @@ export function looksLikePendingSurveyStatusColumn(message: string | null | unde
   );
 }
 
+/** Service-role reads bypass RLS. Join the parent on every page so that a
+ * question moved to draft since the first read cannot release new labels. */
+export function publishedSurveyOptions(
+  supabase: QueryClient,
+  campaignId: string,
+  hasStatus: boolean,
+  forTranslation = false
+) {
+  const active = supabase
+    .from("engagement_survey_question_options")
+    .select(
+      forTranslation
+        ? "id, question_id, label, engagement_survey_questions!inner()"
+        : "id, question_id, label, value, sort_order, metadata_json, engagement_survey_questions!inner()",
+      forTranslation ? {} : { count: "exact" }
+    )
+    .eq("campaign_id", campaignId)
+    .eq("is_active", true)
+    .eq("engagement_survey_questions.campaign_id", campaignId)
+    .eq("engagement_survey_questions.is_active", true);
+  return hasStatus ? active.eq("engagement_survey_questions.status", "published") : active;
+}
+
 /** Active, PUBLISHED, answerable question definitions + options for a campaign
  * (definition tables), each read to its end. `error` is the first read that
  * failed or stopped short: a survey with no questions and a survey nobody could
@@ -273,11 +298,7 @@ export async function loadSurveyDefinition(
   const optionsResult = await readEveryPageByIds<SurveyOptionRow>(
     questions.filter((question) => SURVEY_QUESTION_TYPES[question.question_type].usesOptions).map((question) => question.id),
     (questionIds, from, toInclusive) =>
-      supabase
-        .from("engagement_survey_question_options")
-        .select("id, question_id, label, value, sort_order, metadata_json", { count: "exact" })
-        .eq("campaign_id", campaignId)
-        .eq("is_active", true)
+      publishedSurveyOptions(supabase, campaignId, questionsResult.hasStatus)
         .in("question_id", questionIds)
         // Position first, then the order the options were added. Options made
         // before the builder sent a position all hold 0, and a tie with no second

@@ -68,6 +68,10 @@ function present(value: string | undefined | null): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
+// A lost reply must replay the same path even if this browser refused the
+// storage write. Replacing or dropping the selected file drops its identity.
+const uploads = new WeakMap<File, { key: string; path: string }>();
+
 /**
  * Upload the photo (when there is one), then post the submission.
  *
@@ -87,13 +91,18 @@ export async function submitPortalInput(input: PortalSubmissionInput): Promise<P
     const photoKey = input.requestId ? photoUploadKey(input.shareToken, input.requestId) : null;
     // An uploaded photo is sent only while the form shows one as attached.
     // A reload keeps the upload but not the file, and it must not ride along unseen.
-    const attached = Boolean(input.photoFile) || input.keepUploadedPhoto === true;
-    try { photoPath = attached && photoKey ? localStorage.getItem(photoKey) || undefined : undefined; } catch { /* Storage may be disabled. */ }
+    if (input.photoFile && photoKey) {
+      const previous = uploads.get(input.photoFile);
+      if (previous?.key === photoKey) photoPath = previous.path;
+    } else if (input.keepUploadedPhoto && photoKey) {
+      try { photoPath = localStorage.getItem(photoKey) || undefined; } catch { /* Storage may be disabled. */ }
+    }
 
     if (input.photoFile && !photoPath) {
       const upload = await uploadPortalPhoto(input.shareToken, input.photoFile, { headers: participantDeviceHeaders() });
       if (!upload.ok) return { ...upload, stage: "photo" };
       photoPath = upload.path;
+      if (photoKey) uploads.set(input.photoFile, { key: photoKey, path: photoPath });
       try { if (photoKey) localStorage.setItem(photoKey, photoPath); } catch { /* The in-memory draft still works. */ }
     }
 

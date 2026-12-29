@@ -126,6 +126,50 @@ it("rejects an image that cannot open before leaving the photo step and keeps th
   expect(screen.getByTestId("portal-step-send")).not.toHaveTextContent("bad.png");
 });
 
+it("replays one committed photo comment after a lost reply with storage blocked", async () => {
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Blocked"); });
+  const committed = new Map<string, string>();
+  const requests: string[] = [];
+  const receipt = { submissionId: "original-receipt", receivedAt: "2026-12-29T18:30:00Z" };
+  let uploads = 0;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    if (url.endsWith("/photo-upload")) return Response.json({ photoPath: "campaign/" + ++uploads + ".png" });
+    const body = String(init.body);
+    const { requestId } = JSON.parse(body);
+    requests.push(body);
+    const saved = committed.get(requestId);
+    if (!saved) {
+      committed.set(requestId, body);
+      throw new Error("Reply lost after commit");
+    }
+    if (saved !== body) return Response.json({ previousReceipt: receipt }, { status: 409 });
+    return Response.json({ success: true, ...receipt, replayed: true });
+  }));
+  setup();
+  await screen.findByText(/Browser storage is unavailable/);
+  next();
+  fireEvent.change(document.querySelector("#portal-body")!, { target: { value: "Fix this crossing" } });
+  next();
+  fireEvent.change(document.querySelector("#portal-photo")!, { target: { files: [new File(["image"], "walk.png", { type: "image/png" })] } });
+  await screen.findByAltText("Preview of the attached photo");
+  next();
+  next();
+  const send = screen.getByRole("button", { name: "Send what I wrote" });
+  fireEvent.click(send);
+  await waitFor(() => expect(requests).toHaveLength(1));
+  await waitFor(() => expect(send).toBeEnabled());
+  expect(JSON.parse(requests[0])).toMatchObject({ requestId: expect.any(String), photoPath: "campaign/1.png" });
+  fireEvent.click(send);
+  await waitFor(() => expect(requests).toHaveLength(2));
+  expect(requests[1]).toBe(requests[0]);
+  expect(uploads).toBe(1);
+  expect(committed.size).toBe(1);
+  expect(await screen.findByTestId("portal-sidebar-received")).toHaveTextContent(receipt.submissionId.slice(0, 8));
+  const href = screen.getByRole("link", { name: "Save receipt" }).getAttribute("href")!;
+  expect(decodeURIComponent(href)).toContain("Receipt " + receipt.submissionId + "\n");
+  expect(decodeURIComponent(href)).toContain("Fix this crossing");
+});
+
 describe('photograph choices after an interrupted submission',()=>{
  for(const action of ['remove','replace'])it.each([false,true])(`honors ${action} after upload succeeds but submission fails (reload %s)`,async(reload)=>{
   const bodies:Record<string,unknown>[]=[],uploads:string[]=[];
