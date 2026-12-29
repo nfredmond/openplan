@@ -449,6 +449,7 @@ export function PortalSubmissionForm({
   const topicDisclosures = useMemo(() => {
     const seen = new Map<string, PortalDisclosureView>();
     for (const category of categories) {
+      if (category.labelText.provenance === "untranslated" && translator.locale !== "en") continue;
       const view = portalTextDisclosureView(category.labelText, translator);
       if (view && !seen.has(view.sentence)) seen.set(view.sentence, view);
     }

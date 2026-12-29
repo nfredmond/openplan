@@ -499,12 +499,12 @@ function questionDisclosures(question: PortalSurveyQuestion, translator: PortalT
 
   for (const text of texts) {
     const view = portalTextDisclosureView(text, translator);
-    if (view) remember(view);
+    if (view && (text.provenance !== "untranslated" || translator.locale === "en")) remember(view);
   }
 
   const hasConfigText = configAuthoredText(question).length > 0;
   const promptAlreadyDiscloses = portalTextIsFallback(question.promptText);
-  if (hasConfigText && !promptAlreadyDiscloses && question.promptText.textLocaleStated) {
+  if (translator.locale === "en" && hasConfigText && !promptAlreadyDiscloses && question.promptText.textLocaleStated) {
     remember(
       portalMessageView(translator, "provenance.untranslated.unknownSource", { language: translator.nativeName })
     );
@@ -1481,6 +1481,7 @@ function QuestionField({
 }) {
   const def = SURVEY_QUESTION_TYPES[question.questionType];
   const badgeText = questionBadgeText(question, translator);
+  const configOnly = !badgeText && translator.locale !== "en" && configAuthoredText(question).length > 0;
   const disclosures = questionDisclosures(question, translator);
 
   function renderWidget() {
@@ -1543,6 +1544,7 @@ function QuestionField({
           NEAR THE QUESTION, not in a footer. A resident deciding what a question
           asks needs to know a machine worded it at the moment they read it.
         */}
+        {configOnly && <Copy className="ms-2 text-xs text-muted-foreground" of={portalMessageView(translator, "provenance.untranslated.label")} />}
         {badgeText ? <ProvenanceBadge text={badgeText} translator={translator} /> : null}
       </legend>
       {question.helpTextText ? (
@@ -1642,6 +1644,7 @@ export function PublicSurveyForm({
   questions,
   messages,
   onSendingChange,
+  pageHasLanguageNotice = false,
   previewMode = false,
 }: {
   shareToken: string;
@@ -1649,6 +1652,7 @@ export function PublicSurveyForm({
   questions: PortalSurveyQuestion[];
   /** True while a response is on its way. The page around the form holds still with it. */
   onSendingChange?: (sending: boolean) => void;
+  pageHasLanguageNotice?: boolean;
   /**
    * Operator preview: render the survey exactly as a resident gets it, and send
    * nothing — no submit, no draft save, no draft resume. Guarded at every
@@ -2253,41 +2257,7 @@ export function PublicSurveyForm({
     }
   }
 
-  /**
-   * WHAT THIS FORM IS NOT SAYING IN THE PARTICIPANT'S LANGUAGE.
-   *
-   * Rendered whenever the page is not in the language OpenPlan's copy is written
-   * in. TWO different things make that necessary and one condition covers both:
-   * `PENDING_PORTAL_COPY` is not empty, so some of this form's widget copy has
-   * no catalog key and is English on every locale; and a locale with no catalog
-   * at all falls every key back to English, which `PortalMessageBundle` reports
-   * but which `translator.t` returns as a plain string. `translator.ts` offers a
-   * surface two ways to be honest about that — "mark each fallback, or rely on
-   * the page-level disclosure that `hasFallbacks` drives" — and this form does
-   * BOTH: `portalMessageView` marks each fallback run with `lang="en"` for a screen reader,
-   * and this sentence tells a reader who is not using one. Neither substitutes
-   * for the other, because unlabelled English inside an otherwise-Spanish form
-   * tells a resident the agency chose to write it that way, and under Title VI an
-   * agency can be held to what it appears to have published.
-   *
-   * It uses `language.partialNotice`, a catalog key, so the disclosure is in the
-   * participant's language wherever a catalog exists — and on the locales
-   * where none does yet, the disclosure is itself one of the English runs it is
-   * disclosing, and is marked as English like the rest. The page may carry the
-   * same sentence from `PortalLanguageNotice`; that duplication is accepted
-   * deliberately, because this form is reached through a tab and a disclosure a
-   * resident has to scroll away to find is one they will not read.
-   *
-   * THE CONDITION IS THE PAGE'S LANGUAGE ALONE, and that is not a shortcut for
-   * the two reasons above — it is a third fact that outlives both. The
-   * question-TYPE label rendered `sr-only` in every fieldset is
-   * `SURVEY_QUESTION_TYPES[...].label`, an operator-taxonomy string from
-   * `survey.ts` that this catalog has no key for and is not proposed one, so a
-   * screen-reader participant meets English on this form on every non-English
-   * locale no matter how complete the catalog becomes. Landing the proposed keys
-   * shrinks what is untranslated; it does not make this notice false, and
-   * retiring it would have to wait on that label too.
-   */
+  // The portal already discloses fallback copy above the tabs.
   const draftNote = storageUnavailable
     ? portalMessageView(translator, "recovery.storageUnavailable")
     : portalMessageView(translator, "survey.draftDeviceOnly", {
@@ -2382,7 +2352,7 @@ export function PublicSurveyForm({
     </div>
   ) : null;
 
-  const hasUntranslatedCopy = translator.locale !== PENDING_COPY_LOCALE;
+  const hasUntranslatedCopy = !pageHasLanguageNotice && translator.locale !== PENDING_COPY_LOCALE;
 
   // The whole form is one language and one direction. Set here rather than
   // inherited: this is a client island reached through a tab, and a `dir` that

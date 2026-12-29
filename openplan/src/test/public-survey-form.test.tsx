@@ -889,9 +889,8 @@ describe("PublicSurveyForm", () => {
 
     const fieldset = container.querySelector("fieldset");
     expect(fieldset?.textContent).toContain("Sin traducir");
-    expect(fieldset?.textContent).toContain(
-      "El equipo del proyecto no ha publicado este texto en Español. Se muestra en English."
-    );
+    expect(fieldset?.textContent).not.toContain("El equipo del proyecto no ha publicado");
+    expect(screen.getAllByText(/Esta página solo está disponible parcialmente/)).toHaveLength(1);
   });
 
   /**
@@ -961,9 +960,7 @@ describe("PublicSurveyForm", () => {
     );
 
     const fieldset = container.querySelector("fieldset");
-    expect(fieldset?.textContent).toContain(
-      "El equipo del proyecto no ha publicado este texto en Español. Se muestra tal como lo escribió."
-    );
+    expect(fieldset?.textContent).toContain("Sin traducir");
     // The labels themselves still render — disclosure, not suppression.
     expect(screen.getByText("Very good")).toBeTruthy();
   });

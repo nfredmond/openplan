@@ -932,9 +932,8 @@ describe("operator-authored content on the portal", () => {
     const heading = screen.getByRole("heading", { name: "Safety" });
     expect(heading.getAttribute("lang")).toBe("en");
     expect(screen.getAllByText("Sin traducir").length).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText(/El equipo del proyecto no ha publicado este texto en Español/i).length
-    ).toBeGreaterThan(0);
+    expect(screen.queryByText(/El equipo del proyecto no ha publicado este texto en Español/i)).toBeNull();
+    expect(screen.getAllByText(/Esta página solo está disponible parcialmente/)).toHaveLength(1);
   });
 
   /**

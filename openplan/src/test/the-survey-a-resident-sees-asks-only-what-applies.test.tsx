@@ -432,6 +432,9 @@ describe("saving a part-finished survey, from the page a resident is on", () => 
     // A resident reading Spanish is offered saving in Spanish, or the promise
     // about their answers is one they cannot read.
     await openSurveyTab({ surveyQuestions: await questionsFor("es") }, ES);
+    expect(screen.getAllByText(/Esta página solo está disponible parcialmente/)).toHaveLength(1);
+    expect(screen.getAllByText("Sin traducir").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/no ha publicado este texto/)).toBeNull();
 
     expect(
       screen.getByRole("button", { name: new RegExp(ES.messages.messages["survey.saveForLater"], "i") })
