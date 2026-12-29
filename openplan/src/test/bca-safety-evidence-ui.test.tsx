@@ -140,7 +140,10 @@ it("says the clicked plan is gone when only another plan on its acquisition come
 it("runs one count at a time across tabs, and drops the count of a plan that changed since", async () => {
   const other = { ...ready, reportId: project, ingestId: user, reportTitle: "Downtown plan" };
   const { answers, panel, evidence, unmount } = openPlan();
-  fireEvent.click(panel().getByRole("button", { name: /^Count again/ }));
+  const again = panel().getByRole("button", { name: /^Count again/ });
+  // A double click, before the button is drawn as pending.
+  act(() => { again.click(); again.click(); });
+  expect(answers).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Results and review" }));
   evidence();
   // The tab was closed and opened, and the count is still the only one.

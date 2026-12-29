@@ -113,10 +113,11 @@ describe("a place the road service cannot answer for", () => {
     return { known, after };
   }
 
-  it("does not hide the last 64 of 320 cells when the first 256 all fail at once", async () => {
-    const cells = cellsInARow(320);
-    const bad = new Set(cells.slice(0, 256));
-    for (let seed = 1; seed <= 25; seed += 1) {
+  // One view gives up after eight failures, so it walks past 512 cells at most. Only another starting place gets past 768.
+  it.each([[320, 256, 25], [1_024, 768, 8]])("does not hide the last of %i cells when the first %i all fail at once", async (count, failing, seeds) => {
+    const cells = cellsInARow(count);
+    const bad = new Set(cells.slice(0, failing));
+    for (let seed = 1; seed <= seeds; seed += 1) {
       const service = censusRoadService({ roads: [] });
       service.fail = (query) => holds(query, bad);
       const { after } = await visits(service, cells, 14, seed);
@@ -168,9 +169,9 @@ describe("a place the road service cannot answer for", () => {
     }
   });
 
-  it("finishes one place alone when a count and a page take half the reading time together", async () => {
+  it("finishes one place alone when a count and a page take most of the reading time together", async () => {
     const service = censusRoadService({ roads: [{ oid: 1, name: "Main", line: [[-120.001, 39.501], [-119.999, 39.501]] }] });
-    service.before = (query, signal) => takes(query ? 2_350 : 0, signal);
+    service.before = (query, signal) => takes(query ? 3_500 : 0, signal);
     const lookup = await finished(lookUpUsRoadCells(() => cellsInARow(1), { fetcher: service.fetch }));
     expect([...lookup!.cells.values()].map(({ roads }) => roads.map((road) => road.name))).toEqual([["Main"]]);
   });
