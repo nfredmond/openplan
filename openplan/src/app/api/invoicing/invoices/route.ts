@@ -9,9 +9,8 @@ import { createClient } from "@/lib/supabase/server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
 import { invoiceDateOrderProblem, requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
-import { optionalRequestDate } from "@/lib/invoicing/request-date-schema";
+import { optionalRequestDate, refusedInvoice } from "@/lib/invoicing/request-date-schema";
 import { saveFailedResponse, saveFailureDetails } from "@/lib/http/write-outcome";
-import { refusedForm } from "@/lib/programs/work-program/refusals";
 
 const createBillingInvoiceSchema = z.object({
   workspaceId: z.string().uuid(),
@@ -82,13 +81,7 @@ export async function POST(request: NextRequest) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      const dateIssue = parsed.error.issues.some(({ path }) =>
-        ["periodStart", "periodEnd", "invoiceDate", "dueDate"].includes(String(path[0]))
-      );
-      return NextResponse.json(
-        dateIssue ? { error: "Use a valid calendar date for each invoice and billing period date." } : refusedForm(parsed.error.issues),
-        { status: 400 }
-      );
+      return NextResponse.json(refusedInvoice(parsed.error.issues), { status: 400 });
     }
 
     const dateOrderProblem = invoiceDateOrderProblem(parsed.data);

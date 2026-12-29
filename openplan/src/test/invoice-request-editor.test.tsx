@@ -41,6 +41,17 @@ afterEach(() => {
 });
 
 describe("correcting a saved reimbursement request", () => {
+  it("takes a refused edit back to the box and keeps the draft", async () => {
+    show();
+    openForm();
+    type("Consultant", "a".repeat(161));
+    answer({ field: "consultantName", problem: "Shorten this to 160 characters.", error: "Consultant name: Shorten this to 160 characters." }, false);
+    fireEvent.submit(screen.getByRole("form", { name: "Edit INV-1" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Consultant: Shorten this to 160 characters.");
+    expect(screen.getByLabelText("Consultant")).toHaveFocus();
+    expect(screen.getByLabelText("Consultant")).toHaveValue("a".repeat(161));
+  });
+
   it("opens on the saved values and sends only the corrected amount", async () => {
     show();
     openForm();

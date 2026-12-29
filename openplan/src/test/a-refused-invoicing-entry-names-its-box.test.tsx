@@ -111,6 +111,7 @@ it("stops more than 24 hours at the Hours box before it is sent", () => {
 
 it.each<[string, string, object, string]>([
   ["POST", "invoices", { workspaceId: id(9), invoiceNumber: "R-1", amount: "1.001" }, "Amount: Enter an amount such as 1250.50."],
+  ["PATCH", "invoices", { workspaceId: id(9), edit: { dueDate: "2027-02-30" }, editedFrom: "2026-08-01T00:00:00Z" }, "Due date: Use a valid calendar date."],
   ["PATCH", "invoices", { workspaceId: id(9), edit: { consultantName: long(161) }, editedFrom: "2026-08-01T00:00:00Z" }, "Consultant name: Shorten this to 160 characters."],
   ["PATCH", "client-invoices", { workspaceId: id(9), status: "sent", lineItems: [] }, "Line items: Add at least one."],
   ["PATCH", "engagements", { workspaceId: id(9), notToExceedAmount: -5 }, "Not to exceed amount: Enter 0 or more."],

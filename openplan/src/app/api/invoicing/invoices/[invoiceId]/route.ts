@@ -16,10 +16,9 @@ import { CURRENT_TERMS_SELECT, exactInvoiceAmounts, requestOnAwardRefusal } from
 import { type AwardCeilingReview, checkClaimAgainstAwardCeiling } from "@/lib/invoicing/award-ceiling";
 import { fixedAwardLinkMessage, invoiceAwardLinkIsFixed, isActiveInvoiceStatus, isClaimedInvoiceStatus } from "@/lib/invoicing/invoice-records";
 import { refuseFutureDate } from "@/lib/time/refuse-future-date";
-import { optionalRequestDate, requestDate } from "@/lib/invoicing/request-date-schema";
+import { optionalRequestDate, requestDate, refusedInvoice } from "@/lib/invoicing/request-date-schema";
 import { type RequestDateWarning, invoiceDateOrderProblem, requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
 import { formatMoney } from "@/lib/money/format";
-import { refusedForm } from "@/lib/programs/work-program/refusals";
 
 const paramsSchema = z.object({
   invoiceId: z.string().uuid(),
@@ -52,7 +51,6 @@ function looksLikePendingProfileSchema(message: string | null | undefined): bool
 
 const misplacedPaymentDate = "Enter a payment date only when marking a request paid.";
 
-const EDIT_DATE_FIELDS = ["periodStart", "periodEnd", "invoiceDate", "dueDate"];
 const editMoney = z.union([z.number(), z.string().trim()]);
 
 /** The fields a draft may correct. Only the ones sent change; "" clears an optional one. */
@@ -243,10 +241,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           : "Use a valid payment date.";
         return NextResponse.json({ error }, { status: 400 });
       }
-      if (parsed.error.issues.some(({ path }) => path[0] === "edit" && EDIT_DATE_FIELDS.includes(String(path[1])))) {
-        return NextResponse.json({ error: "Use a valid calendar date for each invoice and billing period date." }, { status: 400 });
-      }
-      return NextResponse.json(refusedForm(parsed.error.issues.map((issue) => issue.path[0] === "edit" ? { ...issue, path: issue.path.slice(1) } : issue)), { status: 400 });
+      return NextResponse.json(refusedInvoice(parsed.error.issues), { status: 400 });
     }
     if (parsed.data.status === "rejected" && !parsed.data.rejectionReason) {
       return NextResponse.json({ error: "Marking a request rejected needs the reason the funder gave." }, { status: 400 });
