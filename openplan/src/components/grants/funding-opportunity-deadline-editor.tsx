@@ -20,7 +20,7 @@ type Props = RecordedGrantDeadlines & {
   opportunityId: string;
   workspaceId: string;
   /**
-   * The workspace's calendar. Both dates are shown and entered on its clock,
+   * The workspace's calendar. The dates are shown and entered on its clock,
    * or on UTC without one, as the card prints them. They were read on the
    * browser's, so a 5 p.m. close corrected from two zones west saved as 7 p.m.
    */
@@ -29,9 +29,9 @@ type Props = RecordedGrantDeadlines & {
   decisionState?: string | null;
 };
 
-/** One record at one saved pair of dates, on one clock. */
+/** One record at one set of saved dates, on one clock. */
 function sessionOf(record: Pick<Props, "opportunityId" | "workspaceId" | "calendar">, dates: RecordedGrantDeadlines) {
-  return JSON.stringify([record.opportunityId, record.workspaceId, dates.closesAt, dates.decisionDueAt, record.calendar?.timeZone]);
+  return JSON.stringify([record.opportunityId, record.workspaceId, dates.opensAt, dates.closesAt, dates.decisionDueAt, record.calendar?.timeZone]);
 }
 
 export function FundingOpportunityDeadlineEditor(props: Props) {
@@ -78,7 +78,7 @@ export function FundingOpportunityDeadlineEditor(props: Props) {
   );
 }
 
-function DeadlineForm({ opportunityId, workspaceId, calendar, closesAt, decisionDueAt, decisionState, onBusy, onCancel, onSaved }: Props & {
+function DeadlineForm({ opportunityId, workspaceId, calendar, opensAt, closesAt, decisionDueAt, decisionState, onBusy, onCancel, onSaved }: Props & {
   onBusy: (busy: boolean) => void;
   onCancel: () => void;
   onSaved: (recorded: RecordedGrantDeadlines) => void;
@@ -89,16 +89,16 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, closesAt, decision
   const zoneLabel = workspaceZoneLabel(calendar);
   const [initial] = useState(() => {
     try {
-      return { draft: grantDeadlineDraft({ closesAt, decisionDueAt }, timeZone), error: null };
+      return { draft: grantDeadlineDraft({ opensAt, closesAt, decisionDueAt }, timeZone), error: null };
     } catch (error) {
-      return { draft: { closesAt: "", decisionDueAt: "" }, error: error instanceof Error ? error.message : "Recorded dates could not be read." };
+      return { draft: { opensAt: "", closesAt: "", decisionDueAt: "" }, error: error instanceof Error ? error.message : "Recorded dates could not be read." };
     }
   });
   const [draft, setDraft] = useState(initial.draft);
   const [error, setError] = useState<string | null>(initial.error);
   const [access, setAccess] = useState<"checking" | "write" | "readOnly" | "unavailable">(initial.error ? "unavailable" : "checking");
   const [saving, setSaving] = useState(false);
-  const [badInput, setBadInput] = useState({ closesAt: false, decisionDueAt: false });
+  const [badInput, setBadInput] = useState({ opensAt: false, closesAt: false, decisionDueAt: false });
 
   useEffect(() => {
     alive.current = true;
@@ -124,13 +124,13 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, closesAt, decision
     setError(null);
     try {
       if (Object.values(badInput).some(Boolean)) throw new Error("Complete the date and time, or clear the whole field.");
-      const patch = grantDeadlinePatch({ closesAt, decisionDueAt }, draft, timeZone);
+      const patch = grantDeadlinePatch({ opensAt, closesAt, decisionDueAt }, draft, timeZone);
       if (Object.keys(patch).length === 0) return;
       setSaving(true); onBusy(true);
       const response = await fetch(`/api/funding-opportunities/${encodeURIComponent(opportunityId)}`, {
         method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(patch),
       });
-      const body = await response.json().catch(() => null) as { error?: unknown; opportunity?: { id?: unknown; workspace_id?: unknown; closes_at?: unknown; decision_due_at?: unknown } } | null;
+      const body = await response.json().catch(() => null) as { error?: unknown; opportunity?: { id?: unknown; workspace_id?: unknown; opens_at?: unknown; closes_at?: unknown; decision_due_at?: unknown } } | null;
       if (!alive.current) return;
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) setAccess("readOnly");
@@ -138,11 +138,12 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, closesAt, decision
       }
       const row = body?.opportunity;
       if (row?.id !== opportunityId || row.workspace_id !== workspaceId ||
+        !(row.opens_at === null || typeof row.opens_at === "string") ||
         !(row.closes_at === null || typeof row.closes_at === "string") ||
         !(row.decision_due_at === null || typeof row.decision_due_at === "string")) {
         throw new Error("Saved dates could not be confirmed for this opportunity. Your entries remain here.");
       }
-      const recorded = { closesAt: row.closes_at, decisionDueAt: row.decision_due_at };
+      const recorded = { opensAt: row.opens_at, closesAt: row.closes_at, decisionDueAt: row.decision_due_at };
       grantDeadlineDraft(recorded, timeZone);
       router.refresh(); onSaved(recorded);
     } catch (cause) {
@@ -157,6 +158,7 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, closesAt, decision
     <div className="mt-3 space-y-3 rounded-[0.5rem] border border-border p-4">
       <p className="text-sm text-muted-foreground">Check the funder’s notice for official deadlines. A repeated hour uses its first occurrence.</p>
       <dl className="space-y-1 text-sm">
+        <div><dt className="font-semibold">Saved application opening</dt><dd className="break-words">{opensAt ? formatDeadline(opensAt, "opens", timeZone) : "Not recorded"}</dd></div>
         <div><dt className="font-semibold">Saved application closing</dt><dd className="break-words">{closesAt ? formatDeadline(closesAt, "closes", timeZone) : "Not recorded"}</dd></div>
         <div><dt className="font-semibold">Saved grant decision</dt><dd className="break-words">{decisionDueAt ? formatDeadline(decisionDueAt, "decision", timeZone) : "Not recorded"}</dd></div>
       </dl>

@@ -411,6 +411,7 @@ export function GrantsOpportunityRegistryCard({
         <FundingOpportunityDeadlineEditor
           opportunityId={opportunity.id}
           workspaceId={opportunity.workspace_id}
+          opensAt={opportunity.opens_at}
           closesAt={opportunity.closes_at}
           decisionDueAt={opportunity.decision_due_at}
           decisionState={opportunity.decision_state}

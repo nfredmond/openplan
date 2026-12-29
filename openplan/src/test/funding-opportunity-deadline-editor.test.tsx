@@ -16,19 +16,21 @@ const calendar = { timeZone: "Asia/Kolkata", source: "workspace_setting" } as co
 const BROWSER_ZONE = "America/Los_Angeles";
 const props = {
   opportunityId: "11111111-1111-4111-8111-111111111111", workspaceId: "22222222-2222-4222-8222-222222222222",
-  closesAt: "2026-10-19T18:23:45.123456Z", decisionDueAt: "2026-10-20T13:15:32.654321Z", calendar,
+  opensAt: "2026-09-01T18:23:45.123456Z" as string | null, closesAt: "2026-10-19T18:23:45.123456Z", decisionDueAt: "2026-10-20T13:15:32.654321Z", calendar,
 };
 const closing = "Application closing deadline (Asia/Kolkata)";
+const opening = "Application opening date (Asia/Kolkata)";
 const decision = "Grant decision deadline (Asia/Kolkata)";
 const response = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
-const saved = (values = props) => ({ id: values.opportunityId, workspace_id: values.workspaceId, closes_at: values.closesAt, decision_due_at: values.decisionDueAt });
+const saved = (values = props) => ({ id: values.opportunityId, workspace_id: values.workspaceId, opens_at: values.opensAt, closes_at: values.closesAt, decision_due_at: values.decisionDueAt });
 let membership = { workspaceId: props.workspaceId, role: "member" };
 let patchReply: ReturnType<typeof response> | null;
 async function defaultTransport(_url: string, init?: RequestInit) {
   if (init?.method !== "PATCH") return response(membership);
   if (patchReply) return patchReply;
-  const patch = JSON.parse(String(init.body)) as { closesAt?: string | null; decisionDueAt?: string | null };
+  const patch = JSON.parse(String(init.body)) as { opensAt?: string | null; closesAt?: string | null; decisionDueAt?: string | null };
   return response({ opportunity: { ...saved(),
+    ...(patch.opensAt !== undefined ? { opens_at: patch.opensAt } : {}),
     ...(patch.closesAt !== undefined ? { closes_at: patch.closesAt } : {}),
     ...(patch.decisionDueAt !== undefined ? { decision_due_at: patch.decisionDueAt } : {}),
   } });
@@ -125,6 +127,20 @@ describe("normal-user recorded deadline editor", () => {
     }
     render(<FundingOpportunityDeadlineEditor {...props} decisionState="monitor" />); await open();
     expect(screen.getByText(note)).toBeInTheDocument();
+  });
+
+  it("refuses a closing before the opening, keeps the entries, and takes a corrected opening", async () => {
+    render(<FundingOpportunityDeadlineEditor {...props} />); await open();
+    fireEvent.change(screen.getByLabelText(closing), { target: { value: "2026-08-01T09:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save dates" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Applications close before they open. Check both dates.");
+    expect(screen.getByLabelText(closing)).toHaveValue("2026-08-01T09:00");
+    expect(patches()).toEqual([]);
+
+    fireEvent.change(screen.getByLabelText(opening), { target: { value: "2026-07-01T09:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save dates" }));
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    expect(JSON.parse(String(patches()[0][1]?.body))).toEqual({ opensAt: "2026-07-01T03:30:00.000Z", closesAt: "2026-08-01T03:30:00.000Z" });
   });
 
   it("returns focus to Edit recorded dates after a save, through the refresh, and after Cancel", async () => {

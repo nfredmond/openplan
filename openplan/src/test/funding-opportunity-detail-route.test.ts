@@ -182,4 +182,38 @@ describe("/api/funding-opportunities/[opportunityId]", () => {
       expect.objectContaining({ opportunityId: OPPORTUNITY_ID })
     );
   });
+
+  it("PATCH refuses either date that puts the closing before the opening, against the saved one", async () => {
+    loadFundingOpportunityAccessMock.mockResolvedValue({
+      opportunity: { id: OPPORTUNITY_ID, workspace_id: WORKSPACE_ID, opens_at: "2027-05-01T15:00:00+00:00", closes_at: "2027-06-01T15:00:00+00:00" },
+      membership: { workspace_id: WORKSPACE_ID, role: "member" },
+      error: null,
+      allowed: true,
+    });
+    const patch = (body: unknown) =>
+      patchFundingOpportunity(jsonRequest(body), { params: Promise.resolve({ opportunityId: OPPORTUNITY_ID }) });
+
+    for (const body of [{ closesAt: "2027-04-01T15:00:00.000Z" }, { opensAt: "2027-07-01T15:00:00.000Z" }]) {
+      const response = await patch(body);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "Applications close before they open. Check both dates." });
+    }
+    expect(fundingOpportunitiesUpdateMock).not.toHaveBeenCalled();
+
+    expect((await patch({ closesAt: "2027-05-15T15:00:00.000Z" })).status).toBe(200);
+    expect((await patch({ closesAt: "2027-04-01T15:00:00.000Z", opensAt: null })).status).toBe(200);
+  });
+
+  it("PATCH still saves other fields on a record whose dates are already out of order", async () => {
+    loadFundingOpportunityAccessMock.mockResolvedValue({
+      opportunity: { id: OPPORTUNITY_ID, workspace_id: WORKSPACE_ID, opens_at: "2027-05-01T15:00:00+00:00", closes_at: "2027-04-01T15:00:00+00:00" },
+      membership: { workspace_id: WORKSPACE_ID, role: "member" },
+      error: null,
+      allowed: true,
+    });
+    const response = await patchFundingOpportunity(jsonRequest({ title: "Renamed call" }), {
+      params: Promise.resolve({ opportunityId: OPPORTUNITY_ID }),
+    });
+    expect(response.status).toBe(200);
+  });
 });

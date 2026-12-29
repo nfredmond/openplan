@@ -272,6 +272,18 @@ describe("/api/funding-opportunities", () => {
     expect(grantInsert).not.toHaveProperty("solicitation_number");
   });
 
+  it("POST refuses a closing date before the opening date, and takes one at the same time", async () => {
+    const dated = (closesAt: string) =>
+      postFundingOpportunities(jsonRequest({ projectId: PROJECT_ID, title: "Backwards call", opensAt: "2027-05-01T15:00:00.000Z", closesAt }));
+
+    const refused = await dated("2027-04-01T15:00:00.000Z");
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({ error: "Applications close before they open. Check both dates." });
+    expect(fundingOpportunitiesInsertMock).not.toHaveBeenCalled();
+
+    expect((await dated("2027-05-01T15:00:00.000Z")).status).toBe(201);
+  });
+
   it("POST creates a proposal pursuit with its solicitation fields", async () => {
     const response = await postFundingOpportunities(
       jsonRequest({

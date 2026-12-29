@@ -16,6 +16,7 @@ import {
   FUNDING_OPPORTUNITY_DECISION_OPTIONS,
   FUNDING_OPPORTUNITY_STATUS_OPTIONS,
 } from "@/lib/programs/catalog";
+import { CLOSES_BEFORE_OPENS_MESSAGE, closingChangeBreaksOrder } from "@/lib/grants/deadline-edit";
 import {
   checkOpportunityProjectLinkChange,
   describeOpportunityProjectLinkRefusal,
@@ -145,6 +146,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (!access.membership || !access.allowed) {
       return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
+    }
+
+    const recordedDates = { opensAt: access.opportunity.opens_at, closesAt: access.opportunity.closes_at };
+    if (closingChangeBreaksOrder(recordedDates, parsed.data)) {
+      return NextResponse.json({ error: CLOSES_BEFORE_OPENS_MESSAGE }, { status: 400 });
     }
 
     const currentProjectId = access.opportunity.project_id ?? null;

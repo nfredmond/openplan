@@ -1,11 +1,12 @@
 import { UTC_TIME_ZONE, dateTimeInputOf, formatRecordedMoment, instantFromWallClock } from "@/lib/time/workspace-calendar";
 import { validTimeZone } from "@/lib/work/deadlines";
 
-export type RecordedGrantDeadlines = { closesAt: string | null; decisionDueAt: string | null };
-export type GrantDeadlineDraft = { closesAt: string; decisionDueAt: string };
+export type RecordedGrantDeadlines = { opensAt: string | null; closesAt: string | null; decisionDueAt: string | null };
+export type GrantDeadlineDraft = { opensAt: string; closesAt: string; decisionDueAt: string };
 export type GrantDeadlinePatch = Partial<RecordedGrantDeadlines>;
 
 export const GRANT_DEADLINE_FIELDS = [
+  { name: "opensAt", label: "Application opening date" },
   { name: "closesAt", label: "Application closing deadline" },
   { name: "decisionDueAt", label: "Grant decision deadline" },
 ] as const;
@@ -55,7 +56,7 @@ export function formatDeadline(
 /** Display minutes on the workspace's clock without replacing the original timestamp strings. */
 export function grantDeadlineDraft(recorded: RecordedGrantDeadlines, timeZone: string): GrantDeadlineDraft {
   if (!validTimeZone(timeZone)) throw new Error("The workspace time zone could not be read. Reload before editing dates.");
-  const draft: GrantDeadlineDraft = { closesAt: "", decisionDueAt: "" };
+  const draft: GrantDeadlineDraft = { opensAt: "", closesAt: "", decisionDueAt: "" };
   for (const { name, label } of GRANT_DEADLINE_FIELDS) {
     const value = recorded[name];
     draft[name] = dateTimeInputOf(value, timeZone);
@@ -88,7 +89,31 @@ export function grantDeadlinePatch(
     }
     patch[name] = instant;
   }
+  if (closingChangeBreaksOrder(recorded, patch)) throw new Error(CLOSES_BEFORE_OPENS_MESSAGE);
   return patch;
+}
+
+export const CLOSES_BEFORE_OPENS_MESSAGE = "Applications close before they open. Check both dates.";
+
+/** Both values must be written the same way, two instants or two local entries. */
+export function closesBeforeOpens(dates: { opensAt?: string | null; closesAt?: string | null }): boolean {
+  if (!dates.opensAt || !dates.closesAt) return false;
+  return new Date(dates.closesAt).getTime() < new Date(dates.opensAt).getTime();
+}
+
+/**
+ * Whether an edit to either date leaves the closing before the opening. An edit
+ * to anything else passes, so a record saved in that order can still be worked on.
+ */
+export function closingChangeBreaksOrder(
+  recorded: { opensAt: string | null; closesAt: string | null },
+  patch: { opensAt?: string | null; closesAt?: string | null }
+): boolean {
+  if (patch.opensAt === undefined && patch.closesAt === undefined) return false;
+  return closesBeforeOpens({
+    opensAt: patch.opensAt === undefined ? recorded.opensAt : patch.opensAt,
+    closesAt: patch.closesAt === undefined ? recorded.closesAt : patch.closesAt,
+  });
 }
 
 /** Said in the form and again with the save, so the order is not missed. */
