@@ -601,9 +601,10 @@ const EXPECTED = {
   // four RLS tables and six views.
   // 20261102140000 adds two trigger functions and three triggers on existing
   // tables (RTP link workspace scope). It adds no relation, view or policy.
-  relations: 353,
+  // 20261229000800 adds two views for comment and history review.
+  relations: 355,
   tables: 333,
-  views: 20,
+  views: 22,
   rlsEnabledTables: 333,
 } as const;
 
@@ -1097,6 +1098,8 @@ describe("migration schema inventory", () => {
       "contract_participant_my_work",
       "contract_pending_my_work",
       "current_award_handoff_records",
+      "engagement_item_history_for_review",
+      "engagement_items_for_review",
       "engagement_public_items",
       "funding_award_handoff_fulfillment",
       "funding_opportunity_issuance",
