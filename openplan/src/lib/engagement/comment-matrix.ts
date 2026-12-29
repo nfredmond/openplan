@@ -107,7 +107,7 @@ export function isEngagementDuplicateReviewResolved(item: EngagementCommentMatri
   );
 }
 
-function buildUnresolvedDuplicateIds(items: EngagementCommentMatrixItemLike[]): Set<string> {
+export function unresolvedEngagementDuplicates(items: EngagementCommentMatrixItemLike[]) {
   const duplicateGroups = new Map<string, EngagementCommentMatrixItemLike[]>();
 
   for (const item of items) {
@@ -117,6 +117,7 @@ function buildUnresolvedDuplicateIds(items: EngagementCommentMatrixItemLike[]): 
   }
 
   const unresolvedDuplicateIds = new Set<string>();
+  let duplicateGroupCount = 0;
 
   for (const group of duplicateGroups.values()) {
     const reviewableItems = group.filter((item) => item.status !== "rejected");
@@ -125,12 +126,13 @@ function buildUnresolvedDuplicateIds(items: EngagementCommentMatrixItemLike[]): 
     const unresolvedItems = reviewableItems.filter((item) => !isEngagementDuplicateReviewResolved(item));
     if (unresolvedItems.length === 0) continue;
 
+    duplicateGroupCount += 1;
     for (const item of unresolvedItems) {
       unresolvedDuplicateIds.add(item.id);
     }
   }
 
-  return unresolvedDuplicateIds;
+  return { duplicateGroupCount, unresolvedDuplicateIds };
 }
 
 function excerpt(value: string | null | undefined, maxLength = 150): string {
@@ -203,7 +205,7 @@ export function buildEngagementCommentMatrixPreview(
   options?: { rowLimit?: number }
 ): EngagementCommentMatrixPreview {
   const categoryMap = new Map(categories.map((category) => [category.id, category]));
-  const unresolvedDuplicateIds = buildUnresolvedDuplicateIds(items);
+  const { unresolvedDuplicateIds } = unresolvedEngagementDuplicates(items);
 
   const rows = items
     .map((item): EngagementCommentMatrixPreviewRow => {
