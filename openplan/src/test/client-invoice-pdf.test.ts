@@ -576,7 +576,10 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
     // THE one PDF pipeline: the invoice document goes through renderReportPdf,
     // fed by the HTML builder — no separate rendering path.
     expect(renderReportPdfMock).toHaveBeenCalledTimes(1);
-    const [html, options] = renderReportPdfMock.mock.calls[0] as [string, { title: string }];
+    const [html, options] = renderReportPdfMock.mock.calls[0] as [string, { title: string; generatedAt: string | null }];
+    // Its date is the invoice's own. No made-on date, so the same invoice gives the same file.
+    expect(html.replace(/<[^>]+>/g, " ")).toMatch(/Invoice date\s+2026-\d\d-\d\d/);
+    expect(options.generatedAt).toBeNull();
     expect(html).toContain("INV 042/July");
     expect(html).toContain("Sierra Planning Collective");
     expect(html).toContain("River County RTPA");

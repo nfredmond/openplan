@@ -295,7 +295,8 @@ export async function resolveInvoicePdfBytes(
   });
   const rendered = await renderReportPdf(html, {
     title: `Invoice ${invoice.invoice_number}`,
-    generatedAt: invoice.invoice_date ?? null,
+    // The invoice states its own date, and the same invoice gives the same file.
+    generatedAt: null,
     footerLabel: "OpenPlan client invoice",
   });
   return {
