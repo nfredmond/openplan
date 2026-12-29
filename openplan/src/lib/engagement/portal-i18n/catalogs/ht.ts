@@ -3,6 +3,8 @@ import type { PortalMessageCatalog } from "../messages";
 /** Haitian Creole (ht). Machine translation, 2026-10-11; not reviewed by a person. */
 export const HT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "Kesyon yo oswa kategori yo chanje depi bouyon sa a. Revize fòm nan jan li ye kounye a ak repons ou yo anvan ou voye l.",
+  "recovery.restored": "Nou remete yon kòmantè ki te sove nan navigatè sa a. Si se pa pa ou, kòmanse yon nouvo bouyon.",
+  "recovery.sharedComputer": "Kòmantè ou toujou sove nan navigatè sa a. Sou yon òdinatè plizyè moun itilize, sèvi ak bouton ki anba a pou efase l.",
   "recovery.photoRestored": "Tèks ou ak desen ou te retabli. Tache foto a ankò anvan ou voye, sof si li te deja telechaje.",
   "recovery.unreadable": "Nou pa t kapab li bouyon ki te sove sou òdinatè sa a. Nou kenbe l. Telechaje l anvan ou kòmanse yon nouvo bouyon.",
   "recovery.download": "Telechaje bouyon ki sove a",

@@ -3,6 +3,8 @@ import type { PortalMessageCatalog } from "../messages";
 /** Portuguese (pt). Machine translation, 2026-10-11; not reviewed by a person. */
 export const PT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "As perguntas ou categorias mudaram desde este rascunho. Revise o formulário atual e suas respostas antes de enviar.",
+  "recovery.restored": "Recuperamos um comentário salvo neste navegador. Se ele não for seu, comece um novo rascunho.",
+  "recovery.sharedComputer": "Seu comentário ainda está salvo neste navegador. Em um computador compartilhado, use o botão abaixo para apagá-lo.",
   "recovery.photoRestored": "Seu texto e seu desenho foram restaurados. Anexe novamente qualquer foto antes de enviar, a menos que ela já tenha sido carregada.",
   "recovery.unreadable": "Não foi possível ler o rascunho salvo neste computador. Ele foi mantido. Baixe-o antes de começar um novo rascunho.",
   "recovery.download": "Baixar o rascunho salvo",

@@ -312,6 +312,8 @@ export function PortalSubmissionForm({
           setUploadedPhotoName(uploaded ? (typeof saved.photoName === "string" ? saved.photoName : "") : null);
           if (saved.configurationVersionId && saved.configurationVersionId !== configurationVersionId && !saved.receipt) setDraftWarning("recovery.changed");
           else if (saved.hadPhoto && !uploaded && !saved.receipt) setDraftWarning("recovery.photoRestored");
+          // Somebody else may have written it on a shared phone, so say it came back.
+          else if (!saved.receipt && (saved.hadPhoto || saved.geometry || saved.raceEthnicity?.length || [saved.body, saved.whereWords, saved.categoryId, saved.title, saved.submittedBy, saved.ageBand, saved.zip5, saved.primaryLanguage, saved.householdTenure].some((value) => value?.trim()))) setDraftWarning("recovery.restored");
         }
         setDraftReady(true);
       } catch {
@@ -407,7 +409,7 @@ export function PortalSubmissionForm({
 
   function forgetUploadedPhoto() {
     setUploadedPhotoName(null);
-    if (draftWarning === "recovery.photoRestored") setDraftWarning(null);
+    setDraftWarning((current) => (current === "recovery.photoRestored" ? "recovery.restored" : current));
     try { localStorage.removeItem(`openplan-engagement-photo:${shareToken}:${requestId}`); } catch { /* Storage may be disabled. */ }
   }
 
@@ -457,6 +459,8 @@ export function PortalSubmissionForm({
   }
 
   function resetForm() {
+    // A reply keeps its text under its own key, which nothing writes again.
+    try { localStorage.removeItem(draftKey); } catch { /* Storage may be disabled. */ }
     setRequestId(crypto.randomUUID());
     setReceipt(null);
     setDraftWarning(null);
@@ -482,6 +486,8 @@ export function PortalSubmissionForm({
     clearGeometry();
     onCancelReply?.();
     setStep("where");
+    // The button that was pressed is gone with what it cleared.
+    setFocusStepHeading(true);
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -611,6 +617,11 @@ export function PortalSubmissionForm({
             </a>
           </div>
         ) : null}
+        {draftWarning === "recovery.storageUnavailable" || previewMode ? null : (
+          <p className="text-sm text-muted-foreground">
+            <PortalRecoveryCopy translator={translator} message="recovery.sharedComputer" />
+          </p>
+        )}
         <Button type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]" onClick={resetForm}>
           {t("portal.shareAnother")}
         </Button>
@@ -839,11 +850,22 @@ export function PortalSubmissionForm({
       onSubmit={handleSubmit}
       data-testid="portal-guided-form"
     >
-      {/* Drafts save quietly. Only a problem with saving is worth a sentence. */}
+      {/* Drafts save quietly. A draft that came back, or cannot be kept, is worth a sentence. */}
       {draftWarning ? (
-        <p className="text-xs text-muted-foreground" role="status">
-          <PortalRecoveryCopy translator={translator} message={draftWarning} />
-        </p>
+        <div className="text-xs text-muted-foreground">
+          <p role="status">
+            <PortalRecoveryCopy translator={translator} message={draftWarning} />
+          </p>
+          {draftWarning === "recovery.storageUnavailable" ? null : (
+            <button
+              type="button"
+              onClick={resetForm}
+              className="min-h-11 font-medium text-foreground underline underline-offset-2"
+            >
+              <PortalRecoveryCopy translator={translator} message="recovery.new" />
+            </button>
+          )}
+        </div>
       ) : null}
       {/*
         WHOSE COMMENT THIS ANSWERS, first in the form. A reply that lost its

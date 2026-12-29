@@ -3,6 +3,8 @@ import type { PortalMessageCatalog } from "../messages";
 /** Arabic (ar). Machine translation, 2026-10-11; not reviewed by a person. */
 export const AR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "تغيّرت الأسئلة أو الفئات منذ حفظ هذه المسودة. يُرجى مراجعة النموذج الحالي وإجاباتك قبل الإرسال.",
+  "recovery.restored": "استعدنا تعليقًا محفوظًا في هذا المتصفح. إذا لم يكن تعليقك، فابدأ مسودة جديدة.",
+  "recovery.sharedComputer": "لا يزال تعليقك محفوظًا في هذا المتصفح. على جهاز مشترك، استخدم الزر أدناه لمسحه.",
   "recovery.photoRestored": "تمت استعادة النص والرسم. يُرجى إرفاق أي صورة مرة أخرى قبل الإرسال، ما لم تكن قد رُفعت من قبل.",
   "recovery.unreadable": "تعذّرت قراءة المسودة المحفوظة على هذا الجهاز. وقد احتُفظ بها. يُرجى تنزيلها قبل بدء مسودة جديدة.",
   "recovery.download": "تنزيل المسودة المحفوظة",

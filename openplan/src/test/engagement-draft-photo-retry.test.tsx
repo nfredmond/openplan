@@ -3,6 +3,7 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {submitPortalInput} from '@/lib/engagement/submit-portal-input';
 import {PORTAL_PHOTO_BYTES,uploadPortalPhoto} from '@/lib/engagement/portal-photo';
 import {PublicMapSidebar} from '@/components/engagement/public-map-sidebar';
+import {PortalSubmissionForm} from '@/components/engagement/portal-submission-form';
 import {createPortalTranslator} from '@/lib/engagement/portal-i18n/translator';
 import {buildPortalMessageBundle} from '@/lib/engagement/portal-i18n/messages';
 import {resolvePortalLocale} from '@/lib/engagement/portal-i18n/locales';
@@ -182,4 +183,52 @@ describe('retained receipt and edited draft have separate meaning',()=>{
   render(<PublicMapSidebar shareToken="retry-photo-test" acceptingSubmissions={false} categories={[]} demographicsEnabled translator={translator} geometry={null} onClearGeometry={()=>{}} drawMode="point" onDrawModeChange={()=>{}} mapAvailable={false}/>);
   await screen.findByTestId('portal-sidebar-received');await waitFor(()=>{const saved=JSON.parse(localStorage.getItem('openplan-engagement-draft:retry-photo-test:new')!);expect(saved).toMatchObject({ageBand:'35_44',zip5:'95945',primaryLanguage:'en',raceEthnicity:['white'],householdTenure:'rent'});});
  });
+});
+
+describe("a comment kept in the browser of a shared phone", () => {
+  const KEY = "openplan-engagement-draft:retry-photo-test:new";
+  const base = { version: 1, requestId: "11111111-1111-4111-8111-111111111111" };
+  const kept = () => JSON.parse(localStorage.getItem(KEY)!);
+
+  it("says an unsent comment came back, and clears it on request", async () => {
+    localStorage.setItem(KEY, JSON.stringify({ ...base, body: "First resident's words", submittedBy: "First resident" }));
+    setup();
+    expect(await screen.findByRole("status")).toHaveTextContent(/We brought back a comment saved in this browser/);
+    fireEvent.click(screen.getByRole("button", { name: "Start a new draft" }));
+    await waitFor(() => expect(kept()).toMatchObject({ body: "", submittedBy: "" }));
+    expect(screen.queryByText(/We brought back/)).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    next();
+    expect(document.querySelector("#portal-body")).toHaveValue("");
+  });
+
+  it("says nothing about a draft that holds nothing", async () => {
+    localStorage.setItem(KEY, JSON.stringify({ ...base, body: "" }));
+    setup();
+    await waitFor(() => expect(kept()).toHaveProperty("whereWords", ""));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("tells a shared computer how to clear a sent comment, and the button clears it", async () => {
+    localStorage.setItem(KEY, JSON.stringify({ ...base, body: "First resident's words", receipt: { submissionId: "sent-id", receivedAt: null } }));
+    setup();
+    expect(await screen.findByText(/On a shared computer, use the button below to clear it/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Share another response" }));
+    await waitFor(() => expect(kept().body).toBe(""));
+    expect(localStorage.getItem(KEY)).not.toContain("First resident");
+  });
+
+  it("clears a reply's own copy as well", async () => {
+    const replyKey = "openplan-engagement-draft:retry-photo-test:parent-1";
+    localStorage.setItem(replyKey, JSON.stringify({ ...base, body: "A private reply" }));
+    const rail = (parentItemId: string | null) => (
+      <PortalSubmissionForm shareToken="retry-photo-test" acceptingSubmissions categories={[]} demographicsEnabled={false} translator={translator}
+        place={{ source: "stage", geometry: null, onClearGeometry: () => {}, drawMode: "point", onDrawModeChange: () => {}, mapAvailable: false }}
+        parentItemId={parentItemId} onCancelReply={() => view.rerender(rail(null))} />
+    );
+    const view = render(rail("parent-1"));
+    fireEvent.click(await screen.findByRole("button", { name: "Start a new draft" }));
+    await waitFor(() => expect(localStorage.getItem(KEY)).not.toBeNull());
+    expect(localStorage.getItem(replyKey)).toBeNull();
+  });
 });

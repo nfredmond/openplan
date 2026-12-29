@@ -3,6 +3,8 @@ import type { PortalMessageCatalog } from "../messages";
 /** French (fr). Machine translation, 2026-10-11; not reviewed by a person. */
 export const FR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "Les questions ou les catégories ont changé depuis ce brouillon. Vérifiez le formulaire actuel et vos réponses avant l'envoi.",
+  "recovery.restored": "Nous avons récupéré un commentaire enregistré dans ce navigateur. S'il n'est pas de vous, commencez un nouveau brouillon.",
+  "recovery.sharedComputer": "Votre commentaire est encore enregistré dans ce navigateur. Sur un ordinateur partagé, utilisez le bouton ci-dessous pour l'effacer.",
   "recovery.photoRestored": "Votre texte et votre dessin ont été restaurés. Joignez de nouveau toute photo avant l'envoi, sauf si elle avait déjà été téléversée.",
   "recovery.unreadable": "Le brouillon enregistré sur cet ordinateur n'a pas pu être lu. Il a été conservé. Téléchargez-le avant de commencer un nouveau brouillon.",
   "recovery.download": "Télécharger le brouillon enregistré",

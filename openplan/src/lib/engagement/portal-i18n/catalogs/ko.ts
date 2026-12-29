@@ -3,6 +3,8 @@ import type { PortalMessageCatalog } from "../messages";
 /** Korean (ko). Machine translation, 2026-10-11; not reviewed by a person. */
 export const KO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "이 임시 저장본 이후 질문 또는 분류가 변경되었습니다. 보내기 전에 현재 양식과 답변을 확인해 주십시오.",
+  "recovery.restored": "이 브라우저에 저장된 의견을 불러왔습니다. 본인이 쓴 의견이 아니면 새로 작성해 주십시오.",
+  "recovery.sharedComputer": "의견이 아직 이 브라우저에 저장되어 있습니다. 공용 컴퓨터에서는 아래 버튼을 눌러 의견을 지우십시오.",
   "recovery.photoRestored": "작성하신 글과 그림이 복원되었습니다. 이미 업로드된 경우가 아니라면 보내기 전에 사진을 다시 첨부해 주십시오.",
   "recovery.unreadable": "이 컴퓨터에 저장된 임시 저장본을 읽을 수 없습니다. 저장본은 보관되어 있습니다. 새로 작성하기 전에 내려받아 주십시오.",
   "recovery.download": "임시 저장본 내려받기",

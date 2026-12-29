@@ -79,6 +79,8 @@ import { ZH_PORTAL_MESSAGES } from "./catalogs/zh";
  */
 export const EN_PORTAL_MESSAGES = {
   "recovery.changed": "The questions or categories changed since this draft. Review the current form and your answers before sending.",
+  "recovery.restored": "We brought back a comment saved in this browser. If it is not yours, start a new draft.",
+  "recovery.sharedComputer": "Your comment is still saved in this browser. On a shared computer, use the button below to clear it.",
   "recovery.photoRestored": "Your text and drawing were restored. Reattach any photograph before sending unless it was already uploaded.",
   "recovery.unreadable": "The saved draft on this computer could not be read. It has been kept. Download it before starting a new draft.",
   "recovery.download": "Download saved draft",
@@ -583,6 +585,8 @@ export type PortalMessageCatalog = Partial<Record<PortalMessageKey, string>>;
  */
 const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "Las preguntas o categorías cambiaron desde este borrador. Revise el formulario actual y sus respuestas antes de enviarlas.",
+  "recovery.restored": "Hemos recuperado un comentario guardado en este navegador. Si no es suyo, comience un borrador nuevo.",
+  "recovery.sharedComputer": "Su comentario sigue guardado en este navegador. En una computadora compartida, use el botón de abajo para borrarlo.",
   "recovery.photoRestored": "Se restauraron su texto y dibujo. Vuelva a adjuntar la fotografía antes de enviar, salvo que ya se haya cargado.",
   "recovery.unreadable": "No se pudo leer el borrador guardado en esta computadora. Se ha conservado. Descárguelo antes de comenzar uno nuevo.",
   "recovery.download": "Descargar borrador guardado",

@@ -3,6 +3,8 @@ import type { PortalMessageCatalog } from "../messages";
 /** Punjabi (pa, Gurmukhi script). Machine translation, 2026-10-11; not reviewed by a person. */
 export const PA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "ਇਸ ਡਰਾਫ਼ਟ ਤੋਂ ਬਾਅਦ ਸਵਾਲ ਜਾਂ ਸ਼੍ਰੇਣੀਆਂ ਬਦਲ ਗਈਆਂ ਹਨ। ਭੇਜਣ ਤੋਂ ਪਹਿਲਾਂ ਮੌਜੂਦਾ ਫ਼ਾਰਮ ਅਤੇ ਆਪਣੇ ਜਵਾਬਾਂ ਦੀ ਸਮੀਖਿਆ ਕਰੋ।",
+  "recovery.restored": "ਅਸੀਂ ਇਸ ਬ੍ਰਾਊਜ਼ਰ ਵਿੱਚ ਸੁਰੱਖਿਅਤ ਇੱਕ ਟਿੱਪਣੀ ਵਾਪਸ ਲੈ ਆਏ ਹਾਂ। ਜੇ ਇਹ ਤੁਹਾਡੀ ਨਹੀਂ ਹੈ, ਤਾਂ ਨਵਾਂ ਡਰਾਫ਼ਟ ਸ਼ੁਰੂ ਕਰੋ।",
+  "recovery.sharedComputer": "ਤੁਹਾਡੀ ਟਿੱਪਣੀ ਅਜੇ ਵੀ ਇਸ ਬ੍ਰਾਊਜ਼ਰ ਵਿੱਚ ਸੁਰੱਖਿਅਤ ਹੈ। ਸਾਂਝੇ ਕੰਪਿਊਟਰ 'ਤੇ, ਇਸਨੂੰ ਮਿਟਾਉਣ ਲਈ ਹੇਠਾਂ ਦਿੱਤਾ ਬਟਨ ਵਰਤੋ।",
   "recovery.photoRestored": "ਤੁਹਾਡੀ ਲਿਖਤ ਅਤੇ ਡਰਾਇੰਗ ਬਹਾਲ ਕਰ ਦਿੱਤੀਆਂ ਗਈਆਂ ਹਨ। ਭੇਜਣ ਤੋਂ ਪਹਿਲਾਂ ਕੋਈ ਵੀ ਫ਼ੋਟੋ ਦੁਬਾਰਾ ਨੱਥੀ ਕਰੋ, ਜਦੋਂ ਤੱਕ ਉਹ ਪਹਿਲਾਂ ਹੀ ਅੱਪਲੋਡ ਨਾ ਹੋ ਚੁੱਕੀ ਹੋਵੇ।",
   "recovery.unreadable": "ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਸੁਰੱਖਿਅਤ ਡਰਾਫ਼ਟ ਪੜ੍ਹਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ। ਇਸਨੂੰ ਰੱਖ ਲਿਆ ਗਿਆ ਹੈ। ਨਵਾਂ ਡਰਾਫ਼ਟ ਸ਼ੁਰੂ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਇਸਨੂੰ ਡਾਊਨਲੋਡ ਕਰ ਲਓ।",
   "recovery.download": "ਸੁਰੱਖਿਅਤ ਡਰਾਫ਼ਟ ਡਾਊਨਲੋਡ ਕਰੋ",

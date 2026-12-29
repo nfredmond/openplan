@@ -3,6 +3,8 @@ import type { PortalMessageCatalog } from "../messages";
 /** Urdu (ur). Machine translation, 2026-10-11; not reviewed by a person. */
 export const UR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "اس مسودے کے بعد سوالات یا زمرے تبدیل ہو گئے ہیں۔ بھیجنے سے پہلے موجودہ فارم اور اپنے جوابات کا جائزہ لیں۔",
+  "recovery.restored": "ہم اس براؤزر میں محفوظ ایک تبصرہ واپس لے آئے ہیں۔ اگر یہ آپ کا نہیں ہے تو نیا مسودہ شروع کریں۔",
+  "recovery.sharedComputer": "آپ کا تبصرہ اب بھی اس براؤزر میں محفوظ ہے۔ مشترکہ کمپیوٹر پر، اسے مٹانے کے لیے نیچے دیا گیا بٹن استعمال کریں۔",
   "recovery.photoRestored": "آپ کا متن اور ڈرائنگ بحال کر دیے گئے ہیں۔ بھیجنے سے پہلے کوئی بھی تصویر دوبارہ منسلک کریں، جب تک کہ وہ پہلے ہی اپ لوڈ نہ ہو چکی ہو۔",
   "recovery.unreadable": "اس ڈیوائس پر محفوظ مسودہ پڑھا نہیں جا سکا۔ اسے رکھ لیا گیا ہے۔ نیا مسودہ شروع کرنے سے پہلے اسے ڈاؤن لوڈ کر لیں۔",
   "recovery.download": "محفوظ مسودہ ڈاؤن لوڈ کریں",

@@ -3,6 +3,8 @@ import type { PortalMessageCatalog } from "../messages";
 /** Somali (so). Machine translation, 2026-10-11; not reviewed by a person. */
 export const SO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "Su'aalaha ama qaybaha ayaa isbeddelay tan iyo markii qabyadan la sameeyay. Dib u eeg foomka hadda jira iyo jawaabahaaga ka hor intaadan dirin.",
+  "recovery.restored": "Waxaan soo celinay faallo ku kaydsanayd biraawsarkan. Haddii aanay kaaga ahayn, bilow qabyo cusub.",
+  "recovery.sharedComputer": "Faalladaadu weli waxay ku kaydsan tahay biraawsarkan. Haddii kombiyuutarka la wadaago, isticmaal badhanka hoose si aad u tirtirto.",
   "recovery.photoRestored": "Qoraalkaaga iyo waxaad sawirtay waa la soo celiyay. Dib ugu lifaaq sawir kasta ka hor intaadan dirin, haddii aan horay loo soo gelin.",
   "recovery.unreadable": "Qabyada lagu kaydiyay kombiyuutarkan lama akhrin karin. Waa la hayaa. Soo dejiso ka hor intaadan bilaabin qabyo cusub.",
   "recovery.download": "Soo dejiso qabyada la kaydiyay",

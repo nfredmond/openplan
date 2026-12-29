@@ -3,6 +3,8 @@ import type { PortalMessageCatalog } from "../messages";
 /** Vietnamese (vi). Machine translation, 2026-10-11; not reviewed by a person. */
 export const VI_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "Các câu hỏi hoặc danh mục đã thay đổi kể từ khi lưu bản nháp này. Vui lòng xem lại mẫu hiện tại và câu trả lời của quý vị trước khi gửi.",
+  "recovery.restored": "Chúng tôi đã khôi phục một ý kiến được lưu trong trình duyệt này. Nếu không phải của quý vị, hãy bắt đầu bản nháp mới.",
+  "recovery.sharedComputer": "Ý kiến của quý vị vẫn được lưu trong trình duyệt này. Trên máy tính dùng chung, hãy dùng nút bên dưới để xóa ý kiến đó.",
   "recovery.photoRestored": "Nội dung và hình vẽ của quý vị đã được khôi phục. Vui lòng đính kèm lại ảnh trước khi gửi, trừ khi ảnh đã được tải lên.",
   "recovery.unreadable": "Không đọc được bản nháp đã lưu trên máy tính này. Bản nháp vẫn được giữ lại. Vui lòng tải xuống trước khi bắt đầu bản nháp mới.",
   "recovery.download": "Tải xuống bản nháp đã lưu",

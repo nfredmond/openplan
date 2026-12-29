@@ -3,6 +3,8 @@ import type { PortalMessageCatalog } from "../messages";
 /** White Hmong (hmn). Machine translation, 2026-10-11; not reviewed by a person. */
 export const HMN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "Cov lus nug los yog cov pawg tau hloov txij thaum ua daim ntawv qauv no. Thov rov saib daim ntawv tam sim no thiab koj cov lus teb ua ntej koj xa.",
+  "recovery.restored": "Peb muab ib lub tswv yim uas khaws cia hauv browser no rov qab los lawm. Yog nws tsis yog koj li, pib daim ntawv qauv tshiab.",
+  "recovery.sharedComputer": "Koj lub tswv yim tseem khaws cia hauv browser no. Yog siv lub computer uas sib koom, siv lub khawm hauv qab no kom lwv nws.",
   "recovery.photoRestored": "Koj cov ntawv thiab yam koj kos tau rov qab los lawm. Thov rov txuas daim duab ua ntej koj xa, tshwj tsis yog tias nws twb xa mus lawm.",
   "recovery.unreadable": "Daim ntawv qauv uas khaws cia hauv lub computer no nyeem tsis tau. Peb tseem khaws nws cia. Thov rub nws los ua ntej koj pib daim ntawv qauv tshiab.",
   "recovery.download": "Rub daim ntawv qauv uas khaws cia los",
