@@ -230,10 +230,10 @@ const BASELINE: Readonly<Record<string, number>> = {
   // 15 on 2026-12-28: the application screen says a Safety seed "requires staff review".
   operator: 15,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
-  packet: 48,
+  packet: 47,
   payload: 2,
   populate: 0,
-  posture: 7,
+  posture: 6,
   preset: 5,
   provenance: 6,
   readiness: 24,
