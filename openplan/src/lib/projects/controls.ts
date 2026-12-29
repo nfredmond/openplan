@@ -394,7 +394,7 @@ export function buildProjectControlsSummary(
               : returned
                 ? {
                     label: "Revise and resubmit",
-                    detail: `${returned.title} was returned for revision. Confirm when to send it again.`,
+                    detail: `${returned.title} was returned for revision. Revise it and send it again.`,
                     tone: "warning" as const,
                     targetId: PROJECT_CONTROL_TARGET_IDS.submittal,
                     targetRowId: buildProjectControlRowTargetId("submittal", returned.id),

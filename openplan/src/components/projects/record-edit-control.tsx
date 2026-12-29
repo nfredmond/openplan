@@ -315,12 +315,15 @@ export function RecordEditControl({
                   max={field.outcome && changed(field.key) ? today ?? browserToday() : undefined}
                   value={draft[field.key] ?? ""}
                   disabled={isSaving}
-                  aria-describedby={replaces ? `${id}-replaces` : undefined}
+                  aria-describedby={resubmitBy ? `${id}-note` : undefined}
                   onChange={(event) => set(event.target.value)}
                 />
               )}
-              {replaces ? (
-                <p id={`${id}-replaces`} className="text-xs text-muted-foreground">Replaces the due date, {replaces}.</p>
+              {/* submittalDeadline tracks no date on a returned packet, so the form says nothing will follow it up. */}
+              {resubmitBy ? (
+                <p id={`${id}-note`} className="text-xs text-muted-foreground">
+                  {replaces ? `Replaces the due date, ${replaces}. ` : null}No reminder is sent for this date.
+                </p>
               ) : null}
             </div>
           );

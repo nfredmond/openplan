@@ -81,7 +81,7 @@ export type MyWorkBoardProps = {
 
 const BLOCK_NOTES: Record<MyWorkBlockId, string> = {
   deadlines: "Overdue first, then soonest.",
-  undated: "Open issues, returned submittals, draft invoices past their date, tasks, plan actions and work program items without a due date.",
+  undated: "Open work with no deadline to meet, including returned submittals and draft invoices.",
   blocked_projects:
     "These projects have a review step on hold. Everyone in the workspace sees the same holds.",
   needs_review:
