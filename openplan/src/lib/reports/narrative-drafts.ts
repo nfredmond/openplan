@@ -185,7 +185,7 @@ export type ReportSectionFactsInput = {
 };
 
 function formatAmount(value: number | null): string {
-  return formatMoney(value, { precision: "whole", absent:"Unassessed" });
+  return formatMoney(value, { precision: "auto", absent: "Unassessed" });
 }
 
 function fundingSnapshotClaims(snapshot: ProjectFundingSnapshot, projectName: string): string[] {

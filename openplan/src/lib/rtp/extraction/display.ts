@@ -61,7 +61,7 @@ export const VALUE_NOT_STATED = "Not stated";
 export function formatComparedValue(kind: ComparedValueKind, value: string | number | null): string {
   if (value === null || value === undefined || value === "") return VALUE_NOT_STATED;
   if (kind === "money") {
-    return typeof value === "number" ? formatMoney(value, { precision: "whole" }) : String(value);
+    return typeof value === "number" ? formatMoney(value, { precision: "auto" }) : String(value);
   }
   if (kind === "year") {
     return String(value);

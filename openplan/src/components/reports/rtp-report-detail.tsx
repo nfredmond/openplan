@@ -26,7 +26,7 @@ import {
 } from "@/lib/reports/catalog";
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
 import { formatWorkspaceTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { formatMoney, ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER } from "@/lib/money/format";
+import { formatMoney } from "@/lib/money/format";
 
 function driftStatusTone(status: RtpPacketChange["status"]) {
   if (status === "updated") return "warning" as const;
@@ -40,9 +40,8 @@ function driftStatusLabel(status: RtpPacketChange["status"]) {
   return "Unchanged";
 }
 
-/** Report detail rounds to the dollar; the surface discloses that once. */
 function formatCurrency(value: number | null | undefined) {
-  return formatMoney(value, { precision: "whole", absent:"Unassessed" });
+  return formatMoney(value, { precision: "auto", absent: "Unassessed" });
 }
 
 export function RtpReportDetail({
@@ -501,12 +500,6 @@ export function RtpReportDetail({
                 <p className="module-metric-value text-sm">{formatCurrency(generationContext.fundingSnapshot?.outstandingReimbursementAmount)}</p>
               </div>
             </div>
-            {/*
-              "Outstanding reimbursement" is the same `billing_invoice_records`
-              total the invoicing register renders to the cent. Rounded here;
-              said so here. See `src/lib/money/format.ts`.
-            */}
-            <p className="mt-2 text-xs text-muted-foreground">{ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER}</p>
             <div className="mt-4 rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
               <p className="text-label font-semibold text-muted-foreground">Sections at generation</p>
               <p className="mt-2 text-sm text-muted-foreground">

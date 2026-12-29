@@ -1393,10 +1393,14 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
   });
 
   it.each([
-    { state: "complete nonempty", populated: true, badge: "Funded", funding: "Project funding: $10 committed · $0 still to raise", values: ["1", "0", "0", "$0", "$2", "$8"] },
+    { state: "complete nonempty", populated: true, badge: "Funded", funding: "Project funding: $10 committed · $0 still to raise", values: ["1", "0", "0", "$0", "$2.25", "$7.75"] },
     { state: "successful exact-zero", populated: false, badge: "Unfunded", funding: "Project funding: $0 committed · $10 still to raise", values: ["0", "0", "1", "$0", "$0", "$0"] },
   ])("retains ordinary Projects funding for $state reads", async ({ populated, badge, funding, values }) => {
     seedProjectsFunding(populated);
+    if (populated) {
+      const invoices = tableResults.billing_invoice_records.data as Array<{ amount: number; net_amount: number }>;
+      invoices[0].amount = invoices[0].net_amount = 2.25;
+    }
 
     await renderDetail("projects");
 
@@ -1408,7 +1412,8 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
       if (!card) throw new Error(`The ${label} metric card must render`);
       expect(within(card).getByText(values[index], { exact: true })).toBeInTheDocument();
     }
-    expect(within(summary).getByText(/The invoicing register shows the same invoice records to the cent/)).toBeInTheDocument();
+    expect(within(summary).getByText("Outstanding requests").parentElement?.parentElement).toHaveClass("[overflow-wrap:anywhere]");
+    expect(summary).not.toHaveTextContent(/rounded to the nearest dollar/i);
     expect(screen.queryByText("Project funding unavailable")).not.toBeInTheDocument();
     expect(screen.queryByText("Project funding summary unavailable")).not.toBeInTheDocument();
     expect(screen.queryByText("Partial cycle data unavailable")).not.toBeInTheDocument();

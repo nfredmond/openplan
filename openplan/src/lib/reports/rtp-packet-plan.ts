@@ -169,7 +169,7 @@ type Field = {
 };
 
 const same = (value: string) => value;
-const money = (value: string) => formatMoney(Number(value), { precision: "auto" });
+const money = (value: string) => formatMoney(value, { precision: "auto" });
 const DATED: RtpExportSectionKey[] = ["cycle_overview", "adoption_readiness"];
 const COSTED: RtpExportSectionKey[] = ["financial_element", "project_lists"];
 const LISTED: RtpExportSectionKey[] = ["project_lists", "portfolio_posture"];

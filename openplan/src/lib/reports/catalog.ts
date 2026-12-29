@@ -860,7 +860,7 @@ function asSourceContext(metadata: Record<string, unknown> | null | undefined) {
 }
 
 function formatCurrency(value: number | null | undefined): string {
-  return formatMoney(value, { precision: "whole", absent:"Unassessed" });
+  return formatMoney(value, { precision: "auto", absent: "Unassessed" });
 }
 
 function normalizeFundingStatus(

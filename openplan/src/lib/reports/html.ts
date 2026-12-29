@@ -424,7 +424,7 @@ function appLinkParagraph(path: `/${string}`, label: string): string {
 }
 
 function formatCurrency(value: number | null | undefined): string {
-  return formatMoney(value, { precision: "whole", absent:"Unassessed" });
+  return formatMoney(value, { precision: "auto", absent: "Unassessed" });
 }
 
 /**

@@ -555,7 +555,7 @@ function daysUntil(value: string | null | undefined, now: Date): number | null {
 }
 
 function formatScanCurrency(value: number): string {
-  return formatMoney(value, { precision: "whole" });
+  return formatMoney(value, { precision: "auto" });
 }
 
 export function projectFundingProfileScanTone(

@@ -205,7 +205,7 @@ describe("RtpReportDetail", () => {
       comparableFunding: { state: "exact" as const, amountMeaning: "recorded_award_ceiling" as const, currency: "USD", ceiling: amount, match: "0.00", reasons: [], versions: [] },
     } : {};
     const savedFunding = buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains.",
-            ...(changed ? { unfundedAfterLikelyAmount: 3975000 } : {}),
+            ...(changed ? { unfundedAfterLikelyAmount: 3975000.50 } : {}),
             ...(possible ? { gapAtMost: true, possibleGapProjectCount: 1, gapWithoutAmountCount: 1, pursuedWithoutAmountCount: 3 } : {}), ...ceiling("100.00") });
     const liveFunding = buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains.",
             ...(changed ? { unfundedAfterLikelyAmount: 2500000 } : {}), ...ceiling("250.00") });
@@ -311,7 +311,7 @@ describe("RtpReportDetail", () => {
       expect(screen.getByText(/Next step: Refresh packet\./i)).toBeInTheDocument();
       // Changed amounts read as money, and a changed award ceiling is a change.
       expect(document.body).toHaveTextContent(changed
-        ? `Uncovered: ${possible ? "at most " : ""}$3,975,000 to $2,500,000.`
+        ? `Uncovered: ${possible ? "at most " : ""}$3,975,000.50 to $2,500,000.`
         : "Recorded award ceilings: 100.00 USD to 250.00 USD.");
     } else {
       expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
@@ -320,7 +320,7 @@ describe("RtpReportDetail", () => {
     }
     const gapCard = screen.getByText("Funding gap after likely").parentElement!;
     if (possible) {
-      expect(gapCard).toHaveTextContent("At most $3,975,000No amount on 1 pursued call.");
+      expect(gapCard).toHaveTextContent("At most $3,975,000.50No amount on 1 pursued call.");
       expect(document.body).toHaveTextContent("Generated as Partially funded with at most 1 gap project. The current source is Partially funded with 1 gap project.");
     } else {
       expect(gapCard).not.toHaveTextContent(/at most|no amount/i);

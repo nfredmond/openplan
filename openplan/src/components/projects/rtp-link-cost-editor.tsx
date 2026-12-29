@@ -36,7 +36,7 @@ export type RtpLinkCostBandOption = {
 function numberToInput(value: number | string | null): string {
   if (value === null || value === undefined) return "";
   const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(parsed) ? String(parsed) : "";
+  return Number.isFinite(parsed) ? String(value).trim() : "";
 }
 
 export function RtpLinkCostEditor({
@@ -122,11 +122,11 @@ export function RtpLinkCostEditor({
 
   if (!isOpen) {
     return (
-      <div className="flex flex-wrap items-center gap-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2 text-xs [overflow-wrap:anywhere]">
         <span className="text-muted-foreground">
           {storedCost ? (
             <>
-              <span className="font-medium text-foreground">{formatMoney(Number(storedCost), { precision: "whole" })}</span>
+              <span className="font-medium text-foreground">{formatMoney(storedCost, { precision: "auto" })}</span>
               {initialCostBasisYear ? ` in ${initialCostBasisYear} dollars` : null}
               {band ? ` · ${band.label}` : " · no period assigned"}
             </>

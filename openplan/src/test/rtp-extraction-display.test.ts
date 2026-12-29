@@ -27,6 +27,7 @@ import { stripSourceComments } from "@/test/helpers/source-text";
  */
 
 import {
+  formatComparedValue,
   RECONCILIATION_COPY,
   buildProvenanceChip,
   describeCandidateFields,
@@ -61,6 +62,10 @@ function record(overrides: Partial<TranscriptionRecord> = {}): TranscriptionReco
     ...overrides,
   };
 }
+
+it("keeps cents when comparing a proposed value to a saved cost", () => {
+  expect(formatComparedValue("money", 250000.50)).toBe("$250,000.50");
+});
 
 describe("no surface ever grades the transcription", () => {
   it("has no confidence, certainty or likelihood wording in any of its copy", () => {

@@ -84,7 +84,7 @@ import {
   rtpCommentResponseUnreadableFrom,
   type RtpCommentResponseSupabaseLike,
 } from "@/lib/rtp/comment-response";
-import { formatMoney, ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER } from "@/lib/money/format";
+import { formatMoney } from "@/lib/money/format";
 import { createClient } from "@/lib/supabase/server";
 import { formatWorkspaceTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
@@ -884,53 +884,38 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                   description="Funding counts and reimbursement totals are unavailable because part of the linked-project funding record could not be read."
                 />
               ) : (
-                <>
-                  <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-3">
-                    <div className="module-metric-card">
-                      <p className="module-metric-label">Funded</p>
-                      <p className="module-metric-value text-sm">{fundedProjectCount}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">Committed awards meet target need.</p>
-                    </div>
-                    <div className="module-metric-card">
-                      <p className="module-metric-label">Likely covered</p>
-                      <p className="module-metric-value text-sm">{likelyCoveredProjectCount}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">Pursued opportunities appear able to close the remaining gap.</p>
-                    </div>
-                    <div className="module-metric-card">
-                      <p className="module-metric-label">Still unfunded</p>
-                      <p className="module-metric-value text-sm">{gapCountAtMost ? "At most " : ""}{unfundedProjectCount}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">{gapCountAtMost ? `${noAmountNote(possibleGaps.gapWithoutAmountCount)}.` : "A real gap remains even after committed and likely funding."}</p>
-                    </div>
-                    <div className="module-metric-card">
-                      <p className="module-metric-label">Paid reimbursements</p>
-                      <p className="module-metric-value text-sm">{formatMoney(paidReimbursementTotal, { precision: "whole" })}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">Linked award invoices already marked paid.</p>
-                    </div>
-                    <div className="module-metric-card">
-                      <p className="module-metric-label">Outstanding requests</p>
-                      <p className="module-metric-value text-sm">{formatMoney(outstandingReimbursementTotal, { precision: "whole" })}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">Submitted or approved requests still awaiting payment.</p>
-                    </div>
-                    <div className="module-metric-card">
-                      <p className="module-metric-label">Uninvoiced awards</p>
-                      <p className="module-metric-value text-sm">{formatMoney(uninvoicedAwardTotal, { precision: "whole" })}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">Committed award dollars not yet tied to linked invoice requests.</p>
-                    </div>
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
+                  <div className="module-metric-card">
+                    <p className="module-metric-label">Funded</p>
+                    <p className="module-metric-value text-sm">{fundedProjectCount}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Committed awards meet target need.</p>
                   </div>
-
-                  {/*
-                    THE RECONCILIATION DISCLOSURE. The three reimbursement cards
-                    above restate the SAME `billing_invoice_records` the invoicing
-                    register renders to the cent. Rounding them to the dollar is
-                    the right call for a plan summary, but a planner reconciling a
-                    draw against the plan and finding two different numbers for one
-                    fact has no way to tell which is the rounding. So the surface
-                    says that it rounds, once, beside the figures, and names where
-                    the exact figure lives. Do not delete this line while those
-                    cards round.
-                  */}
-                  <p className="text-xs text-muted-foreground">{ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER}</p>
-                </>
+                  <div className="module-metric-card">
+                    <p className="module-metric-label">Likely covered</p>
+                    <p className="module-metric-value text-sm">{likelyCoveredProjectCount}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Pursued opportunities appear able to close the remaining gap.</p>
+                  </div>
+                  <div className="module-metric-card">
+                    <p className="module-metric-label">Still unfunded</p>
+                    <p className="module-metric-value text-sm">{gapCountAtMost ? "At most " : ""}{unfundedProjectCount}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{gapCountAtMost ? `${noAmountNote(possibleGaps.gapWithoutAmountCount)}.` : "A real gap remains even after committed and likely funding."}</p>
+                  </div>
+                  <div className="module-metric-card">
+                    <p className="module-metric-label">Paid reimbursements</p>
+                    <p className="module-metric-value text-sm">{formatMoney(paidReimbursementTotal, { precision: "auto" })}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Linked award invoices already marked paid.</p>
+                  </div>
+                  <div className="module-metric-card">
+                    <p className="module-metric-label">Outstanding requests</p>
+                    <p className="module-metric-value text-sm">{formatMoney(outstandingReimbursementTotal, { precision: "auto" })}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Submitted or approved requests still awaiting payment.</p>
+                  </div>
+                  <div className="module-metric-card">
+                    <p className="module-metric-label">Uninvoiced awards</p>
+                    <p className="module-metric-value text-sm">{formatMoney(uninvoicedAwardTotal, { precision: "auto" })}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Committed award dollars not yet tied to linked invoice requests.</p>
+                  </div>
+                </div>
               )}
 
               <p className="text-xs text-muted-foreground">
