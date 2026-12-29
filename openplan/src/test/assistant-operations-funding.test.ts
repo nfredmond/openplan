@@ -162,8 +162,8 @@ describe("assistant funding operations", () => {
 
     const action = links.find((link) => link.id === "workspace-next-command");
 
-    expect(action?.label).toBe("Open RTP grants follow-through");
-    expect(action?.statusLabel).toBe("1 funding-backed packet");
+    expect(action?.label).toBe("Open grants for RTP projects");
+    expect(action?.statusLabel).toBe("1 packet");
     expect(action?.href).toBe("/grants#grants-gap-resolution-lane");
   });
 
@@ -223,8 +223,6 @@ describe("assistant funding operations", () => {
     expect(action?.href).toBe("/grants?focusOpportunityId=opp-overdue-1#funding-opportunity-opp-overdue-1");
     expect(action?.reason).toContain("past its decision date");
     expect(action?.reason).toContain("ATP Cycle 8 comes first.");
-    expect(action?.auditNote).toContain("On the Grants page, resolve the lapsed decision");
-    expect(action?.auditNote).toContain("Lead overdue monitor decision: ATP Cycle 8.");
   });
 
   it("falls back to generic overdue narration when no lead opportunity title is available", () => {
@@ -266,7 +264,6 @@ describe("assistant funding operations", () => {
     const action = links.find((link) => link.id === "workspace-next-command");
 
     expect(action?.reason).not.toContain("comes first");
-    expect(action?.auditNote).not.toContain("Lead overdue monitor decision:");
   });
 
   it("singularizes the overdue narration when a single decision has lapsed", () => {
@@ -364,8 +361,8 @@ describe("assistant funding operations", () => {
     );
     const action = links.find((link) => link.id === "workspace-funding-agent");
 
-    expect(action?.label).toBe("Review funding sourcing gaps");
-    expect(action?.statusLabel).toBe("1 need sourcing");
+    expect(action?.label).toBe("Review projects with no grants");
+    expect(action?.statusLabel).toBe("1 with no grants");
   });
 
   it("exposes a workspace-level execute action for the lead sourcing project", () => {
@@ -459,7 +456,7 @@ describe("assistant funding operations", () => {
     );
     const action = links.find((link) => link.id === "workspace-funding-agent");
 
-    expect(action?.label).toBe("Review funding decision gaps");
+    expect(action?.label).toBe("Review grant decisions");
     expect(action?.statusLabel).toBe("1 need decisions");
   });
 
@@ -653,7 +650,7 @@ describe("assistant funding operations", () => {
     );
     const action = links.find((link) => link.id === "workspace-funding-agent");
 
-    expect(action?.label).toBe("Review reimbursement packet starts");
+    expect(action?.label).toBe("Review reimbursements to start");
     expect(action?.href).toBe("/grants?focusProjectId=project-gap#grants-reimbursement-composer");
     expect(action?.statusLabel).toBe("1 need packet");
   });
@@ -700,7 +697,7 @@ describe("assistant funding operations", () => {
     );
     const action = links.find((link) => link.id === "workspace-funding-agent");
 
-    expect(action?.label).toBe("Review reimbursement follow-through");
+    expect(action?.label).toBe("Review reimbursements in progress");
     expect(action?.href).toBe("/grants#grants-reimbursement-triage");
     expect(action?.statusLabel).toBe("1 reimbursement active");
   });
@@ -796,7 +793,7 @@ describe("assistant funding operations", () => {
     const action = links.find((link) => link.id === "workspace-open-billing-reimbursement-triage");
 
     expect(action).toBeDefined();
-    expect(action?.label).toBe("Open billing reimbursement triage");
+    expect(action?.label).toBe("Open linked invoices");
     expect(action?.href).toBe("/invoicing?workspaceId=workspace-1&linkage=linked&projectId=project-gap");
     expect(action?.statusLabel).toBe("1 reimbursement active");
   });
@@ -917,11 +914,10 @@ describe("assistant funding operations", () => {
 
     const action = links.find((link) => link.id === "workspace-next-command");
 
-    expect(action?.label).toBe("Open decision-ready grants");
-    expect(action?.statusLabel).toBe("1 decision-ready");
+    expect(action?.label).toBe("Open grants ready to decide");
+    expect(action?.statusLabel).toBe("1 ready to decide");
     expect(action?.reason).toContain("is rising because modeling posture appears decision-ready");
     expect(action?.reason).toContain("Advance to pursue now");
-    expect(action?.auditNote).toContain("modeling evidence and recommended next move");
   });
 
   it("specializes the next-command link for a funding decision when modeling context exists but none are decision-ready", () => {
@@ -974,9 +970,8 @@ describe("assistant funding operations", () => {
     const action = links.find((link) => link.id === "workspace-next-command");
 
     expect(action?.label).toBe("Open lead grant decision");
-    expect(action?.statusLabel).toBe("Modeling context available");
+    expect(action?.statusLabel).toBe("Has model results");
     expect(action?.reason).toContain("still visible in the decision queue while modeling posture reads appears thin");
-    expect(action?.auditNote).toContain("modeling evidence and recommended next move");
   });
 
   it("names the lead closing opportunity in the next-command link when funding windows are closing", () => {
@@ -1024,7 +1019,6 @@ describe("assistant funding operations", () => {
 
     expect(action?.label).toBe("Open lead closing funding window");
     expect(action?.reason).toContain("ATP Cycle 8 comes first.");
-    expect(action?.auditNote).toContain("Lead closing window: ATP Cycle 8.");
   });
 
   it("falls back to generic closing-window narration when no lead opportunity title is available", () => {
@@ -1067,7 +1061,6 @@ describe("assistant funding operations", () => {
     const action = links.find((link) => link.id === "workspace-next-command");
 
     expect(action?.reason).not.toContain("is the lead closing window to reopen first");
-    expect(action?.auditNote).not.toContain("Lead closing window:");
   });
 
   it("names the lead awarded opportunity in the next-command link when an award record is missing", () => {
@@ -1118,7 +1111,6 @@ describe("assistant funding operations", () => {
 
     expect(action?.label).toBe("Open lead awarded opportunity");
     expect(action?.reason).toContain("ATP Cycle 8 comes first.");
-    expect(action?.auditNote).toContain("Lead awarded opportunity: ATP Cycle 8.");
   });
 
   it("names the lead funding-decision opportunity in the next-command link when modeling is absent", () => {
@@ -1165,7 +1157,6 @@ describe("assistant funding operations", () => {
 
     expect(action?.label).toBe("Open lead grant decision");
     expect(action?.reason).toContain("ATP Cycle 8 comes first.");
-    expect(action?.auditNote).toContain("Lead opportunity decision: ATP Cycle 8.");
   });
 
   it("never generates an operation link into the deprecated /billing redirect", () => {

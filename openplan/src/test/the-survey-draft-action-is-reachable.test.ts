@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { getActionMetadata } from "@/lib/runtime/action-metadata";
 import { buildAssistantOperations } from "@/lib/assistant/operations";
 import {
   loadWorkspaceOperationsSummaryForWorkspace,
@@ -139,16 +140,17 @@ describe("the survey-draft offer reaches a planner", () => {
     expect(link?.approval).toBe("approval_required");
   });
 
-  it("says what a draft is, where the planner will read the offer", async () => {
+  it("says what a draft is, on the offer and on the approval sheet", async () => {
     const summary = await summaryWith({ rows: [], count: 0 });
     const link = findSurveyDraftLink(buildAssistantOperations(contextWith(summary)));
 
     // A planner approving this must be able to tell, from the offer, that
     // nothing becomes public. If that has to be inferred, the separation
     // between approving and publishing is not doing the work it is here for.
-    expect(link?.auditNote).toMatch(/unpublished draft/i);
-    expect(link?.auditNote).toMatch(/no participant sees it/i);
     expect(link?.reason).toMatch(/publish/i);
+    const approvalSheet = getActionMetadata("create_survey_question_draft").description;
+    expect(approvalSheet).toMatch(/unpublished draft/i);
+    expect(approvalSheet).toMatch(/no participant sees it/i);
   });
 
   it("does not offer when the campaign already asks something", async () => {

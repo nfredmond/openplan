@@ -1057,7 +1057,6 @@ describe("the workspace funding answers count projects in plain words", () => {
         link.label,
         link.statusLabel,
         link.reason,
-        link.auditNote,
         link.prompt,
         link.promptLabel,
         link.executeAction && "postActionPrompt" in link.executeAction ? link.executeAction.postActionPrompt : undefined,

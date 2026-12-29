@@ -488,14 +488,14 @@ describe("engagement lane operations", () => {
     }
   });
 
-  it("staged drafts render the publish-flow link, and its audit note keeps publishing with a person", async () => {
+  it("staged drafts render the publish-flow link, and says a person publishes from the campaign", async () => {
     const supabase = createRecordingSupabase({ workspaceId: "ws-e2", responses: liveResponses("camp-x") });
     const context = await loadLane("engagement", supabase, "ws-e2");
     const links = buildAssistantOperations(context);
     const drafts = link(links, "engagement-lane-drafts");
     expect(drafts.href).toBe("/engagement");
     expect(drafts.label).toBe("Open 1 staged campaign");
-    expect(drafts.auditNote).toContain("never from here");
+    expect(drafts.reason).toContain("Publish from the campaign's own page.");
   });
 
   it("a failed moderation count yields no moderation link and an unknown response, never a clear queue", async () => {
@@ -619,8 +619,8 @@ describe("aerial lane operations", () => {
     const links = buildAssistantOperations(context);
     expect(link(links, "aerial-lane-ready-packages").label).toBe("Review 1 ready evidence package");
     const custody = link(links, "aerial-lane-custody");
-    expect(custody.label).toBe("Check artifact custody on 1 job");
-    expect(custody.statusLabel).toBe("1 partial · 0 none");
+    expect(custody.label).toBe("Check missing files on 1 job");
+    expect(custody.statusLabel).toBe("1 missing some · 0 missing all");
     expect(link(links, "aerial-lane-brief-agent").workflowId).toBe("aerial-jobs");
   });
 
@@ -652,7 +652,7 @@ describe("knowledge base lane operations", () => {
     const links = buildAssistantOperations(context);
     const failures = link(links, "knowledge-base-lane-extraction-failures");
     expect(failures.href).toBe("/knowledge-base");
-    expect(failures.label).toBe("Review 2 failed extractions");
+    expect(failures.label).toBe("Review 2 unreadable documents");
     expect(link(links, "knowledge-base-lane-brief-agent").workflowId).toBe("knowledge-base-extraction");
   });
 
@@ -713,8 +713,8 @@ describe("data hub lane operations", () => {
     const links = buildAssistantOperations(context);
     const stale = link(links, "data-hub-lane-stale-datasets");
     expect(stale.href).toBe("/data-hub");
-    expect(stale.label).toBe("Review 2 datasets needing refresh");
-    expect(stale.statusLabel).toBe("1 stale · 1 error");
+    expect(stale.label).toBe("Review 2 datasets needing an update");
+    expect(stale.statusLabel).toBe("1 out of date · 1 failed");
     expect(link(links, "data-hub-lane-brief-agent").workflowId).toBe("data-hub-refresh");
   });
 
