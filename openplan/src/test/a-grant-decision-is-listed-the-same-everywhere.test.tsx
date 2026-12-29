@@ -42,8 +42,7 @@ async function surfaces(row: ReturnType<typeof grant>, recorded = false) {
 
   const { container, unmount } = render(
     <GrantsOpportunityRegistryCard
-      opportunity={{ ...row, program: null, project: null } as never}
-      awardRecorded={recorded}
+      opportunity={{ ...row, awardRecorded: recorded, program: null, project: null } as never}
       activeFocusedOpportunityId={null}
       projectGrantModelingEvidence={null}
       timeZone={ZONE}

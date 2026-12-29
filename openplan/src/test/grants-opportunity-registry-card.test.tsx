@@ -250,10 +250,9 @@ describe("GrantsOpportunityRegistryCard", () => {
     const awardHref = (overrides: Partial<Opportunity>, awardRecorded = false, projectLinkOptions: [] | null = []) => {
       const { unmount } = render(
         <GrantsOpportunityRegistryCard
-          opportunity={{ ...baseOpportunity, ...overrides } as Opportunity}
+          opportunity={{ ...baseOpportunity, ...overrides, awardRecorded } as Opportunity}
           activeFocusedOpportunityId={null}
           projectGrantModelingEvidence={null}
-          awardRecorded={awardRecorded}
           projectLinkOptions={projectLinkOptions}
         />
       );
