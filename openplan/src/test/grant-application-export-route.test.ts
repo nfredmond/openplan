@@ -314,7 +314,7 @@ describe("POST /api/funding-opportunities/[opportunityId]/application/export", (
     const response = await exportApplication(postRequest(), postContext);
     expect(response.status).toBe(201);
     const html = renderReportPdfMock.mock.calls[0][0];
-    expect(html).toContain(edited ? "Code-built Safety seed, edited by staff" : "Code-built Safety seed, finalized unedited");
+    expect(html).toContain(edited ? "Code-built Safety seed, changed before it was finalized" : "Code-built Safety seed, finalized unedited");
     expect(html).toContain(provenance.snapshotHash); expect(html).toContain(provenance.acquisitionId);
     expect(html).toContain(provenance.caveat); expect(html).toContain("1 required attachment(s) outstanding");
     expect(draftChain.select).toHaveBeenCalledWith("id, section_id, draft_markdown, model, grounding_json, origin, safety_seed_id");
@@ -418,7 +418,7 @@ describe("POST /api/funding-opportunities/[opportunityId]/application/export", (
     expect(response.status).toBe(201);
     // The provenance appendix discloses the edit.
     const html = renderReportPdfMock.mock.calls[0][0] as string;
-    expect(html).toContain("AI draft, edited by staff");
+    expect(html).toContain("AI draft, changed before it was finalized");
   });
 
   it("stamps the document DRAFT for outstanding required attachments without blocking", async () => {

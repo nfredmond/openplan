@@ -13,7 +13,7 @@ import { GRANT_MODELING_PLANNING_CAVEAT } from "@/lib/grants/modeling-evidence";
 import { BCA_NARRATIVE_CAVEAT } from "@/lib/bca/parameters";
 import { ENGAGEMENT_NARRATIVE_CAVEAT } from "@/lib/grants/engagement-evidence";
 import { KB_NARRATIVE_CAVEAT } from "@/lib/grants/kb-evidence";
-import type { ApplicationAttachmentRow, ApplicationSectionRow } from "@/lib/grants/application";
+import { APPLICATION_SECTION_STATUS_LABELS, type ApplicationAttachmentRow, type ApplicationSectionRow } from "@/lib/grants/application";
 import type { EvidenceAppendix } from "@/lib/grants/evidence-appendices";
 
 const OPPORTUNITY_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -127,6 +127,26 @@ describe("buildGrantApplicationHtml", () => {
     // No external assets — a strict offline document.
     expect(html).not.toMatch(/src="http/);
     expect(html).not.toMatch(/href="http/);
+  });
+
+  it("names a status as the screen does and says a draft changed without saying who changed it", () => {
+    const html = buildGrantApplicationHtml(exportData({
+      sections: [
+        exportSection({ final_markdown: "Edited text." }, { origin: "ai_draft_edited" }),
+        exportSection({ id: "56565656-5656-4656-8656-565656565656", sort_order: 1 }, { origin: "safety_seed_operator_edited" }),
+        exportSection(
+          { id: "57575757-5757-4757-8757-575757575757", status: "operator_review", final_markdown: null, sort_order: 2 },
+          { origin: "none", finalizedBy: null, finalizedAt: null }
+        ),
+      ],
+    }));
+    // One map serves the workspace and the export (the workspace test reads the same words on screen).
+    expect(APPLICATION_SECTION_STATUS_LABELS.operator_review).toBe("Staff review");
+    expect(html).toContain("<td>Staff review</td>");
+    expect(html).toContain("AI draft, changed before it was finalized");
+    expect(html).toContain("Code-built Safety seed, changed before it was finalized");
+    // OpenPlan knows the final text differs from the linked draft, not who changed it or where.
+    expect(html).not.toMatch(/Operator review|operator-edited|edited by (staff|the operator)|written by|authored by/i);
   });
 
   it("prints every time on the workspace calendar with its zone named (KI-2026-11-02-047)", () => {

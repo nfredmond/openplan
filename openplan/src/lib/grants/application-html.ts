@@ -29,7 +29,12 @@ import { KB_NARRATIVE_CAVEAT } from "@/lib/grants/kb-evidence";
 import { GRANT_MODELING_PLANNING_CAVEAT } from "@/lib/grants/modeling-evidence";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
-import { attachmentRequirementLabel, type ApplicationAttachmentRow, type ApplicationSectionRow } from "@/lib/grants/application";
+import {
+  APPLICATION_SECTION_STATUS_LABELS,
+  attachmentRequirementLabel,
+  type ApplicationAttachmentRow,
+  type ApplicationSectionRow,
+} from "@/lib/grants/application";
 import { formatMoney } from "@/lib/money/format";
 import {
   evidenceAppendicesMarkup,
@@ -149,13 +154,6 @@ export function applicationExportPacketLabel(pursuitKind: string | null | undefi
   return pursuitKind === "proposal" ? "Proposal packet" : "Application packet";
 }
 
-const SECTION_STATUS_LABELS: Record<string, string> = {
-  not_started: "Not started",
-  drafting: "Drafting",
-  operator_review: "Staff review",
-  final: "Final",
-};
-
 const ATTACHMENT_STATUS_LABELS: Record<string, string> = {
   missing: "Missing",
   in_progress: "In progress",
@@ -178,10 +176,10 @@ function attachmentStatusLabel(attachment: Pick<ApplicationAttachmentRow, "requi
 const ORIGIN_LABELS: Record<GrantApplicationSectionOrigin, string> = {
   operator_authored: "Typed or pasted into OpenPlan",
   ai_draft_unedited: "AI draft finalized unedited (passed the grounding gate)",
-  ai_draft_edited: "AI draft, edited by staff",
+  ai_draft_edited: "AI draft, changed before it was finalized",
   none: "No final text",
   safety_seed_unedited: "Code-built Safety seed, finalized unedited",
-  safety_seed_operator_edited: "Code-built Safety seed, edited by staff",
+  safety_seed_operator_edited: "Code-built Safety seed, changed before it was finalized",
 };
 
 const UTC_CALENDAR: WorkspaceCalendar = { timeZone: UTC_TIME_ZONE, source: "utc_fallback" };
@@ -482,7 +480,7 @@ function coverMarkup(data: GrantApplicationExportData, draftStamps: readonly str
 
 function sectionMarkup(entry: GrantApplicationExportSection): string {
   const { section } = entry;
-  const statusLabel = SECTION_STATUS_LABELS[section.status] ?? section.status;
+  const statusLabel = APPLICATION_SECTION_STATUS_LABELS[section.status] ?? section.status;
 
   if (section.status === "final" && section.final_markdown) {
     return `<section id="${esc(section.section_key)}" class="keep-whole">
@@ -598,7 +596,7 @@ function provenanceMarkup(sections: readonly GrantApplicationExportSection[], ca
                 : fromAiDraft ? "Not recorded" : "Not applicable";
             return `<tr>
           <td>${esc(section.title)}</td>
-          <td>${esc(SECTION_STATUS_LABELS[section.status] ?? section.status)}</td>
+          <td>${esc(APPLICATION_SECTION_STATUS_LABELS[section.status] ?? section.status)}</td>
           <td>${esc(ORIGIN_LABELS[provenance.origin])}</td>
           <td>${esc(model)}</td>
           <td>${esc(grounding)}</td>
