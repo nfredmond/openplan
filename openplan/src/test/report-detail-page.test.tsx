@@ -1344,6 +1344,9 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     } } }], error: null });
     await renderReport("packet");
     expect(screen.getByText("Linked runs").parentElement).toHaveTextContent("Unavailable");
+    const analysis = screen.getByRole("heading", { name: "Corridor analysis" }).closest(".module-record-main")!;
+    expect(analysis).toHaveTextContent("Unavailable");
+    expect(analysis.querySelector(".lucide-circle-check")).toBeNull();
     const summary = screen.getByRole("region", { name: "Saved evidence summary" });
     expect(summary).toHaveTextContent("4 linked runs");
     expect(summary).toHaveTextContent("2 scenario sets");
@@ -2681,6 +2684,20 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       expect(
         screen.getAllByText(/this project's live deliverables/i).length
       ).toBeGreaterThan(0);
+    });
+
+    it("does not call project records unchanged when one list could not be read and the rest match", async () => {
+      artifactsOrderMock.mockResolvedValueOnce({
+        data: [{ id: "artifact-1", artifact_kind: "html", generated_at: "2026-03-28T18:00:00.000Z", metadata_json: { sourceContext: {
+          projectRecordsSnapshot: { deliverables: { count: 2, latestTitle: null, latestAt: null }, risks: { count: 0, latestTitle: null, latestAt: null } } } } }],
+        error: null,
+      });
+      deliverablesOrderMock.mockResolvedValueOnce({ data: null, error: { message: "permission denied" } });
+      risksOrderMock.mockResolvedValueOnce({ data: [], error: null });
+      await renderReport("history");
+
+      const row = screen.getAllByText(/This comparison did not cover deliverables/i)[0].parentElement!;
+      expect(row).toHaveTextContent(/^Project records ?Unassessed/i);
     });
 
     it("renders an honest error instead of a 404 when the report row could not be read", async () => {

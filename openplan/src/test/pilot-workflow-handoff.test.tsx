@@ -37,6 +37,16 @@ describe("PilotWorkflowHandoff", () => {
     expect(screen.queryByText("Not linked")).toBeNull();
   });
 
+  it("does not check a step, or call it missing, when its link could not be read", () => {
+    const { container } = render(<PilotWorkflowHandoff currentStep="packet" projectId="proj" engagementCampaignId="campaign"
+      unavailableSteps={["context", "analysis", "engagement"]} />);
+    expect(screen.getAllByText("Unavailable")).toHaveLength(3);
+    expect(screen.queryByText("Linked")).toBeNull();
+    expect(screen.queryByText("Not linked")).toBeNull();
+    expect(container.querySelector(".lucide-circle-check")).toBeNull();
+    expect(hrefOf("Review campaign")).toBe("/engagement/campaign");
+  });
+
   it("carries the project into the analysis step, not just the engagement step", () => {
     render(<PilotWorkflowHandoff projectId="proj-a" />);
 

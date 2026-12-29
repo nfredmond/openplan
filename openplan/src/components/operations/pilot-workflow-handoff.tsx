@@ -33,6 +33,8 @@ type PilotWorkflowStep = {
 type PilotWorkflowHandoffProps = {
   currentStep?: PilotWorkflowStepKey;
   hasAnalysis?: boolean;
+  /** Steps whose saved link could not be read, so they are neither linked nor missing. */
+  unavailableSteps?: PilotWorkflowStepKey[];
   canGenerateReport?: boolean;
   projectId?: string | null;
   reportId?: string | null;
@@ -118,6 +120,7 @@ function buildPilotWorkflowSteps(input: {
 export function PilotWorkflowHandoff({
   currentStep,
   hasAnalysis = false,
+  unavailableSteps = [],
   canGenerateReport = false,
   projectId,
   reportId,
@@ -149,8 +152,9 @@ export function PilotWorkflowHandoff({
         {steps.map((step) => {
           const Icon = step.icon;
           const isCurrent = step.key === currentStep;
-          const isComplete = !isCurrent && linked[step.key];
-          const statusLabel = isCurrent ? "Current step" : isComplete ? "Linked" : "Not linked";
+          const isUnavailable = unavailableSteps.includes(step.key);
+          const isComplete = !isCurrent && !isUnavailable && linked[step.key];
+          const statusLabel = isCurrent ? "Current step" : isUnavailable ? "Unavailable" : isComplete ? "Linked" : "Not linked";
           const rowClassName = [
             "module-record-row transition-colors hover:border-emerald-600/30 hover:bg-emerald-500/[0.05]",
             isCurrent ? "border-emerald-600/35 bg-emerald-500/[0.07]" : "",

@@ -945,9 +945,11 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
           ? "count changed"
           : timingChanges.length > 0
             ? "updated"
-            : "unchanged",
+            : projectRecordReadFailures.size > 0
+              ? "unassessed"
+              : "unchanged",
       // The second half names what this comparison did NOT cover, so a partial
-      // check is not read as a whole one.
+      // check is not read as a whole one, nor counted as unchanged.
       detail: [
         summarizeProjectRecordDrift(countChanges.length > 0 ? countChanges : timingChanges),
         describeUncoveredProjectRecords(projectRecordReadFailures),
@@ -1063,6 +1065,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       evidenceSummaryDigest={evidenceSummaryDigest}
       fundingSummaryDigest={fundingSummaryDigest}
       engagementCampaign={engagementCampaign}
+      engagementCampaignId={engagementCampaignId}
+      campaignLinkUnreadable={sectionsUnreadable}
       engagementPublicHref={engagementPublicHref}
       currentReportPacketFreshness={currentReportPacketFreshness}
       generationReadiness={generationReadiness}

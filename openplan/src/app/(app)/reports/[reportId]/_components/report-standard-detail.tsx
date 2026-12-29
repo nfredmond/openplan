@@ -106,6 +106,8 @@ type ReportStandardDetailProps = {
   /** Saved labels only, never additional picker choices. */
   citedModelRunDetails?: ComponentProps<typeof ReportSavedEvidence>["citedModelRunDetails"];
   citationLinksUnreadable?: boolean;
+  /** The sections that may name a campaign could not be read. */
+  campaignLinkUnreadable?: boolean;
   agreementEvidence?: ReportAgreementEvidence[];
   agreementCorridorSelections?: AgreementCorridorSelection[];
   aerialOrthoCatalog?: AerialOrthoCatalog;
@@ -119,6 +121,8 @@ type ReportStandardDetailProps = {
   evidenceSummaryDigest: ReportEvidenceChainDigest | null;
   fundingSummaryDigest: ReportFundingDigest | null;
   engagementCampaign: EngagementCampaignLinkRow | null;
+  /** The campaign this report was saved with, whether or not its record loaded. */
+  engagementCampaignId?: string | null;
   engagementPublicHref: string | null;
   currentReportPacketFreshness: ReportPacketReviewProps["packetFreshness"];
   generationReadiness: ReportPacketReviewProps["generationReadiness"];
@@ -147,6 +151,7 @@ export function ReportStandardDetail({
   citedModelRunIds = [],
   citedModelRunDetails = [],
   citationLinksUnreadable = false,
+  campaignLinkUnreadable = false,
   agreementEvidence = [],
   agreementCorridorSelections = [],
   aerialOrthoCatalog,
@@ -160,6 +165,7 @@ export function ReportStandardDetail({
   evidenceSummaryDigest,
   fundingSummaryDigest,
   engagementCampaign,
+  engagementCampaignId = engagementCampaign?.id ?? null,
   engagementPublicHref,
   currentReportPacketFreshness,
   generationReadiness,
@@ -410,9 +416,14 @@ export function ReportStandardDetail({
         currentStep="packet"
         hasAnalysis={!citationLinksUnreadable && savedRunCount > 0}
         canGenerateReport={canWrite}
-        projectId={project?.id ?? null}
+        projectId={report.project_id}
         reportId={report.id}
-        engagementCampaignId={engagementCampaign?.id ?? null}
+        engagementCampaignId={engagementCampaignId}
+        unavailableSteps={[
+          ...(report.project_id && !project ? ["context" as const] : []),
+          ...(citationLinksUnreadable ? ["analysis" as const] : []),
+          ...((engagementCampaignId ? !engagementCampaign : campaignLinkUnreadable) ? ["engagement" as const] : []),
+        ]}
         publicEngagementHref={engagementPublicHref}
         title={canWrite ? "Report preparation" : "Report sources"}
         description="Review the project, analysis and public comments before sharing the report."
