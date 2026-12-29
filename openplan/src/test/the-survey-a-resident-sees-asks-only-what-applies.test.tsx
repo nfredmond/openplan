@@ -423,6 +423,8 @@ describe("saving a part-finished survey, from the page a resident is on", () => 
     expect(
       screen.getByRole("button", { name: new RegExp(ES.messages.messages["survey.saveForLater"], "i") })
     ).toBeInTheDocument();
-    expect(screen.getByText(/se quedan en este navegador/i)).toBeInTheDocument();
+    const note = screen.getByText(/guarda un borrador en este sitio/i);
+    expect(note).toHaveTextContent(ES.messages.messages["survey.saveForLater"]);
+    expect(note).toHaveTextContent(/este navegador y en este dispositivo/i);
   });
 });
