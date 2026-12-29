@@ -57,7 +57,7 @@ export function ReimbursementPanel({ programId, userId, reports }: { programId: 
   try {
    if (queue) { const response = await fetch(fileUrl, { method: "POST" }); const body = await response.json(); if (!response.ok) throw new Error(body.error); }
    const response = await fetch(fileUrl); const body = await response.json(); if (!response.ok) throw new Error(body.error); setFiles(f => ({ ...f, [fileKey]: body }));
-  } catch (e) { setFiles(f => ({ ...f, [fileKey]: { status: "unavailable", error: describeRequestFailure(e, "get the packet file") } })); }
+  } catch (e) { setFiles(f => ({ ...f, [fileKey]: { status: "unavailable", error: queue ? describeRequestFailure(e, "prepare the packet file") : describeReadFailure(e, "check the packet file") } })); }
  }
  return <><section {...refusal.pressed} id="reimbursement-packets" className="space-y-5 rounded-xl border p-4 min-w-0">
   <h3 className="text-xl font-semibold">Reimbursement packets</h3>
