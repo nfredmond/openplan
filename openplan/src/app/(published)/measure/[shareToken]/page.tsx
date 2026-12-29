@@ -345,14 +345,14 @@ export default async function PublicMeasureOversightPage({
         .select("id, measure_fund_id, period_label, fiscal_year_label, period_start, period_end, forecast_amount, forecast_basis_note, received_amount, received_on, receipt_source_note", { count: "exact" })
         .eq("measure_fund_id", fund.id).order("period_start").order("id").range(from, to)),
     readMeasureRows<MeasureRecipientRecord>((from, to) =>
-      supabase.from("measure_recipients").select("id, name, recipient_kind, is_active", { count: "exact" })
+      supabase.from("measure_recipients").select("id, name, recipient_kind, is_active, created_at, updated_at", { count: "exact" })
         .eq("measure_fund_id", fund.id).order("id").range(from, to)),
     readMeasureRows<MeasureAllocationRuleRecord>((from, to) =>
       supabase.from("measure_allocation_rules").select("id, measure_fund_id, rule, effective_from", { count: "exact" })
         .eq("measure_fund_id", fund.id).order("id").range(from, to)),
     readMeasureRows<MeasureAllocationRecord>((from, to) =>
       supabase.from("measure_allocations")
-        .select("id, measure_fund_id, period_id, category_id, recipient_id, allocation_rule_id, amount, computation_basis", { count: "exact" })
+        .select("id, measure_fund_id, period_id, category_id, recipient_id, allocation_rule_id, amount, computation_basis, created_at", { count: "exact" })
         .eq("measure_fund_id", fund.id).order("id").range(from, to)),
     readMeasureRows<MeasureOffTheTopTakeRecord>((from, to) =>
       supabase.from("measure_period_off_the_top")
@@ -476,7 +476,7 @@ export default async function PublicMeasureOversightPage({
   if (undistributed.length > 0 && recipientsResult.data) {
     const recipients = recipientsResult.data;
     const basisResult = await readMeasureLinks<MeasureRecipientBasisValueRecord>(supabase, "measure_recipient_basis_values",
-      "id, recipient_id, basis_id, vintage_label, basis_value", recipients.map((recipient) => recipient.id));
+      "id, recipient_id, basis_id, vintage_label, basis_value, created_at", recipients.map((recipient) => recipient.id));
     if (!reads.check("which cities and districts have the figures the split needs", basisResult)) {
       undistributed = undistributedMoney(allocations, rules, { recipients, basisValues: basisResult.data ?? [] });
     }

@@ -111,7 +111,8 @@ function rowsFor(table: string): unknown {
     case "measure_recipient_basis_values":
       return scenario.basisValues ?? [];
     case "measure_recipients":
-      return [{ id: "r-1", measure_fund_id: MEASURE_ID, name: "City of Example Falls", recipient_kind: "municipality" }];
+      return [{ id: "r-1", measure_fund_id: MEASURE_ID, name: "City of Example Falls", recipient_kind: "municipality",
+        created_at: "2025-07-01T09:00:00+00:00", updated_at: "2025-07-01T09:00:00+00:00" }];
     case "measure_allocation_rules":
       return scenario.rules ?? [{ id: "rule-1", rule: ORDINANCE_RULE, effective_from: "2025-01-01" }];
     case "measure_allocations":
@@ -686,7 +687,9 @@ describe("the annual statement route", () => {
       basisDefinitions: [{ id: "population", label: "Population", statedSourceNote: "State estimate" }],
       categories: [{ id: "streets", label: "Street repairs", percentOfAllocable: 100,
         distribution: { kind: "return_to_source", basisId: "population" } }] };
-    for (const line of scenario.allocations) line.recipient_id = null;
+    for (const line of scenario.allocations) {
+      Object.assign(line, { recipient_id: null, created_at: "2025-10-02T09:00:00+00:00" });
+    }
   }
 
   it("says a year with nothing reported is not reported yet, and keeps a reported zero", async () => {

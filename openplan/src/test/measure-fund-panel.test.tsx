@@ -622,9 +622,9 @@ describe("the allocation column says little, and says it once", () => {
   it("says what a saved allocation could not distribute, to viewers too", () => {
     render(<MeasureFundPanel measureId="m" currencyCode="USD" canWrite={false} {...panelProps([ROWS[0]], { allocationRowCount: 3,
       undistributed: [{ periodId: REPORTED, categoryId: "roads", categoryLabel: "Local roads", amount: 1094822.52,
-        reason: "Missing Population figure (2025): Birch." }] })} />);
+        reason: "Missing Population figure: Birch." }] })} />);
     expect(screen.getByRole("row", { name: /FY26 Q1/ })).toHaveTextContent(
-      "Not distributed: Local roads, $1,094,822.52. Missing Population figure (2025): Birch.");
+      "Not distributed: Local roads, $1,094,822.52. Missing Population figure: Birch.");
   });
 
   it("says what was not distributed beside the result of applying the ordinance", async () => {

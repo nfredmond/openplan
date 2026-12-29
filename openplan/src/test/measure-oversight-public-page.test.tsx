@@ -447,16 +447,24 @@ describe("money a purpose holds that no area was given", () => {
     const [version] = tableData.measure_allocation_rules as Array<{ rule: { categories: Array<{ distribution: unknown }>; basisDefinitions: unknown[] } }>;
     version.rule.categories[0].distribution = { kind: "return_to_source", basisId: "population" };
     version.rule.basisDefinitions = [{ id: "population", label: "Population", statedSourceNote: "PRIVATE source note" }];
-    tableData.measure_recipient_basis_values = [
-      { id: "b1", recipient_id: "r-city", basis_id: "population", vintage_label: "2025", basis_value: "100", basis_source_note: "PRIVATE" }];
+    const [before, saved] = ["2025-10-01T09:00:00+00:00", "2025-10-02T09:00:00+00:00"];
+    for (const row of tableData.measure_recipients as Array<Record<string, unknown>>) row.created_at = row.updated_at = before;
+    for (const row of tableData.measure_allocations as Array<Record<string, unknown>>) row.created_at = saved;
+    tableData.measure_recipient_basis_values = [{ id: "b1", recipient_id: "r-city", basis_id: "population",
+      vintage_label: "2025", basis_value: "100", basis_source_note: "PRIVATE", created_at: before }];
   }
 
   it("says how much, for which purpose, and which area has no figure", async () => {
     holdStreets();
     await renderPage();
     expect(plain(purposeRow("Local streets and roads", "FY26 Q1").textContent)).toContain(
-      "Not distributed: USD 1,905,686.71. Missing Population figure (2025): Example Valley Transit District.");
+      "Not distributed: USD 1,905,686.71. Missing Population figure: Example Valley Transit District.");
     expect(document.body.textContent).not.toContain("PRIVATE");
+    // What changed after the money was held is told apart by these dates, so each read must ask for them.
+    for (const [table, dates] of [["measure_allocations", ["created_at"]], ["measure_recipient_basis_values", ["created_at"]],
+      ["measure_recipients", ["created_at", "updated_at"]]] as const) {
+      expect(readLog.find((read) => read.table === table)!.columns.split(/,\s*/)).toEqual(expect.arrayContaining([...dates]));
+    }
   });
 
   it("still states the amount when the figures cannot be read, and names nobody", async () => {
