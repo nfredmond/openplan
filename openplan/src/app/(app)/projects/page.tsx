@@ -264,6 +264,7 @@ export default async function ProjectsPage({
       (from, to) => supabase.from("reports")
         .select("id, project_id, title, status, updated_at, generated_at, latest_artifact_kind", { count: "exact" })
         .eq("workspace_id", workspaceId)
+        .not("project_id", "is", null)
         .order("updated_at", { ascending: false }).order("id", { ascending: false }).range(from, to),
       "The project report read stopped before its last page.",
       { exactCount: true },

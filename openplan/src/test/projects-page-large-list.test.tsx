@@ -137,6 +137,17 @@ describe("a workspace with 1,250 projects", () => {
     }
   });
 
+  it("never sends unlinked reports to packet checks", async () => {
+    const db = buildLargeDb();
+    db.reports = Array.from({ length: 501 }, (_, i) => ({
+      id: String(i), workspace_id: WS, title: "Regional report", project_id: null,
+    }));
+    const { fake } = await renderPage({}, db);
+    const reads = fake.queries.filter((query) => query.table === "reports");
+    expect(reads).toHaveLength(1);
+    expect(reads[0].ops).toContainEqual({ verb: "not", args: ["project_id", "is", null] });
+  });
+
   it("starts the independent reads together instead of one after another", async () => {
     const { fake } = await renderPage();
     // Requests are recorded as they are sent. Import history and reports go out

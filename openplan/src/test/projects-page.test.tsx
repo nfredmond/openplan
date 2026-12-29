@@ -57,7 +57,7 @@ const reportsSelectMock = vi.fn(() => ({
   in: reportsInMock,
   eq: () => {
     let snapshot: { data: unknown[] | null; error: null } | undefined;
-    const query = { order: () => query, range: async (from: number, to: number) => {
+    const query = { not: () => query, order: () => query, range: async (from: number, to: number) => {
       snapshot ??= await reportsOrderMock();
       return { ...snapshot, data: snapshot?.data?.slice(from, to + 1) ?? null };
     } };
