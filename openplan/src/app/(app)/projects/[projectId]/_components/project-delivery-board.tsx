@@ -12,7 +12,8 @@ import {
 } from "@/components/projects/record-assignee";
 import { RecordAssigneeControl } from "@/components/projects/record-assignee-control";
 import { RecordEditControl, type AwardChoice } from "@/components/projects/record-edit-control";
-import type { BillingInvoiceSummary } from "@/lib/invoicing/invoice-records";
+import { requestsLeftOutText, requestTotalsText } from "@/lib/grants/reimbursement-summary";
+import type { BillingInvoiceRecordLike, BillingInvoiceSummary } from "@/lib/invoicing/invoice-records";
 import {
   DELIVERABLE_PACE_LABELS,
   deliverableBudgetPaceTone,
@@ -24,7 +25,7 @@ import { UTC_TIME_ZONE, calendarDayOf, todayIn, type WorkspaceCalendar } from "@
 import { projectPhaseText } from "@/lib/projects/status-report";
 import { RETURNED_SUBMITTAL_STATUS, formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import {
-  WITHDRAWN_LABEL,
+  withdrawnLabel,
   buildProjectControlHref,
   projectControlLinkLabel,
   fmtCurrency,
@@ -70,15 +71,15 @@ type ProjectDeliveryBoardProps = {
   invoicesReadFailed?: boolean;
   /** Set when the complete invoice read came back short: invoice totals are withheld with this reason. */
   invoiceTotalsWithheldReason?: string | null;
+  /** The invoice amounts are totaled from these, by currency; the counts come from `invoiceSummary`. */
+  projectInvoices: BillingInvoiceRecordLike[];
   /**
    * ACCEPTED AND IGNORED. The invoice register moved to `ProjectInvoiceRegister`
-   * so it sits with this project's funding; the summary tile above still reports
-   * claims from `invoiceSummary`. These three stay declared, and only declared,
-   * so callers written against the old shape still type-check while they are
-   * updated. Delete them — and the callers still passing them — together.
+   * so it sits with this project's funding. These two stay declared, and only
+   * declared, so callers written against the old shape still type-check while
+   * they are updated. Delete them — and the callers still passing them — together.
    */
   projectInvoicesPending?: boolean;
-  projectInvoices?: BillingInvoice[];
   prioritizedProjectInvoices?: BillingInvoice[];
   prioritizedSubmittals: SubmittalRow[];
   /** Lanes holding more rows than were read: their counts print as "At least". */
@@ -121,6 +122,7 @@ export function ProjectDeliveryBoard({
   project,
   projectControlsSummary,
   invoiceSummary,
+  projectInvoices,
   recommendedReport,
   firstBlockedMilestone,
   firstOverdueMilestone,
@@ -220,7 +222,7 @@ export function ProjectDeliveryBoard({
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Outstanding invoices</p>
-            <p className="module-summary-value text-base leading-tight">{invoiceTotalsWithheldReason ? "Withheld" : fmtCurrency(invoiceSummary.outstandingNetAmount)}</p>
+            <p className="module-summary-value text-base leading-tight">{invoiceTotalsWithheldReason ? "Withheld" : requestTotalsText(projectInvoices, "outstanding")}</p>
             <p className="module-summary-detail">{invoiceTotalsWithheldReason ?? `${invoiceSummary.submittedCount} in review or awaiting payment.`}</p>
           </div>
           <div className="module-summary-card">
@@ -300,7 +302,7 @@ export function ProjectDeliveryBoard({
               {invoiceTotalsWithheldReason
                 ? invoiceTotalsWithheldReason
                 : invoiceSummary.totalCount
-                ? `${fmtCurrency(invoiceSummary.paidNetAmount)} paid · ${invoiceSummary.overdueCount} overdue. Net requested ${fmtCurrency(invoiceSummary.claimedNetAmount)}.${invoiceSummary.rejectedCount > 0 ? ` ${fmtCurrency(invoiceSummary.rejectedNetAmount)} rejected, not counted.` : ""}`
+                ? `${requestTotalsText(projectInvoices, "paid")} paid · ${invoiceSummary.overdueCount} overdue. Net requested ${requestTotalsText(projectInvoices, "requested")}. ${requestsLeftOutText(projectInvoices)}${invoiceSummary.rejectedCount > 0 ? ` ${requestTotalsText(projectInvoices, "rejected")} rejected, not counted.` : ""}`
                 : "Add invoices as you bill for project work."}
             </p>
             <div className="mt-3">
@@ -523,7 +525,7 @@ export function ProjectDeliveryBoard({
                 <div key={milestone.id} id={`project-milestone-${milestone.id}`} className="module-record-row scroll-mt-24">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      {milestone.withdrawn ? <StatusBadge tone="neutral">{WITHDRAWN_LABEL}</StatusBadge> : null}
+                      {milestone.withdrawn ? <StatusBadge tone="neutral">{withdrawnLabel(milestone.withdrawn)}</StatusBadge> : null}
                       <StatusBadge tone={milestone.withdrawn ? "neutral" : toneForMilestoneStatus(milestone.status)}>{recordCodeLabel(milestone.status)}</StatusBadge>
                       <StatusBadge tone="neutral">{recordCodeLabel(milestone.phase_code)}</StatusBadge>
                       <StatusBadge tone="info">{recordCodeLabel(milestone.milestone_type)}</StatusBadge>
@@ -639,7 +641,7 @@ export function ProjectDeliveryBoard({
                 <div key={submittal.id} id={`project-submittal-${submittal.id}`} className="module-record-row scroll-mt-24">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      {submittal.withdrawn ? <StatusBadge tone="neutral">{WITHDRAWN_LABEL}</StatusBadge> : null}
+                      {submittal.withdrawn ? <StatusBadge tone="neutral">{withdrawnLabel(submittal.withdrawn)}</StatusBadge> : null}
                       <StatusBadge tone={submittal.withdrawn ? "neutral" : toneForSubmittalStatus(submittal.status)}>{recordCodeLabel(submittal.status)}</StatusBadge>
                       <StatusBadge tone="info">{recordCodeLabel(submittal.submittal_type)}</StatusBadge>
                       {/* agency_label (below) names the REVIEWING agency; this

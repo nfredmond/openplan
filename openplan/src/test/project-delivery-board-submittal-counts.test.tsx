@@ -42,6 +42,7 @@ function renderBoard(milestones: Records[0], submittals: Records[1], listed = fa
   const summary = buildProjectControlsSummary(milestones, submittals, [], undefined, "2026-03-10T00:00:00.000Z");
   render(
     <ProjectDeliveryBoard
+      projectInvoices={[]}
       assigneeRoster={{ ok: true, members: [] }}
       canWrite
       project={PROJECT}

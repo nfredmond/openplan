@@ -1,6 +1,6 @@
 # OpenPlan known issues
 
-What is open or accepted, one row each: 82 open and 181 accepted. **Open** means a change to OpenPlan
+What is open or accepted, one row each: 97 open and 181 accepted. **Open** means a change to OpenPlan
 would fix it. **Accepted** means it stays, for the reason in the last column.
 Closed rows, each row's dated history and its full earlier wording are in
 [KNOWN_ISSUES_CLOSED.md](KNOWN_ISSUES_CLOSED.md). Work is scheduled only in
@@ -50,6 +50,7 @@ Rows are grouped by the module a user meets them in.
 | KL-2026-09-04-027 | Limit | Accepted | Contract baselines and forecasts are built. No practicing project manager has been watched using them for a week. | Stays: an observation, not a code change. |
 | KL-2026-09-04-056 | Limit | Accepted | Milestone, submittal and invoice rows do not cover right-of-way, utilities, checked quantities, payroll or field evidence. | Stays: needs specialists and real packages (roadmap M10 and M14). |
 | KL-2026-09-09-002 | Limit | Accepted | Delivery forecasts are measured up to 200 tasks, 100 staff and 731 days. Unknown currency and overlapping holds are left unassessed, and reminder email is not set up. No project manager or finance reviewer has accepted the workflow. | Stays: acceptance and email transport are outside decisions. |
+| KI-2026-12-29-032 | Low | Open | A project funding need saved as 0 is counted as no need set. | Keep a recorded zero apart from a blank. |
 
 ## Reports
 
@@ -76,6 +77,7 @@ Rows are grouped by the module a user meets them in.
 | --- | --- | --- | --- | --- |
 | KI-2026-11-02-053 | High | Open | On a public plan page, a link that points at another workspace's model run would show that run's title. Project reads are already limited to the plan's workspace. | Limit the run title read to the plan's own workspace. |
 | KL-2026-09-04-031 | Limit | Accepted | A regional plan has a fixed chapter shell, no register of policy dispositions, and no complete frozen adopted revision. | Stays: a large adoption redesign on the roadmap (M12). |
+| KI-2026-12-29-031 | Low | Open | A new board packet can print "Recorded match: 0 USD" when an award's match was left blank. The project page says the match is not recorded. | Read whether the match was entered. |
 
 ## Land use plans
 
@@ -103,6 +105,7 @@ Rows are grouped by the module a user meets them in.
 | KL-2026-09-09-001 | Limit | Accepted | Work program reimbursement packets are not checked against a funder's prescribed forms or real eligibility decisions. A source belongs to one packet, and moving a reservation, reopening an accepted packet and final close-out are not built. | Stays: forms and eligibility are agency decisions. The unbuilt parts wait on the roadmap. |
 | KI-2026-09-06-088 | Record | Accepted | Work program preparation passed its September exercise. A revision without a frozen source register keeps readable HTML only, and whole-cycle administration is not shown. | Stays as a recorded boundary, not a defect. |
 | KI-2026-12-29-014 | Low | Open | A sales tax measure period does not store which edition of the population, road mile or revenue figures it used. A figure that was removed later can be named wrongly. | Store the edition with the period. Needs a migration. |
+| KI-2026-12-29-028 | Low | Open | A saved measure period does not record which edition of population or road figures it used, so after a reload its row cannot say. | Save the edition with the period. Needs a migration. |
 
 ## Grants
 
@@ -142,6 +145,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-11-16-082 | Low | Accepted | An application PDF writes times two ways: workspace time on the cover and UTC in the appendices. | Stays until a rule says whose calendar appendix times follow. |
 | KI-2026-11-16-126 | Low | Accepted | In an application PDF a tall section starts on a new page, so a page can end with white space. Not printed on hosted since. | Stays: a stated limit of the layout. |
 | KI-2026-12-29-011 | Medium | Open | Once an award has recorded terms, its project's still unfunded, coverage, requested, paid and outstanding figures say they cannot be worked out, because the project's funding need does not record its currency or what it counts. | Record both on the funding need. |
+| KI-2026-12-29-020 | Medium | Open | Reports, plan packets, exports, the Planner Agent and reimbursement worksheets count an award match that was never entered as $0.00. Grants and a project's Funding tab leave it out and say so. | Read whether a match was entered in every place that adds matches. |
 | KI-2026-12-29-012 | Low | Open | Editing an award's dates and its obligation milestone are two saves, and a claim added between the check and the save can leave an award below its claimed total. The screen says when only one saved. | Save them in one step. Needs a migration. |
 | KI-2026-12-29-013 | Low | Open | A submittal returned for revision has one date, so the resubmit day replaces the first due date. No reminder is sent for it. | Store the resubmit day. Needs a migration. |
 | KL-2026-09-04-037 | Limit | Accepted | OpenPlan helps a consultant prepare a proposal. It does not run an agency's procurement with sealed receipt, evaluation, protests and award. | Stays: needs outside legal authority (roadmap M14). |
@@ -150,6 +154,8 @@ Rows are grouped by the module a user meets them in.
 | KL-2026-11-01-002 | Limit | Accepted | An installation with no browser engine writes application PDFs with the built-in writer, which leaves out the drawn map. The ranked table and source lines stay as text. | Stays: the stated fallback. See KI-2026-11-14-301 for the notice. |
 | KL-2026-11-01-003 | Limit | Accepted | Letters of support and other attachments are listed in the application checklist, not placed inside the file. The appendices name only the most recent Safety report used. | Stays with KL-2026-09-04-039: a whole application package is a larger piece of work. |
 | KL-2026-11-01-004 | Limit | Accepted | An application PDF cannot be used as a source in the award handoff. A stored export's hash shows the file is unchanged, not who wrote it. The appendices have not been exported on the hosted site in an identified-build journey. | Stays: the handoff refusal is deliberate, and the hosted export waits for a hosted exercise. |
+| KI-2026-12-29-029 | Medium | Open | For an award with recorded terms, the claims summary on the project Funding tab, regional plan totals, report funding figures and the dashboard still say reimbursement is not assessed. Grants and Invoicing give the totals by currency. | Use the same totals everywhere. |
+| KI-2026-12-29-030 | Low | Open | After a funder rescinds an award, a report due under it can be a project's next date in the projects list with no word that the award was rescinded. Other lists say so. | Mark it there too. |
 
 ## Invoices and reimbursements
 
@@ -169,6 +175,9 @@ Rows are grouped by the module a user meets them in.
 | KL-2026-09-04-061 | Limit | Accepted | Several source manuals are drafts, out of date or unread, so their rules are not relied on. | Stays as a recorded research limit. |
 | KL-2026-09-08-001 | Limit | Accepted | Contract reconciliation is tested with made-up agreements only. Full financial acceptance, scheduling, forecast finish dates and close-out are unproved, and older net receivables treat a payment as covering the whole invoice. | Stays: needs real finance review. |
 | KL-2026-12-29-001 | Limit | Accepted | The sent and paid dates on a client invoice cannot be corrected once saved. OpenPlan asks for the date first and refuses a later day than today. | Stays: an issued invoice is kept as issued. Void it and issue a corrected one. |
+| KI-2026-12-29-025 | Medium | Open | The files of a contract snapshot or closeout print an overpaid invoice as a negative open balance. The contract page shows money overpaid apart from money to collect. | Use the page's wording for new closeouts and leave saved ones as they are. |
+| KI-2026-12-29-026 | Low | Open | A contract snapshot takes its cutoff from the clock of the browser that makes it. | Use the server's time. |
+| KI-2026-12-29-027 | Low | Open | The not-to-exceed warning compares one new invoice and the sent ones with the limit. Several drafts that each fit but pass the limit together give no warning until some are sent. | Say when drafts and sent invoices together pass the limit. |
 
 ## Travel modeling, scenarios and model validation
 
@@ -205,6 +214,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-11-16-122 | Low | Open | The tract hover note and some sentences describe the equity proxy in fixed words, not from its constants, and the benefit-cost memo prints "1 years". | Read the lines from the constants and fix the plural. |
 | KI-2026-11-16-037 | Medium | Accepted | Without a Census key a corridor run has no tract data and withholds its equity score. Without a Mapbox key or an open map style address, the Safety and Corridor maps do not draw. | Stays: working as designed. A bundled default style is a tile-source decision. |
 | KI-2026-12-29-015 | Low | Open | An older run that did not save which Census counts were withheld cannot tell a withheld count from a real 0 or 100 percent. | Run the analysis again to clear it. |
+| KI-2026-12-29-021 | Low | Open | Model runs and representativeness results saved before December 29, 2026 do not state which census tracts they left out. Two such runs can still be compared even if their areas differed. | Run them again to clear it. |
 | KL-2026-12-29-002 | Limit | Accepted | If one county's Census figures cannot be read, a corridor run shows no Census figures at all, even when that county touches only a corner of the area. | Stays: part of an area would read as the whole. Running again asks only for the county that failed. |
 
 ## Safety
@@ -250,6 +260,8 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-11-15-012 | Low | Accepted | Nineteen refreshed portal sentences in other languages have not been read by a fluent reader. | Stays: needs fluent readers. |
 | KI-2026-11-15-040 | Low | Accepted | The test that sweeps review files for raw codes would miss a few shapes the export does not print today, such as an id without hyphens. | Stays: low value until an export prints such a shape. |
 | KI-2026-12-29-016 | Medium | Open | On a campaign page, the count of crashes near public comments fails in a workspace that holds a whole county's crashes, about 90,000 or more. The page says part of the data is unavailable. | Make the search faster in the database. Needs a migration. |
+| KI-2026-12-29-022 | Low | Open | On a survey budget question, a problem found after sending is explained in English in every language the survey offers. | Send a code and translate the message on the page. |
+| KI-2026-12-29-023 | Low | Open | Engagement review files print the filters used as raw codes and show a file checksum. | Print the filters in words and drop the checksum from the page. |
 | KL-2026-09-07-002 | Limit | Accepted | Engagement has not been evaluated with a screen reader, by touch, or by speakers of other languages. Dense report-map labels can overlap, and with browser storage switched off a draft comment or photo is not restored after a reload. | Stays: evaluation with people, not a code defect. |
 | KL-2026-09-13-001 | Limit | Accepted | A cached public translation made before September 13, 2026 cannot be shown to be complete. Translation quality and usefulness to agencies are not established. | Stays: old cache entries cannot be proved after the fact, and quality needs readers of each language. |
 | KL-2026-09-14-001 | Limit | Accepted | Location data is removed from resident photos, and staff have no switch to keep it. | Stays: a switch adds little. |
@@ -302,6 +314,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-10-12-016 | Medium | Accepted | Dates follow the workspace calendar. No reminder email has been seen to arrive from the hosted site. | Stays until a real reminder delivery is checked on hosted. |
 | KI-2026-12-29-018 | Low | Open | The daily reminder run stops at 100,000 due items of one kind across the installation and leaves out the oldest overdue ones. The server log says so. | Read them in parts. |
 | KL-2026-12-29-008 | Limit | Accepted | The My Work calendar file is a snapshot, so a date that moves needs a new download. No file is made when one kind of record has 100 or more dates in the next 12 months. | Stays: a live calendar needs a stored secret and a migration. |
+| KI-2026-12-29-033 | Low | Open | The database keeps one reminder for each person, record and day. If a grant closing moves back to a day whose reminder was already read, no new reminder is sent. | Let a reminder name the change it is about. Needs a migration. |
 
 ## Workspace setup, accounts and sign-up
 
@@ -313,6 +326,7 @@ Rows are grouped by the module a user meets them in.
 | KL-2026-09-04-044 | Limit | Open | An agency cannot download all of its own records in one file to leave, move or answer a records request. | A workspace export job. Probably needs a migration. |
 | KI-2026-10-12-013 | High | Accepted | Sign-up has no bot check, so a flood of sign-ups could use up the hosted mail allowance. Update emails are capped. | Stays until the operator adds a CAPTCHA key and turns the hosted setting on. |
 | KI-2026-12-29-019 | Low | Open | Changing a member's role, and deleting a draft request, check the person's access just before the write, not in the same step. | Do both in one database command. Needs a migration. |
+| KI-2026-12-29-024 | Low | Open | If a second person signs in from another tab of the same browser, a page that was already open saves as that person until it is reloaded. | Compare the signed-in person before each save. |
 
 ## Whole product
 
@@ -332,6 +346,7 @@ Rows are grouped by the module a user meets them in.
 | KL-2026-12-29-009 | Limit | Accepted | Unsaved text in a grant application section or a plan chapter is kept only in that browser tab. Closing the tab loses it. | Stays: saving stores the text on the server. Unsaved typing is not sent. |
 | KL-2026-12-29-010 | Limit | Accepted | In a very large workspace some totals stop: the dashboard award figure at 200 awards or 2,000 reimbursement requests, Planner Agent totals past 6,000 records of a kind, and the project status report past 500 projects. Each says so. | Stays: no total is better than a short one. |
 | KL-2026-09-04-015 | Record | Accepted | The September first-week run ended with nine passes and three partial outcomes. No complete rerun on the corrected build was made. | Stays as a record. The September 7 release policy replaced whole-campaign gates. |
+| KI-2026-12-29-034 | Low | Open | About 50 forms still show the browser's own words, such as "Failed to fetch", when a request gets no answer, and a few routes can return a raw database message. | Use the shared sentence that says whether anything may have been saved. |
 
 ## Hosted site and operations
 

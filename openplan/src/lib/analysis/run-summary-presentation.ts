@@ -148,12 +148,13 @@ const UNMEASURED_FIGURE =
   /(?<=^|[.:,] )([a-z][^:.,(\n]*?)(?<!\b(?:was|were))(?: \([^\n]*?\))?(?::? not (?:measured|determined)|: N\/A| is not available for this study area)\b/gi;
 
 /**
- * A presented summary for a list: the scores, then what was not measured. Text
- * of any other shape is returned whole, without its blank lines.
+ * A presented summary for a list: the scores, and what was not measured as a
+ * line of its own, so a list that shortens the text never cuts it. Text of any
+ * other shape is returned whole, without its blank lines.
  */
-export function shortRunSummary(text: string): string {
+export function shortRunSummary(text: string): { text: string; notMeasured: string | null } {
   const scores = /^OpenPlan (screening scores: [^.\n]*\.)(?: (Overall: \d+\/100))?/m.exec(text);
-  if (!scores) return text.replace(/\n{2,}/g, "\n");
+  if (!scores) return { text: text.replace(/\n{2,}/g, "\n"), notMeasured: null };
   const lines = text.split("\n").filter((line) => !line.startsWith("Corridor Analysis Summary"));
   const missing = lines.flatMap((line) =>
     [...line.matchAll(UNMEASURED_FIGURE)].map(([, label]) =>
@@ -161,10 +162,10 @@ export function shortRunSummary(text: string): string {
       line.startsWith("Commute Mode Share: ") && label !== "Commute Mode Share" ? `${label} commute share` : label
     )
   );
-  return [
-    `${scores[1][0].toUpperCase()}${scores[1].slice(1)}${scores[2] ? ` ${scores[2]}.` : ""}`,
-    missing.length > 0 ? `Not measured: ${[...new Set(missing)].join(", ")}.` : null,
-  ].filter(Boolean).join("\n");
+  return {
+    text: `${scores[1][0].toUpperCase()}${scores[1].slice(1)}${scores[2] ? ` ${scores[2]}.` : ""}`,
+    notMeasured: missing.length > 0 ? `Not measured: ${[...new Set(missing)].join(", ")}.` : null,
+  };
 }
 
 /** A new or saved run as the result page may show it. The stored run is not changed. */

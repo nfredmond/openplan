@@ -287,7 +287,7 @@ export default async function EngagementCampaignDetailPage({
   const [
     reportProjects,
     [projectResult, categoriesResult, itemsResult, projectsResult, { reportsResult, reportSectionLinksResult, reportArtifactsResult }, rtpCycleResult, rtpChapterResult, publicSlugResult, crashCorroborationResult],
-    surveyQuestions,
+    surveyBuilder,
     surveyResults,
     surveyWaiting,
     closeLoopEntries,
@@ -389,6 +389,7 @@ export default async function EngagementCampaignDetailPage({
   const projects = projectsResult.data;
   const reports = reportsResult.data;
 
+  const surveyBuilderUnreadable = reads.check("this campaign's survey questions", surveyBuilder);
   // A count that came back with an error is not a count. One failed read left
   // "N approved responses" above "No active survey questions", and another
   // took the whole panel away as if nobody had answered.
@@ -820,12 +821,26 @@ export default async function EngagementCampaignDetailPage({
             )}
           </article>
 
-          <EngagementSurveyBuilder
-            campaignId={campaign.id}
-            categories={builderCategories}
-            initialQuestions={surveyQuestions}
-            canWrite={canManageContextLayers}
-          />
+          {surveyBuilderUnreadable ? (
+            <article className="module-section-surface">
+              <div className="module-section-header">
+                <div className="module-section-heading">
+                  <p className="module-section-label">Survey builder</p>
+                  <h3 className="module-section-title">Survey and form questions</h3>
+                </div>
+              </div>
+              <div className="mt-5">
+                <StateBlock tone="danger" title="Survey questions could not be loaded" description="Reload the page to try again." compact />
+              </div>
+            </article>
+          ) : (
+            <EngagementSurveyBuilder
+              campaignId={campaign.id}
+              categories={builderCategories}
+              initialQuestions={surveyBuilder.questions}
+              canWrite={canManageContextLayers}
+            />
+          )}
         </section>
 
         <SetupAdvancedGroup summary="Map layers, translations, offline comments, alternative participation methods, RTP, settings and public access.">
@@ -1337,6 +1352,7 @@ export default async function EngagementCampaignDetailPage({
 
       <PageTabPanel tabKey="record" active={activeTab === "record"}>
         <EngagementReviewFiles
+          userId={user.id}
           campaignId={campaign.id}
           categories={categories ?? []}
           calendar={workspaceCalendar}

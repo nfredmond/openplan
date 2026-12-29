@@ -148,6 +148,9 @@ describe("ESComplete dashboard caller", () => {
     const lane = async (canOpenContracts: boolean) => hrefs(await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices: false, canOpenContracts }));
     expect(await lane(true)).toContain("/invoicing/engagements/eng-1");
     expect(await lane(false)).not.toContain("/invoicing/engagements/eng-1");
+    // The contract page itself says what a contract with no project still needs.
+    results.set("invoicing_engagements", { data: [{ id: "eng-1", client_id: "client-1", project_id: null, title: "Corridor contract", status: "active", engagement_kind: "contract" }], error: null });
+    expect(await lane(true)).toContain("/invoicing/engagements/eng-1");
   });
   it("does not turn a failed workspace summary into totals from the visible register", async () => {
     rpc.mockResolvedValueOnce({ data: null, error: { code: "42501", message: "permission denied" } });

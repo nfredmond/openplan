@@ -1,3 +1,4 @@
+import { chapterPacket } from "./helpers/rtp-chapter-packet";
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 vi.mock("server-only", () => ({}));
 import { guidedReportSelectionFixture } from "@/test/fixtures/guided-report-evidence";
@@ -30,6 +31,9 @@ vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
       rtp_cycles: rows.flatMap((row: Record<string, unknown>) => Array.isArray(row.rtp_cycles) ? row.rtp_cycles : row.rtp_cycles ? [row.rtp_cycles] : []),
       ...planTables,
     };
+    if (db.report_artifacts[0]?.report_id === "report-rtp-1") {
+      Object.assign((db.report_artifacts[0].metadata_json as { sourceContext: object }).sourceContext, chapterPacket(db, rows[0]));
+    }
     const fake = createFakeSupabase(db, artifacts?.error ? { reports: artifacts.error.message } : safety?.error ? { safety_crash_ingests: safety.error.message } : {});
     const result = await actual.loadReportPacketFreshness(fake.client, options);
     packetProjectionMock(fake.selects.reports);

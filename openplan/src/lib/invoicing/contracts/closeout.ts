@@ -1,11 +1,13 @@
 import { cents, decimalText } from "@/lib/programs/work-program/reporting";
 import { currentActuals, reconcileContract } from "./reconciliation";
-import type { ContractState } from "./schema";
+import type { ActualVersion,ContractCommand,ContractState } from "./schema";
 import type { CloseoutCommand,CloseoutPosition,InvoicePosition,SettlementVersion } from "./closeout-schema";
 export function currentSettlementEvents(versions:SettlementVersion[],asOf="9999-12-31"){
  const latest=new Map<string,SettlementVersion>();for(const v of versions)if(!latest.has(v.content.eventId)||latest.get(v.content.eventId)!.version<v.version)latest.set(v.content.eventId,v);
  return [...latest.values()].filter(v=>v.content.state==="recorded"&&v.content.date<=asOf);
 }
+export const paidButOpen="The invoice is marked paid, but its payments leave an open balance.";
+const holdsUnresolved="The amount due now is not known: retained and disputed amounts overlap or exceed the open balance. A payment does not release either one.",holdsOverBalance="Retention and disputed amounts are more than the open balance.";
 /** Invoice obligations and cash events stay separate from incurred cost and gross contract fee. */
 export function settlementPosition(state:ContractState,asOf="9999-12-31"):InvoicePosition[]{
  const events=currentSettlementEvents(state.closeout?.settlements??[],asOf),actuals=currentActuals(state.actuals,asOf).filter(a=>a.command.status==="approved");
@@ -17,7 +19,8 @@ export function settlementPosition(state:ContractState,asOf="9999-12-31"):Invoic
   for(const a of legacy){if(a.amount===null){warnings.push("An earlier payment or credit has no amount.");continue;}seen.add(a.entry_id);if(a.command.category==="payment")payments+=cents(a.amount);else credits+=cents(a.amount);}
   for(const event of events.filter(e=>e.content.invoiceId===invoice.id&&e.content.direction===invoice.direction)){
    const e=event.content;if(e.currency!==invoice.currency)throw new Error("Settlement currency differs from its invoice.");
-   if(e.invoiceVersion!==invoice.version)warnings.push("The invoice changed after a settlement entry was saved. Check that entry.");
+   // A sent invoice of ours is kept as issued: only its status and paid date can change, and neither touches an entry.
+   if(invoice.direction==="received"&&e.invoiceVersion!==invoice.version)warnings.push("The invoice changed after a settlement entry was saved. Check that entry.");
    if(e.legacyActualId){const source=legacy.find(a=>a.entry_id===e.legacyActualId);if(!source||source.command.category!==e.kind||source.amount===null||cents(source.amount)!==cents(e.amount))warnings.push("A linked payment or credit changed or is missing.");else if(seen.has(e.legacyActualId)){seen.delete(e.legacyActualId);}else throw new Error("A legacy settlement source was linked twice.");continue;}
    const amount=cents(e.amount);
    if(e.kind==="payment")payments+=amount;else if(e.kind==="credit")credits+=amount;else if(e.kind==="refund")refunds+=amount;else if(e.kind==="adjustment_debit")adjustments+=amount;else if(e.kind==="adjustment_credit")adjustments-=amount;else if(e.kind==="retention_hold")retention+=amount;else if(e.kind==="retention_release")retention-=amount;else if(e.kind==="dispute_open")disputed+=amount;else disputed-=amount;
@@ -25,13 +28,39 @@ export function settlementPosition(state:ContractState,asOf="9999-12-31"):Invoic
   if(retention<BigInt(0)||disputed<BigInt(0)||refunds>payments)warnings.push("A release or refund is more than the amount held or paid.");
   const open=cents(invoice.gross)+adjustments-credits-payments+refunds;
   if(!/^[A-Z]{3}$/.test(invoice.currency))warnings.push("The invoice states no valid currency. Correct the issued invoice before recording it as settled.");
-  if(!invoice.datesKnown)warnings.push("The invoice dates are missing. Add them in Invoicing.");
-  if(invoice.legacyStatus==="paid"&&open!==BigInt(0))warnings.push("The invoice is marked paid, but its payments leave an open balance.");
+  if(!invoice.datesKnown)warnings.push("The invoice was sent without all its dates. Void it and issue a corrected one.");
+  if(invoice.legacyStatus==="paid"&&open!==BigInt(0))warnings.push(paidButOpen);
   const unresolvedHolds=(state.schemaVersion??0)>=7&&((retention>BigInt(0)&&disputed>BigInt(0))||retention+disputed>(open>BigInt(0)?open:BigInt(0)));
-  if(unresolvedHolds)warnings.push("The amount due now is not known: retained and disputed amounts overlap or exceed the open balance. A payment does not release either one.");
-  else if(retention+disputed>(open>BigInt(0)?open:BigInt(0)))warnings.push("Retention and disputed amounts are more than the open balance.");
-  return {...invoice,payments:decimalText(payments),credits:decimalText(credits),refunds:decimalText(refunds),adjustments:decimalText(adjustments),retention:decimalText(retention),disputed:decimalText(disputed),open:decimalText(open),currentlyDue:unresolvedHolds?null:decimalText(open-retention-disputed),warnings};
+  if(unresolvedHolds)warnings.push(holdsUnresolved);
+  else if(retention+disputed>(open>BigInt(0)?open:BigInt(0)))warnings.push(holdsOverBalance);
+  return {...invoice,payments:decimalText(payments),credits:decimalText(credits),refunds:decimalText(refunds),adjustments:decimalText(adjustments),retention:decimalText(retention),disputed:decimalText(disputed),open:decimalText(open),currentlyDue:unresolvedHolds?null:decimalText(open-retention-disputed),warnings:[...new Set(warnings)]};
  });
+}
+/**
+ * What is left to collect or pay on an invoice, and apart from it what was paid over the balance. A position keeps
+ * one signed figure, and closeouts and snapshots store it that way, so every screen and total splits it here.
+ */
+export function splitBalance(position:Pick<InvoicePosition,"open"|"currentlyDue"|"warnings">){
+ const open=cents(position.open);
+ return open<BigInt(0)?{open:"0.00",due:"0.00",overpaid:decimalText(-open),warnings:position.warnings.filter(w=>![paidButOpen,holdsUnresolved,holdsOverBalance].includes(w))}:{open:position.open,due:position.currentlyDue,overpaid:null,warnings:position.warnings};
+}
+/** The invoice a payment or credit would leave overpaid, or null. Overpayments happen, so the form asks before it saves one. */
+export function overpaymentFrom(state:ContractState,command:ContractCommand):{number:string;currency:string;open:string;overpaid:string}|null{
+ let invoiceId:string|null,without:ContractState,withIt:ContractState;
+ if(command.kind==="settlement"){
+  invoiceId=command.content.invoiceId;const closeout=state.closeout;if(!closeout)return null;
+  const others=closeout.settlements.filter(v=>v.content.eventId!==command.content.eventId),entry:SettlementVersion={id:command.requestId,version:command.expectedVersion+1,content:command.content,source_receipt:{id:command.content.documentId,checksum:"",storageRef:"",bytes:null},created_at:""};
+  without={...state,closeout:{...closeout,settlements:others}};withIt={...state,closeout:{...closeout,settlements:[...others,entry]}};
+ }else if(command.kind==="actual"&&["payment","credit"].includes(command.category)){
+  invoiceId=command.invoiceId??null;
+  const others=state.actuals.filter(v=>v.entry_id!==command.entryId),entry:ActualVersion={id:command.requestId,entry_id:command.entryId,version:command.expectedVersion+1,command,amount:command.amount,hours:null,allocations:[],time_entry_id:null,spend_entry_id:null,created_at:""};
+  without={...state,actuals:others};withIt={...state,actuals:[...others,entry]};
+ }else return null;
+ const find=(s:ContractState)=>settlementPosition(s).find(i=>i.id===invoiceId);
+ try{
+  const before=find(without),after=find(withIt);if(!before||!after||cents(after.open)>=cents(before.open))return null;
+  const {overpaid}=splitBalance(after);return overpaid?{number:after.number,currency:after.currency,open:splitBalance(before).open,overpaid}:null;
+ }catch{return null;}// An amount or link the server refuses. It says why.
 }
 export function closeoutPosition(state:ContractState,command:CloseoutCommand):CloseoutPosition{
  const previous=state.closeout?.versions.filter(v=>v.state==="closed").at(-1);

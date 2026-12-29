@@ -1,3 +1,4 @@
+vi.mock("server-only", () => ({}));
 import { pagingFake } from "./helpers/paging-fake";
 import { describe, expect, it, vi } from "vitest";
 import { REPORT_EVIDENCE_CASES } from "./helpers/report-evidence-cases";
@@ -397,6 +398,15 @@ describe("the RTP cycle copilot reads the financial element", () => {
         amount_basis_year: 2026,
         notes: null,
       },
+      {
+        id: "line-2",
+        horizon_band_id: "band-1",
+        entry_kind: "operations_maintenance",
+        source_name: "Road upkeep",
+        amount: "1000000",
+        amount_basis_year: 2026,
+        notes: null,
+      },
     ],
     error: null,
   };
@@ -529,6 +539,19 @@ describe("the RTP cycle copilot reads the financial element", () => {
     expect(findings).not.toContain("reasonably available revenue");
   });
 
+  it("names the missing operations cost beside an unpriced project, not only the first gap", async () => {
+    const context = await loadAssistantContext(
+      financialWorkspace({ rtp_financial_assumptions: { data: (REVENUE_LINES.data as unknown[]).slice(0, 1), error: null } }).client,
+      "user-1",
+      RTP_TARGET
+    );
+    if (!context || context.kind !== "rtp_cycle") throw new Error("Expected an RTP cycle context");
+
+    const facts = buildAssistantPreview(context).facts.join("\n");
+    expect(facts).toContain("no cost recorded");
+    expect(facts).toContain("No operations and maintenance costs are recorded, so the total cost is incomplete.");
+  });
+
   /**
    * A DETERMINED VERDICT IS QUOTED, NOT PARAPHRASED. The equality is against
    * `describeRtpFiscalConstraint` itself, so the constant-dollar caveat that
@@ -566,7 +589,7 @@ describe("the RTP cycle copilot reads the financial element", () => {
     const supabase = financialWorkspace({
       project_rtp_cycle_links: { data: links, error: null },
       engagement_campaigns: { data: rows("campaign"), error: null },
-      reports: { data: rows("packet", { title: "Packet", updated_at: "2026-03-28T17:35:00.000Z" }), error: null },
+      reports: { data: rows("packet", { rtp_cycle_id: "cycle-1", report_type: "board_packet", title: "Packet", updated_at: "2026-03-28T17:35:00.000Z" }), error: null },
     });
     const context = await loadAssistantContext(supabase.client, "user-1", RTP_TARGET);
     if (!context || context.kind !== "rtp_cycle") throw new Error("Expected an RTP cycle context");
@@ -701,7 +724,7 @@ describe("the project copilot over a failed funding read", () => {
       workspace_members: MEMBERSHIP,
       projects: PROJECT_ROW,
       reports: {
-        data: [{ id: "report-1", title: "Recorded report", status: "generated",
+        data: [{ id: "report-1", project_id: "project-1", title: "Recorded report", status: "generated",
           generated_at: "2026-03-28T20:00:00.000Z", latest_artifact_kind: "html",
           updated_at: "2026-03-28T20:00:00.000Z", metadata_json: metadata }],
         error: null,
@@ -715,7 +738,7 @@ describe("the project copilot over a failed funding read", () => {
     if (!context || context.kind !== "project") throw new Error("Expected a project context");
     expect(context.reportSummary.evidenceBackedCount).toBe(supported ? 1 : 0);
     expect(supabase.selects.find((read) => read.table === "reports")?.columns).toContain("metadata_json");
-    expect(supabase.selects.find((read) => read.table === "report_artifacts")?.columns).toContain("metadata_json");
+    expect(supabase.selects.find((read) => read.table === "reports")?.columns).toContain("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text");
   });
 
   it("reads and carries the project's exact jurisdiction readiness cell", async () => {

@@ -134,6 +134,14 @@ export function EngagementCampaignControls({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const projectIds = linkedProjects.state === "ready" ? linkedProjects.ids : savedProjectIds;
+  // Only what was changed here, so an older page does not undo a colleague's edit.
+  const edits = {
+    ...changedFields(savedDetails, details),
+    // The full set, not a list of changes. The server always adds the lead project.
+    ...changedFields({ projectIds: [...savedProjectIds].sort() }, { projectIds: [...projectIds].sort() }),
+  };
+  const hasEdits = Object.keys(edits).length > 0;
 
   // The public map's framing, read back from the API rather than passed in: it
   // is derived from four records (this campaign, its project, the workspace, and
@@ -270,6 +278,7 @@ export function EngagementCampaignControls({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setMessage(null);
     const startsAt = participationStartsAt ? instantFromWallClock(participationStartsAt, timeZone) : null;
     const endsAt = participationEndsAt ? instantFromWallClock(participationEndsAt, timeZone) : null;
     if ((participationStartsAt && !startsAt) || (participationEndsAt && !endsAt)) {
@@ -277,22 +286,17 @@ export function EngagementCampaignControls({
       return;
     }
 
-    // Only what was changed here, so an older page does not undo a colleague's edit.
-    const { participationStartsAt: opens, participationEndsAt: closes, rtpTarget, ...changed } = changedFields(savedDetails, details);
-    const projectIds = linkedProjects.state === "ready" ? linkedProjects.ids : savedProjectIds;
+    if (!hasEdits) {
+      setMessage("No changes to save.");
+      return;
+    }
+    const { participationStartsAt: opens, participationEndsAt: closes, rtpTarget, ...changed } = edits;
     const changes = {
       ...changed,
       ...(opens !== undefined ? { participationStartsAt: startsAt } : {}),
       ...(closes !== undefined ? { participationEndsAt: endsAt } : {}),
       ...rtpTarget,
-      // The full set, not a list of changes. The server always adds the lead project.
-      ...changedFields({ projectIds: [...savedProjectIds].sort() }, { projectIds: [...projectIds].sort() }),
     };
-    if (Object.keys(changes).length === 0) {
-      setMessage("No changes to save.");
-      return;
-    }
-    setMessage(null);
     setIsSubmitting(true);
 
     try {
@@ -574,7 +578,7 @@ export function EngagementCampaignControls({
           <label className="text-sm">Participation closes ({zoneLabel})<input id="campaign-control-participation-ends" className="block w-full rounded border p-2" type="datetime-local" value={participationEndsAt} onChange={(event) => setParticipationEndsAt(event.target.value)} /></label>
         </div>
         <p role="status" className="text-sm text-foreground empty:hidden">
-          {message}
+          {hasEdits ? null : message}
         </p>
 
         <Button type="submit" disabled={isSubmitting}>

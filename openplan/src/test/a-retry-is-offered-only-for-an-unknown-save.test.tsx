@@ -1,11 +1,11 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContractManagement } from "@/components/invoicing/contracts/contract-management";
 import { deliveryFixture } from "./fixtures/contract-delivery";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const KEY = `contract-pending:${id(1)}`;
+const KEY = `contract-pending:planner:${id(1)}`;
 const UNKNOWN = /Your last save may have gone through/;
 type Payment = { requestId: string; content: { amount: string } };
 beforeEach(() => localStorage.clear());
@@ -44,13 +44,13 @@ const retry = () => screen.queryByRole("button", { name: "Retry" });
 describe("a contract save", () => {
   it.each([400, 401, 403, 409, 422])("offers no retry after a plain refusal (%i), now or on the next visit", async (status) => {
     const { state } = page(refused(status));
-    const view = render(<ContractManagement initial={state} />);
+    const view = render(<ContractManagement userId="planner" initial={state} />);
     pay();
     await screen.findByText("This is more than the amount held or paid.");
     expect(retry()).toBeNull();
     expect(localStorage.getItem(KEY)).toBeNull();
     view.unmount();
-    render(<ContractManagement initial={state} />);
+    render(<ContractManagement userId="planner" initial={state} />);
     await waitFor(() => expect(retry()).toBeNull());
   });
 
@@ -61,12 +61,12 @@ describe("a contract save", () => {
     ["an answer that cannot be read", () => new Response("{", { status: 200 })],
   ])("keeps the request after %s and sends the same one again, once", async (_name, answer) => {
     const { state, sent, saved } = page(answer);
-    const view = render(<ContractManagement initial={state} />);
+    const view = render(<ContractManagement userId="planner" initial={state} />);
     pay();
     expect(await screen.findByText(UNKNOWN)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("alert").parentElement).toHaveFocus());
     view.unmount();
-    render(<ContractManagement initial={state} />);
+    render(<ContractManagement userId="planner" initial={state} />);
     fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
     await screen.findByText("Saved.");
     expect(sent).toHaveLength(2);
@@ -78,7 +78,7 @@ describe("a contract save", () => {
 
   it("sends no second payment while the first is unknown", async () => {
     const { state, sent } = page(() => { throw new TypeError("Failed to fetch"); });
-    render(<ContractManagement initial={state} />);
+    render(<ContractManagement userId="planner" initial={state} />);
     pay();
     await screen.findByText(UNKNOWN);
     pay("41.00");
@@ -89,7 +89,7 @@ describe("a contract save", () => {
 
   it("holds back for a save another tab left unknown", async () => {
     const { state, sent } = page();
-    render(<ContractManagement initial={state} />);
+    render(<ContractManagement userId="planner" initial={state} />);
     await waitFor(() => expect(retry()).toBeNull());
     localStorage.setItem(KEY, JSON.stringify({ kind: "settlement", requestId: id(7) }));
     pay();
@@ -101,7 +101,7 @@ describe("a contract save", () => {
   it("clears one kept before this change once its retry is refused, and says to check the first try", async () => {
     localStorage.setItem(KEY, JSON.stringify({ kind: "settlement", requestId: id(7) }));
     const { state } = page(refused());
-    render(<ContractManagement initial={state} />);
+    render(<ContractManagement userId="planner" initial={state} />);
     fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
     await screen.findByText("The retry was refused: This is more than the amount held or paid. Check below whether the first try was saved.");
     expect(retry()).toBeNull();
@@ -111,7 +111,7 @@ describe("a contract save", () => {
   it("keeps it when the retry says nothing about the first try", async () => {
     localStorage.setItem(KEY, JSON.stringify({ kind: "settlement", requestId: id(7) }));
     const { state } = page(() => Response.json({ error: "Sign in to manage this contract" }, { status: 401 }));
-    render(<ContractManagement initial={state} />);
+    render(<ContractManagement userId="planner" initial={state} />);
     fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled());
     expect(JSON.parse(localStorage.getItem(KEY)!).requestId).toBe(id(7));
@@ -119,7 +119,7 @@ describe("a contract save", () => {
 
   it("does not call a saved entry unsaved when only the page could not be refreshed", async () => {
     const { state, read } = page();
-    render(<ContractManagement initial={state} />);
+    render(<ContractManagement userId="planner" initial={state} />);
     read.fails = true;
     pay();
     await screen.findByText("Saved. Reload the page to see it.");
@@ -129,10 +129,90 @@ describe("a contract save", () => {
 
   it("sends nothing when this browser cannot keep a copy", async () => {
     const { state, sent } = page();
-    render(<ContractManagement initial={state} />);
+    render(<ContractManagement userId="planner" initial={state} />);
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
     pay();
     await screen.findByText(/nothing was sent/);
     expect(sent).toEqual([]);
+  });
+
+  it("never offers one person's save or unfinished entry to the next person on this browser", async () => {
+    const { state, sent } = page(() => { throw new TypeError("Failed to fetch"); });
+    state.staff = [];
+    const first = render(<ContractManagement userId="planner" initial={state} />);
+    pay();
+    await screen.findByText(UNKNOWN);
+    fireEvent.click(screen.getByRole("button", { name: "Actuals" }));
+    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Half-typed by the first person" } });
+    first.unmount();
+
+    const second = render(<ContractManagement userId="colleague" initial={state} />);
+    fireEvent.click(screen.getByRole("button", { name: "Actuals" }));
+    await act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+    expect(retry()).toBeNull();
+    expect(screen.getByLabelText("Description")).toHaveValue("");
+    second.unmount();
+
+    // It still waits for the person who made it.
+    render(<ContractManagement userId="planner" initial={state} />);
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Actuals" }));
+    await waitFor(() => expect(screen.getByLabelText("Description")).toHaveValue("Half-typed by the first person"));
+    expect(sent).toHaveLength(1);
+  });
+
+  it("says what a retry will send", async () => {
+    const { state } = page(() => { throw new TypeError("Failed to fetch"); });
+    state.invoices[0].subtotal_amount = "2000.00";
+    render(<ContractManagement userId="planner" initial={state} />);
+    pay("1240.50");
+    await screen.findByText(UNKNOWN);
+    expect(screen.getByRole("alert")).toHaveTextContent("Payment, WIRE-7, $1,240.50");
+  });
+
+  it("never sends a save kept before owners were recorded, and says to check for it", async () => {
+    const old = `contract-pending:${id(1)}`, kept = JSON.stringify({ kind: "settlement", requestId: id(7), content: { amount: "99.00" } });
+    localStorage.setItem(old, kept);
+    const { state, sent } = page();
+    render(<ContractManagement userId="planner" initial={state} />);
+    const notice = await screen.findByText(/we cannot tell whose it is/);
+    expect(retry()).toBeNull();
+    expect(notice.parentElement).not.toHaveTextContent("99");
+    pay();
+    await screen.findByText("Saved.");
+    expect(sent.map((command) => command.requestId)).not.toContain(id(7));
+    expect(localStorage.getItem(old)).toBe(kept);
+    fireEvent.click(screen.getByRole("button", { name: "I checked, dismiss it" }));
+    expect(localStorage.getItem(old)).toBeNull();
+    expect(screen.queryByText(/we cannot tell whose it is/)).toBeNull();
+  });
+
+  it("leaves a newer save from another tab in place when an older one is retried or dismissed", async () => {
+    const older = { kind: "settlement", requestId: id(7) };
+    const newer = { kind: "settlement", requestId: id(9), content: { kind: "refund", sourceKey: "WIRE-9", amount: "12.00", currency: "USD" } };
+    for (const button of ["Retry", "I checked, dismiss it"]) {
+      localStorage.setItem(KEY, JSON.stringify(older));
+      const { state, sent } = page();
+      const view = render(<ContractManagement userId="planner" initial={state} />);
+      await screen.findByRole("button", { name: "Retry" });
+      localStorage.setItem(KEY, JSON.stringify(newer));
+      fireEvent.click(screen.getByRole("button", { name: button }));
+      expect(await screen.findByText("Refund, WIRE-9, $12.00")).toBeInTheDocument();
+      expect(sent).toEqual([]);
+      expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual(newer);
+      view.unmount();
+    }
+  });
+
+  it("keeps no copy of an entry form with nothing typed in it", async () => {
+    const { state } = page();
+    state.staff = [];
+    render(<ContractManagement userId="planner" initial={state} />);
+    fireEvent.click(screen.getByRole("button", { name: "Actuals" }));
+    const box = screen.getByLabelText("Description");
+    fireEvent.change(box, { target: { value: "Typed" } });
+    expect(JSON.stringify(localStorage)).toContain("Typed");
+    fireEvent.change(box, { target: { value: "" } });
+    expect(localStorage).toHaveLength(0);
   });
 });

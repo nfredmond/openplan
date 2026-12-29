@@ -4,6 +4,8 @@ import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/wo
 import { pctText } from "./survey-results-panel";
 
 const SELECT_CLASS = "mt-1 block h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm";
+// Stays in view while the counts scroll sideways, over a solid background.
+const ROW_LABEL_CLASS = "sticky left-0 min-w-32 bg-card p-2 text-left [overflow-wrap:anywhere]";
 
 function countText(count: number | null): string {
   return count === null ? "Hidden" : String(count);
@@ -93,7 +95,7 @@ export function SurveyAnswerComparison({
             <table aria-labelledby="compare-answers-heading" aria-describedby="compare-answers-note" className="w-full text-right text-sm">
               <thead>
                 <tr>
-                  <th scope="col" className="p-2 text-left">Answer</th>
+                  <th scope="col" className={ROW_LABEL_CLASS}>Answer</th>
                   {table.columns.map((item, index) => <th key={index} scope="col" className="min-w-24 p-2 break-words">{item.label}</th>)}
                   <th scope="col" className="p-2">All</th>
                 </tr>
@@ -101,7 +103,7 @@ export function SurveyAnswerComparison({
               <tbody className="tabular-nums">
                 {table.rows.map((item, index) => (
                   <tr key={index} className="border-t border-border">
-                    <th scope="row" className="min-w-32 p-2 text-left break-words">{item.label}</th>
+                    <th scope="row" className={ROW_LABEL_CLASS}>{item.label}</th>
                     {item.cells.map((count, at) => (
                       <td key={at} className="whitespace-nowrap p-2">
                         {countText(count)}{count !== null && item.total ? ` · ${pctText(count / item.total)}` : ""}
@@ -111,7 +113,7 @@ export function SurveyAnswerComparison({
                   </tr>
                 ))}
                 <tr className="border-t border-border">
-                  <th scope="row" className="p-2 text-left">All</th>
+                  <th scope="row" className={ROW_LABEL_CLASS}>All</th>
                   {table.columns.map((item, index) => <td key={index} className="p-2">{countText(item.total)}</td>)}
                   <td className="p-2">{table.responses}</td>
                 </tr>

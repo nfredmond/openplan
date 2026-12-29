@@ -41,10 +41,12 @@ export function fundingClosing(value: string | null | undefined): string | null 
   return wholeDay ? calendarDayOf(value, "UTC") : value;
 }
 
+const hasLinkedAward = (awards: unknown) => Array.isArray(awards) && awards.length > 0;
+
 /** A linked award ends outstanding work without changing the saved decision or certifying an award notice. */
 export function fundingDeadlineFacts(row: Record<string, unknown>) {
   return {
-    awardRecorded: Array.isArray(row.funding_awards) && row.funding_awards.length > 0,
+    awardRecorded: hasLinkedAward(row.funding_awards),
     has_source_backed_issuance: typeof row.has_source_backed_issuance === "boolean" ? row.has_source_backed_issuance : undefined,
     opportunityStatus: typeof row.opportunity_status === "string" ? row.opportunity_status : null,
     decisionState: typeof row.decision_state === "string" ? row.decision_state : null,
@@ -70,12 +72,14 @@ export function fundingAwardEndsWork(facts: FundingOpportunityDeadlineFacts): bo
 /** A call that is still work in hand: neither won nor archived, whatever decision was saved on it. */
 export function isActiveFundingCall(call: {
   awardRecorded?: boolean;
+  /** The linked awards, where the read brings them in place of `awardRecorded`. */
+  funding_awards?: unknown;
   has_source_backed_issuance?: boolean;
   opportunity_status?: string | null;
   decision_state?: string | null;
 }): boolean {
   return call.opportunity_status !== "archived" && !fundingAwardEndsWork({
-    awardRecorded: call.awardRecorded,
+    awardRecorded: call.awardRecorded ?? hasLinkedAward(call.funding_awards),
     has_source_backed_issuance: call.has_source_backed_issuance,
     opportunityStatus: call.opportunity_status,
     decisionState: call.decision_state,
@@ -85,6 +89,13 @@ export function isActiveFundingCall(call: {
 /** An open call on Grants, Programs, a project and its funding snapshot: marked open, with no award yet. */
 export function isOpenFundingCall(call: Parameters<typeof isActiveFundingCall>[0]): boolean {
   return call.opportunity_status === "open" && isActiveFundingCall(call);
+}
+
+/** Calls still in hand, by the decision saved on each: the counts Grants, a project and the Planner Agent all give. */
+export function countFundingDecisions(calls: readonly Parameters<typeof isActiveFundingCall>[0][]) {
+  const active = calls.filter(isActiveFundingCall);
+  const count = (decision: string) => active.filter((call) => call.decision_state === decision).length;
+  return { monitor: count("monitor"), pursue: count("pursue"), skip: count("skip") };
 }
 
 /** Keep the register intact. Only unissued calls still being monitored or pursued need deadline reminders. */
@@ -134,6 +145,11 @@ export function isPendingFundingDecision(
   if (fundingAwardEndsWork(facts)) return false;
   if (!PENDING_DECISION_OPPORTUNITY_STATUSES.includes(facts.opportunityStatus ?? "")) return false;
   return (facts.decisionState ?? "") === "monitor";
+}
+
+/** A call we decided to pursue and have not archived or won: its closing is our deadline, before and after it passes. */
+export function isApplicationOutstanding(facts: FundingOpportunityDeadlineFacts): boolean {
+  return facts.decisionState === "pursue" && facts.opportunityStatus !== "archived" && !fundingAwardEndsWork(facts);
 }
 
 /** The decision states that can still wait on a decision. The others record one. */

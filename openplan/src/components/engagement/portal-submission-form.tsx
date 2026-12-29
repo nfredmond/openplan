@@ -246,9 +246,13 @@ export function PortalSubmissionForm({
   const [requestId, setRequestId] = useState("");
   const [receipt, setReceipt] = useState<{ submissionId: string; receivedAt: string | null } | null>(null);
   const [priorReceipt, setPriorReceipt] = useState<PriorReceipt | null>(null);
-  const [draftReady, setDraftReady] = useState(false);
   const [draftWarning, setDraftWarning] = useState<RecoveryMessage | null>(null);
   const draftKey = `openplan-engagement-draft:${shareToken}:${parentItemId ?? "new"}`;
+  // Nothing is written under a key until that key has been read. Cancelling a
+  // reply changes the key while the form is open, and a second unsent comment
+  // may be saved under the new one.
+  const [restoredKey, setRestoredKey] = useState<string | null>(null);
+  const draftReady = restoredKey === draftKey;
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<PortalDisclosureView | null>(null);
   /*
@@ -271,6 +275,8 @@ export function PortalSubmissionForm({
     one pin is a pin that disagrees with itself.
   */
   const [inlineGeometry, setInlineGeometry] = useState<EngagementGeometry | null>(null);
+  // Raised whenever the form, not the resident's drawing, sets the place, so the map redraws.
+  const [redrawCount, setRedrawCount] = useState(0);
   const restoreStage = useRef(place.source === "stage" ? place.onRestoreGeometry : undefined);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -287,24 +293,31 @@ export function PortalSubmissionForm({
   }, [submitted, focusReceipt]);
 
   useEffect(() => {
-    if (previewMode) return;
+    if (previewMode || draftReady) return;
     // Browser storage is an external system. Restore once per campaign/thread,
     // before enabling writes, so an empty hydration state cannot erase a draft.
     queueMicrotask(() => {
       try {
         let raw: string | null;
         try { raw = localStorage.getItem(draftKey); }
-        catch { setRequestId(crypto.randomUUID()); setDraftWarning("recovery.storageUnavailable"); setDraftReady(true); return; }
-        const saved = raw ? JSON.parse(raw) : null;
+        catch { setRequestId(crypto.randomUUID()); setDraftWarning("recovery.storageUnavailable"); setRestoredKey(draftKey); return; }
+        let saved = raw ? JSON.parse(raw) : null;
         if (saved && (saved.version !== 1 || typeof saved.body !== "string" || typeof saved.requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(saved.requestId) || [saved.whereWords,saved.categoryId,saved.title,saved.submittedBy,saved.ageBand,saved.zip5,saved.primaryLanguage,saved.householdTenure].some(value => value != null && typeof value !== "string") || (saved.raceEthnicity && (!Array.isArray(saved.raceEthnicity) || saved.raceEthnicity.some((value: unknown) => typeof value !== "string"))) || (saved.priorReceipt && typeof saved.priorReceipt.submissionId !== "string") || (saved.receipt && typeof saved.receipt.submissionId !== "string"))) throw new Error("Unrecognized draft");
-        setRequestId(saved?.requestId || crypto.randomUUID());
+        const unsent = saved && !saved.receipt && (saved.hadPhoto || saved.geometry || saved.raceEthnicity?.length || [saved.body, saved.whereWords, saved.categoryId, saved.title, saved.submittedBy, saved.ageBand, saved.zip5, saved.primaryLanguage, saved.householdTenure].some((value) => value?.trim()));
+        // In a form already open, only another unsent comment replaces what is on screen.
+        if (restoredKey !== null && !unsent) saved = null;
+        setRequestId((current) => saved?.requestId || current || crypto.randomUUID());
         if (saved) {
+          // A photo chosen for the reply does not belong to this comment.
+          setPhotoFile(null); setPhotoPreviewUrl(null); setPhotoError(null);
+          if (photoInputRef.current) photoInputRef.current.value = "";
           setBody(saved.body); setWhereWords(saved.whereWords ?? ""); setCategoryId(saved.categoryId ?? "");
           setTitle(saved.title ?? ""); setSubmittedBy(saved.submittedBy ?? "");
           setAgeBand(saved.ageBand ?? ""); setZip5(saved.zip5 ?? ""); setPrimaryLanguage(saved.primaryLanguage ?? ""); setRaceEthnicity(saved.raceEthnicity ?? []); setHouseholdTenure(saved.householdTenure ?? ""); setPriorReceipt(saved.priorReceipt ?? null);
           const parsedGeometry = saved.geometry ? parseEngagementGeometry(saved.geometry) : null;
           if (parsedGeometry && !parsedGeometry.ok && !saved.receipt) throw new Error("Unreadable drawing");
           setInlineGeometry(parsedGeometry?.ok ? parsedGeometry.geometry : null);
+          setRedrawCount((count) => count + 1);
           if(parsedGeometry?.ok && parsedGeometry.geometry)restoreStage.current?.(parsedGeometry.geometry);
           if (saved.receipt) { setReceipt(saved.receipt); setSubmitted(true); }
           // A photo that reached the server before the reload is shown as attached, with a way to remove it.
@@ -312,13 +325,15 @@ export function PortalSubmissionForm({
           setUploadedPhotoName(uploaded ? (typeof saved.photoName === "string" ? saved.photoName : "") : null);
           if (saved.configurationVersionId && saved.configurationVersionId !== configurationVersionId && !saved.receipt) setDraftWarning("recovery.changed");
           else if (saved.hadPhoto && !uploaded && !saved.receipt) setDraftWarning("recovery.photoRestored");
+          // Somebody else may have written it on a shared phone, so say it came back.
+          else if (unsent) setDraftWarning("recovery.restored");
         }
-        setDraftReady(true);
+        setRestoredKey(draftKey);
       } catch {
         setDraftWarning("recovery.unreadable");
       }
     });
-  }, [draftKey, previewMode, configurationVersionId, shareToken]);
+  }, [draftKey, draftReady, restoredKey, previewMode, configurationVersionId, shareToken]);
 
   useEffect(() => {
     if (!draftReady || previewMode || !requestId) return;
@@ -338,12 +353,14 @@ export function PortalSubmissionForm({
     scope. Both are honoured rather than one, so no render site can produce a
     "where" step that offers a map that is not there.
   */
-  const canDraw = place.source === "stage" ? place.mapAvailable : GEOMETRY_PICKER_CAN_DRAW;
+  const [inlineMapFailed, setInlineMapFailed] = useState(false);
+  const canDraw = place.source === "stage" ? place.mapAvailable : GEOMETRY_PICKER_CAN_DRAW && !inlineMapFailed;
   const geometry = place.source === "stage" ? place.geometry ?? inlineGeometry : inlineGeometry;
 
   const clearGeometry = () => {
     if (place.source === "stage") place.onClearGeometry();
     setInlineGeometry(null);
+    setRedrawCount((count) => count + 1);
   };
 
   /*
@@ -407,7 +424,7 @@ export function PortalSubmissionForm({
 
   function forgetUploadedPhoto() {
     setUploadedPhotoName(null);
-    if (draftWarning === "recovery.photoRestored") setDraftWarning(null);
+    setDraftWarning((current) => (current === "recovery.photoRestored" ? "recovery.restored" : current));
     try { localStorage.removeItem(`openplan-engagement-photo:${shareToken}:${requestId}`); } catch { /* Storage may be disabled. */ }
   }
 
@@ -429,7 +446,8 @@ export function PortalSubmissionForm({
       return;
     }
     if (!PHOTO_CONTENT_TYPES.includes(file.type)) {
-      clearPhoto();
+      // Refuse this file only. A photo already attached stays attached.
+      if (photoInputRef.current) photoInputRef.current.value = "";
       setPhotoError(portalMessageView(translator, "portal.photoWrongType"));
       return;
     }
@@ -457,11 +475,12 @@ export function PortalSubmissionForm({
   }
 
   function resetForm() {
+    // A reply keeps its text under its own key, which nothing writes again.
+    try { localStorage.removeItem(draftKey); } catch { /* Storage may be disabled. */ }
     setRequestId(crypto.randomUUID());
     setReceipt(null);
     setDraftWarning(null);
-    setDraftReady(true);
-    setInlineGeometry(null);
+    setRestoredKey(draftKey);
     setSubmitted(false);
     setBody("");
     setWhereWords("");
@@ -482,6 +501,8 @@ export function PortalSubmissionForm({
     clearGeometry();
     onCancelReply?.();
     setStep("where");
+    // The button that was pressed is gone with what it cleared.
+    setFocusStepHeading(true);
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -574,11 +595,11 @@ export function PortalSubmissionForm({
         : result.photoError === "unreadable" ? portalMessageView(translator, "portal.photoUnreadable")
         : portalMessageView(translator, result.stage === "photo" ? "portal.photoFailed" : "portal.submitFailed")
     );
-    if (result.previousReceipt) setPriorReceipt(result.previousReceipt);
+    if (result.previousReceipt) { setFocusReceipt(true); setPriorReceipt(result.previousReceipt); }
     setOperatorErrorDetail(result.serverMessage);
   }
 
-  if (!previewMode && !draftReady && draftWarning) return <div className="space-y-3 p-5" role="alert">
+  if (!previewMode && !draftReady && draftWarning === "recovery.unreadable") return <div className="space-y-3 p-5" role="alert">
     <p><PortalRecoveryCopy translator={translator} message={draftWarning}/></p><Button type="button" onClick={() => {
       const raw = localStorage.getItem(draftKey) ?? "";
       const link = document.createElement("a"); link.href = `data:application/json;charset=utf-8,${encodeURIComponent(raw)}`;
@@ -611,6 +632,11 @@ export function PortalSubmissionForm({
             </a>
           </div>
         ) : null}
+        {draftWarning === "recovery.storageUnavailable" || previewMode ? null : (
+          <p className="text-sm text-muted-foreground">
+            <PortalRecoveryCopy translator={translator} message="recovery.sharedComputer" />
+          </p>
+        )}
         <Button type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]" onClick={resetForm}>
           {t("portal.shareAnother")}
         </Button>
@@ -632,7 +658,8 @@ export function PortalSubmissionForm({
     );
   }
 
-  if (priorReceipt) return <PortalPriorReceipt translator={translator} receipt={priorReceipt} onContinue={() => {
+  if (priorReceipt) return <PortalPriorReceipt translator={translator} receipt={priorReceipt} focus={focusReceipt} onContinue={() => {
+    setFocusReceipt(false);
     const next = crypto.randomUUID();
     try { const photo = localStorage.getItem(`openplan-engagement-photo:${shareToken}:${requestId}`); if(photo)localStorage.setItem(`openplan-engagement-photo:${shareToken}:${next}`,photo); } catch { /* The selected file can still be uploaded. */ }
     setRequestId(next); setPriorReceipt(null); setError(null); setStep("send");
@@ -706,7 +733,8 @@ export function PortalSubmissionForm({
     );
 
     // Said only once there is something to say. "No place marked yet" under a
-    // map that plainly has no mark on it was a sentence nobody needed.
+    // map that plainly has no mark on it was a sentence nobody needed. A saved
+    // draft can bring a place back when the map cannot start, so it needs no map.
     const locationStatus = geometry ? (
       <p
         className="flex flex-wrap items-center gap-x-3 text-sm text-foreground"
@@ -728,7 +756,7 @@ export function PortalSubmissionForm({
     ) : null;
 
     if (place.source === "stage") {
-      if (!canDraw) return wordsField;
+      if (!canDraw) return <div className="space-y-3">{locationStatus}{wordsField}</div>;
       return (
         <div className="space-y-3">
           {/*
@@ -811,6 +839,9 @@ export function PortalSubmissionForm({
 
         <GeometryPickerMap
           onGeometryChange={setInlineGeometry}
+          geometry={inlineGeometry}
+          redrawCount={redrawCount}
+          onUnavailable={() => setInlineMapFailed(true)}
           contextLayers={place.contextLayers}
           /*
             THE MAP SPEAKS THE RESIDENT'S LANGUAGE. Every sentence this picker
@@ -826,7 +857,7 @@ export function PortalSubmissionForm({
             : {})}
         />
 
-        {canDraw ? locationStatus : null}
+        {locationStatus}
         {wordsField}
       </div>
     );
@@ -838,11 +869,22 @@ export function PortalSubmissionForm({
       onSubmit={handleSubmit}
       data-testid="portal-guided-form"
     >
-      {/* Drafts save quietly. Only a problem with saving is worth a sentence. */}
+      {/* Drafts save quietly. A draft that came back, or cannot be kept, is worth a sentence. */}
       {draftWarning ? (
-        <p className="text-xs text-muted-foreground" role="status">
-          <PortalRecoveryCopy translator={translator} message={draftWarning} />
-        </p>
+        <div className="text-xs text-muted-foreground">
+          <p role="status">
+            <PortalRecoveryCopy translator={translator} message={draftWarning} />
+          </p>
+          {draftWarning === "recovery.storageUnavailable" ? null : (
+            <button
+              type="button"
+              onClick={resetForm}
+              className="min-h-11 font-medium text-foreground underline underline-offset-2"
+            >
+              <PortalRecoveryCopy translator={translator} message="recovery.new" />
+            </button>
+          )}
+        </div>
       ) : null}
       {/*
         WHOSE COMMENT THIS ANSWERS, first in the form. A reply that lost its

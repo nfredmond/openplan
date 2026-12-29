@@ -111,6 +111,7 @@ export function StudyAreaPicker({
   const emittedTextRef = useRef<string | null>(null);
 
   const summary = useMemo(() => summarizeCorridorText(corridorText), [corridorText]);
+  const [clearCount, setClearCount] = useState(0);
 
   useEffect(() => {
     if (emittedTextRef.current === corridorText) return;
@@ -206,6 +207,7 @@ export function StudyAreaPicker({
 
   function clearArea() {
     emitCorridorText("");
+    setClearCount((count) => count + 1);
     onPlaceResolved?.(null);
     setSelectedLabel(null);
     setResults([]);
@@ -326,6 +328,7 @@ export function StudyAreaPicker({
       ) : (
         <GeometryPickerMap
           onGeometryChange={handleDraw}
+          redrawCount={clearCount}
           initialMode="area"
           allowedModes={["area"]}
           initialCenter={drawCenter}

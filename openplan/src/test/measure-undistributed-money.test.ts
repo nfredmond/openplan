@@ -47,7 +47,7 @@ describe("money a saved period could not distribute", () => {
   it("names the purpose, the amount and the one recipient with no figure", () => {
     expect(undistributedMoney([row()], [version(descriptor())], { recipients, basisValues: [figure("r-a", "2025")] }))
       .toEqual([{ periodId: "p", categoryId: "streets", categoryLabel: "Local roads", amount: 1094822.52,
-        reason: "Missing Population figure: Birch." }]);
+        reason: "Missing Population figure in every edition: Birch." }]);
   });
 
   it("counts only money the ordinance shares among recipients and nobody was given", () => {
@@ -64,7 +64,7 @@ describe("money a saved period could not distribute", () => {
   });
 
   it("names a recipient only when it had no figure under any edition", () => {
-    expect(reasonFor([figure("r-a", "2020"), figure("r-a", "2025")])).toBe("Missing Population figure: Birch.");
+    expect(reasonFor([figure("r-a", "2020"), figure("r-a", "2025")])).toBe("Missing Population figure in every edition: Birch.");
     // Alder lacks one edition and Birch the other. The saved row cannot say which was used.
     expect(reasonFor([figure("r-a", "2020"), figure("r-b", "2025")])).toBeNull();
   });
@@ -86,8 +86,8 @@ describe("money a saved period could not distribute", () => {
     const joined = [...recipients, recipient("r-c", "Cedar", { created_at: AFTER, updated_at: AFTER })];
     expect(reasonFor([figure("r-a", "2025"), late("r-b", "2025")], streets, joined)).toBeNull();
     // Cedar changes nothing about what was already missing, with or without a figure of its own.
-    expect(reasonFor([figure("r-a", "2025")], streets, joined)).toBe("Missing Population figure: Birch.");
-    expect(reasonFor([figure("r-a", "2025"), late("r-c", "2025")], streets, joined)).toBe("Missing Population figure: Birch.");
+    expect(reasonFor([figure("r-a", "2025")], streets, joined)).toBe("Missing Population figure in every edition: Birch.");
+    expect(reasonFor([figure("r-a", "2025"), late("r-c", "2025")], streets, joined)).toBe("Missing Population figure in every edition: Birch.");
   });
 
   it("names nobody when a recipient was changed after the period was saved", () => {
@@ -99,7 +99,7 @@ describe("money a saved period could not distribute", () => {
   });
 
   it("says every recipient when no figure was ever recorded", () => {
-    expect(reasonFor([])).toBe("Missing Population figure: every recipient.");
+    expect(reasonFor([])).toBe("Missing Population figure in every edition: every recipient.");
   });
 
   it("does not blame a missing figure when the guaranteed minimums or a zero total are enough", () => {
@@ -113,7 +113,7 @@ describe("money a saved period could not distribute", () => {
     const weighted = { ...streets, distribution: { kind: "return_to_source",
       factors: [{ basisId: "population", weight: 50 }, { basisId: "miles", weight: 50 }] } };
     expect(reasonFor([figure("r-a", "2025"), figure("r-b", "2025"), figure("r-a", "2025", "miles")], weighted))
-      .toBe("Missing Population or Road miles figure: Birch.");
+      .toBe("Missing Population or Road miles figure in every edition: Birch.");
   });
 });
 

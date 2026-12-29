@@ -83,7 +83,7 @@ const artifactsOrderMock = vi.fn();
 const artifactContentsMock = vi.fn(async (): Promise<{ data: unknown; error: { message: string } | null }> => ({
   data: (await artifactsOrderMock.mock.results.at(-1)?.value)?.data?.[0] ?? null, error: null,
 }));
-const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ order: artifactsOrderMock, maybeSingle: artifactContentsMock }));
+const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ order: () => ({ order: artifactsOrderMock }), maybeSingle: artifactContentsMock }));
 const artifactsSelectMock = vi.fn(() => ({ eq: artifactsEqMock }));
 
 const runsInMock = vi.fn();

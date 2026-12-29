@@ -1299,6 +1299,42 @@ describe("the reminder window on each workspace's calendar", () => {
     }
   });
 
+  // 7 p.m. December 28 in Los Angeles is December 29 in UTC, the day the reminder is stored under.
+  it.each([
+    ["America/Los_Angeles", "UTC", "Dec 28, 2026", "Dec 29, 2026"],
+    ["UTC", "America/Los_Angeles", "Dec 29, 2026", "Dec 28, 2026"],
+    ["America/Los_Angeles", "America/Los_Angeles", "Dec 28, 2026", "Dec 28, 2026"],
+  ])("says one spend-by date after the workspace moves from %s to %s", async (from, to, sent, now) => {
+    const dueAt = "2026-12-29T03:00:00+00:00";
+    const title = "Bridge, due diligence award. Phase 2";
+    const first = awardDb(from, { title, expenditure_deadline_at: dueAt });
+    await run(first.db, { now: new Date("2026-12-27T20:00:00Z") });
+    const stored = first.db.notifications[0];
+    const early = `Funds on ${title} must be expended, due ${sent}.`;
+    expect(stored.body).toContain(early);
+    const kept = String(stored.body).slice(early.length);
+    expect(kept).toMatch(/USD\s1,000\.00/);
+    // Every wording the sweep has stored, on time and late.
+    const sentences = [early, `Funds on ${title} must be expended was due ${sent} and is now overdue.`,
+      `Funds on ${title} must be expended \u2014 due ${sent}.`, `Funds on ${title} must be expended \u2014 was due ${sent} and is now overdue.`];
+    for (const [time, says] of [["2026-12-29T02:59:00Z", `, due ${now}.`], ["2026-12-29T03:00:00Z", ` was due ${now} and is now overdue.`]]) {
+      const swept = awardDb(to, { title, expenditure_deadline_at: dueAt });
+      await run(swept.db, { now: new Date(time) });
+      const live = `Funds on ${title} must be expended${says}${kept}`;
+      expect(swept.db.notifications[0]).toMatchObject({ due_on: stored.due_on, body: live });
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(time) });
+      try {
+        for (const sentence of sentences) {
+          swept.db.notifications.splice(0, Infinity, { ...stored, body: sentence + kept, is_read: false, created_at: time });
+          const inbox = await loadWorkNotifications(swept.db, ALICE);
+          expect(inbox.ok && inbox.rows.map((row) => [row.dueOn, row.body])).toEqual([[now === "Dec 28, 2026" ? "2026-12-28" : "2026-12-29", live]]);
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  });
+
   it("reminds about today's work however long the overdue backlog is", async () => {
     // More than both the old 2,000 row limit and the server's 1,000 row page, all older than the live one.
     const backlog = Array.from({ length: 2100 }, (_, index) => ({

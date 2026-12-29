@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Download, Loader2 } from "lucide-react";
+import { describeReadFailure } from "@/lib/http/request-failure";
 
 /**
  * The caller for `GET /api/funding-awards/[awardId]/drawdown-worksheet`.
@@ -148,10 +149,7 @@ export function ReimbursementWorksheetDownload({
     } catch (error) {
       setState({
         kind: "failed",
-        message:
-          error instanceof Error && error.message
-            ? `The reimbursement worksheet could not be generated: ${error.message}`
-            : "The reimbursement worksheet could not be generated.",
+        message: describeReadFailure(error, "download the reimbursement worksheet"),
       });
     }
   }

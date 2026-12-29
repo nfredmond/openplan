@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Loader2, Pencil, Plus, Trash2, ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -11,12 +11,13 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { changedFields } from "@/lib/api/changed-fields";
 import {
   SURVEY_CONDITION_OPERATORS_BY_TYPE,
+  SURVEY_PLACE_SHAPES,
   SURVEY_QUESTION_TYPES,
   SURVEY_CONDITION_OPERATORS_LIST,
   SURVEY_QUESTION_TYPES_LIST,
   conditionValueIsNumber,
   conditionValueIsOptionId,
-  surveyQuestionLacksOptions,
+  surveyQuestionProblem,
   validateSurveyConditionGraph,
   type SurveyConditionOperator,
   type SurveyQuestionType,
@@ -54,13 +55,16 @@ type QuestionRow = {
 function isDraft(question: QuestionRow): boolean {
   return question.status === "draft";
 }
-/** A choice question with nothing to choose. Residents are never asked it. */
-function lacksOptions(question: QuestionRow): boolean {
-  return surveyQuestionLacksOptions(question.question_type, (question.options ?? []).filter((option) => option.is_active).length);
+function activeOptionCount(question: QuestionRow): number {
+  return (question.options ?? []).filter((option) => option.is_active).length;
+}
+/** What to change before anybody could answer the saved question, or null. Residents are never asked one with a problem. */
+function questionProblem(question: QuestionRow): string | null {
+  return surveyQuestionProblem(question.question_type, question.config_json, activeOptionCount(question));
 }
 /** What a resident is asked, by the rule the public survey is read with. */
 function isAsked(question: QuestionRow): boolean {
-  return question.is_active && !isDraft(question) && !lacksOptions(question);
+  return question.is_active && !isDraft(question) && !questionProblem(question);
 }
 type Category = { id: string; label: string };
 
@@ -141,8 +145,8 @@ function ConfigEditor({ type, config, onChange }: { type: SurveyQuestionType; co
       );
     case "map_point":
       return (
-        <div className="space-y-2">
-          <span className="text-sm text-muted-foreground">Allowed geometry</span>
+        <fieldset className="space-y-2">
+          <legend className="text-sm text-muted-foreground">Residents can mark</legend>
           <div className="flex flex-wrap gap-3">
             {(["Point", "LineString", "Polygon"] as const).map((g) => {
               const current = Array.isArray(config.geometry_types) ? (config.geometry_types as string[]) : ["Point"];
@@ -156,12 +160,12 @@ function ConfigEditor({ type, config, onChange }: { type: SurveyQuestionType; co
                       set("geometry_types", next.length ? next : ["Point"]);
                     }}
                   />
-                  {g}
+                  {SURVEY_PLACE_SHAPES[g]}
                 </label>
               );
             })}
           </div>
-        </div>
+        </fieldset>
       );
     case "budget_allocation":
       return (
@@ -223,7 +227,7 @@ function moved<T>(rows: T[], index: number, delta: -1 | 1): T[] | null {
  * other's row left the screen: saved, but looking lost, which a planner fixes
  * by adding it again.
  */
-function OptionManager({ campaignId, question, canWrite, onChange }: { campaignId: string; question: QuestionRow; canWrite: boolean; onChange: (update: (current: OptionRow[]) => OptionRow[]) => void }) {
+function OptionManager({ campaignId, question, canWrite, onChange, onUnsaved }: { campaignId: string; question: QuestionRow; canWrite: boolean; onChange: (update: (current: OptionRow[]) => OptionRow[]) => void; /** Told when an option is typed or on its way but not yet saved. */ onUnsaved: (unsaved: boolean) => void }) {
   const { confirm, confirmDialog } = useConfirmDialog();
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
@@ -242,6 +246,13 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
   const [container, returnFocus] = useFocusReturn<HTMLDivElement>();
   const options = question.options ?? [];
   const base = `/api/engagement/campaigns/${campaignId}/survey/questions/${question.id}/options`;
+  const unsaved =
+    locked || label.trim() !== "" || (editing !== null && editing.label.trim() !== options.find((option) => option.id === editing.id)?.label);
+  useEffect(() => {
+    onUnsaved(unsaved);
+    // Closing the card drops what was typed here.
+    return () => onUnsaved(false);
+  }, [unsaved, onUnsaved]);
 
   /** Typing in a box, or leaving it, answers the refusal shown beside that box only. */
   const answerNameError = (at: string) => setNameError((current) => (current?.at === at ? null : current));
@@ -392,7 +403,6 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
   return (
     <div ref={container} className="space-y-2">
       <p className={LABEL_CLASS}>Options</p>
-      {lacksOptions(question) ? <p className="text-sm text-muted-foreground">Residents are not asked this question until it has an option.</p> : null}
       <ul className="space-y-1">
         {options.map((option, index) =>
           editing?.id === option.id ? (
@@ -413,6 +423,7 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
                     closeRename(option.id);
                   }}
                   autoFocus
+                  disabled={locked}
                 />
                 <Button type="submit" variant="outline" size="sm" disabled={locked || !editing.label.trim()}>
                   {pending === `${option.id}:rename` ? spinner : null} Rename
@@ -463,7 +474,7 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
       </ul>
       {canWrite ? (
         <form onSubmit={add} className="flex items-center gap-2">
-          <Input data-focus-key="new-option" aria-label="New option label" value={label} onChange={(e) => { setLabel(e.target.value); answerNameError("new"); }} placeholder="Add an option label" />
+          <Input data-focus-key="new-option" aria-label="New option label" value={label} disabled={busy} onChange={(e) => { setLabel(e.target.value); answerNameError("new"); }} placeholder="Add an option label" />
           <Button type="submit" variant="outline" size="sm" disabled={locked || !label.trim()}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add
           </Button>
@@ -699,12 +710,47 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
   // What this card opened with or last saved. A save names only what differs.
   const [saved, setSaved] = useState(fields);
   const [nothingToSave, setNothingToSave] = useState(false);
-  const [busy, setBusy] = useState(false);
+  // Which of the card's own writes is on its way. One at a time, and the settings are held still.
+  const [pending, setPending] = useState<"save" | "publish" | "archive" | "delete" | null>(null);
+  const busy = pending !== null;
+  const [optionUnsaved, setOptionUnsaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const settings = useRef<HTMLFieldSetElement>(null);
   const [container, returnFocus] = useFocusReturn<HTMLDivElement>();
   const def = SURVEY_QUESTION_TYPES[question.question_type];
   const base = `/api/engagement/campaigns/${campaignId}/survey/questions/${question.id}`;
+  const problem = questionProblem(question);
+  const published = !isDraft(question);
+  // Publishing puts the saved question in front of residents, and so does
+  // restoring a published one. What is on screen has to be that question.
+  const goesLive = !published ? "publishing" : !question.is_active ? "restoring" : null;
+  const changed = Object.keys(changedFields(saved, fields)).length > 0;
+  const notReady = !goesLive
+    ? null
+    : optionUnsaved
+      ? `Finish your option change before ${goesLive}.`
+      : changed
+        ? `Save your changes before ${goesLive}.`
+        : problem;
+  const notReadyId = `${question.id}-not-ready`;
+
+  /** Send one of the card's own writes, with the card held still until it answers. */
+  async function run(action: NonNullable<typeof pending>, failure: string, write: () => Promise<void>) {
+    setError(null);
+    setPending(action);
+    try {
+      await write();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : failure);
+    } finally {
+      setPending(null);
+      returnFocus(`${question.id}:${action}`, `${question.id}:save`);
+    }
+  }
+  async function patch(changes: Record<string, unknown>) {
+    const payload = await api(base, "PATCH", changes);
+    onUpdate((current) => ({ ...(payload.question as QuestionRow), options: current.options }));
+  }
 
   async function save() {
     // An unreadable total stays on screen with its reason, and nothing is sent.
@@ -713,26 +759,14 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
     const changes = changedFields(saved, fields);
     setNothingToSave(Object.keys(changes).length === 0);
     if (Object.keys(changes).length === 0) return;
-    setBusy(true);
-    try {
-      const payload = await api(base, "PATCH", changes);
+    await run("save", "Failed to save question", async () => {
+      await patch(changes);
       setSaved(fields);
-      onUpdate((current) => ({ ...(payload.question as QuestionRow), options: current.options }));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save question");
-    } finally {
-      setBusy(false);
-      returnFocus(`${question.id}:save`);
-    }
+    });
   }
   async function toggleArchive() {
-    setError(null);
-    try {
-      const payload = await api(base, "PATCH", { isActive: !question.is_active });
-      onUpdate((current) => ({ ...(payload.question as QuestionRow), options: current.options }));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update question");
-    }
+    if (goesLive === "restoring" && focusInvalidAmount(settings.current)) return;
+    await run("archive", "Failed to update question", () => patch({ isActive: !question.is_active }));
   }
   /**
    * The one control that puts a question in front of the public.
@@ -743,22 +777,15 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
    * Save would make it something that happens while doing something else.
    */
   async function togglePublished() {
-    setError(null);
-    try {
-      const payload = await api(base, "PATCH", { status: isDraft(question) ? "published" : "draft" });
-      onUpdate((current) => ({ ...(payload.question as QuestionRow), options: current.options }));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update question");
-    }
+    // A total that cannot be read is on screen but not in the saved question.
+    if (goesLive === "publishing" && focusInvalidAmount(settings.current)) return;
+    await run("publish", "Failed to update question", () => patch({ status: published ? "draft" : "published" }));
   }
   async function del() {
-    setError(null);
-    try {
+    await run("delete", "Failed to delete question", async () => {
       await api(base, "DELETE");
       onRemove(question.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete question");
-    }
+    });
   }
 
   return (
@@ -772,7 +799,7 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
               {question.required ? <StatusBadge tone="warning">Required</StatusBadge> : null}
               {!question.is_active ? <StatusBadge tone="neutral">Archived</StatusBadge> : null}
               {isDraft(question) ? <StatusBadge tone="warning">Draft, not public</StatusBadge> : null}
-              {lacksOptions(question) ? <StatusBadge tone="warning">Needs an option</StatusBadge> : null}
+              {problem ? <StatusBadge tone="warning">{def.usesOptions && activeOptionCount(question) === 0 ? "Needs an option" : "Cannot be answered"}</StatusBadge> : null}
             </span>
             <span className="mt-1 block font-medium text-foreground">{question.prompt}</span>
           </span>
@@ -793,6 +820,7 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
       {open ? (
         // A fieldset, so a role that can only view reads every setting and can change none.
         <fieldset ref={settings} disabled={!canWrite} className="mt-4 min-w-0 space-y-4 border-t border-border/60 pt-4">
+          {problem ? <p className="text-sm text-foreground">Residents are not asked this question. {problem}</p> : null}
           {/* Closed to typing while these save. Answer options save on their own, so they stay open. */}
           <fieldset disabled={busy} className="min-w-0 space-y-4">
           <label className="flex flex-col gap-1">
@@ -815,33 +843,45 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
               question={question}
               canWrite={canWrite}
               onChange={(update) => onUpdate((current) => ({ ...current, options: update(current.options ?? []) }))}
+              onUnsaved={setOptionUnsaved}
             />
           ) : null}
           {error ? <p role="alert" className={ERROR_CLASS}>{error}</p> : null}
-          {nothingToSave && Object.keys(changedFields(saved, fields)).length === 0 ? (
+          {nothingToSave && !changed ? (
             <p role="status" className="text-sm text-foreground">No changes to save.</p>
           ) : null}
           {/* These wait for a move to finish: it is rewriting positions, and a question deleted or archived under it would come back or break the order check. */}
           {canWrite ? (
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" data-focus-key={`${question.id}:save`} onClick={() => void save()} disabled={busy || move.saving}>
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Save
+                {pending === "save" ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Save
               </Button>
               <Button
                 type="button"
-                variant={isDraft(question) ? "default" : "outline"}
+                variant={published ? "outline" : "default"}
                 size="sm"
-                disabled={move.saving}
+                data-focus-key={`${question.id}:publish`}
+                disabled={busy || move.saving || (goesLive === "publishing" && notReady !== null)}
+                aria-describedby={goesLive === "publishing" && notReady ? notReadyId : undefined}
                 onClick={() => void togglePublished()}
               >
-                {isDraft(question) ? "Publish to the public survey" : "Unpublish"}
+                {pending === "publish" ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {published ? "Unpublish" : "Publish to the public survey"}
               </Button>
-              <Button type="button" variant="outline" size="sm" disabled={move.saving} onClick={() => void toggleArchive()}>
-                {question.is_active ? "Archive" : "Restore"}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-focus-key={`${question.id}:archive`}
+                disabled={busy || move.saving || (goesLive === "restoring" && notReady !== null)}
+                aria-describedby={goesLive === "restoring" && notReady ? notReadyId : undefined}
+                onClick={() => void toggleArchive()}
+              >
+                {pending === "archive" ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {question.is_active ? "Archive" : "Restore"}
               </Button>
-              <Button type="button" variant="ghost" size="sm" disabled={move.saving} onClick={() => void del()}>
-                <Trash2 className="h-4 w-4" /> Delete
+              <Button type="button" variant="ghost" size="sm" data-focus-key={`${question.id}:delete`} disabled={busy || move.saving} onClick={() => void del()}>
+                {pending === "delete" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} Delete
               </Button>
+              {notReady ? <p id={notReadyId} className="text-sm text-muted-foreground">{notReady}</p> : null}
             </div>
           ) : null}
         </fieldset>
@@ -1051,7 +1091,7 @@ export function EngagementSurveyBuilder({
       </div>
 
       {canWrite ? (
-        <form onSubmit={addQuestion} className="mt-6 space-y-3 border-t border-border/60 pt-5">
+        <form onSubmit={addQuestion} className="mt-6 border-t border-border/60 pt-5"><fieldset disabled={busy} className="min-w-0 space-y-3">
           <p className={LABEL_CLASS}>Add a question</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm">
@@ -1090,7 +1130,7 @@ export function EngagementSurveyBuilder({
           <p className="text-xs text-muted-foreground">
             A new question starts as a draft. Open it to {SURVEY_QUESTION_TYPES[type].usesOptions ? "add its options and " : ""}publish it.
           </p>
-        </form>
+        </fieldset></form>
       ) : null}
     </article>
   );

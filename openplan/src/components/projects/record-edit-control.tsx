@@ -151,8 +151,8 @@ export function RecordEditControl({
   awardManaged?: boolean;
   /**
    * A submittal the reviewer sent back. Its due date field asks for the day to
-   * resubmit by. It opens empty, because the stored date may be the first due
-   * date, and says which date a new one replaces: one column holds both.
+   * resubmit by. One column holds that day and the first due date, and nothing
+   * records which it is. So the field opens empty and names the saved date.
    */
   returned?: boolean;
   /** The awards a submittal can name. With none there is no choice to make, so the field is left out. */
@@ -287,7 +287,7 @@ export function RecordEditControl({
         {fields.map((field) => {
           const id = idOf(field.key);
           const resubmitBy = returned && field.key === "dueDate";
-          const replaces = resubmitBy ? formatWorkDeadlineDate(values.dueDate) : null;
+          const savedDate = resubmitBy ? formatWorkDeadlineDate(values.dueDate) : null;
           const set = (value: string) => setDraft((current) => ({ ...current, [field.key]: value }));
           return (
             <div key={field.key} className={field.kind === "area" || field.key === "title" ? "space-y-1 sm:col-span-2" : "space-y-1"}>
@@ -332,7 +332,7 @@ export function RecordEditControl({
               {/* submittalDeadline tracks no date on a returned packet, so the form says nothing will follow it up. */}
               {resubmitBy ? (
                 <p id={`${id}-note`} className="text-xs text-muted-foreground">
-                  {replaces ? `Replaces the due date, ${replaces}. ` : null}No reminder is sent for this date.
+                  {savedDate ? `Saved date: ${savedDate}. Leave blank to keep it. ` : null}No reminder is sent for this date.
                 </p>
               ) : null}
             </div>

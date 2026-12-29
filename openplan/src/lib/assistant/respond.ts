@@ -26,6 +26,7 @@ import { MANAGED_RUN_MODE_DEFINITIONS } from "@/lib/models/run-modes";
 import { LINK_VALIDATION_NOT_SUPPORTED_CAVEAT } from "@/lib/models/zone-resolution";
 import { buildAnalysisHref, buildAssistantOperations, pendingAssistantFundingLead, programReimbursementReview } from "@/lib/assistant/operations";
 import {
+  unknownPacket,
   resolveRtpPacketWorkPostureFromCounts,
   resolveRtpPacketWorkPostureFromFreshnessLabel,
 } from "@/lib/assistant/rtp-packet-posture";
@@ -40,7 +41,6 @@ import { formatHandoutDay, isTimestampPast } from "@/lib/time/workspace-calendar
 import { counted, endSentencesOnce } from "@/lib/text/words";
 import { describeRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import type { WorkspaceCommandQueueItem, WorkspaceOperationsSummary } from "@/lib/operations/workspace-summary";
-import { getReportPacketFreshness } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { formatCurrencyTotals } from "@/lib/grants/award-currency";
 import { awardsLeftOutText } from "@/lib/grants/award-handoff";
@@ -785,7 +785,8 @@ function rtpRegistryState(context: RtpRegistryAssistantContext) {
   const packetLines = [
     ...(counts.noPacketCount > 0 ? [missingLine] : []),
     ...(counts.refreshRecommendedCount > 0 ? [staleLine] : []),
-    ...(counts.noPacketCount + counts.refreshRecommendedCount === 0 ? ["Every board packet is current."] : []),
+    ...(counts.unassessedCount ? [`Could not check the board packet for ${counted(counts.unassessedCount, "RTP cycle")}.`] : []),
+    ...(counts.noPacketCount + counts.refreshRecommendedCount + (counts.unassessedCount ?? 0) === 0 ? ["Every board packet is current."] : []),
   ];
   const href = `/rtp/${cycle.id}`;
   // The cycle this names is sorted the same way: no packet first, then out of date.
@@ -793,6 +794,7 @@ function rtpRegistryState(context: RtpRegistryAssistantContext) {
     ? { title: `Make the board packet for ${cycle.title}`, detail: missingLine, href }
     : counts.refreshRecommendedCount > 0
       ? { title: `Update the board packet for ${cycle.title}`, detail: staleLine, href }
+      : counts.unassessedCount ? { title: `Check the sources for ${cycle.title}`, detail: packetLines[0], href }
       : funding ?? { title: `Review the board packet for ${cycle.title}`, detail: packetLines[0], href };
   return { cycleLine, packetLines: [...packetLines, ...(funding ? [funding.detail] : [])], step };
 }
@@ -856,24 +858,17 @@ const RTP_FISCAL_READ_SUBJECTS = [
 /**
  * WHETHER THIS PLAN CAN BE PAID FOR — the one sentence a board votes on.
  *
- * THREE RULES, EACH OF WHICH IS THE WHOLE POINT OF THE SENTENCE:
+ * TWO RULES, EACH OF WHICH IS THE WHOLE POINT OF THE SENTENCE:
  *
- * 1. A DETERMINED VERDICT IS QUOTED VERBATIM from
- *    `describeRtpFiscalConstraint`. That sentence carries the dollar basis with
- *    the figures because a constant-dollar total presented as
+ * 1. IT IS QUOTED VERBATIM from `describeRtpFiscalConstraint`. That sentence
+ *    carries the dollar basis with the figures because a constant-dollar total presented as
  *    year-of-expenditure is exactly the misstatement 23 CFR 450.324(f)(11)(iv)
  *    exists to prevent. Paraphrasing it here would be a second implementation
  *    of a regulated sentence, free to drift from the one on the page, the
- *    export and the public draft document.
+ *    export and the public draft document. When nothing was determined it names
+ *    every missing piece and never the plan's balance.
  *
- * 2. `not_determined` SAYS SO AND NAMES THE FIRST BLOCKER. It may not degrade
- *    to "no fiscal issues found", and it may not report the balance: the whole
- *    reason the engine refuses to answer is that the balance it could compute
- *    is missing a cost it knows about. "Not determined, because 4 constrained
- *    projects have no cost recorded" is work a planner can do; a number is a
- *    plan that looks affordable and is not.
- *
- * 3. A READ FAILURE OUTRANKS BOTH. When the bands, the ledger or the linked
+ * 2. A READ FAILURE OUTRANKS IT. When the bands, the ledger or the linked
  *    projects could not be read there is no verdict at all, and the sentence
  *    says the read failed rather than reporting an absence of findings. An
  *    unreadable financial element is the case where a confident answer does the
@@ -893,13 +888,6 @@ function describeRtpFiscalPosture(context: RtpAssistantContext): string | null {
       ? unknownBecauseUnread(failure, "how this plan's recorded costs and revenue compare")
       : "Unknown: how this plan's recorded costs and revenue compare. Its financial element could not be assembled.";
     return `${lead} That is a read failure, not a finding about this plan.`;
-  }
-
-  if (fiscal.summary.verdict === "not_determined") {
-    const blocker = fiscal.summary.blockers[0];
-    return blocker
-      ? `Recorded costs and revenue could not be compared yet. ${blocker.detail}`
-      : "Recorded costs and revenue could not be compared yet.";
   }
 
   return describeRtpFiscalConstraint(fiscal.summary);
@@ -962,6 +950,7 @@ function rtpCycleState(context: RtpAssistantContext) {
       : { title: report ? `Generate ${reportName}` : "Add a board packet", detail: "This cycle has no finished board packet.", href: packetHref }
     : posture === "refresh"
       ? { title: `Update ${reportName}`, detail: report?.packetFreshness.detail ?? "The board packet is out of date.", href: packetHref }
+      : posture === "check" ? { title: `Check the sources for ${reportName}`, detail: report?.packetFreshness.detail ?? unknownPacket.detail, href: packetHref }
       : funding ?? { title: `Review ${reportName} before release`, detail: report?.packetFreshness.detail ?? "", href: packetHref };
   return {
     posture,
@@ -1224,7 +1213,7 @@ function buildModelPreview(context: ModelAssistantContext): AssistantPreview {
 /** What this report is made from and whether its file is current, for the opening view and every answer. */
 function reportState(context: ReportAssistantContext) {
   const { report, latestArtifact, runs, runAudit } = context;
-  const freshness = getReportPacketFreshness(report);
+  const freshness = report.packetFreshness ?? unknownPacket;
   const posture = resolveRtpPacketWorkPostureFromFreshnessLabel(freshness.label);
   const runsFailure = readFailure(context, ASSISTANT_READ_SUBJECTS.reportRunLinks, ASSISTANT_READ_SUBJECTS.reportRuns);
   const sectionsFailure = readFailure(context, ASSISTANT_READ_SUBJECTS.reportSections);
@@ -1257,6 +1246,7 @@ function reportState(context: ReportAssistantContext) {
       ? { title: "Generate the first file", detail: "Check the sections and source runs first.", href }
       : posture === "refresh"
         ? { title: "Generate the file again", detail: freshness.detail, href }
+        : posture === "check" ? { title: "Check the report sources", detail: freshness.detail, href }
         : { title: "Review the latest file before release", detail: freshness.detail, href },
   };
 }
@@ -1562,7 +1552,7 @@ function buildRtpRegistryResponse(context: RtpRegistryAssistantContext, workflow
   const known = cycles > 0 && !readFailure(
     context, ASSISTANT_READ_SUBJECTS.rtpCycles, ASSISTANT_READ_SUBJECTS.packetReports, ASSISTANT_READ_SUBJECTS.reportArtifacts
   );
-  const settled = known && noPacketCount + refreshRecommendedCount === 0;
+  const settled = known && noPacketCount + refreshRecommendedCount === 0 && !context.counts.unassessedCount;
   const answers: Record<string, { title: string; summary: string }> = {
     "rtp-registry-generate": {
       title: "First board packets",
@@ -1570,7 +1560,7 @@ function buildRtpRegistryResponse(context: RtpRegistryAssistantContext, workflow
     },
     "rtp-registry-refresh": {
       title: "Board packets to update",
-      summary: known && refreshRecommendedCount === 0
+      summary: known && !context.counts.unassessedCount && refreshRecommendedCount === 0
         ? "No board packet is out of date."
         : packetLines[noPacketCount > 0 ? 1 : 0] ?? packetLines[0] ?? cycleLine,
     },
@@ -1607,7 +1597,7 @@ function buildRtpResponse(context: RtpAssistantContext, workflowId: string): Ass
     },
     "rtp-packet-refresh": {
       title: `Board packet update for ${rtpCycle.title}`,
-      summary: posture === null || packetSummary.linkedReportCount === 0
+      summary: posture === null || posture === "check" || packetSummary.linkedReportCount === 0
         ? packetLines[0]
         : packetSummary.refreshRecommendedCount > 0
           ? `${counted(packetSummary.refreshRecommendedCount, "board packet")} ${packetSummary.refreshRecommendedCount === 1 ? "is" : "are"} out of date.`
@@ -2064,7 +2054,7 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
       ? "No awards are on record."
       : [
           ...(countedAwards > 0 ? [`${counted(countedAwards, "award")} worth ${formatCurrencyTotals(awards.awarded)}.`] : []),
-          ...awards.leftOut.map(awardsLeftOutText),
+          ...awards.leftOut.map((item) => awardsLeftOutText(item)),
         ].join(" ");
   const awardDetail = awards && countList([[awards.activeSpending, "being spent"], [awards.riskFlagged, "flagged as at risk"]]);
   const undecided = opportunities ? opportunities.awaitingDecision + opportunities.overdueDecision : 0;

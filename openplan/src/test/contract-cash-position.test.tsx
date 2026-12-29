@@ -14,8 +14,20 @@ describe("documented invoice summary",()=>{
  it("ages the amount currently due, separates held cash and refuses a changed invoice version",async()=>{
   const row={id:"1",engagement_id:"synthetic",client_id:"client",due_date:"2026-08-01",updated_at:"2026-09-08T00:00:00.000001+00:00"};mocks.range.mockImplementation(async(start:number)=>({data:start===0?[row]:[],error:null}));
   const position={id:"1",direction:"outgoing",currency:"USD",open:"50.00",currentlyDue:"20.00",payments:"55.01",refunds:"5.00",retention:"10.00",disputed:"20.00",version:row.updated_at,warnings:[]};mocks.read.mockResolvedValue([position]);
-  const html=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",clientId:"client",details:true}));expect(html).toContain("$50.00 open balance");expect(html).toContain("Documented receipts less refunds: $50.01. Retention: $10.00. Disputed: $20.00. Refund obligations: $0.00.");expect(html).toContain("31–60 days");expect(agingCells(html)).toEqual(["0.00","0.00","20.00","0.00","0.00","0.00"]);
+  const html=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",clientId:"client",details:true}));expect(html).toContain("$50.00 open balance");expect(html).toContain("Documented receipts less refunds: $50.01. Retention: $10.00. Disputed: $20.00.");expect(html).not.toContain("overpaid");expect(html).toContain("31–60 days");expect(agingCells(html)).toEqual(["0.00","0.00","20.00","0.00","0.00","0.00"]);
   position.version="2026-09-08T00:00:00.000002+00:00";const changed=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details:true}));expect(changed).toContain("1 invoice is not included: no currency is stated, or the invoice changed while this page loaded. Reload to check again.</p><p>A complete balance is unavailable.");expect(changed).not.toContain("do not have access");
+ });
+ it("never subtracts what is owed back on one invoice from what is due on another",async()=>{
+  const row=(id:string)=>({id,engagement_id:"synthetic",client_id:"client",due_date:"2026-10-01",updated_at:"2026-09-08T00:00:00Z"});
+  mocks.range.mockImplementation(async(start:number)=>({data:start===0?[row("1"),row("2")]:[],error:null}));
+  const position={direction:"outgoing",currency:"USD",refunds:"0.00",disputed:"0.00",version:"2026-09-08T00:00:00Z"};
+  mocks.read.mockResolvedValue([{...position,id:"1",open:"4832.40",currentlyDue:"4832.40",payments:"0.00",retention:"0.00",warnings:[]},{...position,id:"2",open:"-9548.11",currentlyDue:null,payments:"9999.99",retention:"22.59",warnings:["Synthetic hold note"]}]);
+  for(const details of [false,true]){
+   const html=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details}));
+   expect(html).toContain("$4,832.40 open balance</p><p class=\"font-semibold\">$9,548.11 overpaid, to be returned</p>");
+   expect(html).not.toMatch(/-\$|4,715.71|no known amount due yet/);
+   if(details)expect(agingCells(html)).toEqual(["4,832.40","0.00","0.00","0.00","0.00","0.00"]);
+  }
  });
  it("does not claim a complete balance for inaccessible invoices or failed later pages",async()=>{mocks.range.mockImplementation(async(start:number)=>({data:start===0?[{id:"1",engagement_id:"private"}]:[],error:null}));mocks.read.mockResolvedValue(null);
   // A read that failed is not a refusal, and says nothing about the invoice's currency or settlement.

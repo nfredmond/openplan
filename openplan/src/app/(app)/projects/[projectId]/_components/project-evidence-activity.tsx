@@ -4,6 +4,7 @@ import { AerialEvidencePackageCreator } from "@/components/aerial/aerial-evidenc
 import { AerialMissionCreator } from "@/components/aerial/aerial-mission-creator";
 import { AerialMissionStatusEditor } from "@/components/aerial/aerial-mission-status-editor";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { analysisRunHref } from "@/lib/analysis/run-link";
 import {
   aerialMissionStatusTone,
   aerialVerificationReadinessTone,
@@ -167,12 +168,13 @@ export function ProjectEvidenceAndActivity({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">
-                          <Link href={`/explore?runId=${run.id}`} className="transition hover:text-primary hover:underline">{run.title}</Link>
+                          <Link href={analysisRunHref(run.id)} className="transition hover:text-primary hover:underline">{run.title}</Link>
                         </h3>
                         <p className="module-record-stamp">{fmtDateTime(run.created_at, timeZone)}</p>
                       </div>
                       <p className="module-record-summary line-clamp-3 whitespace-pre-line">{run.summary_text || "Run created with no summary yet."}</p>
-                      <Link href={`/explore?runId=${run.id}`} className="text-sm font-semibold underline">Open full run</Link>
+                      {run.not_measured ? <p className="module-record-summary">{run.not_measured}</p> : null}
+                      <Link href={analysisRunHref(run.id)} className="text-sm font-semibold underline">Open full run</Link>
                     </div>
                   </div>
                 </div>

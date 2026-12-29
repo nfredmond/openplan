@@ -268,8 +268,6 @@ export type CrashFilterSelection = Partial<Record<CrashFacetId, readonly string[
   yearTo?: number;
 };
 
-export const EMPTY_CRASH_FILTER_SELECTION: CrashFilterSelection = {};
-
 /**
  * What the Safety workbench opens on: every severity band EXCEPT
  * property-damage-only.

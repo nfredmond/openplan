@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { blankComments } from "./migrations/read-migrations";
 // Prepared source only. These pure controls cannot prove SQL/RLS/storage, routes or UI.
 import { describe,it,expect } from "vitest";
-import { assertCompleteFundingRead,AWARD_HANDOFF_BODY_LIMIT,serializeHandoffApply,comparableFundingText,readComparableFunding,awardIssuance,awardTermsSchema,comparableAwardFunding,exactInvoiceAmounts,managedInvoiceTotals,storageMoney } from "@/lib/grants/award-handoff";
+import { assertCompleteFundingRead,AWARD_HANDOFF_BODY_LIMIT,serializeHandoffApply,comparableFundingText,readComparableFunding,awardIssuance,awardTermsSchema,comparableAwardFunding,comparableFundingTotals,matchLeftOutText,statedMatchTotal,exactInvoiceAmounts,managedInvoiceTotals,storageMoney } from "@/lib/grants/award-handoff";
 import { readSavedPortfolioFunding } from "@/lib/reports/rtp-packet-plan";
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
 import { moneyCents } from "@/lib/money/optional-amount";
@@ -79,6 +79,29 @@ describe('source-confirmed award conditions',()=>{
   expect(mixed.leftOut).toBeUndefined();
   // A saved snapshot keeps the same totals and the same awards left out.
   for(const facts of [partial,mixed])expect(readComparableFunding(JSON.parse(JSON.stringify(facts)))).toEqual(facts);
+ });
+ it('leaves a match nobody entered out of the match total, and says so',()=>{
+  const blank={id:id(5),awarded_amount:'50.00',match_amount:'0.00',match_posture:'partial'};
+  const terms={...award,match_posture:'partial'};
+  const facts=comparableAwardFunding([blank,terms]);
+  // The ceiling still covers both. The match covers only the award whose terms state it.
+  expect(facts).toMatchObject({state:'exact',ceiling:150.01,match:null,reasons:['1 award left out of match: zero or not entered.']});
+  expect(comparableFundingTotals(facts,'match')).toEqual([{amount:0,currency:'USD'}]);
+  expect(comparableFundingTotals(facts,'ceiling')).toEqual([{amount:150.01,currency:'USD'}]);
+  expect(readComparableFunding(JSON.parse(JSON.stringify(facts)))).toEqual(facts);
+  const none=comparableAwardFunding([blank]);
+  expect(comparableFundingTotals(none,'match')).toEqual([]);
+  expect(readComparableFunding(JSON.parse(JSON.stringify(none)))).toEqual(none);
+  expect(statedMatchTotal([blank],0)).toBeNaN();
+ });
+ it('keeps a match that is stated as zero, or whose read did not ask, in the total',()=>{
+  const register={id:id(5),awarded_amount:'50.00',match_amount:'0.00'};
+  for(const awards of [[{...register,match_posture:'not_required'},award],[register,award],[{...award,match_posture:'partial'}]]){
+   expect(matchLeftOutText(awards)).toBeNull();
+   expect(comparableAwardFunding(awards)).toMatchObject({state:'exact',match:0,reasons:[]});
+   expect(comparableAwardFunding(awards).totals).toBeUndefined();
+  }
+  expect(statedMatchTotal([{...register,match_posture:'not_required'}],0)).toBe(0);
  });
  it('separates the reasons of a snapshot saved before they were sentences',()=>{
   const saved={...comparableAwardFunding([]),reasons:['Award currency is unassessed','A single comparable currency is not established']};

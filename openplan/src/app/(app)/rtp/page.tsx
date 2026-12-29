@@ -9,7 +9,6 @@ import { buildProjectFundingStackSummary, countPossibleGaps } from "@/lib/projec
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
 import {
   getReportNavigationHref,
-  getRtpPacketPresetAlignment,
 } from "@/lib/reports/catalog";
 import { buildProjectGrantModelingEvidenceByProjectId } from "@/lib/grants/modeling-evidence";
 import { loadNewestReportArtifacts } from "@/lib/reports/newest-artifact";
@@ -73,14 +72,6 @@ type ProjectRtpLinkRow = {
   project_id: string;
   rtp_cycle_id: string;
   portfolio_role: string;
-};
-
-type ReportSectionRow = {
-  id: string;
-  report_id: string;
-  section_key: string;
-  enabled: boolean;
-  sort_order: number;
 };
 
 type ProjectReportRow = {
@@ -316,6 +307,10 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
       ).length,
       possibleGapProjectCount,
       gapCountAtMost: possibleGapProjectCount > 0,
+      // A need that could not be read is not a need nobody set.
+      needNotSetProjectCount: fundingStates[0] === "ok"
+        ? summaries.filter((summary) => !summary.comparableFunding && !summary.hasTargetNeed).length
+        : 0,
       unfundedAfterLikelyAmount: total("unfundedAfterLikelyAmount"),
       paidReimbursementAmount: total("paidReimbursementAmount"),
       outstandingReimbursementAmount: total("outstandingReimbursementAmount"),
@@ -343,38 +338,20 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   }
 
   const latestPacketReportIds = [...latestPacketReportByCycleId.values()].map((report) => report.id);
-  const packetSectionsResult = await readEveryPageByIds<ReportSectionRow>(
-    latestPacketReportIds,
-    (ids, from, to) =>
-      supabase
-        .from("report_sections")
-        .select("id, report_id, section_key, enabled, sort_order")
-        .in("report_id", ids)
-        .order("id", { ascending: true })
-        .range(from, to),
-    "these board packets have more sections than could be read"
-  );
-
-  classifyRead(reads, "the section layout of those packets", packetSectionsResult);
   const packetLoad = await loadReportPacketFreshness(supabase, {
     workspaceId: membership.workspace_id,
     reportIds: latestPacketReportIds,
+    regionalFunding: { funding, projectIds: new Set(linkedProjectIds) },
   });
   classifyRead(reads, "the plan records those packets are compared with", { error: packetLoad.failures[0] });
-  const packetFreshnessById = new Map(packetLoad.entries.map((entry) => [entry.reportId, entry.freshness]));
-  const packetSectionsByReportId = new Map<string, ReportSectionRow[]>();
-  for (const section of packetSectionsResult.data ?? []) {
-    const current = packetSectionsByReportId.get(section.report_id) ?? [];
-    current.push(section);
-    packetSectionsByReportId.set(section.report_id, current);
-  }
+  const packetById = new Map(packetLoad.entries.map((entry) => [entry.reportId, entry]));
 
   const allCycles = ((rtpCyclesData ?? []) as RtpCycleRow[])
     .map((cycle) => {
       const campaigns = campaignsByPlan.get(cycle.id) ?? [];
       const cycleLinks = linksByCycleId.get(cycle.id) ?? [];
       const packetReport = latestPacketReportByCycleId.get(cycle.id) ?? null;
-      const packetSectionsForReport = packetReport ? packetSectionsByReportId.get(packetReport.id) ?? [] : [];
+      const packet = packetReport ? packetById.get(packetReport.id) : null;
       const readiness = buildRtpCycleReadiness({
         geographyLabel: cycle.geography_label,
         horizonStartYear: cycle.horizon_start_year,
@@ -385,21 +362,11 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
       });
       // The packet page and the reports list ask the same loader, so all three give one answer.
       const packetFreshness = packetReport
-        ? (packetFreshnessById.get(packetReport.id) ?? UNASSESSED_PACKET_FRESHNESS).label
+        ? (packet?.freshness ?? UNASSESSED_PACKET_FRESHNESS).label
         : null;
       // A layout that could not be read is not a changed layout. Only a layout
       // known to differ is put back to the standard one.
-      const layoutChanged =
-        packetReport && !packetSectionsResult.error
-          ? !getRtpPacketPresetAlignment({
-              cycleStatus: cycle.status,
-              sections: packetSectionsForReport.map((section) => ({
-                sectionKey: section.section_key,
-                enabled: section.enabled,
-                sortOrder: section.sort_order,
-              })),
-            }).aligned
-          : false;
+      const layoutChanged = packet?.livePlan?.preset?.aligned === false;
       const packetAttention: PacketAttention =
         packetFreshness === null
           ? "missing"
@@ -544,6 +511,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         likelyCoveredProjectCount={listedTotals.likelyCoveredProjectCount}
         unfundedProjectCount={listedTotals.unfundedProjectCount}
         gapCountAtMost={listedTotals.gapCountAtMost}
+        needNotSetProjectCount={listedTotals.needNotSetProjectCount}
         paidReimbursementTotal={listedTotals.paidReimbursementAmount}
         outstandingReimbursementTotal={listedTotals.outstandingReimbursementAmount}
         uninvoicedAwardTotal={listedTotals.uninvoicedAwardAmount}

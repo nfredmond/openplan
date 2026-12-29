@@ -1,3 +1,4 @@
+import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { withAwardObligation } from "@/lib/projects/award-obligation";
 import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
@@ -8,7 +9,7 @@ import { InvoiceFundingAwardLinker } from "@/components/invoicing/invoice-fundin
 import { InvoiceRecordComposer } from "@/components/invoicing/invoice-record-composer";
 import { InvoiceRequestEditor } from "@/components/invoicing/invoice-request-editor";
 import { InvoiceStatusAdvanceButton } from "@/components/invoicing/invoice-status-advance-button";
-import { RequestRegister } from "@/components/invoicing/request-register";
+import { RegisterWithNotice } from "@/components/invoicing/register-with-notice";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   buildBillingInvoicePriorityQueue,
@@ -144,7 +145,7 @@ export async function ReimbursementLane({
       .order("updated_at", { ascending: false }),
     supabase
       .from("funding_awards")
-      .select("id, project_id, title, spending_status, closure_basis, current_handoff_revision_id, latest_handoff_revision_id, currency_code, obligated_on", { count: "exact" })
+      .select(`id, project_id, title, spending_status, closure_basis, current_handoff_revision_id, latest_handoff_revision_id, currency_code, obligated_on, ${CURRENT_TERMS_SELECT}`, { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false }),
     readInvoiceRegister(),
@@ -290,18 +291,18 @@ export async function ReimbursementLane({
   const projectNameById = new Map(workspaceProjects.map((project) => [project.id, project.name]));
   // "Resubmit" on a rejected request opens this page's composer prefilled with
   // the next number and linked to the request it replaces. Only a rejected
-  // request on an award with no resubmission yet qualifies; anything else
-  // leaves the composer empty.
+  // request on an award that still stands, with no resubmission yet, qualifies;
+  // anything else leaves the composer empty.
   const resubmittedIds = new Set(invoiceRecords.map((invoice) => invoice.resubmits_invoice_id).filter(Boolean));
+  const rescindedAwardIds = new Set(fundingAwardOptions.filter((award) => award.rescinded).map((award) => award.id));
+  const canResubmit = (invoice: (typeof invoiceRecords)[number]) =>
+    invoice.status === "rejected" &&
+    Boolean(invoice.funding_award_id) &&
+    !rescindedAwardIds.has(invoice.funding_award_id ?? "") &&
+    !resubmittedIds.has(invoice.id);
   const requestedResubmitId = typeof resolvedParams.resubmit === "string" ? resolvedParams.resubmit : null;
   const resubmitSource =
-    invoiceRecords.find(
-      (invoice) =>
-        invoice.id === requestedResubmitId &&
-        invoice.status === "rejected" &&
-        invoice.funding_award_id &&
-        !resubmittedIds.has(invoice.id)
-    ) ?? null;
+    invoiceRecords.find((invoice) => invoice.id === requestedResubmitId && canResubmit(invoice)) ?? null;
   const invoiceNumberById = new Map(invoiceRecords.map((invoice) => [invoice.id, invoice.invoice_number]));
   const activeProjectFilterId = requestedProjectFilterId && projectNameById.has(requestedProjectFilterId) ? requestedProjectFilterId : null;
   const activeProjectFilterName = activeProjectFilterId ? projectNameById.get(activeProjectFilterId) ?? activeProjectFilterId : null;
@@ -536,7 +537,7 @@ export async function ReimbursementLane({
         </details>
       ) : null}
 
-      <RequestRegister className={panelClass()}>
+      <RegisterWithNotice label="Reimbursement requests" className={panelClass()}>
         {!invoiceRegisterUnavailable && activeProjectFilterId && activeProjectFilterName ? (
           <div className="mb-3 flex flex-wrap items-center gap-2 border border-border/60 bg-background/70 px-3 py-3 text-sm">
             <span className="font-semibold text-foreground">Only {activeProjectFilterName}</span>
@@ -848,7 +849,7 @@ export async function ReimbursementLane({
                       workspaceCalendar={workspaceCalendar}
                       currentStatus={invoice.status}
                       canWrite={canWriteInvoices}
-                      canResubmit={Boolean(invoice.funding_award_id) && !resubmittedIds.has(invoice.id)}
+                      canResubmit={canResubmit(invoice)}
                     />
                     <InvoiceRequestEditor workspaceId={workspaceId} request={invoice} canWrite={canWriteInvoices} />
                   </div>
@@ -871,7 +872,7 @@ export async function ReimbursementLane({
             })}
           </ul>
         )}
-      </RequestRegister>
+      </RegisterWithNotice>
 
       <details className="text-sm text-muted-foreground">
         <summary className="cursor-pointer">About these requests</summary>

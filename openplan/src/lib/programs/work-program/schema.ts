@@ -5,6 +5,8 @@ import { parseAnchorDate } from "@/lib/work-plans/apply";
 export const text = z.string().trim().max(12000);
 export const label = z.string().trim().max(240);
 export const date = z.string().refine((value) => parseAnchorDate(value) !== null, "Enter an actual calendar date (YYYY-MM-DD).");
+/** A date range as a form sends it. The database refuses the same thing, but not in words. */
+export const endsAfterStart = (range: { startsOn: string; endsOn: string }, context: z.RefinementCtx) => { if (range.endsOn < range.startsOn) context.addIssue({ code: "custom", path: ["endsOn"], message: "This cannot be before the start date." }); };
 export const amount = z.number().finite().min(0).max(1e12).refine((value) => Number(value.toFixed(2)) === value, "Enter an amount in whole cents.").nullable();
 
 export const workProgramSourceRefSchema = z.object({

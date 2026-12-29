@@ -22,6 +22,7 @@ import {
   appendVertex,
   buildPreviewFeatureCollection,
   deriveGeometry,
+  drawStateFrom,
   type DrawState,
   type EngagementDrawMode,
 } from "@/lib/engagement/draw-state";
@@ -184,6 +185,9 @@ function statusCaption(state: DrawState, words: GeometryPickerWords): string {
  */
 export function GeometryPickerMap({
   onGeometryChange,
+  geometry = null,
+  redrawCount = 0,
+  onUnavailable,
   initialMode = "point",
   allowedModes = ["point", "line", "area"],
   // Neutral by default. This component is rendered on the PUBLIC, embeddable
@@ -199,6 +203,15 @@ export function GeometryPickerMap({
   lang,
 }: {
   onGeometryChange: (geometry: EngagementGeometry | null) => void;
+  /** The place the form holds. Drawn when the map opens and whenever `redrawCount` changes. */
+  geometry?: EngagementGeometry | null;
+  /**
+   * Raise this when the form clears or replaces its place itself. A count, not a
+   * comparison: a half-drawn line is no place yet, so clearing it changes nothing else.
+   */
+  redrawCount?: number;
+  /** The map could not start in this browser, so instructions beside it no longer apply. */
+  onUnavailable?: () => void;
   /** Starting draw mode (default "point" for the engagement submission form). */
   initialMode?: EngagementDrawMode;
   /** Which mode toggles to show; a single mode hides the selector entirely. */
@@ -237,7 +250,7 @@ export function GeometryPickerMap({
   const [mapReady, setMapReady] = useState(false);
   // The browser could not start the map library (no WebGL), or it never arrived.
   const [cannotStart, setCannotStart] = useState(false);
-  const [draw, setDraw] = useState<DrawState>({ mode: initialMode, vertices: [], areaClosed: false });
+  const [draw, setDraw] = useState<DrawState>(() => drawStateFrom(geometry, initialMode));
   const modeOptions: Array<{ id: EngagementDrawMode; label: string }> = [
     { id: "point", label: words.modePoint },
     { id: "line", label: words.modeLine },
@@ -245,6 +258,12 @@ export function GeometryPickerMap({
   ];
   const visibleModes = modeOptions.filter((option) => allowedModes.includes(option.id));
   const [hint, setHint] = useState<string | null>(null);
+  const [drawnCount, setDrawnCount] = useState(redrawCount);
+  if (drawnCount !== redrawCount) {
+    setDrawnCount(redrawCount);
+    setDraw(drawStateFrom(geometry, draw.mode));
+    setHint(null);
+  }
   const [announcement, setAnnouncement] = useState("");
   const [isFocused, setIsFocused] = useState(false);
   const drawRef = useRef(draw);
@@ -265,6 +284,12 @@ export function GeometryPickerMap({
     drawRef.current = draw;
     onGeometryChangeRef.current = onGeometryChange;
   }, [draw, onGeometryChange]);
+
+  // A place the form brought back may be outside the view. Clearing leaves the view alone.
+  useEffect(() => {
+    const [place] = drawRef.current.vertices;
+    if (place) mapRef.current?.jumpTo({ center: place });
+  }, [redrawCount]);
 
   const announceSeqRef = useRef(0);
   const ZERO_WIDTH_SPACE = String.fromCharCode(0x200b);
@@ -311,7 +336,7 @@ export function GeometryPickerMap({
       const map = new gl.Map({
         container,
         style: styleForEngine(MAP_ENGINE, "mapbox://styles/mapbox/dark-v11") as string,
-        center: initialCenter,
+        center: drawRef.current.vertices[0] ?? initialCenter,
         zoom: initialZoom,
         attributionControl: false,
       });
@@ -419,7 +444,10 @@ export function GeometryPickerMap({
         setBuiltMap(null);
         setMapReady(false);
       };
-    }, () => setCannotStart(true));
+    }, () => {
+      setCannotStart(true);
+      onUnavailable?.();
+    });
     // Handlers read state via drawRef, so a single registration is safe.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

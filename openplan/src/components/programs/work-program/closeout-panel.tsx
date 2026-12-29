@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { describeReadFailure } from "@/lib/http/request-failure";
 import { Button } from "@/components/ui/button";
 import { useEntryRefusal } from "@/components/ui/entry-refusal";
 import { RetrySave, useFocusNotice } from "@/components/ui/retry-save";
@@ -34,7 +35,7 @@ export function CloseoutPanel({ programId, userId, reports }: { programId: strin
       if (raw) { const saved = closeoutCommandSchema.parse(JSON.parse(raw)); setPending(saved); setReportId(saved.reportId); }
     } catch { setMessage("A save kept in this browser could not be read. Check below whether it was saved before you enter it again."); }
   }, [recoveryKey]);
-  useEffect(() => { let active = true; setBusy(true); void load(reportId).catch(error => { if (active) setMessage(error.message); }).finally(() => { if (active) setBusy(false); }); return () => { active = false; }; }, [load, reportId]);
+  useEffect(() => { let active = true; setBusy(true); void load(reportId).catch(error => { if (active) setMessage(describeReadFailure(error, "read the closeout")); }).finally(() => { if (active) setBusy(false); }); return () => { active = false; }; }, [load, reportId]);
   async function send(command: CloseoutCommand) {
     setBusy(true); setMessage(""); refusal.clear();
     try {
@@ -46,8 +47,9 @@ export function CloseoutPanel({ programId, userId, reports }: { programId: strin
         return;
       }
       setNote("");
-      setMessage(command.kind === "close_period" ? "Accounting period closed. Earlier approvals and open balances are kept." : command.kind === "reopen_period" ? "Accounting period reopened. Make corrections and get a new approval before closing it again." : `Saved reconciliation version ${result.body.version}. Earlier versions are kept.`);
-      try { await load(command.reportId); } catch { setMessage("Saved. Press Reload reconciliation to see it."); }
+      const done = command.kind === "close_period" ? "Accounting period closed. Earlier approvals and open balances are kept." : command.kind === "reopen_period" ? "Accounting period reopened. Make corrections and get a new approval before closing it again." : `Saved reconciliation version ${result.body.version}. Earlier versions are kept.`;
+      const text = await load(command.reportId).then(() => done, () => "Saved. Press Reload reconciliation to see it.");
+      refusal.say(text, message => { setMessage(message); notice.focus(); });
     } finally { setBusy(false); }
   }
   const money = (amount: string | null) => formatMoney(amount, { precision: "cents", currency: data?.source.report.snapshot.baseline.content_json.currency, absent: "not known" });
@@ -61,7 +63,7 @@ export function CloseoutPanel({ programId, userId, reports }: { programId: strin
     <h3 className="text-xl font-semibold">Closeout decisions</h3>
     <p className="text-sm">Match receipts, commitments and refunds, then say what happens to unfinished work. Closing the period below locks its entries. Nothing here adds costs.</p>
     <fieldset disabled={busy || !!pending} className="min-w-0"><SelectField label="Reconciliation source report" value={reportId} onChange={setReportId}><option value="">Select an issued management report</option>{reports.map(report => <option key={report.id} value={report.id}>{report.snapshot.period.name} · version {report.version}</option>)}</SelectField></fieldset>
-    <Button className={buttonClass} variant="outline" disabled={busy || !reportId} onClick={() => { setBusy(true); setMessage(""); void load(reportId).catch(error => setMessage(error.message)).finally(() => setBusy(false)); }}>Reload reconciliation</Button>
+    <Button className={buttonClass} variant="outline" disabled={busy || !reportId} onClick={() => { setBusy(true); setMessage(""); void load(reportId).catch(error => setMessage(describeReadFailure(error, "read the closeout"))).finally(() => setBusy(false)); }}>Reload reconciliation</Button>
     <div ref={notice.ref} tabIndex={-1} className="space-y-3">{message && <p role="status" className="break-words rounded-lg border p-3">{message}</p>}
     {pending && <RetrySave busy={busy} onRetry={() => void send(pending)}/>}</div>
     {data && assessment && <>

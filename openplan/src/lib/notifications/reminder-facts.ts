@@ -1,10 +1,10 @@
-import { fundingAwardEndsWork, fundingDeadlineFacts, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
+import { fundingAwardEndsWork, fundingClosing, fundingDeadlineFacts, isApplicationOutstanding, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import { FUNDING_AWARD_CLOSED_SPENDING_STATUS, fundingAwardObligationStanding } from "@/lib/programs/catalog";
-import { awardRowObligationMet, milestoneObligationMetOn } from "@/lib/projects/award-obligation";
-import { calendarDayOf } from "@/lib/time/workspace-calendar";
-import { CLOSED_MILESTONE_STATUS, isDraftInvoice, SETTLED_INVOICE_STATUSES, SUBMITTAL_STATUSES_NOT_OURS } from "@/lib/work/deadlines";
+import { awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded } from "@/lib/projects/award-obligation";
+import { calendarDayOf, formatRecordedMoment, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { CLOSED_DELIVERABLE_STATUS, CLOSED_MILESTONE_STATUS, isDeadlinePast, isDraftInvoice, SETTLED_INVOICE_STATUSES, SUBMITTAL_STATUSES_NOT_OURS, validTimeZone } from "@/lib/work/deadlines";
 
-import { parseDeadlineChange } from "./deadline-change-notice";
+import { INSTANT, parseDeadlineChange } from "./deadline-change-notice";
 
 /**
  * What the records behind stored reminders say now.
@@ -60,24 +60,35 @@ const AWARD_DATE_COLUMNS: Readonly<Record<string, string>> = {
 };
 
 /**
- * The awards behind stored reminders as they stand now, and the reminders to
- * leave out: an obligation already met, an award closed before its date, an
- * award whose money is all spent, dates now kept by a reviewed award notice, or
- * a date since moved or cleared. My Work leaves out the same awards. So does a
- * submittal reminder once the packet is sent, returned or accepted, and an
- * invoice reminder once it is paid or rejected, or its date passes as a draft.
+ * Whether the date behind a reminder was moved or cleared since. A reminder
+ * about a plain day is stored under that day, and one about a moment under its
+ * UTC day. A date that was not read says nothing.
  */
-export async function loadAwardReminderFacts(
+const dateMoved = (row: Row, date: unknown) => date !== undefined && calendarDayOf(text(date), "UTC") !== row.due_on;
+
+/**
+ * The awards behind stored reminders as they stand now, and the award and
+ * project reminders the sweep would no longer send. Any date since moved or
+ * cleared, and also: an obligation already met, a milestone of an award the
+ * funder rescinded, an award closed before its date, an award whose money is
+ * all spent, dates now kept by a reviewed award notice, a finished milestone or
+ * deliverable, a packet sent, returned or accepted, and an invoice paid,
+ * rejected or past its date as a draft. My Work leaves out the same records.
+ */
+export async function loadRecordReminderFacts(
   client: unknown,
   rows: readonly Row[],
-  todayFor: (workspaceId: string) => string
+  now: Date,
+  todayFor: (workspaceId: string) => string,
+  calendarFor: (workspaceId: string) => WorkspaceCalendar | null
 ): Promise<{ byId: ReadonlyMap<string, Row>; obsoleteIds: ReadonlySet<string> }> {
   const db = client as FactClient;
   const awardIds = subjectIds(rows, Object.keys(AWARD_DATE_COLUMNS), "funding_awards");
   const milestoneIds = subjectIds(rows, ["milestone_due"], "project_milestones");
+  const deliverableIds = subjectIds(rows, ["deliverable_due"], "project_deliverables");
   const submittalIds = subjectIds(rows, ["submittal_due"], "project_submittals");
   const invoiceIds = subjectIds(rows, ["invoice_due"], "billing_invoice_records");
-  const [awards, milestones, submittals, invoices] = await Promise.all([
+  const [awards, milestones, deliverables, submittals, invoices] = await Promise.all([
     awardIds.length
       ? readRows(() =>
           db.from("funding_awards").select("id, obligated_on, obligation_due_at, expenditure_deadline_at, spending_status, closure_basis, closed_at, current_handoff_revision_id, project_milestones(milestone_type, status, actual_date)").in("id", awardIds)
@@ -85,36 +96,37 @@ export async function loadAwardReminderFacts(
       : [],
     milestoneIds.length
       ? readRows(() =>
-          db.from("project_milestones").select("id, milestone_type, status, actual_date, funding_awards(obligated_on)").in("id", milestoneIds)
+          db.from("project_milestones").select(`id, milestone_type, status, target_date, actual_date, ${MILESTONE_AWARD_SELECT}`).in("id", milestoneIds)
         )
       : [],
+    deliverableIds.length
+      ? readRows(() => db.from("project_deliverables").select("id, status, due_date").in("id", deliverableIds))
+      : [],
     submittalIds.length
-      ? readRows(() => db.from("project_submittals").select("id, status").in("id", submittalIds))
+      ? readRows(() => db.from("project_submittals").select("id, status, due_date").in("id", submittalIds))
       : [],
     invoiceIds.length
-      ? readRows(() => db.from("billing_invoice_records").select("id, status").in("id", invoiceIds))
+      ? readRows(() => db.from("billing_invoice_records").select("id, status, due_date").in("id", invoiceIds))
       : [],
   ]);
   const byId = new Map(awards.map((award) => [String(award.id), award]));
-  const milestoneById = new Map(milestones.map((milestone) => [String(milestone.id), milestone]));
-  const settledSubmittalIds = new Set(
-    submittals.filter((packet) => SUBMITTAL_STATUSES_NOT_OURS.includes(String(packet.status))).map((packet) => String(packet.id))
+  const recordsByKind = new Map(
+    Object.entries({ milestone_due: milestones, deliverable_due: deliverables, submittal_due: submittals, invoice_due: invoices })
+      .map(([kind, records]) => [kind, new Map(records.map((record) => [String(record.id), record]))])
   );
-  const invoiceStatusById = new Map(invoices.map((invoice) => [String(invoice.id), text(invoice.status)]));
   const isObsolete = (row: Row): boolean => {
-    if (row.kind === "submittal_due") return settledSubmittalIds.has(String(row.subject_id));
-    const today = todayFor(String(row.workspace_id));
-    if (row.kind === "invoice_due") {
-      const status = invoiceStatusById.get(String(row.subject_id));
-      if (status === undefined) return false;
-      return SETTLED_INVOICE_STATUSES.includes(status ?? "") || (isDraftInvoice(status) && String(row.due_on) < today);
-    }
-    const milestone = row.kind === "milestone_due" ? milestoneById.get(String(row.subject_id)) : undefined;
-    if (milestone) {
-      return milestone.milestone_type === "obligation" && Boolean(
-        milestoneObligationMetOn(milestone, today) ||
-        (milestone.status === CLOSED_MILESTONE_STATUS && typeof milestone.actual_date === "string" && milestone.actual_date <= today)
-      );
+    const workspaceId = String(row.workspace_id);
+    const today = todayFor(workspaceId);
+    const records = recordsByKind.get(String(row.kind));
+    if (records) {
+      const record = records.get(String(row.subject_id));
+      if (!record) return false;
+      const status = text(record.status);
+      if (dateMoved(row, row.kind === "milestone_due" ? record.target_date : record.due_date)) return true;
+      if (row.kind === "milestone_due") return status === CLOSED_MILESTONE_STATUS || milestoneDateEnded(record, today);
+      if (row.kind === "deliverable_due") return status === CLOSED_DELIVERABLE_STATUS;
+      if (row.kind === "submittal_due") return SUBMITTAL_STATUSES_NOT_OURS.includes(status ?? "");
+      return SETTLED_INVOICE_STATUSES.includes(status ?? "") || (isDraftInvoice(status) && isDeadlinePast(text(row.due_on), now, calendarFor(workspaceId)));
     }
     const dateColumn = AWARD_DATE_COLUMNS[String(row.kind)];
     const award = dateColumn ? byId.get(String(row.subject_id)) : undefined;
@@ -122,11 +134,9 @@ export async function loadAwardReminderFacts(
     if (award.current_handoff_revision_id) return true;
     if (row.kind === "award_expenditure_due" && award.spending_status === FUNDING_AWARD_CLOSED_SPENDING_STATUS) return true;
     if (row.kind === "award_obligation_due" && (
-      awardRowObligationMet(award, today) || awardObligationStanding(award, new Date()).state === "closed_before_deadline"
+      awardRowObligationMet(award, today) || awardObligationStanding(award, now).state === "closed_before_deadline"
     )) return true;
-    // An award reminder is stored under the UTC day of the date it was about.
-    const date = award[dateColumn];
-    return date !== undefined && calendarDayOf(text(date), "UTC") !== row.due_on;
+    return dateMoved(row, award[dateColumn]);
   };
   return { byId, obsoleteIds: new Set(rows.filter(isObsolete).map((row) => String(row.id))) };
 }
@@ -140,17 +150,41 @@ export function wasPastWhenEntered(deadline: string | null, enteredAt: string | 
   return Date.parse(deadline) < Date.parse(enteredAt);
 }
 
+/**
+ * Whether a stored application reminder is about this closing, for the sweep
+ * and the inbox alike. It is stored under the closing's UTC day. Until December
+ * 2026 it was stored under the workspace's own day at the time, which its text
+ * names with the time zone, or before that with the exact time. For a text that
+ * names neither, the workspace's current calendar answers, and without one
+ * nothing shows that the date moved. A listing that gave only a day keeps that
+ * day in every zone, so another day is another closing, except in an older text
+ * that read this same listing as a moment.
+ */
+export function isApplicationReminderFor(row: Row, closesAt: string, calendar: WorkspaceCalendar | null): boolean {
+  if (!dateMoved(row, closesAt)) return true;
+  const body = text(row.body) ?? "";
+  const toldInstant = new RegExp(INSTANT).exec(body)?.[0];
+  if (toldInstant && Date.parse(toldInstant) === Date.parse(closesAt)) return true;
+  const told = /([A-Z][a-z]+ \d{1,2}, \d{4}) at \d{2}:\d{2} \(([^)]+)\)/.exec(body);
+  // Its text names another day than the one it is stored under, so that is a UTC day, and it moved.
+  if (told && told[1] !== formatRecordedMoment(text(row.due_on), UTC_TIME_ZONE)) return false;
+  const timeZone = told ? validTimeZone(told[2]) : calendar?.timeZone;
+  if (fundingClosing(closesAt) !== closesAt) return Boolean(told && timeZone && told[0] === formatRecordedMoment(closesAt, timeZone, told[2]));
+  return !timeZone || calendarDayOf(closesAt, timeZone) === row.due_on;
+}
+
 const GRANT_DATE_KINDS = ["grant_deadline_changed", "grant_application_due", "grant_decision_due"];
 
 /**
  * The grants behind stored reminders as they stand now, and the reminders to
- * leave out: completed work, a decision date since moved or cleared, and dates
- * already past on entry. Notices of changed dates stay.
+ * leave out: completed work, a call no longer pursued, a date since moved or
+ * cleared, dates already past on entry, and a second reminder of one closing.
+ * Notices of changed dates stay.
  */
 export async function loadGrantReminderFacts(
   client: unknown,
   rows: readonly Row[],
-  timeZoneFor: (workspaceId: string) => string
+  calendarFor: (workspaceId: string) => WorkspaceCalendar | null
 ): Promise<{ byId: ReadonlyMap<string, Row>; obsoleteIds: ReadonlySet<string> }> {
   const ids = subjectIds(rows, GRANT_DATE_KINDS, "funding_opportunities");
   if (ids.length === 0) return { byId: new Map(), obsoleteIds: new Set() };
@@ -158,6 +192,7 @@ export async function loadGrantReminderFacts(
     (client as FactClient).from("funding_opportunities").select("id, created_at, agency_name, closes_at, decision_due_at, opportunity_status, decision_state, has_source_backed_issuance, funding_awards(id)").in("id", ids)
   );
   const byId = new Map(grants.map((grant) => [String(grant.id), grant]));
+  const shownApplications = new Set<unknown>();
   const obsoleteIds = new Set(
     rows
       .filter((row) => {
@@ -167,8 +202,16 @@ export async function loadGrantReminderFacts(
         const facts = fundingDeadlineFacts(grant);
         if (row.kind !== "grant_deadline_changed" && fundingAwardEndsWork(facts)) return true;
         if (row.kind === "grant_decision_due" && facts.opportunityStatus && facts.decisionState && !isFundingDecisionOutstanding(facts)) return true;
-        // A decision reminder is stored under the UTC day of the date it was about.
-        if (row.kind === "grant_decision_due" && grant.decision_due_at !== undefined && calendarDayOf(facts.decisionDueAt, "UTC") !== row.due_on) return true;
+        if (row.kind === "grant_decision_due" && dateMoved(row, grant.decision_due_at)) return true;
+        const calendar = calendarFor(String(row.workspace_id));
+        const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
+        if (row.kind === "grant_application_due") {
+          if (facts.opportunityStatus && facts.decisionState && !isApplicationOutstanding(facts)) return true;
+          if (grant.closes_at !== undefined && (!facts.closesAt || !isApplicationReminderFor(row, facts.closesAt, calendar))) return true;
+          // One closing could be stored under two days when the workspace's time zone changed.
+          if (shownApplications.has(row.subject_id)) return true;
+          shownApplications.add(row.subject_id);
+        }
         const entered = grant.created_at;
         if (typeof entered !== "string") return false;
         if (row.kind === "grant_deadline_changed") {
@@ -176,9 +219,8 @@ export async function loadGrantReminderFacts(
           // A date that replaced or cleared another one is still news.
           return Boolean(change && !change.previousAt && wasPastWhenEntered(change.nextAt, entered));
         }
-        const timeZone = timeZoneFor(String(row.workspace_id));
         const enteredOn = calendarDayOf(entered, timeZone);
-        const dueOn = (row.kind === "grant_decision_due" && calendarDayOf(facts.decisionDueAt, timeZone)) || row.due_on;
+        const dueOn = calendarDayOf(row.kind === "grant_decision_due" ? facts.decisionDueAt : fundingClosing(facts.closesAt), timeZone) ?? row.due_on;
         return typeof dueOn === "string" && enteredOn !== null && dueOn < enteredOn;
       })
       .map((row) => String(row.id))

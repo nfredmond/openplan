@@ -3,12 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { sumAssessedFunding } from "@/lib/grants/award-handoff";
+import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { createPacketReader } from "@/lib/assistant/packet-reader";
 import { loadReportPacketFreshness } from "@/lib/reports/packet-freshness-loader";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
-import { buildRtpPacketPlanRecord } from "@/lib/reports/rtp-packet-plan";
-import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
-import { DEFAULT_RTP_EXPORT_SECTION_KEYS, normalizeRtpLinkedProjects } from "@/lib/rtp/export";
-import { toRtpFinancialLine, toRtpHorizonBand } from "@/lib/rtp/financial-element-queries";
+import { buildRtpCycleExportInput, packetPlanRecord, renderRtpExportDocumentHtml } from "@/lib/rtp/export-input";
+import { DEFAULT_RTP_EXPORT_SECTION_KEYS } from "@/lib/rtp/export";
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 import { buildFreshnessDb, EARLIER, FRESH_P1, FRESH_WS, LATER, trackRtpCycle } from "./helpers/report-freshness-fixtures";
 
@@ -22,6 +22,7 @@ let source: Record<string, unknown>;
 function planDb() {
   db = buildFreshnessDb();
   source = trackRtpCycle(db, CYCLE);
+  db.workspaces = [{ id: FRESH_WS, time_zone: "America/Los_Angeles" }];
   Object.assign(db.rtp_cycles[0], {
     status: "draft", geography_label: "Regional planning area", horizon_start_year: 2026, horizon_end_year: 2050,
     adoption_target_date: "2027-06-01", public_review_open_at: null, public_review_close_at: null, summary: "The plan.",
@@ -49,110 +50,298 @@ function planDb() {
   for (const table of ["project_funding_profiles", "funding_awards", "funding_opportunities", "billing_invoice_records"]) db[table] = [];
 }
 
-/** What the generator saves for the plan as it stands. */
-function makePacket(sectionKeys: string[] = [...DEFAULT_RTP_EXPORT_SECTION_KEYS]) {
-  db.report_sections = db.report_sections.map((section) => ({ ...section, enabled: sectionKeys.includes(String(section.section_key)) }));
-  const rows = <T>(table: string) => structuredClone(db[table]) as unknown as T;
-  const links = rows<Parameters<typeof normalizeRtpLinkedProjects>[0]>("project_rtp_cycle_links")
-    .map((link) => ({ ...link, projects: db.projects.find((project) => project.id === link.project_id) as never }));
-  Object.assign(source, {
-    enabledSectionKeys: sectionKeys,
-    engagementPendingCommentCount: 0, engagementApprovedCommentCount: 0, engagementReadyCommentCount: 0,
-    // Saved as JSON, as the database keeps it.
-    planRecord: JSON.parse(JSON.stringify(buildRtpPacketPlanRecord({
-      cycle: rows<never[]>("rtp_cycles")[0],
-      chapters: rows("rtp_cycle_chapters"),
-      horizonBands: rows<Parameters<typeof toRtpHorizonBand>[0][]>("rtp_horizon_bands").map(toRtpHorizonBand),
-      financialLines: rows<Parameters<typeof toRtpFinancialLine>[0][]>("rtp_financial_assumptions").map(toRtpFinancialLine),
-      linkedProjects: normalizeRtpLinkedProjects(links),
-      campaigns: rows("engagement_campaigns"),
-    }))),
+/** One award, invoiced and paid to its full amount. */
+function paidAward() {
+  db.funding_awards = [{ id: "award-1", project_id: FRESH_P1, awarded_amount: 100, match_amount: 0, risk_flag: "none", spending_status: "active", updated_at: EARLIER, created_at: EARLIER }];
+  db.billing_invoice_records = [{ id: "invoice-1", project_id: FRESH_P1, funding_award_id: "award-1", status: "paid", amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100, due_date: null, invoice_date: "2026-04-02", created_at: EARLIER }];
+}
+const CLOSED = { spending_status: "fully_spent", closure_basis: "earned_coverage", closure_released_amount: 0, closed_at: LATER, updated_at: LATER };
+
+async function renderPacket(sectionKeys: string[], index = 0) {
+  const built = await buildRtpCycleExportInput({
+    supabase: createFakeSupabase(db).client as never, audit: { warn: vi.fn() }, cycle: db.rtp_cycles[index] as never,
+    reportId: REPORT, modelingCountyRunId: db.reports[0].modeling_county_run_id as string | undefined,
+    packetRecords: { examined: true, generatedCount: 1, recordCount: 1 },
+    presentation: { documentTitle: String(db.reports[0].title), composition: { kind: "report_sections", sectionKeys } },
   });
+  if (!built.ok) throw new Error(JSON.stringify(built.refusal));
+  return { html: renderRtpExportDocumentHtml(built.document, EARLIER), record: packetPlanRecord(built.document, false) };
 }
 
-async function judge(failures: Record<string, string> = {}) {
-  const load = await loadReportPacketFreshness(createFakeSupabase(db, failures).client, { workspaceId: FRESH_WS, reportIds: [REPORT] });
+let html: string;
+async function makePacket(sectionKeys: string[] = [...DEFAULT_RTP_EXPORT_SECTION_KEYS]) {
+  db.report_sections = db.report_sections.map((section) => ({
+    ...section, enabled: sectionKeys.includes(String(section.section_key)), sort_order: sectionKeys.indexOf(String(section.section_key)),
+  }));
+  const rendered = await renderPacket(sectionKeys);
+  html = rendered.html;
+  Object.assign(source, { enabledSectionKeys: sectionKeys, planRecord: rendered.record });
+}
+
+async function judge(failures: Record<string, string> = {}, read = loadReportPacketFreshness, client?: unknown) {
+  const fake = createFakeSupabase(db, failures);
+  const load = await read(client ?? fake.client, { workspaceId: FRESH_WS, reportIds: [REPORT] });
   const entry = load.entries[0];
   return {
-    label: entry.freshness.label,
-    detail: entry.freshness.detail,
-    drift: entry.evaluation.sourceReviewDriftSummary,
-    changes: (entry.evaluation.planComparison?.items ?? []).filter((item) => item.status !== "unchanged"),
-    failures: load.failures.map((failure) => failure.label),
+    label: entry.freshness.label, detail: entry.freshness.detail, drift: entry.evaluation.sourceReviewDriftSummary,
+    changes: entry.evaluation.planComparison?.changedLabels ?? [], failures: load.failures.map((failure) => failure.label),
+    queries: fake.queries, selects: fake.selects,
   };
 }
 
-describe("a board packet is judged by what it printed", () => {
-  beforeEach(() => {
-    planDb();
-    makePacket();
+async function compareHtml(differs: boolean) {
+  const keys = db.report_sections.filter((s) => s.enabled).sort((a, b) => Number(a.sort_order) - Number(b.sort_order)).map((s) => String(s.section_key));
+  const live = await renderPacket(keys);
+  expect(live.html !== html).toBe(differs);
+  const result = await judge();
+  expect(result.label, result.detail).toBe(differs ? PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED : PACKET_FRESHNESS_LABELS.CURRENT);
+  return result;
+}
+
+describe("the packet and the rendered facts agree", () => {
+  beforeEach(async () => { planDb(); await makePacket(); });
+
+  it("is current after generation and when a later save leaves the printed facts intact", async () => {
+    expect((await compareHtml(false)).drift.totalCount).toBe(0);
+    db.rtp_cycle_chapters.forEach((c) => { c.updated_at = LATER; c.summary = "  "; });
+    db.rtp_financial_assumptions[1].amount = "8000000.250";
+    db.rtp_cycles[0].public_review_open_at = null;
+    await compareHtml(false);
   });
 
-  it("is current a moment after it was made", async () => {
-    const packet = await judge();
-    expect(packet).toMatchObject({ label: PACKET_FRESHNESS_LABELS.CURRENT, changes: [], failures: [] });
-    expect(packet.detail).toBe("The chapters, costs, projects, dates and counts this packet printed have not changed.");
-    expect(packet.drift.totalCount).toBe(0);
-  });
-
-  it("names the chapter and the cost line that changed, though the plan's own row did not move", async () => {
-    db.rtp_cycle_chapters[1].content_markdown = "A new resolution.";
-    db.rtp_financial_assumptions = db.rtp_financial_assumptions.filter((line) => line.id !== "line-2");
-    const packet = await judge();
-    expect(packet.label).toBe(PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED);
-    expect(packet.detail).toBe("Changed since this packet was made: Adoption package and Financial lines.");
-    expect(packet.drift.labels).toEqual(["Adoption package", "Financial lines"]);
-    expect(packet.changes).toEqual([
-      { label: "Adoption package", status: "updated", detail: "Text changed." },
-      { label: "Financial lines", status: "updated", detail: "Removed: Debt service, $8,000,000.25." },
-    ]);
+  it("names the chapter and the removed line, reading text just for the changed revision", async () => {
+    Object.assign(db.rtp_cycle_chapters[1], { content_markdown: "A new resolution.", updated_at: LATER });
+    db.rtp_financial_assumptions.pop();
+    const packet = await compareHtml(true);
+    expect(packet.drift.labels).toEqual(["Chapters", "Financial lines and totals"]);
+    expect(packet.queries.filter((q) => q.table === "rtp_cycle_chapters").at(-1)?.ops).toContainEqual({ verb: "in", args: ["id", ["ch-7"]] });
+    const { entries } = await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] });
+    expect(entries[0].evaluation.planComparison?.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ detail: "Changed: Adoption package." }), expect.objectContaining({ detail: "Removed: Debt service." }),
+    ]));
   });
 
   it.each([
-    ["a line amount by one cent", () => { db.rtp_financial_assumptions[1].amount = 8000000.26; },
-      "Changed: Debt service (amount from $8,000,000.25 to $8,000,000.26)."],
-    ["a project's role and cost", () => { Object.assign(db.project_rtp_cycle_links[0], { portfolio_role: "illustrative", estimated_cost: null }); },
-      "Changed: Main Street corridor (role from Constrained to Illustrative, cost from $500,000 to not set)."],
-    ["a project taken off the plan", () => { db.project_rtp_cycle_links = []; }, "Removed: Main Street corridor, $500,000."],
-    ["the adoption date", () => { db.rtp_cycles[0].adoption_target_date = "2027-07-01"; }, "Adoption date from June 1, 2027 to July 1, 2027."],
-    ["a comment waiting for review", () => {
-      db.engagement_items = [{ id: "item-1", campaign_id: "campaign-1", category_id: null, status: "pending", source_type: "public", created_at: LATER }];
-    }, "Generated with 0, current source is 1."],
-  ])("reports %s", async (_name, change, detail) => {
-    change();
-    const packet = await judge();
-    expect(packet.label).toBe(PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED);
-    expect(packet.changes.map((item) => item.detail)).toContain(detail);
+    ["a cent", () => { db.rtp_financial_assumptions[1].amount = 8000000.26; }],
+    ["a project role", () => { db.project_rtp_cycle_links[0].portfolio_role = "illustrative"; }],
+    ["a removed project", () => { db.project_rtp_cycle_links = []; }],
+    ["a renamed project", () => { db.projects[0].name = "Revised title"; }],
+    ["the adoption target", () => { db.rtp_cycles[0].adoption_target_date = "2027-07-01"; }],
+    ["the appendix date", () => { db.rtp_cycles[0].updated_at = LATER; }],
+    ["a flagged comment", () => { db.engagement_items = [{ id: "item", campaign_id: "campaign-1", status: "flagged" }]; }],
+    ["a pending comment", () => { db.engagement_items = [{ id: "item", campaign_id: "campaign-1", status: "pending" }]; }],
+    ["a changed section order", () => { db.report_sections[0].sort_order = 20; }],
+    ["a changed chapter order", () => { db.rtp_cycle_chapters[0].sort_order = 90; }],
+  ] as const)("recognizes %s", async (_name, change) => { change(); await compareHtml(true); });
+
+  it("compares the printed period order and ignores a financial-only project rename", async () => {
+    db.rtp_horizon_bands.push({ ...db.rtp_horizon_bands[0], id: "band-2", label: "Later", sort_order: 2, start_year: 2036, end_year: 2050 });
+    await makePacket(["financial_element"]);
+    db.rtp_horizon_bands[0].sort_order = 3;
+    await compareHtml(true);
+    await makePacket(["financial_element"]);
+    db.projects[0].name = "Unprinted";
+    await compareHtml(false);
   });
 
-  it("stays current when rows were saved again with the same words and amounts", async () => {
-    db.rtp_cycles[0].updated_at = LATER;
-    db.rtp_cycle_chapters.forEach((chapter) => { chapter.updated_at = LATER; chapter.summary = "  "; });
-    db.rtp_financial_assumptions[1].amount = "8000000.250";
-    expect(await judge()).toMatchObject({ label: PACKET_FRESHNESS_LABELS.CURRENT, changes: [] });
+  it("compares the priority framework only when its citation is printed", async () => {
+    db.project_rtp_cycle_links[0].priority_scores = { safety: 4, vmt_reduction: 5 };
+    await makePacket(["portfolio_posture"]);
+    Object.assign(db.workspaces[0], { home_geography_source: "manual", home_country_code: "US", home_subdivision_code: "CA" });
+    await compareHtml(true);
   });
 
-  it("ignores a change to something this packet leaves out", async () => {
-    makePacket(["cycle_overview"]);
+  it("compares unpriced pursuits with identical dollar totals", async () => {
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0 }];
+    const pursuit = { project_id: FRESH_P1, expected_award_amount: null, decision_state: "pursue", opportunity_status: "open" };
+    db.funding_opportunities = [{ id: "one", ...pursuit }];
+    await makePacket(["portfolio_posture"]);
+    db.funding_opportunities.push({ id: "two", ...pursuit });
+    await compareHtml(true);
+  });
+
+  it("uses the rendered review clock rather than a spelling of the instant", async () => {
+    Object.assign(db.rtp_cycles[0], { public_review_open_at: "2026-10-10T21:00:00Z", public_review_close_at: "2026-10-12T21:00:00Z" });
+    await makePacket(["cycle_overview"]);
+    db.rtp_cycles[0].public_review_open_at = "2026-10-10T17:00:00-04:00";
+    await compareHtml(false);
+    db.workspaces[0].time_zone = "America/New_York";
+    await compareHtml(true);
+  });
+
+  it("uses the chosen compliance chapter and the combined front-page count", async () => {
+    await makePacket(["adoption_readiness"]);
+    db.rtp_cycle_chapters[0].status = "ready_for_review";
+    await compareHtml(false);
+    db.rtp_cycle_chapters[0].section_type = "compliance";
+    await compareHtml(true);
+  });
+
+  it.each(["engagement_posture", "comment_response"])("counts a flagged comment as waiting for staff, and reads the campaign's own end date, with %s", async (section) => {
+    Object.assign(db.rtp_cycles[0], { status: "public_review", public_review_open_at: EARLIER, public_review_close_at: LATER });
+    db.engagement_campaigns[0].participation_ends_at = "2020-01-01T00:00:00Z";
+    await makePacket([section]);
+    const review = async () => (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries[0].livePlan;
+    expect((await review())?.publicReview?.actionItems).toEqual(["Review the packet for release."]);
+
+    db.engagement_items = [{ id: "item-1", campaign_id: "campaign-1", category_id: null, status: "flagged", created_at: EARLIER, updated_at: EARLIER }];
+    const plan = await review();
+    expect(plan?.publicReview).toMatchObject({ tone: "warning", detail: "1 comment awaits staff review. 0 approved comments are ready for the packet." });
+    expect(plan?.comments).toMatchObject({ pending: 0, flagged: 1 });
+  });
+
+  it("does not read or compare disabled sections or raw sort numbers", async () => {
+    await makePacket(["chapter_digest"]);
+    db.rtp_cycle_chapters[0].sort_order = 11;
+    db.project_rtp_cycle_links[0].portfolio_role = "illustrative";
+    db.engagement_campaigns[0].title = "Second open house";
+    db.rtp_cycles[0].annual_inflation_rate = 0.04;
     db.rtp_financial_assumptions = [];
-    db.rtp_cycle_chapters[0].content_markdown = "New goals.";
-    expect(await judge()).toMatchObject({ label: PACKET_FRESHNESS_LABELS.CURRENT, changes: [] });
+    const packet = await compareHtml(false);
+    expect(Object.keys(packet.selects).sort()).toEqual(["engagement_campaigns", "project_rtp_cycle_links", "report_sections", "reports", "rtp_cycle_chapters"]);
+    await makePacket(["cycle_overview"]);
+    Object.assign(db.rtp_cycle_chapters[0], { content_markdown: "Hidden.", updated_at: LATER });
+    await compareHtml(false);
   });
 
-  it("ignores a role, campaign or inflation rate that a chapters-only packet did not print", async () => {
-    const change = () => {
-      db.project_rtp_cycle_links[0].portfolio_role = "illustrative";
-      db.engagement_campaigns[0].title = "Second open house";
-      db.rtp_cycles[0].annual_inflation_rate = 0.04;
-    };
-    makePacket(["chapter_digest", "comment_response"]);
-    change();
-    expect(await judge()).toMatchObject({ label: PACKET_FRESHNESS_LABELS.CURRENT, changes: [] });
+  it("ignores the unused project summary and detects a changed priority reason", async () => {
+    db.project_rtp_cycle_links[0].priority_rationale = "Important for access";
+    await makePacket(["portfolio_posture"]);
+    db.projects[0].summary = "Unprinted";
+    await compareHtml(false);
+    db.project_rtp_cycle_links[0].priority_rationale = "Important for safety";
+    await compareHtml(true);
+  });
 
-    planDb();
-    makePacket();
-    change();
-    expect((await judge()).drift.labels).toEqual(["Plan details", "Linked projects", "Engagement campaigns"]);
+  it("compares published responses and the public text", async () => {
+    db.engagement_items = [
+      { id: "a", campaign_id: "campaign-1", status: "approved", source_type: "public", updated_at: EARLIER, body: "Crossing" },
+      { id: "b", campaign_id: "campaign-1", status: "approved", source_type: "internal", updated_at: EARLIER, body: "Private" },
+    ];
+    await makePacket(["comment_response"]);
+    expect(html).toContain("Crossing");
+    expect(html).not.toContain("Private");
+    await compareHtml(false);
+    db.engagement_items[1].updated_at = LATER;
+    Object.assign(db.engagement_items[1], { source_type: "public", metadata_json: { private_note: true } });
+    await compareHtml(false);
+    db.engagement_closeloop_entries = [{ id: "reply", campaign_id: "campaign-1", status: "published", source_item_ids: ["a"], we_did: "Added a crossing." }];
+    await compareHtml(true);
+    await makePacket(["comment_response"]);
+    db.engagement_closeloop_entries[0].we_did = "Deferred it.";
+    await compareHtml(true);
+    db.engagement_closeloop_entries = [];
+    await compareHtml(true);
+    await makePacket(["comment_response"]);
+    Object.assign(db.engagement_items[0], { body: "Lighting", updated_at: LATER });
+    expect((await compareHtml(true)).changes).toEqual(["Public comments and responses"]);
+  });
+
+  it("stays current after votes and translations, and says so when the changed comments cannot be read", async () => {
+    db.engagement_items = ["a", "b", "note"].map((id) => ({
+      id, campaign_id: "campaign-1", status: "approved", source_type: id === "note" ? "internal" : "public", updated_at: EARLIER, created_at: EARLIER, body: "Text " + id,
+    }));
+    await makePacket();
+    const bodyReads = (packet: { queries: ReturnType<typeof createFakeSupabase>["queries"] }) =>
+      packet.queries.filter((q) => q.table === "engagement_items" && q.ops.some((op) => op.verb === "in" && op.args[0] === "id"));
+    expect(bodyReads(await compareHtml(false))).toEqual([]);
+
+    Object.assign(db.engagement_items[0], { votes_count: 1, updated_at: LATER });
+    const voted = await compareHtml(false);
+    expect(bodyReads(voted).map((q) => q.ops.find((op) => op.verb === "in")?.args)).toEqual([["id", ["a", "b"]]]);
+    expect(voted.label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+
+    // The first read of the comments works. The read of their text fails, or finds a comment saved again since.
+    const withBodiesFrom = (other: ReturnType<typeof createFakeSupabase>) => {
+      const fake = createFakeSupabase(db).client as { from(table: string): { select(columns: string, options?: unknown): unknown } };
+      return { from: (table: string) => ({ select: (columns: string, options?: unknown) =>
+        (columns.endsWith("body") ? other.client as typeof fake : fake).from(table).select(columns, options) }) };
+    };
+    const savedAgain = { ...db, engagement_items: db.engagement_items.map((row) => ({ ...row, body: "Newer", updated_at: "2027-01-01T00:00:00Z" })) };
+    for (const other of [createFakeSupabase(db, { engagement_items: "offline" }), createFakeSupabase(savedAgain)]) {
+      const packet = await judge({}, undefined, withBodiesFrom(other));
+      expect(packet).toMatchObject({ label: "Source evidence unassessed", detail: "Could not check: Public comment text.", changes: [] });
+    }
+
+    // One comment replaced by another: the counts and responses still match.
+    db.engagement_items[1] = { ...db.engagement_items[1], id: "c", body: "Text c" };
+    expect((await compareHtml(true)).changes).toEqual(["Public comments and responses"]);
+  });
+
+  it("does not blame the plan when a release rewords the packet, and still names a change it can prove", async () => {
+    // A file from a release that worded a chapter status differently: every digest with that word is different.
+    const made = source.planRecord as { words: string; groups: Record<string, { digest: string }>; chapters: Record<string, { digest: string }> };
+    made.words = "a".repeat(64);
+    made.groups.chapter_digest.digest = made.chapters["ch-1"].digest = "b".repeat(64);
+    Object.assign(source, { chapterCount: 2 });
+    const packet = await judge();
+    expect(packet).toMatchObject({ label: "Source evidence unassessed", changes: [], failures: [] });
+    expect(packet.detail).toBe("This file was made by a different version of OpenPlan, so only its saved counts were compared. Make a new file to check everything.");
+
+    // The other version's chapter digests are not reused for a file made with today's words.
+    const other = { ...db.reports[0], id: "r-second" };
+    db.report_sections.push(...db.report_sections.map((row) => ({ ...row, id: row.id + "-second", report_id: "r-second" })));
+    const { record } = await renderPacket([...DEFAULT_RTP_EXPORT_SECTION_KEYS]);
+    const artifact = db.report_artifacts.find((row) => row.report_id === REPORT)!;
+    db.reports.push(other);
+    db.report_artifacts.push({ ...artifact, id: "second", report_id: "r-second", metadata_json: { ...(artifact.metadata_json as object), sourceContext: { ...source, planRecord: record } } });
+    const both = await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT, "r-second"] });
+    expect(Object.fromEntries(both.entries.map((entry) => [entry.reportId, entry.freshness.label])))
+      .toEqual({ [REPORT]: "Source evidence unassessed", "r-second": PACKET_FRESHNESS_LABELS.CURRENT });
+
+    db.rtp_cycle_chapters.pop();
+    expect((await judge()).changes).toEqual(["Chapters in scope"]);
+  });
+
+  it("does not ask for the public comment text when the document excludes that section", async () => {
+    await makePacket(["cycle_overview"]);
+    const fake = createFakeSupabase(db, { engagement_closeloop_entries: "offline", rtp_extraction_candidates: "offline" });
+    const result = await buildRtpCycleExportInput({
+      supabase: fake.client as never, audit: { warn: vi.fn() }, cycle: db.rtp_cycles[0] as never, reportId: REPORT,
+      packetRecords: { examined: true, generatedCount: 1, recordCount: 1 },
+      presentation: { documentTitle: "Overview", composition: { kind: "report_sections", sectionKeys: ["cycle_overview"] } },
+    });
+    expect(result.ok).toBe(true);
+    expect(fake.queries.map((q) => q.table)).not.toContain("engagement_closeloop_entries");
+    expect(fake.queries.map((q) => q.table)).not.toContain("rtp_extraction_candidates");
+    expect(fake.selects.engagement_items).not.toContain("body");
+  });
+
+  it("does not turn a failed response or funding read into a change", async () => {
+    for (const table of ["engagement_closeloop_entries", "engagement_items", "funding_awards", "rtp_extraction_candidates"]) {
+      expect(await judge({ [table]: "offline" })).toMatchObject({ label: "Source evidence unassessed", changes: [] });
+    }
+  });
+
+  it("compares a changed source page even when costs do not move", async () => {
+    db.rtp_extraction_candidates = [{ id: "candidate", rtp_cycle_id: CYCLE, status: "accepted", target_kind: "financial_assumption",
+      accepted_row_id: "line-1", run_id: "reading", proposed_json: {}, source_page: 3, source_quote: "Sales tax" }];
+    db.rtp_extraction_runs = [{ id: "reading", kb_document_id: "doc" }];
+    db.kb_documents = [{ id: "doc", title: "Budget" }];
+    await makePacket(["financial_element"]);
+    db.rtp_extraction_candidates[0].source_page = 4;
+    await compareHtml(true);
+  });
+
+  it("compares the named run, and refuses unread evidence", async () => {
+    db.reports[0].modeling_county_run_id = "run";
+    db.county_runs = [{ id: "run", workspace_id: FRESH_WS, run_name: "Traffic", stage: "assignment", updated_at: EARLIER }];
+    await makePacket(["cycle_overview"]);
+    await compareHtml(false);
+    db.modeling_source_manifests = Array.from({ length: 1001 }, (_, i) => ({
+      id: "src" + String(i).padStart(5, "0"), county_run_id: "run", source_label: "Source " + i,
+    }));
+    await makePacket(["cycle_overview"]);
+    expect(html).toContain("Source 1000");
+    db.modeling_source_manifests[1000].source_label = "Updated data";
+    await compareHtml(true);
+    await makePacket(["cycle_overview"]);
+    db.modeling_validation_results = [{ id: "v1", county_run_id: "run", track: "assignment", metric_label: "Volume", detail: "Missing count", status: "warn" }];
+    await compareHtml(true);
+    await makePacket(["cycle_overview"]);
+    db.county_runs[0].run_name = "Revised";
+    await compareHtml(true);
+    expect((await judge({ county_runs: "offline" })).label).toBe("Source evidence unassessed");
   });
 
   it("reports an award invoiced and paid since, though nothing is outstanding on either date", async () => {
@@ -160,33 +349,67 @@ describe("a board packet is judged by what it printed", () => {
     const award = { id: "award-1", project_id: FRESH_P1, awarded_amount: 200000, match_amount: 0, risk_flag: "none", obligation_due_at: null, updated_at: EARLIER, created_at: EARLIER };
     db.project_funding_profiles = [{ id: "profile-1", ...profile }];
     db.funding_awards = [award];
-    source.rtpFundingSnapshot = buildPortfolioFundingSnapshot({ projects: [{ profile, awards: [award], opportunities: [], invoices: [] }], capturedAt: EARLIER });
-    expect(await judge()).toMatchObject({ label: PACKET_FRESHNESS_LABELS.CURRENT, changes: [] });
+    await makePacket(["portfolio_posture"]);
+    await compareHtml(false);
 
     db.billing_invoice_records = [{ id: "invoice-1", project_id: FRESH_P1, funding_award_id: "award-1", status: "paid", amount: 200000, retention_percent: 0, retention_amount: 0, net_amount: 200000, due_date: null, invoice_date: "2026-04-02", created_at: LATER }];
-    const packet = await judge();
-    expect(packet.label).toBe(PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED);
-    expect(packet.changes).toEqual([
-      { label: "Project funding", status: "updated", detail: "Reimbursement paid: $0 to $200,000. Awarded and not invoiced: $200,000 to $0." },
-    ]);
+    expect((await compareHtml(true)).changes).toContain("Project priorities and funding");
+    Object.assign(db.billing_invoice_records[0], { amount: 100, net_amount: 100 });
+    await makePacket(["portfolio_posture"]);
+    Object.assign(db.billing_invoice_records[0], { amount: 101, net_amount: 101 });
+    await compareHtml(false);
   });
 
-  it("stays current when an older packet saved a total with a floating-point remainder", async () => {
-    const parts = [87436.59, 16882.96, 1528.75, 0.7];
-    const remainder = parts.reduce((sum, part) => sum + part, 0);
-    expect(remainder).not.toBe(105849);
-    expect(sumAssessedFunding(parts)).toBe(105849);
+  it("reports an award closed after it was paid in full, though no amount moved", async () => {
+    paidAward();
+    await makePacket(["portfolio_posture"]);
+    expect(html).toContain("Reimbursement paid");
+    await compareHtml(false);
+    Object.assign(db.funding_awards[0], CLOSED);
+    expect((await compareHtml(true)).changes).toEqual(["Project priorities and funding"]);
+  });
 
-    const award = { id: "award-1", project_id: FRESH_P1, awarded_amount: 105849, match_amount: 0, risk_flag: "none", obligation_due_at: null, updated_at: EARLIER, created_at: EARLIER };
-    db.funding_awards = [award];
-    const saved = buildPortfolioFundingSnapshot({ projects: [{ profile: null, awards: [award], opportunities: [], invoices: [] }], capturedAt: EARLIER });
-    source.rtpFundingSnapshot = { ...saved, committedFundingAmount: remainder };
-    expect(await judge()).toMatchObject({ label: PACKET_FRESHNESS_LABELS.CURRENT, changes: [] });
+  it("counts a move only among the printed sections", async () => {
+    await makePacket(["cycle_overview", "financial_element"]);
+    const order = (key: string, sort_order: number) => { db.report_sections.find((s) => s.section_key === key)!.sort_order = sort_order; };
+    order("cycle_overview", 5);
+    order("financial_element", 8);
+    order("project_lists", 6);
+    await compareHtml(false);
+    order("project_lists", 9);
+    await compareHtml(false);
+    order("financial_element", 4);
+    expect((await compareHtml(true)).changes).toEqual(["Sections"]);
+  });
 
-    source.rtpFundingSnapshot = { ...saved, committedFundingAmount: 105848.99 };
-    expect((await judge()).changes).toEqual([
-      { label: "Project funding", status: "updated", detail: "Awarded: $105,848.99 to $105,849." },
-    ]);
+  it("keeps the whole plan for a report with no saved choice, and tells it from every section turned off", async () => {
+    const rows = db.report_sections;
+    db.report_sections = [];
+    expect((await judge()).label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+    db.report_sections = rows.map((row) => ({ ...row, enabled: false }));
+    expect((await judge()).changes).toEqual(["Sections"]);
+    // A file made with every section off, before that was refused, printed them all.
+    source.enabledSectionKeys = [];
+    expect((await judge()).changes).toEqual(["Sections"]);
+    db.report_sections = rows;
+    expect((await judge()).label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+  });
+
+  it("starts the plan reads without waiting for the crash evidence, and reports both failures", async () => {
+    Object.assign(db.reports.find((row) => row.id === REPORT)!, { project_id: FRESH_P1 });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const fake = createFakeSupabase(db, { rtp_cycle_chapters: "offline", safety_crash_ingests: "offline" }, ((result, query) =>
+      query.table === "safety_crash_ingests" ? held.then(() => result) : result) as Parameters<typeof createFakeSupabase>[2]);
+    const load = loadReportPacketFreshness(fake.client, { workspaceId: FRESH_WS, reportIds: [REPORT] });
+    const tables = () => fake.queries.map((query) => query.table);
+    await vi.waitFor(() => expect(tables()).toContain("safety_crash_ingests"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const startedMeanwhile = tables().includes("rtp_cycle_chapters");
+    release();
+    expect((await load).failures.map((failure) => failure.label))
+      .toEqual(["project crash evidence used for packet freshness", "the chapters of this RTP cycle"]);
+    expect(startedMeanwhile).toBe(true);
   });
 
   it.each([
@@ -213,23 +436,265 @@ describe("a packet made before plan records were kept", () => {
 
   it("does not take a renamed label for a change, and says how it was compared", async () => {
     const packet = await judge();
-    expect(packet).toMatchObject({ label: PACKET_FRESHNESS_LABELS.CURRENT, changes: [] });
-    expect(packet.detail).toBe("No change found. This older packet is compared by its saved counts and by date. A removed cost line would not show.");
+    expect(packet).toMatchObject({ label: "Source evidence unassessed", changes: [] });
+    expect(packet.detail).toBe("This file was made by a different version of OpenPlan, so only its saved counts were compared. Make a new file to check everything.");
   });
 
   it("still reports a readiness verdict that did change", async () => {
     db.rtp_cycles[0].geography_label = null;
-    expect((await judge()).changes.map((item) => item.detail)).toContain("Generated as Setup complete. Current source is In progress.");
+    expect((await judge()).changes).toContain("Readiness");
   });
 
   it("goes by the date each record was saved, and says so", async () => {
     db.rtp_cycle_chapters[1].updated_at = LATER;
     db.rtp_financial_assumptions[0].updated_at = LATER;
     const packet = await judge();
-    expect(packet.label).toBe(PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED);
-    expect(packet.changes).toEqual([
-      { label: "Adoption package", status: "updated", detail: "Saved after this packet was made. Compared by date." },
-      { label: "Financial lines", status: "updated", detail: "Saved after this packet was made. Compared by date. Local sales tax." },
+    expect(packet.label).toBe("Source evidence unassessed");
+    expect(packet.detail).toContain("Saved since: Chapters (Adoption package) and Financial lines (Local sales tax).");
+    expect(packet.detail).not.toContain("Could not check");
+  });
+
+  it("checks project as well as link times and respects old section choices", async () => {
+    source.enabledSectionKeys = ["project_lists"];
+    db.report_sections = db.report_sections.filter((s) => s.section_key === "project_lists");
+    db.projects[0].updated_at = LATER;
+    db.rtp_financial_assumptions[0].updated_at = LATER;
+    const result = await judge();
+    expect(result.detail).toContain("Saved since: Projects (");
+    expect(result.detail).not.toContain("Financial lines");
+    expect(result.changes).toEqual([]);
+    db.projects[0].updated_at = EARLIER;
+    db.project_rtp_cycle_links[0].updated_at = LATER;
+    expect((await judge()).detail).toContain("Saved since: Projects (");
+    source.engagementPendingCommentCount = 31;
+    expect((await judge()).changes).toEqual([]);
+  });
+
+  it("uses the combined cover count for an older file without a chapter digest", async () => {
+    Object.assign(source, { enabledSectionKeys: ["cycle_overview"], chapterCompleteCount: 1, chapterReadyForReviewCount: 0 });
+    db.report_sections = db.report_sections.filter((s) => s.section_key === "cycle_overview");
+    db.rtp_cycle_chapters[0].status = "ready_for_review";
+    expect((await judge()).changes).toEqual([]);
+    db.rtp_cycle_chapters[0].status = "in_progress";
+    expect((await judge()).changes).toEqual(["Chapters complete or ready"]);
+    delete source.chapterCompleteCount;
+    expect((await judge()).changes).toEqual([]);
+  });
+
+  it("stays current when an older packet saved a total with a floating-point remainder", async () => {
+    const parts = [87436.59, 16882.96, 1528.75, 0.7];
+    const remainder = parts.reduce((sum, part) => sum + part, 0);
+    expect(remainder).not.toBe(105849);
+    expect(sumAssessedFunding(parts)).toBe(105849);
+
+    const award = { id: "award-1", project_id: FRESH_P1, awarded_amount: 105849, match_amount: 0, risk_flag: "none", obligation_due_at: null, updated_at: EARLIER, created_at: EARLIER };
+    db.funding_awards = [award];
+    const saved = buildPortfolioFundingSnapshot({ projects: [{ profile: null, awards: [award], opportunities: [], invoices: [] }], capturedAt: EARLIER });
+    source.rtpFundingSnapshot = { ...saved, committedFundingAmount: remainder };
+    expect(await judge()).toMatchObject({ label: "Source evidence unassessed", changes: [] });
+
+    source.rtpFundingSnapshot = { ...saved, committedFundingAmount: 105848.99 };
+    const { entries } = await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] });
+    expect(entries[0].evaluation.planComparison?.items.filter((item) => item.status !== "unchanged")).toEqual([
+      { label: "Project funding", status: "updated", detail: "Awarded: $105,848.99 to $105,849." },
     ]);
   });
+
+  it("names a later save of the plan only as far as the file printed it", async () => {
+    db.rtp_cycles[0].updated_at = LATER;
+    expect((await judge()).changes).toEqual(["Plan update date"]);
+    source.enabledSectionKeys = ["cycle_overview"];
+    db.report_sections = db.report_sections.filter((s) => s.section_key === "cycle_overview");
+    const packet = await judge();
+    expect(packet).toMatchObject({ label: "Source evidence unassessed", changes: [] });
+    expect(packet.detail).toContain("Saved since: Plan (Regional plan).");
+  });
+
+  it("says which records could not be read, and keeps that apart from records saved since", async () => {
+    db.rtp_financial_assumptions[0].updated_at = LATER;
+    const packet = await judge({ rtp_cycle_chapters: "offline" });
+    expect(packet.detail).toContain("Could not check: Chapters.");
+    expect(packet.detail).toContain("Saved since: Financial lines (Local sales tax).");
+    expect(packet.changes).toEqual([]);
+  });
+
+  /** The funding summary the release before plan records saved: no "at most", and a pursued call counted beside its award. */
+  const savedBefore = (gap: number, projects = 1, awarded = 0) => ({
+    linkedProjectCount: 1, trackedProjectCount: 1, fundedProjectCount: 0, likelyCoveredProjectCount: projects ? 0 : 1, gapProjectCount: projects,
+    committedFundingAmount: awarded, likelyFundingAmount: 0, totalPotentialFundingAmount: awarded, unfundedAfterLikelyAmount: gap, label: "Funding gaps across linked projects",
+  });
+
+  it("does not call a file changed because a pursued call has no amount", async () => {
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0 }];
+    db.funding_opportunities = [{ id: "call", project_id: FRESH_P1, expected_award_amount: null, decision_state: "pursue", opportunity_status: "open" }];
+    source.rtpFundingSnapshot = savedBefore(200000);
+    expect((await judge()).changes).toEqual([]);
+    source.rtpFundingSnapshot = { ...savedBefore(200000), gapProjectCount: undefined };
+    expect((await judge()).changes).toEqual([]);
+    source.rtpFundingSnapshot = savedBefore(150000);
+    expect((await judge()).changes).toEqual(["Project funding"]);
+    // A file that kept a plan record knew the rule, so a gap it did not mark has changed.
+    Object.assign(source, { rtpFundingSnapshot: savedBefore(200000), planRecord: { words: "another version" } });
+    expect((await judge()).changes).toEqual(["Project funding"]);
+  });
+
+  it("does not call a file changed because its $0 gap is now not known, and names a need set since", async () => {
+    source.rtpFundingSnapshot = savedBefore(0, 0);
+    Object.assign(source.rtpFundingSnapshot as object, { likelyCoveredProjectCount: 0, label: "Funding needs not set" });
+    expect((await judge()).changes).toEqual([]);
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0 }];
+    const [entry] = (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries;
+    expect(entry.evaluation.planComparison?.items.find((item) => item.label === "Project funding")?.detail)
+      .toContain("Uncovered, not counting local match: not known to $200,000.");
+  });
+
+  it("does not call a file changed because a pursued call is no longer counted beside its award", async () => {
+    db.project_funding_profiles = [{ project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0 }];
+    db.funding_opportunities = [{ id: "call", project_id: FRESH_P1, expected_award_amount: 100000, decision_state: "pursue", opportunity_status: "open" }];
+    db.funding_awards = [{ id: "award", project_id: FRESH_P1, funding_opportunity_id: "call", awarded_amount: 100000, match_amount: 0 }];
+    source.rtpFundingSnapshot = savedBefore(0, 0, 100000);
+    expect((await judge()).changes).toEqual([]);
+    db.project_funding_profiles[0].funding_need_amount = 250000;
+    expect((await judge()).changes).toEqual(["Project funding"]);
+  });
+
+  it("compares the reimbursement status it printed, including closed awards and exceptions", async () => {
+    paidAward();
+    const saved = (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries[0].livePlan!.funding!;
+    source.rtpFundingSnapshot = saved;
+    const funding = async () => (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] }))
+      .entries[0].evaluation.planComparison?.items.find((item) => item.label === "Project funding")?.detail;
+    expect(await funding()).toBeUndefined();
+    Object.assign(db.funding_awards[0], CLOSED);
+    expect(await funding()).toBe("Reimbursement status: Reimbursement paid to Financially closed.");
+    source.rtpFundingSnapshot = { ...saved, reimbursementLabel: undefined };
+    expect(await funding()).toBeUndefined();
+    source.rtpFundingSnapshot = saved;
+    db.funding_awards[0] = { ...db.funding_awards[0], spending_status: "active", closure_basis: null, closure_released_amount: null, closed_at: null };
+    Object.assign(db.billing_invoice_records[0], { retention_percent: 10, retention_amount: 10, net_amount: 90 });
+    expect(await funding()).toContain("Reimbursement status: Reimbursement paid to Review reimbursement exceptions.");
+    source.rtpFundingSnapshot = { ...saved, reimbursementLabel: "Review reimbursement exceptions", reimbursementReason: "Another printed reason." };
+    expect(await funding()).toContain("The reason for the reimbursement status changed.");
+  });
+
+  it("does not call reimbursement changed when only the rule for its status changed", async () => {
+    paidAward();
+    const award = db.funding_awards[0], invoice = db.billing_invoice_records[0];
+    const says = (reimbursementLabel: string, paidReimbursementAmount: number, uninvoicedAwardAmount: number) => {
+      source.rtpFundingSnapshot = { reimbursementLabel, paidReimbursementAmount, uninvoicedAwardAmount, outstandingReimbursementAmount: 0, latestSourceUpdatedAt: new Date(EARLIER).toISOString() };
+    };
+    const live = async () => (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries[0];
+    const check = async (label: string, changes: string[]) => {
+      const { livePlan, evaluation } = await live();
+      expect(livePlan!.funding!.reimbursementLabel).toBe(label);
+      expect(evaluation.planComparison!.changedLabels).toEqual(changes);
+    };
+
+    // Each status below is what the version before December 12, 2026 printed for these records.
+    invoice.invoice_date = null;
+    Object.assign(invoice, { retention_percent: 10, retention_amount: 10, net_amount: 90 });
+    says("Reimbursement paid", 90, 0);
+    await check("Review reimbursement exceptions", []);
+    award.updated_at = LATER;
+    await check("Review reimbursement exceptions", []);
+    says("Reimbursement paid", 100, 0);
+    await check("Review reimbursement exceptions", ["Project funding"]);
+    award.updated_at = EARLIER;
+
+    // One award claimed $50 above its ceiling beside one with nothing claimed.
+    Object.assign(invoice, { amount: 150, retention_percent: 0, retention_amount: 0, net_amount: 150 });
+    db.funding_awards = [award, { ...award, id: "award-2" }];
+    says("Awards awaiting reimbursement start", 150, 50);
+    await check("Review reimbursement exceptions", []);
+    db.funding_awards = [award];
+
+    // Closed with no record of how, then closed in full before and after the file was made.
+    Object.assign(invoice, { amount: 100, net_amount: 100 });
+    says("Reimbursement paid", 100, 0);
+    award.spending_status = "fully_spent";
+    await check("Reimbursement availability unassessed", []);
+    Object.assign(award, CLOSED, { updated_at: EARLIER });
+    await check("Financially closed", []);
+    award.updated_at = LATER;
+    await check("Financially closed", ["Project funding"]);
+  });
+
+  it("does not manufacture drift from partial history or malformed saved rows", async () => {
+    delete source.enabledSectionKeys;
+    source.rtpFundingSnapshot = { label: "unknown" };
+    expect(await judge()).toMatchObject({ label: "Source evidence unassessed", changes: [] });
+    source.planRecord = { schema: "openplan.rtp-packet-plan.v2", groups: { header: null } };
+    expect(await judge()).toMatchObject({ label: "Source evidence unassessed", changes: [] });
+  });
+});
+
+it("checks thirty packets on six plans in at most twelve added requests without rereading text", async () => {
+  planDb();
+  db.rtp_cycle_chapters = Array.from({ length: 12 }, (_, i) => ({ ...db.rtp_cycle_chapters[0], id: "ch-" + i, sort_order: i }));
+  db.engagement_items = Array.from({ length: 500 }, (_, i) => ({
+    id: "item-" + i, campaign_id: "campaign-1", status: "pending", created_at: EARLIER, updated_at: EARLIER,
+  }));
+  db.project_funding_profiles = [{ id: "profile", project_id: FRESH_P1, funding_need_amount: 200000 }];
+  db.funding_awards = [{ id: "award", project_id: FRESH_P1, awarded_amount: 200000 }];
+  db.funding_opportunities = [{ id: "call", project_id: FRESH_P1, expected_award_amount: 1000 }];
+  db.billing_invoice_records = [{ id: "invoice", project_id: FRESH_P1, funding_award_id: "award", amount: 100, status: "paid" }];
+  await makePacket();
+  const plans = Array.from({ length: 6 }, (_, i) => CYCLE + i);
+  const report = db.reports[0];
+  const artifact = db.report_artifacts.find((row) => row.report_id === report.id)!;
+  db.reports = Array.from({ length: 30 }, (_, i) => ({ ...report, id: "report-" + i, rtp_cycle_id: plans[i % 6] }));
+  db.report_sections = db.reports.flatMap((row, i) => db.report_sections.map((section) => ({
+    ...section, id: section.id + "-" + i, report_id: row.id,
+  })));
+  db.rtp_cycles = plans.map((id) => ({ ...db.rtp_cycles[0], id }));
+  for (const table of ["rtp_cycle_chapters", "project_rtp_cycle_links", "engagement_campaigns", "rtp_horizon_bands", "rtp_financial_assumptions"]) {
+    db[table] = plans.flatMap((id, i) => db[table].map((row) => ({
+      ...row, id: row.id + "-" + i, rtp_cycle_id: id, horizon_band_id: "band-1-" + i,
+    })));
+  }
+  db.engagement_items.forEach((row, i) => { row.campaign_id = "campaign-1-" + i % 6; });
+  const copies = await Promise.all(plans.map((_, i) => renderPacket([...DEFAULT_RTP_EXPORT_SECTION_KEYS], i)));
+  db.report_artifacts = db.reports.map((row, i) => ({
+    ...artifact, id: "file-" + i, report_id: row.id, metadata_json: {
+      ...(artifact.metadata_json as object), sourceContext: { ...source, rtpCycleId: row.rtp_cycle_id, planRecord: copies[i % 6].record },
+    },
+  }));
+  const fake = createFakeSupabase(db);
+  const result = await loadReportPacketFreshness(fake.client, { workspaceId: FRESH_WS });
+  expect(result.entries).toHaveLength(30);
+  expect(result.failures).toEqual([]);
+  const extra = fake.queries.filter((q) => q.table !== "reports");
+  expect(extra.length).toBe(12);
+  expect([...new Set(result.entries.map((entry) => entry.freshness.label))]).toEqual(["Packet current"]);
+  expect(fake.selects.engagement_items).not.toContain("body");
+  expect(fake.selects.engagement_items).not.toMatch(/, metadata_json(,|$)/);
+  expect(fake.selects.rtp_cycle_chapters).not.toContain("content_markdown");
+});
+
+it("adds no reads when the workspace has no regional reports", async () => {
+  const fake = createFakeSupabase({ reports: [] });
+  const packet = await loadReportPacketFreshness(fake.client, { workspaceId: FRESH_WS });
+  expect(packet.failures).toEqual([]);
+  expect(fake.queries.map((q) => q.table)).toEqual(["reports"]);
+});
+
+it("keeps two workspaces apart when one request reads both", async () => {
+  planDb();
+  await makePacket();
+  const other = "workspace-other";
+  const copy = (row: Record<string, unknown>) => ({ ...row, id: row.id + "-other", workspace_id: other });
+  db.workspaces.push({ id: other, time_zone: "America/New_York" });
+  db.rtp_cycles.push(copy(db.rtp_cycles[0]));
+  db.reports.push({ ...copy(db.reports[0]), rtp_cycle_id: CYCLE + "-other", title: "Other packet" });
+  const artifact = db.report_artifacts.find((row) => row.report_id === REPORT)!;
+  db.report_artifacts.push({ ...artifact, id: "other", report_id: REPORT + "-other" });
+  const read = createPacketReader(createFakeSupabase(db).client);
+  const [first, second, again] = await Promise.all([read(FRESH_WS), read(other), read(FRESH_WS)]);
+  expect(again).toBe(first);
+  expect(first.entries.map((entry) => entry.reportId)).not.toContain(REPORT + "-other");
+  expect(second.entries.map((entry) => entry.reportId)).toEqual([REPORT + "-other"]);
+  expect(first.entries.find((entry) => entry.reportId === REPORT)?.freshness.label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+  // The copied file names the first workspace's plan, so it says nothing about this one.
+  expect(second.entries[0].evaluation.planComparison).toBeNull();
+  expect(JSON.stringify(second.entries[0].livePlan)).not.toContain("Local sales tax");
 });

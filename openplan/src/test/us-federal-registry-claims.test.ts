@@ -91,6 +91,11 @@ describe("US federal-generic reimbursement profile claims", () => {
     }
   });
 
+  it("speaks to a planner, not about how this file is organized", () => {
+    for (const copy of copyStrings) expect(copy).not.toMatch(/\b(posture|profile)s?\b/i);
+    expect(allCopy).toContain("Advance payments (2 CFR 200.305) are rare. Check your agreement.");
+  });
+
   it("cites the governing CFR sections", () => {
     // De minimis indirect rate: cited, never restated as a percentage.
     expect(allCopy).toContain("2 CFR 200.414(f)");

@@ -140,7 +140,7 @@ describe("ProjectEvidenceAndActivity", () => {
   it("opens each listed run from its title", () => {
     render(<ProjectEvidenceAndActivity timeZone="UTC" {...baseProps("proj-a")} recentRuns={[run("run-a"), run("run-b")]} />);
 
-    expect(screen.getByRole("link", { name: "Run run-a" })).toHaveAttribute("href", "/explore?runId=run-a");
-    expect(screen.getByRole("link", { name: "Run run-b" })).toHaveAttribute("href", "/explore?runId=run-b");
+    expect(screen.getByRole("link", { name: "Run run-a" })).toHaveAttribute("href", "/explore?runId=run-a#analysis-run-result");
+    expect(screen.getByRole("link", { name: "Run run-b" })).toHaveAttribute("href", "/explore?runId=run-b#analysis-run-result");
   });
 });

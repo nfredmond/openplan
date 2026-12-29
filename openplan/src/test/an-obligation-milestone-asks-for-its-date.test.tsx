@@ -226,6 +226,17 @@ describe("the submittal status control", () => {
     expect(body()).toEqual({ recordType: "submittal", status: "submitted", submittedOn: "2026-11-03", reviewCycle: 2 });
   });
 
+  it("reports a move in the menu's own words", async () => {
+    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" currentStatus="submitted" today="2026-12-24" />);
+
+    const menu = screen.getByLabelText<HTMLSelectElement>("Set submittal status");
+    const words = [...menu.options].find((option) => option.value === "revise_and_resubmit")!.text;
+    fireEvent.change(menu, { target: { value: "revise_and_resubmit" } });
+
+    expect(await screen.findByRole("status")).toHaveTextContent(`Submittal moved to ${words}.`);
+    expect(words).toBe("Returned for revision");
+  });
+
   it("will not send a submission with no date", async () => {
     render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" currentStatus="internal_review" today="2026-12-24" />);
 

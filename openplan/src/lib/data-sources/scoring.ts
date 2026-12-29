@@ -11,7 +11,7 @@
  * (ATP, SS4A, RAISE) where quantitative justification is required.
  */
 
-import type { CensusSummary } from "./census";
+import { ACCESSIBILITY_COMMUTE_SHARES, combinedCommuteShares, type CensusSummary } from "./census";
 import type { LODESSummary } from "./lodes";
 import type { CrashSummary } from "./crashes";
 import type { EquityScreening } from "./equity";
@@ -194,13 +194,16 @@ function computeAccessibility(
   lodes: LODESSummary,
   transit: TransitAccessSummary
 ): number {
-  // Multimodal share: transit + walk + bike as % of total commuters
-  const multimodalShare = census.pctTransit + census.pctWalk + census.pctBike;
+  // Multimodal share: transit + walk + bike as % of total commuters, all from
+  // the same tracts. Zero when there are none: the caller withholds the score.
+  const { pctTransit, pctWalk, pctBike } =
+    combinedCommuteShares(census.tracts, ACCESSIBILITY_COMMUTE_SHARES).shares ?? { pctTransit: 0, pctWalk: 0, pctBike: 0 };
+  const multimodalShare = pctTransit + pctWalk + pctBike;
 
   // Score components (20 each + transit coverage 20)
   const multimodalComponent = Math.min(20, multimodalShare * 0.7);
   const jobAccessComponent = Math.min(20, lodes.jobsPerResident * 32);
-  const commuteTransitComponent = Math.min(20, census.pctTransit * 1.2);
+  const commuteTransitComponent = Math.min(20, pctTransit * 1.2);
 
   // Vehicle independence: areas where people CAN get around without a car
   const vehicleIndependence =

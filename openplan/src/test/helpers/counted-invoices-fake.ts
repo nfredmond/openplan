@@ -7,11 +7,12 @@
  * rows here as it would in the database. The workspace filter is recorded but
  * not applied, because these fixtures seldom carry a workspace id.
  */
-export const COUNTED_INVOICE_COLUMNS = "engagement_id, status, currency_code, subtotal_amount";
+export const COUNTED_INVOICE_COLUMNS = "engagement_id, invoice_number, status, currency_code, subtotal_amount";
 
 export type CountedInvoiceFixture = {
   id?: string;
   engagement_id?: string | null;
+  invoice_number?: string;
   status?: string | null;
   currency_code?: string | null;
   subtotal_amount?: number | string | null;

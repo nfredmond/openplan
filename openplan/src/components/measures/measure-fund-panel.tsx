@@ -184,6 +184,8 @@ export function MeasureFundPanel({
   const editAmountInput = useRef<HTMLInputElement | null>(null);
   // Which button is working, so only that one says so.
   const [working, setWorking] = useState<"open" | "save" | null>(null);
+  // The period whose allocation is the latest action, so its outcome is said in its own row.
+  const [allocatedId, setAllocatedId] = useState<string | null>(null);
 
   const editingPeriod =
     editing && periods.some((period) => period.id === editing.period.id) ? editing.period : null;
@@ -223,6 +225,7 @@ export function MeasureFundPanel({
   async function openPeriod() {
     if (!canOpenPeriod) return;
     setWorking("open");
+    setAllocatedId(null);
     const created = await submit({
       url: `/api/measures/${measureId}/periods`,
       method: "POST",
@@ -250,6 +253,7 @@ export function MeasureFundPanel({
   async function savePeriodEdit() {
     if (!editingPeriod || !edit?.changes) return;
     setWorking("save");
+    setAllocatedId(null);
     setEditActed(true);
     const saved = await submit({
       url: `/api/measures/${measureId}/periods`,
@@ -270,6 +274,7 @@ export function MeasureFundPanel({
     });
     if (!confirmed) return;
     setWorking(null);
+    setAllocatedId(null);
     setEditActed(true);
     const cleared = await submit({
       url: `/api/measures/${measureId}/periods`,
@@ -287,6 +292,7 @@ export function MeasureFundPanel({
     const vintage = needsFigures ? vintages[period.id]?.trim() : undefined;
     if (needsFigures && !vintage) return;
     setWorking(null);
+    setAllocatedId(period.id);
     setEditActed(false);
     await submit({
       url: `/api/measures/${measureId}/periods/${period.id}/allocate`,
@@ -529,6 +535,7 @@ export function MeasureFundPanel({
             {periods.map((period) => {
               const categories = period.allocation.available ? period.allocation.vintageDependentCategoryLabels : [];
               const vintage = vintages[period.id] ?? "";
+              const allocated = allocatedId === period.id;
               const vintageMissing = categories.length > 0 && !vintage.trim();
               return (
                 <tr
@@ -544,7 +551,7 @@ export function MeasureFundPanel({
                   </th>
                   <td role="cell" className={STACKED_CELL}>
                     <StackedCellLabel>Fiscal year</StackedCellLabel>
-                    <span>{period.fiscalYearLabel}</span>
+                    <span className="@4xl:whitespace-nowrap">{period.fiscalYearLabel}</span>
                   </td>
                   <td role="cell" className={`${STACKED_CELL} tabular-nums @4xl:text-right`}>
                     <StackedCellLabel>Adopted forecast</StackedCellLabel>
@@ -586,7 +593,8 @@ export function MeasureFundPanel({
                       <span className="text-xs text-muted-foreground">
                         {period.allocationRowCount === 0 ? "Not allocated" : counted(period.allocationRowCount, "allocation")}
                       </span>
-                      {period.undistributed.map((held) => (
+                      {/* The answer just given names the edition used, which the saved period does not, so it is said alone. */}
+                      {allocated && state.message ? null : period.undistributed.map((held) => (
                         <p key={held.categoryId} className="mt-1 text-xs text-amber-700 dark:text-amber-300 [overflow-wrap:anywhere]">
                           {undistributedText(held, currencyCode)}
                         </p>
@@ -616,8 +624,9 @@ export function MeasureFundPanel({
                             disabled={state.busy || vintageMissing}
                             onClick={() => allocatePeriod(period)}
                           >
-                            {period.allocationRowCount > 0 ? "Recompute" : "Apply the ordinance"}
+                            {state.busy && allocated ? "Applying…" : period.allocationRowCount > 0 ? "Recompute" : "Apply the ordinance"}
                           </Button>
+                          {allocated ? <MeasureSubmitFeedback state={state} /> : null}
                         </div>
                       ) : null}
                     </div>
@@ -654,8 +663,8 @@ export function MeasureFundPanel({
         </table>
       </div>
 
-      {/* An outcome is shown in the edit form only when that form sent it. */}
-      {outcomeInForm ? null : (
+      {/* An outcome is shown in the edit form or a period's row only when it came from there. */}
+      {outcomeInForm || allocatedId ? null : (
         <div className="mt-3">
           <MeasureSubmitFeedback state={state} />
         </div>

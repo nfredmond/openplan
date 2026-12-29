@@ -11,6 +11,8 @@ import { ContractCashPosition } from "@/components/invoicing/contracts/cash-posi
 import { StaffAndRatesPanel } from "@/components/invoicing/staff-and-rates-panel";
 import { TimeEntryComposer } from "@/components/invoicing/time-entry-composer";
 import { TimeEntryRowControls } from "@/components/invoicing/time-entry-row-controls";
+import { RegisterWithNotice } from "@/components/invoicing/register-with-notice";
+import { STACKED_CELL, StackedCellLabel } from "@/components/ui/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   summarizeReceivables,
@@ -387,10 +389,10 @@ export async function ReceivablesLane({
                         };
 
                         return (
-                          <li key={engagement.id} className="border border-border/50 bg-background/80 px-3 py-3">
+                          <li key={engagement.id} id={`contract-${engagement.id}`} className="scroll-mt-24 border border-border/50 bg-background/80 px-3 py-3">
                             <div className="flex flex-wrap items-center gap-2">
                               <p className="text-sm font-semibold text-foreground">{engagement.title}</p>
-                              {canOpenContracts && engagement.project_id && <Link className="text-sm underline" href={`/invoicing/engagements/${engagement.id}`}>Manage contract</Link>}
+                              {canOpenContracts && <Link className="text-sm underline" href={`/invoicing/engagements/${engagement.id}`}>Manage contract</Link>}
                               <StatusBadge tone="info">
                                 {ENGAGEMENT_KIND_LABELS[engagement.engagement_kind] ?? sentenceCase(engagement.engagement_kind)}
                               </StatusBadge>
@@ -538,69 +540,89 @@ export async function ReceivablesLane({
               deliverables={deliverableOptions}
             />
 
-            {timeEntries.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No time entries logged yet.</p>
-            ) : (
-              <div className="overflow-x-auto border border-border/60">
-                <table className="w-full min-w-[42rem] text-sm">
-                  <thead>
-                    <tr className="border-b border-border/60 bg-background/70 text-left text-xs font-semibold text-muted-foreground">
-                      <th className="px-3 py-2">Staff</th>
-                      <th className="px-3 py-2">Date</th>
-                      <th className="px-3 py-2">Hours</th>
-                      <th className="px-3 py-2">Contract</th>
-                      <th className="px-3 py-2">Deliverable</th>
-                      <th className="px-3 py-2">Billable</th>
-                      <th className="px-3 py-2">Billing state</th>
-                      <th className="px-3 py-2">Correction</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {timeEntries.map((entry) => (
-                      <tr key={entry.id} className="border-b border-border/40 last:border-b-0">
-                        <td className="px-3 py-2 text-foreground">
-                          {(entry.staff_id && staffNameById.get(entry.staff_id)) ?? "Unknown staff"}
-                          {entry.labor_category ? (
-                            <span className="block text-xs text-muted-foreground">{entry.labor_category}</span>
-                          ) : null}
-                        </td>
-                        <td className="px-3 py-2 text-muted-foreground">{entry.entry_date ?? "N/A"}</td>
-                        <td className="px-3 py-2 text-foreground">{Number(entry.hours ?? 0)}</td>
-                        <td className="px-3 py-2 text-muted-foreground">
-                          {entry.engagement_id ? engagementTitleById.get(entry.engagement_id) ?? "Unknown contract" : entry.work_program_id ? "Agency work program" : "Unknown"}
-                        </td>
-                        <td className="px-3 py-2 text-muted-foreground">
-                          {entry.deliverable_id ? deliverableTitleById.get(entry.deliverable_id) ?? "Deliverable" : "—"}
-                        </td>
-                        <td className="px-3 py-2 text-muted-foreground">{entry.billable === false ? "No" : "Yes"}</td>
-                        <td className="px-3 py-2">
-                          <StatusBadge tone={entry.billed_line_item_id ? "success" : "warning"}>
-                            {entry.billed_line_item_id ? "Billed" : "Unbilled"}
-                          </StatusBadge>
-                        </td>
-                        <td className="px-3 py-2">
-                          <TimeEntryRowControls
-                            workspaceId={workspaceId}
-                            timeEntryId={entry.id}
-                            workProgramId={entry.work_program_id}
-                            entryDate={entry.entry_date ?? null}
-                            hours={Number(entry.hours ?? 0)}
-                            billable={entry.billable !== false}
-                            billed={Boolean(entry.billed_line_item_id)}
-                            canWrite={canWriteInvoices}
-                          />
-                        </td>
+            <RegisterWithNotice label="Time entries">
+              {timeEntries.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No time entries logged yet.</p>
+              ) : (
+                <div className="@container">
+                  <table role="table" aria-label="Time entries" className="block w-full text-sm @4xl:table">
+                    <thead role="rowgroup" className="hidden @4xl:table-header-group">
+                      <tr role="row" className="border-b border-border/70 text-left text-label text-muted-foreground">
+                        {["Staff", "Date", "Hours", "Contract", "Deliverable", "Billable", "Billing state", "Correction"].map((heading) => (
+                          <th key={heading} role="columnheader" scope="col" className="py-2 pr-4 font-semibold">{heading}</th>
+                        ))}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {timeEntries.length === TIME_REGISTER_LIMIT ? (
-                  <p className="border-t border-border/60 px-3 py-2 text-xs text-muted-foreground">
-                    Showing the latest {TIME_REGISTER_LIMIT} entries; older ones exist beyond this view.
-                  </p>
-                ) : null}
-              </div>
-            )}
+                    </thead>
+                    <tbody role="rowgroup" className="block @4xl:table-row-group">
+                      {timeEntries.map((entry) => {
+                        // Billed time is on an invoice, so its row offers no correction.
+                        const correctable = canWriteInvoices && Boolean(entry.work_program_id || !entry.billed_line_item_id);
+                        return (
+                          <tr key={entry.id} role="row" className="grid gap-2 border-t border-border/60 py-3 align-top @4xl:table-row @4xl:py-0">
+                            <th role="rowheader" scope="row" className="block min-w-0 text-left font-medium text-foreground [overflow-wrap:anywhere] @4xl:table-cell @4xl:py-3 @4xl:pr-4">
+                              {(entry.staff_id && staffNameById.get(entry.staff_id)) ?? "Unknown staff"}
+                              {entry.labor_category ? (
+                                <span className="block text-xs font-normal text-muted-foreground">{entry.labor_category}</span>
+                              ) : null}
+                            </th>
+                            <td role="cell" className={`${STACKED_CELL} text-muted-foreground`}>
+                              <StackedCellLabel>Date</StackedCellLabel>
+                              <span className="whitespace-nowrap">{entry.entry_date ?? "N/A"}</span>
+                            </td>
+                            <td role="cell" className={`${STACKED_CELL} text-foreground`}>
+                              <StackedCellLabel>Hours</StackedCellLabel>
+                              <span>{Number(entry.hours ?? 0)}</span>
+                            </td>
+                            <td role="cell" className={`${STACKED_CELL} text-muted-foreground`}>
+                              <StackedCellLabel>Contract</StackedCellLabel>
+                              <span className="min-w-0 [overflow-wrap:anywhere]">
+                                {entry.engagement_id ? engagementTitleById.get(entry.engagement_id) ?? "Unknown contract" : entry.work_program_id ? "Agency work program" : "Unknown"}
+                              </span>
+                            </td>
+                            <td role="cell" className={`${STACKED_CELL} text-muted-foreground`}>
+                              <StackedCellLabel>Deliverable</StackedCellLabel>
+                              <span className="min-w-0 [overflow-wrap:anywhere]">
+                                {entry.deliverable_id ? deliverableTitleById.get(entry.deliverable_id) ?? "Deliverable" : "None"}
+                              </span>
+                            </td>
+                            <td role="cell" className={`${STACKED_CELL} text-muted-foreground`}>
+                              <StackedCellLabel>Billable</StackedCellLabel>
+                              <span>{entry.billable === false ? "No" : "Yes"}</span>
+                            </td>
+                            <td role="cell" className={STACKED_CELL}>
+                              <StackedCellLabel>Billing state</StackedCellLabel>
+                              <span>
+                                <StatusBadge tone={entry.billed_line_item_id ? "success" : "warning"}>
+                                  {entry.billed_line_item_id ? "Billed" : "Unbilled"}
+                                </StatusBadge>
+                              </span>
+                            </td>
+                            <td role="cell" className={correctable ? STACKED_CELL : "hidden @4xl:table-cell"}>
+                              <StackedCellLabel>Correction</StackedCellLabel>
+                              <TimeEntryRowControls
+                                workspaceId={workspaceId}
+                                timeEntryId={entry.id}
+                                workProgramId={entry.work_program_id}
+                                entryDate={entry.entry_date ?? null}
+                                hours={Number(entry.hours ?? 0)}
+                                billable={entry.billable !== false}
+                                billed={Boolean(entry.billed_line_item_id)}
+                                canWrite={canWriteInvoices}
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                  {timeEntries.length === TIME_REGISTER_LIMIT ? (
+                    <p className="border-t border-border/60 py-2 text-xs text-muted-foreground">
+                      Showing the latest {TIME_REGISTER_LIMIT} entries; older ones exist beyond this view.
+                    </p>
+                  ) : null}
+                </div>
+              )}
+            </RegisterWithNotice>
           </div>
         )}
       </article>

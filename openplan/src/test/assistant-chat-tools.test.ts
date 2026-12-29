@@ -1,7 +1,10 @@
+import { chapterPacket } from "./helpers/rtp-chapter-packet";
+vi.mock("server-only", () => ({}));
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { MILESTONE_AWARD_SELECT } from "@/lib/projects/award-obligation";
 import type { AssistantContext } from "@/lib/assistant/context";
 import type { AssistantQuickLink } from "@/lib/assistant/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
@@ -63,7 +66,7 @@ function createSupabaseMock(tableData: Record<string, unknown[]> = {}, rpcData: 
         if (name === "select") log.columns = String(args[0] ?? "");
         if (name === "eq") log.filters.push([String(args[0]), args[1]]);
         if (name === "neq") log.filters.push([`neq:${String(args[0])}`, args[1]]);
-        if (name === "limit") log.limit = Number(args[0]);
+        if (name === "limit" && !args[1]) log.limit = Number(args[0]);
         return chain;
       }) as unknown;
 
@@ -81,6 +84,7 @@ function createSupabaseMock(tableData: Record<string, unknown[]> = {}, rpcData: 
       const rows = (tableData[table] ?? []).slice(0, log.limit ?? undefined);
       return { data: rows, error: null };
     };
+    chain.range = (from: number, to: number) => { const rows = resolveRows().data; return Promise.resolve({ data: rows.slice(from, to + 1), count: rows.length, error: null }); };
     chain.maybeSingle = (() => Promise.resolve({ data: (tableData[table] ?? [])[0] ?? null, error: null })) as unknown;
     chain.then = ((resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
       Promise.resolve(resolveRows()).then(resolve, reject)) as unknown;
@@ -281,20 +285,21 @@ describe("buildAssistantChatTools", () => {
     expect(query!.limit).toBe(ASSISTANT_CHAT_TOOL_LIST_LIMIT);
   });
 
-  it("list_milestones treats an obligated award's milestone as complete", async () => {
-    const milestone = (id: string, obligatedOn: string | null) => ({
+  it("list_milestones treats an obligated award's milestone as complete, and leaves out a rescinded award's", async () => {
+    const milestone = (id: string, obligatedOn: string | null, terms = {}) => ({
       id, project_id: "p1", title: id, milestone_type: "obligation", status: "scheduled", target_date: "2026-09-30", actual_date: null,
-      funding_awards: { obligated_on: obligatedOn }, projects: { id: "p1", name: "Main St Bridge", workspace_id: WORKSPACE_ID },
+      funding_awards: { obligated_on: obligatedOn, ...terms }, projects: { id: "p1", name: "Main St Bridge", workspace_id: WORKSPACE_ID },
     });
     const list = async (input: Record<string, unknown>) => {
-      const supabase = createSupabaseMock({ active_project_milestones: [milestone("open", null), milestone("met", "2026-04-10")] });
+      const supabase = createSupabaseMock({ active_project_milestones: [milestone("open", null), milestone("met", "2026-04-10"),
+        milestone("gone", null, { current_handoff_revision_id: "r1", current_terms: { state: "rescinded" } })] });
       const result = await toolExecute(buildTools({ supabase }).tools, "list_milestones")(input, CALL_OPTIONS);
-      expect(supabase.queries.find((entry) => entry.table === "active_project_milestones")!.columns).toContain("funding_awards(obligated_on)");
-      return (result.milestones as Array<Record<string, unknown>>).map((row) => [row.id, row.status, row.actualDate]);
+      expect(supabase.queries.find((entry) => entry.table === "active_project_milestones")!.columns).toContain(MILESTONE_AWARD_SELECT);
+      return (result.milestones as Array<Record<string, unknown>>).map((row) => [row.id, row.status, row.actualDate, ...(row.awardRescinded ? ["rescinded"] : [])]);
     };
 
     expect(await list({})).toEqual([["open", "scheduled", null]]);
-    expect(await list({ includeComplete: true })).toEqual([["open", "scheduled", null], ["met", "complete", "2026-04-10"]]);
+    expect(await list({ includeComplete: true })).toEqual([["open", "scheduled", null], ["met", "complete", "2026-04-10"], ["gone", "scheduled", null, "rescinded"]]);
   });
 
   it("list_milestones narrows to one project and can include completed milestones", async () => {
@@ -371,6 +376,9 @@ describe("buildAssistantChatTools", () => {
   });
 
   it("list_reports labels packet freshness for each row", async () => {
+    const cycle = { id: "cycle", workspace_id: WORKSPACE_ID, title: "Plan", status: "draft", updated_at: "2026-07-01T00:00:00Z", workspaces: {} };
+    const target = { id: "r3", title: "Current Packet", rtp_cycle_id: "cycle" };
+    const source = chapterPacket({ rtp_cycles: [cycle] }, target);
     const supabase = createSupabaseMock({
       reports: [
         {
@@ -384,14 +392,21 @@ describe("buildAssistantChatTools", () => {
         },
         {
           id: "r2",
-          title: "Current Packet",
+          title: "Missing receipt",
           status: "final",
           report_type: "board_packet",
           generated_at: "2026-07-02T00:00:00Z",
           latest_artifact_kind: "pdf",
           updated_at: "2026-07-01T00:00:00Z",
         },
+        {
+          ...target, workspace_id: WORKSPACE_ID, rtp_cycles: cycle, report_type: "board_packet", status: "generated",
+          generated_at: "2026-07-02T00:00:00Z", latest_artifact_kind: "pdf", updated_at: "2026-07-02T00:00:00Z",
+          report_artifacts: [{ id: "a", generated_at: "2026-07-02T00:00:00Z", sourceContext: JSON.stringify({ ...source, rtpCycleId: cycle.id, reportOrigin: "rtp_cycle_packet" }),
+            generationWriteback: JSON.stringify({ schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: "2026-07-02T00:00:00Z" }) }],
+        },
       ],
+      report_sections: [{ id: "s", report_id: "r3", section_key: "chapter_digest", enabled: true, sort_order: 1 }],
     });
     const { tools } = buildTools({ supabase });
 
@@ -399,11 +414,14 @@ describe("buildAssistantChatTools", () => {
     const reports = result.reports as Array<{ id: string; packetFreshness: string }>;
 
     expect(reports[0].packetFreshness).toBe(PACKET_FRESHNESS_LABELS.NO_PACKET);
-    expect(reports[1].packetFreshness).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+    expect(reports[1].packetFreshness).toBe("Source evidence unassessed");
+    expect(reports[2].packetFreshness).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
 
     const query = supabase.queries.find((entry) => entry.table === "reports");
     expect(query!.filters).toContainEqual(["workspace_id", WORKSPACE_ID]);
-    expect(query!.limit).toBe(ASSISTANT_CHAT_TOOL_LIST_LIMIT);
+    expect(query!.columns).toContain("report_artifacts!report_id");
+    await toolExecute(tools, "list_reports")({}, CALL_OPTIONS);
+    expect(supabase.queries.filter((q) => q.table === "reports")).toHaveLength(1);
   });
 
   it("search_knowledge_base clamps the excerpt limit to 8 and returns projected excerpts", async () => {
@@ -524,7 +542,8 @@ describe("buildAssistantChatTools", () => {
     expect(loadAssistantContextMock).toHaveBeenCalledWith(
       expect.anything(),
       USER_ID,
-      expect.objectContaining({ kind: "workspace", workspaceId: WORKSPACE_ID })
+      expect.objectContaining({ kind: "workspace", workspaceId: WORKSPACE_ID }),
+      expect.any(Function)
     );
   });
 

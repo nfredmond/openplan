@@ -471,10 +471,6 @@ export function isCrashSeverity(value: unknown): value is CrashSeverity {
   return typeof value === "string" && (CRASH_SEVERITIES as readonly string[]).includes(value);
 }
 
-export function isCrashDimension(value: unknown): value is CrashDimension {
-  return typeof value === "string" && (CRASH_DIMENSIONS as readonly string[]).includes(value);
-}
-
 /**
  * Every neutral value a descriptor maps onto must exist in the vocabulary.
  *

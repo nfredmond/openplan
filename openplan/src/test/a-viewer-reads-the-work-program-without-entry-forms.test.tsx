@@ -37,6 +37,15 @@ describe("the work program", () => {
     expect(screen.getByText("Keep the network working.")).toBeInTheDocument();
     expect(screen.getByText("Field counts")).toBeInTheDocument();
     expect(screen.getByText("Cost, Staff: $570,000")).toBeInTheDocument();
+    expect(screen.getByText("Time and costs are shown only to people who enter or manage them.")).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/This is a draft/);
+  });
+
+  it("says when there is nothing to compare or cover, in place of an empty table or box", async () => {
+    const { container } = page(false);
+    await screen.findByText(/Review status/);
+    for (const name of [/^Predecessor/, "Source coverage"]) expect(screen.getByRole("heading", { name }).parentElement).toHaveTextContent(/No documents added yet\.$/);
+    expect(container.querySelector("tbody:empty")).toBeNull();
   });
 
   function structured() {
@@ -73,6 +82,16 @@ describe("the work program", () => {
     expect(screen.queryByText(/You are editing/)).toBeNull();
   });
 
+  it("gives a member only links that lead somewhere, and says whose entries are missing", async () => {
+    const { container } = page(true);
+    expect(await screen.findByText("You have no draft entries. Only owners and administrators see the rest.")).toBeInTheDocument();
+    const links = [...container.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Work program sections"] a[href^="#"]')].map((link) => link.hash);
+    // Preparation is a section of the page around these panels.
+    expect(links).toEqual(["#actual-work", "#preparation"]);
+    expect(container.querySelector("#actual-work")).not.toBeNull();
+    expect(screen.queryByText("No entries yet.")).toBeNull();
+  });
+
   it("gives someone who can edit the forms", async () => {
     page(true);
     await screen.findByText(/Review status/);
@@ -80,5 +99,7 @@ describe("the work program", () => {
     expect(screen.getByLabelText("Proposed program narrative")).toHaveValue("Keep the network working.");
     expect(screen.getByLabelText("Review note or requested changes")).toBeEnabled();
     expect(screen.queryByText("Your role has read-only access.")).toBeNull();
+    // An adopted version can be open here, so the page does not call it a draft.
+    expect(screen.getByText("Saving here does not adopt a program, approve spending, assign work or record costs.")).toBeInTheDocument();
   });
 });

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadCampaignAccess } from "@/lib/engagement/api";
-import { surveyOptionLabelSchema, surveyQuestionLacksOptions, typedFieldProblem, validateSurveyConditionGraph } from "@/lib/engagement/survey";
+import { surveyOptionLabelSchema, surveyQuestionProblem, typedFieldProblem, validateSurveyConditionGraph } from "@/lib/engagement/survey";
 import { readSurveyConditionRefs } from "@/lib/engagement/survey-responses";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
@@ -40,16 +40,20 @@ async function authorize(request: NextRequest, campaignId: string) {
 }
 
 /**
- * TAKING AN OPTION OFF THE SURVEY CAN SILENCE ANOTHER QUESTION.
+ * AN OPTION CHANGE MAY NOT LEAVE RESIDENTS A QUESTION NOBODY CAN ANSWER, such
+ * as one that asks for two choices and has one left, or a full ranking one
+ * option longer than it allows. The survey read here holds only questions
+ * residents are asked now, so a draft, or one already waiting for a fix, is
+ * free to change.
+ *
+ * TAKING AN OPTION OFF THE SURVEY CAN ALSO SILENCE ANOTHER QUESTION.
  *
  * A question shown only when an earlier answer "is" or "includes" one option
  * names that option by id. Once the option is archived or deleted the public
  * form no longer offers it, the rule can never match, and residents stop being
  * asked the later question with nothing on screen to say why. So both writes
  * are refused while a live question's rule names the option, and the refusal
- * names that question. The same holds for a question's last option, whatever
- * the rule: with nothing to choose the question is not asked, and every
- * question waiting on it would go to everyone.
+ * names that question.
  *
  * Decided by the same check the question routes use, on the survey as it would
  * be without this option, so "names an option" has one definition. Problems
@@ -58,10 +62,10 @@ async function authorize(request: NextRequest, campaignId: string) {
  * The read must have ANSWERED. An unreadable survey has no rules in it, which
  * would read as permission, so a failed read refuses the write.
  */
-async function refuseWhileARuleNamesOption(
+async function refuseUnsafeOptionChange(
   supabase: Awaited<ReturnType<typeof createClient>>,
   ids: { campaignId: string; questionId: string; optionId: string },
-  action: "archive" | "delete",
+  action: "archive" | "delete" | "restore",
   audit: ReturnType<typeof createApiAuditLogger>
 ): Promise<NextResponse | null> {
   const conditionGraph = await readSurveyConditionRefs(supabase, ids.campaignId);
@@ -73,14 +77,23 @@ async function refuseWhileARuleNamesOption(
   const refs = conditionGraph.refs;
   const key = (problem: { code: string; questionId: string }) => `${problem.code}:${problem.questionId}`;
   const already = new Set(validateSurveyConditionGraph(refs).map(key));
-  // A question whose last option goes is no longer asked at all, so a rule
-  // that only waits for it to be answered breaks too.
-  const without = refs.flatMap((ref) => {
-    if (ref.id !== ids.questionId) return [ref];
-    const optionIds = (ref.optionIds ?? []).filter((id) => id !== ids.optionId);
-    return surveyQuestionLacksOptions(ref.question_type, optionIds.length) ? [] : [{ ...ref, optionIds }];
+  const changed = refs.map((ref) => {
+    if (ref.id !== ids.questionId) return ref;
+    const others = (ref.optionIds ?? []).filter((id) => id !== ids.optionId);
+    return { ...ref, optionIds: action === "restore" ? [...others, ids.optionId] : others };
   });
-  const broken = validateSurveyConditionGraph(without).filter((problem) => !already.has(key(problem)));
+  const question = changed.find((ref) => ref.id === ids.questionId);
+  const problem = question && surveyQuestionProblem(question.question_type, question.config, question.optionIds?.length ?? 0);
+  if (problem) {
+    return NextResponse.json(
+      {
+        error: `Residents could not answer this question ${action === "restore" ? "with" : "without"} this option. ${problem} You can also unpublish the question first.`,
+        code: "UNANSWERABLE",
+      },
+      { status: 409 }
+    );
+  }
+  const broken = validateSurveyConditionGraph(changed).filter((problem) => !already.has(key(problem)));
   if (broken.length === 0) return null;
   const dependents = broken.map((problem) => ({
     id: problem.questionId,
@@ -120,8 +133,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (parsed.data.isActive !== undefined) updates.is_active = parsed.data.isActive;
     if (parsed.data.metadata !== undefined) updates.metadata_json = parsed.data.metadata;
 
-    if (parsed.data.isActive === false) {
-      const refusal = await refuseWhileARuleNamesOption(supabase, { ...routeParams.data, campaignId: campaign.id }, "archive", audit);
+    if (parsed.data.isActive !== undefined) {
+      const refusal = await refuseUnsafeOptionChange(supabase, { ...routeParams.data, campaignId: campaign.id }, parsed.data.isActive ? "restore" : "archive", audit);
       if (refusal) return refusal;
     }
 
@@ -162,7 +175,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     if ("response" in auth) return auth.response;
     const { supabase, campaign } = auth;
 
-    const refusal = await refuseWhileARuleNamesOption(supabase, { ...routeParams.data, campaignId: campaign.id }, "delete", audit);
+    const refusal = await refuseUnsafeOptionChange(supabase, { ...routeParams.data, campaignId: campaign.id }, "delete", audit);
     if (refusal) return refusal;
 
     // Safe hard delete: answers reference option_id inside answer_json (no FK) and

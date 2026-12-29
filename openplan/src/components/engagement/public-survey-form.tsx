@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import type { EngagementGeometry } from "@/lib/engagement/geometry";
+import { readStoredEngagementGeometry, type EngagementGeometry } from "@/lib/engagement/geometry";
 import {
   SURVEY_DRAFT_RETENTION_DAYS,
   SURVEY_QUESTION_TYPES,
@@ -56,7 +56,7 @@ import {
   type PortalDisclosureView,
 } from "@/lib/engagement/portal-i18n/provenance";
 import { formatPortalDate, formatPortalMegabytes, formatPortalNumber } from "@/lib/engagement/portal-i18n/format";
-import { GeometryPickerMap, type EngagementDrawMode } from "./geometry-picker-map";
+import { GEOMETRY_PICKER_CAN_DRAW, GeometryPickerMap, type EngagementDrawMode } from "./geometry-picker-map";
 import { buildGeometryPickerWords } from "@/lib/engagement/portal-i18n/drawing-map-words";
 
 // ── Serializable participant-facing question shape (options folded in) ────────
@@ -184,7 +184,7 @@ const PENDING_COPY_LOCALE: PortalLocale = "en";
  * WHAT IS NOT IN HERE. Anything a translated key already says well enough is
  * NOT duplicated here: file-type and file-size errors reuse
  * `portal.photoWrongType` / `portal.photoTooLarge` / `portal.photoFailed`, the
- * name field reuses `portal.nameLabel` / `portal.nameHint`, and the "nothing
+ * name field reuses `portal.nameLabel`, and the "nothing
  * answered" message reuses `survey.requiredMissing` whenever the survey has a
  * required question. Reaching for the catalog first is the point; this object
  * should get smaller and then disappear.
@@ -230,7 +230,8 @@ const PENDING_PORTAL_COPY = {
   /** → survey.budgetAllocated */
   budgetAllocated: (allocated: string, total: string) => `Allocated ${allocated} of ${total}.`,
   /** → survey.budgetOver */
-  budgetOver: (amount: string) => `That is ${amount} more than the total.`,
+  budgetOver: (allocated: string, over: string, total: string) =>
+    `${allocated} is ${over} more than the total of ${total}.`,
   /** → survey.budgetUnreadable */
   budgetUnreadable: "Check the dollar amounts.",
   /** → survey.textMinLength */
@@ -967,38 +968,26 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
     zoom?: number;
   }>(mapPointConfigSchema, question.config);
   const saved = asAnswerRecord(initialAnswer);
-  /**
-   * A RESTORED LOCATION IS KEPT, EVEN THOUGH THE MAP CANNOT REDRAW IT.
-   *
-   * `GeometryPickerMap` takes a camera but no starting geometry, so a resumed
-   * answer cannot be shown as a shape on the map. Dropping it instead would
-   * throw away the most laborious answer on the form — somebody found their
-   * street on a phone — and, worse, the note field's `emit` would then overwrite
-   * the saved geometry with nothing the moment they typed. So the geometry is
-   * held here and the participant is TOLD it is still attached and how to
-   * replace it. Silence would leave them looking at an empty map believing their
-   * pin was lost.
-   */
-  const [geometry, setGeometry] = useState<EngagementGeometry | null>(
-    (saved?.geometry as EngagementGeometry | undefined) ?? null
-  );
-  const [replaced, setReplaced] = useState(false);
+  const [geometry, setGeometry] = useState(() => readStoredEngagementGeometry(saved?.geometry));
   const [note, setNote] = useState(typeof saved?.note === "string" ? saved.note : "");
+  const [canDraw, setCanDraw] = useState(GEOMETRY_PICKER_CAN_DRAW);
   const noteInputId = useId();
 
   const allowedModes = cfg.geometry_types.map((type) => GEO_TYPE_TO_MODE[type]);
-  const keptFromDraft = Boolean(saved?.geometry) && !replaced;
 
   function emit(nextGeometry: EngagementGeometry | null, nextNote: string) {
-    if (!nextGeometry) return onChange(undefined);
-    onChange(nextNote.trim() ? { geometry: nextGeometry, note: nextNote } : { geometry: nextGeometry });
+    // A place described in words is an answer too, with or without a drawing.
+    if (!nextGeometry && !nextNote.trim()) return onChange(undefined);
+    onChange({ ...(nextGeometry ? { geometry: nextGeometry } : {}), ...(nextNote.trim() ? { note: nextNote } : {}) });
   }
 
   return (
     <div className="space-y-2">
-      <WidgetHint>
-        <Copy of={portalMessageView(translator, "survey.mapHint")} />
-      </WidgetHint>
+      {canDraw ? (
+        <WidgetHint>
+          <Copy of={portalMessageView(translator, "survey.mapHint")} />
+        </WidgetHint>
+      ) : null}
       {/*
         Operator prose with no translation record — see `configAuthoredText`. No
         `lang` is claimed and `dir="auto"` is used for the reason the Likert scale
@@ -1019,7 +1008,7 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
         The sentence itself is composed in English server-side, so it is marked
         as English rather than shown as though it were the page's language.
       */}
-      {question.mapFramingNote ? (
+      {canDraw && question.mapFramingNote ? (
         <WidgetHint>
           <PendingCopy>
             {question.mapFramingNote}
@@ -1029,10 +1018,12 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
       ) : null}
       <GeometryPickerMap
         onGeometryChange={(next) => {
-          setReplaced(true);
           setGeometry(next);
           emit(next, note);
         }}
+        // A kind of shape this question no longer takes has no button to change it with.
+        geometry={geometry && cfg.geometry_types.includes(geometry.type) ? geometry : null}
+        onUnavailable={() => setCanDraw(false)}
         initialMode={allowedModes[0]}
         allowedModes={allowedModes}
         initialCenter={cfg.center}
@@ -1043,13 +1034,13 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
         words={buildGeometryPickerWords(translator)}
         lang={translator.bcp47}
       />
-      {keptFromDraft ? (
+      {geometry && !canDraw ? (
         <WidgetHint>
-          <Copy of={portalMessageView(translator, "survey.draftLocationKept")} />
+          <Copy of={portalMessageView(translator, "portal.locationSet")} />
         </WidgetHint>
       ) : null}
       <label htmlFor={noteInputId} className="block text-sm font-medium text-foreground">
-        <Copy of={portalMessageView(translator, "survey.mapNoteLabel")} />
+        <Copy of={portalMessageView(translator, canDraw ? "survey.mapNoteLabel" : "portal.whereInWords")} />
       </label>
       <Input
         id={noteInputId}
@@ -1126,7 +1117,13 @@ function budgetUnitSymbol(unit: "usd" | "points" | "percent", bcp47: string): st
   }
 }
 
-function BudgetWidget({ question, translator, initialAnswer, onChange }: WidgetProps) {
+function BudgetWidget({
+  question,
+  translator,
+  initialAnswer,
+  onChange,
+  refused,
+}: WidgetProps & { refused: boolean }) {
   const cfg = cfgOf<{ total: number; unit: "usd" | "points" | "percent"; must_allocate_all: boolean }>(
     budgetConfigSchema,
     question.config
@@ -1206,17 +1203,22 @@ function BudgetWidget({ question, translator, initialAnswer, onChange }: WidgetP
           </div>
         </div>
       ))}
-      <p className={cn("text-xs", remaining < 0 ? "text-red-600 dark:text-red-400" : "text-muted-foreground")}>
-        {!Number.isFinite(sum) ? <span role="alert"><PendingCopy>{PENDING_PORTAL_COPY.budgetUnreadable}</PendingCopy></span> : <>
-        <PendingCopy>{PENDING_PORTAL_COPY.budgetAllocated(amount(sum), amount(total))}</PendingCopy>{" "}
-        {remaining < 0 ? (
-          <PendingCopy>{PENDING_PORTAL_COPY.budgetOver(amount(Math.abs(remaining)))}</PendingCopy>
-        ) : (
-          // The one budget sentence the catalog carries — in the participant's
-          // language where the catalog has it, marked English where it does not.
-          <Copy of={portalMessageView(translator, "survey.budgetRemaining", { amount: amount(remaining) })} />
-        )}</>}
-      </p>
+      {/* A refused answer over the total already says so beside the question. */}
+      {refused && remaining < 0 ? null : (
+        <p className={cn("text-xs", remaining < 0 ? "text-red-600 dark:text-red-400" : "text-muted-foreground")}>
+          {!Number.isFinite(sum) ? (
+            <span role="alert"><PendingCopy>{PENDING_PORTAL_COPY.budgetUnreadable}</PendingCopy></span>
+          ) : remaining < 0 ? (
+            <PendingCopy>{PENDING_PORTAL_COPY.budgetOver(amount(sum), amount(-remaining), amount(total))}</PendingCopy>
+          ) : (
+            <>
+              <PendingCopy>{PENDING_PORTAL_COPY.budgetAllocated(amount(sum), amount(total))}</PendingCopy>{" "}
+              {/* The one budget sentence the catalog carries, marked English where a language lacks it. */}
+              <Copy of={portalMessageView(translator, "survey.budgetRemaining", { amount: amount(remaining) })} />
+            </>
+          )}
+        </p>
+      )}
     </div>
   );
 }
@@ -1412,6 +1414,8 @@ function FileUploadWidget({
   );
 }
 
+const surveyQuestionElementId = (questionId: string) => `survey-question-${questionId}`;
+
 function QuestionField({
   onUploadChange,
   question,
@@ -1453,7 +1457,7 @@ function QuestionField({
       case "map_point":
         return <MapPointWidget question={question} translator={translator} initialAnswer={initialAnswer} onChange={onChange} />;
       case "budget_allocation":
-        return <BudgetWidget question={question} translator={translator} initialAnswer={initialAnswer} onChange={onChange} />;
+        return <BudgetWidget question={question} translator={translator} initialAnswer={initialAnswer} onChange={onChange} refused={Boolean(error)} />;
       case "free_text":
         return <FreeTextWidget question={question} translator={translator} initialAnswer={initialAnswer} onChange={onChange} />;
       case "file_upload":
@@ -1474,7 +1478,11 @@ function QuestionField({
   }
 
   return (
-    <fieldset className="rounded-xl border border-border/60 p-4">
+    <fieldset
+      id={surveyQuestionElementId(question.id)}
+      tabIndex={-1}
+      className="scroll-mt-24 rounded-xl border border-border/60 p-4 focus:outline-none"
+    >
       <legend className="px-1 text-sm font-semibold text-foreground">
         <OperatorText text={question.promptText} />
         {question.required ? (
@@ -1524,12 +1532,13 @@ function QuestionField({
           ))}
         </p>
       ) : null}
-      <div className="mt-1">{renderWidget()}</div>
+      {/* Above the controls, so it is in view when a refused send moves here. */}
       {error ? (
-        <p className="mt-2 text-xs text-destructive">
+        <p role="alert" className="mb-3 text-sm text-destructive">
           <PendingCopy>{error}</PendingCopy>
         </p>
       ) : null}
+      <div className="mt-1">{renderWidget()}</div>
       {/* The question TYPE, from the operator taxonomy in survey.ts — English. */}
       <p className="sr-only">
         <PendingCopy>{def?.label}</PendingCopy>
@@ -1553,7 +1562,9 @@ type DraftNotice =
   | { kind: "gone" }
   | { kind: "checkFailed" }
   | { kind: "saveFailed"; serverSentence: string | null }
-  | { kind: "discarded" };
+  | { kind: "discarded" }
+  /** `above`: started from the notice above the questions, so said there. */
+  | { kind: "discardFailed"; above: boolean };
 
 /**
  * Participant survey renderer. Collects one answer per question (each widget
@@ -1614,6 +1625,16 @@ export function PublicSurveyForm({
   const [receiptId, setReceiptId] = useState<string | null>(null);
   const requestId = useRef<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  // Sending replaces a long form with a short receipt, which leaves a phone at
+  // the bottom of the page. Focus moves the resident to the receipt. Only a send
+  // made here does it; a receipt restored on reload leaves focus alone.
+  const receivedHeadingRef = useRef<HTMLHeadingElement>(null);
+  const [focusReceipt, setFocusReceipt] = useState(false);
+  useEffect(() => {
+    if (!submitted || !focusReceipt) return;
+    receivedHeadingRef.current?.focus();
+    setFocusReceipt(false);
+  }, [submitted, focusReceipt]);
   const [error, setError] = useState<PortalDisclosureView | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   // Remounts every widget on "submit another" so local widget state resets.
@@ -1626,6 +1647,15 @@ export function PublicSurveyForm({
   const [draftNotice, setDraftNotice] = useState<DraftNotice | null>(null);
   /** Answers a resumed draft returned — seeded into the widgets themselves. */
   const [restoredAnswers, setRestoredAnswers] = useState<Record<string, unknown>>({});
+  /** Somebody's unsent answers came back, perhaps not this resident's. */
+  const [broughtBack, setBroughtBack] = useState(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const [focusTitle, setFocusTitle] = useState(false);
+  useEffect(() => {
+    if (!focusTitle) return;
+    titleRef.current?.focus();
+    setFocusTitle(false);
+  }, [focusTitle]);
 
   const translator = useMemo(() => createPortalTranslator(messages), [messages]);
 
@@ -1707,6 +1737,7 @@ export function PublicSurveyForm({
           const saved = JSON.parse(raw!);
           if (saved.version !== 1 || !saved.answers || typeof saved.answers !== 'object' || Array.isArray(saved.answers) || typeof saved.submittedBy !== 'string' || (saved.receiptId && typeof saved.receiptId !== 'string') || (saved.requestId && typeof saved.requestId !== 'string')) throw new Error('Invalid saved answers');
           setRestoredAnswers(saved.answers); setAnswers(saved.answers); setSubmittedBy(saved.submittedBy);
+          setBroughtBack(Boolean(saved.submittedBy) || Object.keys(saved.answers).length > 0);
           requestId.current = saved.requestId || null;
           if(saved.priorReceipt && typeof saved.priorReceipt.submissionId === "string")setPriorReceipt(saved.priorReceipt);
           if (saved.receiptId) { setReceiptId(saved.receiptId); setSubmitted(true); }
@@ -1750,6 +1781,7 @@ export function PublicSurveyForm({
         const restored: Record<string, unknown> = {};
         for (const entry of payload.answers ?? []) restored[entry.questionId] = entry.answer;
         setResumeToken(token);
+        setBroughtBack(true);
         setRestoredAnswers(restored);
         setAnswers(resolveSurveyVisibility(visibilityQuestions, restored).answers);
         // Remount the widgets so each one seeds itself from the restored answer.
@@ -1809,18 +1841,6 @@ export function PublicSurveyForm({
     });
   }, [visibility]);
 
-  /**
-   * A DROPPED ANSWER IS DROPPED FROM THE RESUME SEED TOO.
-   *
-   * Otherwise a resumed answer comes back the moment its question applies
-   * again: the widget re-mounts and seeds itself from the restored draft, while
-   * `answers` has already let that answer go — and a widget that seeds itself
-   * does not emit. The resident would read their own sentence in the box and
-   * the form would submit without it, which is the same defect as a stale
-   * answer, pointing the other way. The box and the payload have to agree, and
-   * blank is the one that matches what will actually be sent.
-   */
-
   /** The answers this participant would submit, in payload shape. */
   function currentPayloadAnswers(): { questionId: string; answer: unknown }[] {
     return Object.entries(answers)
@@ -1878,43 +1898,61 @@ export function PublicSurveyForm({
     }
   }
 
-  async function discardDraft() {
-    if (previewMode) return;
-    if (!resumeToken) return;
-    setIsSavingDraft(true);
+  /** False when this browser may still hold the answers. A browser that refused to keep them holds none. */
+  function forgetBrowserCopy(): boolean {
     try {
-      const response = await fetch(`/api/engage/${shareToken}/survey/draft`, {
-        method: "DELETE",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ resumeToken }),
-      });
-      /**
-       * A REQUEST THAT CAME BACK IS NOT A DELETION THAT HAPPENED.
-       *
-       * `fetch` rejects only on a network failure, so a 500 from the route
-       * arrives here as a perfectly ordinary response. Treating it as success
-       * would tell a resident "your saved answers have been discarded" about
-       * answers still sitting in the database — and, worse, would then throw
-       * away the ONLY credential that could ever discard them, leaving their
-       * part-finished demographics there for the full retention window with
-       * nobody able to reach them. The token is kept and the failure is said.
-       */
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => ({}))) as { error?: string };
-        setDraftNotice({ kind: "saveFailed", serverSentence: payload.error || null });
-        setIsSavingDraft(false);
-        return;
-      }
+      window.localStorage.removeItem(localAnswerKey);
+      return true;
     } catch {
-      // Reported below as a failure rather than as a discard that happened.
-      setDraftNotice({ kind: "saveFailed", serverSentence: null });
-      setIsSavingDraft(false);
+      return storageUnavailable;
+    }
+  }
+
+  /** Start again with an empty form, here and in this browser. */
+  function clearForm() {
+    forgetBrowserCopy();
+    requestId.current = null;
+    try { localStorage.removeItem(`openplan-survey-request:${shareToken}`); } catch { /* Storage may be disabled. */ }
+    setReceiptId(null);
+    setSubmitted(false);
+    setAnswers({});
+    // Restored answers must not seed the next response: a second resident on a
+    // shared phone would find somebody else's answers already filled in.
+    setRestoredAnswers({});
+    setBroughtBack(false);
+    setDraftNotice(null);
+    setSubmittedBy("");
+    setWebsite("");
+    setError(null);
+    setFieldErrors({});
+    setFormNonce((nonce) => nonce + 1);
+    // The button that was pressed is gone with what it cleared.
+    setFocusTitle(true);
+  }
+
+  /** Delete the site's draft, then the browser's copy, and only then say the answers are gone. */
+  async function discardDraft(above: boolean) {
+    if (previewMode) return;
+    setIsSavingDraft(true);
+    /**
+     * A REQUEST THAT CAME BACK IS NOT A DELETION THAT HAPPENED. A 500 is an
+     * ordinary response to `fetch`. On any failure the answers and the token
+     * stay, because the token is the only thing that can delete the draft.
+     */
+    const siteDraftGone = !resumeToken || await fetch(`/api/engage/${shareToken}/survey/draft`, {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ resumeToken }),
+    }).then((response) => response.ok, () => false);
+    setIsSavingDraft(false);
+    if (!siteDraftGone || !forgetBrowserCopy()) {
+      setDraftNotice({ kind: "discardFailed", above });
       return;
     }
-    writeStoredToken(null);
+    if (resumeToken) writeStoredToken(null);
     setResumeToken(null);
+    clearForm();
     setDraftNotice({ kind: "discarded" });
-    setIsSavingDraft(false);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -1966,15 +2004,21 @@ export function PublicSurveyForm({
         }),
       });
       const payload = (await response.json()) as { error?: string; questionId?: string; sessionId?: string; success?: boolean; previousReceipt?: PriorReceipt };
-      if(response.status === 409 && payload.previousReceipt) { setPriorReceipt(payload.previousReceipt); return; }
+      if(response.status === 409 && payload.previousReceipt) { setFocusReceipt(true); setPriorReceipt(payload.previousReceipt); return; }
       if (!response.ok || payload.success !== true || !payload.sessionId) {
         // The route's validation messages are English literals (it returns a
         // `code` beside them, but the catalog has no key per
         // `SurveyAnswerErrorCode` yet — see the handoff). They are shown as the
         // server's own words, marked English, rather than passed off as the
         // participant's language.
-        if (payload.questionId) {
+        // Said once, beside the question it is about, and the resident is taken there.
+        const refusedQuestion = payload.questionId
+          ? document.getElementById(surveyQuestionElementId(payload.questionId))
+          : null;
+        if (payload.questionId && refusedQuestion) {
           setFieldErrors({ [payload.questionId]: payload.error || PENDING_PORTAL_COPY.reviewAnswer });
+          refusedQuestion.focus();
+          return;
         }
         throw new Error(payload.error || "");
       }
@@ -1986,6 +2030,7 @@ export function PublicSurveyForm({
       setDraftNotice(null);
       setReceiptId(payload.sessionId);
       setSubmitted(true);
+      setFocusReceipt(true);
     } catch (submitError) {
       const fromServer = submitError instanceof Error ? submitError.message : "";
       setError(fromServer ? englishSentence(fromServer) : portalMessageView(translator, "survey.submitFailed"));
@@ -2065,6 +2110,8 @@ export function PublicSurveyForm({
         return portalMessageView(translator, "survey.draftCheckFailed");
       case "discarded":
         return portalMessageView(translator, "survey.draftDiscarded");
+      case "discardFailed":
+        return portalMessageView(translator, "survey.draftDiscardFailed");
       case "saveFailed":
         // The route's own words when it sent any — English, and marked as such
         // rather than passed off as the participant's language.
@@ -2074,6 +2121,49 @@ export function PublicSurveyForm({
     }
   }
 
+  const saveNotice = draftNotice !== null && (["saved", "saveFailed"].includes(draftNotice.kind) || (draftNotice.kind === "discardFailed" && !draftNotice.above));
+  const offerNewDraft = broughtBack && !saveNotice;
+  const draftBusy = isSavingDraft || isSubmitting || pendingUploads > 0 || previewMode;
+  const draftNoticeBox = draftNotice ? (
+    <div
+      className={cn(
+        "rounded-lg border px-3 py-2 text-xs",
+        // What a button just did is said beside that button. News about an
+        // earlier visit, or an emptied form, is said above the questions.
+        saveNotice ? "basis-full" : "mb-4",
+        draftNotice.kind === "saveFailed" || draftNotice.kind === "checkFailed" || draftNotice.kind === "discardFailed"
+          ? "border-red-300/80 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
+          : "border-border/70 bg-muted/40 text-muted-foreground"
+      )}
+    >
+      <p role="status">
+        <Copy of={draftNoticeView(draftNotice)} />
+        {draftNotice.kind === "saved" && draftNotice.filesNotSaved ? (
+          <>
+            {" "}
+            <Copy of={portalMessageView(translator, "survey.draftFilesNotSaved")} />
+          </>
+        ) : null}
+        {offerNewDraft && draftNotice.kind !== "discardFailed" ? (
+          <>
+            {" "}
+            <Copy of={portalMessageView(translator, "survey.notYours")} />
+          </>
+        ) : null}
+      </p>
+      {offerNewDraft ? (
+        <button
+          type="button"
+          disabled={draftBusy}
+          onClick={() => void discardDraft(true)}
+          className="min-h-11 font-medium text-foreground underline underline-offset-2 disabled:opacity-60"
+        >
+          <PortalRecoveryCopy translator={translator} message="recovery.new" />
+        </button>
+      ) : null}
+    </div>
+  ) : null;
+
   const hasUntranslatedCopy = translator.locale !== PENDING_COPY_LOCALE;
 
   // The whole form is one language and one direction. Set here rather than
@@ -2081,14 +2171,14 @@ export function PublicSurveyForm({
   // depends on an ancestor another surface owns is a `dir` that goes missing.
   const rootLanguage = { lang: translator.bcp47, dir: translator.direction } as const;
 
-  if (priorReceipt) return <PortalPriorReceipt translator={translator} receipt={priorReceipt} onContinue={() => { requestId.current=crypto.randomUUID();try { localStorage.setItem(`openplan-survey-request:${shareToken}`,requestId.current); } catch { /* The current draft remains usable. */ }setPriorReceipt(null);setError(null); }}/>;
+  if (priorReceipt) return <PortalPriorReceipt translator={translator} receipt={priorReceipt} focus={focusReceipt} onContinue={() => { setFocusReceipt(false);requestId.current=crypto.randomUUID();try { localStorage.setItem(`openplan-survey-request:${shareToken}`,requestId.current); } catch { /* The current draft remains usable. */ }setPriorReceipt(null);setError(null); }}/>;
 
   if (submitted) {
     return (
       <div className="public-success-state" {...rootLanguage}>
         {receiptId ? <p className="break-all"><PortalRecoveryCopy translator={translator} message="recovery.receipt"/> {receiptId}. <a className="underline" download={`survey-receipt-${receiptId}.json`} href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify({ sessionId: receiptId, answers }, null, 2))}`}><PortalRecoveryCopy translator={translator} message="recovery.saveReceipt"/></a></p> : null}
         <CheckCircle2 className="mx-auto h-9 w-9 text-[color:var(--pine)]" />
-        <h2 className="mt-4 text-xl font-semibold text-foreground">
+        <h2 ref={receivedHeadingRef} tabIndex={-1} className="mt-4 text-xl font-semibold text-foreground focus:outline-none">
           <Copy of={portalMessageView(translator, "recovery.receipt")} />
         </h2>
         <p className="mt-2 text-sm text-muted-foreground"><Copy of={portalMessageView(translator, "survey.received")} /></p>
@@ -2100,7 +2190,7 @@ export function PublicSurveyForm({
             <Copy of={portalMessageView(translator, "portal.receivedDetail")} />
           </p>
           <p>
-            <Copy of={portalMessageView(translator, "portal.reviewNotice")} />
+            <Copy of={portalMessageView(translator, "survey.reviewNotice")} />
           </p>
         </div>
         {storageUnavailable ? null : (
@@ -2113,21 +2203,7 @@ export function PublicSurveyForm({
           variant="outline"
           className="mt-3"
           onClick={() => {
-            requestId.current = null;
-            try { localStorage.removeItem(`openplan-survey-request:${shareToken}`); } catch {}
-            setReceiptId(null);
-            setSubmitted(false);
-            setAnswers({});
-            // The previous response's restored answers must not seed the next
-            // one — a second respondent on a shared phone would find somebody
-            // else's answers already filled in.
-            setRestoredAnswers({});
-            setDraftNotice(null);
-            setSubmittedBy("");
-            setWebsite("");
-            setError(null);
-            setFieldErrors({});
-            setFormNonce((nonce) => nonce + 1);
+            clearForm();
           }}
         >
           <PendingCopy>{PENDING_PORTAL_COPY.submitAnother}</PendingCopy>
@@ -2138,8 +2214,8 @@ export function PublicSurveyForm({
 
   return (
     <form className="public-form-shell" onSubmit={handleSubmit} {...rootLanguage}>
-      <h2 className="public-section-title"><Copy of={portalMessageView(translator, "survey.title")} /></h2>
-      {localProblem ? <div role="alert"><p><PortalRecoveryCopy translator={translator} message="recovery.unreadable"/></p><Button type="button" onClick={() => { const raw=localStorage.getItem(localAnswerKey); if(!raw)return; const url=URL.createObjectURL(new Blob([raw],{type:'application/json'})); const link=document.createElement('a');link.href=url;link.download='unreadable-survey-draft.json';link.click();URL.revokeObjectURL(url); }}><PortalRecoveryCopy translator={translator} message="recovery.download"/></Button><Button type="button" onClick={() => { localStorage.removeItem(localAnswerKey);setLocalProblem(null);setLocalReady(true);requestId.current=null;setAnswers({});setRestoredAnswers({});setFormNonce(nonce=>nonce+1); }}><PortalRecoveryCopy translator={translator} message="recovery.new"/></Button></div> : null}
+      <h2 ref={titleRef} tabIndex={-1} className="public-section-title mb-4 focus:outline-none"><Copy of={portalMessageView(translator, "survey.title")} /></h2>
+      {localProblem ? <div role="alert"><p><PortalRecoveryCopy translator={translator} message="recovery.unreadable"/></p><Button type="button" onClick={() => { const raw=localStorage.getItem(localAnswerKey); if(!raw)return; const url=URL.createObjectURL(new Blob([raw],{type:'application/json'})); const link=document.createElement('a');link.href=url;link.download='unreadable-survey-draft.json';link.click();URL.revokeObjectURL(url); }}><PortalRecoveryCopy translator={translator} message="recovery.download"/></Button><Button type="button" onClick={() => { clearForm();setLocalProblem(null);setLocalReady(true); }}><PortalRecoveryCopy translator={translator} message="recovery.new"/></Button></div> : null}
       {hasUntranslatedCopy ? (
         <p
           className={cn(
@@ -2164,25 +2240,7 @@ export function PublicSurveyForm({
         </p>
       ) : null}
 
-      {draftNotice ? (
-        <p
-          role="status"
-          className={cn(
-            "mb-4 rounded-lg border px-3 py-2 text-xs",
-            draftNotice.kind === "saveFailed" || draftNotice.kind === "checkFailed"
-              ? "border-red-300/80 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
-              : "border-border/70 bg-muted/40 text-muted-foreground"
-          )}
-        >
-          <Copy of={draftNoticeView(draftNotice)} />
-          {draftNotice.kind === "saved" && draftNotice.filesNotSaved ? (
-            <>
-              {" "}
-              <Copy of={portalMessageView(translator, "survey.draftFilesNotSaved")} />
-            </>
-          ) : null}
-        </p>
-      ) : null}
+      {saveNotice ? null : draftNoticeBox}
 
       <div key={formNonce} className="space-y-4">
         {/*
@@ -2220,7 +2278,7 @@ export function PublicSurveyForm({
             marked with a `lang` of its own.
           */}
           <p id="survey-submitted-by-hint" className="text-xs text-muted-foreground">
-            <Copy of={portalMessageView(translator, "portal.nameHint")} />
+            <Copy of={portalMessageView(translator, "survey.nameHint")} />
           </p>
           <Input
             id="survey-submitted-by"
@@ -2271,7 +2329,7 @@ export function PublicSurveyForm({
           type="button"
           variant="outline"
           size="sm"
-          disabled={isSavingDraft || isSubmitting || pendingUploads > 0 || previewMode}
+          disabled={draftBusy}
           onClick={(event) => {
             // A draft may omit required answers, but must not send the last
             // valid allocation while a different amount is on screen.
@@ -2297,13 +2355,14 @@ export function PublicSurveyForm({
             type="button"
             variant="ghost"
             size="sm"
-            disabled={isSavingDraft || isSubmitting || pendingUploads > 0 || previewMode}
-            onClick={() => void discardDraft()}
+            disabled={draftBusy}
+            onClick={() => void discardDraft(false)}
           >
             <Trash2 className="h-4 w-4" />
             <Copy of={portalMessageView(translator, "survey.draftDiscard")} />
           </Button>
         ) : null}
+        {saveNotice ? draftNoticeBox : null}
         <p className="basis-full text-xs text-muted-foreground">
           <Copy of={draftNote} />
         </p>
@@ -2311,11 +2370,11 @@ export function PublicSurveyForm({
 
       <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-muted-foreground">
-          <Copy of={portalMessageView(translator, "portal.reviewNotice")} />
+          <Copy of={portalMessageView(translator, "survey.reviewNotice")} />
         </p>
         <Button
           type="submit"
-          disabled={isSubmitting || pendingUploads > 0 || previewMode}
+          disabled={draftBusy}
           className="whitespace-normal h-auto min-h-11 justify-center sm:min-w-[13rem]"
         >
           {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}

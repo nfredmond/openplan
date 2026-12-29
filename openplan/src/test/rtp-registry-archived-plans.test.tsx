@@ -49,6 +49,8 @@ function cycle(overrides: Partial<RtpRegistryCycle> & { id: string; title: strin
     fundedProjectCount: 0,
     likelyCoveredProjectCount: 0,
     unfundedProjectCount: 0,
+    gapCountAtMost: false,
+    needNotSetProjectCount: 0,
     paidReimbursementAmount: 0,
     outstandingReimbursementAmount: 0,
     uninvoicedAwardAmount: 0,

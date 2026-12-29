@@ -590,7 +590,7 @@
     {
       "id": "us-federal-generic-reimbursement",
       "path": "openplan/src/lib/invoicing/profiles/us-federal-generic.ts",
-      "sha256": "3c6d2fa903b69383db8272fe86c0550cee8de985c07a26f7f23d3d6a32b14627"
+      "sha256": "c26d7efb016dbbae0278381a765bc74d81caf944097fbce1cc95f922ae9cc15a"
     },
     {
       "id": "california-lapm-reimbursement",

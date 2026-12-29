@@ -155,7 +155,7 @@ describe("recorded grant deadline notifications", () => {
     const { db, result, loadRoster } = await sweep(rows);
     const reminders = db.notifications.filter((r) => r.kind === "grant_application_due");
     expect(reminders.map((r) => r.subject_id)).toEqual(["active", "missed"]);
-    expect(reminders.every((r) => r.recipient_user_id === creator && r.due_on === "2026-10-18")).toBe(true);
+    expect(reminders.every((r) => r.recipient_user_id === creator && r.due_on === "2026-10-19")).toBe(true);
     expect(reminders[0].body).toContain("Application closes October 18, 2026 at 15:30 (Pacific/Honolulu).");
     expect(reminders[0].body).toContain("no assignee");
     expect(loadRoster).toHaveBeenCalledWith(expect.anything(), creator, workspace);
@@ -191,7 +191,7 @@ describe("recorded grant deadline notifications", () => {
   it("filters pursuit before the source cap so monitors cannot hide a current application", async () => {
     const db = new FakeWorkDb({ tables: { funding_opportunities: [
       { ...opportunity("monitor", "monitor"), closes_at: "2020-01-01T00:00:00Z" }, opportunity("active"),
-    ] }, reminderStage: "active" });
+    ], workspaces: [{ id: workspace, time_zone: "UTC" }] }, reminderStage: "active" });
     await sweepWorkDeadlines(db as unknown as WorkSweepClient, { now, horizonDays: 7,
       loadRoster: async () => ({ ok: true, members: [{ userId: creator, email: null, role: "member" }] }),
     });

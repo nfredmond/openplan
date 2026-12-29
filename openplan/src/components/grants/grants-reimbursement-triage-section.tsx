@@ -34,6 +34,7 @@ type FundingAwardOption = {
   spendingStatus?: string | null;
   closureBasis?: string | null;
   managed?: boolean;
+  rescinded?: boolean;
 };
 
 type FundingAwardProjectRow = {

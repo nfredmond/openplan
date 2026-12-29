@@ -24,6 +24,7 @@ import { formatMoney } from "@/lib/money/format";
 import { ENGAGEMENT_CURRENCY_DISCLOSURE, formatInvoiceFigure, formatInvoiceMoney } from "@/lib/invoicing/invoice-currency";
 import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
+import { joinList } from "@/lib/text/words";
 import { describeReadFailure, describeRequestFailure } from "@/lib/http/request-failure";
 
 export type InvoiceClientOption = { id: string; name: string };
@@ -424,8 +425,9 @@ export function ClientInvoiceComposer({
       } else if (payload.nteNotCompared) {
         setNteNotice(`Client invoice saved. Invoices on this contract state more than one currency (${payload.nteNotCompared.currencies.join(", ")}), so this one was not compared with the not-to-exceed.`);
       } else if (payload.nteWarning) {
+        const drafts = payload.nteWarning.otherDrafts;
         setNteNotice(
-          `This invoice takes the contract to ${formatInvoiceFigure(payload.nteWarning.projectedBilledToDate)} projected gross billing against its ${formatInvoiceFigure(payload.nteWarning.notToExceed)} not-to-exceed, ${formatInvoiceFigure(payload.nteWarning.overBy)} over. ${ENGAGEMENT_CURRENCY_DISCLOSURE} Recorded as a warning; nothing was blocked.`
+          `This invoice takes the contract to ${formatInvoiceFigure(payload.nteWarning.projectedBilledToDate)} projected gross billing against its ${formatInvoiceFigure(payload.nteWarning.notToExceed)} not-to-exceed, ${formatInvoiceFigure(payload.nteWarning.overBy)} over.${drafts ? ` Not counted: ${drafts.invoiceNumbers.length === 1 ? "unsent draft" : "unsent drafts"} ${joinList(drafts.invoiceNumbers)}, ${drafts.amount === null ? "amount unavailable" : `${formatInvoiceFigure(drafts.amount)} gross`}.` : ""} ${ENGAGEMENT_CURRENCY_DISCLOSURE} Recorded as a warning; nothing was blocked.`
         );
       }
 

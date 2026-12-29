@@ -28,6 +28,8 @@ describe("buildRtpExportHtml", () => {
     expect(html).toContain('<strong>Unassessed</strong><br/><span class="muted">uncovered after likely dollars, not counting local match</span>');
     const unset=buildPortfolioFundingSnapshot({projects:[{profile:{funding_need_amount:100},awards:[]},{profile:null,awards:[]}]});
     expect(render(unset)).toContain('uncovered after likely dollars, not counting local match or 1 project with no funding need set</span>');
+    const none=render(buildPortfolioFundingSnapshot({projects:[{profile:null,awards:[]},{profile:null,awards:[]}]}));
+    expect(none).toContain('<strong>Not known</strong><br/><span class="muted">uncovered after likely dollars, not counting local match or 2 projects with no funding need set</span>');
     const call=(amount:number|null)=>render(buildPortfolioFundingSnapshot({projects:[{profile:{funding_need_amount:100},awards:[],opportunities:[{decision_state:'pursue',expected_award_amount:amount}]}]}));
     expect(call(40)).toContain('<strong>$60</strong><br/><span class="muted">uncovered');
     expect(call(null)).toContain('<strong>At most $100</strong><br/><span class="muted">uncovered');
@@ -164,7 +166,7 @@ describe("buildRtpExportHtml", () => {
           actionItems: ["Carry approved comments into the board-ready response summary."],
           cycleLevelCampaignCount: 1,
           chapterLevelCampaignCount: 0,
-          pendingCommentCount: 0,
+          waitingCommentCount: 0,
           readyCommentCount: 5,
         },
       },
@@ -628,6 +630,21 @@ describe("the document a board reads", () => {
       "Long term (2041–2050) · Illustrative",
       "No period assigned · Candidate",
     ]);
+  });
+
+  it("gives costs priced in different years a subtotal each, as the period table refuses to add them", () => {
+    const priced = (id: string, cost: number, year: number | null) =>
+      ({ ...project(id, "constrained", "near", cost), cost_basis_year: year });
+    const html = (rate: number | null) => buildRtpExportHtml({
+      priorityCriteria: CA_CRITERIA, chapters: [], campaigns: [],
+      cycle: { ...cycle, financial_basis_year: 2025, annual_inflation_rate: rate },
+      linkedProjects: normalizeRtpLinkedProjects([priced("a", 100, 2020), priced("b", 199.5, 2025), priced("c", 0.5, null)]),
+      options: { horizonBands: bands, sectionKeys: ["project_lists"] },
+    });
+    for (const rate of [null, 0.05]) {
+      expect(html(rate)).toContain("$100 in 2020 dollars and $200 in 2025 dollars across 3 projects");
+      expect(html(rate)).not.toContain("$300");
+    }
   });
 
   it("reconciles every cost to the cent and lists each ledger source in its period", () => {

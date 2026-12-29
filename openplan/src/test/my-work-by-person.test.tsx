@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import { MyWorkByPerson } from "@/components/my-work/my-work-by-person";
 import { loadTeamWork, MY_WORK_DEFAULT_LIMIT_PER_SOURCE } from "@/lib/my-work/query";
 import { MY_WORK_SOURCES } from "@/lib/my-work/sources";
-import { groupTeamWorkByPerson, normalizeTeamWorkInterval, type TeamWorkLine } from "@/lib/my-work/types";
+import { groupTeamWorkByPerson, normalizeTeamWorkInterval, type TeamWorkBucket, type TeamWorkLine } from "@/lib/my-work/types";
 import { loadProjectAssigneeRoster, type ProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { WORKSPACE_ROSTER_LIMIT } from "@/lib/workspaces/roster";
@@ -84,7 +84,7 @@ async function load(
   return { work, lines, line, queries: fake.queries };
 }
 
-const ids = (line: TeamWorkLine, bucket: "overdue" | "due" | "undated") => line.items[bucket].map((item) => item.id).sort();
+const ids = (line: TeamWorkLine, bucket: TeamWorkBucket) => line.items[bucket].map((item) => item.id).sort();
 
 describe("team work by person, the complete read", () => {
   it("finds all 25 milestones of one assignee, past the list's cap of 20", async () => {
@@ -314,6 +314,24 @@ describe("team work by person, on the page", () => {
     const titles = within(records).getAllByRole("link", { name: /^Team milestone \d+$/ });
     expect(titles).toHaveLength(25);
     expect(titles.at(-1)).toHaveAttribute("href", `/projects/${P1}#project-milestone-m-team-0025`);
+  });
+
+  it("keeps a draft request past its due date out of due and overdue, and shows that count only when there is one", async () => {
+    const seeded = buildDb();
+    const request = (id: string, status: string, due_date: string) => ({ ...seeded.billing_invoice_records[0], id, invoice_number: id, status, due_date });
+    const db: Db = { ...seeded, billing_invoice_records: [request("i-past", "draft", "2026-08-01"), request("i-ahead", "draft", "2026-08-20"), request("i-late", "submitted", "2026-08-01")] };
+    const { line } = await load(db);
+    const requests = (bucket: TeamWorkBucket) => ids(line("shared"), bucket).filter((id) => id.startsWith("i-"));
+    expect([requests("overdue"), requests("date_passed"), requests("due"), requests("undated")]).toEqual([["i-late"], ["i-past"], ["i-ahead"], []]);
+
+    const view = await renderPage({ db, selected: { who: "shared", bucket: "date_passed" } });
+    expect(within(row(/^Shared deadlines/)).getByRole("link", { name: "1 due date passed, still a draft, Shared deadlines" })).toHaveTextContent(/^1$/);
+    const records = screen.getByRole("heading", { level: 2, name: "Shared deadlines: due date passed, still a draft (1)" }).closest("article")!;
+    expect(within(records).getByRole("link", { name: "Invoice i-past" })).toBeInTheDocument();
+    view.unmount();
+
+    await renderPage({ db: { ...db, billing_invoice_records: [request("i-ahead", "draft", "2026-08-20")] } });
+    expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Assigned to", "Overdue", "Due", "No date"]);
   });
 
   it("gives the grant deadline to no person", async () => {

@@ -6,6 +6,7 @@ import {
   NOT_RECORDED,
   type CrashSeverityFilter,
   type CrashUserFilter,
+  type OverlayIdentity,
 } from "@/lib/analysis/map-view-state";
 import { titleize } from "@/lib/ui/value-label";
 
@@ -78,18 +79,38 @@ export function compareMapViews(
   baseline: readonly MapViewSummaryItem[]
 ): MapViewComparisonRow[] {
   const labels = Array.from(new Set([...current, ...baseline].map((item) => item.label)));
+  const find = (items: readonly MapViewSummaryItem[], label: string) => items.find((item) => item.label === label);
   const read = (items: readonly MapViewSummaryItem[], label: string) => {
-    const value = items.find((item) => item.label === label)?.value;
+    const value = find(items, label)?.value;
     if (value !== undefined) return value;
     // The overlay rows exist only while an overlay is on.
-    return items.some((item) => item.label === "Project overlay" && item.value === "None") ? "No overlay" : NOT_RECORDED;
+    return items.some((item) => item.label === "Project overlay" && item.value === "None" && !item.overlay) ? "No overlay" : NOT_RECORDED;
   };
 
   return labels.map((label) => {
     const pair = { label, current: read(current, label), baseline: read(baseline, label) };
+    const overlays = [find(current, label)?.overlay, find(baseline, label)?.overlay];
+    if (overlays[0] && overlays[1]) return compareOverlays(pair, overlays[0], overlays[1]);
     const recorded = pair.current !== NOT_RECORDED && pair.baseline !== NOT_RECORDED;
     return { ...pair, changed: recorded ? pair.current !== pair.baseline : null };
   });
+}
+
+/** Two overlays match when they show the same measure of the same dataset, whatever they are called. */
+function compareOverlays(
+  pair: Pick<MapViewComparisonRow, "label" | "current" | "baseline">,
+  current: OverlayIdentity,
+  baseline: OverlayIdentity
+): MapViewComparisonRow {
+  const sameDataset = current.dataset === baseline.dataset;
+  if (sameDataset && (current.measure === null || baseline.measure === null)) {
+    const shown = (value: string, overlay: OverlayIdentity) => (overlay.measure === null ? `${value} (measure not recorded)` : value);
+    return { ...pair, current: shown(pair.current, current), baseline: shown(pair.baseline, baseline), changed: null };
+  }
+  const changed = !sameDataset || current.measure !== baseline.measure;
+  return changed && pair.current === pair.baseline
+    ? { ...pair, baseline: `${pair.baseline} (${sameDataset ? "another measure" : "another dataset"})`, changed }
+    : { ...pair, changed };
 }
 
 /** Differences first, then settings not recorded, then matches. */

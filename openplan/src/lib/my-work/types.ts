@@ -166,6 +166,8 @@ export type MyWorkItem = {
   /** The date this is due, as the owning table records it. Null in the undated and blocked blocks. */
   dueOn: string | null;
   isOverdue: boolean;
+  /** Said of a date that has passed on work nobody is late with: neither overdue nor still ahead. */
+  datePassedNote?: string | null;
   /**
    * The assignee id as read, for the three person-scoped dated sources and
    * issues. ABSENT (undefined) on every workspace-scoped source — those tables
@@ -262,7 +264,7 @@ export function normalizeTeamWorkInterval(value: string | string[] | null | unde
   return (TEAM_WORK_INTERVALS as readonly number[]).includes(days) ? days : DEFAULT_TEAM_WORK_INTERVAL;
 }
 
-export const TEAM_WORK_BUCKETS = ["overdue", "due", "undated"] as const;
+export const TEAM_WORK_BUCKETS = ["overdue", "date_passed", "due", "undated"] as const;
 
 export type TeamWorkBucket = (typeof TEAM_WORK_BUCKETS)[number];
 
@@ -298,7 +300,7 @@ export function groupTeamWorkByPerson(
   items: readonly MyWorkItem[],
   members: ReadonlyArray<{ userId: string; email: string | null }>
 ): TeamWorkLine[] {
-  const line = (key: string, owner: TeamWorkOwner): TeamWorkLine => ({ key, owner, items: { overdue: [], due: [], undated: [] } });
+  const line = (key: string, owner: TeamWorkOwner): TeamWorkLine => ({ key, owner, items: { overdue: [], date_passed: [], due: [], undated: [] } });
   const byMember = new Map(
     [...members]
       .sort((left, right) => (left.email ?? "").localeCompare(right.email ?? ""))
@@ -316,7 +318,7 @@ export function groupTeamWorkByPerson(
         : item.assigneeUserId === null
           ? item.sourceId === "contract_tasks" ? unlinkedStaff : vacant
           : byMember.get(item.assigneeUserId) ?? departed;
-    target.items[!item.dueOn ? "undated" : item.isOverdue ? "overdue" : "due"].push(item);
+    target.items[!item.dueOn ? "undated" : item.isOverdue ? "overdue" : item.datePassedNote ? "date_passed" : "due"].push(item);
   }
 
   const withWork = (candidate: TeamWorkLine) => TEAM_WORK_BUCKETS.some((bucket) => candidate.items[bucket].length > 0);

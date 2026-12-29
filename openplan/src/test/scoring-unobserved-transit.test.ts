@@ -17,7 +17,7 @@ import { accessibilityTransitTerm } from "@/lib/data-sources/scoring";
  */
 
 const census = {
-  tracts: [{}],
+  tracts: [{ totalCommuters: 100, transitCommuters: 6, walkCommuters: 5, bikeCommuters: 2 }],
   totalPopulation: 1000,
   pctTransit: 6,
   pctWalk: 5,

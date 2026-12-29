@@ -14,6 +14,7 @@ import { POST as createOpportunity } from "@/app/api/funding-opportunities/route
 import { PATCH as decision } from "@/app/api/funding-opportunities/[opportunityId]/route";
 import { PATCH as invoice } from "@/app/api/invoicing/invoices/[invoiceId]/route";
 import { hashAssistantActionPayload } from "@/lib/assistant/action-approval-server";
+import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { executeAction } from "@/lib/runtime/action-registry";
 
 const projectId = "44444444-4444-4444-8444-444444444444", workspaceId = "33333333-3333-4333-8333-333333333333";
@@ -118,7 +119,7 @@ describe("financial routes bind the complete agent write to the registered actio
         ["billing_invoice_records", "invoice_date", "is", null],
       ]);
       expect(f.selects).toContainEqual({ table: "billing_invoice_records", columns: "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, due_date, updated_at" });
-      expect(f.selects).toContainEqual({ table: "funding_awards", columns: "id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status" });
+      expect(f.selects).toContainEqual({ table: "funding_awards", columns: `id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status, ${CURRENT_TERMS_SELECT}` });
     }
     if (lane === "decision") expect(Object.keys(f.writes[0].value).sort()).toEqual(["decided_at", "decision_state"]);
     if (lane === "opportunity") expect(f.writes[0].value).toMatchObject({ opportunity_status: "upcoming", decision_state: "monitor", expected_award_amount: null });

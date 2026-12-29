@@ -1,3 +1,4 @@
+import { singleParam } from "@/lib/http/search-params";
 import { setupPendingSentence } from "@/lib/ui/setup-pending";
 import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
@@ -36,12 +37,6 @@ export const metadata = moduleMetadata("Corridor analysis");
  * still gets the workspace-home behavior, disclosed as such.
  */
 type ExplorePageSearchParams = Promise<{ projectId?: string | string[] }>;
-
-/** First value of a repeatable query parameter, trimmed, or null. */
-function singleParam(value: string | string[] | undefined): string | null {
-  const first = Array.isArray(value) ? value[0] : value;
-  return first?.trim() || null;
-}
 
 type ProjectPlaceRowWithIdentity = Parameters<typeof placeOfRecordFromProject>[0] & {
   id: string;

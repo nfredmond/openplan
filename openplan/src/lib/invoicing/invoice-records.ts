@@ -1,4 +1,4 @@
-import type { ManagedInvoice } from "@/lib/grants/award-handoff";
+import { isRescindedAward, type ComparableAward, type ManagedInvoice } from "@/lib/grants/award-handoff";
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 
@@ -308,9 +308,7 @@ export function invoiceAwardOption(award: {
   project_id: string | null;
   spending_status: string | null;
   closure_basis?: string | null;
-  latest_handoff_revision_id?: string | null;
-  current_handoff_revision_id?: string | null;
-}) {
+} & Pick<ComparableAward, "latest_handoff_revision_id" | "current_handoff_revision_id" | "current_terms">) {
   const managed = Boolean(award.latest_handoff_revision_id || award.current_handoff_revision_id);
   return {
     id: award.id,
@@ -321,13 +319,14 @@ export function invoiceAwardOption(award: {
     // Missing columns cannot establish that a historical closure is unmanaged.
     managed: award.latest_handoff_revision_id === null && award.current_handoff_revision_id === null
       ? false : managed || undefined,
+    rescinded: isRescindedAward(award),
   };
 }
 
 /** A project suggestion for review, without establishing cost or legal eligibility. */
 export function resolveExactBillingInvoiceAwardMatch<
   TInvoice extends BillingInvoiceLinkageRecordLike & { project_id?: string | null },
-  TAward extends { id: string; project_id?: string | null; spending_status?: string | null }
+  TAward extends { id: string; project_id?: string | null; spending_status?: string | null } & Pick<ComparableAward, "current_handoff_revision_id" | "current_terms">
 >(invoice: TInvoice, invoices: TInvoice[], fundingAwards: TAward[]): TAward | null {
   if (
     !hasReliableIdentifier(invoice.id) ||
@@ -359,6 +358,7 @@ export function resolveExactBillingInvoiceAwardMatch<
   const award = projectFundingAwards[0];
   if (
     !hasReliableIdentifier(award.id) ||
+    isRescindedAward(award) ||
     !["active", "not_started", "delayed"].includes(award.spending_status ?? "")
   ) {
     return null;
@@ -370,7 +370,7 @@ export function resolveExactBillingInvoiceAwardMatch<
 /** Use the queue's clock so the suggestion tier and overdue flag agree. */
 export function classifyBillingInvoiceAwardSuggestion<
   TInvoice extends BillingInvoiceLinkageRecordLike & { project_id?: string | null },
-  TAward extends { id: string; project_id?: string | null; spending_status?: string | null; title?: string | null }
+  TAward extends { id: string; project_id?: string | null; spending_status?: string | null; title?: string | null } & Pick<ComparableAward, "current_handoff_revision_id" | "current_terms">
 >(
   invoice: TInvoice,
   invoices: TInvoice[],

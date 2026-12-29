@@ -111,7 +111,7 @@ describe("filing and allocating under the same period rule", () => {
       recipient_id: null, allocation_rule_id: "b", amount: "4000", computation_basis: "descriptor",
       created_at: "2025-10-11T09:00:00+00:00" }];
     await showFund();
-    const line = "Not distributed: Local streets and roads, $4,000.00. Missing Population figure: Birch.";
+    const line = "Not distributed: Local streets and roads, $4,000.00. Missing Population figure in every edition: Birch.";
     expect(screen.getByRole("row", { name: /Quarter 1/ })).toHaveTextContent(line);
     expect(screen.getByRole("row", { name: /Quarter 2/ })).not.toHaveTextContent("Not distributed");
   });

@@ -48,7 +48,7 @@ function missingFigures(
     .map(({ basisId }) => rule.basisDefinitions.find((basis) => basis.id === basisId)?.label ?? basisId);
   const names = active.filter((recipient) => missing.has(recipient.id)).map((recipient) => recipient.name);
   const who = names.length > 1 && names.length === active.length ? "every recipient" : joinList(names);
-  return `Missing ${figures.join(" or ")} figure${edition ? ` (${edition})` : ""}: ${who}.`;
+  return `Missing ${figures.join(" or ")} figure${edition ? ` (${edition})` : " in every edition"}: ${who}.`;
 }
 
 /** What the allocation just made could not distribute. The edition it used is known here. */
@@ -79,7 +79,7 @@ export function undistributedInAllocation(
  * among recipients, is money that was not distributed. The saved rule cannot be
  * edited or removed while the row uses it, so the purpose and amount are certain.
  *
- * The edition used was never saved, so no edition is stated. A recipient is named
+ * The edition used was never saved, so none is stated as the one used. A recipient is named
  * only when it had no figure under any edition on record when the row was saved.
  * Nothing is named when an edition on record would have divided the money, or
  * when a recipient or a figure has changed since: a figure is corrected by
