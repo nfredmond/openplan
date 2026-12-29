@@ -104,7 +104,7 @@ it("does not send an unreadable photo or its comment", async () => {
 });
 
 describe('photograph choices after an interrupted submission',()=>{
- for(const action of ['remove','replace'])it(`honors ${action} after the first upload succeeds but submission fails`,async()=>{
+ for(const action of ['remove','replace'])it.each([false,true])(`honors ${action} after upload succeeds but submission fails (reload %s)`,async(reload)=>{
   const bodies:Record<string,unknown>[]=[],uploads:string[]=[];
   vi.stubGlobal('fetch',vi.fn(async(url:string,init:RequestInit)=>{
    if(url.endsWith('/photo-upload')){uploads.push((init.body as File).name);return new Response(JSON.stringify({photoPath:`campaign/photo-${uploads.length}.png`}),{status:201});}
@@ -114,6 +114,12 @@ describe('photograph choices after an interrupted submission',()=>{
   fireEvent.change(document.querySelector('#portal-photo')!,{target:{files:[new File(['first'],'first.png',{type:'image/png'})]}});next();next();
   expect(screen.getByTestId('portal-step-send')).toHaveTextContent('first.png');
   fireEvent.click(screen.getByRole('button',{name:'Send what I wrote'}));await waitFor(()=>expect(bodies).toHaveLength(1));
+  if (reload) {
+    // The upload succeeded, so a reload will send that same photo on retry.
+    cleanup();setup();
+    next();await screen.findByDisplayValue('A demonstration photo report');next();next();next();
+    expect(screen.getByTestId('portal-step-send')).toHaveTextContent('first.png');
+  }
   fireEvent.click(screen.getByRole('button',{name:/3\.\s*Photo and details/}));
   if(action==='remove')fireEvent.click(screen.getByRole('button',{name:/Remove photo/i}));else fireEvent.change(document.querySelector('#portal-photo')!,{target:{files:[new File(['second'],'second.png',{type:'image/png'})]}});
   next();next();
@@ -122,6 +128,16 @@ describe('photograph choices after an interrupted submission',()=>{
   if(action==='replace')expect(review).toHaveTextContent('second.png');
   fireEvent.click(screen.getByRole('button',{name:'Send what I wrote'}));await waitFor(()=>expect(bodies).toHaveLength(2));
   expect(bodies[1].requestId).toBe(bodies[0].requestId);expect(bodies[1].photoPath).toBe(action==='remove'?undefined:'campaign/photo-2.png');expect(uploads).toEqual(action==='remove'?['first.png']:['first.png','second.png']);
+ });
+ it("does not promise a photo that never uploaded before reload", async () => {
+   localStorage.setItem("openplan-engagement-draft:retry-photo-test:new", JSON.stringify({
+     version: 1, requestId: "11111111-1111-4111-8111-111111111111", body: "A crossing",
+     hadPhoto: true, photoName: "missing.jpg",
+   }));
+   setup();
+   await screen.findByText(/Reattach any photograph/i);
+   next();next();next();next();
+   expect(screen.getByTestId("portal-step-send")).not.toHaveTextContent("missing.jpg");
  });
  it('keeps participation available when browser storage cannot be read',async()=>{vi.spyOn(Storage.prototype,'getItem').mockImplementation(()=>{throw new Error('Storage disabled');});setup();await screen.findByText(/Browser storage is unavailable/);next();expect(document.querySelector('#portal-body')).toBeTruthy();});
 });
