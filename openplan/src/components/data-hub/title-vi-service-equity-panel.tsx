@@ -66,15 +66,16 @@ const SERVICE_DAYS = [
 ] as const;
 
 function formatDifference(measure: MeasureComparison): string {
-  if (measure.relativeDifferencePct === null) return "—";
-  const value = measure.relativeDifferencePct;
-  return `${value > 0 ? "+" : ""}${value}%`;
+  if (measure.thresholdDifference === null) return "—";
+  const value = measure.thresholdDifference;
+  const suffix = measure.thresholdMeasure === "percentage_points" ? " percentage points" : "%";
+  return `${value > 0 ? "+" : ""}${value}${suffix}`;
 }
 
 function differenceTone(measure: MeasureComparison): string {
-  if (measure.relativeDifferencePct === null) return "text-muted-foreground";
+  if (measure.thresholdDifference === null) return "text-muted-foreground";
   if (measure.exceedsAdoptedThreshold) return "text-red-600 dark:text-red-400";
-  return measure.relativeDifferencePct < 0
+  return measure.thresholdDifference < 0
     ? "text-amber-600 dark:text-amber-400"
     : "text-emerald-700 dark:text-emerald-300";
 }
@@ -99,7 +100,9 @@ function MeasureTable({
             <th className="py-1 pr-3">Measure</th>
             <th className="py-1 pr-3">{focusLabel}</th>
             <th className="py-1 pr-3">Rest of service area</th>
-            <th className="py-1 pr-3">Difference</th>
+            <th className="py-1 pr-3">Difference
+              <span className="block font-normal">{measures[0]?.thresholdMeasure === "percentage_points" ? "Percentage points" : "Relative percent"}</span>
+            </th>
             <th className="py-1">Against adopted threshold</th>
           </tr>
         </thead>
@@ -268,6 +271,8 @@ export function TitleViServiceEquityPanel({
     lowIncomeDefinitionMethod: "service_area_average" as TractDefinitionMethod,
     lowIncomeThresholdPct: "",
     disparateImpactThresholdPct: "",
+    disparateImpactMeasure: "",
+    disproportionateBurdenMeasure: "",
     disproportionateBurdenThresholdPct: "",
     standardPeakHeadwayMinutes: "",
     standardSpanHours: "",
@@ -352,6 +357,13 @@ export function TitleViServiceEquityPanel({
       read[field] = text === "" ? null : Number(text);
     }
     setRefusedEntry(null);
+    for (const field of ["disparateImpact", "disproportionateBurden"] as const) {
+      if (read[`${field}ThresholdPct`] != null && !form[`${field}Measure`]) {
+        setError("Choose the measure named in the adopted policy.");
+        document.getElementById(`title-vi-${field}Measure`)?.focus();
+        return;
+      }
+    }
     setSaving(true);
     setError(null);
     try {
@@ -365,6 +377,8 @@ export function TitleViServiceEquityPanel({
           boardActionReference: form.boardActionReference.trim() || null,
           minorityDefinitionMethod: form.minorityDefinitionMethod,
           lowIncomeDefinitionMethod: form.lowIncomeDefinitionMethod,
+          disparateImpactMeasure: read.disparateImpactThresholdPct == null ? null : form.disparateImpactMeasure,
+          disproportionateBurdenMeasure: read.disproportionateBurdenThresholdPct == null ? null : form.disproportionateBurdenMeasure,
           ...read,
         }),
       });
@@ -376,6 +390,8 @@ export function TitleViServiceEquityPanel({
       setEditing(false);
       await loadPolicy();
       await loadEquity(serviceDay);
+    } catch {
+      setError("Could not confirm the adoption. Check the current policy before trying again.");
     } finally {
       setSaving(false);
     }
@@ -537,7 +553,7 @@ export function TitleViServiceEquityPanel({
               </label>
             ) : null}
             <label className="text-xs">
-              Disparate-impact threshold (% worse than the rest of the service area)
+              Disparate-impact threshold
               <input
                 className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
                 placeholder="Leave blank if none is adopted"
@@ -551,7 +567,20 @@ export function TitleViServiceEquityPanel({
               />
             </label>
             <label className="text-xs">
-              Disproportionate-burden threshold (% worse than the rest of the service area)
+              Disparate-impact measure
+              <select
+                id="title-vi-disparateImpactMeasure"
+                className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
+                value={form.disparateImpactMeasure}
+                onChange={(event) => setForm((f) => ({ ...f, disparateImpactMeasure: event.target.value }))}
+              >
+                <option value="">Choose the adopted measure</option>
+                <option value="relative_percent">Relative percent</option>
+                <option value="percentage_points">Percentage points</option>
+              </select>
+            </label>
+            <label className="text-xs">
+              Disproportionate-burden threshold
               <input
                 className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
                 placeholder="Leave blank if none is adopted"
@@ -563,6 +592,19 @@ export function TitleViServiceEquityPanel({
                   setForm((f) => ({ ...f, disproportionateBurdenThresholdPct: event.target.value }))
                 }
               />
+            </label>
+            <label className="text-xs">
+              Disproportionate-burden measure
+              <select
+                id="title-vi-disproportionateBurdenMeasure"
+                className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
+                value={form.disproportionateBurdenMeasure}
+                onChange={(event) => setForm((f) => ({ ...f, disproportionateBurdenMeasure: event.target.value }))}
+              >
+                <option value="">Choose the adopted measure</option>
+                <option value="relative_percent">Relative percent</option>
+                <option value="percentage_points">Percentage points</option>
+              </select>
             </label>
             <label className="text-xs">
               Service standard: peak headway (minutes)

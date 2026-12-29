@@ -77,12 +77,12 @@ live("permission integrity (20261017000006)", () => {
  `));
 
   function workspace(body: string) {
-    const keys = ["owner", "member", "viewer", "outsider", "workspace", "other", "project", "sibling", "otherProject", "connection", "request", "upload", "ownOpportunity", "siblingOpportunity"];
+    const keys = ["owner", "admin", "member", "viewer", "outsider", "workspace", "other", "project", "sibling", "otherProject", "connection", "request", "upload", "ownOpportunity", "siblingOpportunity"];
     const ids = Object.fromEntries(keys.map(key => [key, randomUUID()]));
     const sql = `BEGIN;
-      INSERT INTO auth.users(id,email) VALUES('@owner','@owner@example.test'),('@member','@member@example.test'),('@viewer','@viewer@example.test'),('@outsider','@outsider@example.test');
+      INSERT INTO auth.users(id,email) VALUES('@owner','@owner@example.test'),('@admin','@admin@example.test'),('@member','@member@example.test'),('@viewer','@viewer@example.test'),('@outsider','@outsider@example.test');
       INSERT INTO public.workspaces(id,name,slug) VALUES('@workspace','Synthetic integrity workspace','@workspace'),('@other','Synthetic other workspace','@other');
-      INSERT INTO public.workspace_members(workspace_id,user_id,role) VALUES('@workspace','@owner','owner'),('@workspace','@member','member'),('@workspace','@viewer','viewer'),('@other','@outsider','owner');
+      INSERT INTO public.workspace_members(workspace_id,user_id,role) VALUES('@workspace','@owner','owner'),('@workspace','@admin','admin'),('@workspace','@member','member'),('@workspace','@viewer','viewer'),('@other','@outsider','owner');
       INSERT INTO public.projects(id,workspace_id,name) VALUES('@project','@workspace','Synthetic map project'),('@sibling','@workspace','Synthetic sibling project'),('@otherProject','@other','Synthetic other project');
       INSERT INTO public.funding_opportunities(id,workspace_id,project_id,title) VALUES('@ownOpportunity','@workspace','@project','Synthetic own application'),('@siblingOpportunity','@workspace','@sibling','Synthetic sibling application');
       SELECT public.create_assistant_provider_connection_v2('@connection','@member','@workspace','@project','Synthetic computer',repeat('a',64),'claude_subscription','claude');
@@ -104,7 +104,7 @@ live("permission integrity (20261017000006)", () => {
       $p$;
       ${body}
       SELECT 'PERMISSION_INTEGRITY_DONE'; ROLLBACK;`.replace(
-      /@(owner|member|viewer|outsider|workspace|otherProject|other|project|siblingOpportunity|sibling|connection|request|upload|ownOpportunity)/g,
+      /@(owner|admin|member|viewer|outsider|workspace|otherProject|other|project|siblingOpportunity|sibling|connection|request|upload|ownOpportunity)/g,
       (_, key: string) => ids[key],
     );
     expect(psql(container, sql)).toContain("PERMISSION_INTEGRITY_DONE");
@@ -155,4 +155,146 @@ live("permission integrity (20261017000006)", () => {
       BEGIN PERFORM public.reserve_census_tract_ingest('@member','@workspace',ARRAY['39049'],'/api/geographies/census-tracts/ingest'); RAISE EXCEPTION 'A signed-in client reserved directly'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
     END $$;
     RESET ROLE;`));
+
+  it("limits invitation history to managers and token reads to the service", () => workspace(`
+    SET LOCAL ROLE service_role;
+    INSERT INTO public.workspace_invitations(workspace_id,email,email_normalized,token_hash,token_prefix,expires_at)
+      VALUES('@workspace','sample@example.test','sample@example.test','@request','sample',now()+interval '1 day');
+    DO $$ DECLARE actor uuid; BEGIN
+      IF NOT EXISTS(SELECT FROM public.workspace_invitations WHERE token_hash='@request' AND token_prefix='sample') THEN
+        RAISE EXCEPTION 'Token lookup failed';
+      END IF;
+      SET LOCAL ROLE authenticated;
+      FOREACH actor IN ARRAY ARRAY['@owner','@admin','@member','@viewer','@outsider']::uuid[] LOOP
+        PERFORM set_config('request.jwt.claim.sub',actor::text,true);
+        IF EXISTS(SELECT id,email,role,status,expires_at,created_at,accepted_at,declined_at,revoked_at
+          FROM public.workspace_invitations WHERE workspace_id='@workspace') <> (actor IN ('@owner','@admin'))
+        THEN RAISE EXCEPTION 'Incorrect invitation visibility'; END IF;
+        BEGIN PERFORM token_hash FROM public.workspace_invitations; RAISE EXCEPTION 'Hash readable';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN PERFORM token_prefix FROM public.workspace_invitations; RAISE EXCEPTION 'Prefix readable';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+      END LOOP;
+      RESET ROLE;
+    END $$;
+    DELETE FROM public.workspaces WHERE id='@workspace';
+    DO $$ BEGIN IF EXISTS(SELECT FROM public.workspace_invitations WHERE workspace_id='@workspace')
+      THEN RAISE EXCEPTION 'Invitation survived workspace deletion'; END IF; END $$;
+  `));
+
+  it("keeps comment connection codes private through review, history and repeat checks", () => workspace(`
+    SET LOCAL ROLE service_role;
+    INSERT INTO public.engagement_campaigns(id,workspace_id,project_id,title,created_by,status,allow_public_submissions)
+      VALUES('@request','@workspace','@project','Synthetic comment test','@owner','active',true);
+    INSERT INTO public.engagement_items(id,campaign_id,body,source_type,status,metadata_json)
+      VALUES('@upload','@request','Synthetic comment','public','approved',
+        '{"source_fingerprint":"synthetic","body_fingerprint":"words","ai_moderation":{"source":"test"}}');
+    DO $$ DECLARE actor uuid; h uuid; plan json; BEGIN
+      SELECT id INTO STRICT h FROM public.engagement_item_history WHERE item_id='@upload';
+      SET LOCAL ROLE authenticated;
+      -- A page must sort and limit the comments before it reads their details.
+      EXECUTE 'EXPLAIN (VERBOSE, FORMAT JSON) SELECT id,metadata_json FROM public.engagement_items_for_review
+        WHERE campaign_id=''@request'' ORDER BY updated_at DESC,id LIMIT 1' INTO plan;
+      IF plan#>>'{0,Plan,Node Type}'<>'Limit' OR plan#>>'{0,Plan,Plans,0,Node Type}'<>'Result'
+        OR plan#>>'{0,Plan,Plans,0,Plans,0,Output}' LIKE '%comment_review_metadata%'
+        THEN RAISE EXCEPTION 'Each page reads every comment: %',plan; END IF;
+      FOREACH actor IN ARRAY ARRAY['@owner','@admin','@member','@viewer','@outsider']::uuid[] LOOP
+        PERFORM set_config('request.jwt.claim.sub',actor::text,true);
+        BEGIN PERFORM metadata_json FROM public.engagement_items; RAISE EXCEPTION 'Raw code readable';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN PERFORM record_json FROM public.engagement_item_history; RAISE EXCEPTION 'History code readable';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        BEGIN PERFORM payload_json FROM public.engagement_response_write_receipts; RAISE EXCEPTION 'Withdrawal code readable';
+        EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+        IF EXISTS(SELECT FROM public.engagement_items_for_review WHERE id='@upload'
+            AND metadata_json->>'body_fingerprint'='words' AND NOT metadata_json?'source_fingerprint') <> (actor<>'@outsider')
+          OR (public.comment_review_metadata('@upload') IS NOT NULL) <> (actor<>'@outsider')
+          THEN RAISE EXCEPTION 'Wrong moderation scope'; END IF;
+        IF EXISTS(SELECT FROM public.engagement_item_history_for_review WHERE id=h
+            AND record_json->>'body'='Synthetic comment' AND NOT (record_json->'metadata_json')?'source_fingerprint')
+            <> (actor NOT IN ('@viewer','@outsider'))
+          OR (public.comment_review_history(h) IS NOT NULL) <> (actor NOT IN ('@viewer','@outsider'))
+          THEN RAISE EXCEPTION 'Wrong history scope'; END IF;
+        PERFORM public.read_engagement_response_snapshot('@request',true);
+      END LOOP;
+      PERFORM set_config('request.jwt.claim.sub','@member',true);
+      UPDATE public.engagement_items SET metadata_json='{"source_fingerprint":"spoof","ai_moderation":{"source":"staff"}}'
+        WHERE id='@upload';
+      PERFORM public.engagement_cache_item_translation('@upload','es','Translated');
+      SET LOCAL ROLE service_role;
+      IF NOT EXISTS(SELECT FROM public.engagement_items WHERE id='@upload'
+        AND metadata_json->>'source_fingerprint'='synthetic' AND metadata_json#>>'{ai_moderation,source}'='staff'
+        AND metadata_json#>>'{ai_translations,es}'='Translated')
+        THEN RAISE EXCEPTION 'Review erased the repeat check or translation'; END IF;
+      RESET ROLE;
+    END $$;
+  `));
+
+  it("checks a submittal award at insert, relink and parent moves", () => workspace(`
+    INSERT INTO public.funding_awards(id,workspace_id,project_id,title)
+      VALUES('@request','@workspace','@sibling','Synthetic award'),
+            ('@upload','@other','@otherProject','Synthetic other award');
+    DO $$ DECLARE actor uuid; sub uuid; BEGIN
+      FOREACH actor IN ARRAY ARRAY['@owner','@admin','@member','@viewer','@outsider',NULL]::uuid[] LOOP
+        IF actor IS NULL THEN SET LOCAL ROLE service_role;
+        ELSE SET LOCAL ROLE authenticated; PERFORM set_config('request.jwt.claim.sub',actor::text,true); END IF;
+        IF actor IN ('@viewer','@outsider') THEN
+          BEGIN INSERT INTO public.project_submittals(project_id,title,funding_award_id)
+            VALUES('@sibling','Synthetic report','@request'); RAISE EXCEPTION 'Read-only actor wrote a report';
+          EXCEPTION WHEN insufficient_privilege OR foreign_key_violation THEN NULL; END;
+          CONTINUE;
+        END IF;
+        BEGIN INSERT INTO public.project_submittals(project_id,title,funding_award_id)
+          VALUES('@project','Synthetic report','@request'); RAISE EXCEPTION 'Wrong project inserted';
+        EXCEPTION WHEN foreign_key_violation THEN IF SQLERRM<>'Choose an award recorded on this project.' THEN RAISE; END IF; END;
+        INSERT INTO public.project_submittals(project_id,title,funding_award_id)
+          VALUES('@sibling','Synthetic report','@request') RETURNING id INTO sub;
+        BEGIN UPDATE public.project_submittals SET project_id='@project' WHERE id=sub;
+          RAISE EXCEPTION 'Moved report off project';
+        EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+        BEGIN UPDATE public.project_submittals SET funding_award_id='@upload' WHERE id=sub;
+          RAISE EXCEPTION 'Linked outside workspace';
+        EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+        UPDATE public.project_submittals SET notes='Ordinary edit' WHERE id=sub;
+        IF NOT FOUND THEN RAISE EXCEPTION 'Ordinary edit lost'; END IF;
+        IF actor IS NOT NULL THEN UPDATE public.project_submittals SET funding_award_id=NULL WHERE id=sub; END IF;
+      END LOOP;
+      BEGIN UPDATE public.funding_awards SET project_id='@project' WHERE id='@request';
+        RAISE EXCEPTION 'Moved linked award';
+      EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+      RESET ROLE;
+      DELETE FROM public.projects WHERE id='@sibling';
+      IF EXISTS(SELECT FROM public.project_submittals WHERE id=sub) THEN RAISE EXCEPTION 'Project cascade blocked'; END IF;
+      UPDATE public.funding_awards SET title='Edited' WHERE id='@upload';
+      DELETE FROM public.funding_awards WHERE id='@upload';
+    END $$;
+  `));
+
+  it("checks both Title VI measures without assigning one to older policies", () => workspace(`
+    DO $$ DECLARE actor uuid; policy uuid; BEGIN
+      FOREACH actor IN ARRAY ARRAY['@owner','@admin','@member','@viewer','@outsider',NULL]::uuid[] LOOP
+        IF actor IS NULL THEN SET LOCAL ROLE service_role;
+        ELSE SET LOCAL ROLE authenticated; PERFORM set_config('request.jwt.claim.sub',actor::text,true); END IF;
+        IF actor IN ('@viewer','@outsider') THEN
+          BEGIN INSERT INTO public.title_vi_policies(workspace_id,adopted_on,adopted_by)
+            VALUES('@workspace',current_date,'Synthetic board'); RAISE EXCEPTION 'Unauthorized adoption';
+          EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+          CONTINUE;
+        END IF;
+        INSERT INTO public.title_vi_policies(workspace_id,adopted_on,adopted_by,disparate_impact_threshold_pct,disproportionate_burden_threshold_pct)
+          VALUES('@workspace',current_date,'Synthetic board',15,120) RETURNING id INTO policy;
+        IF EXISTS(SELECT FROM public.title_vi_policies WHERE id=policy AND
+          (disparate_impact_measure IS NOT NULL OR disproportionate_burden_measure IS NOT NULL))
+          THEN RAISE EXCEPTION 'Guessed legacy measure'; END IF;
+        BEGIN UPDATE public.title_vi_policies SET disparate_impact_measure='minutes' WHERE id=policy;
+          RAISE EXCEPTION 'Invalid impact measure'; EXCEPTION WHEN check_violation THEN NULL; END;
+        BEGIN UPDATE public.title_vi_policies SET disproportionate_burden_measure='percentage_points' WHERE id=policy;
+          RAISE EXCEPTION 'Over 100 points'; EXCEPTION WHEN check_violation THEN NULL; END;
+        UPDATE public.title_vi_policies SET disparate_impact_measure='percentage_points',
+          disproportionate_burden_measure='relative_percent',superseded_at=now() WHERE id=policy;
+        IF NOT FOUND THEN RAISE EXCEPTION 'Adopted measures lost'; END IF;
+      END LOOP;
+      RESET ROLE;
+    END $$;
+  `));
 });

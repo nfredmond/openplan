@@ -22,7 +22,24 @@ stable enough to promise smooth upgrades indefinitely.
 
 ### Named roads, faster crash maps and clearer comparisons (December 29, 2026)
 
-Install the database changes before you deploy, in this order. They add tables and functions and change no saved record: `20261229010000_safety_road_cells.sql`, `20261229020000_safety_road_cells_near_points.sql`, `20261229030000_nearby_crashes_by_place.sql` and `20261229030100_tract_crash_counts_by_place.sql`. Run the last two when no crash retrieval is running.
+Install the 14 database changes before you deploy, in this order. They change no saved record. Install `20261229000800_private_comment_codes.sql` only once the app runs the release below, or comment review stops working. Run the last two when no crash retrieval is running.
+
+- `20261229000100_model_links_same_workspace.sql`
+- `20261229000200_record_links_same_workspace.sql`
+- `20261229000300_linked_records_keep_workspace.sql`
+- `20261229000400_change_program_links.sql`
+- `20261229000500_clear_project_budget.sql`
+- `20261229000600_award_review_numbers.sql`
+- `20261229000700_workspace_invitation_read.sql`
+- `20261229000800_private_comment_codes.sql`
+- `20261229000900_submittal_award_scope.sql`
+- `20261229001000_title_vi_threshold_measures.sql`
+- `20261229010000_safety_road_cells.sql`
+- `20261229020000_safety_road_cells_near_points.sql`
+- `20261229030000_nearby_crashes_by_place.sql`
+- `20261229030100_tract_crash_counts_by_place.sql`
+
+Before you install, run the check in `docs/ops/hosted-install-windows/20261229-same-workspace-links`. It lists saved links between workspaces that the new rules would refuse.
 
 **Safety**
 
@@ -37,6 +54,7 @@ Install the database changes before you deploy, in this order. They add tables a
 
 - The benefit-cost Evidence tab lists safety plans and counts a plan's crashes only when you ask. Each count shows when it was made and its road edition.
 - The workbench says when a saved safety stream no longer matches its plan or the new count, and changes it only when you replace it.
+- Two people who add the last projects a program can hold no longer both lose their work: one save goes in and the other sees the limit.
 
 **Public engagement**
 
@@ -49,6 +67,7 @@ Install the database changes before you deploy, in this order. They add tables a
 - Residents can read comments and start writing while a campaign map loads, including on embedded pages.
 - If a campaign map is slow or cannot load, residents see a message within 15 seconds, can try again, and can describe the place in words.
 - Residents can retry a map on the About page or in a survey without reloading the form.
+- The code that finds repeat comments is no longer readable by staff accounts. Repeat checks still work.
 
 **Corridor analysis, scenarios and models**
 
@@ -81,6 +100,9 @@ Install the database changes before you deploy, in this order. They add tables a
 - Amounts show their cents on program, grant and application screens, and dates read like Dec 1, 2026 in invoice, claim and time entry lists.
 - Reports, Grants and My Work use the same labels for comparisons, sign-off and revisions. A returned submittal says Revise and send again.
 - Grants reminds you to check paid invoices against the award before close-out.
+- Award conditions save when the award has reimbursement requests.
+- Clearing a project budget and recording the decision save together. Renaming the decision no longer hides that the budget was cleared.
+- A submittal can name only an award on its own project.
 
 **Plans**
 
@@ -92,6 +114,7 @@ Install the database changes before you deploy, in this order. They add tables a
 - A performance measure no longer asks for a key, and a target year before the baseline year is refused.
 - Cost lines, planning periods, measures and billing clients confirm the save and keep your keyboard place. Escape closes one of these forms only when nothing you typed would be lost.
 - A draft plan lists only the steps it still needs. Plan exports list blank facts once and keep a heading with what follows it.
+- The Title VI form, results and download say whether each threshold is a relative percent or percentage points.
 
 **Getting around**
 
@@ -113,6 +136,8 @@ Install the database changes before you deploy, in this order. They add tables a
 - Pages with maps load the map code only when the map is needed, so they open sooner.
 - Staff can retry a map in Safety, Corridor Analysis and aerial missions without leaving the page.
 - The mission area editor opens on the shape you just loaded, and you can still load, save or clear a shape when the map cannot start.
+- The database refuses a link between records in different workspaces, and refuses to move a linked record to another workspace.
+- Only owners and admins can read a workspace's invitations.
 
 ### Working faster and with fewer dead ends (December 24 to 29, 2026)
 
