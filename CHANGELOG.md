@@ -219,6 +219,7 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Contract, work program, measure and public sharing controls say in plain words when a request gets no answer.
 - Saving a contract entry, or retrying a save, no longer clears a newer entry you have started, including one started in another tab.
 - A contract save is refused, and kept for the person who made it, when someone else has since signed in on the same browser.
+- The first letter typed or choice made after a save is kept. Some invoicing, contract and work program forms dropped it.
 
 **View-only access**
 
