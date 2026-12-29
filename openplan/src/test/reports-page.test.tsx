@@ -1199,6 +1199,20 @@ describe("ReportsPage", () => {
     }));
   });
 
+  it("starts the packet check while crash choices are still pending", async () => {
+    let release!: () => void;
+    safetyEvidenceLimitMock.mockReturnValueOnce(new Promise((resolve) => {
+      release = () => resolve({ data: [], error: null });
+    }));
+    const page = renderPage();
+    await vi.waitFor(() => expect(safetyEvidenceLimitMock).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const started = reportArtifactsOrderMock.mock.calls.length;
+    release();
+    await page;
+    expect(started).toBe(1);
+  });
+
   it("names a failed crash evidence read instead of offering no evidence silently", async () => {
     safetyEvidenceLimitMock.mockResolvedValue({ data: null, error: { message: "permission denied for table safety_crash_ingests" } });
 
