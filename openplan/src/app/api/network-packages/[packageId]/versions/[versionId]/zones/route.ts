@@ -4,6 +4,7 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { requireNetworkPackageWriteAccess } from "@/lib/network-packages/access";
 import { isUuid } from "@/lib/uuid";
+import { saveFailedResponse } from "@/lib/http/write-outcome";
 
 // GET /api/network-packages/[packageId]/versions/[versionId]/zones
 export async function GET(
@@ -15,6 +16,11 @@ export async function GET(
   if (!isUuid(packageId)) return NextResponse.json({ error: "Network package not found" }, { status: 404 });
   if (!isUuid(versionId)) return NextResponse.json({ error: "Network package version not found" }, { status: 404 });
   const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { data, error } = await supabase
     .from("network_zones")
@@ -28,7 +34,7 @@ export async function GET(
       message: error.message,
       code: error.code ?? null,
     });
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Failed to load zones" }, { status: 500 });
   }
   return NextResponse.json(data ?? []);
 }
@@ -79,7 +85,7 @@ export async function POST(
       message: error.message,
       code: error.code ?? null,
     });
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return saveFailedResponse(error, "Failed to create the zone");
   }
   return NextResponse.json(data, { status: 201 });
 }

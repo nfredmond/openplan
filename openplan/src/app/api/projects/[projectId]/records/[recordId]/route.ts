@@ -5,7 +5,7 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows, saveFailedResponse } from "@/lib/http/write-outcome";
 import { isOnRoster, loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
 import { UTC_TIME_ZONE, instantFromWallClock, latestTodayAnywhere, loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
 
@@ -357,7 +357,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           recordType: "milestone",
           message: error.message,
         });
-        return NextResponse.json({ error: "Failed to update milestone", details: error.message }, { status: 500 });
+        return saveFailedResponse(error, "Failed to update milestone");
       }
 
       // The read above verified the PROJECT, never this record: the recordId
@@ -429,7 +429,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           recordType: "deliverable",
           message: error.message,
         });
-        return NextResponse.json({ error: "Failed to update deliverable", details: error.message }, { status: 500 });
+        return saveFailedResponse(error, "Failed to update deliverable");
       }
 
       if (writeMatchedNoRows({ data, error }) || !data) {
@@ -478,7 +478,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           recordType: "risk",
           message: error.message,
         });
-        return NextResponse.json({ error: "Failed to update risk", details: error.message }, { status: 500 });
+        return saveFailedResponse(error, "Failed to update risk");
       }
 
       if (writeMatchedNoRows({ data, error }) || !data) {
@@ -526,7 +526,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           recordType: "issue",
           message: error.message,
         });
-        return NextResponse.json({ error: "Failed to update issue", details: error.message }, { status: 500 });
+        return saveFailedResponse(error, "Failed to update issue");
       }
 
       if (writeMatchedNoRows({ data, error }) || !data) {
@@ -701,7 +701,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         recordType: "submittal",
         message: error.message,
       });
-      return NextResponse.json({ error: "Failed to update submittal", details: error.message }, { status: 500 });
+      return saveFailedResponse(error, "Failed to update submittal");
     }
 
     if (writeMatchedNoRows({ data, error }) || !data) {

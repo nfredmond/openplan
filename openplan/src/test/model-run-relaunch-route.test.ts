@@ -510,7 +510,7 @@ describe("/api/models/[modelId]/runs/[modelRunId]/launch", () => {
     expect(res.status).toBe(500);
     const body = (await res.json()) as { error: string; details: string };
     expect(body.error).toMatch(/model run was not saved/i);
-    expect(body.details).toMatch(/row-level security/);
+    expect(body.details).toMatch(/not be allowed to make this change/);
   });
 });
 

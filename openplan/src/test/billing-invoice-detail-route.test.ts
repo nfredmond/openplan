@@ -202,7 +202,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     expect(response.status).toBe(500);
     const body = await response.json();
     expect(body.error).toBe("The invoice was not saved");
-    expect(body.details).toContain("row-level security");
+    expect(body.details).toContain("not be allowed to make this change");
     expect(mockAudit.error).toHaveBeenCalledWith(
       "billing_invoice_update_matched_no_rows",
       expect.objectContaining({ invoiceId: "99999999-9999-4999-8999-999999999999" })
@@ -459,6 +459,14 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({ error: "A request is marked paid only after it is approved for payment" });
     expect(billingInvoicesUpdateMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not repeat the database's own words when it refuses a value", async () => {
+    const message = 'new row for relation "billing_invoice_records" violates check constraint "billing_invoice_amount_check"';
+    billingInvoicesUpdateSingleMock.mockResolvedValueOnce({ data: null, error: { code: "23514", message } });
+    const response = await patchInvoice(jsonRequest({ ...workspace, status: "paid", paidDate: "2026-11-01" }), invoiceParams);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "Nothing was saved. One of the answers is not allowed. Check each one, then try again." });
   });
 
   it("answers a relink onto an award that already uses the number as a conflict", async () => {

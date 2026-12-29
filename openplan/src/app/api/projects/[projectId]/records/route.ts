@@ -13,6 +13,7 @@ import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
 import { refuseOutOfScopeAgentRequest } from "@/lib/assistant/agent-request-scope";
 import { isOnRoster, loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
 import { instantFromWallClock, isDateOnly, loadWorkspaceCalendar, type WorkspaceCalendarReader } from "@/lib/time/workspace-calendar";
+import { saveFailedResponse, type PostgrestLikeError } from "@/lib/http/write-outcome";
 
 /**
  * When a decision was made or a meeting held, as stored. A date with no time
@@ -280,7 +281,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           })
           .select("id, title, summary, milestone_type, phase_code, status, owner_label, assignee_user_id, target_date, actual_date, notes, created_at")
           .single();
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(error.message, { cause: error });
         return { recordType: "milestone", record: data };
       }
 
@@ -303,7 +304,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           })
           .select("id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, due_date, submitted_at, review_cycle, notes, created_at")
           .single();
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(error.message, { cause: error });
         return { recordType: "submittal", record: data };
       }
 
@@ -325,7 +326,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           })
           .select("id, title, summary, owner_label, assignee_user_id, due_date, status, budget_amount, percent_complete, created_at")
           .single();
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(error.message, { cause: error });
         return { recordType: "deliverable", record: data };
       }
 
@@ -343,7 +344,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           })
           .select("id, title, description, severity, status, mitigation, created_at")
           .single();
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(error.message, { cause: error });
         return { recordType: "risk", record: data };
       }
 
@@ -362,7 +363,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           })
           .select("id, title, description, severity, status, owner_label, assignee_user_id, created_at")
           .single();
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(error.message, { cause: error });
         return { recordType: "issue", record: data };
       }
 
@@ -380,7 +381,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           })
           .select("id, title, rationale, status, impact_summary, decided_at, created_at")
           .single();
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(error.message, { cause: error });
         return { recordType: "decision", record: data };
       }
 
@@ -396,7 +397,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         })
         .select("id, title, notes, meeting_at, attendees_summary, created_at")
         .single();
-      if (error) throw new Error(error.message);
+      if (error) throw new Error(error.message, { cause: error });
       return { recordType: "meeting", record: data };
     };
 
@@ -463,9 +464,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
         recordType: parsed.data.recordType,
         message,
       });
-      return NextResponse.json(
-        { error: `Failed to create ${parsed.data.recordType}`, details: message },
-        { status: 500 }
+      return saveFailedResponse(
+        insertErr instanceof Error ? (insertErr.cause as PostgrestLikeError) : null,
+        `Failed to create ${parsed.data.recordType}`
       );
     }
 

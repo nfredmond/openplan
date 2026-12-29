@@ -11,6 +11,7 @@ import {
   isRunCapLookupError,
   RUN_WEIGHTS,
 } from "@/lib/config/run-cap";
+import { saveFailedResponse } from "@/lib/http/write-outcome";
 
 type QaCheck = {
   name: string;
@@ -308,7 +309,7 @@ export async function POST(
       message: updateError.message,
       code: updateError.code ?? null,
     });
-    return NextResponse.json({ error: updateError.message }, { status: 500 });
+    return saveFailedResponse(updateError, "Failed to update the network package version");
   }
 
   if (!updated || updated.length === 0) {

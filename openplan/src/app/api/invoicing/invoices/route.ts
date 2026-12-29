@@ -10,6 +10,7 @@ import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
 import { requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
 import { optionalRequestDate } from "@/lib/invoicing/request-date-schema";
+import { saveFailedResponse, saveFailureDetails } from "@/lib/http/write-outcome";
 
 const createBillingInvoiceSchema = z.object({
   workspaceId: z.string().uuid(),
@@ -346,7 +347,8 @@ export async function POST(request: NextRequest) {
       );
     }
     if (error?.code === "23514") {
-      return NextResponse.json({ error: error.message }, { status: 422 });
+      audit.warn("billing_invoice_insert_refused", { message: error.message, workspaceId: parsed.data.workspaceId });
+      return NextResponse.json({ error: saveFailureDetails(error) }, { status: 422 });
     }
     if (error) {
       audit.error("billing_invoice_insert_failed", {
@@ -354,7 +356,7 @@ export async function POST(request: NextRequest) {
         code: error.code ?? null,
         workspaceId: parsed.data.workspaceId,
       });
-      return NextResponse.json({ error: "Failed to create invoice record", details: error.message }, { status: 500 });
+      return saveFailedResponse(error, "Failed to create invoice record");
     }
 
     audit.info("billing_invoice_created", {

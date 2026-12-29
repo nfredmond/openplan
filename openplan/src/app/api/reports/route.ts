@@ -526,11 +526,14 @@ export async function POST(request: NextRequest) {
 
     if (reportInsertResult.error && looksLikePendingSchema(reportInsertResult.error.message)) {
       if (guidedSelection || safetyIngestSelections.length > 0) {
+        audit.warn("report_insert_selection_pending_schema", {
+          workspaceId: target.workspaceId,
+          message: reportInsertResult.error.message,
+        });
         return NextResponse.json({
           error: guidedSelection
             ? "The selected comparison needs the complete Reports schema. Creation cannot use a fallback that drops its sealed selection."
             : "Crash evidence needs the complete Reports schema. Creation cannot use a fallback that drops the selection.",
-          details: reportInsertResult.error.message,
         }, { status: 503 });
       }
       if (target.kind === "engagement_campaign") {
@@ -544,7 +547,6 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(
           {
             error: "Campaign-targeted reports need a database update",
-            details: reportInsertResult.error.message,
             hint: "Apply migration 20260727000008_reports_engagement_campaign_target before creating campaign-scoped reports.",
           },
           { status: 503 }

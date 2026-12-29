@@ -341,6 +341,19 @@ describe("POST /api/projects/[projectId]/records", () => {
     expect("percent_complete" in insertPayload).toBe(false);
   });
 
+  it("explains a failed save in plain words and keeps the database's text in the log", async () => {
+    projectMilestonesSingleMock.mockResolvedValueOnce({ data: null, error: { code: "23505", message: "MARKER unique constraint" } });
+    const response = await postRecord(jsonRequest({ recordType: "milestone", title: "Hearing" }), {
+      params: Promise.resolve({ projectId: "11111111-1111-4111-8111-111111111111" }),
+    });
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: "Failed to create milestone",
+      details: "Nothing was saved. A record with the same details already exists.",
+    });
+    expect(JSON.stringify(mockAudit.error.mock.calls)).toContain("MARKER");
+  });
+
   it("rejects a percent complete above 100", async () => {
     const response = await postRecord(
       jsonRequest({

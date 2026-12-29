@@ -510,7 +510,7 @@ describe("DELETE /api/projects/[projectId]/corridors/[corridorId]", () => {
     expect(response.status).toBe(500);
     const body = (await response.json()) as { error: string; details: string; deleted?: unknown };
     expect(body.error).toBe("The corridor was not saved");
-    expect(body.details).toMatch(/row-level security/i);
+    expect(body.details).toMatch(/not be allowed to make this change/i);
     expect(body.deleted).toBeUndefined();
     expect(mockAudit.error).toHaveBeenCalledWith(
       "project_corridor_delete_matched_no_rows",
