@@ -107,9 +107,12 @@ export function StaffAndRatesPanel({
   const [tableEffectiveDate, setTableEffectiveDate] = useState("");
   const [entryDrafts, setEntryDrafts] = useState<RateEntryDraft[]>([{ key: 0, laborCategory: "", hourlyRate: "" }]);
   const paths = entryPaths(entryDrafts);
-  const [error, setError] = useState<string | null>(null);
-  const refusal = useEntryRefusal();
-  const [saving, setSaving] = useState<"staff" | "table" | null>(null);
+  const staffRefusal = useEntryRefusal();
+  const tableRefusal = useEntryRefusal();
+  const [savingStaff, setSavingStaff] = useState(false);
+  const [savingTable, setSavingTable] = useState(false);
+  const [staffError, setStaffError] = useState<string | null>(null);
+  const [tableError, setTableError] = useState<string | null>(null);
   useLeaveWarning(
     (staffOpen && Boolean(staffName || staffTitle || staffUserId || staffCategory)) ||
       (tableOpen &&
@@ -119,9 +122,9 @@ export function StaffAndRatesPanel({
 
   async function handleCreateStaff(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    refusal.clear();
-    setSaving("staff");
+    setStaffError(null);
+    staffRefusal.clear();
+    setSavingStaff(true);
     try {
       const response = await fetch("/api/invoicing/staff", {
         method: "POST",
@@ -136,7 +139,7 @@ export function StaffAndRatesPanel({
       });
       const payload = (await response.json()) as { error?: string; details?: string; problem?: string; field?: string };
       if (!response.ok) {
-        if (payload.field && refusal.refuse(payload)) return;
+        if (payload.field && staffRefusal.refuse(payload)) return;
         throw new Error(payload.details || payload.error || "Failed to create staff record");
       }
       setStaffName("");
@@ -147,18 +150,18 @@ export function StaffAndRatesPanel({
       setStaffSaved(true);
       router.refresh();
     } catch (submitError) {
-      setError(describeRequestFailure(submitError, "save the staff record"));
+      setStaffError(describeRequestFailure(submitError, "save the staff record"));
     } finally {
-      setSaving(null);
+      setSavingStaff(false);
     }
   }
 
   async function handleCreateRateTable(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    refusal.clear();
+    setTableError(null);
+    tableRefusal.clear();
 
-    setSaving("table");
+    setSavingTable(true);
     try {
       const entries = rateEntries(entryDrafts);
       const response = await fetch("/api/invoicing/rate-tables", {
@@ -174,7 +177,7 @@ export function StaffAndRatesPanel({
       });
       const payload = (await response.json()) as { error?: string; details?: string; problem?: string; field?: string };
       if (!response.ok) {
-        if (payload.field && refusal.refuse(payload)) return;
+        if (payload.field && tableRefusal.refuse(payload)) return;
         throw new Error(payload.details || payload.error || "Failed to create rate table");
       }
       setTableName("");
@@ -185,9 +188,9 @@ export function StaffAndRatesPanel({
       setTableSaved(true);
       router.refresh();
     } catch (submitError) {
-      setError(describeRequestFailure(submitError, "save the rate table"));
+      setTableError(describeRequestFailure(submitError, "save the rate table"));
     } finally {
-      setSaving(null);
+      setSavingTable(false);
     }
   }
 
@@ -215,7 +218,7 @@ export function StaffAndRatesPanel({
         )}
 
         {canWrite && staffOpen ? (
-          <form className="border-t border-border/50 pt-3" ref={staffFocus.formRef} onSubmit={handleCreateStaff} {...refusal.pressed}><fieldset disabled={saving === "staff"} className="min-w-0 space-y-2">
+          <form className="border-t border-border/50 pt-3" ref={staffFocus.formRef} onSubmit={handleCreateStaff} {...staffRefusal.pressed}><fieldset disabled={savingStaff} className="min-w-0 space-y-2">
             <div className="grid gap-2 md:grid-cols-3">
               <Input
                 aria-label="Staff name"
@@ -241,10 +244,10 @@ export function StaffAndRatesPanel({
               />
             </div>
             <p className="text-sm text-muted-foreground">Link a team account so this person can enter their own draft OWP time. No client contract is required.</p>
-            <AssigneePicker workspaceId={workspaceId} value={staffUserId} onChange={setStaffUserId} label="Staff workspace account" disabled={saving === "staff"}/>
+            <AssigneePicker workspaceId={workspaceId} value={staffUserId} onChange={setStaffUserId} label="Staff workspace account" disabled={savingStaff}/>
             <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" size="sm">
-                {saving === "staff" ? (
+                {savingStaff ? (
                   <span className="inline-flex items-center gap-2">
                     <Loader2 className="h-4 w-4 animate-spin" />
                     Saving…
@@ -256,11 +259,12 @@ export function StaffAndRatesPanel({
               <button
                 type="button"
                 className="openplan-inline-label openplan-inline-label-muted"
-                onClick={() => setStaffOpen(false)}
+                onClick={() => { staffRefusal.clear(); setStaffError(null); setStaffOpen(false); }}
               >
                 Cancel
               </button>
             </div>
+            {staffError && <p role="alert" className="text-sm text-destructive">{staffError}</p>}
           </fieldset></form>
         ) : null}
       </div>
@@ -295,7 +299,7 @@ export function StaffAndRatesPanel({
         )}
 
         {canWrite && tableOpen ? (
-          <form className="border-t border-border/50 pt-3" ref={tableFocus.formRef} onSubmit={handleCreateRateTable} {...refusal.pressed}><fieldset disabled={saving === "table"} className="min-w-0 space-y-2">
+          <form className="border-t border-border/50 pt-3" ref={tableFocus.formRef} onSubmit={handleCreateRateTable} {...tableRefusal.pressed}><fieldset disabled={savingTable} className="min-w-0 space-y-2">
             <div className="grid gap-2 md:grid-cols-2">
               <Input
                 aria-label="Rate table name"
@@ -374,7 +378,7 @@ export function StaffAndRatesPanel({
                 Add category
               </button>
               <Button type="submit" size="sm">
-                {saving === "table" ? (
+                {savingTable ? (
                   <span className="inline-flex items-center gap-2">
                     <Loader2 className="h-4 w-4 animate-spin" />
                     Saving…
@@ -386,20 +390,15 @@ export function StaffAndRatesPanel({
               <button
                 type="button"
                 className="openplan-inline-label openplan-inline-label-muted"
-                onClick={() => setTableOpen(false)}
+                onClick={() => { tableRefusal.clear(); setTableError(null); setTableOpen(false); }}
               >
                 Cancel
               </button>
             </div>
+            {tableError && <p role="alert" className="text-sm text-destructive">{tableError}</p>}
           </fieldset></form>
         ) : null}
       </div>
-
-      {error ? (
-        <p role="alert" className="border-l-2 border-red-400 bg-red-50/80 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/20 dark:text-red-200 lg:col-span-2">
-          {error}
-        </p>
-      ) : null}
     </div>
   );
 }

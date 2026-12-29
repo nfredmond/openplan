@@ -13,7 +13,9 @@ function history(current:string|null, occurrenceId:string, pending=false) {
   return {award:{id:awardId,project_id:handoffId(3),current_handoff_revision_id:current,latest_handoff_revision_id:current??handoffId(10),has_source_backed_issuance:true},history:[{id:current??handoffId(10),sequence:1,terms:{...terms,effective:!pending},proposal:{},receipt:{},created_at:"2026-10-18"}],occurrences:current?[{id:occurrenceId,requirement:terms.occurrences[0],submittal_id:handoffId(31),milestone_id:null,submittal_status:"accepted",submitted_at:"2026-10-18T12:00:00Z",fulfillment_evidence:"Synthetic actual receipt",milestone_status:null,actual_date:null}]:[],invoices:[],obligations:[],application:{},sourceLimits:"Synthetic sources"};
 }
 function reply(data:unknown,ok=true){return {ok,json:async()=>data};}
-function ready(terms:AwardTerms,key=handoffId(50)) {return {reviewed:{schemaVersion:1,requestKey:key,opportunityId,state:{awardId},terms},reviewHash:"synthetic-review-hash"};}
+function ready(terms: AwardTerms, expectedLatest = r1, expectedCurrent: string | null = r1) {
+  return { reviewed: { schemaVersion: 1, requestKey: handoffId(50), opportunityId, state: { awardId, expectedLatest, expectedCurrent }, terms }, reviewHash: "synthetic-review-hash" };
+}
 function preparePreview(){
   fireEvent.change(screen.getByLabelText("What puts these terms in effect"),{target:{value:"Synthetic current effective notice"}});
   fireEvent.click(screen.getByLabelText(/^These terms are in effect/));
@@ -34,7 +36,7 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
       if (!init?.method) return reply({ ...saved, titles });
       const body = JSON.parse(String(init.body));
       sent.push(body);
-      return reply(body.operation === "preview" ? ready(body.terms) : { receipt: { sequence: 3 } });
+      return reply(body.operation === "preview" ? ready(body.terms, r2) : { receipt: { sequence: 3 } });
     }));
     render(<AwardConditionHandoff userId="planner" canWrite awardId={awardId} opportunityId={opportunityId} title="Award" initiallyOpen/>);
     const open = await screen.findByRole("button", { name: "Open pending revision 2" });
@@ -66,8 +68,49 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     fireEvent.click(screen.getByLabelText(/I checked these amounts/));
     fireEvent.click(save);
     await screen.findByText("Saved as revision 3.");
-    expect(sent[1]).toMatchObject({ operation: "apply", reviewed: ready(sent[0].terms).reviewed });
+    expect(sent[1]).toMatchObject({ operation: "apply", reviewed: ready(sent[0].terms, r2).reviewed });
     expect(terms.effective).toBe(false);
+  });
+
+  it.each(["latest", "current"])("keeps edits but blocks review when the %s revision changes after opening a pending amendment", async (changed) => {
+    const saved = history(r1, o1);
+    const terms = { ...saved.history[0].terms, ceiling: "1000000", effective: false };
+    terms.occurrences = [{ ...terms.occurrences[0], priorOccurrenceId: o1, disposition: "carry", fulfillmentStillApplies: true }];
+    saved.award.latest_handoff_revision_id = r2;
+    saved.history.push({ ...saved.history[0], id: r2, sequence: 2, terms });
+    const fresh = structuredClone(saved);
+    if (changed === "latest") {
+      fresh.award.latest_handoff_revision_id = handoffId(13);
+      fresh.history.push({ ...fresh.history[1], id: handoffId(13), sequence: 3, terms: { ...terms, ceiling: "900000" } });
+    } else {
+      fresh.award.current_handoff_revision_id = null;
+    }
+    const posted: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url, init?: RequestInit) => {
+      if (!init?.method) return reply(posted.length ? fresh : saved);
+      const body = JSON.parse(String(init.body));
+      posted.push(body.operation);
+      return reply(ready(body.terms, fresh.award.latest_handoff_revision_id, fresh.award.current_handoff_revision_id));
+    }));
+    render(<AwardConditionHandoff userId="planner" canWrite awardId={awardId} opportunityId={opportunityId} title="Award" initiallyOpen/>);
+    fireEvent.click(await screen.findByRole("button", { name: "Open pending revision 2" }));
+    fireEvent.change(screen.getByLabelText("Award ceiling"), { target: { value: "987,654.32" } });
+    preparePreview();
+    await waitFor(() => expect(posted).toEqual(["preview"]));
+    expect(screen.queryByLabelText(/I checked these amounts/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save these terms" })).toBeNull();
+    expect(sessionStorage.getItem(`award-handoff-pending:planner:${awardId}`)).toBeNull();
+    expect(screen.getByLabelText("Award ceiling")).toHaveValue("987,654.32");
+    expect(screen.getByLabelText("What puts these terms in effect")).toHaveValue("Synthetic current effective notice");
+    expect(await screen.findByText(/The saved terms changed/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Review these terms" })).toBeDisabled();
+    if (changed === "latest") {
+      expect(screen.getByText(/^Revision 3,/).closest("details")).toHaveTextContent("$900,000.00");
+      fireEvent.click(screen.getByRole("button", { name: /I compared my edits/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Review these terms" }));
+      await screen.findByText("Check these terms");
+      expect(posted).toEqual(["preview", "preview"]);
+    }
   });
 
   it("checks pending requirements against the current award before review", async () => {
@@ -110,7 +153,7 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
       }
       const body=JSON.parse(String(init.body));
       if(body.operation==="apply"){applied.push(String(init.body));return reply({error:"Sources/outcomes changed. Review again."},false);}
-      previews.push(body.terms);return reply(ready(body.terms));
+      previews.push(body.terms);return reply(ready(body.terms, handoffId(13), r2));
     });vi.stubGlobal("fetch",fetchMock);
     render(<AwardConditionHandoff userId="planner" canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
     await screen.findByText(/Terms in effect:/);
@@ -143,7 +186,7 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     vi.stubGlobal("fetch",vi.fn(async(_url:unknown,init?:RequestInit)=>{
       if(!init?.method)return reply(current?history(r1,o1):history(null,o1,true));
       const body=JSON.parse(String(init.body));
-      if(body.operation==="preview"){previews.push(body.terms);return reply(ready(body.terms));}
+      if(body.operation==="preview"){previews.push(body.terms);return reply(current ? ready(body.terms) : ready(body.terms, handoffId(10), null));}
       current=true;return reply({receipt:{revisionId:r1,sequence:1}});
     }));
     render(<AwardConditionHandoff userId="planner" canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);

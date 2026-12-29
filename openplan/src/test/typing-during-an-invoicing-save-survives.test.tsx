@@ -89,7 +89,7 @@ describe("a new settlement entry", () => {
   const MOVED = /A newer version was saved after you started this/;
   /** Enters a payment of 20.00 on a page whose server gives `answers` in turn. */
   function pay(...answers: Answer[]) {
-    const state = contract(), sent: { expectedVersion: number; content: Record<string, string> }[] = [];
+    const state = contract(), sent: { requestId: string; expectedVersion: number; content: Record<string, string> }[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method !== "POST") return Response.json(String(url).endsWith("/jobs") ? [] : state);
       sent.push(JSON.parse(String(init.body)));
@@ -167,6 +167,36 @@ describe("a new settlement entry", () => {
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]).toMatchObject({ expectedVersion: 0, content: { sourceKey: "WIRE-8", amount: "5.00" } });
     expect(sent[1].content.eventId).not.toBe(sent[0].content.eventId);
+  });
+
+  it.each([true, false])("checks the current settlement after a cached 200 receipt (corrected: %s)", async (corrected) => {
+    const receipt = { id: id(80), version: 1 };
+    const sent = pay((state, content) => {
+      saved(state, content);
+      if (corrected) {
+        const first = state.closeout!.settlements[0];
+        state.closeout!.settlements.push({ ...first, id: id(81), version: 2,
+          content: { ...first.content, amount: "19.99", correctionEvidence: "Bank statement" } });
+      }
+      throw new TypeError("Failed to fetch");
+    }, () => Response.json(receipt));
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await screen.findByText("Settlement history");
+    expect(sent).toHaveLength(2);
+    expect(sent[0].requestId).toBeTruthy();
+    expect(sent[1]).toEqual(sent[0]);
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    if (corrected) {
+      expect(screen.getByText(MOVED)).toHaveTextContent("Payment, $19.99");
+      expect(box("Amount")).toHaveValue("20.00");
+      expect(screen.queryByText("Saved.")).toBeNull();
+      expect(screen.getByText(/Your entry was saved and later changed/)).toBeInTheDocument();
+      expect(screen.getByText(/Ledger Bank statement/)).toBeInTheDocument();
+    } else {
+      expect(await screen.findByText("Saved.")).toBeInTheDocument();
+      expect(box("Amount")).toHaveValue("");
+      expect(screen.queryByText(MOVED)).toBeNull();
+    }
   });
 
   it("empties after a retry that saved what is still in the form", async () => {

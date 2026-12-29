@@ -100,6 +100,43 @@ it.each<[string, ReactElement, () => void, string, string, string]>([
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+it.each([false, true])("keeps a delayed staff refusal with Staff name while editing rates (rate save pending: %s)", async (submitRates) => {
+  const staffReply = Promise.withResolvers<void>();
+  const rateReply = Promise.withResolvers<void>();
+  const route = fetch;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method) await (url.endsWith("/staff") ? staffReply : rateReply).promise;
+    return route(url, init);
+  }));
+  render(panel);
+  press("Add staff");
+  press("Add rate table");
+  fill({ "Staff name": long(161), "Rate table name": long(162) });
+  const staff = screen.getByLabelText("Staff name"), rates = screen.getByLabelText("Rate table name");
+  press("Create staff record");
+  expect(staff).toBeDisabled();
+  expect(rates).toBeEnabled();
+  press("Add category");
+  if (submitRates) {
+    press("Create rate table");
+    expect(staff).toBeDisabled();
+    expect(rates).toBeDisabled();
+  }
+  staffReply.resolve();
+  await waitFor(() => expect(staff).toBeEnabled());
+  expect(staff).toHaveFocus();
+  expect(staff).toHaveAttribute("aria-invalid", "true");
+  expect(staff).toHaveAccessibleDescription("Staff name: Shorten this to 160 characters.");
+  expect(rates).not.toHaveAttribute("aria-invalid");
+  if (submitRates) {
+    expect(rates).toBeDisabled();
+    rateReply.resolve();
+    await waitFor(() => expect(rates).toHaveFocus());
+    expect(rates).toHaveAccessibleDescription("Rate table name: Shorten this to 160 characters.");
+    expect(staff).toHaveAttribute("aria-invalid", "true");
+  }
+});
+
 it("stops more than 24 hours at the Hours box before it is sent", () => {
   render(row);
   press("Correct");

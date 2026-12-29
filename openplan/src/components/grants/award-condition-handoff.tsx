@@ -18,6 +18,13 @@ import { awardAnswer, InvoiceAwardTermsReview } from "@/components/invoicing/inv
 type Revision = { id: string; sequence: number; proposal: unknown; terms: AwardTerms; receipt: unknown; created_at: string };
 type History = { titles?: Record<string, string>; obligations:Array<{id:string;title:string;status:string;actual_date:string|null;handoff_origin_revision_id:string|null}>; issuance?:{source_backed_award_count:number|string;award_ids:string[]}|null; award: { id:string; workspace_id:string; project_id:string; current_handoff_revision_id: string | null; latest_handoff_revision_id: string | null; has_source_backed_issuance: boolean; spending_status?: string | null }; application:unknown; history: Revision[]; occurrences: Array<{ id: string; requirement: AwardOccurrence; submittal_id: string | null; milestone_id: string | null; submittal_status:string|null;submitted_at:string|null;fulfillment_evidence:string|null;milestone_status:string|null;actual_date:string|null }>; invoices:Array<{id:string;invoice_number:string;award_handoff_revision_id:string|null;currency_code:string|null;status:string}>; sourceLimits: string };
 type Review = { reviewed: Record<string, unknown>; reviewHash: string };
+type Revisions = { expectedLatest: string | null; expectedCurrent: string | null };
+function revisions({ award }: History): Revisions {
+  return { expectedLatest: award.latest_handoff_revision_id, expectedCurrent: award.current_handoff_revision_id };
+}
+function matchesOpened(opened: Revisions | null, state: Partial<Revisions> | undefined) {
+  return !!opened && state?.expectedLatest === opened.expectedLatest && state?.expectedCurrent === opened.expectedCurrent;
+}
 const unknown = "Not recorded; unresolved";
 const AUTHORIZATION_LABELS = { unknownReason: "Why the authorized amount is unknown", authority: "Who authorized spending", scope: "What the authorization covers", period: "Authorization period", evidence: "Evidence of authorization" } as const;
 const SOURCE_LABELS = { version: "version", sourceDate: "date", citation: "page or section" } as const;
@@ -103,6 +110,9 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
   const [terms, setTerms] = useState<AwardTerms>(emptyTerms); const [review, setReview] = useState<Review | null>(null);
   // The terms this form opened with or last saved.
   const [openedTerms, setOpenedTerms] = useState(terms);
+  // Refreshing history must not silently move the draft to a different revision.
+  const [opened, setOpened] = useState<Revisions | null>(null);
+  const needsComparison = history && opened && !matchesOpened(opened, revisions(history));
   const [openedPending, setOpenedPending] = useState<string | null>(null);
   const changed = !sameAnswer(terms, openedTerms);
   useLeaveWarning(changed);
@@ -138,9 +148,10 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
       if(!reviewRef.current){
         const start=intent==="rebase" || (intent==="initialize" && !initialized.current) ? editingTerms(data) : null;
         const level=(old:AwardTerms)=>({...(start ?? old),invoiceApplicability:coveredOnAward(start ?? old,data)});
-        setTerms(level);setOpenedTerms(level);if(start){initialized.current=true;setOpenedPending(null);}
+        setTerms(level);setOpenedTerms(level);if(start){initialized.current=true;setOpenedPending(null);setOpened(revisions(data));}
       }
       setHistory(data);
+      return data;
     } catch(error){if(active.current && !controller.signal.aborted && request.current===controller)setMessage(messageOf(error));}
     finally {if(active.current && request.current===controller)setBusy(false);}
   },[awardId,opportunityId]);
@@ -151,6 +162,13 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
     setRefused(0); setBusy(true); setStep("checking"); try {
       const response = await fetch(`/api/funding-awards/${awardId}/handoff`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operation: "preview", requestKey: key, opportunityId, terms: entry.terms }) });
       const data = await response.json(); if (!active.current) return; if (!response.ok) throw new Error(data.error);
+      if (!matchesOpened(opened, data.reviewed?.state)) {
+        const fresh = await load("refresh");
+        if (fresh && matchesOpened(opened, revisions(fresh))) {
+          setMessage("The saved terms could not be verified. Reopen the award and try again.");
+        }
+        return;
+      }
       serializeHandoffApply(data);
       sessionStorage.setItem(storageKey, JSON.stringify(data)); retainReview(data); setConfirmed(false);
     } catch (error) { if(active.current)setMessage(messageOf(error)); } finally { if(active.current){setBusy(false);setStep(null);} }
@@ -196,6 +214,7 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
     // A pending revision keeps its original choices. Review checks each one against the current work.
     const next = openedPending ? editingTerms(history) : pending.terms;
     const start = { ...next, invoiceApplicability: coveredOnAward(next, history) };
+    setOpened(revisions(history));
     setOpenedPending(openedPending ? null : pending.id);
     setTerms(start);
     setOpenedTerms(start);
@@ -257,7 +276,12 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
         <label className="flex gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />I checked these amounts, approvals and dates against the award notice.</label>
         <Button disabled={busy || !confirmed} onClick={() => void apply()}>{step === "saving" ? "Saving..." : "Save these terms"}</Button>
         <Button variant="outline" disabled={busy} onClick={() => { sessionStorage.removeItem(storageKey); retainReview(null); setKey(crypto.randomUUID()); setConfirmed(false); void load("rebase"); }}>Discard and start from the saved terms</Button>
-      </div> : <div className="space-y-2"><Button disabled={busy || !history || recoveryBlocked} onClick={() => void preview()}>{step === "checking" ? "Checking..." : "Review these terms"}</Button>
+      </div> : <div className="space-y-2">
+        {history && needsComparison && <div role="alert" className="space-y-2">
+          <p>The saved terms changed. Compare your edits with the saved versions before reviewing.</p>
+          <Button variant="outline" disabled={busy || recoveryBlocked} onClick={() => { setOpened(revisions(history)); setMessage(""); }}>I compared my edits</Button>
+        </div>}
+        <Button disabled={busy || !history || recoveryBlocked || !!needsComparison} onClick={() => void preview()}>{step === "checking" ? "Checking..." : "Review these terms"}</Button>
         {refusalCount ? <p role="alert" className="text-sm text-destructive">{counted(refusalCount, "box needs", "boxes need")} a change. {["sources", "occurrences", "invoiceApplicability", "effective"].map((list) => refusals[list]).filter(Boolean).join(" ")}</p> : null}</div>}
       <p role="status" className="text-sm whitespace-pre-wrap">{message}</p>
     </> : null}
