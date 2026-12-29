@@ -326,6 +326,8 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   ...PUNCTUATION_ONLY_2026_11_02,
   ...TRIBAL_GOVERNMENT_NOTICE_2026_11_15,
   ...COMMENT_FORM_HEADINGS_2026_12_18,
+  // Unreviewed machine translations of the button to retry the map download.
+  "portal.mapRetry": "213e90fa",
   // Machine translations of the browser photo instructions and decode error.
   "portal.photoHint": "f80f8e4d",
   "portal.photoUnreadable": "15514936",

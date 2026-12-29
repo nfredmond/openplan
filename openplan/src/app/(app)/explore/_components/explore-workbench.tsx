@@ -5,7 +5,7 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { SetupPendingNotice } from "@/components/ui/setup-pending-notice";
-import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { presentRunResult } from "@/lib/analysis/run-summary-presentation";
@@ -107,7 +107,7 @@ export function ExploreWorkbench({
   projectAreaNotice,
   projectAreaOperatorDetail = null,
 }: ExploreWorkbenchProps) {
-  const { mapContainerRef, mapRef, mapReady, mapUnavailableReason } = useExploreMapInstance();
+  const { mapContainerRef, mapRef, mapReady, mapUnavailableReason, retryMap } = useExploreMapInstance();
 
   const [workspaceId, setWorkspaceId] = useState("");
   const [queryText, setQueryText] = useState("");
@@ -748,7 +748,9 @@ export function ExploreWorkbench({
               unusableToken={mapUnavailableReason === "unusable_token"}
               cause={mapUnavailableReason === "cannot_start" ? "cannot_start" : "not_set_up"}
               stillWorks="Corridor runs still work. Only the map display is affected."
-            />
+            >
+              {mapUnavailableReason === "cannot_start" ? <MapRetryButton mapRef={mapContainerRef} onRetry={retryMap} /> : null}
+            </MapUnavailableNotice>
           </div>
         ) : null}
 

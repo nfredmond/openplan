@@ -46,6 +46,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resolvePublicBasemapConfig } from "@/lib/cartographic/basemaps";
 import type { SafetyCrashCollection } from "@/lib/safety/client-types";
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
 import { lastFakeMap, resetFakeMaps } from "@/test/helpers/mapbox-gl-fake";
 
 vi.mock("mapbox-gl", async () => {
@@ -91,6 +92,7 @@ async function renderMap(styleUrl: string) {
   const view = render(
     <SafetyCrashMap collection={COLLECTION} bbox={null} styleUrl={styleUrl} onSelect={() => {}} />
   );
+  await mapLibraryLoaded();
   const map = lastFakeMap();
   act(() => map.loadStyle());
   return { view, map };

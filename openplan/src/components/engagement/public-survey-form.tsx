@@ -1024,7 +1024,7 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
         }}
         // A kind of shape this question no longer takes has no button to change it with.
         geometry={geometry && cfg.geometry_types.includes(geometry.type) ? geometry : null}
-        onUnavailable={() => setCanDraw(false)}
+        onAvailabilityChange={setCanDraw}
         initialMode={allowedModes[0]}
         allowedModes={allowedModes}
         initialCenter={cfg.center}

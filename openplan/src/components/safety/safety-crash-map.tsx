@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import mapboxgl from "mapbox-gl";
+import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { SEVERITY_LABELS, type SafetyCrashCollection } from "@/lib/safety/client-types";
 import {
@@ -16,7 +16,7 @@ import { describeCrashCasualtyLine } from "@/lib/cartographic/crash-feature-to-s
 import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
 import { whenStyleAccepts } from "@/lib/maps/when-style-accepts";
 import { CONTINENTAL_US_CENTER } from "@/lib/models/study-area";
-import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import type { WorkspaceGisMapTarget } from "@/lib/cartographic/workspace-gis-map-layers";
 import { applyFitInstruction, type FitInstruction } from "@/lib/cartographic/geometry-bbox";
 import {
@@ -210,7 +210,7 @@ export function SafetyCrashMap({
   // The browser could not start the map library (no WebGL), or MapLibre never
   // arrived. Shown as the notice below instead of a blank box.
   const [cannotStart, setCannotStart] = useState(false);
-  // MapLibre arrives after the first effects ran. Bumped when it does, so the
+  // Both engines arrive after the first effects run. Bumped when ready, so the
   // framing and focus effects below run again against a map that now exists.
   const [mapGeneration, setMapGeneration] = useState(0);
   const onMapReadyRef = useRef(onMapReady);
@@ -251,7 +251,7 @@ export function SafetyCrashMap({
     const style = styleForEngine(MAP_ENGINE, styleUrlRef.current);
     if (!style) return;
 
-    return startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    return startMap(MAP_ENGINE, (gl) => {
       const map = new gl.Map({
         container,
         style,
@@ -260,7 +260,7 @@ export function SafetyCrashMap({
         attributionControl: false,
       });
       mapRef.current = map;
-      if (gl !== mapboxgl) setMapGeneration((previous) => previous + 1);
+      setMapGeneration((previous) => previous + 1);
 
       map.addControl(new gl.NavigationControl(), "top-right");
       // The style's own sources are credited: Mapbox and OpenStreetMap on a key,
@@ -502,12 +502,8 @@ export function SafetyCrashMap({
         onMapReadyRef.current?.(null);
       };
     }, () => setCannotStart(true));
-    // Intentionally mount-only: data, framing and the background are applied by
-    // the effects below, so re-renders never recreate the map. This used to
-    // need an `exhaustive-deps` suppression because the setup read `collection`
-    // directly; it reads the ref now, so there is nothing left to suppress —
-    // and a stale disable directive is itself a lint error here.
-  }, []);
+    // Only a retry rebuilds the map. The effects below apply new data and styles.
+  }, [cannotStart]);
 
   // THE BACKGROUND CHANGED. `setStyle` discards the crash source and layers;
   // the `style.load` handler above puts them back. Nothing here re-adds them,
@@ -519,7 +515,7 @@ export function SafetyCrashMap({
     // MapLibre draws the operator's one style; the picker offers nothing to swap to.
     if (MAP_ENGINE.kind !== "mapbox") return;
     map.setStyle(styleUrl);
-  }, [styleUrl]);
+  }, [styleUrl, mapGeneration]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -581,7 +577,9 @@ export function SafetyCrashMap({
         cause={cannotStart ? "cannot_start" : "not_set_up"}
         unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
         stillWorks="The crash counts and rates on this page are unaffected."
-      />
+      >
+        {cannotStart ? <MapRetryButton mapRef={containerRef} onRetry={() => setCannotStart(false)} /> : null}
+      </MapUnavailableNotice>
     );
   }
 

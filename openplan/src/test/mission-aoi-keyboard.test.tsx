@@ -1,3 +1,4 @@
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
 import { act, render, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AoiPolygon } from "@/components/aerial/mission-aoi-editor";
@@ -66,7 +67,9 @@ const CLOSED_TRIANGLE: AoiPolygon = {
 async function renderEditor(initialPolygon: AoiPolygon | null = null) {
   vi.resetModules();
   const { MissionAoiEditor } = await import("@/components/aerial/mission-aoi-editor");
-  return render(<MissionAoiEditor missionId="mission-1" initialPolygon={initialPolygon} />);
+  const view = render(<MissionAoiEditor missionId="mission-1" initialPolygon={initialPolygon} />);
+  await mapLibraryLoaded();
+  return view;
 }
 
 /** The registered map event handler (handlers are bound once at mount). */
@@ -104,6 +107,7 @@ describe("MissionAoiEditor keyboard accessibility (WCAG 2.1.1)", () => {
     vi.stubGlobal("fetch", vi.fn());
     try {
       const { getByRole } = render(<MissionAoiEditor initialPolygon={original} onApply={apply} />);
+      await mapLibraryLoaded();
       const map = getByRole("application");
       fireEvent.keyDown(map, { key: "Escape" });
       const points = [[-118, 36], [-118.01, 36], [-118, 36.01]];
@@ -136,6 +140,7 @@ describe("MissionAoiEditor keyboard accessibility (WCAG 2.1.1)", () => {
           <MissionAoiEditor missionId="mission-1" initialPolygon={null} />
         </WorkspaceFollower>,
       );
+      await mapLibraryLoaded();
       const map = getByRole("application");
       for (const key of ["Enter", "Enter", "Enter", "c"]) fireEvent.keyDown(map, { key });
       choose(willow);

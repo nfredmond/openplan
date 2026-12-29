@@ -146,6 +146,7 @@ export const VI_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.addYourInput": "Cho chúng tôi biết ý kiến của quý vị",
   "portal.hideForm": "Ẩn",
   "portal.mapMissingTitle": "Bản đồ không khả dụng",
+  "portal.mapRetry": "Thử lại",
   "portal.mapMissingBody": "Quý vị vẫn có thể cho chúng tôi biết ý kiến. Hãy trả lời các câu hỏi bên dưới và mô tả địa điểm bằng lời của quý vị.",
   "portal.layersHeading": "Nội dung trên bản đồ",
   "portal.layersHint": "Bật hoặc tắt các mục. Việc này chỉ thay đổi những gì quý vị nhìn thấy.",

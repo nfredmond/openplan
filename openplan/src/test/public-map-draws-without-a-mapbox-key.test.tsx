@@ -10,8 +10,9 @@
  * proves MapLibre renders the style. That was checked in a browser on the day
  * against OpenFreeMap and against a local extract; see the review note.
  */
-import type { ComponentProps } from "react";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
+import { StrictMode, type ComponentProps } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OPEN_MAP_STYLE_ENV, openMapStyleOrigin, resolveOpenMapStyleUrl } from "@/lib/cartographic/open-map-style";
 import { resolvePortalLocale } from "@/lib/engagement/portal-i18n/locales";
@@ -239,6 +240,14 @@ describe("the map with no Mapbox key", () => {
     expect(screen.getByTestId("portal-map-stage-unavailable").textContent).toContain(EN_MESSAGES.messages["portal.mapMissingTitle"]);
     expect(screen.getByTestId("portal-map-stage-unavailable").textContent).not.toMatch(/NEXT_PUBLIC|Mapbox|WebGL/);
     expect(fakeMaps()).toHaveLength(0);
+    expect(screen.getByText(EN_MESSAGES.messages["portal.stepWhereHelpNoMap"])).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Comments/ }));
+    expect(screen.getByText("Crossing")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close comments" }));
+    vi.doMock("maplibre-gl", fakeMapLibre);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(fakeMaps()).toHaveLength(1));
+    expect(screen.queryByTestId("portal-map-stage-unavailable")).toBeNull();
   });
 
   it("says the map could not load when MapLibre cannot build a map (no WebGL2)", async () => {
@@ -263,6 +272,9 @@ describe("the map with no Mapbox key", () => {
     expect(await screen.findByLabelText("Street or landmark")).toBeInTheDocument();
     expect(screen.queryByText("Tap the map to place your answer.")).toBeNull();
     expect(screen.queryByText(/This map opens on/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(fakeMaps()).toHaveLength(1));
+    expect(screen.getByText(/This map opens on/)).toBeInTheDocument();
     quiet.mockRestore();
   });
 
@@ -281,15 +293,102 @@ describe("the map with no Mapbox key", () => {
     expect(screen.getByText(EN_MESSAGES.messages["portal.stepWhereHelpNoMap"])).toBeInTheDocument();
     // A place saved with the draft is still sent, so it stays named and clearable.
     expect(await screen.findByTestId("portal-location-status")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(fakeMaps()).toHaveLength(1));
+    expect(screen.getByTestId("portal-map-framing")).toBeInTheDocument();
+    expect(screen.getByTestId("portal-location-status")).toBeInTheDocument();
     localStorage.clear();
     quiet.mockRestore();
   });
 });
 
 describe("a Mapbox key still wins", () => {
+  it("keeps the same comment field while the map downloads and starts just one map", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN", "pk.test-token-for-the-participant-map");
+    const { PublicMapShell } = await import("@/components/engagement/public-map-shell");
+    const { createMapboxGlModuleFake } = await import("@/test/helpers/mapbox-gl-fake");
+    const pending = Promise.withResolvers<void>();
+    vi.doMock("mapbox-gl", async () => {
+      await pending.promise;
+      return createMapboxGlModuleFake();
+    });
+    try {
+      const view = render(<StrictMode><PublicMapShell {...shellProps(KEY_BASEMAPS)} /></StrictMode>);
+      expect(screen.getByRole("heading", { name: "Downtown listening" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Comments/ })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+      const field = view.container.querySelector("#portal-body") as HTMLTextAreaElement;
+      fireEvent.change(field, { target: { value: "Please add a crossing." } });
+      expect(fakeMaps()).toHaveLength(0);
+      pending.resolve();
+      await waitFor(() => expect(fakeMaps()).toHaveLength(1));
+      act(() => lastFakeMap().loadStyle());
+      expect(view.container.querySelector("#portal-body")).toBe(field);
+      expect(field).toHaveValue("Please add a crossing.");
+    } finally {
+      pending.resolve();
+      vi.doMock("mapbox-gl", createMapboxGlModuleFake);
+      localStorage.clear();
+    }
+  });
+
+  it("says so when the library itself never arrives, and draws the map if it comes late", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN", "pk.test-token-for-the-participant-map");
+    const { PublicMapShell } = await import("@/components/engagement/public-map-shell");
+    const { createMapboxGlModuleFake } = await import("@/test/helpers/mapbox-gl-fake");
+    const pending = Promise.withResolvers<void>();
+    vi.doMock("mapbox-gl", async () => {
+      await pending.promise;
+      return createMapboxGlModuleFake();
+    });
+    vi.useFakeTimers();
+    try {
+      render(<PublicMapShell {...shellProps(KEY_BASEMAPS)} />);
+      act(() => vi.advanceTimersByTime(14_999));
+      expect(screen.queryByTestId("portal-map-stage-unavailable")).toBeNull();
+      act(() => vi.advanceTimersByTime(1));
+      expect(screen.getByTestId("portal-map-stage-unavailable")).toBeInTheDocument();
+      expect(screen.getByText(EN_MESSAGES.messages["portal.stepWhereHelpNoMap"])).toBeInTheDocument();
+
+      // Trying again waits as long again, with focus on the map.
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      act(() => vi.advanceTimersByTime(14_999));
+      expect(screen.queryByTestId("portal-map-stage-unavailable")).toBeNull();
+      expect(screen.getByRole("application")).toHaveFocus();
+      act(() => vi.advanceTimersByTime(1));
+      expect(screen.getByTestId("portal-map-stage-unavailable")).toBeInTheDocument();
+
+      pending.resolve();
+      await mapLibraryLoaded();
+      expect(fakeMaps()).toHaveLength(1);
+      act(() => lastFakeMap().loadStyle());
+      expect(screen.queryByTestId("portal-map-stage-unavailable")).toBeNull();
+      expect(screen.queryByText(EN_MESSAGES.messages["portal.stepWhereHelpNoMap"])).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      pending.resolve();
+      vi.doMock("mapbox-gl", createMapboxGlModuleFake);
+      localStorage.clear();
+    }
+  });
+
+  it("starts over with a new map after a background that never loaded", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN", "pk.test-token-for-the-participant-map");
+    await renderShell(KEY_BASEMAPS);
+    await mapLibraryLoaded();
+    act(() => lastFakeMap().failStyle());
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(fakeMaps()).toHaveLength(2));
+    expect(fakeMaps()[0].removed).toBe(true);
+    act(() => lastFakeMap().loadStyle());
+    expect(screen.queryByTestId("portal-map-stage-unavailable")).toBeNull();
+    expect(lastFakeMap().sourceIds()).toContain("engagement-points");
+  });
+
   it("draws with Mapbox and never loads MapLibre", async () => {
     vi.stubEnv("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN", "pk.test-token-for-the-participant-map");
     await renderShell(KEY_BASEMAPS);
+    await mapLibraryLoaded();
     const map = lastFakeMap();
     expect(String(map.options.style)).toMatch(/^mapbox:\/\//);
     // The same list the MapLibre case is handed does appear here.

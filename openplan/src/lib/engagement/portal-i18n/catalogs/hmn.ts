@@ -146,6 +146,7 @@ export const HMN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.addYourInput": "Qhia peb seb koj xav li cas",
   "portal.hideForm": "Zais",
   "portal.mapMissingTitle": "Tsis muaj daim ntawv qhia chaw",
+  "portal.mapRetry": "Sim dua",
   "portal.mapMissingBody": "Koj tseem qhia tau peb seb koj xav li cas. Teb cov lus nug hauv qab no, thiab piav qhov chaw ua koj tus kheej cov lus.",
   "portal.layersHeading": "Yam muaj nyob hauv daim ntawv qhia chaw",
   "portal.layersHint": "Qhib los yog kaw tej yam. Qhov no tsuas hloov yam koj pom xwb.",

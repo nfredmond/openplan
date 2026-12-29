@@ -26,6 +26,35 @@ export const MAP_CANNOT_START_SENTENCE = "This browser could not start the map."
 export type MapUnavailableCause = "not_set_up" | "cannot_start";
 
 /**
+ * Pressing it removes the notice and this button with it, so keyboard focus
+ * moves to the map's own box, `mapRef`, instead of the top of the page.
+ */
+export function MapRetryButton({
+  onRetry,
+  mapRef,
+  label = "Try again",
+}: {
+  onRetry: () => void;
+  mapRef: React.RefObject<HTMLElement | null>;
+  label?: string;
+}) {
+  const retry = () => {
+    onRetry();
+    // After the commit, when the map's box is back on the page and not inert.
+    window.setTimeout(() => {
+      const box = mapRef.current;
+      if (box && !box.hasAttribute("tabindex")) box.tabIndex = -1;
+      box?.focus();
+    });
+  };
+  return (
+    <button type="button" className="block min-h-11 font-medium text-foreground underline" onClick={retry}>
+      {label}
+    </button>
+  );
+}
+
+/**
  * `stillWorks` says what on the page is unaffected, so an empty map is not
  * read as missing data. `children` carries any further planner line a surface
  * needs (for example, how many records would be drawn).

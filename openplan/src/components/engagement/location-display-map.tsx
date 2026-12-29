@@ -11,7 +11,7 @@ import { whenStyleAccepts } from "@/lib/maps/when-style-accepts";
 import type { ParticipantContextLayerSet } from "@/lib/engagement/context-layers";
 import { syncContextLayers } from "@/lib/engagement/context-layer-paint";
 import { ParticipantMapLegend } from "./participant-map-legend";
-import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { useAerialOrthoMapBinding } from "@/components/cartographic/use-aerial-ortho-map-binding";
 import { AerialOrthoLayersPanel } from "@/components/cartographic/aerial-ortho-layers-panel";
 
@@ -128,7 +128,7 @@ export function LocationDisplayMap({
 }: {
   items: MapItem[];
   /** The public portal's own translated words for a map that cannot draw. A resident is not told about keys. */
-  residentNotice?: { title: string; message: string };
+  residentNotice?: { title: string; message: string; retry: string };
   onSelectItem?: (id: string) => void;
   onSupport?: SupportHandler;
   hasVoted?: (itemId: string) => boolean;
@@ -367,7 +367,7 @@ export function LocationDisplayMap({
         setMapReady(false);
       };
     }, () => setCannotStart(true));
-  }, [items]);
+  }, [items, cannotStart]);
 
   // Operator context, painted UNDER the community's shapes. `beforeId` is the
   // first shape layer when one exists; a campaign with only points has no
@@ -433,7 +433,9 @@ export function LocationDisplayMap({
         title={residentNotice?.title}
         residentMessage={residentNotice?.message}
         stillWorks={residentNotice ? undefined : "Commenting and surveys work without it."}
-      />
+      >
+        {cannotStart ? <MapRetryButton label={residentNotice?.retry} mapRef={mapContainerRef} onRetry={() => setCannotStart(false)} /> : null}
+      </MapUnavailableNotice>
     );
   }
 

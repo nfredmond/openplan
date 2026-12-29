@@ -146,6 +146,7 @@ export const AR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.addYourInput": "أخبرنا برأيك",
   "portal.hideForm": "إخفاء",
   "portal.mapMissingTitle": "الخريطة غير متاحة",
+  "portal.mapRetry": "حاول مرة أخرى",
   "portal.mapMissingBody": "لا يزال بإمكانك إخبارنا برأيك. أجب عن الأسئلة أدناه، وصِف المكان بكلماتك.",
   "portal.layersHeading": "ما يظهر على الخريطة",
   "portal.layersHint": "أظهر العناصر أو أخفها. هذا يغيّر ما تراه أنت فقط.",

@@ -1,5 +1,5 @@
 /**
- * ONLY A MAP-FIRST PAGE MAY CARRY MAPBOX IN ITS OWN CODE.
+ * THE MAP LIBRARY LOADS ONLY WHEN A MAP STARTS.
  *
  * Mapbox is the largest library in the app. One static `import mapboxgl from
  * "mapbox-gl"` anywhere below a page makes every visitor to that page download
@@ -16,26 +16,15 @@ import { readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { posixRelative } from "./helpers/posix-path";
-import { resolveImport, SRC, staticImports } from "./helpers/static-imports";
+import { browserImports, resolveImport, SRC, staticImports } from "./helpers/static-imports";
 
-/** Pages whose first screen is a map. Take one off when its map stops importing the library. */
-const MAP_FIRST_PAGES = [
-  "app/(app)/aerial/missions/[missionId]/edit/page.tsx",
-  "app/(app)/aerial/missions/[missionId]/page.tsx",
-  "app/(app)/engagement/[campaignId]/preview/page.tsx",
-  "app/(app)/explore/page.tsx",
-  "app/(app)/safety/page.tsx",
-  "app/(embed)/embed/[shareToken]/page.tsx",
-  "app/(portal)/engage/[shareToken]/page.tsx",
-];
-
-function reachesMapbox(entry: string): boolean {
+function reachesMapLibrary(entry: string): boolean {
   const seen = new Set([entry]);
   const queue = [entry];
   while (queue.length > 0) {
     const file = queue.pop() as string;
     const imports = staticImports(file);
-    if (imports.includes("mapbox-gl")) return true;
+    if (imports.some((name) => /^(?:mapbox-gl|maplibre-gl|pmtiles)$|^@turf\//.test(name))) return true;
     for (const specifier of imports) {
       const target = resolveImport(file, specifier);
       if (target && !seen.has(target)) {
@@ -57,12 +46,29 @@ function routeFiles(dir: string): string[] {
   });
 }
 
-describe("the map library stays out of pages that do not open on a map", () => {
-  it("is imported directly only by the map-first pages", { timeout: 60_000 }, () => {
+describe("map libraries load separately", () => {
+  // Check both doors to each portal component, even if a route file moves.
+  it.each([
+    ["(portal)/engage/[shareToken]", "public-map-shell"],
+    ["(embed)/embed/[shareToken]", "public-map-shell"],
+    ["(app)/engagement/[campaignId]/preview", "public-map-shell"],
+    ["(portal)/engage/[shareToken]/about", "public-engagement-portal"],
+    ["(app)/engagement/[campaignId]/preview/about", "public-engagement-portal"],
+  ])("%s opens the shared page without a map library", (route, component) => {
+    const entry = path.join(SRC, "app", route, "page.tsx");
+    expect(browserImports([entry])).toContain(`components/engagement/${component}.tsx`);
+    expect(reachesMapLibrary(entry)).toBe(false);
+  });
+
+  it("detects a runtime import inside a separately loaded map", () => {
+    expect(reachesMapLibrary(path.join(SRC, "components/cartographic/cartographic-map-backdrop.tsx"))).toBe(true);
+  });
+
+  it("no route has a static path to a map library", { timeout: 60_000 }, () => {
     const carrying = routeFiles(path.join(SRC, "app"))
-      .filter(reachesMapbox)
+      .filter(reachesMapLibrary)
       .map((file) => posixRelative(SRC, file))
       .sort();
-    expect(carrying).toEqual(MAP_FIRST_PAGES);
+    expect(carrying).toEqual([]);
   });
 });

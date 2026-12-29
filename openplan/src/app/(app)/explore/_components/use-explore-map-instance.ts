@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import mapboxgl, { type Map } from "mapbox-gl";
+import type { Map } from "mapbox-gl";
 import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
 import { CONTINENTAL_US_CENTER } from "@/lib/models/study-area";
 import { installAnalysisLayers } from "./explore-analysis-layer-install";
@@ -40,7 +40,7 @@ export function useExploreMapInstance() {
 
   useEffect(() => {
     const container = mapContainerRef.current;
-    if (!container || mapRef.current || MAP_ENGINE.kind === "none") {
+    if (cannotStart || !container || mapRef.current || MAP_ENGINE.kind === "none") {
       return;
     }
 
@@ -54,7 +54,7 @@ export function useExploreMapInstance() {
       MAP_ENGINE,
       prefersLight ? "mapbox://styles/mapbox/light-v11" : "mapbox://styles/mapbox/dark-v11",
     ) as string;
-    return startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    return startMap(MAP_ENGINE, (gl) => {
       const map = new gl.Map({
         container,
         style,
@@ -91,12 +91,13 @@ export function useExploreMapInstance() {
         setMapReady(false);
       };
     }, () => setCannotStart(true));
-  }, []);
+  }, [cannotStart]);
 
   return {
     mapContainerRef,
     mapRef,
     mapReady,
+    retryMap: () => setCannotStart(false),
     mapUnavailableReason: cannotStart ? "cannot_start" : MAP_UNAVAILABLE_REASON,
   };
 }

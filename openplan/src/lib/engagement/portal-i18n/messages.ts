@@ -317,6 +317,7 @@ export const EN_PORTAL_MESSAGES = {
     from resident-facing copy by its own guard.
   */
   "portal.mapMissingTitle": "Map unavailable",
+  "portal.mapRetry": "Try again",
   "portal.mapMissingBody":
     "You can still tell us what you think. Answer the questions below, and describe the place in your own words.",
 
@@ -879,6 +880,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.hideForm": "Ocultar",
 
   "portal.mapMissingTitle": "Mapa no disponible",
+  "portal.mapRetry": "Volver a intentarlo",
   "portal.mapMissingBody":
     "Aun así puede contarnos qué opina. Responda las preguntas de abajo y describa el lugar con sus propias palabras.",
 

@@ -46,6 +46,9 @@ Install the database changes before you deploy, in this order. They add tables a
 - Surveys say when questions have changed since a resident's saved answers, and offer another response in the selected language.
 - Public sharing controls say how to check whether a change took effect after a lost connection.
 - Campaign analysis and translation times use the workspace time zone.
+- Residents can read comments and start writing while a campaign map loads, including on embedded pages.
+- If a campaign map is slow or cannot load, residents see a message within 15 seconds, can try again, and can describe the place in words.
+- Residents can retry a map on the About page or in a survey without reloading the form.
 
 **Corridor analysis, scenarios and models**
 
@@ -58,6 +61,7 @@ Install the database changes before you deploy, in this order. They add tables a
 - Trip Generation points to the saved results when a finished run has no headline figures.
 - Results, reports and the Planner Agent say when transit stops were not measured or no crash source answered. Grant packets say the crash source is not recorded instead of printing "Unknown".
 - The travel modeling sequence marks the road network done only once it has been built. Before the first run it points to the AequilibraE run, which builds the network.
+- Corridor Analysis applies the area, layers and filters you chose while its map was still loading.
 
 **Grants, projects and reports**
 
@@ -106,6 +110,9 @@ Install the database changes before you deploy, in this order. They add tables a
 - Self-hosted sites can show their own operator and contact details on public pages.
 - Sign-up checks the same organization name limit as workspace settings.
 - Reports and Regional plans open faster: they read records side by side and load only what each page shows.
+- Pages with maps load the map code only when the map is needed, so they open sooner.
+- Staff can retry a map in Safety, Corridor Analysis and aerial missions without leaving the page.
+- The mission area editor opens on the shape you just loaded, and you can still load, save or clear a shape when the map cannot start.
 
 ### Working faster and with fewer dead ends (December 24 to 29, 2026)
 

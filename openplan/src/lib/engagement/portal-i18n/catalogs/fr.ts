@@ -146,6 +146,7 @@ export const FR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.addYourInput": "Dites-nous ce que vous en pensez",
   "portal.hideForm": "Masquer",
   "portal.mapMissingTitle": "Carte indisponible",
+  "portal.mapRetry": "Réessayer",
   "portal.mapMissingBody": "Vous pouvez quand même nous donner votre avis. Répondez aux questions ci-dessous et décrivez le lieu avec vos propres mots.",
   "portal.layersHeading": "Ce qui figure sur la carte",
   "portal.layersHint": "Affichez ou masquez des éléments. Cela ne change que ce que vous voyez.",

@@ -19,6 +19,7 @@ import {
   type HighInjuryNetwork,
 } from "@/lib/safety/high-injury-network";
 import { resolvePublicBasemapConfig } from "@/lib/cartographic/basemaps";
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
 import { lastFakeMap, resetFakeMaps } from "@/test/helpers/mapbox-gl-fake";
 import { confirmDestructiveAction, confirmDialogText, declineConfirmation } from "@/test/helpers/confirm-dialog";
 
@@ -436,6 +437,7 @@ describe("the map layer", () => {
     const view = render(
       <SafetyCrashMap collection={null} bbox={null} styleUrl={styleUrl("streets")} highInjuryNetwork={layer} />,
     );
+    await mapLibraryLoaded();
     const map = lastFakeMap();
     act(() => map.loadStyle());
     return { view, map, SafetyCrashMap };
@@ -546,6 +548,7 @@ describe("the network markers (D7)", () => {
     const layer = highInjuryNetworkFeatureCollection(tiedSquares());
     const { SafetyCrashMap } = await import("@/components/safety/safety-crash-map");
     render(<SafetyCrashMap collection={null} bbox={null} styleUrl={BASEMAPS.choices[0]?.styleUrl ?? ""} highInjuryNetwork={layer} />);
+    await mapLibraryLoaded();
     const map = lastFakeMap();
     act(() => map.loadStyle());
     const markers = map.sourceData("safety-high-injury-network-marker") as ReturnType<typeof highInjuryNetworkMarkerCollection>;

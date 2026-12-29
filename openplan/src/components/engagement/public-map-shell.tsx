@@ -166,6 +166,9 @@ export function PublicMapShell({
     and no explanation.
   */
   const canShowMap = mapAvailable && PARTICIPANT_MAP_CAN_DRAW;
+  // Keep the same form mounted even when its directions switch to words only.
+  const [startupFailed, setStartupFailed] = useState(false);
+  const canDraw = canShowMap && !startupFailed;
 
   /*
     SUPPORTING A COMMENT FROM THE MAP POPUP. Owned here rather than passed in
@@ -486,7 +489,7 @@ export function PublicMapShell({
           framed it or the lookup failed, says so and asks the resident to zoom
           in. The agency's submission rule, when there is one, is always said.
         */}
-        {canShowMap && (mapFraming.origin === "none" || mapFraming.submissionRule) ? (
+        {canDraw && (mapFraming.origin === "none" || mapFraming.submissionRule) ? (
           <div className="space-y-1 px-5 pt-3 text-xs text-muted-foreground" data-testid="portal-map-framing">
             {mapFraming.origin === "none" ? <p>{portalMapFramingSentence(mapFraming, translator)}</p> : null}
             {mapFraming.submissionRule ? <p lang="en">{mapFraming.submissionRule}</p> : null}
@@ -506,7 +509,7 @@ export function PublicMapShell({
           onRestoreGeometry={restoreGeometry}
           drawMode={drawMode}
           onDrawModeChange={setDrawMode}
-          mapAvailable={canShowMap}
+          mapAvailable={canDraw}
           onSendingChange={setSending}
           previewMode={previewMode}
         />
@@ -632,6 +635,7 @@ export function PublicMapShell({
           drawMode={drawMode}
           initialGeometry={restoredGeometry}
           onGeometryChange={setGeometry}
+          onStartupFailure={setStartupFailed}
           basemapChoices={basemapChoices}
           selectedBasemapId={selectedBasemapId}
           onBasemapSelect={(choice) => setBasemapId(choice.id)}
