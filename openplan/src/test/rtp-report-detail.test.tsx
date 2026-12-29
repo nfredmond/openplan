@@ -421,7 +421,10 @@ describe("RtpReportDetail", () => {
     expect(document.body).not.toHaveTextContent("Public review active");
     if (variant === false) expect(screen.getByText(/1 comment is still waiting for operator review/i)).toBeInTheDocument();
     // Awards with managed terms have no assessed gap to resolve.
-    if (variant === "ceiling") return;
+    if (variant === "ceiling") {
+      expect(screen.getByText("Outstanding reimbursement").parentElement).toHaveTextContent("Not assessed");
+      return;
+    }
     const link = screen.getByRole("link", { name: /Open gap resolution/i });
     expect(link).toHaveAttribute("href", "/grants#grants-gap-resolution-lane");
     // 3 linked, 1 funded, 1 with a gap: the third has no need, so the gap total leaves it out.

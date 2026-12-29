@@ -41,7 +41,7 @@ function driftStatusLabel(status: RtpPacketChange["status"]) {
 }
 
 function formatCurrency(value: number | null | undefined) {
-  return formatMoney(value, { precision: "auto", absent: "Unassessed" });
+  return formatMoney(value, { precision: "auto", absent: "Not assessed" });
 }
 
 export function RtpReportDetail({
