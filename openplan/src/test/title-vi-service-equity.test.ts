@@ -593,3 +593,23 @@ it("compares points even with a zero reference and flags an unconfirmed older po
   expect(measure(run({ tracts: twoGroups({ stopEventsPerDay: 60 }, {}), policy: old }), "stopEventsPerDay"))
     .toMatchObject({ thresholdDifference: -40, exceedsAdoptedThreshold: true });
 });
+
+it("treats a difference equal to the adopted threshold as within it, and any real excess as over it", () => {
+  // 3.3 - 8.3 is -5.000000000000001 in binary, and 43 against 50 is -14.000000000000002 percent.
+  const points = (served: number) => {
+    const group = (white: number, withStops: number) => [
+      tract({ populationTotal: withStops, populationWhiteNonHispanic: withStops * white }),
+      tract({ populationTotal: 10_000 - withStops, populationWhiteNonHispanic: (10_000 - withStops) * white, stopsInTract: 0 }),
+    ];
+    const tracts = [...group(0, served), ...group(1, 830)].map((row, index) => ({ ...row, geoid: String(index) }));
+    return measure(run({ tracts, policy: policy({ disparateImpactThresholdPct: 5, disparateImpactMeasure: "percentage_points" }) }), "populationWithAnyService");
+  };
+  expect(points(330)).toMatchObject({ thresholdDifference: -5, exceedsAdoptedThreshold: false });
+  expect(points(329)).toMatchObject({ thresholdDifference: -5.01, exceedsAdoptedThreshold: true });
+  const percent = (events: number) => measure(run({
+    tracts: twoGroups({ stopEventsPerDay: events }, { stopEventsPerDay: 50 }),
+    policy: policy({ disparateImpactThresholdPct: 14, disparateImpactMeasure: "relative_percent" }),
+  }), "stopEventsPerDay");
+  expect(percent(43)).toMatchObject({ thresholdDifference: -14, exceedsAdoptedThreshold: false });
+  expect(percent(42.99)).toMatchObject({ thresholdDifference: -14.02, exceedsAdoptedThreshold: true });
+});

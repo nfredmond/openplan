@@ -347,12 +347,14 @@ function compareMeasure(
   const relativeDifferencePct = relative === null ? null : round(relative);
   const thresholdMeasure = adoptedMeasure ?? "relative_percent";
   // The earlier comparison used the rounded percentage. Keep it reproducible
-  // for an unconfirmed record. Compare explicit measures before display rounding.
-  const difference = thresholdMeasure === "percentage_points"
+  // for an unconfirmed record. Compare explicit measures before display
+  // rounding, without binary noise that would push an exact tie over the line.
+  const exact = thresholdMeasure === "percentage_points"
     ? measure.key === "populationWithAnyService" && focus.value !== null && comparison.value !== null
       ? focus.value - comparison.value
       : null
     : adoptedMeasure ? relative : relativeDifferencePct;
+  const difference = exact === null ? null : round(exact, 9);
 
   return {
     measure,
