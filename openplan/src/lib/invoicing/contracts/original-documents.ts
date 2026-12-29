@@ -12,5 +12,5 @@ export async function withOriginals(state: ContractState, service: ReturnType<ty
   .in("status",["stored","ready"]).not("storage_ref","is",null).not("checksum","is",null)
   .is("contract_snapshot_id",null).is("work_program_report_id",null)
   .order("id").range(from,to), "The original documents could not all be read.");
- return {...state,originalDocumentIds:originals.data?.map(d=>d.id)??null};
+ return {...state,originalDocumentIds:originals.error||!originals.data?null:originals.data.map(d=>d.id)};
 }
