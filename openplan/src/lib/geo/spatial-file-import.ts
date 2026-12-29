@@ -66,6 +66,8 @@
 // ── Vocabulary ───────────────────────────────────────────────────────────────
 
 /** Upload formats the importer can read. */
+import { findEndOfCentralDirectory } from "../files/zip-directory";
+
 export const SPATIAL_FILE_FORMATS = ["geojson", "kml", "kmz", "shapefile_zip"] as const;
 export type SpatialFileFormat = (typeof SPATIAL_FILE_FORMATS)[number];
 
@@ -1079,22 +1081,11 @@ type ZipResult = { ok: true; files: ZipFile[] } | SpatialFileImportRefusal;
 type RawZipEntry = { name: string; method: 0 | 8; raw: Uint8Array; uncompressedSize: number };
 type RawZipResult = { ok: true; entries: RawZipEntry[] } | SpatialFileImportRefusal;
 
-const EOCD_SIGNATURE = 0x06054b50;
 const CENTRAL_SIGNATURE = 0x02014b50;
 const LOCAL_SIGNATURE = 0x04034b50;
-/** EOCD is 22 bytes plus a comment of at most 65,535. */
-const MAX_EOCD_SEARCH = 22 + 0xffff;
 
 function viewOf(bytes: Uint8Array): DataView {
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-}
-
-function findEndOfCentralDirectory(view: DataView, length: number): number {
-  const earliest = Math.max(0, length - MAX_EOCD_SEARCH);
-  for (let offset = length - 22; offset >= earliest; offset -= 1) {
-    if (view.getUint32(offset, true) === EOCD_SIGNATURE) return offset;
-  }
-  return -1;
 }
 
 /** Entry names only — enough to classify an archive without inflating it. */

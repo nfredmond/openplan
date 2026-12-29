@@ -9,6 +9,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const id = (n: number) => `e8000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const scope = { installationId: id(1), workspaceId: id(2), actorId: id(3) };
 const basis = { feedId: id(5), versionId: id(6), routeCount: 14, stopCount: 287, previousVersionId: null as string | null, previousRouteCount: null as number | null, previousStopCount: null as number | null };
+// The smallest ZIP: an empty directory record.
+const emptyZip = new Uint8Array([80, 75, 5, 6, ...new Array(18).fill(0)]);
 const polygon = JSON.stringify({ type: "Polygon", coordinates: [[[-122, 37], [-121.9, 37], [-121.9, 37.1], [-122, 37.1], [-122, 37]]] });
 vi.mock("@/components/models/study-area-picker", () => ({ StudyAreaPicker: ({ onCorridorChange }: { onCorridorChange: (text: string) => void }) => <button onClick={() => onCorridorChange(polygon)}>Use fixture study area</button> }));
 let failureCode: string | null, failureDetail: string | null;
@@ -85,10 +87,15 @@ describe("planner managed transit panel", () => {
   expect(routerRefresh.mock.calls.length).toBe(refreshed);
  });
  it("uses retained ZIP, catalog and refresh imports from the existing doors", async () => {
-  await panel(); fireEvent.click(screen.getByRole("tab", { name: /Upload/ })); fireEvent.change(screen.getByLabelText("GTFS archive"), { target: { files: [new File(["bytes"], "fixture.zip")] } }); fireEvent.click(screen.getByRole("button", { name: "Upload and read this archive" })); await waitFor(() => expect(posts).toHaveLength(1)); await screen.findByText("Waiting for a worker");
+  await panel(); fireEvent.click(screen.getByRole("tab", { name: /Upload/ })); fireEvent.change(screen.getByLabelText("GTFS archive"), { target: { files: [new File([emptyZip], "fixture.zip")] } }); fireEvent.click(screen.getByRole("button", { name: "Upload and read this archive" })); await waitFor(() => expect(posts).toHaveLength(1)); await screen.findByText("Waiting for a worker");
   fireEvent.click(screen.getByRole("button", { name: "Refresh from source" })); await waitFor(() => expect(posts).toHaveLength(2)); await waitFor(() => expect(screen.getAllByText("Waiting for a worker")).toHaveLength(2));
   fireEvent.click(screen.getByRole("tab", { name: "Search the feed catalog" })); fireEvent.click(screen.getByRole("button", { name: "Use fixture study area" })); fireEvent.click(screen.getByRole("button", { name: "Search the feed catalog for this area" })); fireEvent.click(await screen.findByRole("button", { name: "Ingest this feed" })); await waitFor(() => expect(posts).toHaveLength(3));
   const saved = readGtfsClientRequests(window.localStorage, scope); expect(saved.map(item => item.intent.source)).toEqual(["upload", "refresh", "catalog"]); expect(posts.every((post, index) => new Headers(post.init.headers).get("x-openplan-gtfs-request-id") === saved[index].requestId)).toBe(true); expect(saved[2].intent).toMatchObject({ catalogId: "fixture-feed", area: { minLon: -122, minLat: 37, maxLon: -121.9, maxLat: 37.1 } });
+ });
+ it("refuses a new feed from a file that is not a ZIP before saving a request", async () => {
+  await panel(); fireEvent.click(screen.getByRole("tab", { name: /Upload/ })); fireEvent.change(screen.getByLabelText("GTFS archive"), { target: { files: [new File(["route_id,route_short_name"], "routes.zip")] } }); fireEvent.click(screen.getByRole("button", { name: "Upload and read this archive" }));
+  const outcome = await screen.findByTestId("gtfs-ingest-outcome"); expect(outcome).toHaveTextContent("That file is not a ZIP archive."); expect(outcome).toHaveTextContent("Choose the agency's GTFS ZIP file. Nothing was uploaded.");
+  expect(posts).toHaveLength(0); expect(readGtfsClientRequests(window.localStorage, scope)).toHaveLength(0); expect(screen.queryByText(/Submission acknowledgement is unavailable|Submission unconfirmed/)).toBeNull();
  });
  it("opens another submitter's completed workspace version and reviews parser counts", async () => {
   state = "ready"; await panel(); fireEvent.change(screen.getByRole("combobox", { name: "Open a recent version" }), { target: { value: id(6) } });

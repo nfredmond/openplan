@@ -205,6 +205,59 @@ describe("/api/assistant", () => {
     });
   });
 
+  /** One member-scoped head count per table. A table with no entry cannot be read. */
+  function countingClient(rows: Record<string, number | null>) {
+    const calls: Array<{ table: string; select: unknown[]; filter: unknown[] }> = [];
+    const from = vi.fn((table: string) => ({
+      select: (...select: unknown[]) => ({
+        eq: async (...filter: unknown[]) => {
+          calls.push({ table, select, filter });
+          const count = rows[table] ?? null;
+          return { count, error: count === null ? { message: "private" } : null };
+        },
+      }),
+    }));
+    createClientMock.mockResolvedValueOnce({ auth: { getUser: authGetUserMock }, from });
+    return calls;
+  }
+
+  it.each([
+    ["How many projects does this workspace have?", { projects: 13752 }, ["projects"], "Projects", "This workspace has 13,752 projects."],
+    ["How many reports do we have?", { reports: 1 }, ["reports"], "Reports", "This workspace has 1 report."],
+    ["How many programs are there?", { programs: 2 }, ["programs"], "Programming cycles", "This workspace has 2 programming cycles."],
+    ["How many campaigns?", {}, ["engagement_campaigns"], "Engagement campaigns",
+      "OpenPlan could not count the engagement campaigns. Try again in a few minutes."],
+    // A planner's "plans" and "runs" each span several modules. Every kind is counted and named.
+    ["How many plans does this workspace have?", { plans: 3, land_use_plans: 1, rtp_cycles: 5 }, ["plans", "land_use_plans", "rtp_cycles"], "Plans",
+      "This workspace has 3 records in Plans, 1 land use plan and 5 regional plans."],
+    ["How many plans are there?", { plans: 0, land_use_plans: 2, rtp_cycles: 0 }, ["plans", "land_use_plans", "rtp_cycles"], "Plans",
+      "This workspace has 0 records in Plans, 2 land use plans and 0 regional plans."],
+    ["How many runs are in this workspace?", { runs: 6, model_runs: 4 }, ["runs", "model_runs"], "Runs",
+      "This workspace has 6 corridor analysis runs and 4 model runs."],
+    ["How many runs?", { runs: 1 }, ["runs", "model_runs"], "Runs",
+      "This workspace has 1 corridor analysis run. OpenPlan could not count the model runs. Try again in a few minutes."],
+  ])("counts only authorized workspace records for %s", async (question, rows, tables, title, summary) => {
+    const calls = countingClient(rows);
+    const res = await postAssistant(jsonRequest({ kind: "workspace", workspaceId: REPORT_ID, question }));
+    const body = await res.json();
+    expect(calls.map((call) => call.table)).toEqual(tables);
+    // Every count is the member's own read of the workspace the context resolved,
+    // never the workspace id a request named.
+    for (const call of calls) {
+      expect(call.select).toEqual(["*", { count: "exact", head: true }]);
+      expect(call.filter).toEqual(["workspace_id", WORKSPACE_ID]);
+    }
+    expect(body.response.title).toBe(title);
+    expect(body.response.summary).toBe(summary);
+    expect(body.response.summary).not.toContain("private");
+    expect(body.response.note).toBeUndefined();
+  });
+
+  it("does not answer a filtered question with the workspace total", async () => {
+    const response = await postAssistant(jsonRequest({ kind: "workspace", question: "How many active projects?" }));
+    expect((await response.json()).response.title).toBe("Workspace overview");
+  });
+
   it("returns 500 when assistant response building throws", async () => {
     buildAssistantResponseMock.mockImplementationOnce(() => {
       throw new Error("response build failed");

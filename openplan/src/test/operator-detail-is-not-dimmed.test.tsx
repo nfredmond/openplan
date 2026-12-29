@@ -90,7 +90,7 @@ describe("the operator disclosure keeps the contrast of the text around it", () 
   it("is not dimmed inside the notice Corridor Analysis shows when its map cannot draw", () => {
     const { container } = render(<MapUnavailableNotice />);
     const summary = container.querySelector("details > summary");
-    expect(summary?.textContent).toBe(OPERATOR_DETAIL_SUMMARY);
+    expect(summary?.textContent).toBe("Details for the site administrator");
     for (let node: Element | null = summary ?? null; node; node = node.parentElement) {
       expect(node.className).not.toMatch(DIMMING_CLASS);
     }

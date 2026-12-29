@@ -397,7 +397,7 @@ describe("every caveat survived the move", () => {
     // Property damage is withheld by default, and the sentence saying why.
     expect(screen.getByText(SAFETY_PDO_COMPARABILITY_CAVEAT)).toBeInTheDocument();
     // What the bracketed counts in the filter panel are counts OF.
-    expect(screen.getByText(/Counts are of the collisions currently on the map/)).toBeInTheDocument();
+    expect(await screen.findByText(/Counts include matching stored crashes in this area, even those beyond the map limit/)).toBeInTheDocument();
     // And the standing statement about what crash data is.
     expect(screen.getByText(new RegExp(SAFETY_CRASH_DATA_CAVEAT.slice(0, 60)))).toBeInTheDocument();
   });
