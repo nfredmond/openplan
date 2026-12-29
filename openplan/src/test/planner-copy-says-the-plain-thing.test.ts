@@ -246,8 +246,9 @@ const BASELINE: Readonly<Record<string, number>> = {
   // the scan reads it, and its two uses ("nowhere to record revenue") are the verb.
   // "No review history recorded" distinguishes a missing history from a known current status.
   // Paid claims use the verb in “Record retention payment” and “No later payment recorded.”
+  // Four uses in the report file history, including the action "Record delivery".
   // The required empty state "No results recorded" uses the verb.
-  record: 172,
+  record: 176,
   registry: 4,
   resolve: 2,
   scaffold: 0,

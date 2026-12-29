@@ -127,7 +127,8 @@ describe("RtpReportDetail", () => {
   });
 
   it.each([{}, { canWrite: false }, { canWrite: true }, { canWrite: false, permissionsUnavailable: true }])(
-    "isolates packet HTML and prefers the latest artifact timestamp for freshness with permissions %j", (permissions) => {
+    "isolates packet HTML and prefers the latest artifact timestamp for freshness with permissions %j", async (permissions) => {
+    const deliveries = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ userId: "editor", rows: [] }));
     const html = "<style>.grid { grid-template-columns: repeat(2, 1fr); }</style><p>Synthetic packet preview</p><script>window.packetScriptRan = true</script>";
     render(
       <RtpReportDetail
@@ -220,20 +221,25 @@ describe("RtpReportDetail", () => {
       />
     );
     if ("canWrite" in permissions && permissions.canWrite) {
+      expect(await screen.findAllByText("Record delivery")).toHaveLength(2);
+      expect(deliveries).toHaveBeenCalledWith("/api/reports/report-1/deliveries", { cache: "no-store" });
       // A regional plan packet keeps no project evidence chain to regenerate.
       expect(screen.getByTestId("report-detail-controls")).toHaveAttribute("data-evidence-chain-applies", "false");
       expect(screen.getByTestId("rtp-report-section-controls")).toBeInTheDocument();
       expect(screen.queryByLabelText("Read-only report details")).not.toBeInTheDocument();
     } else {
+      expect(deliveries).not.toHaveBeenCalled();
       expect(screen.queryByTestId("report-detail-controls")).not.toBeInTheDocument();
       expect(screen.queryByTestId("rtp-report-section-controls")).not.toBeInTheDocument();
       expect(screen.getByLabelText("Read-only report details")).toBeInTheDocument();
       expect(document.getElementById("detail-title")).toHaveTextContent("Nevada County RTP Packet");
-      expect(screen.getByText("Project pipeline", { selector: "span" }).parentElement).toHaveTextContent(/Included$/);
+      expect(screen.getByText("Project pipeline", { selector: "span" }).parentElement).toHaveTextContent(/^Project pipeline · Included$/);
       // A standard section takes the name the document prints, whatever an older report saved.
-      expect(screen.getByText("Appendix", { selector: "span" }).parentElement).toHaveTextContent(/Excluded$/);
+      expect(screen.getByText("Appendix", { selector: "span" }).parentElement).toHaveTextContent(/^Appendix · Excluded$/);
       expect(screen.queryByText("Saved appendix")).toBeNull();
     }
+    deliveries.mockRestore();
+    expect(screen.getByText("2027–2050")).toBeInTheDocument();
     const frame = screen.getByTitle("Latest report preview");
     expect(frame).toHaveAttribute("srcdoc", html);
     expect(frame).toHaveAttribute("sandbox", "allow-same-origin");

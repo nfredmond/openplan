@@ -26,8 +26,24 @@ Install these database changes in this order, then deploy. They change no saved 
 
 - `20261230000100_record_helpers.sql`
 - `20261230000200_submittal_steps.sql`
+- `20261230000300_report_deliveries.sql`
 - `20261230000400_measure_retention_payments.sql`
 - `20261230000500_measure_observations.sql`
+
+**Projects**
+- Open **Review history** on a project submittal to see when it went out, came back or was accepted, with the agency, reference and reason for a return.
+- Sending a returned submittal again starts the next review round, even after internal review.
+- Staff can correct an entry or withdraw the latest step with a reason. The original stays in the history.
+- Setting an accepted submittal back to Submitted withdraws the recorded acceptance and asks for the reason.
+
+**Reports**
+- Record which organizations received each generated file and when. Correct or withdraw an entry with a reason.
+- An organization whose latest recorded receipt is for an older file in the same format is flagged.
+
+**Invoicing and local measures**
+- Record later retention payments on a paid local measure claim, with a history of corrections and withdrawals.
+- Claims, published oversight pages and annual statements show how much was withheld, paid later and still held.
+- Percentage retention on measure claims, reimbursement requests and client invoices rounds an exact half cent up, so a few figures change by one cent. Saved client invoice totals are not rewritten.
 
 ### Named roads, faster crash maps and clearer comparisons (December 29, 2026)
 

@@ -1,5 +1,5 @@
 import { pagingFake } from "./helpers/paging-fake";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readActiveWorkspaceId } from "@/lib/workspaces/active-workspace";
 vi.mock("@/lib/workspaces/active-workspace", () => ({ readActiveWorkspaceId: vi.fn(), readPageWorkspaceId: async () => null }));
@@ -305,7 +305,13 @@ vi.mock("@/components/reports/rtp-report-detail", async (importOriginal) => {
   }};
 });
 async function renderPage() {
-  render(await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) }));
+  const page = await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) });
+  const deliveries = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ userId: "user-1", rows: [] }));
+  try {
+    await act(async () => { render(page); });
+  } finally {
+    deliveries.mockRestore();
+  }
 }
 
 describe("the RTP branch of the report detail page does not publish a failed read as drift", () => {
@@ -422,6 +428,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     await renderPage();
     expectRtpMembershipQuery();
     expect(screen.getByRole("button", { name: "Save details" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Record delivery of HTML generated / })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^(Re)?generate (HTML|PDF) packet$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Save.*section/i })).toBeInTheDocument();
     // The button and the card beside it name the same thing.
@@ -445,7 +452,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       expectRtpMembershipQuery();
       expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
       expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /Save details|generate.*packet|Save.*section|preset/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Save details|generate.*packet|Save.*section|preset|Record delivery/i })).not.toBeInTheDocument();
       for (const id of ["report-controls", "detail-title", "detail-summary", "detail-status"]) {
         expect(document.getElementById(id)).toBeInTheDocument();
       }
