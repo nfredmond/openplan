@@ -101,6 +101,70 @@ async function readSegmentCrashes(
   return { status: "read", crashes: crashes as BcaSegmentCrash[] };
 }
 
+/** What every plan on one crash acquisition shares, or the reason none of them can be counted. */
+async function readAcquisition(
+  supabase: BcaSafetySupabaseLike,
+  input: { workspaceId: string; projectId: string },
+  ingestRows: unknown[] | null,
+  ingestId: string,
+) {
+  if (!ingestRows) return "The crash acquisition could not be read. That is a failed read, not zero crashes.";
+  const row = ingestRows.map((item) => record(item)).find((item) => item?.id === ingestId) ?? null;
+  const ingest = row ? readSafetyCrashEvidenceIngest(row) : null;
+  if (!ingest) return "This plan's crash acquisition is no longer on the project.";
+  if (ingest.status !== "ready") return "This plan's crash acquisition has not finished.";
+  const basis = highInjuryNetworkBasis(ingest.severityCompleteness);
+  if (!basis) return describeHighInjuryNetworkUnavailable("severity_coverage_unknown");
+  if (!ingest.scopeBounds) return "This acquisition has no usable bounds, so its crashes cannot be placed.";
+  const years = Array.from(new Set(ingest.yearsRequested)).filter((year) => Number.isInteger(year) && year >= 1900 && year <= 2100).sort((a, b) => a - b);
+  if (years.length === 0) return describeHighInjuryNetworkUnavailable("year_scope_unavailable");
+
+  const stored = await supabase.from("safety_crashes").select("id", { count: "exact", head: true })
+    .eq("workspace_id", input.workspaceId).eq("ingest_id", ingest.id);
+  if (!hasCompleteCrashCustody(ingest, stored.error ? null : stored.count ?? null)) return SAFETY_ACQUISITION_CUSTODY_UNAVAILABLE;
+
+  const read = await readSegmentCrashes(supabase, {
+    workspaceId: input.workspaceId, ingestId: ingest.id, bbox: ingest.scopeBounds,
+    severities: highInjuryNetworkSeverities(basis), years,
+  });
+  if (read.status === "failed") return describeHighInjuryNetworkUnavailable("crash_read_failed");
+  if (read.status === "too_many") return describeHighInjuryNetworkUnavailable("too_many_crashes");
+  const { crashes } = read;
+
+  // The same roads the Safety page ranks on. Nothing is looked up here.
+  const usesUsRoads = retainedCrashRoadProvider([ingest], [ingest.id]) === "us-census-tiger-line";
+  const view = usesUsRoads
+    ? await loadRoadView(supabase, input.projectId, { crashes })
+    : { roads: [], isPending: undefined, newerEditionStarted: false };
+  const placements = placeHighInjuryNetworkCrashes({ crashes, basis, roads: view?.roads ?? null, isPending: view?.isPending });
+  if (!view || !placements) return describeHighInjuryNetworkUnavailable("road_read_failed");
+  const { newerEditionStarted } = view;
+  const crashesNotLookedUp = view.isPending ? crashes.filter(view.isPending).length : 0;
+  const caveats: string[] = [];
+  if (ingest.truncated) caveats.push("Retrieval stopped at the record cap, so these counts are a floor.");
+  if (crashesNotLookedUp > 0) {
+    caveats.push(`The roads near ${crashesNotLookedUp.toLocaleString("en-US")} of ${counted(crashes.length, "crash", "crashes")} are not looked up yet, so these counts are not final. Open Safety to look up more.`);
+  }
+  if (view.roads.length === 0) caveats.push("No named road is available near these crashes, so they are grouped by half-mile square, as on the Safety page.");
+  return {
+    offer: {
+      sourceId: ingest.sourceId ?? null,
+      sourceLabel: ingest.sourceLabel ?? "Crash source not recorded",
+      coverage: seriousInjuryAvailabilityForRecord({ sourceId: ingest.sourceId, severityCompleteness: ingest.severityCompleteness }).statement,
+      years,
+      // The ranking falls back to fatal crashes both when the source holds
+      // no injury crashes and when it does not separate the serious ones.
+      // Those are different statements about the source.
+      seriousInjury: basis === "ksi" ? "counted" as const : ingest.severityCompleteness === "fatal_only" ? "not_in_source" as const : "not_separated" as const,
+      caveats,
+      crashesNotLookedUp,
+    },
+    countSegments: (attachments: Parameters<typeof summarizeBcaTreatedSegments>[0]["attachments"]) => summarizeBcaTreatedSegments({
+      attachments, crashes, placements, seriousInjuryCounted: basis === "ksi", years, crashesNotLookedUp, newerEditionStarted,
+    }),
+  };
+}
+
 /**
  * Offer every saved safety plan on this project. `failed` means the plan list
  * itself could not be read, which is not a finding that no plan exists.
@@ -137,62 +201,15 @@ export async function loadBcaSafetyPlanOffers(
       .in("id", ingestIds);
     const ingestRows = ingests.error || !Array.isArray(ingests.data) ? null : ingests.data;
 
+    // Plans on one acquisition share its crashes and roads, so each acquisition is read once.
+    const acquisitions = new Map<string, Awaited<ReturnType<typeof readAcquisition>>>();
     const plans: BcaSafetyPlanOffer[] = [];
     for (const { reportId, reportTitle, plan } of saved) {
       const base = { reportId, reportTitle, ingestId: plan.ingestId };
-      const unavailable = (reason: string) => plans.push({ status: "unavailable", ...base, reason });
-      const row = ingestRows?.map((item) => record(item)).find((item) => item?.id === plan.ingestId) ?? null;
-      const ingest = row ? readSafetyCrashEvidenceIngest(row) : null;
-      if (!ingestRows) { unavailable("The crash acquisition could not be read. That is a failed read, not zero crashes."); continue; }
-      if (!ingest) { unavailable("This plan's crash acquisition is no longer on the project."); continue; }
-      if (ingest.status !== "ready") { unavailable("This plan's crash acquisition has not finished."); continue; }
-      const basis = highInjuryNetworkBasis(ingest.severityCompleteness);
-      if (!basis) { unavailable(describeHighInjuryNetworkUnavailable("severity_coverage_unknown")); continue; }
-      if (!ingest.scopeBounds) { unavailable("This acquisition has no usable bounds, so its crashes cannot be placed."); continue; }
-      const years = Array.from(new Set(ingest.yearsRequested)).filter((year) => Number.isInteger(year) && year >= 1900 && year <= 2100).sort((a, b) => a - b);
-      if (years.length === 0) { unavailable(describeHighInjuryNetworkUnavailable("year_scope_unavailable")); continue; }
-
-      const stored = await supabase.from("safety_crashes").select("id", { count: "exact", head: true })
-        .eq("workspace_id", input.workspaceId).eq("ingest_id", ingest.id);
-      if (!hasCompleteCrashCustody(ingest, stored.error ? null : stored.count ?? null)) { unavailable(SAFETY_ACQUISITION_CUSTODY_UNAVAILABLE); continue; }
-
-      const read = await readSegmentCrashes(supabase, {
-        workspaceId: input.workspaceId, ingestId: ingest.id, bbox: ingest.scopeBounds,
-        severities: highInjuryNetworkSeverities(basis), years,
-      });
-      if (read.status === "failed") { unavailable(describeHighInjuryNetworkUnavailable("crash_read_failed")); continue; }
-      if (read.status === "too_many") { unavailable(describeHighInjuryNetworkUnavailable("too_many_crashes")); continue; }
-
-      // The same roads the Safety page ranks on. Nothing is looked up here.
-      const usesUsRoads = retainedCrashRoadProvider([ingest], [ingest.id]) === "us-census-tiger-line";
-      const view = usesUsRoads ? await loadRoadView(supabase, input.projectId, { crashes: read.crashes }) : { roads: [], isPending: undefined };
-      const placements = placeHighInjuryNetworkCrashes({ crashes: read.crashes, basis, roads: view?.roads ?? null, isPending: view?.isPending });
-      if (!view || !placements) { unavailable(describeHighInjuryNetworkUnavailable("road_read_failed")); continue; }
-      const crashesNotLookedUp = view.isPending ? read.crashes.filter(view.isPending).length : 0;
-      const availability = seriousInjuryAvailabilityForRecord({ sourceId: ingest.sourceId, severityCompleteness: ingest.severityCompleteness });
-      const caveats: string[] = [];
-      if (ingest.truncated) caveats.push("Retrieval stopped at the record cap, so these counts are a floor.");
-      if (crashesNotLookedUp > 0) {
-        caveats.push(`The roads near ${crashesNotLookedUp.toLocaleString("en-US")} of ${counted(read.crashes.length, "crash", "crashes")} are not looked up yet, so these counts are not final. Open Safety to look up more.`);
-      }
-      if (view.roads.length === 0) caveats.push("No named road is available near these crashes, so they are grouped by half-mile square, as on the Safety page.");
-      plans.push({
-        status: "ready",
-        ...base,
-        sourceId: ingest.sourceId ?? null,
-        sourceLabel: ingest.sourceLabel ?? "Crash source not recorded",
-        coverage: availability.statement,
-        years,
-        // The ranking falls back to fatal crashes both when the source holds
-        // no injury crashes and when it does not separate the serious ones.
-        // Those are different statements about the source.
-        seriousInjury: basis === "ksi" ? "counted" : ingest.severityCompleteness === "fatal_only" ? "not_in_source" : "not_separated",
-        caveats,
-        crashesNotLookedUp,
-        segments: summarizeBcaTreatedSegments({
-          attachments: plan.attachments, crashes: read.crashes, placements, seriousInjuryCounted: basis === "ksi", years, crashesNotLookedUp,
-        }),
-      });
+      const acquisition = acquisitions.get(plan.ingestId) ?? await readAcquisition(supabase, input, ingestRows, plan.ingestId);
+      acquisitions.set(plan.ingestId, acquisition);
+      if (typeof acquisition === "string") plans.push({ status: "unavailable", ...base, reason: acquisition });
+      else plans.push({ status: "ready", ...base, ...acquisition.offer, segments: acquisition.countSegments(plan.attachments) });
     }
     return { status: "read", plans, plansNotShown };
   } catch {

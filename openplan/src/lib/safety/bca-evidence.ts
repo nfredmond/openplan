@@ -195,6 +195,10 @@ export const BCA_UNRESOLVED_SEGMENT_REASON =
 export const BCA_SEGMENT_WAITING_REASON =
   "The roads near some of these crashes are not looked up yet, so this segment's crashes cannot be counted here. That is not zero crashes. Open Safety to look up more.";
 
+/** The same, while a newer Census edition is stored for only part of the area: the segment may be a piece of that one. */
+export const BCA_SEGMENT_NEW_EDITION_REASON =
+  "Road names here are being updated to a newer Census edition, so this segment's crashes cannot be counted yet. That is not zero crashes. Open Safety for the whole area, then check again here.";
+
 /**
  * What the source says about serious injuries. `not_in_source`: it records
  * fatal crashes only. `not_separated`: it records injury crashes but does not
@@ -241,6 +245,7 @@ export function summarizeBcaTreatedSegments(input: {
   seriousInjuryCounted: boolean;
   years: readonly number[];
   crashesNotLookedUp: number;
+  newerEditionStarted?: boolean;
 }): BcaTreatedSegment[] {
   const years = Array.from(new Set(input.years)).sort((a, b) => a - b);
   const requested = new Set(years);
@@ -263,7 +268,10 @@ export function summarizeBcaTreatedSegments(input: {
       }),
     };
     if (!segmentsWithCrashes.has(attachment.segmentId)) {
-      return { ...base, status: "unresolved", reason: input.crashesNotLookedUp > 0 ? BCA_SEGMENT_WAITING_REASON : BCA_UNRESOLVED_SEGMENT_REASON };
+      const reason = input.crashesNotLookedUp > 0 ? BCA_SEGMENT_WAITING_REASON
+        : input.newerEditionStarted && attachment.segmentId.startsWith("road:") ? BCA_SEGMENT_NEW_EDITION_REASON
+        : BCA_UNRESOLVED_SEGMENT_REASON;
+      return { ...base, status: "unresolved", reason };
     }
     const byYear = new Map(years.map((year) => [year, { fatal: 0, serious: 0 }]));
     let fatalities = 0;

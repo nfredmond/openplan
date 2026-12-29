@@ -10,7 +10,9 @@ import { roadCell } from "@/lib/safety/road-cell-grid";
 import { SAFETY_COUNTERMEASURES } from "@/lib/safety/countermeasures";
 import { addBcaSafetyStream } from "@/lib/bca/workbench/safety-evidence";
 import {
+  BCA_SEGMENT_NEW_EDITION_REASON,
   BCA_SEGMENT_WAITING_REASON,
+  BCA_UNRESOLVED_SEGMENT_REASON,
   summarizeBcaTreatedSegments,
   type BcaCountedSegment,
   type BcaSegmentCrash,
@@ -253,6 +255,39 @@ describe("crashes offered on a saved safety plan's treated segments", () => {
     const read = await loadBcaSafetyPlanOffers(fakeClient(tables).client, { workspaceId: WS, projectId: PROJECT });
     if (read.status !== "read" || read.plans[0].status !== "ready") throw new Error("plan not ready");
     expect(read.plans[0].segments[0]).toMatchObject({ status: "unresolved", reason: BCA_SEGMENT_WAITING_REASON });
+  });
+
+  // A plan saved from a zoomed Safety view can rank on a newer edition than the
+  // whole acquisition does, until that edition covers all of it.
+  it("says road names are being updated when a newer edition is stored for part of the area", async () => {
+    const tables = tablesFor(ccrsCrashes(), "kabco_full", "ccrs-ca");
+    const newer = "road:cccccccccccccccc:0";
+    const attachments = tables.reports[0].metadata_json.safetyActionPlan.attachments;
+    attachments.push({ ...attachments[0], segmentId: newer }, { ...attachments[0], segmentId: "grid:-14972:6143" });
+    const reasons = async () => {
+      const read = await loadBcaSafetyPlanOffers(fakeClient(tables).client, { workspaceId: WS, projectId: PROJECT });
+      if (read.status !== "read" || read.plans[0].status !== "ready") throw new Error("plan not ready");
+      return read.plans[0].segments.map((segment) => (segment.status === "counted" ? "counted" : segment.reason));
+    };
+    // One edition: the segment is simply gone.
+    expect(await reasons()).toEqual(["counted", BCA_UNRESOLVED_SEGMENT_REASON, BCA_UNRESOLVED_SEGMENT_REASON]);
+    tables.safety_road_cells = [...roadCells, { ...roadCells[0], source_vintage: "2027-01-01", roads: [piece(newer, "Treated Road", 39.5)], confirmed_count: 1 }];
+    expect(await reasons()).toEqual(["counted", BCA_SEGMENT_NEW_EDITION_REASON, BCA_UNRESOLVED_SEGMENT_REASON]);
+  });
+
+  it("reads the crashes and roads of an acquisition once for all its plans", async () => {
+    const tables = tablesFor(ccrsCrashes(), "kabco_full", "ccrs-ca");
+    const one = fakeClient(tables);
+    await loadBcaSafetyPlanOffers(one.client, { workspaceId: WS, projectId: PROJECT });
+    const other = { ...tables.reports[0], id: "88888888-8888-4888-8888-888888888888", title: "Second plan",
+      metadata_json: { safetyActionPlan: { ingestId: INGEST, attachments: [{ segmentId: segmentB, segmentLabel: "Other Road", countermeasureIds: [SAFETY_COUNTERMEASURES[0].id] }] } } };
+    tables.reports.push(other);
+    const two = fakeClient(tables);
+    const read = await loadBcaSafetyPlanOffers(two.client, { workspaceId: WS, projectId: PROJECT });
+    expect(two.calls.length).toBe(one.calls.length);
+    // Each plan still gets its own segments.
+    if (read.status !== "read") throw new Error("read failed");
+    expect(read.plans.map((plan) => plan.status === "ready" && counted(plan.segments[0]).fatalCrashes).sort()).toEqual([1, 3]);
   });
 
   // Twenty-five newer reports carry no safety plan. The plan must still be found.
