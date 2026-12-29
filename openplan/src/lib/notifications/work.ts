@@ -107,7 +107,7 @@ import {
   MEASURE_CLAIM_SWEEP_COLUMNS,
 } from "@/lib/measures/claims";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
-import { GRANT_DECISION_LABEL, fundingAwardEndsWork, fundingClosingText, fundingDeadlineFacts, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
+import { GRANT_DECISION_LABEL, fundingAwardEndsWork, fundingClosing, fundingClosingText, fundingDeadlineFacts, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import { awardSpendByDue } from "@/lib/my-work/sources";
 import { inBatches, readEveryPage, readEveryPageByIds, type PagedReadOptions, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
@@ -737,12 +737,13 @@ const grantApplicationsSource: SweepSource = {
     if (fundingAwardEndsWork(fundingDeadlineFacts(row))) return [];
     if (row.decision_state !== "pursue" || ["archived", "awarded"].includes(String(row.opportunity_status))) return [];
     const workspaceId = asString(row.workspace_id);
-    const closesAt = asString(row.closes_at);
+    const closesAt = fundingClosing(asString(row.closes_at));
     const recipient = asString(row.created_by);
-    if (!workspaceId || !closesAt || !recipient || !Number.isFinite(Date.parse(closesAt))) return [];
-    if (wasPastWhenEntered(closesAt, asString(row.created_at))) return [];
+    if (!workspaceId || !closesAt || !recipient) return [];
+    if (wasPastWhenEntered(asString(row.closes_at), asString(row.created_at))) return [];
     const timeZone = zoneOf(calendarFor(workspaceId));
-    const dueOn = todayIn(timeZone, new Date(closesAt));
+    const dueOn = calendarDayOf(closesAt, timeZone);
+    if (!dueOn) return [];
     const isOverdue = isTimestampPast(closesAt, now);
     const closes = formatRecordedMoment(closesAt, timeZone) ?? dueOn;
     return [{

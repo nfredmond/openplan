@@ -224,6 +224,7 @@ export const HT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.subscribeFailed": "Nou pa t kapab enskri ou kounye a. Tanpri eseye ankò.",
   "portal.cancelReply": "Anile repons lan",
   "portal.removePhoto": "Retire foto a",
+  "portal.photoKept": "Foto ou te tache anvan an toujou tache.",
   "portal.shareAnother": "Pataje yon lòt repons",
   "portal.sortBy": "Klase pa",
   "survey.title": "Sondaj",

@@ -234,7 +234,6 @@ export function PortalSubmissionForm({
   // An upload can survive a failed submit and a reload. Older drafts have no filename.
   const [uploadedPhotoName, setUploadedPhotoName] = useState<string | null>(null);
   const photoName = photoFile?.name ?? uploadedPhotoName;
-  const photoLabel = photoName || t("portal.photoItemAlt");
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<PortalDisclosureView | null>(null);
   const [website, setWebsite] = useState("");
@@ -308,6 +307,7 @@ export function PortalSubmissionForm({
           setInlineGeometry(parsedGeometry?.ok ? parsedGeometry.geometry : null);
           if(parsedGeometry?.ok && parsedGeometry.geometry)restoreStage.current?.(parsedGeometry.geometry);
           if (saved.receipt) { setReceipt(saved.receipt); setSubmitted(true); }
+          // A photo that reached the server before the reload is shown as attached, with a way to remove it.
           const uploaded = !saved.receipt && localStorage.getItem(`openplan-engagement-photo:${shareToken}:${saved.requestId}`);
           setUploadedPhotoName(uploaded ? (typeof saved.photoName === "string" ? saved.photoName : "") : null);
           if (saved.configurationVersionId && saved.configurationVersionId !== configurationVersionId && !saved.receipt) setDraftWarning("recovery.changed");
@@ -542,6 +542,7 @@ export function PortalSubmissionForm({
       submittedBy,
       geometry,
       photoFile,
+      keepUploadedPhoto: uploadedPhotoName !== null,
       website,
       demographics: demographicsEnabled
         ? { ageBand, zip5, primaryLanguage, raceEthnicity, householdTenure }
@@ -1049,7 +1050,10 @@ export function PortalSubmissionForm({
                       className="h-20 w-20 rounded-lg border border-border object-cover"
                     />
                   ) : (
-                    <span className="[overflow-wrap:anywhere]" dir="auto">{photoLabel}</span>
+                    <div className="min-w-0 text-sm text-foreground">
+                      <p>{t("portal.photoKept")}</p>
+                      {photoName ? <p className="[overflow-wrap:anywhere]" dir="auto">{photoName}</p> : null}
+                    </div>
                   )}
                   {/*
                     A WAY TO UNDO IT. Clearing the file input is not something a
@@ -1227,7 +1231,7 @@ export function PortalSubmissionForm({
                 <figure className="mt-2 flex items-center gap-2 text-sm">
                   {/* eslint-disable-next-line @next/next/no-img-element -- local object URL preview */}
                   {photoPreviewUrl ? <img src={photoPreviewUrl} alt={t("portal.photoPreviewAlt")} className="size-12 shrink-0 rounded object-cover" /> : null}
-                  <figcaption className="[overflow-wrap:anywhere]" dir="auto">{photoLabel}</figcaption>
+                  <figcaption className="[overflow-wrap:anywhere]" dir="auto">{photoName || t("portal.photoKept")}</figcaption>
                 </figure>
               ) : null}
               <div className="mt-2 space-y-1 text-sm text-muted-foreground [overflow-wrap:anywhere]" data-testid="portal-review-location">

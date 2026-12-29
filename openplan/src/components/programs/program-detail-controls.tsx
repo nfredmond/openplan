@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Save, Settings2 } from "lucide-react";
 import { ProgramProjectPicker } from "@/components/programs/program-project-picker";
+import { changedFields } from "@/lib/api/changed-fields";
 import { changedLinks } from "@/lib/api/link-changes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -149,11 +150,10 @@ export function ProgramDetailControls({
     try {
       // Only what was changed here is sent. Anything another person saved since
       // this page loaded stays, and so does a date's stored time to the second.
-      const changes: Record<string, unknown> = {};
-      for (const field of Object.keys(details) as Array<keyof Details>) {
-        if (details[field] !== savedDetails[field]) changes[field] = storedValue(field, details[field], timeZone);
+      const changes: Record<string, unknown> = changedLinks(savedLinks, links);
+      for (const [field, value] of Object.entries(changedFields(savedDetails, details))) {
+        changes[field] = storedValue(field as keyof Details, value, timeZone);
       }
-      Object.assign(changes, changedLinks(savedLinks, links));
       if (Object.keys(changes).length === 0) {
         setMessage("No changes to save.");
         return;

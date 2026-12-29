@@ -44,6 +44,8 @@ import type { CorridorGeometry, HomeGeographyLoadState } from "./_types";
  */
 
 type ExploreStudyAreaPanelProps = {
+  /** Leaves out the inputs and keeps what says which area the map shows. */
+  readOnly?: boolean;
   /** The page's study area. `null` until something sets one. */
   corridorGeojson: CorridorGeometry | null;
   /** Publishes a new study area, or `null` when it is cleared. */
@@ -74,6 +76,7 @@ type ExploreStudyAreaPanelProps = {
 };
 
 export function ExploreStudyAreaPanel({
+  readOnly = false,
   corridorGeojson,
   onCorridorChange,
   onPlaceResolved,
@@ -131,12 +134,19 @@ export function ExploreStudyAreaPanel({
   // project area has no name at all, and inventing "Custom study area" for it
   // would hide that it was inherited rather than picked.
   const inheritedPlace = studyArea.label ? ` (${studyArea.label})` : "";
-  const inheritedFromCopy =
-    studyArea.origin === "project"
-      ? `Prefilled from the study area of ${
-          openedForProject?.name ?? "the project this page was opened for"
-        }${inheritedPlace}. Change or clear it here. The project record itself is not affected.`
-      : `Prefilled from this workspace's home geography${inheritedPlace}. Change or clear it here. The workspace setting itself is not affected.`;
+  const fromProject = studyArea.origin === "project";
+  const inheritedFrom = `${
+    fromProject
+      ? `the study area of ${openedForProject?.name ?? "the project this page was opened for"}`
+      : "this workspace's home geography"
+  }${inheritedPlace}`;
+  const inheritedFromCopy = readOnly
+    ? `The map shows ${inheritedFrom}.`
+    : `Prefilled from ${inheritedFrom}. Change or clear it here. The ${
+        fromProject ? "project record" : "workspace setting"
+      } itself is not affected.`;
+
+  if (readOnly && !projectAreaNotice && !inheritedIsCurrent) return null;
 
   return (
     <>
@@ -144,14 +154,18 @@ export function ExploreStudyAreaPanel({
         <div className="analysis-studio-header">
           <div className="analysis-studio-heading">
             <h2 className="analysis-studio-title">Study area</h2>
-            <p className="analysis-studio-description">
-              Search for a place or draw the area below. This sets the boundary for the run; it does
-              not analyze anything on its own.
-            </p>
+            {readOnly ? null : (
+              <p className="analysis-studio-description">
+                Search for a place or draw the area below. This sets the boundary for the run; it does
+                not analyze anything on its own.
+              </p>
+            )}
           </div>
-          <StatusBadge tone={hasStudyArea ? "success" : "neutral"}>
-            {hasStudyArea ? "Study area set" : "No study area yet"}
-          </StatusBadge>
+          {readOnly ? null : (
+            <StatusBadge tone={hasStudyArea ? "success" : "neutral"}>
+              {hasStudyArea ? "Study area set" : "No study area yet"}
+            </StatusBadge>
+          )}
         </div>
 
         <div className="analysis-studio-body">
@@ -180,7 +194,7 @@ export function ExploreStudyAreaPanel({
 
           {inheritedIsCurrent ? <p className="analysis-studio-note">{inheritedFromCopy}</p> : null}
 
-          {homeGeographyLoadState === "loaded" && studyArea.origin === "none" && !hasStudyArea ? (
+          {!readOnly && homeGeographyLoadState === "loaded" && studyArea.origin === "none" && !hasStudyArea ? (
             <p className="analysis-studio-note">
               No home geography is set for this workspace, so nothing is preselected. A workspace owner
               or admin can set one in{" "}
@@ -191,14 +205,14 @@ export function ExploreStudyAreaPanel({
             </p>
           ) : null}
 
-          {homeGeographyLoadState === "unavailable" && studyArea.origin !== "project" ? (
+          {!readOnly && homeGeographyLoadState === "unavailable" && studyArea.origin !== "project" ? (
             <p className="analysis-studio-note">
               This workspace&apos;s home geography could not be checked, so nothing is preselected.
               Search for the place below.
             </p>
           ) : null}
 
-          <StudyAreaPicker
+          {readOnly ? null : <StudyAreaPicker
             corridorText={corridorText}
             onCorridorChange={handlePickerChange}
             onPlaceResolved={onPlaceResolved}
@@ -209,13 +223,15 @@ export function ExploreStudyAreaPanel({
             // inherited boundary anonymous. An uploaded file is an area the
             // panel cannot vouch for at all, so it carries no label.
             externalLabel={inheritedIsCurrent ? studyArea.originLabel : null}
-          />
+          />}
         </div>
       </section>
 
-      <div className="analysis-studio-surface-slot">
-        <CorridorUpload onUpload={handleUpload} isCurrentBoundary={uploadIsCurrent} />
-      </div>
+      {readOnly ? null : (
+        <div className="analysis-studio-surface-slot">
+          <CorridorUpload onUpload={handleUpload} isCurrentBoundary={uploadIsCurrent} />
+        </div>
+      )}
     </>
   );
 }

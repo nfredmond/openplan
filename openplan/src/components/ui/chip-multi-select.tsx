@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import { Plus, Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { MetaItem, MetaList } from "@/components/ui/meta-item";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 
 export type ChipMultiSelectOption = {
@@ -133,26 +132,24 @@ export function ChipMultiSelect({
         ) : filteredOptions.length === 0 ? (
           <p className="text-sm text-muted-foreground">{emptyResultsLabel}</p>
         ) : (
-          <ScrollArea className="max-h-44 border border-border/60 bg-background/75">
-            <div className="grid gap-2 p-2">
-              {filteredOptions.slice(0, 12).map((option) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  onClick={() => addOption(option.id)}
-                  className="module-record-row is-interactive flex items-center justify-between gap-3 rounded-none px-3 py-2 text-left"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-foreground">{option.label}</p>
-                    {option.hint ? <p className="truncate text-xs text-muted-foreground">{option.hint}</p> : null}
-                  </div>
-                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center border-l-2 border-border/70 bg-background text-muted-foreground">
-                    <Plus className="h-4 w-4" />
-                  </span>
-                </button>
-              ))}
-            </div>
-          </ScrollArea>
+          <div className="grid max-h-44 grid-cols-1 gap-2 overflow-y-auto border border-border/60 bg-background/75 p-2">
+            {filteredOptions.slice(0, 12).map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => addOption(option.id)}
+                className="module-record-row is-interactive flex items-center justify-between gap-3 rounded-none px-3 py-2 text-left"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-foreground">{option.label}</p>
+                  {option.hint ? <p className="truncate text-xs text-muted-foreground">{option.hint}</p> : null}
+                </div>
+                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center border-l-2 border-border/70 bg-background text-muted-foreground">
+                  <Plus className="h-4 w-4" />
+                </span>
+              </button>
+            ))}
+          </div>
         )}
 
         {filteredOptions.length > 12 ? (

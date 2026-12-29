@@ -41,7 +41,7 @@ describe("EngagementNotificationsInbox", () => {
     try {
       const markups = ["UTC", "America/Los_Angeles", "Pacific/Honolulu"].map((zone) => {
         process.env.TZ = zone;
-        return renderToStaticMarkup(<EngagementNotificationsInbox calendar={{ timeZone: "America/Los_Angeles", source: "workspace_setting" }} campaignId="c1" initialNotifications={[notif()]} />);
+        return renderToStaticMarkup(<EngagementNotificationsInbox canWrite calendar={{ timeZone: "America/Los_Angeles", source: "workspace_setting" }} campaignId="c1" initialNotifications={[notif()]} />);
       });
       expect(markups[0]).toContain("July 21, 2026 at 17:00 (America/Los_Angeles)");
       expect(markups[1]).toBe(markups[0]);
@@ -58,13 +58,13 @@ describe("EngagementNotificationsInbox", () => {
   });
 
   it("shows an empty state when there is no activity", () => {
-    render(<EngagementNotificationsInbox calendar={null} campaignId="c1" initialNotifications={[]} />);
+    render(<EngagementNotificationsInbox canWrite calendar={null} campaignId="c1" initialNotifications={[]} />);
     expect(screen.getByText("No activity yet.")).toBeTruthy();
   });
 
   it("renders notifications with an unread count and marks one read", async () => {
     const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue({ ok: true, json: async () => ({ ok: true }) } as unknown as Response);
-    render(<EngagementNotificationsInbox calendar={null} campaignId="c1" initialNotifications={[notif()]} />);
+    render(<EngagementNotificationsInbox canWrite calendar={null} campaignId="c1" initialNotifications={[notif()]} />);
 
     expect(screen.getByText(/1 unread/i)).toBeTruthy();
     expect(screen.getByText("New public submission on “Downtown”")).toBeTruthy();
@@ -78,11 +78,21 @@ describe("EngagementNotificationsInbox", () => {
 
   it("mark-all-read posts markAllRead and clears the unread count", async () => {
     const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue({ ok: true, json: async () => ({ ok: true }) } as unknown as Response);
-    render(<EngagementNotificationsInbox calendar={null} campaignId="c1" initialNotifications={[notif(), notif({ id: "n2" })]} />);
+    render(<EngagementNotificationsInbox canWrite calendar={null} campaignId="c1" initialNotifications={[notif(), notif({ id: "n2" })]} />);
 
     fireEvent.click(screen.getByRole("button", { name: /mark all read/i }));
     await waitFor(() => expect(markCalls(fetchSpy)).toHaveLength(1));
     expect(JSON.parse((markCalls(fetchSpy)[0][1] as RequestInit).body as string)).toEqual({ markAllRead: true });
     await screen.findByText(/All caught up/i);
+  });
+
+  it("leaves a viewer the activity, with nothing to change and no delivery record", () => {
+    const fetchSpy = vi.spyOn(global, "fetch");
+    render(<EngagementNotificationsInbox canWrite={false} campaignId="c1" initialNotifications={[notif()]} />);
+    expect(screen.getByText("New public submission on “Downtown”")).toBeTruthy();
+    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(screen.queryByTestId("email-delivery-panel")).toBeNull();
+    // The delivery read refuses this role, so it is not asked.
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

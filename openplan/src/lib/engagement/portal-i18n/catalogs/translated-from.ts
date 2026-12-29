@@ -332,6 +332,8 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   "portal.photoUnreadable": "15514936",
   // Unreviewed machine translations of the survey save instructions.
   "survey.draftDeviceOnly": "2856a90e",
+  // Agent translation of the line that says an uploaded photo is still attached after a reload.
+  "portal.photoKept": "4098f7d6",
 };
 
 export const PORTAL_CATALOG_TRANSLATED_FROM: Partial<Record<PortalLocale, PortalCatalogSources>> = {

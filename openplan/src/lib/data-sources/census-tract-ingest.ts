@@ -215,7 +215,10 @@ export async function ingestCensusTractsForCounty(
       p_pop_total: demographics.population,
       p_pop_white: demographics.popWhiteNonHispanic,
       p_households: demographics.totalHouseholds,
-      p_households_zero_vehicle: demographics.zeroVehicleHouseholds,
+      // Null when the ACS withheld the owner or renter count: the sum of what
+      // was left is not the tract's count, and the view then reports no share.
+      p_households_zero_vehicle:
+        demographics.overlayAvailability?.zeroVehiclePct === false ? null : demographics.zeroVehicleHouseholds,
       p_median_household_income: demographics.medianIncome,
       p_pop_below_poverty: demographics.popBelowPoverty,
       // The universes each rate is divided by, stored alongside the counts they

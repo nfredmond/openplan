@@ -39,6 +39,7 @@ import { useRouter } from "next/navigation";
 import { CalendarRange, Loader2, PencilLine, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { changedFields } from "@/lib/api/changed-fields";
 import { GuidedFlow, GuidedFlowRow, useGuidedFlow } from "@/components/ui/guided-flow";
 import { Input } from "@/components/ui/input";
 import type { RtpHorizonBandInput } from "@/lib/rtp/fiscal-constraint";
@@ -459,7 +460,8 @@ function HorizonBandForm({
 export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizonBandEditorProps) {
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirmDialog();
-  const [editingBandId, setEditingBandId] = useState<string | null>(null);
+  // The period as its form opened on it. A save names only what differs.
+  const [editingBand, setEditingBand] = useState<RtpHorizonBandInput | null>(null);
   const [pendingBandId, setPendingBandId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   // Scoped to the band it belongs to: a refused delete has to appear beside the
@@ -492,19 +494,15 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
    * every field the server can put words in, in the server's order — is written
    * once and cannot drift between them.
    */
-  async function writeBand(values: BandValues, bandId: string | null) {
+  async function writeBand(values: Partial<BandValues>, bandId: string | null) {
     const response = await fetch(`/api/rtp-cycles/${rtpCycleId}/horizon-bands`, {
       method: bandId ? "PATCH" : "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         ...(bandId ? { bandId } : {}),
-        label: values.label,
-        startYear: values.startYear,
-        endYear: values.endYear,
-        // null, not undefined: clearing this field means "go back to assuming
-        // the midpoint", which an omitted key would silently decline to do.
-        escalationTargetYear: values.escalationTargetYear,
-        costEstimateBasis: values.costEstimateBasis,
+        // An emptied escalation year arrives as null, not left out: clearing it
+        // means "go back to assuming the midpoint".
+        ...values,
         // One PAST the highest in use, not the count. After a removal the
         // count collides with a sort order already taken, and
         // `buildRtpFiscalConstraint` sorts bands by `sortOrder` first — two
@@ -538,16 +536,23 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
     return payload;
   }
 
-  async function submitBand(values: BandValues, bandId: string | null) {
+  async function submitBand(values: BandValues, opened: RtpHorizonBandInput) {
+    const bandId = opened.id;
     setError(null);
     setNotice(null);
+    const { label, startYear, endYear, escalationTargetYear, costEstimateBasis } = opened;
+    const changes = changedFields<BandValues>({ label, startYear, endYear, escalationTargetYear, costEstimateBasis }, values);
+    if (Object.keys(changes).length === 0) {
+      setEditingBand(null);
+      return;
+    }
     setIsSaving(true);
     setPendingBandId(bandId);
 
     try {
-      await writeBand(values, bandId);
+      await writeBand(changes, bandId);
 
-      setEditingBandId(null);
+      setEditingBand(null);
       router.refresh();
     } catch (caught) {
       setError({
@@ -890,26 +895,25 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
       {orderedBands.length > 0 ? (
         <ul className="space-y-2">
           {orderedBands.map((band) => {
-            const isEditing = editingBandId === band.id;
             const isPending = pendingBandId === band.id && isSaving;
             const rowError = errorFor(band.id);
             const assumedYear = bandMidpoint(band.startYear, band.endYear);
             const basis = COST_BASIS_OPTIONS.find((option) => option.value === band.costEstimateBasis);
 
-            if (isEditing) {
+            if (editingBand?.id === band.id) {
               return (
                 <li key={band.id}>
                   <HorizonBandForm
                     idPrefix={`rtp-band-${band.id}`}
                     heading={`Planning period: ${band.label}`}
-                    initialDraft={draftFromBand(band)}
+                    initialDraft={draftFromBand(editingBand)}
                     submitLabel="Save period"
                     isSaving={isPending}
                     isBlocked={isSaving && !isPending}
                     serverError={rowError}
-                    onSubmit={(values) => void submitBand(values, band.id)}
+                    onSubmit={(values) => void submitBand(values, editingBand)}
                     onCancel={() => {
-                      setEditingBandId(null);
+                      setEditingBand(null);
                       setError(null);
                     }}
                   />
@@ -949,7 +953,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
                         size="sm"
                         disabled={isSaving}
                         onClick={() => {
-                          setEditingBandId(band.id);
+                          setEditingBand(band);
                           setError(null);
                         }}
                       >

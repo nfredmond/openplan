@@ -12,6 +12,7 @@ import { evaluateReportArtifactGate } from "@/lib/stage-gates/report-artifacts";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
 import {
+  unjudgedTractsNote,
   federalJustice40ShortStatus,
   PROGRAM_DISCONTINUED_CAVEAT,
 } from "@/lib/data-sources/equity-designation/disclosure";
@@ -284,6 +285,11 @@ function buildHtml(
 ): string {
   const stored = (run.metrics ?? {}) as Record<string, unknown>;
   const m = presentRunMetrics(stored);
+  const proxyNote = unjudgedTractsNote(m.proxyUnjudgedTracts);
+  const proxyCount = typeof m.disadvantagedTracts === "number"
+    ? fmt(m.disadvantagedTracts) + (typeof m.tractCount === "number" ? " of " + fmt(m.tractCount) : "") +
+      (typeof m.pctDisadvantaged === "number" ? " (" + pct(m.pctDisadvantaged) + ")" : "") + proxyNote
+    : NOT_MEASURED;
   const estimated = resolveEstimatedDomains(stored);
   const orAbsent = (key: string) => esc(String(m[key] ?? absentFigureLabel(stored, key)));
   const countOf = (key: string, isEstimate: boolean) =>
@@ -521,13 +527,13 @@ ${transitCaveats
 <h2>Equity &amp; Environmental Justice</h2>
 <table>
   <tr><th>Metric</th><th>Value</th></tr>
-  <tr><td>Disadvantaged Tracts (proxy screening, not CEJST)</td><td>${typeof m.disadvantagedTracts === "number" ? `${fmt(m.disadvantagedTracts)} of ${fmt(m.tractCount as number)} (${pct(m.pctDisadvantaged as number)})` : NOT_MEASURED}</td></tr>
+  <tr><td>Disadvantaged Tracts (proxy screening, not CEJST)</td><td>${proxyCount}</td></tr>
   <tr><td>Low-Income Tracts (median household income below ${esc(proxyLowIncomeLine())})</td><td>${fmt(m.lowIncomeTracts as number)}</td></tr>
   <tr><td>High-Poverty Tracts (&ge;${EQUITY_PROXY_THRESHOLDS.highPovertyPct}%)</td><td>${fmt(m.highPovertyTracts as number)}</td></tr>
   <tr><td>High-Minority Tracts (&ge;${EQUITY_PROXY_THRESHOLDS.highMinorityPct}%)</td><td>${fmt(m.highMinorityTracts as number)}</td></tr>
   <tr><td>Low Vehicle Access Tracts (&ge;${EQUITY_PROXY_THRESHOLDS.lowVehicleAccessPct}% zero-vehicle households)</td><td>${fmt(m.lowVehicleAccessTracts as number)}</td></tr>
   <tr><td>Transit Dependency Tracts (&ge;${EQUITY_PROXY_THRESHOLDS.transitDependencyPct}% transit commute share)</td><td>${fmt(m.highTransitDependencyTracts as number)}</td></tr>
-  <tr><td>Burdened Low-Income Tracts</td><td>${fmt(m.burdenedLowIncomeTracts as number)}</td></tr>
+  <tr><td>Burdened Low-Income Tracts</td><td>${typeof m.burdenedLowIncomeTracts === "number" ? fmt(m.burdenedLowIncomeTracts) + proxyNote : NOT_MEASURED}</td></tr>
   <tr><td>Proxy screening method</td><td>${esc(String(m.equitySource ?? "proxy-census"))} (ACS income + burden, not a federal designation)</td></tr>
   <tr><td>Federal Justice40 / CEJST determination</td><td>${
     federalJ40
@@ -535,7 +541,7 @@ ${transitCaveats
       : "Not recorded (legacy run: equity shown is an ACS proxy, not CEJST)"
   }</td></tr>
 </table>
-<p class="note"><strong>What the proxy counts:</strong> ${esc(proxyFlagRule())} ${esc(proxyLowIncomeRule())} A count of zero means no tract met those fixed lines. It is not a finding that no disadvantaged community is present.</p>
+<p class="note"><strong>What the proxy counts:</strong> ${esc(proxyFlagRule())} ${esc(proxyLowIncomeRule())} ${proxyNote ? "A count of zero applies only to the tracts that could be judged." : "A count of zero means no tract met those fixed lines."} It is not a finding that no disadvantaged community is present.</p>
 <p class="note"><strong>What the equity score counts:</strong> ${esc(equityScoreMeaning())}</p>
 
 ${title6Flags.length > 0 ? `

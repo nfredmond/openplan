@@ -224,6 +224,7 @@ export const TL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.subscribeFailed": "Hindi namin kayo mairehistro sa ngayon. Pakisubukang muli.",
   "portal.cancelReply": "Kanselahin ang sagot",
   "portal.removePhoto": "Alisin ang larawan",
+  "portal.photoKept": "Nakalakip pa rin ang nauna ninyong larawan.",
   "portal.shareAnother": "Magbahagi ng isa pang sagot",
   "portal.sortBy": "Ayusin ayon sa",
   "survey.title": "Sarbey",

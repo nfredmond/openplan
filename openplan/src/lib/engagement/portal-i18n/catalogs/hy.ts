@@ -224,6 +224,7 @@ export const HY_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.subscribeFailed": "Այս պահին չհաջողվեց Ձեզ գրանցել։ Խնդրում ենք կրկին փորձել։",
   "portal.cancelReply": "Չեղարկել պատասխանը",
   "portal.removePhoto": "Հեռացնել լուսանկարը",
+  "portal.photoKept": "Ձեր նախկին լուսանկարը դեռ կցված է։",
   "portal.shareAnother": "Ուղարկել ևս մեկ պատասխան",
   "portal.sortBy": "Դասավորել ըստ",
   "survey.title": "Հարցում",

@@ -6,6 +6,11 @@ import type { SurveyQuestionAggregation } from "@/lib/engagement/survey-response
 
 // Presentational only — the page computes aggregateCampaignSurvey() with a
 // service-role client (the sensitive reads stay confined to survey-responses.ts).
+//
+// These cards show each answer's exact count, small ones too. They are on a
+// staff page where every response can be opened, and reviewing responses needs
+// the counts. The comparison table below hides small groups; why the two differ
+// is written on `SurveyComparison`.
 
 type Agg = { n: number; lowN: boolean };
 

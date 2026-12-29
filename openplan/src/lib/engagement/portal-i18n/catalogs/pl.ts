@@ -224,6 +224,7 @@ export const PL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.subscribeFailed": "Nie udało się teraz zapisać. Prosimy spróbować ponownie.",
   "portal.cancelReply": "Anuluj odpowiedź",
   "portal.removePhoto": "Usuń zdjęcie",
+  "portal.photoKept": "Wcześniejsze zdjęcie jest nadal dołączone.",
   "portal.shareAnother": "Wyślij kolejną odpowiedź",
   "portal.sortBy": "Sortuj według",
   "survey.title": "Ankieta",

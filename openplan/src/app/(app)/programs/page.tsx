@@ -15,7 +15,7 @@ import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-m
 import { likelyFundingOpportunities } from "@/lib/projects/funding";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { createClient } from "@/lib/supabase/server";
-import { formatDeadline } from "@/lib/grants/deadline-edit";
+import { formatDeadline, fundingOpening } from "@/lib/grants/deadline-edit";
 import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
@@ -1069,7 +1069,7 @@ export default async function ProgramsPage({
                     <span className="module-record-chip">Lead contact {opportunity.owner_label ?? "Not set"}</span>
                     <span className="module-record-chip">Application frequency {opportunity.cadence_label ?? "Not set"}</span>
                     <span className="module-record-chip">Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</span>
-                    <span className="module-record-chip">Opens {formatDeadline(opportunity.opens_at, "opens", calendar.timeZone)}</span>
+                    <span className="module-record-chip">Opens {formatDeadline(fundingOpening(opportunity), "opens", calendar.timeZone)}</span>
                     <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes", calendar.timeZone)}</span>
                     <span className="module-record-chip">Decision due {formatDeadline(opportunity.decision_due_at, "decision", calendar.timeZone)}</span>
                     <span className="module-record-chip">Project {opportunity.project?.name ?? "None"}</span>

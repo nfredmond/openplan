@@ -333,3 +333,16 @@ export function toFundingOpportunityDraft(opportunity: GrantsGovOpportunity): Fu
     summary: truncateForField(summaryParts.join(" "), 4000),
   };
 }
+
+/**
+ * Whether an opportunity was tracked from a grants.gov listing, by the words
+ * `toFundingOpportunityDraft` puts in its frequency and summary. Either one is
+ * enough, so rewriting the other does not lose the source. Older records have
+ * a dash where the colon is now.
+ */
+export function isTrackedGrantsGovListing(row: { cadence_label?: string | null; summary?: string | null }): boolean {
+  return (
+    /^grants\.gov \w+(?::| \u2014) (?:closes|verify) /.test(row.cadence_label ?? "") ||
+    /^grants\.gov opportunity .+? \(\w+\)\./.test(row.summary ?? "")
+  );
+}

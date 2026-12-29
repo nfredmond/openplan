@@ -33,7 +33,7 @@ import { absentFigureLabel } from "@/lib/analysis/run-evidence";
 import { replyLink, withoutRecordLinks } from "@/lib/assistant/reply-links";
 import { buildInvoicingHref } from "@/lib/invoicing/triage-links";
 import { resolveWorkspaceCommandHref } from "@/lib/operations/grants-links";
-import { describeFundingDeadlines, FUNDING_CLOSING_SOON_WINDOW_DAYS } from "@/lib/operations/funding-decision-status";
+import { describeFundingDeadlines, FUNDING_CLOSING_SOON_WINDOW_DAYS, fundingClosing } from "@/lib/operations/funding-decision-status";
 import { COVERAGE_STATE_COPY } from "@/lib/safety/client-types";
 import { formatHandoutDay, isTimestampPast } from "@/lib/time/workspace-calendar";
 import { counted } from "@/lib/text/words";
@@ -2020,7 +2020,7 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
   const lead = opportunities?.lead ?? null;
   const leadHref = lead ? `/grants?focusOpportunityId=${lead.id}#funding-opportunity-${lead.id}` : "/grants";
   const isDecision = lead?.deadlineKind === "decision";
-  const leadDate = (isDecision ? lead?.decisionDueAt : lead?.closesAt) ?? null;
+  const leadDate = (isDecision ? lead?.decisionDueAt : fundingClosing(lead?.closesAt)) ?? null;
   const leadDay = leadDate && formatHandoutDay(leadDate, lane?.calendar ?? null);
   const leadIsPast = isTimestampPast(leadDate, new Date());
   const leadLine = lead && leadDay

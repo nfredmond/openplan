@@ -43,9 +43,6 @@ export function ScenarioLinkedReportsSection({
       <div className="module-section-header">
         <div className="module-section-heading">
           <h2 className="module-section-title">Scenario-linked report records</h2>
-          <p className="module-section-description">
-            Lightweight linkage only: reports are shown when they already reference this scenario set&apos;s attached runs.
-          </p>
         </div>
         <div className="module-record-kicker">
           <StatusBadge tone={linkedReportsUnreadable ? "warning" : "neutral"}>

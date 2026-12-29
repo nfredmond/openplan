@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   classifySignInError,
+  isInvalidEmail,
   isResetSessionGone,
   passwordUpdateFailureMessage,
   SIGN_IN_FAILURE_COPY,
@@ -61,7 +62,12 @@ describe("auth form error copy", () => {
     // The page adds the links to sign in and to reset the password after this.
     expect(registered).toBe(SIGN_UP_FAILED);
     expect(signUpFailureMessage({ code: "signup_disabled" })).toBe("New accounts are turned off on this site.");
-    expect(signUpFailureMessage({ code: "email_address_invalid" })).toBe("Check the email address and try again.");
+    expect(signUpFailureMessage({ code: "email_address_invalid" })).toBe("That is not a valid email address. Check it and try again.");
+    // What the provider really answers for "notanemail".
+    expect(
+      isInvalidEmail({ code: "validation_failed", message: "Unable to validate email address: invalid format" })
+    ).toBe(true);
+    expect(isInvalidEmail({ status: 500, message: "Error sending confirmation email" })).toBe(false);
     expect(signUpFailureMessage({ status: 429, code: "over_email_send_rate_limit" })).toMatch(/Too many tries/);
   });
 

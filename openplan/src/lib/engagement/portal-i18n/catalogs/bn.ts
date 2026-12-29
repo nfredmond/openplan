@@ -224,6 +224,7 @@ export const BN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.subscribeFailed": "এই মুহূর্তে আপনাকে নিবন্ধন করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
   "portal.cancelReply": "উত্তর বাতিল করুন",
   "portal.removePhoto": "ছবি সরান",
+  "portal.photoKept": "আপনার আগের ছবিটি এখনও সংযুক্ত আছে।",
   "portal.shareAnother": "আরেকটি উত্তর দিন",
   "portal.sortBy": "সাজানোর ক্রম",
   "survey.title": "জরিপ",

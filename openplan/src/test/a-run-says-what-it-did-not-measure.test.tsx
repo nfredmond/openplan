@@ -5,7 +5,9 @@ import { ExploreResultsBoard } from "@/app/(app)/explore/_components/explore-res
 import type { AnalysisResult } from "@/app/(app)/explore/_components/_types";
 import { buildMetricDeltas } from "@/lib/analysis/compare";
 import { crashEvidenceState, resolveEstimatedDomains } from "@/lib/analysis/estimated-source";
-import { presentRunMetrics, withMeasuredFigures } from "@/lib/analysis/run-evidence";
+import { absentFigureLabel, presentRunMetrics, withMeasuredFigures } from "@/lib/analysis/run-evidence";
+import { scoreValueForPresentation } from "@/lib/analysis/score-presentation";
+import { serializeMetricsToCsv } from "@/lib/export/download";
 import { plainRunText, presentRunResult, presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { buildSourceTransparency } from "@/lib/analysis/source-transparency";
 import { compactModelRunKpiLine } from "@/lib/reports/html";
@@ -203,6 +205,181 @@ describe("a run says what it did not measure", () => {
     expect(crashEvidenceState({ sourceSnapshots: { crashes: { state: "source-unavailable" } } })).toBe("unavailable");
     expect(crashEvidenceState({})).toBe("not_recorded");
     expect(crashEvidenceState(measuredMetrics)).toBe("measured");
+  });
+
+  it("withholds a cut-off crash read an older run saved without a completeness flag", () => {
+    const cut = {
+      totalFatalCrashes: 3, crashReportedTotal: 5200, safetyScore: 70, overallScore: 60, equityScore: 40,
+      sourceSnapshots: { crashes: { source: "state", label: "State records", truncated: true } },
+    };
+    expect(crashEvidenceState(cut)).toBe("withheld");
+    // The partial count and the two scores that read it go. What the source reported stays.
+    expect(presentRunMetrics(cut)).toMatchObject({
+      totalFatalCrashes: null, safetyScore: null, overallScore: null, equityScore: 40, crashReportedTotal: 5200,
+    });
+    expect(absentFigureLabel(cut, "totalFatalCrashes")).toBe("Withheld");
+    expect(buildSourceTransparency(cut).find((item) => item.key === "crashes")?.status).toBe("Withheld");
+    expect(csvRow(serializeMetricsToCsv(presentRunMetrics(cut)))).toMatchObject({ totalFatalCrashes: "", safetyScore: "" });
+    // A score the run itself marked as shown does not outrank the cut-off read.
+    const marked = { ...cut, scorePresentation: { safety: { eligible: true, value: 70 }, overall: { eligible: true, value: 60 } } };
+    expect(scoreValueForPresentation(marked, "safetyScore")).toBeNull();
+    expect(scoreValueForPresentation(marked, "overallScore")).toBeNull();
+    expect(scoreValueForPresentation(marked, "equityScore")).toBe(40);
+
+    const whole = { ...cut, sourceSnapshots: { crashes: { ...cut.sourceSnapshots.crashes, truncated: false } } };
+    expect(presentRunMetrics(whole)).toMatchObject({ totalFatalCrashes: 3, safetyScore: 70, overallScore: 60 });
+  });
+
+  it("never shows a zero crash count from a run that kept no crash record", () => {
+    const legacy = { totalFatalCrashes: 0, totalFatalities: 0, totalInjuryCrashes: 4 };
+    const presented = presentRunMetrics(legacy);
+    expect(presented).toEqual({
+      totalFatalCrashes: null, totalFatalities: null, totalInjuryCrashes: 4,
+      overallScore: null, accessibilityScore: null, safetyScore: null, equityScore: null,
+    });
+    expect(absentFigureLabel(legacy, "totalFatalCrashes")).toBe("Not recorded");
+    expect(absentFigureLabel(presented, "totalFatalCrashes")).toBe("Not recorded");
+    expect(csvRow(serializeMetricsToCsv(presented)).totalFatalCrashes).toBe("");
+    // A zero beside a record of a whole read is a count.
+    const counted = { ...legacy, sourceSnapshots: { crashes: { source: "state", truncated: false } } };
+    expect(presentRunMetrics(counted)).toMatchObject({ totalFatalCrashes: 0, totalFatalities: 0 });
+  });
+
+  it("keeps a zero crash count when the run's own flags say a whole read came back", () => {
+    // No crash record, but the run recorded that a source answered in full: its
+    // source row says Live, so its zero is a count and the two rules agree.
+    const flagged = { totalFatalCrashes: 0, totalInjuryCrashes: null, dataQuality: { crashDataAvailable: true, crashDataComplete: true } };
+    expect(crashEvidenceState(flagged)).toBe("measured");
+    expect(buildSourceTransparency(flagged).find((item) => item.key === "crashes")?.status).toBe("Live");
+    expect(withMeasuredFigures(flagged).totalFatalCrashes).toBe(0);
+    expect(absentFigureLabel(flagged, "totalInjuryCrashes")).toBe("Not measured");
+    // Without the flags nothing says a source answered.
+    expect(withMeasuredFigures({ totalFatalCrashes: 0 }).totalFatalCrashes).toBeNull();
+    expect(withMeasuredFigures({ totalFatalCrashes: 0, dataQuality: { crashDataAvailable: false } }).totalFatalCrashes).toBeNull();
+  });
+
+  it("withholds saved text that states a crash count the run may not show", () => {
+    const cut = {
+      totalFatalCrashes: 3, totalFatalities: 3, crashReportedTotal: 5200,
+      sourceSnapshots: { crashes: { source: "state", label: "State records", truncated: true } },
+    };
+    const stated = presentRunSummary("The corridor recorded 3 fatal crashes.", cut);
+    expect(stated.withheld).toBe(true);
+    expect(stated.text).toContain("it states crash counts this run does not support");
+    expect(stated.text).not.toContain("3 fatal crashes");
+    // The result page drops the AI text with it.
+    const page = presentRunResult({ metrics: cut, geojson: savedGeojson, summary: null, aiInterpretation: "Zero pedestrian fatalities were recorded." });
+    expect(page.aiInterpretation).toBeUndefined();
+    // Today's sentence for a cut-off read gives only how many records matched.
+    const matched = "**Safety (2022, State records):** 5,200 crashes matched the study area, but the record extract reached OpenPlan's analysis cap. Severity totals, crash density, and the safety score are withheld because the extract is incomplete.";
+    expect(presentRunSummary(matched, cut)).toMatchObject({ withheld: false, text: expect.stringContaining("5,200 crashes matched") });
+
+    // A run with no crash record: its stored zeros print as Not recorded.
+    const silent = { totalFatalCrashes: 0, totalFatalities: 0, totalInjuryCrashes: 4 };
+    expect(presentRunSummary("Safety: 0 fatal crashes, 0 fatalities.", silent).withheld).toBe(true);
+    // Its injury count is still shown, so a sentence giving only that stays.
+    expect(presentRunSummary("Safety: 4 injury crashes.", silent).withheld).toBe(false);
+    // A missing read described without a count stays too.
+    expect(presentRunSummary("This does not show that there were no fatal crashes.", silent).withheld).toBe(false);
+
+    expect(presentRunSummary("Fatal crashes: Not recorded.", silent).withheld).toBe(false);
+
+    // A whole read: the same sentences are what the figures say.
+    const whole = { ...cut, sourceSnapshots: { crashes: { source: "state", truncated: false } } };
+    expect(presentRunSummary("The corridor recorded 3 fatal crashes, 3 fatalities.", whole)).toEqual({
+      withheld: false, text: "The corridor recorded 3 fatal crashes, 3 fatalities.",
+    });
+  });
+
+  it.each([
+    ["transitCommute", "pctTransit", "5% transit", 5],
+    ["walkCommute", "pctWalk", "0% walk", 0],
+    ["bikeCommute", "pctBike", "Bicycle share: 1.5%", 1.5],
+    ["wfhCommute", "pctWfh", "0% remote", 0],
+    ["race", "pctMinority", "Minority share: 100%", 100],
+    ["poverty", "pctBelowPoverty", "Below poverty: 0%", 0],
+    ["vehicleAccess", "pctZeroVehicle", "0% of households have zero vehicles", 0],
+    ["income", "medianIncome", "Median household income: $0", 0],
+  ] as const)("checks saved summary and interpretation against the individual %s input", (table, key, sentence, value) => {
+    const metrics = { ...measuredMetrics, [key]: value, censusMeasuredUniverses: { tracts: true, [table]: false } };
+    const page = presentRunResult({ metrics, geojson: savedGeojson, summary: sentence, aiInterpretation: sentence });
+    expect(page.summary).toContain("Saved run summary withheld");
+    expect(page.aiInterpretation).toBeUndefined();
+    expect(presentRunSummary(sentence, { ...measuredMetrics, [key]: value })).toEqual({ withheld: false, text: sentence });
+  });
+
+  it("keeps measured shares, screening thresholds and complete counts beside missing figures", () => {
+    const metrics = { ...measuredMetrics, pctWalk: 0, pctTransit: null, totalFatalities: 4, pedestrianFatalities: null };
+    const sentence = "0% walk, transit not measured. The threshold is transit commute ≥15%. Safety: 4 fatalities.";
+    expect(presentRunSummary(sentence, metrics)).toEqual({ withheld: false, text: sentence });
+    expect(presentRunSummary("0 pedestrian fatalities.", metrics).withheld).toBe(true);
+    expect(presentRunSummary("Fatal crashes: 3.", { sourceSnapshots: { crashes: { source: "state", truncated: true } } }).withheld).toBe(true);
+    expect(presentRunSummary("0 of 3 tracts flagged.", { ...metrics, disadvantagedTracts: null }).withheld).toBe(true);
+  });
+
+  it("wants the number of unjudged tracts beside a flagged count, in any plain wording", () => {
+    const metrics = { ...measuredMetrics, tractCount: 11, disadvantagedTracts: 2, pctDisadvantaged: null, proxyUnjudgedTracts: 1 };
+    for (const sentence of [
+      "2 of 11 tracts flagged, 1 could not be judged.",
+      "2 of 11 tracts were flagged by the proxy. 1 could not be judged.",
+      "The screening proxy flagged 2 of 11 tracts, with 1 tract that could not be judged.",
+      "2 of 11 tracts were flagged. One of the tracts could not be judged.",
+      "2 of 11 tracts were flagged and 1 of 11 tracts could not be judged.",
+    ]) {
+      expect(presentRunSummary(sentence, metrics), sentence).toEqual({ withheld: false, text: sentence });
+    }
+    for (const sentence of [
+      "2 of 11 tracts were flagged.",
+      "2 of 11 tracts were flagged and some could not be judged.",
+      "2 of 11 tracts were flagged. 3 could not be judged.",
+    ]) {
+      expect(presentRunSummary(sentence, metrics).withheld, sentence).toBe(true);
+    }
+    expect(presentRunSummary("2 of 11 tracts were flagged and 1 of 11 tracts could not be judged.", { ...metrics, proxyUnjudgedTracts: 11 }).withheld).toBe(true);
+  });
+
+  it("keeps true sentences about what a fatal-only source leaves out", () => {
+    const fatalOnly = {
+      ...measuredMetrics, totalFatalCrashes: 2, totalFatalities: 3, totalInjuryCrashes: null, severeInjuryCrashes: null,
+      sourceSnapshots: { crashes: { source: "fars-national", severityCompleteness: "fatal_only", truncated: false } },
+    };
+    for (const sentence of [
+      "The area recorded 2 fatal crashes and 3 fatalities. The source carries no injury crash data.",
+      "The federal file records no injury crashes, so injury figures are unavailable rather than zero.",
+      "There were 2 fatal crashes and no severe injury crash data is available.",
+      "Injury crashes: no data.",
+    ]) {
+      expect(presentRunSummary(sentence, fatalOnly), sentence).toEqual({ withheld: false, text: sentence });
+    }
+    for (const sentence of [
+      "There were no injury crashes.",
+      "The corridor recorded no injury crashes.",
+      "The source reports 0 injury crashes.",
+      "The data reports no injury crashes in this corridor.",
+      "The source carries no injury crash data. There were no severe injury crashes.",
+    ]) {
+      expect(presentRunSummary(sentence, fatalOnly).withheld, sentence).toBe(true);
+    }
+    // A source that does list injuries leaves nothing out by saying so.
+    const allSeverities = { ...fatalOnly, sourceSnapshots: { crashes: { source: "state", severityCompleteness: "kabco_full", truncated: true } } };
+    expect(presentRunSummary("The state file records no injury crashes.", allSeverities).withheld).toBe(true);
+  });
+
+  it.each([
+    "There were no fatal crashes.",
+    "Three fatal crashes were recorded.",
+    "0% of commuters walked.",
+    "0% of workers worked from home.",
+    "The proxy flagged 0 of 3 tracts.",
+    "0 of 3 tract(s) flagged by an ACS income + burden proxy.",
+  ])("withholds an unsupported reading in saved prose: %s", (sentence) => {
+    expect(presentRunSummary(sentence, { totalFatalCrashes: null, pctWalk: null, pctWfh: null, disadvantagedTracts: null }).withheld).toBe(true);
+  });
+
+  it("keeps the percentage, the scores and the prose of a run with a missing median", () => {
+    const metrics = { ...measuredMetrics, disadvantagedTracts: 0, pctDisadvantaged: 0, tractsWithoutReportedMedian: 1, proxyUnjudgedTracts: 1 };
+    expect(presentRunMetrics(metrics)).toMatchObject({ pctDisadvantaged: 0, equityScore: 0, overallScore: 60, proxyUnjudgedTracts: 1 });
+    expect(presentRunSummary("0 of 3 tracts flagged.", metrics).withheld).toBe(false);
   });
 
   it("does not call jobs estimated when there was nothing to estimate them from", () => {

@@ -129,6 +129,7 @@ const updateLinkSchema = z.object({
   linkId: z.string().uuid(),
   portfolioRole: z.enum(PORTFOLIO_ROLES).optional(),
   priorityRationale: z.string().trim().max(2000).nullable().optional(),
+  /** The ratings to change; 0 clears one. A rating not named here stays as stored. */
   priorityScores: priorityScoresSchema.optional(),
   evidenceModelRunId: z.string().uuid().nullable().optional(),
   horizonBandId: horizonBandIdSchema.optional(),
@@ -451,7 +452,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ p
     // band belongs to and defeat the check entirely.
     const { data: link, error: linkError } = await supabase
       .from("project_rtp_cycle_links")
-      .select("id, project_id, workspace_id, rtp_cycle_id")
+      .select("id, project_id, workspace_id, rtp_cycle_id, priority_scores")
       .eq("id", payload.data.linkId)
       .eq("project_id", routeParams.data.projectId)
       .maybeSingle();
@@ -485,7 +486,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ p
       updates.priority_rationale = payload.data.priorityRationale?.trim() || null;
     }
     if (payload.data.priorityScores !== undefined) {
-      updates.priority_scores = parsePriorityScores(payload.data.priorityScores);
+      updates.priority_scores = parsePriorityScores({
+        ...parsePriorityScores(link.priority_scores),
+        ...payload.data.priorityScores,
+      });
     }
     if (payload.data.evidenceModelRunId !== undefined) {
       if (payload.data.evidenceModelRunId === null) {

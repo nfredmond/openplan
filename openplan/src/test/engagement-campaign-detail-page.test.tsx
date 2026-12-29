@@ -1049,6 +1049,22 @@ describe("EngagementCampaignDetailPage", () => {
       expect(loadSurveyComparisonMock).not.toHaveBeenCalled();
     });
 
+    it("captions a table only with what the table shows", async () => {
+      await renderPage({ tab: "responses", ...address });
+      // The caption travels with a printed or copied table, to a reader with no result cards.
+      const caption = screen.getByRole("table").querySelector("caption")!;
+      expect(caption).toHaveTextContent(/Small groups are hidden\.$/);
+      expect(caption).not.toHaveTextContent(/card/i);
+    });
+
+    it("explains a link even when a third question decides both", async () => {
+      loadSurveyComparisonMock.mockResolvedValue({ error: null, comparison: { state: "linked" } });
+      await renderPage({ tab: "responses", ...address });
+      // True whether one question decides the other or an earlier one decides both.
+      expect(screen.getByText("A show-when rule links these questions, so this table could reveal small groups and is not shown.")).toBeInTheDocument();
+      expect(screen.queryByRole("table")).toBeNull();
+    });
+
     it("names a failed comparison read", async () => {
       loadSurveyComparisonMock.mockResolvedValue({ comparison: null, error: { message: "timeout" } });
       await renderPage({ tab: "responses", ...address });

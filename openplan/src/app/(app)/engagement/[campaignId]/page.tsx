@@ -944,7 +944,7 @@ export default async function EngagementCampaignDetailPage({
         {canManageContextLayers ? <SurveyReviewQueue campaignId={campaign.id} calendar={workspaceCalendar} /> : null}
         <div className="mt-6 min-w-0 space-y-6">
         {/* Refresh Activity each time its tab opens. */}
-        {activeTab === "responses" && <EngagementNotificationsInbox calendar={workspaceCalendar} campaignId={campaign.id} initialNotifications={notifications} />}
+        {activeTab === "responses" && <EngagementNotificationsInbox calendar={workspaceCalendar} campaignId={campaign.id} initialNotifications={notifications} canWrite={canManageContextLayers} />}
 
         {locatedItems.length > 0 ? (
           <article className="module-section-surface">

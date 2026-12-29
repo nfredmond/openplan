@@ -224,6 +224,7 @@ export const HMN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.subscribeFailed": "Tam sim no peb sau npe rau koj tsis tau. Thov sim dua.",
   "portal.cancelReply": "Tsis teb lawm",
   "portal.removePhoto": "Tshem daim duab",
+  "portal.photoKept": "Koj daim duab ua ntej tseem txuas nrog.",
   "portal.shareAnother": "Qhia lwm cov lus teb",
   "portal.sortBy": "Txheeb raws li",
   "survey.title": "Daim ntawv nug",
