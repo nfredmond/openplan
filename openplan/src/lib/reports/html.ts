@@ -844,7 +844,10 @@ function engagementHotspotsMarkup(data: EngagementMarkupContext): string {
     return "";
   }
 
-  const areas = hotspots.clusters.slice(0, 4);
+  // Every flagged area prints, then others up to four in all. The saved order is
+  // by raw score, which groups too small to test can lead.
+  const flagged = hotspots.clusters.filter((cluster) => cluster.significant);
+  const areas = [...flagged, ...hotspots.clusters.filter((cluster) => !cluster.significant).slice(0, Math.max(0, 4 - flagged.length))];
   const sentiment = hotspots.sentimentAvailable && hotspots.globalNegativeSharePct !== null
     ? ` AI estimated that ${hotspots.globalNegativeSharePct}% of mapped comments were negative. These estimates can be wrong. A higher share is flagged only when enough comments are available and the difference passes a test adjusted for the number of areas compared.`
     : "";

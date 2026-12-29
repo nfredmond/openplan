@@ -13,6 +13,7 @@ import {
   type ReportEngagementItemRecord,
 } from "@/lib/reports/engagement";
 import { buildCampaignReportHtml, type CampaignReportGenerationData } from "@/lib/reports/html";
+import { classifyHotspots, type RawHotspotCluster } from "@/lib/engagement/hotspots";
 
 const CATEGORIES = [
   { id: "cat-crossings", label: "Crossings", slug: null, description: null, sort_order: 0, created_at: null, updated_at: null },
@@ -91,6 +92,24 @@ describe("a campaign report holding a project's sections", () => {
     expect(group).toContain("do not represent the whole community");
     expect(text(doc.body)).not.toMatch(/DBSCAN|Bonferroni|Handoff-ready|Actionable review/);
     expect(doc.querySelector("style")?.textContent).toMatch(/\.comment-areas\s*\{[^}]*break-inside: avoid/);
+  });
+
+  it("lists the one flagged area even when four groups too small to test outrank it", () => {
+    // Against a 30% campaign share, five comments all negative score higher
+    // than 11 of 20, but only the group of 20 is large enough to test.
+    const row = (id: number, n: number, negative: number, z: number, lat: number): RawHotspotCluster => ({
+      cluster_id: id, n_items: n, n_negative: negative, cluster_negative_share: negative / n, global_negative_share: 0.3,
+      z_score: z, centroid_lng: -104.9, centroid_lat: lat, footprint_geojson: null, item_ids: [],
+    });
+    const hotspots = classifyHotspots(
+      [row(1, 5, 5, 3.42, 39.1), row(2, 5, 5, 3.42, 39.2), row(3, 5, 5, 3.42, 39.3), row(4, 5, 5, 3.42, 39.4), row(5, 20, 11, 2.44, 39.5)],
+      { sentimentAvailable: true },
+    );
+    expect(hotspots.clusters.findIndex((cluster) => cluster.significant)).toBe(4);
+    const group = text(campaignReport({}, ITEMS, CATEGORIES, hotspots).querySelector(".comment-areas"));
+    expect(group).toContain("Showing 4 of 5 groups.");
+    expect(group).toContain("39.500°N, 104.900°W · 20 comments · 55% negative (higher than the campaign overall)");
+    expect(group).not.toContain("39.400°N");
   });
 
   it("prints the approved comments under their categories, after the overview", () => {
