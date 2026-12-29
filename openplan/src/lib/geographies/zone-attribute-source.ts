@@ -39,6 +39,7 @@ import { populationSourceRegistry, type PopulationProfilePurpose, type Populatio
 import { censusApiKey, withCensusApiKey } from "@/lib/data-sources/census-api-key";
 import { workspaceIntegrationKey } from "@/lib/integrations/context";
 import { fetchJsonWithRetry } from "@/lib/data-sources/http";
+import { tractIdIn2020, tractIdInAcs } from "@/lib/geographies/connecticut-tracts";
 
 /** Zone resolution a table is published at. Mirrors the worker's zone geography. */
 export type ZoneAttributeLevel = "tract" | "block_group";
@@ -285,7 +286,9 @@ async function fetchUsCountyIndexForBbox(bbox: ZoneAttributeBbox): Promise<UsGeo
   const seen = new Set<string>();
   const counties: Array<{ state: string; county: string }> = [];
   for (const feature of payload.features) {
-    const geoid = String(feature.attributes?.GEOID ?? "");
+    // The layer is 2020 geography and the ACS is asked by its own county code,
+    // which differs from the 2020 one in Connecticut.
+    const geoid = tractIdInAcs(String(feature.attributes?.GEOID ?? ""));
     if (geoid.length < 5) continue;
     const key = geoid.slice(0, 5);
     if (seen.has(key)) continue;
@@ -394,7 +397,8 @@ async function collectUsAcsCounty(args: {
       }
     });
 
-    rows[geoid] = values;
+    // Keyed by the 2020 id, which is what the worker's zones carry.
+    rows[tractIdIn2020(geoid)] = values;
     appended += 1;
   }
 
