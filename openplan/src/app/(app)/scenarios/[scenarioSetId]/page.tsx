@@ -17,6 +17,7 @@ import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { resolvePageTab, unreadableLanes, type PageTabDefinition } from "@/lib/ui/page-tabs";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
   getReportPacketFreshness,
@@ -30,6 +31,9 @@ import { loadGuidedComparisonEvidence } from "@/lib/models/guided-comparison-evi
 import { buildScenarioComparisonBoard } from "@/lib/scenarios/comparison-board";
 import { scenarioComparisonSourceContextFromMetadata } from "@/lib/scenarios/comparison-source-context";
 import { looksLikePendingScenarioSpineSchema } from "@/lib/scenarios/api";
+import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
+import { readRecordWorkspaceRole } from "@/lib/workspaces/membership";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { createClient } from "@/lib/supabase/server";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
@@ -37,12 +41,12 @@ import {
   buildScenarioLinkedReports,
   buildScenarioStudioHref,
   scenarioStatusTone,
-  titleizeScenarioValue,
 } from "@/lib/scenarios/catalog";
 import { ReadFailureNotice } from "@/components/ui/read-failure-notice";
 import { PlanningContextStripForProject } from "@/components/projects/planning-context-strip";
 import { ScenarioLinkedReportsSection } from "./_components/scenario-linked-reports-section";
 import { isUuid } from "@/lib/uuid";
+import { titleize } from "@/lib/ui/value-label";
 
 type ScenarioSetRow = {
   id: string;
@@ -106,12 +110,6 @@ type ScenarioTripGenModelRunRow = {
 };
 
 type ScenarioTabKey = "overview" | "alternatives" | "comparisons" | "edit";
-
-function formatStamp(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
 
 /**
  * Classify one `model_runs` read before collecting it.
@@ -187,6 +185,11 @@ export default async function ScenarioSetDetailPage({
 
   const scenarioSet = scenarioSetData as ScenarioSetRow;
 
+  const calendarRead = loadWorkspaceCalendar(supabase, scenarioSet.workspace_id);
+  // scenarios.write, as the scenario set, entry, run launch and comparison routes check.
+  const workspaceRole = await readRecordWorkspaceRole(supabase, user.id, scenarioSet.workspace_id, reads);
+  const canWrite = canAccessWorkspaceAction("scenarios.write", workspaceRole);
+
   const [projectResult, entriesResult, runsResult, modelsResult] = await Promise.all([
     supabase
       .from("projects")
@@ -214,6 +217,7 @@ export default async function ScenarioSetDetailPage({
       .eq("scenario_set_id", scenarioSet.id)
       .order("updated_at", { ascending: false }),
   ]);
+  const workspaceCalendar = verifiedCalendar(await calendarRead);
 
   const project = projectResult.data;
   const projectUnreadable = reads.check("the parent project", projectResult);
@@ -640,7 +644,7 @@ export default async function ScenarioSetDetailPage({
         ["report packet artifacts", reportArtifactsUnreadable],
       ]),
     },
-    { key: "edit", label: "Edit scenario set" },
+    ...(canWrite ? [{ key: "edit" as const, label: "Edit scenario set" }] : []),
   ];
   const activeTab = resolvePageTab(scenarioTabs, query.tab, "overview");
 
@@ -654,7 +658,7 @@ export default async function ScenarioSetDetailPage({
         title={scenarioSet.title}
         status={
           <>
-            <StatusBadge tone={scenarioStatusTone(scenarioSet.status)}>{titleizeScenarioValue(scenarioSet.status)}</StatusBadge>
+            <StatusBadge tone={scenarioStatusTone(scenarioSet.status)}>{titleize(scenarioSet.status)}</StatusBadge>
             <span className="module-record-chip">
               <span>Baseline</span>
               {/* "Missing" is a finding. It may only be shown when the entries
@@ -668,6 +672,7 @@ export default async function ScenarioSetDetailPage({
           "This scenario set is ready to attach a baseline, alternatives, and run-linked evidence without drifting into a separate comparison engine."
         }
       />
+      {isReadOnlyWorkspaceRole(workspaceRole) ? <ReadOnlyAccessNote /> : null}
 
       {/* Internal page, so the database's own message stays on it — inside the
           notice's operator disclosure. A public surface would disclose only THAT
@@ -691,6 +696,12 @@ export default async function ScenarioSetDetailPage({
 
       <PageTabPanel tabKey="overview" active={activeTab === "overview"}>
         <div className="space-y-6">
+          {scenarioSet.planning_question ? (
+            <div>
+              <h2 className="text-label font-semibold text-muted-foreground">Planning question</h2>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-foreground">{scenarioSet.planning_question}</p>
+            </div>
+          ) : null}
           <p className="text-label text-muted-foreground">
             {entriesUnreadable
               ? "Alternative readiness is unavailable: this set's entries could not be read."
@@ -888,7 +899,7 @@ export default async function ScenarioSetDetailPage({
           {/* The attach picker below offers whatever loaded. An empty picker
               after a failed read would read as "this workspace has no completed
               model runs to attach", which is a claim this render cannot make. */}
-          {modelRunOptionsUnreadable ? (
+          {canWrite && modelRunOptionsUnreadable ? (
             <StateBlock
               tone="warning"
               compact
@@ -896,8 +907,12 @@ export default async function ScenarioSetDetailPage({
               description="The model runs offered by the attach picker below could not be read. An empty picker is not a statement that this workspace has no completed model runs."
             />
           ) : null}
-          <ScenarioEntryComposer scenarioSetId={scenarioSet.id} hasBaseline={Boolean(baselineEntry)} runs={runsData ?? []} />
+          {canWrite ? (
+            <ScenarioEntryComposer scenarioSetId={scenarioSet.id} hasBaseline={Boolean(baselineEntry)} runs={runsData ?? []} />
+          ) : null}
           <ScenarioEntryRegistry
+            calendar={workspaceCalendar}
+            canWrite={canWrite}
             scenarioSetId={scenarioSet.id}
             scenarioSetTitle={scenarioSet.title}
             planningQuestion={scenarioSet.planning_question}
@@ -975,11 +990,11 @@ export default async function ScenarioSetDetailPage({
                           <p className="module-record-summary line-clamp-2">
                             Alternative run: {card.candidateRunTitle}
                             {card.candidateModelRun
-                              ? ` (${getManagedRunModeDefinition(card.candidateModelRun.engineKey).engineLabel} · ${titleizeScenarioValue(card.candidateModelRun.status)})`
+                              ? ` (${getManagedRunModeDefinition(card.candidateModelRun.engineKey).engineLabel} · ${titleize(card.candidateModelRun.status)})`
                               : ""}{" "}
                             · Baseline run: {card.baselineRunTitle}
                             {card.baselineModelRun
-                              ? ` (${getManagedRunModeDefinition(card.baselineModelRun.engineKey).engineLabel} · ${titleizeScenarioValue(card.baselineModelRun.status)})`
+                              ? ` (${getManagedRunModeDefinition(card.baselineModelRun.engineKey).engineLabel} · ${titleize(card.baselineModelRun.status)})`
                               : ""}
                           </p>
                         </div>
@@ -1047,7 +1062,7 @@ export default async function ScenarioSetDetailPage({
               </div>
             </div>
             <div className="mt-5">
-              <ScenarioSpinePanel scenarioSetId={scenarioSet.id} />
+              <ScenarioSpinePanel scenarioSetId={scenarioSet.id} canWrite={canWrite} />
             </div>
           </article>
 
@@ -1078,19 +1093,20 @@ export default async function ScenarioSetDetailPage({
             {/* The save affordance appears only when both sides carry a
                 succeeded trip-generation run. If that lookup failed, its absence
                 says nothing about whether those runs exist. */}
-            {tripGenRunsUnreadable ? (
+            {canWrite && tripGenRunsUnreadable ? (
               <div className="module-empty-state mt-5 text-sm">
                 Trip-generation runs for these entries could not be read, so the save-comparison affordance is not
                 offered. That is a failed lookup, not a finding that the runs are missing.
               </div>
             ) : null}
 
-            {!comparisonSnapshotsSchemaPending &&
+            {canWrite && !comparisonSnapshotsSchemaPending &&
             !comparisonSnapshotsUnreadable && guidedProjectComparison && baselineEntry && guidedCandidateEntry ? (
               <GuidedComparisonSavePanel scenarioSetId={scenarioSet.id} baseline={baselineEntry} candidate={guidedCandidateEntry} alreadySaved={guidedComparisonAlreadySaved} />
             ) : null}
 
-            {!comparisonSnapshotsSchemaPending &&
+            {canWrite &&
+            !comparisonSnapshotsSchemaPending &&
             baselineEntry &&
             tripGenBaselineRun &&
             tripGenCandidateEntry &&
@@ -1129,7 +1145,7 @@ export default async function ScenarioSetDetailPage({
               </div>
             ) : recentComparisonSnapshots.length === 0 ? (
               <div className="module-empty-state mt-5 text-sm">
-                No saved comparison snapshots yet. The next useful step is to persist one ready alternative so reports and operator surfaces can reuse the same comparison artifact.
+                No saved comparison snapshots yet.{canWrite ? " Save one from a ready alternative, and reports can reuse it." : ""}
               </div>
             ) : (
               <div className="mt-5 module-record-list grid-cols-[minmax(0,1fr)]">
@@ -1139,7 +1155,7 @@ export default async function ScenarioSetDetailPage({
                       <div className="module-record-main">
                         <div className="module-record-kicker">
                           <StatusBadge tone={snapshot.status === "ready" ? "success" : snapshot.status === "archived" ? "warning" : "neutral"}>
-                            {titleizeScenarioValue(snapshot.status)}
+                            {titleize(snapshot.status)}
                           </StatusBadge>
                           <StatusBadge
                             tone={
@@ -1176,7 +1192,7 @@ export default async function ScenarioSetDetailPage({
                             {snapshot.summary || "No summary yet. Add a durable narrative so downstream reports can reuse this comparison cleanly."}
                           </p>
                           <p className="text-sm text-muted-foreground">
-                            {snapshot.candidateEntry?.label ?? "Unknown alternative"} vs {snapshot.baselineEntry?.label ?? "Unknown baseline"} · Updated {formatStamp(snapshot.updated_at)}
+                            {snapshot.candidateEntry?.label ?? "Unknown alternative"} vs {snapshot.baselineEntry?.label ?? "Unknown baseline"} · Updated {formatWorkspaceRecordTime(snapshot.updated_at, workspaceCalendar)}
                           </p>
                         </div>
                       </div>
@@ -1256,15 +1272,17 @@ export default async function ScenarioSetDetailPage({
         </div>
       </PageTabPanel>
 
-      <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
-        <ScenarioSetControls
-          scenarioSetId={scenarioSet.id}
-          title={scenarioSet.title}
-          summary={scenarioSet.summary}
-          planningQuestion={scenarioSet.planning_question}
-          status={scenarioSet.status}
-        />
-      </PageTabPanel>
+      {canWrite ? (
+        <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
+          <ScenarioSetControls
+            scenarioSetId={scenarioSet.id}
+            title={scenarioSet.title}
+            summary={scenarioSet.summary}
+            planningQuestion={scenarioSet.planning_question}
+            status={scenarioSet.status}
+          />
+        </PageTabPanel>
+      ) : null}
     </section>
   );
 }

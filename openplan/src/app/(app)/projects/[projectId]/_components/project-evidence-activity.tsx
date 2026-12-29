@@ -5,7 +5,9 @@ import { AerialMissionCreator } from "@/components/aerial/aerial-mission-creator
 import { AerialMissionStatusEditor } from "@/components/aerial/aerial-mission-status-editor";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
+  aerialMissionStatusTone,
   aerialVerificationReadinessTone,
+  formatAerialMissionStatusLabel,
   formatAerialMissionTypeLabel,
   formatAerialVerificationReadinessLabel,
   type AerialMissionStatus,
@@ -53,6 +55,8 @@ type ProjectEvidenceAndActivityProps = {
   projectId: string;
   /** The project's study area label, seeded into a new mission's geography note. */
   projectPlaceLabel: string | null;
+  /** False for a read-only member: missions and packages are shown, not logged or changed. */
+  canWrite: boolean;
   /** The workspace's time zone. Every time here is printed on its clock. */
   timeZone: string;
   /**
@@ -77,6 +81,7 @@ export function ProjectEvidenceAndActivity({
   aerialSchemaPending = false,
   projectId,
   projectPlaceLabel,
+  canWrite,
   timeZone,
 }: ProjectEvidenceAndActivityProps) {
   return (
@@ -204,12 +209,14 @@ export function ProjectEvidenceAndActivity({
         ) : aerialProjectPosture.missionCount === 0 ? (
           <div className="mt-5 space-y-4">
             <div className="module-empty-state text-sm">
-              No aerial missions linked yet. Log the first mission to start connecting field collection to this project evidence chain.
+              No aerial missions linked yet.{canWrite ? " Log the first mission to start connecting field collection to this project evidence chain." : ""}
             </div>
-            <AerialMissionCreator
-              projectId={projectId}
-              description="Corridor surveys, site inspections, and AOI captures linked here contribute to the field evidence chain."
-            />
+            {canWrite ? (
+              <AerialMissionCreator
+                projectId={projectId}
+                description="Corridor surveys, site inspections, and AOI captures linked here contribute to the field evidence chain."
+              />
+            ) : null}
           </div>
         ) : (
           <div className="mt-5 space-y-4">
@@ -248,10 +255,14 @@ export function ProjectEvidenceAndActivity({
                   <div key={mission.id} className="module-record-row">
                     <div className="module-record-main">
                       <div className="module-record-kicker">
-                        <AerialMissionStatusEditor
-                          missionId={mission.id}
-                          currentStatus={mission.status as AerialMissionStatus}
-                        />
+                        {canWrite ? (
+                          <AerialMissionStatusEditor
+                            missionId={mission.id}
+                            currentStatus={mission.status as AerialMissionStatus}
+                          />
+                        ) : (
+                          <StatusBadge tone={aerialMissionStatusTone(mission.status)}>{formatAerialMissionStatusLabel(mission.status)}</StatusBadge>
+                        )}
                         <StatusBadge tone="neutral">{formatAerialMissionTypeLabel(mission.mission_type)}</StatusBadge>
                       </div>
                       <div className="space-y-1.5">
@@ -280,14 +291,18 @@ export function ProjectEvidenceAndActivity({
               })}
             </div>
 
-            <AerialEvidencePackageCreator
-              missionOptions={aerialMissions.map((m) => ({ id: m.id, title: m.title }))}
-            />
-            <AerialMissionCreator
-            projectId={projectId}
-            defaultGeographyLabel={projectPlaceLabel}
-            titleLabel="Log another mission"
-          />
+            {canWrite ? (
+              <>
+                <AerialEvidencePackageCreator
+                  missionOptions={aerialMissions.map((m) => ({ id: m.id, title: m.title }))}
+                />
+                <AerialMissionCreator
+                  projectId={projectId}
+                  defaultGeographyLabel={projectPlaceLabel}
+                  titleLabel="Log another mission"
+                />
+              </>
+            ) : null}
           </div>
         )}
       </article>

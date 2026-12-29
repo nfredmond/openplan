@@ -112,7 +112,7 @@ describe("PlansPage — a failed read may not be rendered as an answer", () => {
 
     authGetUserMock.mockResolvedValue({ data: { user: { id: "user-1" } } });
     loadCurrentWorkspaceMembershipMock.mockResolvedValue({
-      membership: { workspace_id: "workspace-1" },
+      membership: { workspace_id: "workspace-1", role: "owner" },
       workspace: { id: "workspace-1", name: "OpenPlan QA" },
     });
 
@@ -137,6 +137,25 @@ describe("PlansPage — a failed read may not be rendered as an answer", () => {
     expect(screen.getByText("No plans yet")).toBeInTheDocument();
     expect(screen.queryByText("Partial plan data unavailable")).not.toBeInTheDocument();
     expect(screen.queryByText("Plan records unavailable")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { role: "viewer", writable: false, plans: [PLAN_ROW] },
+    { role: "viewer", writable: false, plans: [] },
+    { role: "member", writable: true, plans: [PLAN_ROW] },
+    { role: "member", writable: true, plans: [] },
+  ])("offers plan creation to a $role: $writable ($plans.length plans)", async ({ role, writable, plans }) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "OpenPlan QA" },
+    });
+    plansOrderMock.mockResolvedValue({ data: plans, error: null });
+
+    await renderPage();
+
+    expect(screen.queryAllByTestId("plan-creator")).toHaveLength(writable ? 1 : 0);
+    expect(screen.queryAllByRole("link", { name: "Add a plan" })).toHaveLength(writable && plans.length === 0 ? 1 : 0);
+    expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(writable ? 0 : 1);
   });
 
   it("does not tell an agency its plan registry is empty when the catalog read failed", async () => {

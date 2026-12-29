@@ -4,10 +4,15 @@ import { z } from "zod";
 
 import { MapPackageView, type MapPackageViewFile, type MapPackageViewRecord } from "@/components/map-packages/map-package-view";
 import { PageHeader } from "@/components/ui/page-header";
+import { ReadFailureNotice } from "@/components/ui/read-failure-notice";
 import { ErrorState } from "@/components/ui/state-block";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { buildFocusedOpportunityCardHref } from "@/lib/grants/page-helpers";
 import { MAP_PACKAGE_DELIVERABLE_LABELS, type MapPackageDeliverable } from "@/lib/map-packages/catalog";
+import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
+import { ReadFailureLog } from "@/lib/ui/read-failures";
+import { readRecordWorkspaceRole } from "@/lib/workspaces/membership";
 
 /** One map package: its progress, figures, QA, review gates and download. */
 export default async function MapPackagePage({ params }: { params: Promise<{ packageId: string }> }) {
@@ -26,12 +31,16 @@ export default async function MapPackagePage({ params }: { params: Promise<{ pac
   if (!packageRead.data) notFound();
   const filesRead = await supabase.from("project_map_package_files").select("name, role, bytes, verified_at").eq("package_id", packageId).order("name");
   const row = packageRead.data as unknown as MapPackageViewRecord & {
+    workspace_id: string;
     deliverable: string;
     brief_client: string | null;
     brief_request: string | null;
     project: { id: string; name: string | null } | null;
     funding_opportunity: { id: string; title: string } | null;
   };
+  // programs.write, as the cancel route checks.
+  const reads = new ReadFailureLog();
+  const role = await readRecordWorkspaceRole(supabase, user.id, row.workspace_id, reads);
 
   return (
     <section className="module-page space-y-6" aria-label="Map package">
@@ -46,8 +55,10 @@ export default async function MapPackagePage({ params }: { params: Promise<{ pac
           </>
         }
       />
+      {isReadOnlyWorkspaceRole(role) ? <ReadOnlyAccessNote /> : null}
+      <ReadFailureNotice reads={reads} />
       {filesRead.error ? <ErrorState compact title="File list unavailable" description="Downloads are unavailable until it loads." /> : null}
-      <MapPackageView initial={row} initialFiles={(filesRead.data ?? []) as MapPackageViewFile[]} />
+      <MapPackageView canStop={canAccessWorkspaceAction("programs.write", role)} initial={row} initialFiles={(filesRead.data ?? []) as MapPackageViewFile[]} />
       {row.brief_request ? (
         <details className="text-sm">
           <summary className="cursor-pointer font-medium">Map request</summary>

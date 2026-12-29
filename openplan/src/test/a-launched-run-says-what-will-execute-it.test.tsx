@@ -36,7 +36,7 @@ type Declaration = NonNullable<
 
 function renderManager(declaration: Declaration = "undeclared") {
   return render(
-    <ModelRunManager
+    <ModelRunManager canWrite
       modelId={MODEL_ID}
       modelTitle="Screening"
       defaultQueryText="Screening run"

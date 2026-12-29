@@ -35,7 +35,7 @@ function mockEvidenceFetch(packet: Record<string, unknown>) {
 
 function renderPanel() {
   return render(
-    <ModelRunEvidencePanel
+    <ModelRunEvidencePanel canWrite
       modelId={MODEL_ID}
       modelRunId={MODEL_RUN_ID}
       runTitle="Sketch corridor run"

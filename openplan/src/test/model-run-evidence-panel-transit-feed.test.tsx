@@ -53,7 +53,7 @@ function packet(overrides: {
 async function openPanelWith(body: Record<string, unknown>) {
   vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => body })));
   render(
-    <ModelRunEvidencePanel
+    <ModelRunEvidencePanel canWrite
       modelId={MODEL_ID}
       modelRunId={MODEL_RUN_ID}
       runTitle="Screening run"

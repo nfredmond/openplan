@@ -40,29 +40,29 @@ export type GrantsQueueCalloutKind = "workspace" | "sourcing" | "reimbursement" 
 const GRANTS_QUEUE_CALLOUT_COPY: Record<GrantsQueueCalloutKind, { title: string; actionLabel: string }> = {
   workspace: {
     title: "Where to start",
-    actionLabel: "Open next grants action",
+    actionLabel: "Open the next step",
   },
   sourcing: {
     title: "Where to start on funding gaps",
-    actionLabel: "Open sourcing lane",
+    actionLabel: "Open funding gaps",
   },
   reimbursement: {
     title: "Where to start on reimbursements",
-    actionLabel: "Open reimbursement follow-through",
+    actionLabel: "Open reimbursements",
   },
   award: {
     title: "Where to start on awards",
-    actionLabel: "Open award conversion",
+    actionLabel: "Record the award",
   },
   decision: {
     title: "Where to start on decisions",
-    actionLabel: "Open opportunity decision",
+    actionLabel: "Open the opportunity",
   },
 };
 
 const OVERDUE_DECISION_CALLOUT_COPY = {
-  title: "Lead overdue opportunity decision command from workspace queue",
-  actionLabel: "Open overdue decision lane",
+  title: "Decision overdue",
+  actionLabel: "Record the decision",
 } as const;
 
 function buildFocusedProjectHref(projectId: string | null | undefined, anchor: string) {
@@ -81,6 +81,19 @@ function buildFocusedInvoiceHref(invoiceId: string | null | undefined) {
   if (!invoiceId) return "/grants#grants-reimbursement-triage";
   const params = new URLSearchParams({ focusInvoiceId: invoiceId });
   return `/grants?${params.toString()}#grants-reimbursement-triage`;
+}
+
+/**
+ * Where a Grants form goes once it has saved. The tab is named: a tab the page
+ * picks for itself can change when the saved item leaves the form's list, and
+ * the planner lands at the top of a different tab with no word of the save.
+ */
+export function buildGrantsAwardSavedHref(awardId: string) {
+  return `/grants?${new URLSearchParams({ tab: "awards", savedAwardId: awardId }).toString()}#grants-award-saved`;
+}
+
+export function buildGrantsFundingNeedSavedHref(projectId: string) {
+  return `/grants?${new URLSearchParams({ tab: "gaps", savedNeedProjectId: projectId }).toString()}#grants-need-saved`;
 }
 
 export function isGrantsQueueItem(item: Pick<WorkspaceCommandQueueItem, "key"> | null | undefined) {
@@ -212,7 +225,7 @@ export function resolveRtpFundingFollowThrough(snapshot: FundingFollowThroughLik
   if ((snapshot.unfundedAfterLikelyAmount ?? 0) > 0 || (snapshot.gapProjectCount ?? 0) > 0) {
     return {
       href: "/grants#grants-gap-resolution-lane",
-      title: "Linked RTP projects still carry uncovered funding gaps.",
+      title: "Linked RTP projects still have funding gaps.",
       actionLabel: "Open gap resolution",
     };
   }
@@ -220,7 +233,7 @@ export function resolveRtpFundingFollowThrough(snapshot: FundingFollowThroughLik
   if ((snapshot.outstandingReimbursementAmount ?? 0) > 0) {
     return {
       href: "/grants#grants-reimbursement-triage",
-      title: "Reimbursement follow-through is still active across linked RTP projects.",
+      title: "Linked RTP projects still have reimbursements outstanding.",
       actionLabel: "Open reimbursement triage",
     };
   }
@@ -228,7 +241,7 @@ export function resolveRtpFundingFollowThrough(snapshot: FundingFollowThroughLik
   if ((snapshot.uninvoicedAwardAmount ?? 0) > 0) {
     return {
       href: "/grants#grants-awards-reimbursement",
-      title: "Committed award dollars exist, but invoice follow-through has not caught up yet.",
+      title: "Linked RTP projects have award money not yet invoiced.",
       actionLabel: "Open awards and reimbursement",
     };
   }
@@ -236,7 +249,7 @@ export function resolveRtpFundingFollowThrough(snapshot: FundingFollowThroughLik
   if ((snapshot.likelyCoveredProjectCount ?? 0) > 0 || snapshot.pipelineStatus === "likely_covered") {
     return {
       href: "/grants#grants-opportunity-creator",
-      title: "This RTP packet still depends on pursued grant pipeline instead of secured dollars.",
+      title: "This RTP packet counts on grants that are not awarded yet.",
       actionLabel: "Open funding opportunity queue",
     };
   }

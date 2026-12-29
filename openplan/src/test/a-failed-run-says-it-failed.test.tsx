@@ -50,7 +50,7 @@ function stage(overrides: Partial<ModelRunStage> & { id: string }): ModelRunStag
 
 function renderRun(run: Record<string, unknown>) {
   return render(
-    <ModelRunManager
+    <ModelRunManager canWrite
       modelId={MODEL_ID}
       modelTitle="Grass Valley"
       defaultQueryText="Screening run"

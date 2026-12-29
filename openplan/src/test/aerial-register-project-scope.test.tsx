@@ -126,6 +126,21 @@ describe("The aerial register says whose missions it is showing", () => {
     });
   });
 
+  it.each([
+    ["member", true],
+    ["viewer", false],
+  ])("offers a %s the mission form: %s", async (role, offered) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({ membership: { workspace_id: WORKSPACE_ID, role } });
+    mountSupabase({ missions: { data: [missionRow()], error: null } });
+
+    await renderAerial();
+
+    expect(screen.getByText("Corridor overflight")).toBeInTheDocument();
+    expect(screen.queryAllByRole("link", { name: "New mission" })).toHaveLength(offered ? 1 : 0);
+    expect(document.querySelectorAll("#aerial-mission-launcher")).toHaveLength(offered ? 1 : 0);
+    expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(offered ? 0 : 1);
+  });
+
   it("asks the database for one project's missions, not for all of them", async () => {
     mountSupabase({ project: foundProject, missions: { data: [missionRow()], error: null } });
 

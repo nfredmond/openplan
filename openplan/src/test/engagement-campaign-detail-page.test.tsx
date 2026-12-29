@@ -1085,7 +1085,7 @@ describe("EngagementCampaignDetailPage", () => {
       expect(screen.getByText("Proposed alignment")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /add layer/i })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /show to participants/i })).not.toBeInTheDocument();
-      expect(screen.getByText(/map layers but not change them/i)).toBeInTheDocument();
+      expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
     });
 
     it("offers a viewer no survey control the question routes would refuse", async () => {
@@ -1102,7 +1102,7 @@ describe("EngagementCampaignDetailPage", () => {
       );
       expect(screen.getByText("Survey and form questions")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /add question/i })).not.toBeInTheDocument();
-      expect(screen.getByText(/can view this survey but not change it/i)).toBeInTheDocument();
+      expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
     });
 
     it("says the layer list could not be read instead of showing a campaign with none", async () => {
@@ -1235,7 +1235,7 @@ describe("EngagementCampaignDetailPage", () => {
         PORTAL_LOCALES.length - 1
       );
       expect(screen.queryByRole("button", { name: /save as our wording/i })).not.toBeInTheDocument();
-      expect(screen.getByText(/translations but not change them/i)).toBeInTheDocument();
+      expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
     });
 
     it("says coverage is unknown rather than zero when the translations cannot be read", async () => {
@@ -2382,6 +2382,65 @@ describe("EngagementCampaignDetailPage", () => {
       expect(panelOf(screen.getByTestId("engagement-bulk-moderation"))).toBe("responses");
       expect(panelOf(screen.getByTestId("engagement-item-registry"))).toBe("responses");
       assertPrecedes(tabLink("responses"), tabLink("analysis"));
+    });
+  });
+
+  /**
+   * A read-only member's write would be refused 403 by every campaign route, so
+   * the console offers them none of those controls. Each row uses the same
+   * check its route makes: engagement.write for setup and responses,
+   * reports.write for packets.
+   */
+  describe("write controls follow the member's role", () => {
+    const WORKSPACE = "50000000-0000-4000-8000-000000000002";
+    function asRole(role: string) {
+      membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: WORKSPACE, role }, error: null });
+    }
+
+    it.each([
+      ["viewer", false],
+      ["member", true],
+    ])("on setup a %s gets publishing, survey, offline and settings controls: %s", async (role, offered) => {
+      asRole(role);
+      await renderPage({ tab: "setup" });
+
+      expect(screen.queryAllByTestId("campaign-publish-flow")).toHaveLength(offered ? 1 : 0);
+      // A viewer reads the questions and cannot add one.
+      expect(screen.getByText("Survey and form questions")).toBeInTheDocument();
+      expect(screen.queryAllByRole("button", { name: "Add question" })).toHaveLength(offered ? 1 : 0);
+      expect(screen.queryAllByText("Offline comments")).toHaveLength(offered ? 1 : 0);
+      expect(screen.queryAllByTestId("engagement-campaign-controls")).toHaveLength(offered ? 1 : 0);
+      expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(offered ? 0 : 1);
+    });
+
+    it("says the role could not be read, and offers no controls", async () => {
+      membershipMaybeSingleMock.mockResolvedValue({ data: null, error: { message: "timeout" } });
+      await renderPage({ tab: "setup" });
+
+      expect(screen.getByText(/could not read your role in this workspace/)).toBeInTheDocument();
+      expect(screen.queryByTestId("campaign-publish-flow")).not.toBeInTheDocument();
+      expect(screen.queryByText("Your role has read-only access.")).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["viewer", false],
+      ["member", true],
+    ])("on responses a %s can add a staff response: %s", async (role, offered) => {
+      asRole(role);
+      await renderPage({ tab: "responses" });
+
+      expect(screen.queryAllByRole("button", { name: /add entry/i })).toHaveLength(offered ? 1 : 0);
+      expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(offered ? 0 : 1);
+    });
+
+    it.each([
+      ["viewer", false],
+      ["member", true],
+    ])("on the record a %s is offered packet creation: %s", async (role, offered) => {
+      asRole(role);
+      await renderPage({ tab: "record" });
+
+      expect(screen.queryAllByTestId("engagement-report-create-button")).toHaveLength(offered ? 1 : 0);
     });
   });
 });

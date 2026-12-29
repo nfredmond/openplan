@@ -317,7 +317,7 @@ describe("module lane loaders", () => {
     });
     const item = summary.fullCommandQueue.find((entry) => entry.key === "funding-windows-closing");
     expect(item?.targetOpportunityId).toBe("first");
-    expect(item?.detail).toContain("Nearest deadline is the first deadline to reopen.");
+    expect(item?.detail).toContain("Start with Nearest deadline.");
   });
 
   it.each([
