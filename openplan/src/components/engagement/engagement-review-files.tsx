@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { calendarDayOf, instantFromWallClock, timeZoneInputLabel, UTC_TIME_ZONE, type WorkspaceCalendar } from '@/lib/time/workspace-calendar';
 type Job={id:string;report_id:string;scope:string;snapshot_format:number|null;filters_json:Record<string,unknown>;snapshot_sha256:string;status:string;phase:string;failure_detail:string|null;created_at:string;artifacts_json:Array<{format:string;checksum:string;byteLength:number}>};
 /** `calendar` is the workspace calendar; the received-date filters are whole days on it. Absent means UTC, said so. */
-export function EngagementReviewFiles({campaignId,reportId,readOnly=false,categories=[],calendar}:{campaignId:string;reportId?:string;readOnly?:boolean;categories?:Array<{id:string;label:string}>;calendar?:WorkspaceCalendar}) {
+export function EngagementReviewFiles({campaignId,reportId,readOnly=false,categories=[],calendar}:{campaignId:string;reportId?:string;readOnly?:boolean;categories?:Array<{id:string;label:string}>;calendar?:WorkspaceCalendar|null}) {
  const timeZone=calendar?.timeZone??UTC_TIME_ZONE,zoneLabel=timeZoneInputLabel(calendar);
  const [jobs,setJobs]=useState<Job[]>([]),[scope,setScope]=useState('internal'),[status,setStatus]=useState('all'),[error,setError]=useState<string|null>(null),[busy,setBusy]=useState(false);
  const [canEditCampaign,setCanEditCampaign]=useState(false),[categoryId,setCategoryId]=useState('');
