@@ -7,6 +7,7 @@ import {
 } from "@/components/grants/funding-opportunity-narrative-draft-panel";
 
 const OPPORTUNITY_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const CHICAGO = { timeZone: "America/Chicago", source: "workspace_setting" } as const;
 
 function draftRow(
   overrides: Partial<FundingOpportunityNarrativeDraftRow> = {}
@@ -52,20 +53,22 @@ describe("FundingOpportunityNarrativeDraftPanel grounding", () => {
   // Drafting saves through a route that needs programs.write.
   it("keeps the saved draft for a reader and offers no drafting", () => {
     const { container, rerender } = render(
-      <FundingOpportunityNarrativeDraftPanel canDraft={false} opportunityId={OPPORTUNITY_ID} initialDraft={draftRow()} />
+      <FundingOpportunityNarrativeDraftPanel calendar={CHICAGO} canDraft={false} opportunityId={OPPORTUNITY_ID} initialDraft={draftRow()} />
     );
     expect(screen.getByTestId("narrative-grounding-line")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy markdown" })).toBeInTheDocument();
+    // The draft's time was printed on the browser's clock with no zone (walk defect 263's shape).
+    expect(screen.getByText("AI draft · claude-opus-4-8 · July 16, 2026 at 19:00 (America/Chicago)")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /draft/i })).toBeNull();
-    rerender(<FundingOpportunityNarrativeDraftPanel canDraft opportunityId={OPPORTUNITY_ID} initialDraft={draftRow()} />);
+    rerender(<FundingOpportunityNarrativeDraftPanel calendar={CHICAGO} canDraft opportunityId={OPPORTUNITY_ID} initialDraft={draftRow()} />);
     expect(screen.getByRole("button", { name: "Regenerate draft" })).toBeInTheDocument();
-    rerender(<FundingOpportunityNarrativeDraftPanel key="none" canDraft={false} opportunityId={OPPORTUNITY_ID} initialDraft={null} />);
+    rerender(<FundingOpportunityNarrativeDraftPanel key="none" calendar={CHICAGO} canDraft={false} opportunityId={OPPORTUNITY_ID} initialDraft={null} />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it("shows the grounding line with grounded/total sentence counts", () => {
     render(
-      <FundingOpportunityNarrativeDraftPanel canDraft opportunityId={OPPORTUNITY_ID} initialDraft={draftRow()} />
+      <FundingOpportunityNarrativeDraftPanel calendar={CHICAGO} canDraft opportunityId={OPPORTUNITY_ID} initialDraft={draftRow()} />
     );
 
     expect(screen.getByTestId("narrative-grounding-line")).toHaveTextContent(
@@ -75,7 +78,7 @@ describe("FundingOpportunityNarrativeDraftPanel grounding", () => {
 
   it("lists flagged sentences behind the details disclosure", () => {
     render(
-      <FundingOpportunityNarrativeDraftPanel canDraft opportunityId={OPPORTUNITY_ID} initialDraft={draftRow()} />
+      <FundingOpportunityNarrativeDraftPanel calendar={CHICAGO} canDraft opportunityId={OPPORTUNITY_ID} initialDraft={draftRow()} />
     );
 
     const disclosure = screen.getByText("1 sentence flagged for operator review");
@@ -87,7 +90,7 @@ describe("FundingOpportunityNarrativeDraftPanel grounding", () => {
 
   it("labels unknown-citation sentences with the unknown fact ids", () => {
     render(
-      <FundingOpportunityNarrativeDraftPanel canDraft
+      <FundingOpportunityNarrativeDraftPanel calendar={CHICAGO} canDraft
         opportunityId={OPPORTUNITY_ID}
         initialDraft={draftRow({
           grounding_json: {
@@ -119,7 +122,7 @@ describe("FundingOpportunityNarrativeDraftPanel grounding", () => {
 
   it("labels unfaithful-citation sentences with the unsupported figures", () => {
     render(
-      <FundingOpportunityNarrativeDraftPanel canDraft
+      <FundingOpportunityNarrativeDraftPanel calendar={CHICAGO} canDraft
         opportunityId={OPPORTUNITY_ID}
         initialDraft={draftRow({
           grounding_json: {
@@ -158,7 +161,7 @@ describe("FundingOpportunityNarrativeDraftPanel grounding", () => {
     Object.assign(navigator, { clipboard: { writeText } });
 
     render(
-      <FundingOpportunityNarrativeDraftPanel canDraft opportunityId={OPPORTUNITY_ID} initialDraft={draftRow()} />
+      <FundingOpportunityNarrativeDraftPanel calendar={CHICAGO} canDraft opportunityId={OPPORTUNITY_ID} initialDraft={draftRow()} />
     );
 
     // Rendered prose has no citation tokens.
@@ -177,7 +180,7 @@ describe("FundingOpportunityNarrativeDraftPanel grounding", () => {
 
   it("notes when a draft predates grounding validation", () => {
     render(
-      <FundingOpportunityNarrativeDraftPanel canDraft
+      <FundingOpportunityNarrativeDraftPanel calendar={CHICAGO} canDraft
         opportunityId={OPPORTUNITY_ID}
         initialDraft={draftRow({
           grounding_json: null,

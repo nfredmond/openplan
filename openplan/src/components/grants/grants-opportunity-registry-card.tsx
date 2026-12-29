@@ -324,6 +324,7 @@ export function GrantsOpportunityRegistryCard({
               opportunityId={opportunity.id}
               initialDraft={latestNarrativeDraft}
               canDraft={canEdit}
+              calendar={calendar ?? null}
             />
           )
         ) : null}

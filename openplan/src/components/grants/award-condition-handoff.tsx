@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { AwardNoticePicker } from "./award-notice-picker";
 import { serializeHandoffApply, awardTermsSchema, type AwardTerms, type AwardOccurrence } from "@/lib/grants/award-handoff";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type Revision = { id: string; sequence: number; proposal: unknown; terms: AwardTerms; receipt: unknown; created_at: string };
 type History = { legacyObligations:Array<{id:string;title:string;status:string;actual_date:string|null;assignee_user_id:string|null;notes:string|null}>; issuance?:{source_backed_award_count:number|string;award_ids:string[]}|null; award: { id:string; workspace_id:string; project_id:string; current_handoff_revision_id: string | null; latest_handoff_revision_id: string | null; has_source_backed_issuance: boolean }; application:unknown; history: Revision[]; occurrences: Array<{ id: string; requirement: AwardOccurrence; submittal_id: string | null; milestone_id: string | null; submittal_status:string|null;submitted_at:string|null;fulfillment_evidence:string|null;milestone_status:string|null;actual_date:string|null }>; invoices:Array<{id:string;invoice_number:string;award_handoff_revision_id:string|null;currency_code:string|null;status:string}>; sourceLimits: string };
@@ -24,7 +25,7 @@ function Field({ label, value, change, multiline = false }: { label: string; val
 }
 
 /** canRecord is the API's own rule for saving terms (programs.write). Without it the saved record reads, with no form. */
-type HandoffProps = { awardId:string; opportunityId:string; title:string; canRecord:boolean; initiallyOpen?:boolean };
+type HandoffProps = { awardId:string; opportunityId:string; title:string; canRecord:boolean; calendar:WorkspaceCalendar|null; initiallyOpen?:boolean };
 export function AwardConditionHandoff(props:HandoffProps) {
   return <AwardConditionHandoffSession key={JSON.stringify([props.awardId,props.opportunityId])} {...props} />;
 }
@@ -39,7 +40,7 @@ function editingTerms(data:History):AwardTerms {
 }
 
 /** One pending exact request survives response loss and reload in this tab. */
-function AwardConditionHandoffSession({ awardId, opportunityId, title, canRecord, initiallyOpen = false }: HandoffProps) {
+function AwardConditionHandoffSession({ awardId, opportunityId, title, canRecord, calendar, initiallyOpen = false }: HandoffProps) {
   const router = useRouter(); const [manualOpen, setOpen] = useState<boolean|null>(null); const open=manualOpen??initiallyOpen; const [history, setHistory] = useState<History | null>(null);
   const [terms, setTerms] = useState<AwardTerms>(emptyTerms); const [review, setReview] = useState<Review | null>(null);
   const [key, setKey] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
@@ -106,7 +107,7 @@ function AwardConditionHandoffSession({ awardId, opportunityId, title, canRecord
         <div className="min-w-0 space-y-3"><h2 className="font-semibold">Retained proposal and earlier terms</h2>
           {history?.application?<details><summary>Current application text and revision history</summary><pre className="whitespace-pre-wrap break-words text-xs">{JSON.stringify(history.application,null,2)}</pre></details>:null}
           <p className="text-sm">Current application text does not prove what was submitted. Historical exports and external receipt remain separately qualified.</p>
-          {history?.history.map((r) => <details key={r.id}><summary>Revision {r.sequence}, {r.created_at}</summary><pre className="whitespace-pre-wrap break-words text-xs">{JSON.stringify({ proposal: r.proposal, terms: r.terms, receipt: r.receipt }, null, 2)}</pre></details>)}
+          {history?.history.map((r) => <details key={r.id}><summary>Revision {r.sequence}, {formatWorkspaceRecordTime(r.created_at, calendar)}</summary><pre className="whitespace-pre-wrap break-words text-xs">{JSON.stringify({ proposal: r.proposal, terms: r.terms, receipt: r.receipt }, null, 2)}</pre></details>)}
           {!history?.history.length ? <p className="text-sm">The complete current application will appear before you save the handoff.</p> : null}
         </div>
         {!canRecord ? <div className="min-w-0 space-y-3"><h2 className="font-semibold">Current award terms</h2>{current ? <ReviewTerms terms={current.terms} saved/> : history ? <p className="text-sm">No current terms are recorded.</p> : null}</div> :

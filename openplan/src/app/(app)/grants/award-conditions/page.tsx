@@ -53,7 +53,7 @@ export default async function AwardConditionsPage({ searchParams }: { searchPara
   return <div className="module-page space-y-6">
     <Link href="/grants?tab=awards">Back to Grants</Link>
     <header><h1 className="text-2xl font-semibold">Award conditions</h1><p>{o.title}</p><p className="text-sm text-muted-foreground">Select the specific award. Review the application beside actual notice terms. Issuance, recipient acceptance and spending authorization remain separate.</p></header>
-    {available.map((a) => <AwardConditionHandoff key={a.id} awardId={a.id} opportunityId={o.id} title={a.title} canRecord={canRecordAward} initiallyOpen={a.id === params.awardId} />)}
+    {available.map((a) => <AwardConditionHandoff key={a.id} awardId={a.id} opportunityId={o.id} title={a.title} canRecord={canRecordAward} calendar={calendar} initiallyOpen={a.id === params.awardId} />)}
     {!available.length ? <p>No matching award exists yet.{canRecordAward ? " Add it below, then select the returned award here." : ""}</p> : null}
     {canRecordAward ? <ProjectFundingAwardCreator projectId={o.project_id} opportunityOptions={[{ id: o.id, title: o.title }]} defaultOpportunityId={o.id} defaultProgramId={o.program_id} titleLabel="Record another award" canRecordClosure={canRecordClosure} calendar={calendar} description="Multiple awards may fund the same opportunity and project. Award entry remains separate from source-confirmed conditions." /> : null}
   </div>;
