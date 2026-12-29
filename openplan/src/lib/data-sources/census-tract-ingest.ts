@@ -17,11 +17,8 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { fetchAcsForCounties } from "./census";
+import { fetchAcsForCounties, TIGER_ACS_TRACT_LAYER } from "./census";
 import { fetchJsonWithRetry } from "./http";
-
-const TIGERWEB_TRACTS_URL =
-  "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Tracts_Blocks/MapServer/0/query";
 
 /** TIGERweb caps a single response; page through with resultOffset until dry. */
 const TIGERWEB_PAGE_SIZE = 1000;
@@ -95,7 +92,7 @@ export async function fetchCountyTractGeometry(ref: CountyRef): Promise<TractGeo
       resultRecordCount: String(TIGERWEB_PAGE_SIZE),
     });
 
-    const data = await fetchJsonWithRetry<TigerResponse>(`${TIGERWEB_TRACTS_URL}?${params.toString()}`, undefined, {
+    const data = await fetchJsonWithRetry<TigerResponse>(`${TIGER_ACS_TRACT_LAYER}?${params.toString()}`, undefined, {
       timeoutMs: 20000,
       retries: 1,
       cacheTtlMs: 6 * 60 * 60 * 1000,

@@ -351,14 +351,21 @@ export const ACS_RETRIEVAL_URL = `${CENSUS_BASE}/${ACS_YEAR}/${ACS_DATASET}`;
 // The key itself is attached by `withCensusApiKey` — the single place that
 // knows how, so a new call site cannot omit it (see census-api-key.ts).
 
-// TIGERweb block groups with their center points, used to clip the tract set to
-// the corridor. Truncating the 12-digit GEOID to 11 digits gives the tract.
-// The layer must be the ACS year's own: the 2020 census layer files
-// Connecticut's tracts under eight counties the ACS no longer reports. The layer
-// number differs by service, so check `?f=json` when ACS_YEAR changes. The
-// AequilibraE worker still reads the 2020 layer. Elsewhere its tracts are the
-// same and its center points differ by meters.
-const TIGER_TRACT_LAYER = `https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_ACS${ACS_YEAR}/MapServer/10/query`;
+// TIGERweb's layers for the ACS year's own geography, so a county or tract id
+// read here is one the ACS answers to. ACS 2023 and tigerWMS_ACS2023 are both
+// the January 1, 2023 vintage (api.census.gov/data/2023/acs/acs5/geography.json
+// and the service description, read 2026-12-28). The 2020 census layers and the
+// FCC block lookup still file Connecticut under eight counties the ACS dropped
+// in 2022. Layer numbers differ by service: check `?f=json` when ACS_YEAR changes.
+const TIGER_ACS_LAYERS = `https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_ACS${ACS_YEAR}/MapServer`;
+/** Census tracts with their outlines. */
+export const TIGER_ACS_TRACT_LAYER = `${TIGER_ACS_LAYERS}/8/query`;
+// Block groups with their center points, used to clip the tract set to the
+// corridor. Truncating the 12-digit GEOID to 11 digits gives the tract. The
+// AequilibraE worker reads the 2020 layer: the same tracts outside Connecticut,
+// with center points that differ by meters.
+const TIGER_TRACT_LAYER = `${TIGER_ACS_LAYERS}/10/query`;
+const TIGER_ACS_COUNTY_LAYER = `${TIGER_ACS_LAYERS}/82/query`;
 
 const VARIABLES = [
   "B01003_001E", // total pop
@@ -426,61 +433,58 @@ export function bboxFromGeojson(geojson: { type: string; coordinates: number[][]
 }
 
 /**
- * Determine which FIPS state+county codes overlap the bounding box.
- * Uses the Census geocoder to look up the four corners.
+ * The counties holding the bounding box's corners and center, under the codes
+ * the ACS year uses. One request.
  *
- * `lookupsFailed` counts the points whose request did not come back. A point
- * that was answered with no county (open water) is not one of them.
+ * `lookupFailed` is a request that did not come back. Points over open water
+ * are answered with no county, which is not a failure.
  */
 async function resolveCountiesFromBbox(
   bbox: BBox
-): Promise<{ counties: Array<{ state: string; county: string }>; lookupsFailed: number }> {
-  // Use the FCC Census Block API for fast point-to-FIPS lookups
-  const corners = [
-    [bbox.minLon, bbox.minLat],
-    [bbox.maxLon, bbox.minLat],
-    [bbox.minLon, bbox.maxLat],
-    [bbox.maxLon, bbox.maxLat],
-    [(bbox.minLon + bbox.maxLon) / 2, (bbox.minLat + bbox.maxLat) / 2], // centroid
-  ];
-
-  const seen = new Set<string>();
-  const results: Array<{ state: string; county: string }> = [];
-  let lookupsFailed = 0;
-
-  for (const [lon, lat] of corners) {
-    const url = `https://geo.fcc.gov/api/census/block/find?latitude=${lat}&longitude=${lon}&format=json`;
-    const data = await fetchJsonWithRetry<{ Block?: { FIPS?: string } }>(url, undefined, {
-      timeoutMs: 6000,
+): Promise<{ counties: Array<{ state: string; county: string }>; lookupFailed: boolean }> {
+  const params = new URLSearchParams({
+    geometry: JSON.stringify({
+      points: [
+        [bbox.minLon, bbox.minLat],
+        [bbox.maxLon, bbox.minLat],
+        [bbox.minLon, bbox.maxLat],
+        [bbox.maxLon, bbox.maxLat],
+        [(bbox.minLon + bbox.maxLon) / 2, (bbox.minLat + bbox.maxLat) / 2],
+      ],
+      spatialReference: { wkid: 4326 },
+    }),
+    geometryType: "esriGeometryMultipoint",
+    inSR: "4326",
+    spatialRel: "esriSpatialRelIntersects",
+    outFields: "GEOID",
+    returnGeometry: "false",
+    f: "json",
+  });
+  const payload = await fetchJsonWithRetry<{ features?: Array<{ attributes?: { GEOID?: string } }>; error?: unknown }>(
+    `${TIGER_ACS_COUNTY_LAYER}?${params.toString()}`,
+    undefined,
+    {
+      timeoutMs: 20000,
       retries: 1,
       cacheTtlMs: 24 * 60 * 60 * 1000,
-      cacheKey: `fcc:${lat.toFixed(4)}:${lon.toFixed(4)}`,
-    });
-
-    if (!data) {
-      lookupsFailed += 1;
-      continue;
+      cacheKey: `tiger-counties:${ACS_YEAR}:${bbox.minLon.toFixed(4)}:${bbox.minLat.toFixed(4)}:${bbox.maxLon.toFixed(4)}:${bbox.maxLat.toFixed(4)}`,
     }
-    const fips = data.Block?.FIPS;
-    if (!fips || fips.length < 5) continue;
+  );
+  if (!payload || payload.error || !Array.isArray(payload.features)) return { counties: [], lookupFailed: true };
 
-    const state = fips.substring(0, 2);
-    const county = fips.substring(2, 5);
-    const key = `${state}${county}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      results.push({ state, county });
-    }
-  }
-
-  return { counties: results, lookupsFailed };
+  const geoids = new Set(payload.features.map((feature) => String(feature.attributes?.GEOID ?? "")));
+  return {
+    counties: Array.from(geoids)
+      .filter((geoid) => /^\d{5}$/.test(geoid))
+      .map((geoid) => ({ state: geoid.slice(0, 2), county: geoid.slice(2) })),
+    lookupFailed: false,
+  };
 }
 
 /**
  * One county's tracts. Null is a read that failed. An empty list is the Census
  * answering that it has no tract rows under this county code, which a second
- * run will not change: the county lookup still returns Connecticut's eight old
- * counties, which are planning regions in this ACS vintage.
+ * run will not change.
  */
 async function fetchAcsForCounty({
   state,
@@ -850,10 +854,10 @@ export async function fetchCensusForCorridor(
   if (!bbox) {
     return summarizeCensusTracts([]);
   }
-  const { counties, lookupsFailed } = await resolveCountiesFromBbox(bbox);
+  const { counties, lookupFailed } = await resolveCountiesFromBbox(bbox);
 
-  // Every lookup answered and none named a county: there is nothing to read.
-  if (counties.length === 0 && lookupsFailed === 0) {
+  // The lookup answered and named no county: there is nothing to read.
+  if (counties.length === 0 && !lookupFailed) {
     return summarizeCensusTracts([]);
   }
 
@@ -921,8 +925,8 @@ export async function fetchCensusForCorridor(
   const countiesNotRead = neededCounties.filter((key) => acsByCounty.get(key) === null).length;
   const countiesWithoutFigures = neededCounties.filter((key) => acsByCounty.get(key)?.length === 0).length;
   // The fallback finds its counties from the corner points alone, so a failed
-  // corner lookup can hide a county. The other two find theirs from tract ids.
-  const countyLookupFailed = !keptGeoids && lookupsFailed > 0;
+  // lookup hides them. The other two find theirs from tract ids.
+  const countyLookupFailed = !keptGeoids && lookupFailed;
   if (countiesNotRead > 0 || countiesWithoutFigures > 0 || countyLookupFailed) {
     return summarizeCensusTracts([], {
       status: "empty",

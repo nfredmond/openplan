@@ -115,6 +115,8 @@ describe("fetchCountyTractGeometry", () => {
     const url = decodeURIComponent(String(fetchMock.mock.calls[0]![0])).replace(/\+/g, " ");
     expect(url).toContain("STATE='39' AND COUNTY='049'");
     expect(url).not.toContain("esriGeometryEnvelope");
+    // The ACS year's own tract layer, so every tract id is one the ACS lists.
+    expect(url).toContain("/TIGERweb/tigerWMS_ACS2023/MapServer/8/query?");
   });
 
   it("pages until the transfer limit is not exceeded", async () => {
@@ -212,6 +214,24 @@ describe("ingestCensusTractsForCounty", () => {
     expect(args.p_poverty_universe).not.toBe(args.p_pop_total);
     expect(args.p_race_universe).toBe(1000);
     expect((args.p_geometry_geojson as { type: string }).type).toBe("MultiPolygon");
+  });
+
+  it.each([
+    ["a Connecticut planning region", "09110502100"],
+    ["a Puerto Rico municipio", "72127000600"],
+  ])("loads %s by the county code the ACS uses", async (_name, geoid) => {
+    // Tract ids as TIGERweb's ACS 2023 tract layer returned them on 2026-12-28.
+    const [state, county, tract] = [geoid.slice(0, 2), geoid.slice(2, 5), geoid.slice(5)];
+    stubFetch({ features: [tigerFeature(geoid)], exceededTransferLimit: false }, acsRows([{ state, county, tract }]));
+    const service = fakeService();
+
+    const result = await ingestCensusTractsForCounty(service, { stateFips: state, countyFips: county });
+
+    expect(result).toMatchObject({ status: "ingested", tractsUpserted: 1, unmatched: 0 });
+    expect((service.rpc.mock.calls[0]![1] as Record<string, unknown>).p_geoid).toBe(geoid);
+    const urls = vi.mocked(fetch).mock.calls.map(([input]) => decodeURIComponent(String(input)).replace(/\+/g, " "));
+    expect(urls.some((url) => url.includes(`STATE='${state}' AND COUNTY='${county}'`))).toBe(true);
+    expect(urls.some((url) => url.includes(`in=state:${state} county:${county}`))).toBe(true);
   });
 
   it("reports no_tracts distinctly from no_demographics", async () => {

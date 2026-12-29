@@ -1,6 +1,6 @@
 import { fetchJsonWithRetry } from "./http";
 import { evaluateProxyDisadvantage, proxyFlagIsKnown } from "./equity";
-import type { CensusTractOverlayAvailability } from "./census";
+import { TIGER_ACS_TRACT_LAYER, type CensusTractOverlayAvailability } from "./census";
 
 export type CensusTractOverlayMetrics = {
   overlayAvailability?: CensusTractOverlayAvailability;
@@ -54,7 +54,7 @@ export async function fetchTractOverlayFeatures(
     f: "geojson",
   });
 
-  const url = `https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Tracts_Blocks/MapServer/0/query?${params.toString()}`;
+  const url = `${TIGER_ACS_TRACT_LAYER}?${params.toString()}`;
 
   const data = await fetchJsonWithRetry<TigerGeoJsonResponse>(url, undefined, {
     timeoutMs: 20000,

@@ -21,8 +21,8 @@ describe("tract lookups for one rectangle", () => {
       "fetch",
       vi.fn(async (input: string) => {
         const url = String(input);
-        const body = url.includes("geo.fcc.gov")
-          ? { Block: { FIPS: "295100001001000" } }
+        const body = url.includes("/MapServer/82/query")
+          ? { features: [{ attributes: { GEOID: "29510" } }] }
           : url.includes("returnGeometry=true")
             ? { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Polygon", coordinates: [square] }, properties: { GEOID: "29510000100" } }] }
             : url.includes("tigerweb")
@@ -36,6 +36,9 @@ describe("tract lookups for one rectangle", () => {
     expect(census.tracts).toHaveLength(1);
     const outlines = await fetchTractOverlayFeatures({ minLon: -90.2, minLat: 38.6, maxLon: -90.1, maxLat: 38.7 }, census.tracts);
     expect(outlines).toHaveLength(1);
+    // Outlines come from the ACS year's own tract layer, so their ids match the figures.
+    const outlineUrl = vi.mocked(fetch).mock.calls.map(([input]) => String(input)).find((url) => url.includes("returnGeometry=true"));
+    expect(outlineUrl).toContain("/TIGERweb/tigerWMS_ACS2023/MapServer/8/query?");
     // The fixture reports no income, so the proxy flag is unknown, not "not flagged".
     expect(outlines[0].properties).toMatchObject({ geoid: "29510000100", population: 900, isDisadvantaged: null });
   });
