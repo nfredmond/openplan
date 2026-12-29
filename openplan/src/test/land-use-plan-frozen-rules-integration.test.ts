@@ -105,8 +105,14 @@ describe("frozen workbench rules and context", () => {
     const reports = state.rows.land_use_plan_implementation_reports = Array.from({ length: 1001 }, (_, i) => ({
       id: String(i), adopted_version_id: versionId, report_id: String(i), reporting_period_start: "2025-01-01", reporting_period_end: "2025-12-31",
     }));
+    expect((await (await read()).json()).calendar).toEqual({ timeZone: "UTC" });
+    state.rows.workspaces = [{ time_zone: "America/Denver", home_country_code: "US" }];
+    state.queries.length = 0;
     const result = await (await read()).json();
     expect(result.canWrite).toBe(false);
+    // Issue times are shown on the workspace's own calendar.
+    expect(result.calendar).toEqual({ timeZone: "America/Denver" });
+    expect(state.queries.find(q => q.table === "workspaces")?.filters).toEqual([["id", workspaceId]]);
     expect(result.reports[1000]).toMatchObject(reports[1000]);
     const pages = state.queries.filter(q => q.table === "land_use_plan_implementation_reports");
     expect(pages.map(page => page.filters.at(-1)?.[1])).toEqual([0, 500, 1000, 1001]);

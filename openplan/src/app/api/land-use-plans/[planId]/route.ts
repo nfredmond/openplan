@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { loadLandUsePlanAccess, loadWorkingVersion } from "@/lib/land-use-plans/api";
 import { hashFrozenRecord } from "@/lib/land-use-plans/versioning";
@@ -95,7 +96,7 @@ export async function GET(request: NextRequest, context: Context) {
     : "Plan descriptor is not installed" }, { status: 409 });
 
   const versionId = activeVersion.id;
-  const [nodes, relationships, designations, actions, reviews, decisions, reports, consultations, processRecords, reviewReleases, layers, layerVersions, documents, campaigns, projects, programs] = await Promise.all([
+  const [nodes, relationships, designations, actions, reviews, decisions, reports, consultations, processRecords, reviewReleases, layers, layerVersions, documents, campaigns, projects, programs, calendar] = await Promise.all([
     access.supabase.from("land_use_plan_content_nodes").select("id, parent_node_id, node_kind, requirement_key, title, body, sort_order, evidence_document_id, evidence_url").eq("version_id", versionId).order("sort_order"),
     access.supabase.from("land_use_plan_relationships").select("id, related_plan_id, related_plan_label, relationship_kind, notes").eq("version_id", versionId),
     access.supabase.from("land_use_plan_designations").select("id, layer_id, layer_version_id, designation_set_label, legend_metadata, public_field_keys, legend_field, map_note, land_use_plan_designation_policy_links(policy_node_id)").eq("version_id", versionId),
@@ -116,6 +117,7 @@ export async function GET(request: NextRequest, context: Context) {
     access.supabase.from("engagement_campaigns").select("id, title, status").eq("workspace_id", access.plan.workspace_id).order("title"),
     access.supabase.from("projects").select("id, name, status").eq("workspace_id", access.plan.workspace_id).order("name"),
     access.supabase.from("programs").select("id, title, status").eq("workspace_id", access.plan.workspace_id).order("title"),
+    loadWorkspaceCalendar(access.supabase, access.plan.workspace_id),
   ]);
   const results = { nodes, relationships, designations, actions, reviews, decisions, reports, consultations, processRecords, reviewReleases, layers, layerVersions, documents, campaigns, projects, programs };
   const failed = Object.entries(results).find(([, result]) => result.error);
@@ -131,6 +133,7 @@ export async function GET(request: NextRequest, context: Context) {
     isHistoricalVersion: activeVersion.id !== currentVersion?.id,
     versions: versions ?? [],
     activeVersion,
+    calendar: { timeZone: calendar.timeZone },
     ...Object.fromEntries(Object.entries(results).map(([key, result]) => [key, result.data ?? []])),
   });
 }
