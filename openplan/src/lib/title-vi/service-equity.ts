@@ -22,7 +22,7 @@
 
 import { WORKSPACE_SETUP_PAGE_LABEL } from "@/lib/geographies/census-tract-scope";
 
-import type { TitleViPolicy } from "./policy";
+import { thresholdMeasureNotes, type ThresholdMeasure, type TitleViPolicy } from "./policy";
 
 /* -------------------------------------------------------------------------- */
 /* Inputs                                                                      */
@@ -196,6 +196,8 @@ export interface MeasureComparison {
    * which direction the underlying measure improves in.
    */
   relativeDifferencePct: number | null;
+  thresholdMeasure: ThresholdMeasure;
+  thresholdDifference: number | null;
   /** Tracts that could not take part, and why, per group. */
   focusTractsCompared: number;
   comparisonTractsCompared: number;
@@ -324,14 +326,15 @@ function relativeDifference(
     return focus === 0 ? 0 : null;
   }
   const raw = ((focus - comparison) / comparison) * 100;
-  return round(direction === "lower_is_better" ? -raw : raw);
+  return direction === "lower_is_better" ? -raw : raw;
 }
 
 function compareMeasure(
   measure: ServiceMeasureDescriptor,
   focusTracts: Array<{ tract: TractServiceRow; weight: number }>,
   comparisonTracts: Array<{ tract: TractServiceRow; weight: number }>,
-  thresholdPct: number | null
+  thresholdPct: number | null,
+  adoptedMeasure?: ThresholdMeasure | null
 ): MeasureComparison {
   const eligible = (entries: Array<{ tract: TractServiceRow; weight: number }>) =>
     entries
@@ -340,13 +343,24 @@ function compareMeasure(
 
   const focus = weightedMean(eligible(focusTracts));
   const comparison = weightedMean(eligible(comparisonTracts));
-  const difference = relativeDifference(focus.value, comparison.value, measure.direction);
+  const relative = relativeDifference(focus.value, comparison.value, measure.direction);
+  const relativeDifferencePct = relative === null ? null : round(relative);
+  const thresholdMeasure = adoptedMeasure ?? "relative_percent";
+  // The earlier comparison used the rounded percentage. Keep it reproducible
+  // for an unconfirmed record. Compare explicit measures before display rounding.
+  const difference = thresholdMeasure === "percentage_points"
+    ? measure.key === "populationWithAnyService" && focus.value !== null && comparison.value !== null
+      ? focus.value - comparison.value
+      : null
+    : adoptedMeasure ? relative : relativeDifferencePct;
 
   return {
     measure,
     focusValue: focus.value === null ? null : round(focus.value),
     comparisonValue: comparison.value === null ? null : round(comparison.value),
-    relativeDifferencePct: difference,
+    relativeDifferencePct,
+    thresholdMeasure,
+    thresholdDifference: difference === null ? null : round(difference, 4),
     focusTractsCompared: focus.tracts,
     comparisonTractsCompared: comparison.tracts,
     // Only a difference AGAINST the focus group can exceed an equity threshold.
@@ -566,6 +580,7 @@ export function compareServiceEquity(input: ServiceEquityInput): ServiceEquityRe
   }
 
   const disclosures = [
+    ...thresholdMeasureNotes(policy),
     "Tracts are matched to the feed's stops by the bounding envelope of every stop in it, which is " +
       "not the agency's adopted service-area boundary and includes area the agency may not serve.",
     "Service figures are population-weighted across tracts and cover the " +
@@ -636,7 +651,7 @@ export function compareServiceEquity(input: ServiceEquityInput): ServiceEquityRe
           measure,
           minorityFocusEntries,
           minorityComparisonEntries,
-          policy.disparateImpactThresholdPct
+          policy.disparateImpactThresholdPct, policy.disparateImpactMeasure
         )
       ),
       lowIncomeMeasures: SERVICE_MEASURES.map((measure) =>
@@ -644,7 +659,7 @@ export function compareServiceEquity(input: ServiceEquityInput): ServiceEquityRe
           measure,
           lowIncomeFocusEntries,
           lowIncomeComparisonEntries,
-          policy.disproportionateBurdenThresholdPct
+          policy.disproportionateBurdenThresholdPct, policy.disproportionateBurdenMeasure
         )
       ),
       tractsWithNoPopulationUniverse: withNoPopulation,

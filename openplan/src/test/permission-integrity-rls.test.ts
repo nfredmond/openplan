@@ -263,4 +263,32 @@ live("permission integrity (20261017000006)", () => {
       DELETE FROM public.funding_awards WHERE id='@upload';
     END $$;
   `));
+
+  it("checks both Title VI measures without assigning one to older policies", () => workspace(`
+    DO $$ DECLARE actor uuid; policy uuid; BEGIN
+      FOREACH actor IN ARRAY ARRAY['@owner','@admin','@member','@viewer','@outsider',NULL]::uuid[] LOOP
+        IF actor IS NULL THEN SET LOCAL ROLE service_role;
+        ELSE SET LOCAL ROLE authenticated; PERFORM set_config('request.jwt.claim.sub',actor::text,true); END IF;
+        IF actor IN ('@viewer','@outsider') THEN
+          BEGIN INSERT INTO public.title_vi_policies(workspace_id,adopted_on,adopted_by)
+            VALUES('@workspace',current_date,'Synthetic board'); RAISE EXCEPTION 'Unauthorized adoption';
+          EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+          CONTINUE;
+        END IF;
+        INSERT INTO public.title_vi_policies(workspace_id,adopted_on,adopted_by,disparate_impact_threshold_pct,disproportionate_burden_threshold_pct)
+          VALUES('@workspace',current_date,'Synthetic board',15,120) RETURNING id INTO policy;
+        IF EXISTS(SELECT FROM public.title_vi_policies WHERE id=policy AND
+          (disparate_impact_measure IS NOT NULL OR disproportionate_burden_measure IS NOT NULL))
+          THEN RAISE EXCEPTION 'Guessed legacy measure'; END IF;
+        BEGIN UPDATE public.title_vi_policies SET disparate_impact_measure='minutes' WHERE id=policy;
+          RAISE EXCEPTION 'Invalid impact measure'; EXCEPTION WHEN check_violation THEN NULL; END;
+        BEGIN UPDATE public.title_vi_policies SET disproportionate_burden_measure='percentage_points' WHERE id=policy;
+          RAISE EXCEPTION 'Over 100 points'; EXCEPTION WHEN check_violation THEN NULL; END;
+        UPDATE public.title_vi_policies SET disparate_impact_measure='percentage_points',
+          disproportionate_burden_measure='relative_percent',superseded_at=now() WHERE id=policy;
+        IF NOT FOUND THEN RAISE EXCEPTION 'Adopted measures lost'; END IF;
+      END LOOP;
+      RESET ROLE;
+    END $$;
+  `));
 });
