@@ -16,7 +16,7 @@ import { compareMoney } from "@/lib/money/optional-amount";
  */
 export function EngagementNteBar({ summary }: { summary: EngagementBilledSummary }) {
   const sourceUnavailable = summary.source && summary.source.state !== "complete";
-  const currency = summary.currencies?.currency;
+  const currency = summary.currencies?.currency ?? undefined;
   const money = (value: number | string) => currency ? formatInvoiceMoney(value, currency) : formatInvoiceFigure(value);
   const ceiling = summary.unavailable?.notToExceed
     ? "The not-to-exceed on record is not a valid amount."

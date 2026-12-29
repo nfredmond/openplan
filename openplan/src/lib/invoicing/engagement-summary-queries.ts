@@ -26,7 +26,8 @@ export type EngagementSummaryClient = {
   rpc: (name: "engagement_billed_summaries_v1", args: {
     p_workspace_id: string; p_engagement_id: string | null; p_exclude_invoice_id: string | null;
   }) => PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>;
-  from: (table: "client_invoices") => { select: (columns: string) => CountedInvoiceQuery };
+  /** Left loose: the real client's own type recurses when matched against a query shape. */
+  from: (table: "client_invoices") => unknown;
 };
 /** The invoices the database function adds up: every status but void. */
 const COUNTED_INVOICE_STATUSES = ["sent", "paid", "draft"] as const;
@@ -38,7 +39,8 @@ const COUNTED_INVOICE_STATUSES = ["sent", "paid", "draft"] as const;
  */
 async function readCountedInvoices(client: EngagementSummaryClient, scope: EngagementSummaryScope) {
   return readEveryPageAsResult<CountedInvoice>((from, to) => {
-    let query = client.from("client_invoices").select("engagement_id, status, currency_code, subtotal_amount")
+    let query = (client.from("client_invoices") as { select: (columns: string) => CountedInvoiceQuery })
+      .select("engagement_id, status, currency_code, subtotal_amount")
       .eq("workspace_id", scope.workspaceId).in("status", COUNTED_INVOICE_STATUSES);
     if (scope.engagementId !== undefined) query = query.eq("engagement_id", scope.engagementId);
     if (scope.excludeInvoiceId !== undefined) query = query.neq("id", scope.excludeInvoiceId);

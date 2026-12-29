@@ -16,7 +16,7 @@ function snapshot(billed: string | null = "0", draft: string | null = "0", ceili
 let counted: CountedInvoiceFixture[] = [];
 let countedError: { message: string } | null = null;
 let countedFilters: Array<[string, string, unknown]> = [];
-const from: EngagementSummaryClient["from"] = () => ({ select: (columns) => {
+const from: EngagementSummaryClient["from"] = () => ({ select: (columns: string) => {
   expect(columns).toBe(COUNTED_INVOICE_COLUMNS);
   return countedInvoicesQuery(counted, countedError, countedFilters);
 } });

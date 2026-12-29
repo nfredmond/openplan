@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { readEveryRateTable } from "@/lib/invoicing/rate-table-read";
 import { requestDate } from "@/lib/invoicing/request-date-schema";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createApiAuditLogger } from "@/lib/observability/audit";
