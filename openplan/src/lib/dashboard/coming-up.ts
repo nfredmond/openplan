@@ -88,7 +88,7 @@ export const COMING_UP_KIND_LABELS: Record<ComingUpKind, string> = {
   "questions-due": "Questions due",
   "award-obligation": "Award obligation due",
   "award-spend-by": "Award spend-by date",
-  invoice: "Invoice window",
+  invoice: "Invoice due",
   "plan-action": "Plan action",
   "plan-review": "Plan review closes",
   "public-review": "Public review closes",
