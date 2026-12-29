@@ -1,0 +1,15 @@
+# Protect public comment connection codes
+
+December 29, 2026. **Do not install on an app older than the reader change 15dbb46ca295b130d6c479b60fdff64381889e80.** Confirm that change in the running build, allowing for a verified cherry-pick. It routes signed-in requests for comment metadata or history records to two redacted views. On a missing view only, it uses the original read. The staff insert no longer requests the protected field. Installing SQL first would break existing comment review, privacy checks and history.
+
+This packet covers only `20261229000800_private_comment_codes.sql`. SQL rehearsal passed before and after the [other four migrations](../20261229-awards-invitations-title-vi/README.md). The hosted installer requires increasing versions. Place this file between 00700 and 00900.
+
+1. Follow the [hosted procedure](../../../../scripts/ops/hosted-install/README.md), including a fresh database and Storage capture. Run [counts](prechecks/10-reader-and-counts.sql) read-only. No stored values need to change.
+2. Rehearse the migration and [postchecks](postchecks.sql) in one transaction. Use the three-second lock timeout. The private transactions, including lock inspection and commit, took 66 to 69 ms. The trigger takes share row exclusive on engagement_items, delaying writers. The two new views take access exclusive. Existing comments, campaigns, members, history and response entries took access share. The grant changes also cover engagement_response_write_receipts. All locks last until commit.
+3. Verify history and health. With synthetic records, check a repeat submission, staff moderation, comment history and a prior attachment. Check that members cannot select raw metadata, history JSON or withdrawal payloads, while signed-in readers can still see the permitted fields. Confirm that private items stay out of public response snapshots.
+
+The two invoker views use the caller's row policies. Their functions need owner access to the hidden columns and independently check membership, including the staff-only history rule. The trigger preserves the original code on moderation. Publication checks and the translation cache still use the privacy flags. Automatic response withdrawals retain copies of the comment inside their receipt, so signed-in clients lose access to that payload too.
+
+The reader release keys new comment codes using the existing server secret and a campaign-specific label. Rate and duplicate checks also match the older code. Rotating the secret can interrupt matching of previously keyed comments during the short rate and duplicate windows. This change concerns public comments only. Survey, vote and upload limits keep their existing identities. Until SQL is installed, the original direct API exposure remains.
+
+Prefer a transaction rollback before cutover. [Undo](undo.sql) restores the prior functions and grants, including the exposure. Remove only this history entry in the same transaction. After use, preserve the restriction and repair forward. The private role fixture is in `openplan/src/test/permission-integrity-rls.test.ts`.
