@@ -109,6 +109,19 @@ describe("LandUsePlanWorkbench content editing", () => {
     expect(screen.queryByRole("combobox", { name: /^Report/ })).toBeNull();
   });
 
+  it("writes review history and release dates in words", async () => {
+    const activeVersion = { ...WORKBENCH.activeVersion, state: "public_review" };
+    const release = { id: "release", version_id: activeVersion.id, round_number: 1, status: "closed", review_method: "external_process",
+      review_open_on: "2026-12-01", review_close_on: "2027-01-15", share_token: "synthetic", engagement_campaign_id: null };
+    const review = { id: "hearing", event_kind: "hearing", occurred_on: "2026-12-11", decision_body: null, notes: null };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ...WORKBENCH, canWrite: false, activeVersion, versions: [activeVersion],
+      reviews: [review, { ...review, id: "undated", occurred_on: null }], reviewReleases: [release] })));
+    render(<LandUsePlanWorkbench planId={WORKBENCH.plan.id} />);
+    const history = (await screen.findByRole("heading", { name: "Review history" })).parentElement!;
+    expect(within(history).getAllByText("Hearing").map((kind) => kind.parentElement!.textContent)).toEqual(["Hearing · Dec 11, 2026", "Hearing · date unavailable"]);
+    expect(screen.getByText("Round 1").parentElement).toHaveTextContent("Dec 1, 2026 through Jan 15, 2027");
+  });
+
   it("keeps neutral sections editable and lets a planner read and revise saved policy text", async () => {
     render(<LandUsePlanWorkbench planId={WORKBENCH.plan.id} />);
 
