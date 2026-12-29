@@ -282,7 +282,7 @@ export function CampaignPublishFlow({
             <a href="#public-share-controls" className="underline underline-offset-2 hover:text-foreground">
               Public access
             </a>{" "}
-            in Advanced.
+            in Additional campaign settings.
           </p>
         </div>
       </article>
