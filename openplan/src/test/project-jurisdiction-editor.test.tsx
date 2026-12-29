@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, cleanup } from "@testing-library/re
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
-vi.mock("@/components/models/study-area-picker", () => ({ StudyAreaPicker: ({ searchOnly, onCorridorChange, onPlaceResolved }: { searchOnly: boolean; onCorridorChange: (value: string) => void; onPlaceResolved: (value: unknown) => void }) => <button onClick={() => { expect(searchOnly).toBe(true); onCorridorChange("untrusted geometry callback"); onPlaceResolved({ kind: "county", geoid: "06045", label: "Search label" }); }}>Resolve jurisdiction</button> }));
+vi.mock("@/components/models/study-area-picker", () => ({ StudyAreaPicker: ({ searchOnly, onCorridorChange, onPlaceResolved }: { searchOnly: boolean; onCorridorChange: (value: string) => void; onPlaceResolved: (value: unknown) => void }) => <><input aria-label="Search for a place" /><button onClick={() => { expect(searchOnly).toBe(true); onCorridorChange("untrusted geometry callback"); onPlaceResolved({ kind: "county", geoid: "06045", label: "Search label" }); }}>Resolve jurisdiction</button></> }));
 import { ProjectJurisdictionEditor } from "@/components/projects/project-jurisdiction-editor";
 const props = { projectId: "project", context: null, revision: "2026-10-15T00:00:00.000Z", userId: "user", workspaceId: "workspace", canWrite: true };
 beforeEach(() => { vi.clearAllMocks(); vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 200 }))); });
@@ -14,7 +14,7 @@ it("cancels a local jurisdiction draft without writing", () => {
 });
 it("moves the keyboard into the form when it opens and back to its button when it closes", async () => {
   edit();
-  expect(document.activeElement).toBe(screen.getByLabelText("Jurisdiction label"));
+  expect(document.activeElement).toBe(screen.getByLabelText("Search for a place"));
   fireEvent.click(screen.getByText("Cancel jurisdiction edit"));
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit jurisdiction context" }));
 
@@ -35,6 +35,10 @@ it("closes on Escape, except while there is a declaration or typed text to lose"
   fireEvent.change(screen.getByLabelText("Jurisdiction label"), { target: { value: "Water district" } });
   fireEvent.keyDown(screen.getByLabelText("Jurisdiction label"), { key: "Escape" });
   expect(screen.getByLabelText("Jurisdiction label")).toHaveValue("Water district");
+  fireEvent.change(screen.getByLabelText("Jurisdiction label"), { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText("Search for a place"), { target: { value: "River" } });
+  fireEvent.keyDown(screen.getByLabelText("Search for a place"), { key: "Escape" });
+  expect(screen.getByLabelText("Search for a place")).toHaveValue("River");
 });
 it("says what the search covers, as the search box does", () => {
   edit();

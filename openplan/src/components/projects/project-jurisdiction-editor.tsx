@@ -38,9 +38,9 @@ export function ProjectJurisdictionEditor({ projectId, context, revision, userId
     setDraft(jurisdictionDraft(saved)); setDraftScope(currentScope.current); setError(null); setSelectedLabel(null); setEditing(true);
   }
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
-  // Escape closes the form only while there is no declaration or typed text to lose.
+  // Escape closes the form only while there is no declaration or typed text to lose, the place search included.
   const focus = useInlineFormFocus<HTMLButtonElement, HTMLFieldSetElement>(editing, () => {
-    const typed = label || kind || country || subdivision || reference;
+    const typed = [...(focus.formRef.current?.querySelectorAll("input") ?? [])].some((input) => input.value);
     if (!saving && !typed && JSON.stringify(draft) === JSON.stringify(jurisdictionDraft(saved))) close();
   });
   function close() { setEditing(false); setDraft([]); setError(null); }
