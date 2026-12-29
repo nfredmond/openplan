@@ -912,7 +912,7 @@ export default async function ProgramDetailPage({
 
       <div className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
         <ProgramReadinessCard readiness={readiness} workflow={workflow} basisUnreadable={readinessBasisUnreadable} />
-        <ProgramCycleMetadataCard program={program} linkedProjectCount={linkedProjects.length} />
+        <ProgramCycleMetadataCard program={program} linkedProjectCount={linkedProjects.length} calendar={calendar} />
       </div>
         </div>
       </PageTabPanel>
