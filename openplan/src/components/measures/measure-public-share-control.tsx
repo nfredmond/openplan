@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, FileText, Globe, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 import { useBrowserOrigin } from "@/lib/ui/use-browser-origin";
 import { ReplacePublicLinkButton } from "@/components/ui/replace-public-link-button";
 
@@ -77,7 +78,7 @@ export function MeasurePublicShareControl({
       setSwitches((count) => count + 1);
       router.refresh();
     } catch (toggleError) {
-      setError(toggleError instanceof Error ? toggleError.message : "Failed to update public sharing");
+      setError(describeRequestFailure(toggleError, "update public sharing"));
     } finally {
       setSaving(false);
     }

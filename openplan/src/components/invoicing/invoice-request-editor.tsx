@@ -198,7 +198,7 @@ export function InvoiceRequestEditor({
       announceInRegister(`Draft ${request.invoice_number} deleted.`);
       startRefresh(() => router.refresh());
     } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : "The draft was not deleted. Try again.");
+      setError(describeRequestFailure(deleteError, "delete the draft"));
       actions.current?.focus();
     } finally {
       setIsSaving(false);

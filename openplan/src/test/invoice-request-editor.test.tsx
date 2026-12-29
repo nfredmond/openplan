@@ -207,6 +207,13 @@ describe("correcting a saved reimbursement request", () => {
       expect(screen.getByRole("button", { name: "Delete draft INV-1" })).toBeEnabled();
     });
 
+    it("says the draft may already be gone when no reply came back", async () => {
+      show();
+      fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      fireEvent.click((await openDialog()).getByRole("button", { name: "Delete draft" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("OpenPlan did not receive a response while trying to delete the draft. The action may have completed");
+    });
+
     it("is not offered once the request leaves draft", () => {
       show({ status: "submitted" });
       expect(screen.queryByRole("button", { name: /Delete draft/ })).toBeNull();
