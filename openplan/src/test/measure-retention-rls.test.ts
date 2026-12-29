@@ -10,8 +10,8 @@ const args = () => ["exec", "-i", resolveLocalDbContainer(), "psql", "-X", "-qAt
 function sql(input: string) {
   return execFileSync("docker", args(), { input, encoding: "utf8", timeout: 20000, stdio: "pipe" });
 }
-const [owner, admin, member, viewer, outsider, workspace, fund, period, recipient, claim, draft, other, request] =
-  Array.from({ length: 13 }, () => randomUUID());
+const [owner, admin, member, viewer, outsider, workspace, fund, period, recipient, claim, draft, other, request, halfCent] =
+  Array.from({ length: 14 }, () => randomUUID());
 const people = [owner, admin, member, viewer, outsider].map(id => `'${id}'`).join(",");
 const fixture = `
   INSERT INTO auth.users(id,email) SELECT id::uuid,id||'@example.invalid' FROM unnest(ARRAY[${people}]) id;
@@ -31,8 +31,8 @@ const fixture = `
   INSERT INTO public.measure_claims(id,workspace_id,measure_fund_id,recipient_id,period_id,fiscal_year_label,category_id,
     amount,retention_percent,status,submitted_on,decided_by,decided_at,paid_on)
     SELECT id::uuid,'${workspace}','${fund}','${recipient}','${period}','FY25','roads',
-      1000,10,CASE WHEN id='${draft}' THEN 'draft' ELSE 'paid' END,'2025-02-01','${owner}',now(),'2025-02-02'
-    FROM unnest(ARRAY['${claim}','${other}','${draft}']) id;`;
+      CASE WHEN id='${halfCent}' THEN 1280.15 ELSE 1000 END,10,CASE WHEN id='${draft}' THEN 'draft' ELSE 'paid' END,'2025-02-01','${owner}',now(),'2025-02-02'
+    FROM unnest(ARRAY['${claim}','${other}','${draft}','${halfCent}']) id;`;
 const role = (id: string) => `RESET ROLE; SET LOCAL request.jwt.claim.sub = '${id}'; SET LOCAL ROLE authenticated;`;
 const table = "public.measure_retention_payments";
 const first = `(SELECT id FROM ${table} WHERE request_id='${request}')`;
@@ -71,6 +71,9 @@ function probe(upgrade = "") {
     ${fail(entry(1, "1", `,'corrects',${first}`), "22023", "reason")}
     ${fail(entry(0, "1", `,'corrects',${first},'reason','error'`, other), "22023", "foreign correction")}
     ${role(admin)}
+    -- billing-invoice-records.test.ts pins the same half cent, 128.02 held, in the app.
+    ${fail(entry(0, "128.03", "", halfCent), "22023", "half cent cap")}
+    SELECT ${entry(0, "128.02", "", halfCent)};
     SELECT ${entry(0, "40", "", other)};
     SELECT ${entry(1, "99.99", `,'corrects',${first},'reason','fix'`)};
     ${fail(entry(2, "40", `,'corrects',${first},'reason','again'`), "PT409", "superseded")}
