@@ -19,13 +19,13 @@ export function formatCurrencyTotals(totals: ReadonlyArray<{ amount: ExactMoneyA
   return totals.map(({ amount, currency }) => formatMoney(amount, { precision, currency })).join(" and ") || "Unassessed";
 }
 
-/** Reconstruct the original limit only from amounts recorded in the same currency. */
-export function originalAwardText(committed: ExactMoneyAmount, released: ExactMoneyAmount, currency = DEFAULT_MONEY_CURRENCY) {
+/** The limit may include amendments. Add back only releases in the same currency. */
+export function awardLimitsBeforeReleaseText(committed: ExactMoneyAmount, released: ExactMoneyAmount, currency = DEFAULT_MONEY_CURRENCY) {
   try {
     const amount = moneyFromCents(moneyCents(committed) + moneyCents(released));
-    return `${formatMoney(amount, { currency, precision: "auto" })} originally awarded`;
+    return `${formatMoney(amount, { currency, precision: "auto" })} in recorded award limits before releases`;
   } catch {
-    return "Original award amount unavailable";
+    return "Award limits before releases unavailable";
   }
 }
 
@@ -57,7 +57,7 @@ export function planAwardAmounts(facts: ComparableFunding): string {
   ];
   for (const { currency, amount } of facts.released ?? []) {
     const net = awards.find(total => total.currency === currency);
-    if (net) amounts.push(originalAwardText(net.amount, amount, currency));
+    if (net) amounts.push(awardLimitsBeforeReleaseText(net.amount, amount, currency));
   }
   return [`${amounts.join(", ")}.`, ...facts.reasons.map((reason) => reason.replace(/\.?$/, ".")), "The funding gap has not been assessed."].join(" ");
 }

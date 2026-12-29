@@ -416,7 +416,7 @@ describe("the funding note in a printed report", () => {
       projectFundingSnapshot: snapshot,
     }));
     expect(html).toContain(net + " committed");
-    expect(html).toContain("$100 originally awarded");
+    expect(html).toContain("$100 in recorded award limits before releases");
     expect(html).toContain("$" + release + ".00 released at closeout");
     expect(html).not.toContain("Recorded award ceilings: " + (100 - release) + " USD");
   });

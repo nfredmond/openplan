@@ -36,9 +36,9 @@ describe("buildRtpExportHtml", () => {
         awarded_amount: 100, spending_status: "fully_spent", closure_basis: "reconciled_with_balance", closure_released_amount: release,
       }] }] }));
       expect(legacy).toContain("Committed ($" + release + ".00 released at closeout)");
-      expect(legacy).toContain("$100 originally awarded");
+      expect(legacy).toContain("$100 in recorded award limits before releases");
       expect(exported).toContain(net + " committed");
-      expect(exported).toContain("$100 originally awarded");
+      expect(exported).toContain("$100 in recorded award limits before releases");
       expect(exported).toContain("$" + release + ".00 released at closeout");
     }
     const unset=buildPortfolioFundingSnapshot({projects:[{profile:{funding_need_amount:100},awards:[]},{profile:null,awards:[]}]});

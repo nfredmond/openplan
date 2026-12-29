@@ -60,13 +60,26 @@ describe("money given back to the funder at close-out is not committed funding",
     expect(parseStoredFundingSnapshot(saved({ sourceContext: { projectFundingSnapshot: older } }))).toMatchObject({ committedFundingAmount: 1100000 });
   });
 
+  it("uses the effective limit after an amendment, without claiming the initial award was that large", () => {
+    const issued = { ...open, id: "10000000-0000-4000-8000-000000000001", awarded_amount: "100.00", currency_code: "USD", latest_handoff_revision_id: revision, current_handoff_revision_id: revision };
+    const closed = { ...released, awarded_amount: "100.00", closure_released_amount: "50.00" };
+    const previous = saved(comparableAwardFunding([issued, closed]));
+    const amended = "20000000-0000-4000-8000-000000000002";
+    const effective = comparableAwardFunding([{ ...issued, awarded_amount: "150.00", latest_handoff_revision_id: amended, current_handoff_revision_id: amended }, closed]);
+    expect(planAwardAmounts(effective)).toContain("$200 committed");
+    expect(planAwardAmounts(effective)).toContain("$250 in recorded award limits before releases");
+    expect(planAwardAmounts(effective)).not.toMatch(/originally awarded/i);
+    expect(planAwardAmounts(previous)).toContain("$150 committed");
+    expect(readComparableFunding(previous)).toEqual(previous);
+  });
+
   it("comes off totals kept by currency beside awards with terms", () => {
     const managed: FundingAwardLike = { ...open, id: "10000000-0000-4000-8000-000000000001", awarded_amount: "200.00", match_amount: "20.00", currency_code: "USD", latest_handoff_revision_id: revision, current_handoff_revision_id: revision };
     const facts = comparableAwardFunding([managed, released]);
     expect(facts).toMatchObject({ state: "exact", ceiling: 50200, released: [{ amount: 50000, currency: "USD" }] });
     expect(facts.amountMeaning).toBe("committed_after_release");
     expect(planAwardAmounts(facts)).toContain("$50,200 committed");
-    expect(planAwardAmounts(facts)).toContain("$100,200 originally awarded");
+    expect(planAwardAmounts(facts)).toContain("$100,200 in recorded award limits before releases");
     expect(planAwardAmounts(facts)).toContain("$50,000.00 released at closeout.");
     expect(comparableFundingText(facts)).toBe("50200 USD; $50,000.00 released at closeout");
     expect(readComparableFunding(saved(facts))).toEqual(facts);

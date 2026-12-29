@@ -40,6 +40,7 @@ import { keepLinksInsideWorkspace } from "@/lib/rtp/link-workspace-scope";
 import {
   awardLeftOutReason, awardMoneyCurrency, CURRENT_TERMS_SELECT, releasedAtCloseoutAside, releasedByCurrency, type ComparableAward,
 } from "@/lib/grants/award-handoff";
+import { awardLimitsBeforeReleaseText } from "@/lib/grants/award-currency";
 import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
 import { groupByCurrency } from "@/lib/money/currency-mix";
 
@@ -504,12 +505,12 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
                     <span className="font-semibold text-foreground">Committed funding</span>:{" "}
                     {groupByCurrency(entry.awards, (award) => award.currency)
                       .map(({ currency, rows }) => {
-                        const original = rows.reduce((sum, award) => sum + moneyCents(award.awarded_amount ?? 0), BigInt(0));
+                        const limits = rows.reduce((sum, award) => sum + moneyCents(award.awarded_amount ?? 0), BigInt(0));
                         const releases = releasedByCurrency(rows);
                         const released = moneyCents(releases[0]?.amount ?? 0);
-                        const show = (value: bigint) => formatMoney(moneyFromCents(value), { precision: "auto", currency });
-                        return show(original - released) + (released > BigInt(0)
-                          ? releasedAtCloseoutAside({ released: releases }) + `, ${show(original)} originally awarded`
+                        const committed = moneyFromCents(limits - released);
+                        return formatMoney(committed, { precision: "auto", currency }) + (released > BigInt(0)
+                          ? releasedAtCloseoutAside({ released: releases }) + ", " + awardLimitsBeforeReleaseText(committed, moneyFromCents(released), currency)
                           : "");
                       })
                       .join(" and ")} across{" "}

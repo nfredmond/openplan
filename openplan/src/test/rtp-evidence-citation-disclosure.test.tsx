@@ -450,7 +450,7 @@ describe("public plan page — a failed read is disclosed, never rendered as abs
     expect(fields).toEqual(expect.arrayContaining(["awarded_amount", "spending_status", "closure_basis", "closure_released_amount"]));
     const line = screen.getByText("Committed funding").parentElement;
     expect(line).toHaveTextContent(`Committed funding: ${net} ($${release}.00 released at closeout)`);
-    expect(line).toHaveTextContent("$100 originally awarded");
+    expect(line).toHaveTextContent("$100 in recorded award limits before releases");
   });
 
   it("does not tell the public that a rescinded award is committed", async () => {

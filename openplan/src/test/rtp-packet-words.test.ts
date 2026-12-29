@@ -19,10 +19,14 @@ const PRINTERS: Record<string, string[]> = {
 
 /** Written for a caller that prints another audience's words, or behind a check the packet makes first. */
 const NOT_PRINTED = [
+  // Saved for narrative identity only. For awards with terms the packet prints the amounts by currency instead.
+  "Award limits recorded. Coverage unknown",
   "This project has not yet been scored against the RTP priority criteria (VMT, GHG, safety, equity, and local/state/federal alignment).",
   "No projects are linked to this cycle yet.", "No priority tiers or average are available.", "Claim tier not recorded",
   // A plan rated on every criterion scores at least 33, and this starts below 30.
   "Lower priority",
+  // The saved explanation paired with the award label above.
+  "Use exact version/currency totals. Target currency and cost basis remain unestablished.",
 ];
 
 const squash = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -76,6 +80,8 @@ describe("the words that identify a packet", () => {
     const missed = Object.entries(PRINTERS).flatMap(([file, names]) => sentences(file, names).map(fundingWords)).filter((text) => !printed.includes(text));
     expect([...new Set(missed)].sort()).toEqual([...NOT_PRINTED].sort());
     // Written inside the balance itself, where most sentences are for the screen.
+    expect(printed).toContain("in recorded award limits before releases");
+    expect(printed).not.toContain("originally awarded");
     expect(printed).toContain("not counted, because it is priced in 2030 dollars and spent in 2027");
   });
 

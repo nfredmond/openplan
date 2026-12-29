@@ -408,7 +408,7 @@ describe("RtpReportDetail", () => {
         : "Recorded award ceilings: $100 to $250.");
       if (release) {
         expect(document.body).toHaveTextContent(`$${100 - release} committed`);
-        expect(document.body).toHaveTextContent("$100 originally awarded");
+        expect(document.body).toHaveTextContent("$100 in recorded award limits before releases");
       }
     } else {
       expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
