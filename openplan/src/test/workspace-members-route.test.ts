@@ -298,6 +298,12 @@ describe("PATCH /api/workspaces/members", () => {
     expect((await res.json()).error).toContain("last owner");
   });
 
+  it("matches the exact stored role, not a normalized role or the new one", async () => {
+    setTargetRole(" Member ");
+    targetRoleAtWrite = " Member ";
+    expect((await PATCH(patchRequest({ ...payload, role: "viewer" }))).status).toBe(200);
+  });
+
   it("409s instead of demoting a member who became an owner after the check", async () => {
     setActorRole("admin");
     targetRoleAtWrite = "owner";
@@ -382,6 +388,12 @@ describe("DELETE /api/workspaces/members", () => {
     const res = await DELETE(removeRequest(payload));
     expect(res.status).toBe(409);
     expect((await res.json()).error).toContain("last owner");
+  });
+
+  it("matches the exact stored role on removal", async () => {
+    setTargetRole(" Viewer ");
+    targetRoleAtWrite = " Viewer ";
+    expect((await DELETE(removeRequest(payload))).status).toBe(200);
   });
 
   it("409s instead of removing a member who became an owner after the check", async () => {
