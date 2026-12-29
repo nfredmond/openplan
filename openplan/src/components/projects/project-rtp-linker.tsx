@@ -355,7 +355,7 @@ export function ProjectRtpLinker({
         ) : (
           <p className="text-xs text-muted-foreground">
             {availableCycles.length === 0 ? "This workspace has no RTP cycles yet. " : null}
-            You can view RTP links. Changing them requires plan editing access. Browse{" "}
+            Browse{" "}
             <Link href="/rtp" className="font-semibold underline underline-offset-4">RTP cycles</Link>.
           </p>
         )}

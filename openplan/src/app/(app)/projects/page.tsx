@@ -3,6 +3,7 @@ import { loadReportPacketFreshness, packetEvidenceUnavailable, UNASSESSED_PACKET
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Download } from "lucide-react";
+import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { cn } from "@/lib/utils";
 import { navLabel } from "@/components/nav/nav-registry";
 import { ProjectWorkspaceCreator } from "@/components/projects/project-workspace-creator";
@@ -10,6 +11,7 @@ import {
   ProjectPortfolioImporter,
   type PortfolioImportSummary,
 } from "@/components/projects/project-portfolio-importer";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ReportPacketCommandQueue } from "@/components/reports/report-packet-command-queue";
 import {
@@ -222,6 +224,9 @@ export default async function ProjectsPage({
   }
 
   const workspaceId = membership.workspace_id;
+  // The create, import and work plan routes refuse a read-only member by this
+  // same check, so their controls are left out for one.
+  const canWrite = !isReadOnlyWorkspaceRole(membership.role);
 
   // Every read behind this registry is collected rather than discarded. The
   // portfolio read is the one that mattered most: `const { data }` gave `null`
@@ -600,17 +605,23 @@ export default async function ProjectsPage({
         description="Review project status, deadlines and outstanding decisions."
         actions={
           <>
-            <a
-              className="inline-flex min-h-11 items-center rounded-md border border-border bg-background/70 px-4 py-2 text-sm font-semibold text-foreground no-underline transition-colors hover:bg-muted"
-              href="#import-project-list"
-            >
-              Import project list
-            </a>
+            {canWrite ? (
+              <a
+                className="inline-flex min-h-11 items-center rounded-md border border-border bg-background/70 px-4 py-2 text-sm font-semibold text-foreground no-underline transition-colors hover:bg-muted"
+                href="#import-project-list"
+              >
+                Import project list
+              </a>
+            ) : null}
             {/* The id stays on this wrapper, which the page owns, so the empty
                 state's link to #create-project still lands on the button. */}
-            <div id="create-project" className="scroll-mt-24">
-              <ProjectWorkspaceCreator />
-            </div>
+            {canWrite ? (
+              <div id="create-project" className="scroll-mt-24">
+                <ProjectWorkspaceCreator />
+              </div>
+            ) : (
+              <ReadOnlyAccessNote />
+            )}
           </>
         }
       >
@@ -679,12 +690,16 @@ export default async function ProjectsPage({
           <div className="module-empty-state mt-5 text-sm">
             Projects gives each piece of work your agency delivers (a corridor study, an intersection
             fix, a trail segment) one place that plans, funding, models, and reports all connect to.
-            Create your first project to start tracking its milestones and money in one place.
-            <div className="mt-3">
-              <a href="#create-project" className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40">
-                Create a project
-              </a>
-            </div>
+            {canWrite ? (
+              <>
+                {" "}Create your first project to start tracking its milestones and money in one place.
+                <div className="mt-3">
+                  <a href="#create-project" className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40">
+                    Create a project
+                  </a>
+                </div>
+              </>
+            ) : null}
           </div>
         ) : (
           <>
@@ -806,6 +821,7 @@ export default async function ProjectsPage({
       {/* Tools that act on many projects at once, after the list
           (October 10, 2026). The importer's own section keeps the
           #import-project-list anchor the header button points at. */}
+      {canWrite ? (
       <section aria-labelledby="project-tools" className="grid gap-4">
         <h2 id="project-tools" className="module-section-title">
           Project setup tools
@@ -827,6 +843,7 @@ export default async function ProjectsPage({
           historyReadFailed={importHistoryReadFailed}
         />
       </section>
+      ) : null}
     </section>
   );
 }

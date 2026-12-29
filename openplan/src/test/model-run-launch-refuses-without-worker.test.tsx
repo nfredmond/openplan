@@ -66,7 +66,7 @@ type Declaration = NonNullable<
 
 function renderManager(modelRuns: ManagedRun[], declaration?: Declaration) {
   return render(
-    <ModelRunManager
+    <ModelRunManager canWrite
       modelId={MODEL_ID}
       modelTitle="Screening"
       defaultQueryText="Screening run"
@@ -293,7 +293,7 @@ describe("an acknowledgement that a worker was started", () => {
     );
 
     rerender(
-      <ModelRunManager
+      <ModelRunManager canWrite
         modelId={MODEL_ID}
         modelTitle="Screening"
         defaultQueryText="Screening run"
@@ -319,7 +319,7 @@ describe("an acknowledgement that a worker was started", () => {
     // A poll refresh that returns the same rows must not re-refuse — that would
     // be an override no one could ever hold.
     rerender(
-      <ModelRunManager
+      <ModelRunManager canWrite
         modelId={MODEL_ID}
         modelTitle="Screening"
         defaultQueryText="Screening run"

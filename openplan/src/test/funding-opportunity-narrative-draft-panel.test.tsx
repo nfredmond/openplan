@@ -51,7 +51,7 @@ function draftRow(
 describe("FundingOpportunityNarrativeDraftPanel grounding", () => {
   it("shows the grounding line with grounded/total sentence counts", () => {
     render(
-      <FundingOpportunityNarrativeDraftPanel opportunityId={OPPORTUNITY_ID} initialDraft={draftRow()} />
+      <FundingOpportunityNarrativeDraftPanel canGenerate opportunityId={OPPORTUNITY_ID} initialDraft={draftRow()} />
     );
 
     expect(screen.getByTestId("narrative-grounding-line")).toHaveTextContent(
@@ -61,7 +61,7 @@ describe("FundingOpportunityNarrativeDraftPanel grounding", () => {
 
   it("lists flagged sentences behind the details disclosure", () => {
     render(
-      <FundingOpportunityNarrativeDraftPanel opportunityId={OPPORTUNITY_ID} initialDraft={draftRow()} />
+      <FundingOpportunityNarrativeDraftPanel canGenerate opportunityId={OPPORTUNITY_ID} initialDraft={draftRow()} />
     );
 
     const disclosure = screen.getByText("1 sentence flagged for operator review");
@@ -73,7 +73,7 @@ describe("FundingOpportunityNarrativeDraftPanel grounding", () => {
 
   it("labels unknown-citation sentences with the unknown fact ids", () => {
     render(
-      <FundingOpportunityNarrativeDraftPanel
+      <FundingOpportunityNarrativeDraftPanel canGenerate
         opportunityId={OPPORTUNITY_ID}
         initialDraft={draftRow({
           grounding_json: {
@@ -105,7 +105,7 @@ describe("FundingOpportunityNarrativeDraftPanel grounding", () => {
 
   it("labels unfaithful-citation sentences with the unsupported figures", () => {
     render(
-      <FundingOpportunityNarrativeDraftPanel
+      <FundingOpportunityNarrativeDraftPanel canGenerate
         opportunityId={OPPORTUNITY_ID}
         initialDraft={draftRow({
           grounding_json: {
@@ -144,7 +144,7 @@ describe("FundingOpportunityNarrativeDraftPanel grounding", () => {
     Object.assign(navigator, { clipboard: { writeText } });
 
     render(
-      <FundingOpportunityNarrativeDraftPanel opportunityId={OPPORTUNITY_ID} initialDraft={draftRow()} />
+      <FundingOpportunityNarrativeDraftPanel canGenerate opportunityId={OPPORTUNITY_ID} initialDraft={draftRow()} />
     );
 
     // Rendered prose has no citation tokens.
@@ -163,7 +163,7 @@ describe("FundingOpportunityNarrativeDraftPanel grounding", () => {
 
   it("notes when a draft predates grounding validation", () => {
     render(
-      <FundingOpportunityNarrativeDraftPanel
+      <FundingOpportunityNarrativeDraftPanel canGenerate
         opportunityId={OPPORTUNITY_ID}
         initialDraft={draftRow({
           grounding_json: null,
@@ -176,5 +176,15 @@ describe("FundingOpportunityNarrativeDraftPanel grounding", () => {
     expect(screen.getByTestId("narrative-grounding-line")).toHaveTextContent(
       "Grounding check not recorded for this draft"
     );
+  });
+
+  it("gives a read-only member the saved draft and no drafting button", () => {
+    const { rerender, container } = render(
+      <FundingOpportunityNarrativeDraftPanel canGenerate={false} opportunityId={OPPORTUNITY_ID} initialDraft={draftRow()} />
+    );
+    expect(screen.getByRole("button", { name: "Copy markdown" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Regenerate draft" })).toBeNull();
+    rerender(<FundingOpportunityNarrativeDraftPanel key="none" canGenerate={false} opportunityId={OPPORTUNITY_ID} initialDraft={null} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

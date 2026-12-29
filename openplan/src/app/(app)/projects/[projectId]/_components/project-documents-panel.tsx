@@ -162,7 +162,7 @@ export function ProjectDocumentsPanel({ library, projectId, canGenerateEvidenceB
 
       <div className="mt-5">
         <ProjectEvidenceBundlePanel projectId={projectId} canGenerate={canGenerateEvidenceBundle} timeZone={timeZone} />
-        <ProjectDecisionPackagePanel projectId={projectId} timeZone={timeZone} />
+        <ProjectDecisionPackagePanel projectId={projectId} canSubmit={canGenerateEvidenceBundle} timeZone={timeZone} />
       </div>
 
       {groups.length === 0 ? (

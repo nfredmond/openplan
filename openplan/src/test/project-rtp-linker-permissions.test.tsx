@@ -124,7 +124,8 @@ describe("ProjectRtpLinker plan editing access", () => {
   it.each([false, true])("shows an empty project without write controls for a reader with available cycles: %s", (hasCycles) => {
     const { container } = render(<ProjectRtpLinker {...PROPS} availableCycles={hasCycles ? [CYCLE] : []} existingLinks={[]} />);
     expect(screen.getByText("No RTP cycles linked yet.")).toBeInTheDocument();
-    expect(screen.getByText(/Changing them requires plan editing access/)).toBeInTheDocument();
+    // The project page says once that access is read-only.
+    expect(screen.queryByText(/editing access/)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "RTP cycles" })).toHaveAttribute("href", "/rtp");
     expect(screen.queryByText(/already linked to this project/)).not.toBeInTheDocument();
     if (!hasCycles) expect(screen.getByText(/This workspace has no RTP cycles yet/)).toBeInTheDocument();

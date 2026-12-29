@@ -51,7 +51,7 @@ const BASE: SafetyIngestHistoryEntry = {
 
 function renderHistory(history: SafetyIngestHistoryEntry[]) {
   render(
-    <SafetyWorkspace
+    <SafetyWorkspace canWriteReports
       workspaceId="w1"
       latestIngest={null}
       ingestHistory={history}

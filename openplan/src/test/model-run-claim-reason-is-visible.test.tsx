@@ -62,7 +62,7 @@ function renderPanel(props: {
     vi.fn(async () => ({ ok: true, json: async () => PACKET }))
   );
   return render(
-    <ModelRunEvidencePanel
+    <ModelRunEvidencePanel canWrite
       modelId={MODEL_ID}
       modelRunId={MODEL_RUN_ID}
       runTitle="County screening run"

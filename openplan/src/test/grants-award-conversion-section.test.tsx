@@ -37,7 +37,7 @@ function renderSection(
       awardConversionOpportunity={opportunity}
       activeFocusedOpportunityId={focusedId}
       awardCommandCallout={null}
-      canLinkProject
+      canWriteGrants
       workspaceCalendar={calendar}
     />
   );
@@ -94,7 +94,7 @@ describe("the awarded opportunities list speaks plainly", () => {
         awardConversionOpportunity={opportunity}
         activeFocusedOpportunityId={null}
         awardCommandCallout={null}
-        canLinkProject={false}
+        canWriteGrants={false}
         workspaceCalendar={null}
       />
     );
@@ -102,6 +102,7 @@ describe("the awarded opportunities list speaks plainly", () => {
     expect(container.querySelector("#grants-award-conversion-composer")?.textContent).toBe(
       "Your current access does not allow recording awards."
     );
+    expect(screen.getByText("Safe Routes 2026")).toBeInTheDocument();
     expect(screen.getByText("Award record missing")).toBeInTheDocument();
   });
 

@@ -34,6 +34,7 @@ import type {
 } from "@/lib/reports/safety-action-plan";
 import { REPORT_TITLE_MAX_LENGTH } from "@/lib/reports/text-limits";
 import { withPlanningContext } from "@/lib/projects/planning-context";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 
 export type HighInjuryNetworkReportTarget = {
@@ -46,6 +47,8 @@ export type HighInjuryNetworkReportTarget = {
 };
 
 type Props = {
+  /** reports.write, as the routes that save a plan or create its report check. */
+  canWriteReports: boolean;
   /** Undefined before the first load; null when no acquisition is in context. */
   network: HighInjuryNetwork | null | undefined;
   sourceLabel: string | null;
@@ -165,6 +168,7 @@ function ListStatus({ countermeasure }: { countermeasure: (typeof SAFETY_COUNTER
  * attach to a segment and save into a project report.
  */
 export function HighInjuryNetworkPanel({
+  canWriteReports,
   network,
   sourceLabel,
   areaScope = null,
@@ -337,7 +341,7 @@ export function HighInjuryNetworkPanel({
       ) : null}
       {comparisonReport && ingestId ? <Link className="text-xs underline" href={`/reports/${comparisonReport.id}?safetyComparison=1&safetyIngestId=${encodeURIComponent(ingestId)}`}>
         Review No Build, alternatives and applicability in this report
-      </Link> : reports.length > 0 || !projectId ? <Link className="text-xs underline" href={withPlanningContext("/reports", projectId)}>Choose or create a project-status report for Safety comparison</Link> : null}
+      </Link> : canWriteReports && (reports.length > 0 || !projectId) ? <Link className="text-xs underline" href={withPlanningContext("/reports", projectId)}>Choose or create a project-status report for Safety comparison</Link> : null}
 
       {segments.length === 0 ? (
         <p className="text-xs text-muted-foreground" data-testid="safety-hin-empty">
@@ -392,6 +396,7 @@ export function HighInjuryNetworkPanel({
                               <input
                                 type="checkbox"
                                 checked={chosen.includes(countermeasure.id)}
+                                disabled={!canWriteReports}
                                 onChange={() => toggle(segment.id, countermeasure.id)}
                               />
                               <span>
@@ -512,7 +517,7 @@ export function HighInjuryNetworkPanel({
           serious-injury crash in the window, and the saved plan is what the
           report's action plan section and the SS4A seed read; hiding the save
           left those places no way to record the plan at all. */}
-      {ingestId && reports.length > 0 ? (
+      {!canWriteReports ? <ReadOnlyAccessNote /> : ingestId && reports.length > 0 ? (
           <div className="flex flex-col gap-1 text-xs" data-testid="safety-hin-save">
             {unlistedCount > 0 && (
               <p className="font-medium" data-testid="safety-hin-unlisted-plan">

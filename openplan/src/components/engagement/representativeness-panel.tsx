@@ -64,9 +64,12 @@ function MetricRow({ metric }: { metric: RepresentativenessMetric }) {
 export function RepresentativenessPanel({
   campaignId,
   initialResult,
+  canWrite,
 }: {
   campaignId: string;
   initialResult: CampaignRepresentativeness | null;
+  /** engagement.write, as the compute route checks. False shows a saved screening without the button. */
+  canWrite: boolean;
 }) {
   const router = useRouter();
   const [result, setResult] = useState<CampaignRepresentativeness | null>(initialResult);
@@ -106,18 +109,21 @@ export function RepresentativenessPanel({
             Compares the ACS demographics of the tracts respondents came from against the study-area baseline.
           </p>
         </div>
-        <Button type="button" variant="outline" onClick={() => void handleCompute()} disabled={isRunning}>
-          {isRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScatterChart className="h-4 w-4" />}
-          {result ? "Recompute" : "Compute"}
-        </Button>
+        {canWrite ? (
+          <Button type="button" variant="outline" onClick={() => void handleCompute()} disabled={isRunning}>
+            {isRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScatterChart className="h-4 w-4" />}
+            {result ? "Recompute" : "Compute"}
+          </Button>
+        ) : null}
       </div>
 
       {error ? <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">{error}</p> : null}
 
       {!result ? (
         <p className="text-xs text-muted-foreground">
-          No screening yet. Compute to see whether comments came disproportionately from higher- or lower-need tracts
-          than the area as a whole.
+          {canWrite
+            ? "No screening yet. Compute to see whether comments came disproportionately from higher- or lower-need tracts than the area as a whole."
+            : "No screening yet."}
         </p>
       ) : (
         <div className="space-y-4">

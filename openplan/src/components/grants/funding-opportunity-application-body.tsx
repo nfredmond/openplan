@@ -186,6 +186,8 @@ export type FundingOpportunityApplicationBodyProps = {
   linkedProjectId?: string | null;
   /** The catalog program the opportunity was tracked from, if known. The template picker starts on it. */
   trackedCatalogKey?: string | null;
+  /** May write grants (programs.write). A read-only member reads the saved text and checklist. */
+  canWrite: boolean;
   /** Typed section text, held by the wrapper so a closed workspace keeps it. */
   keptText: ReturnType<typeof useKeptSectionText>;
 };
@@ -196,6 +198,7 @@ export function FundingOpportunityApplicationBody({
   linkedProjectId = null,
   trackedCatalogKey = null,
   keptText,
+  canWrite,
 }: FundingOpportunityApplicationBodyProps) {
   const { confirm, confirmDialog } = useConfirmDialog();
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -633,7 +636,15 @@ export function FundingOpportunityApplicationBody({
         </div>
       ))}
 
-      {isEmptyApplication && !schemaPendingMessage ? (
+      {isEmptyApplication && !schemaPendingMessage && !canWrite ? (
+        <p className="text-muted-foreground">
+          {pursuitKind === "proposal"
+            ? "No proposal response is set up yet."
+            : "No application is set up for this opportunity yet."}
+        </p>
+      ) : null}
+
+      {isEmptyApplication && !schemaPendingMessage && canWrite ? (
         <div className="space-y-3" data-testid="application-init">
           {pursuitKind === "proposal" ? (
             <p className="text-muted-foreground">
@@ -684,7 +695,7 @@ export function FundingOpportunityApplicationBody({
           ) : null}
 
           {showAtpPacket ? <AtpScoringPacketPanel key={linkedProjectId ?? "unlinked"} opportunityId={opportunityId} /> : null}
-          {isSs4aApplication ? (
+          {canWrite && isSs4aApplication ? (
             <SafetyPlanSeedPanel opportunityId={opportunityId} onApplied={loadApplication} />
           ) : null}
 
@@ -694,7 +705,7 @@ export function FundingOpportunityApplicationBody({
             </p>
             {sections.length === 0 ? (
               <p className="text-muted-foreground">
-                No sections yet. Add the first one below.
+                {canWrite ? "No sections yet. Add the first one below." : "No sections yet."}
               </p>
             ) : null}
             {sections.map((section, index) => (
@@ -719,9 +730,11 @@ export function FundingOpportunityApplicationBody({
                   setLatestDrafts((current) => ({ ...current, [section.id]: draft }))
                 }
                 opportunityId={opportunityId}
+                canWrite={canWrite}
               />
             ))}
 
+            {canWrite ? (
             <div className="rounded-xl border border-dashed border-border/70 px-3 py-3">
               <p className="font-semibold text-foreground">Custom section</p>
               <div className="mt-2 space-y-2">
@@ -759,13 +772,14 @@ export function FundingOpportunityApplicationBody({
                 </Button>
               </div>
             </div>
+            ) : null}
           </div>
 
           <div className="space-y-2" data-testid="application-attachments">
             <p className="text-label font-semibold text-foreground/70">
               Attachment checklist
             </p>
-            {attachSourcesDegraded ? (
+            {canWrite && attachSourcesDegraded ? (
               <p className="text-muted-foreground">
                 Some attachment sources could not be loaded. The pickers below may be missing
                 documents or report artifacts that do exist.
@@ -773,7 +787,7 @@ export function FundingOpportunityApplicationBody({
             ) : null}
             {attachments.length === 0 ? (
               <p className="text-muted-foreground">
-                No checklist items yet. Add what the current call requires.
+                {canWrite ? "No checklist items yet. Add what the current call requires." : "No checklist items yet."}
               </p>
             ) : null}
             {attachments.map((attachment) => (
@@ -784,9 +798,11 @@ export function FundingOpportunityApplicationBody({
                 kbOptions={kbOptions}
                 artifactOptions={artifactOptions}
                 onPatch={(body) => void patchAttachment(attachment.id, body)}
+                canWrite={canWrite}
               />
             ))}
 
+            {canWrite ? (
             <div className="rounded-xl border border-border/70 bg-background/70 px-3 py-3" data-testid="application-export">
               <p className="font-semibold text-foreground">
                 {pursuitKind === "proposal" ? "Proposal packet export" : "Application packet export"}
@@ -885,7 +901,9 @@ export function FundingOpportunityApplicationBody({
                 </div>
               ) : null}
             </div>
+            ) : null}
 
+            {canWrite ? (
             <div className="rounded-xl border border-dashed border-border/70 px-3 py-3">
               <p className="font-semibold text-foreground">New checklist item</p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -916,6 +934,7 @@ export function FundingOpportunityApplicationBody({
                 </Button>
               </div>
             </div>
+            ) : null}
           </div>
         </>
       ) : null}
@@ -940,6 +959,7 @@ function SectionRowView({
   onDiscardText,
   onDraftStored,
   opportunityId,
+  canWrite,
 }: {
   section: ApplicationSectionRow;
   index: number;
@@ -960,6 +980,7 @@ function SectionRowView({
   onDiscardText: (ifText?: string) => void;
   onDraftStored: (draft: ApplicationSectionDraftView) => void;
   opportunityId: string;
+  canWrite: boolean;
 }) {
   const unverified = section.status === "final" ? countUnverifiedItems(section.final_markdown) : null;
   return (
@@ -991,6 +1012,8 @@ function SectionRowView({
           {!section.ai_drafting_enabled ? (
             <StatusBadge tone="warning">Never AI-drafted</StatusBadge>
           ) : null}
+          {canWrite ? (
+            <>
           <Button
             type="button"
             variant="ghost"
@@ -1011,6 +1034,8 @@ function SectionRowView({
           >
             <ArrowDown className="h-4 w-4" />
           </Button>
+            </>
+          ) : null}
         </div>
       </div>
       {isExpanded ? (
@@ -1025,6 +1050,7 @@ function SectionRowView({
           onDiscardText={onDiscardText}
           onDraftStored={onDraftStored}
           opportunityId={opportunityId}
+          canWrite={canWrite}
         />
       ) : null}
     </div>
@@ -1042,6 +1068,7 @@ function SectionDetailView({
   onDiscardText,
   onDraftStored,
   opportunityId,
+  canWrite,
 }: {
   section: ApplicationSectionRow;
   latestDraft: ApplicationSectionDraftView | null;
@@ -1057,6 +1084,7 @@ function SectionDetailView({
   onDiscardText: (ifText?: string) => void;
   onDraftStored: (draft: ApplicationSectionDraftView) => void;
   opportunityId: string;
+  canWrite: boolean;
 }) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [isAiOffline, setIsAiOffline] = useState(false);
@@ -1279,11 +1307,15 @@ function SectionDetailView({
             </div>
           ) : (
             <p className="text-muted-foreground">
-              {safetySeed ? "Optional AI drafting is separate from the code-built seed. " : "No working draft yet. "}Facts are rebuilt fresh from workspace evidence on every
-              generation, and every draft is validated sentence by sentence.
+              {safetySeed ? "Optional AI drafting is separate from the code-built seed. " : "No working draft yet. "}
+              {canWrite
+                ? "Facts are rebuilt fresh from workspace evidence on every generation, and every draft is validated sentence by sentence."
+                : null}
             </p>
           )}
 
+          {canWrite ? (
+            <>
           <Textarea
             aria-label={`Revision instructions for ${section.title}`}
             rows={2}
@@ -1314,6 +1346,8 @@ function SectionDetailView({
               {latestDraft && !safetySeed ? "Revise draft" : "Draft with AI"}
             </Button>
           </div>
+            </>
+          ) : null}
 
           {isAiOffline ? (
             <div className="flex items-start gap-2 rounded-xl border border-[color:var(--copper)]/40 bg-[color:var(--copper)]/10 px-3 py-2.5 text-[color:var(--copper)]">
@@ -1328,6 +1362,7 @@ function SectionDetailView({
         </div>
       ) : null}
 
+      {canWrite ? (
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           {section.status !== "final" && section.status !== "operator_review" ? (
@@ -1482,7 +1517,20 @@ function SectionDetailView({
           </div>
         ) : null}
       </div>
+      ) : null}
 
+      {!canWrite && keptText ? (
+        // Typed while this person could still save. Shown so it is not lost with the access.
+        <div className="space-y-2">
+          <p role="status">Unsaved text. Your access is now read-only, so it cannot be saved.</p>
+          <Textarea aria-label={`Unsaved text for ${section.title}`} rows={6} value={keptText.text} readOnly />
+          <Button type="button" variant="ghost" size="sm" onClick={() => onDiscardText()}>
+            Discard unsaved text
+          </Button>
+        </div>
+      ) : null}
+
+      {canWrite ? (
       <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2">
         <Button type="button" variant="ghost" size="sm" onClick={() => setIsEditingSection((current) => !current)}>
           Edit section
@@ -1500,6 +1548,7 @@ function SectionDetailView({
           </Button>
         ) : null}
       </div>
+      ) : null}
 
       {isEditingSection ? (
         <div className="space-y-2">
@@ -1535,6 +1584,7 @@ function AttachmentRowView({
   kbOptions,
   artifactOptions,
   onPatch,
+  canWrite,
 }: {
   attachment: ApplicationAttachmentRow;
   /** "Required", "Required if applicable" or "Optional". */
@@ -1542,6 +1592,7 @@ function AttachmentRowView({
   kbOptions: KnowledgeBaseAttachOption[];
   artifactOptions: ReportArtifactAttachOption[];
   onPatch: (body: Record<string, unknown>) => void;
+  canWrite: boolean;
 }) {
   const [selectedKbId, setSelectedKbId] = useState("");
   const [selectedArtifactId, setSelectedArtifactId] = useState("");
@@ -1566,6 +1617,8 @@ function AttachmentRowView({
 
       {attachment.guidance ? <p className="mt-1 text-muted-foreground">{attachment.guidance}</p> : null}
 
+      {canWrite ? (
+        <>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <select
           aria-label={`Status for ${attachment.title}`}
@@ -1656,6 +1709,10 @@ function AttachmentRowView({
           Attach report artifact
         </Button>
       </div>
+        </>
+      ) : attachment.note ? (
+        <p className="mt-2">{attachment.note}</p>
+      ) : null}
 
       {attachment.kb_document_id || attachment.report_artifact_id ? (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -1666,6 +1723,7 @@ function AttachmentRowView({
                 {kbOptions.find((option) => option.id === attachment.kb_document_id)?.title ??
                   attachment.kb_document_id}
               </span>
+              {canWrite ? (
               <Button
                 type="button"
                 variant="ghost"
@@ -1674,6 +1732,7 @@ function AttachmentRowView({
               >
                 Detach document
               </Button>
+              ) : null}
             </>
           ) : null}
           {attachment.report_artifact_id ? (
@@ -1683,6 +1742,7 @@ function AttachmentRowView({
                 {artifactOptions.find((option) => option.id === attachment.report_artifact_id)
                   ?.reportTitle ?? attachment.report_artifact_id}
               </span>
+              {canWrite ? (
               <Button
                 type="button"
                 variant="ghost"
@@ -1691,6 +1751,7 @@ function AttachmentRowView({
               >
                 Detach artifact
               </Button>
+              ) : null}
             </>
           ) : null}
         </div>

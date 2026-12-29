@@ -15,7 +15,7 @@ function campaign(overrides: Record<string, unknown> = {}) {
 
 describe("EngagementPublicLinkCompact", () => {
   it("shows the live portal URL with copy and open actions plus the moderation explainer", () => {
-    render(<EngagementPublicLinkCompact campaign={campaign()} />);
+    render(<EngagementPublicLinkCompact canManage campaign={campaign()} />);
 
     expect(screen.getByText("Public link")).toBeInTheDocument();
     expect(screen.getByText(/Portal · Live/)).toBeInTheDocument();
@@ -35,7 +35,7 @@ describe("EngagementPublicLinkCompact", () => {
       ["Pacific/Auckland", "October 11, 2026 at 15:30 (Pacific/Auckland)"],
     ] as const) {
       const { unmount } = render(
-        <EngagementPublicLinkCompact
+        <EngagementPublicLinkCompact canManage
           campaign={campaign({ participation_ends_at: "2026-10-11T02:30:00+00:00" })}
           timeZone={timeZone}
         />
@@ -49,7 +49,7 @@ describe("EngagementPublicLinkCompact", () => {
   });
 
   it("shows Private with no URL when no share token exists", () => {
-    render(<EngagementPublicLinkCompact campaign={campaign({ share_token: null })} />);
+    render(<EngagementPublicLinkCompact canManage campaign={campaign({ share_token: null })} />);
 
     expect(screen.getByText(/Portal · Private/)).toBeInTheDocument();
     expect(screen.queryByText(/\/engage\//)).toBeNull();
@@ -59,7 +59,7 @@ describe("EngagementPublicLinkCompact", () => {
   });
 
   it("never renders a copyable URL for a staged link and says why it is not live", () => {
-    render(<EngagementPublicLinkCompact campaign={campaign({ status: "draft" })} />);
+    render(<EngagementPublicLinkCompact canManage campaign={campaign({ status: "draft" })} />);
 
     expect(screen.getByText(/Portal · Staged/)).toBeInTheDocument();
     expect(screen.queryByText(/\/engage\//)).toBeNull();
@@ -68,7 +68,7 @@ describe("EngagementPublicLinkCompact", () => {
   });
 
   it("links down to the full share controls for detail work", () => {
-    render(<EngagementPublicLinkCompact campaign={campaign()} />);
+    render(<EngagementPublicLinkCompact canManage campaign={campaign()} />);
 
     expect(screen.getByRole("link", { name: /Manage sharing/ })).toHaveAttribute("href", "#public-share-controls");
   });

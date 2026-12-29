@@ -275,6 +275,22 @@ describe("ProgramsPage", () => {
     ).toBe(true);
   });
 
+  it.each([
+    { role: "viewer", writable: false },
+    { role: "member", writable: true },
+  ])("offers the program and funding opportunity forms to a $role: $writable", async ({ role, writable }) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "OpenPlan QA", plan: "pilot" },
+    });
+
+    await renderPage();
+
+    expect(screen.queryAllByTestId("program-creator")).toHaveLength(writable ? 1 : 0);
+    expect(screen.queryAllByTestId("funding-opportunity-creator")).toHaveLength(writable ? 1 : 0);
+    expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(writable ? 0 : 1);
+  });
+
   it("counts everything waiting in each queue, not only the five it shows", async () => {
     const row = { workspace_id: "workspace-1", project_id: null, created_at: "2026-03-28T18:00:00.000Z", updated_at: "2026-03-28T21:10:00.000Z" };
     programsOrderMock.mockResolvedValue({
