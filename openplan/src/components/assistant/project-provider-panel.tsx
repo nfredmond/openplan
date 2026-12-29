@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordDay } from "@/components/workspaces/workspace-time-zone-context";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { navLabel } from "@/components/nav/nav-registry";
@@ -81,6 +82,7 @@ async function requestJson(url: string, init?: RequestInit): Promise<unknown> {
 export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }: {
   workspaceId: string; projectId: string; busy: boolean; onReview: (review: ProviderProposalReview) => void;
 }) {
+  const day = useRecordDay();
   const [expanded, setExpanded] = useState(false);
   const [provider, setProvider] = useState<Provider>("codex");
   const [apiConnections, setApiConnections] = useState<ApiListedConnection[]>([]);
@@ -268,7 +270,7 @@ export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }:
         <label className="block text-sm">Project connection<select className={inputClass} value={connectionId} disabled={saving || Boolean(pending)} onChange={event => { setConnectionId(event.target.value); setCharges(false); }}>
           <option value="">Choose a connection</option>{active.map(connection => <option key={connection.id} value={connection.id}>{connection.device_label} · {connection.last_status.replaceAll("_", " ")}</option>)}
         </select></label>
-        {selected && <p className="text-xs">{authLabels[selected.expected_auth_mode]} · Expires {new Date(selected.expires_at).toLocaleDateString("en-US")}. Native account limits still apply.</p>}
+        {selected && <p className="text-xs">{authLabels[selected.expected_auth_mode]} · Expires {day(selected.expires_at)}. Native account limits still apply.</p>}
         <details className="rounded border border-border p-2"><summary className="cursor-pointer text-sm font-semibold">Computer connections</summary><div className="mt-3 space-y-3">
           <p className="text-xs">Use {provider === "opencode" ? "OpenCode 1.18.30" : provider === "claude" ? "Claude Code 2.1.263" : "Codex 0.154.0"} on Linux. Sign in through that application itself. The connector uses your existing native account and does not switch billing modes.</p>
           <label className="block text-sm">Computer label<input className={inputClass} maxLength={120} value={label} onChange={event => setLabel(event.target.value)} /></label>

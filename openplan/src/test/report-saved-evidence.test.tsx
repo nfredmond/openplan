@@ -38,6 +38,7 @@ function savedInputs(): ComponentProps<typeof ReportSavedEvidence> {
     aerialOrthoSelections: [{ custodyId: "custody-saved" }],
     safetyIngestOptions: [{ id: "crash-saved", sourceLabel: "Saved crash pull", createdAt: "2026-12-01T12:00:00Z", crashCount: 12, geocodedCount: 9 }],
     safetyIngestSelections: [{ ingestId: "crash-saved" }],
+    calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" },
     evidenceSummary: { headline: "Saved evidence headline", detail: "Saved evidence detail", blockedGateDetail: "Saved gate remains on hold." },
     fundingSummary: { headline: "Saved funding headline", detail: "Saved funding detail", timingDetail: "Saved deadline requires review." },
   };
@@ -69,10 +70,10 @@ describe("ReportSavedEvidence", () => {
     expect(within(values).getByText("Saved Avenue").closest("li")).toHaveTextContent("Selected in saved report. AequilibraE 1,200 · ActivitySim 1,300 · GEH 2.83 · Agree");
     expect(within(values).getByText("Other Road").closest("li")).toHaveTextContent("Not selected in saved report. AequilibraE 100 · ActivitySim 300 · GEH 14.14 · Diverge");
     expect(panel).toHaveTextContent("Agreement measures methodological sensitivity, not accuracy. The two model volumes are never averaged.");
-    expect(screen.getByText("Saved flight · Captured 12/1/2026 · 0.25 m/pixel")).toBeInTheDocument();
+    expect(screen.getByText("Saved flight · Captured December 1, 2026 at 04:00 (America/Los_Angeles) · 0.25 m/pixel")).toBeInTheDocument();
     expect(panel).toHaveTextContent("not survey-grade and not evidence of property boundaries or legal location");
     expect(panel).toHaveTextContent("Generating a report does not make the image public");
-    expect(screen.getByText("Saved crash pull · 12 reported · 9 mappable · 12/1/2026")).toBeInTheDocument();
+    expect(screen.getByText("Saved crash pull · 12 reported · 9 mappable · December 1, 2026 at 04:00 (America/Los_Angeles)")).toBeInTheDocument();
     // Names, dates and counts only: no record id, hash or storage wording.
     for (const internal of ["snapshot-saved", "run-selected", "run-missing", "custody-saved", "crash-saved", "artifact-saved",
       "SHA-256", "original bytes", "e".repeat(8), "f".repeat(8)]) expect(panel).not.toHaveTextContent(internal);

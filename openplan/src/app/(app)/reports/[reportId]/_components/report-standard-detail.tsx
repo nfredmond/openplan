@@ -311,7 +311,7 @@ export function ReportStandardDetail({
             <h2 className="module-section-title">Report details</h2>
             <dl><dt>Title</dt><dd>{report.title}</dd><dt>Summary</dt><dd>{report.summary || "No summary recorded."}</dd><dt>Status</dt><dd>{formatReportStatusLabel(report.status)}</dd></dl>
           </article> : <ReportReadOnlyDetails report={report} permissionsUnavailable={permissionsUnavailable} />}
-          <ReportSavedEvidence
+          <ReportSavedEvidence calendar={calendar}
             modelRunOptions={citeableModelRuns} citedModelRunIds={citedModelRunIds}
             citedModelRunDetails={citedModelRunDetails} citationLinksUnreadable={citationLinksUnreadable}
             agreementEvidence={agreementEvidence} agreementCorridorSelections={agreementCorridorSelections}

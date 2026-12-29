@@ -1,3 +1,4 @@
+import { formatRecordStamp, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
@@ -281,6 +282,7 @@ function buildMapViewSummary(
 function buildHtml(
   run: Record<string, unknown>,
   template: "atp" | "ss4a",
+  timeZone: string,
   mapViewState?: Record<string, unknown> | null
 ): string {
   const stored = (run.metrics ?? {}) as Record<string, unknown>;
@@ -297,8 +299,8 @@ function buildHtml(
   const crashCount = (key: string) => countOf(key, estimated.crashes);
   const templateMeta = getTemplateMeta(template);
   const createdAtValue = typeof run.created_at === "string" ? run.created_at : null;
-  const timestamp = createdAtValue ? new Date(createdAtValue).toLocaleString("en-US") : "Unknown";
-  const generatedAt = new Date().toLocaleString("en-US");
+  const timestamp = createdAtValue ? formatRecordStamp(createdAtValue, timeZone) : "Unknown";
+  const generatedAt = formatRecordStamp(new Date().toISOString(), timeZone);
   const title = typeof run.title === "string" ? run.title : "Corridor Analysis Report";
   const queryText = typeof run.query_text === "string" ? run.query_text : "";
   // Prose that states what this run did not measure is replaced by the reason,
@@ -815,6 +817,8 @@ export async function POST(request: NextRequest) {
       reportGeneratedCount: nextReportCount,
     });
 
+    const { timeZone } = await loadWorkspaceCalendar(supabase, run.workspace_id);
+
     if (format === "pdf") {
       // The PDF is now the SAME document as the HTML export, rendered. The
       // replaced builder emitted a separate, thinner text document — ~9
@@ -822,7 +826,7 @@ export async function POST(request: NextRequest) {
       // lines on a single `/Count 1` page, so a corridor report left the
       // building clipped with nothing saying so.
       const rendered = await renderReportPdf(
-        buildHtml(run, template, resolvedMapViewState),
+        buildHtml(run, template, timeZone, resolvedMapViewState),
         {
           title: typeof run.title === "string" && run.title.trim() ? run.title.trim() : "Corridor Analysis Report",
           generatedAt: typeof run.created_at === "string" ? run.created_at : null,
@@ -851,7 +855,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    return new NextResponse(buildHtml(run, template, resolvedMapViewState), {
+    return new NextResponse(buildHtml(run, template, timeZone, resolvedMapViewState), {
       status: 200,
       headers: { "Content-Type": "text/html; charset=utf-8" },
     });

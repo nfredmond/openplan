@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Copy, FileSpreadsheet, Link2, Upload } from "lucide-react";
@@ -68,10 +69,6 @@ const defaultCostMetadata = () => ({
   priceYear: null as number | null,
 });
 
-function formatDateTime(value: string): string {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
 function normalizedHeaders(headers: string[]): string[] {
   return headers.map((header) => header.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("en-US"));
 }
@@ -122,6 +119,7 @@ export function ProjectPortfolioImporter({
   recentImports: PortfolioImportSummary[];
   historyReadFailed: boolean;
 }) {
+  const stamp = useRecordStamp();
   const router = useRouter();
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [originalFile, setOriginalFile] = useState<File | null>(null);
@@ -502,7 +500,7 @@ export function ProjectPortfolioImporter({
                     {entry.sourceTitle || entry.sourceFilename || `Source ${entry.sourceHash.slice(0, 12)}…`}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {formatDateTime(entry.importedAt)} · {(entry.sourceFormat ?? "csv").toUpperCase()} · {sheetCount} sheet
+                    {stamp(entry.importedAt)} · {(entry.sourceFormat ?? "csv").toUpperCase()} · {sheetCount} sheet
                     {sheetCount === 1 ? "" : "s"} · {entry.rowCount} rows · {entry.sourceHash.slice(0, 12)}…
                   </p>
                   <p className="mt-2 text-xs">

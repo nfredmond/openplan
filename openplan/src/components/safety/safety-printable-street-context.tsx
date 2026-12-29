@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordDay } from "@/components/workspaces/workspace-time-zone-context";
 import type { PlaceBoundaryResponse } from "@/lib/api/place-geographies";
 import type { SafetyCrashFeature } from "@/lib/safety/client-types";
 import type { SafetyRoadContextFeature } from "@/lib/safety/road-context";
@@ -20,6 +21,7 @@ export function SafetyPrintableStreetContext({
   roads: readonly SafetyRoadContextFeature[] | null;
   coverageLimit: string;
 }) {
+  const day = useRecordDay();
   const svg = renderSafetyStreetContextSvg({
     roads: roads ?? [],
     crashLocations: crashes.map((crash) => crash.geometry.coordinates as [number, number]),
@@ -28,7 +30,7 @@ export function SafetyPrintableStreetContext({
   if (!svg) return null;
   const sources = Array.from(
     new Set((roads ?? []).map((road) =>
-      `${road.sourceLabel} ${road.vintage}${road.cachedAt ? `, cached ${new Date(road.cachedAt).toLocaleDateString("en-US")}` : ""}`
+      `${road.sourceLabel} ${road.vintage}${road.cachedAt ? `, cached ${day(road.cachedAt)}` : ""}`
     ))
   );
 
