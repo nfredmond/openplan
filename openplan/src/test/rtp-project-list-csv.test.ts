@@ -65,7 +65,7 @@ function build(options: { transcriptions?: Record<string, TranscriptionRecord> |
     linkedProjects: normalizeRtpLinkedProjects(options.links ?? LINKS),
     options: {
       horizonBands: [...BANDS].reverse(),
-      fiscalConstraint: options.fiscalConstraint,
+      fiscalConstraint: options.fiscalConstraint ?? null,
       transcriptions: options.transcriptions === undefined ? {} : options.transcriptions,
       calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" },
     },
@@ -176,6 +176,7 @@ describe("rtpProjectListCsvFilename", () => {
       horizonBands: [...BANDS].reverse(),
       transcriptions: {},
       calendar: timeZone ? ({ timeZone, source: "workspace_setting" } as const) : null,
+      fiscalConstraint: null,
     },
   });
   // 8:10 pm Pacific on December 24.
