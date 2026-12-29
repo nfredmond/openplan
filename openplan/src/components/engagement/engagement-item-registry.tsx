@@ -83,10 +83,10 @@ function CommentHistory({ item, definition, history }: { item: ItemRecord; defin
         <>
           <p>Category name when it arrived: {definition.categories.find((category) => category.id === item.category_id)?.label ?? "Not in the list then"}</p>
           <p>Instructions when it arrived: {definition.campaign.instructions ?? "None"}</p>
-          <p className="break-all text-xs">Campaign version {definition.id}</p>
+          <p className="break-all text-xs">Setup version {definition.id}</p>
         </>
       ) : (
-        <p>The campaign as it was when this comment arrived was not kept. This person may have seen different wording.</p>
+        <p>The wording this person saw was not kept. It may differ from today&apos;s.</p>
       )}
       <p className="font-medium">Earlier copies: {history.length}</p>
       {history.length === 0 ? <p>This comment arrived before copies were kept and has not been edited since.</p> : null}
