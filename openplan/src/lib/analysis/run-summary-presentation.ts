@@ -94,11 +94,9 @@ function statesUnjudgedCount(text: string, count: number): boolean {
 /** Apply the same saved-prose disclosure in reports and their evidence view. */
 export function presentRunSummary(
   summary: string | null,
-  metrics: Record<string, unknown> | null | undefined,
-  savedWording = false
+  metrics: Record<string, unknown> | null | undefined
 ) {
-  const plain = plainRunText(summary ?? "");
-  const text = savedWording ? plain : readableRunText(plain);
+  const text = readableRunText(plainRunText(summary ?? ""));
   const conflicts: string[] = [];
   for (const [key, label] of [
     ["overallScore", "Overall"],
@@ -144,13 +142,10 @@ export function presentRunSummary(
   };
 }
 
-/**
- * A saved run's summary for a list, a prompt or a report. Null when the run has none.
- * `savedWording` keeps garbled sentences for text that is checked against an earlier copy.
- */
-export function presentedSummaryText(run: { summary_text?: string | null; metrics?: unknown }, savedWording = false): string | null {
+/** A saved run's summary for a list, a prompt or a report. Null when the run has none. */
+export function presentedSummaryText(run: { summary_text?: string | null; metrics?: unknown }): string | null {
   return run.summary_text?.trim()
-    ? presentRunSummary(run.summary_text, run.metrics as Record<string, unknown> | null | undefined, savedWording).text
+    ? presentRunSummary(run.summary_text, run.metrics as Record<string, unknown> | null | undefined).text
     : null;
 }
 

@@ -5342,6 +5342,62 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(narrativeDraftsEqStatusMock).toHaveBeenCalledWith("status", "accepted");
   });
 
+  it("keeps an accepted narrative current when only the way a run's summary is shown has changed", async () => {
+    const { reportSectionFactsHash } = await import("@/lib/reports/narrative-drafts");
+    const runId = "55555555-5555-4555-8555-555555555555";
+    const loadRuns = runsInMock.getMockImplementation()!;
+    const loadRunsWith = async (summary: string, ids: string[]) => {
+      const { data } = await loadRuns("id", ids);
+      return { data: data.map((row: { id: string }) => (row.id === runId ? { ...row, summary_text: summary } : row)), error: null };
+    };
+    const generate = async (summary: string) => {
+      runsInMock.mockImplementation(async (_column: string, ids: string[]) => loadRunsWith(summary, ids));
+      const response = await postGenerate(
+        new NextRequest("http://localhost/api/reports/1/generate", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ format: "html" }),
+        }),
+        { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) }
+      );
+      expect(response.status).toBe(200);
+      return String(artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.htmlContent);
+    };
+    sectionsOrderMock.mockResolvedValue({
+      data: [{ id: "section-1", section_key: "run_summaries", title: "Run summaries", enabled: true, sort_order: 0, config_json: {} }],
+      error: null,
+    });
+    // Only the attached runs reach this section's claims.
+    const { data: runs } = await loadRunsWith("**Run** summary", [runId]);
+    const facts = { project: { name: "" }, runs, citedModelRuns: [], citedCountyRuns: [] } as unknown as Parameters<typeof reportSectionFactsHash>[0];
+    narrativeDraftsOrderMock.mockResolvedValue({
+      data: [{
+        id: "draft-1",
+        workspace_id: "33333333-3333-4333-8333-333333333333",
+        target_kind: "report_section",
+        target_id: "11111111-1111-4111-8111-111111111111",
+        section_key: "run_summaries",
+        draft_markdown: "Accepted run narrative. [fact:fact_1]",
+        model: "claude",
+        grounding_json: {},
+        grounded_sentence_count: 1,
+        total_sentence_count: 1,
+        facts_hash: reportSectionFactsHash(facts, "run_summaries"),
+        status: "accepted",
+        accepted_markdown: null,
+        accepted_by: null,
+        accepted_at: "2026-03-14T00:00:00.000Z",
+        created_by: null,
+        created_at: "2026-03-14T00:00:00.000Z",
+      }],
+      error: null,
+    });
+    const current = await generate("**Run** summary");
+    expect(current).toContain("Accepted run narrative.");
+    expect(current).not.toContain("Underlying data changed since acceptance.");
+    expect(await generate("**Run** summary, revised")).toContain("Underlying data changed since acceptance.");
+  });
+
   it("leaves aerial provenance absent when the project genuinely has no aerial work", async () => {
     const response = await postGenerate(
       new NextRequest("http://localhost/api/reports/1/generate", {

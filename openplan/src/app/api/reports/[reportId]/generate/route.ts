@@ -118,8 +118,7 @@ import {
 } from "@/lib/reports/modeling-evidence";
 import {
   buildAcceptedSectionNarratives,
-  buildReportSectionFacts,
-  factsHash,
+  reportSectionFactsHash,
   type ReportSectionFactsInput,
   type ReportSectionFactsRun,
 } from "@/lib/reports/narrative-drafts";
@@ -2332,7 +2331,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     };
     const acceptedNarratives = buildAcceptedSectionNarratives(
       acceptedNarrativeRowsResult.data ?? [],
-      (sectionKey) => factsHash(buildReportSectionFacts(sectionFactsInput, sectionKey))
+      (sectionKey) => reportSectionFactsHash(sectionFactsInput, sectionKey)
     );
 
     /**
