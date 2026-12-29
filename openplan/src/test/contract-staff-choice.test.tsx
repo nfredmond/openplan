@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
+import { ContractImportForm } from "@/components/invoicing/contracts/import-form";
 import { ActualForm } from "@/components/invoicing/contracts/actual-form";
 import { deliveryFixture } from "./fixtures/contract-delivery";
 
@@ -14,4 +15,10 @@ it("requires an explicit staff choice only for labor", () => {
  fireEvent.change(container.querySelector('[name="category"]')!,{target:{value:"expense"}});
  expect(person.validity.valid).toBe(true);
  expect(person.value).toBe("");
+});
+
+it("does not assign CSV expenses to the first person in the list",()=>{
+ const {state}=deliveryFixture();
+ const {getByLabelText}=render(<ContractImportForm state={state} onSaved={vi.fn()}/>);
+ expect(getByLabelText("Default staff")).toHaveValue("");
 });

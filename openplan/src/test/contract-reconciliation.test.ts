@@ -89,6 +89,9 @@ describe("contract source reconciliation",()=>{
   const mapping={sourceKey:"key",taskId:"task",staffId:"staff",hours:"hours",entryDate:"date",description:"description"};
   const preview=previewContractCsv(csv,"synthetic.csv",mapping,command,randomUUID(),state.baselines[0].content.tasks,state.staff);
   expect(preview.rows[0].errors).toEqual([]);expect(preview.rows[0].command?.allocations[0].taskId).toBe(state.baselines[0].content.tasks[0].id);expect(preview.rows[0].command?.staffId).toBe(state.staff[0].id);
+  const missing=previewContractCsv(csv.replace("Synthetic staff,"," ,"),"synthetic.csv",mapping,command,randomUUID(),state.baselines[0].content.tasks,state.staff);
+  expect(missing.rows[0].errors.join(" ")).toContain("Choose staff");
+  expect(missing.rows[0].command).toBeNull();
   const ambiguous=previewContractCsv(csv,"synthetic.csv",mapping,command,randomUUID(),[...state.baselines[0].content.tasks,{...state.baselines[0].content.tasks[0],id:randomUUID()}],state.staff);
   expect(ambiguous.rows[0].command).toBeNull();expect(ambiguous.rows[0].errors.join(" ")).toContain("one approved task");
  });
