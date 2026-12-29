@@ -7,7 +7,7 @@ export type CloseoutHistory = { claims: ReimbursementClaim[]; reports: PeriodRep
 export function reviewWorkProgramCloseout(report: PeriodReport, history: CloseoutHistory) {
   const snapshot = report.snapshot;
   if (snapshot.workingPreview || snapshot.reimbursement) throw new Error("Select an issued management report for closeout review");
-  if (new Set(snapshot.actuals.map(actual => actual.entry_id)).size !== snapshot.actuals.length) throw new Error("The retained report repeats a physical source entry");
+  if (new Set(snapshot.actuals.map(actual => actual.entry_id)).size !== snapshot.actuals.length) throw new Error("The report lists an entry twice.");
   const totals = summarizeReport(snapshot);
   const claims = history.claims.map(claim => {
     const packet = history.reports.find(candidate => candidate.id === claim.current_report_id);
@@ -24,8 +24,8 @@ export function reviewWorkProgramCloseout(report: PeriodReport, history: Closeou
       currency: packet?.snapshot.baseline.content_json.currency ?? null,
       balanceDue: null,
       reconciliation: belongs && currencyMatches
-        ? "Cash receipts and refunds have not been reconciled to this claim. Acceptance does not establish payment."
-        : "No current retained packet for this exact baseline and currency. Review the draft or the other baseline separately.",
+        ? "Receipts and refunds are not matched to this claim yet. Accepted does not mean paid."
+        : "No current packet for this version and currency. Check its draft, or the other version.",
       evidence: history.events.filter(event => event.claim_id === claim.id).sort((a, b) => a.sequence - b.sequence),
     };
   });
@@ -49,9 +49,9 @@ export function reviewWorkProgramCloseout(report: PeriodReport, history: Closeou
     })),
     limits: [
       "This review does not close a period, settle a claim, authorize carryover or create successor costs.",
-      "Recorded commitments have no linked discharge reconciliation; outstanding commitments remain unknown.",
-      "Refunds and approved carryover remain unassessed. General payment entries are not matched reimbursement receipts.",
-      "Only this report's retained source cutoff and baseline are reviewed; later costs, amendments and unrecorded obligations require separate reconciliation.",
+      "Commitments are not matched to payments, so what is still owed is not known.",
+      "Refunds and carryover are not reviewed here. Payment entries are not matched to claims.",
+      "Costs, amendments and obligations after this report are not included.",
     ],
   };
 }

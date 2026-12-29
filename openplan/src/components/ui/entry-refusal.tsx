@@ -43,7 +43,7 @@ export function useEntryRefusal() {
     note.className = "col-span-full w-full text-sm font-normal text-destructive";
     note.textContent = text;
     after.after(note);
-    for (let parent = after.parentElement; parent; parent = parent.parentElement) if (parent instanceof HTMLDetailsElement) parent.open = true;
+    for (let fold = after.closest("details"); fold; fold = fold.parentElement?.closest("details") ?? null) fold.setAttribute("open", "");
     box?.setAttribute("aria-invalid", "true");
     box?.setAttribute("aria-describedby", note.id);
     (box ?? note).focus();

@@ -66,7 +66,7 @@ export function workProgramDifferenceLabel(path: string): string {
 
 /** Preserve unknown and absent values without presenting either as zero. */
 export function workProgramDifferenceValue(value: unknown): string {
-  if (value === null) return "Unresolved";
+  if (value === null) return "Not known yet";
   if (value === undefined) return "Not present in this version";
   if (value === "") return "Not recorded";
   if (typeof value === "number") return value.toLocaleString("en-US", { maximumFractionDigits: 20 });

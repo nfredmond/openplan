@@ -51,7 +51,7 @@ describe("the work program says stored values in plain words", () => {
     const { container } = renderWorkflow({ status: "draft" });
     expect(await screen.findByText("Review status: Draft. No version adopted yet.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("HTML: Not made yet")).toBeInTheDocument());
-    expect(visibleWords(container)).not.toMatch(/revision none|not_prepared|SHA/);
+    expect(visibleWords(container)).not.toMatch(/(revision|version|Adopted version:) none|not_prepared|SHA/);
     expect(visibleWords(container)).not.toContain(hash);
     const details = screen.getAllByText("Technical details")[0].closest("details")!;
     expect(details).not.toHaveAttribute("open");
@@ -61,7 +61,7 @@ describe("the work program says stored values in plain words", () => {
   it("names the adopted revision even when it is not among the loaded revisions", async () => {
     renderWorkflow({ status: "review", effective_revision_id: "99999999-9999-4999-8999-999999999999" },
       { effective: { revision: 7, revenue: "10", cost: "10", currency: "USD" } });
-    expect(await screen.findByText("Review status: In review. Adopted version: revision 7.")).toBeInTheDocument();
+    expect(await screen.findByText("Review status: In review. Adopted version: 7.")).toBeInTheDocument();
   });
 
   it("shows history times on the workspace calendar", async () => {

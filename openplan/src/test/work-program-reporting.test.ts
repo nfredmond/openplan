@@ -65,13 +65,13 @@ it("shows an equal-total transfer and revised output on screen and in a separate
    "August 31, 2026 at 18:00", "September 1, 2026 at 18:00", "Version 1 · issued August 31, 2026 at 19:00"]) expect(output).toContain(item);
   expect(output).not.toMatch(/40\.00|Private rate evidence|160\.00|2026-09-0\dT|labor ·/);
  }
- expect(view.container.textContent).toContain("Issue totals are the same.");
+ expect(view.container.textContent).toContain("The totals are the same.");
  expect(view.container.textContent).toContain("$80.00 · 2.00 hours");
  // Money and hours are numbers a spreadsheet can add, with the difference beside them.
  expect(rows[13].slice(5)).toEqual([80, "Not recorded", -80, 2, "Not recorded", -2, ""]);
  expect(rows[15].slice(5)).toEqual(["Not recorded", 80, 80, "Not recorded", 2, 2, ""]);
  expect(rows.find(r => r[2] === "Cumulative incurred cost")!.slice(5)).toEqual([80, 80, 0, "", "", "", 0]);
- fireEvent.click(view.getAllByRole("button", { name: "Inspect issued budget" })[1]);
+ fireEvent.click(view.getAllByRole("button", { name: "See issued budget" })[1]);
  expect(view.getByText("Budget position")).toBeTruthy();
  expect(JSON.stringify(reports)).toBe(saved);
  view.unmount();

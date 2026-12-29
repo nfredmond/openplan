@@ -19,7 +19,7 @@ describe('exact version review form',()=>{
   fireEvent.change(screen.getByRole('combobox',{name:'Review file audience'}),{target:{value:'public'}});
   const consent=screen.getByRole('checkbox');fireEvent.click(consent);
   expect(screen.getByTestId('disclosure')).toHaveTextContent('true');
-  fireEvent.change(screen.getByRole('combobox',{name:'Selected review revision'}),{target:{value:two.id}});
+  fireEvent.change(screen.getByRole('combobox',{name:'Version to review'}),{target:{value:two.id}});
   expect(screen.getByTestId('disclosure')).toHaveTextContent('false');
   fireEvent.click(consent);expect(screen.getByTestId('disclosure')).toHaveTextContent('true');
   sequence=1;fireEvent.click(screen.getByRole('button',{name:'Reload review history'}));
@@ -32,7 +32,7 @@ describe('exact version review form',()=>{
   await waitFor(()=>expect(sessionStorage.getItem('owp-review:user:program:draft')).toContain(one.id));
   view.unmount();render(<WorkProgramWorkflow {...props(two)} />);
   await waitFor(()=>expect(screen.getByLabelText('Review note or requested changes')).toHaveValue('Comment about revision one'));
-  expect(screen.getByRole('combobox',{name:'Selected review revision'})).toHaveValue(one.id);
+  expect(screen.getByRole('combobox',{name:'Version to review'})).toHaveValue(one.id);
  });
  it('says where to upload a supporting document when none can be chosen',async()=>{
   const view=render(<WorkProgramWorkflow {...props()} />);await screen.findByText(/Review status: Draft/);
@@ -65,8 +65,8 @@ describe('exact version review form',()=>{
   }));
   render(<WorkProgramWorkflow {...props()} />);await screen.findByText(/Review status: Draft/);
   fireEvent.change(screen.getByRole('combobox',{name:'Review action'}),{target:{value:'adoption'}});
-  fireEvent.change(screen.getByLabelText('Actual deciding authority'),{target:{value:'Prior authority'}});
-  fireEvent.change(screen.getByLabelText('Applicable scope, conditions and unresolved requirements'),{target:{value:'Prior scope'}});
+  fireEvent.change(screen.getByLabelText('Who decided'),{target:{value:'Prior authority'}});
+  fireEvent.change(screen.getByLabelText('What it covers, and any conditions'),{target:{value:'Prior scope'}});
   fireEvent.change(screen.getByLabelText('Decision or authorization date'),{target:{value:'2026-09-07'}});
   fireEvent.change(screen.getByRole('combobox',{name:'Review action'}),{target:{value:'comment'}});
   fireEvent.change(screen.getByLabelText('Review note or requested changes'),{target:{value:'Independent comment'}});
@@ -79,7 +79,7 @@ describe('exact version review form',()=>{
   sessionStorage.setItem('owp-review:user:program:draft',raw);
   render(<WorkProgramWorkflow {...props(two)} />);
   await waitFor(()=>expect(sessionStorage.getItem('owp-review:user:program:unreadable')).toBe(raw));
-  expect(screen.getByRole('combobox',{name:'Selected review revision'})).toHaveValue(two.id);
+  expect(screen.getByRole('combobox',{name:'Version to review'})).toHaveValue(two.id);
   expect(screen.getByLabelText('Review note or requested changes')).toHaveValue('');
   expect(screen.getByDisplayValue(raw)).toBeInTheDocument();
  });

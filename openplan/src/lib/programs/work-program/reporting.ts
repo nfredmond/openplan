@@ -95,7 +95,7 @@ export function summarizeReport(snapshot: ReportSnapshot) {
  const byElement = new Map<string, ReportRollup>(), byTask = new Map<string, ReportRollup>(), byStaff = new Map<string, ReportRollup>(), bySource = new Map<string, ReportRollup>();
  const total: ReportRollup = { key: "total", label: "Total", period: emptyMetrics(), cumulative: emptyMetrics() };
  function add(row: ReportRollup, v: ActualVersion, amount: string | null, hours: string | null) {
-  if (amount === null) throw new Error("Approved record has no cost valuation");
+  if (amount === null) throw new Error("An approved entry has no cost.");
   const key = metric(v.kind);
   const scopes = v.entry_date >= snapshot.period.starts_on && v.kind !== "opening" ? [row.period, row.cumulative] : [row.cumulative];
   for (const target of scopes) {
@@ -105,16 +105,16 @@ export function summarizeReport(snapshot: ReportSnapshot) {
  }
  function group(map: Map<string, ReportRollup>, key: string, label: string) { if (!map.has(key)) map.set(key, { key, label, period: emptyMetrics(), cumulative: emptyMetrics() }); return map.get(key)!; }
  for (const v of actuals) {
-  if (v.entry_date > snapshot.period.ends_on) throw new Error("Actual outside report dates");
-  if (!v.allocations.length || v.allocations.reduce((sum, a) => sum + a.share, 0) !== 10000 || v.allocations.reduce((sum, a) => sum + cents(a.amount ?? "0"), BigInt(0)) !== cents(v.amount ?? "0")) throw new Error("Actual allocations do not reconcile");
+  if (v.entry_date > snapshot.period.ends_on) throw new Error("An entry is dated outside the report.");
+  if (!v.allocations.length || v.allocations.reduce((sum, a) => sum + a.share, 0) !== 10000 || v.allocations.reduce((sum, a) => sum + cents(a.amount ?? "0"), BigInt(0)) !== cents(v.amount ?? "0")) throw new Error("The shares of an entry do not add up.");
   add(total, v, v.amount, v.hours);
-  add(group(byStaff, v.staff_id ?? "no-staff", v.staffName ?? v.staff_id ?? "No staff attribution"), v, v.amount, v.hours);
+  add(group(byStaff, v.staff_id ?? "no-staff", v.staffName ?? v.staff_id ?? "No one named"), v, v.amount, v.hours);
   add(group(bySource, v.source_key, v.source_key), v, v.amount, v.hours);
   for (const a of v.allocations) {
    const e = draft.elements.find(e => e.id === a.element_id);
-   if (!e || (a.task_id && !e.tasks.some(t => t.id === a.task_id))) throw new Error("Actual target is outside report baseline");
+   if (!e || (a.task_id && !e.tasks.some(t => t.id === a.task_id))) throw new Error("An entry names work that is not in this version.");
    add(group(byElement, e.id, `${e.code} ${e.title}`), v, a.amount, a.hours);
-   add(group(byTask, `${e.id}:${a.task_id ?? "unallocated"}`, `${e.code} / ${e.tasks.find(t => t.id === a.task_id)?.description ?? "Element-level work, task unallocated"}`), v, a.amount, a.hours);
+   add(group(byTask, `${e.id}:${a.task_id ?? "unallocated"}`, `${e.code} / ${e.tasks.find(t => t.id === a.task_id)?.description ?? "whole element"}`), v, a.amount, a.hours);
   }
  }
  const structured = draft.preparation ? reconcileStructuredWorkProgram(draft) : null;

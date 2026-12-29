@@ -58,13 +58,13 @@ describe("starting a period from the last one", () => {
     expect(screen.getByLabelText("Period end")).toHaveValue("");
     expect(screen.getByLabelText("Reporting period name")).toHaveValue("");
     expect(screen.getByLabelText("Period notes")).toHaveValue("");
-    expect(screen.getByLabelText("Adopted reporting baseline")).toHaveValue(uuid(101));
+    expect(screen.getByLabelText("Adopted version")).toHaveValue(uuid(101));
     expect(screen.getByLabelText("Progress task 1")).toHaveValue(TASK);
     for (const [i, id] of ELEMENTS.entries()) {
       expect(screen.getByLabelText(`Progress element ${i + 1}`)).toHaveValue(id);
       expect(screen.getByLabelText(`Outstanding work ${i + 1}`)).toHaveValue(`Open ${i + 1}`);
       expect(screen.getByLabelText(`Issues ${i + 1}`)).toHaveValue(`Issue ${i + 1}`);
-      for (const blank of ["Completed products", "Estimate as of", "Remaining hours", "Remaining cost", "Estimate basis"]) {
+      for (const blank of ["Completed products", "Estimate as of", "Remaining hours", "Remaining cost", "What the estimate is based on"]) {
         expect(screen.getByLabelText(`${blank} ${i + 1}`)).toHaveValue("");
       }
     }
@@ -88,13 +88,13 @@ describe("starting a period from the last one", () => {
   it("drops a withdrawn baseline and keeps the carried text until a new one is chosen", () => {
     open({ events: [adoption(uuid(101)), { id: "w", revision_id: uuid(101), kind: "withdraw_authority", payload: { targetEventId: `adopt-${uuid(101)}` } }, adoption(uuid(102))] });
     click("Start from Q1");
-    expect(screen.getByLabelText("Adopted reporting baseline")).toHaveValue("");
+    expect(screen.getByLabelText("Adopted version")).toHaveValue("");
     expect(screen.getByLabelText("Outstanding work 2")).toHaveValue("Open 2");
     click("Save reporting period");
     expect(screen.getByRole("alert")).toHaveTextContent("Choose an adopted baseline, or remove the progress rows.");
 
     // Revision 2 dropped element 1: that row asks for an element, the rest match again.
-    type("Adopted reporting baseline", uuid(102));
+    type("Adopted version", uuid(102));
     expect(screen.getByLabelText("Progress element 1")).toHaveValue("");
     expect(screen.getByLabelText("Outstanding work 1")).toHaveValue("Open 1");
     expect(screen.getByLabelText("Progress element 2")).toHaveValue(ELEMENTS[1]);
@@ -121,7 +121,7 @@ describe("the source cutoff", () => {
   it("goes back exactly as stored when nobody edits it", async () => {
     const save = open({ periods: [draft] });
     fireEvent.click(screen.getByRole("button", { name: "Q1 · Draft" }));
-    expect(screen.getByLabelText("Source cutoff (America/Denver)")).toHaveValue("2026-10-05T12:03");
+    expect(screen.getByLabelText("Entries saved through (America/Denver)")).toHaveValue("2026-10-05T12:03");
     type("Period notes", "Edited");
     expect((await saved(save)).sourceCutoff).toBe(CUTOFF);
   });
@@ -134,7 +134,7 @@ describe("the source cutoff", () => {
     it(`reads ${wall} in Denver as ${instant}`, async () => {
       const save = open({ periods: [draft] });
       fireEvent.click(screen.getByRole("button", { name: "Q1 · Draft" }));
-      type("Source cutoff (America/Denver)", wall);
+      type("Entries saved through (America/Denver)", wall);
       expect((await saved(save)).sourceCutoff).toBe(instant);
     });
   }
@@ -142,20 +142,20 @@ describe("the source cutoff", () => {
   it("says the cutoff is on UTC when the workspace calendar could not be read", () => {
     open({ periods: [draft], calendar: null });
     fireEvent.click(screen.getByRole("button", { name: "Q1 · Draft" }));
-    expect(screen.getByLabelText("Source cutoff (UTC, workspace calendar unavailable)")).toHaveValue("2026-10-05T18:03");
+    expect(screen.getByLabelText("Entries saved through (UTC, workspace calendar unavailable)")).toHaveValue("2026-10-05T18:03");
   });
 
   it("refuses an empty cutoff and forgets it when another period is opened", () => {
     const save = open({ periods: [draft] });
     fireEvent.click(screen.getByRole("button", { name: "Q1 · Draft" }));
-    type("Source cutoff (America/Denver)", "");
+    type("Entries saved through (America/Denver)", "");
     click("Save reporting period");
-    expect(screen.getByRole("alert")).toHaveTextContent("Pick a source cutoff date and time.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Pick the date and time to include entries through.");
     expect(save).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Preview current budget position" })).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: "Q1 · Draft" }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Source cutoff (America/Denver)")).toHaveValue("2026-10-05T12:03");
+    expect(screen.getByLabelText("Entries saved through (America/Denver)")).toHaveValue("2026-10-05T12:03");
   });
 });
