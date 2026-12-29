@@ -9,15 +9,26 @@ import { buildAssistantResponse } from "@/lib/assistant/respond";
 import { ASSISTANT_TARGET_KINDS, resolveAssistantWorkflowId } from "@/lib/assistant/catalog";
 
 // A narrow grammar keeps qualifiers such as "active" or "last year" from
-// being silently dropped. A question never supplies a table name.
+// being silently dropped. A question never supplies a table name. A word a
+// planner uses for several kinds of record lists every kind, each counted and
+// named on its own, so one module's total is never given as the workspace's.
 const countable = {
-  projects: "projects",
-  programs: "programs",
-  plans: "plans",
-  reports: "reports",
-  runs: "runs",
-  campaigns: "engagement_campaigns",
+  projects: [["projects", "project", "projects"]],
+  programs: [["programs", "programming cycle", "programming cycles"]],
+  plans: [
+    ["plans", "record in Plans", "records in Plans"],
+    ["land_use_plans", "land use plan", "land use plans"],
+    ["rtp_cycles", "regional plan", "regional plans"],
+  ],
+  reports: [["reports", "report", "reports"]],
+  runs: [["runs", "corridor analysis run", "corridor analysis runs"], ["model_runs", "model run", "model runs"]],
+  campaigns: [["engagement_campaigns", "engagement campaign", "engagement campaigns"]],
 } as const;
+
+/** "a", "a and b", "a, b and c". */
+function listed(parts: readonly string[]) {
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts.join("");
+}
 
 function countedRecord(question: string) {
   const text = question.toLowerCase().replace(/\s+/g, " ").replace(/[?.!]$/, "").trim();
@@ -95,24 +106,36 @@ export async function POST(request: NextRequest) {
     if (record && context.workspace.id) {
       // The preview contains only recent rows. Count as this member in the
       // workspace resolved by the authorized context, even on a project page.
-      const { count, error } = await supabase.from(countable[record])
-        .select("*", { count: "exact", head: true })
-        .eq("workspace_id", context.workspace.id);
-      const known = !error && count !== null && Number.isSafeInteger(count) && count >= 0;
+      const workspaceId = context.workspace.id;
+      const kinds: readonly (readonly [table: string, one: string, many: string])[] = countable[record];
+      const counts = await Promise.all(kinds.map(async ([table]) => {
+        const { count, error } = await supabase.from(table)
+          .select("*", { count: "exact", head: true })
+          .eq("workspace_id", workspaceId);
+        return !error && count !== null && Number.isSafeInteger(count) && count >= 0 ? count : null;
+      }));
+      const counted = kinds.flatMap(([, one, many], index) => {
+        const count = counts[index];
+        return count === null ? [] : [`${count.toLocaleString("en-US")} ${count === 1 ? one : many}`];
+      });
+      const uncounted = kinds.flatMap(([, , many], index) => counts[index] === null ? [many] : []);
+      const known = uncounted.length === 0;
       const response = {
         workflowId: "workspace-count",
         label: "Workspace records",
-        title: record[0].toUpperCase() + record.slice(1),
-        summary: known
-          ? `This workspace has ${count.toLocaleString("en-US")} ${count === 1 ? record.slice(0, -1) : record}.`
-          : `OpenPlan could not count the ${record}. Try again in a few minutes.`,
+        title: (kinds.length === 1 ? kinds[0][2] : record).replace(/^./, (letter) => letter.toUpperCase()),
+        // A kind that could not be read is named, never left out of a total.
+        summary: [
+          counted.length ? `This workspace has ${listed(counted)}.` : "",
+          known ? "" : `OpenPlan could not count the ${listed(uncounted)}. Try again in a few minutes.`,
+        ].filter(Boolean).join(" "),
         findings: [],
         nextSteps: [],
         evidence: [],
       };
       audit.info("assistant_response_built", {
         kind: context.kind, workflowId: response.workflowId, record, known,
-        workspaceId: context.workspace.id, userId: user.id, durationMs: Date.now() - startedAt,
+        workspaceId, userId: user.id, durationMs: Date.now() - startedAt,
       });
       return NextResponse.json({ response, contextKind: context.kind });
     }
