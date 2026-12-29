@@ -304,7 +304,7 @@ export async function ReceivablesLane({
             </div>
 
             <div className="mt-4">
-              <p className="mb-2 text-sm text-muted-foreground">Status counts describe the loaded register rows. Financial balances below read every issued invoice.</p>
+              <p className="mb-2 text-sm text-muted-foreground">Status counts cover the invoices listed here. Balances include only invoices you can review.</p>
               <ContractCashPosition workspaceId={workspaceId} details/>
             </div>
           </>
