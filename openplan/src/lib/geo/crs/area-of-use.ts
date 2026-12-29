@@ -30,6 +30,7 @@
  * a mis-picked zone.
  */
 
+import { unitInWords } from "./describe";
 import type { CrsRefusal, CrsRegistryEntry } from "./types";
 
 /**
@@ -182,11 +183,11 @@ export function checkCrsPlacement(input: CrsPlacementInput): CrsPlacementCheck {
           message:
             `Read as ${entry.name}, this layer lands at ${formatPosition(centre.longitude, centre.latitude)}, ` +
             `outside the area that system covers (${entry.areaOfUse.description}). Read as the same zone in ` +
-            `${sibling.unit === "metre" ? "metres" : sibling.unit + "s"}, ${sibling.name} ` +
+            `${unitInWords(sibling.unit)}, ${sibling.name} ` +
             `(${sibling.authority}:${sibling.code}), it lands at ` +
             `${formatPosition(alternativeCentre.longitude, alternativeCentre.latitude)}, which is inside it. ` +
-            `The file is almost certainly in ${sibling.unit === "metre" ? "metres" : sibling.unit + "s"}, not ` +
-            `${entry.unit === "metre" ? "metres" : entry.unit + "s"}.`,
+            `The file is almost certainly in ${unitInWords(sibling.unit)}, not ` +
+            `${unitInWords(entry.unit)}.`,
         };
       }
     }

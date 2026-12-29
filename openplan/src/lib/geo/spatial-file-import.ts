@@ -384,7 +384,7 @@ export function describeConvertibleFormatRefusal(format: SpatialFileConvertibleF
     `The quickest fix is on your side and takes about a minute: in ArcGIS Pro, right-click the layer in the ` +
     `Contents pane → Data → Export Features, and save it as a shapefile or GeoJSON. In QGIS, right-click the ` +
     `layer → Export → Save Features As… and choose GeoJSON. Then upload that. ` +
-    `(If your organisation wants OpenPlan to convert these itself, an operator can configure a conversion ` +
+    `(If your organization wants OpenPlan to convert these itself, an operator can configure a conversion ` +
     `worker. See the self-hosting guide.)`
   );
 }
@@ -794,7 +794,7 @@ function normalize(
             `on Earth, which means the file is not in that system. Check the coordinate system and try again.`
         : `Every feature in this ${describeSpatialFileFormat(format)} had coordinates outside the valid longitude/latitude range, ` +
             "so none of them could be placed on the map. That usually means the file is in a projected coordinate " +
-            "system (feet or metres) rather than degrees. Re-export it as WGS 84 / EPSG:4326."
+            "system (feet or meters) rather than degrees. Re-export it as WGS 84 / EPSG:4326."
     );
   }
 
@@ -1311,7 +1311,7 @@ function readShapefileUpload(files: ZipFile[], decision: SpatialFileCrsDecision 
     return refuse(
       "srs_undetermined",
       `This shapefile has no .prj file, so its coordinate system cannot be established. OpenPlan will not guess a ` +
-        `projection. A layer placed on a guess can be tens of metres from where it belongs and still look right. ` +
+        `projection. A layer placed on a guess can be tens of meters from where it belongs and still look right. ` +
         `Re-export "${baseName(shp.name)}" from your GIS with its .prj included, or supply the layer as GeoJSON.`
     );
   } else {
@@ -1652,7 +1652,7 @@ export function readPrj(wktRaw: string): PrjResult {
   if (!geographicName) {
     return refuse(
       "srs_undetermined",
-      "This shapefile's .prj file does not describe a coordinate system OpenPlan recognises, so the layer cannot " +
+      "This shapefile's .prj file does not describe a coordinate system OpenPlan recognizes, so the layer cannot " +
         "be placed. Re-export the layer as WGS 84 (EPSG:4326), or supply it as GeoJSON."
     );
   }

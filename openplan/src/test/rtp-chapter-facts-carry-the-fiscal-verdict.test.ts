@@ -152,11 +152,11 @@ describe("RTP chapter facts carry the cycle's fiscal verdict", () => {
       factsWith(null, buildPortfolioFundingSnapshot({ projects })).find((claim) => claim.startsWith("Across "));
 
     const mixed = funding([short, short, ...Array.from({ length: 7 }, () => unset)]);
-    expect(mixed).toMatch(/^Across 9 linked project\(s\): /);
+    expect(mixed).toMatch(/^Across 9 linked projects: /);
     expect(mixed).toContain("; 0 funded, 0 likely covered, 2 with a funding gap, 7 with no funding need set");
 
     const known = funding([short, pursued]);
-    expect(known).toMatch(/^Across 2 linked project\(s\): /);
+    expect(known).toMatch(/^Across 2 linked projects: /);
     expect(known).toMatch(/; 0 funded, 1 likely covered, 1 with a funding gap\.$/);
   });
 });

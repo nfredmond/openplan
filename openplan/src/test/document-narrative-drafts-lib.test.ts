@@ -110,10 +110,10 @@ describe("buildReportSectionFacts", () => {
       expect(claims).toContain("Project summary on record: Replace the load-limited bridge.");
       expect(claims).toContain("Report summary on record: Quarterly packet for the board.");
       expect(claims).toContain(
-        "1 analysis run(s), 1 cited worker model run(s), and 1 cited county validation run(s) are attached to this report."
+        "1 analysis run, 1 cited worker model run, and 1 cited county validation run are attached to this report."
       );
       // Real dollar values from the deterministic funding snapshot.
-      expect(claims).toContain("$200,000 across 1 award record(s)");
+      expect(claims).toContain("$200,000 across 1 award");
       expect(claims).toContain("recorded funding need: $500,000");
       // Fact ids are sequential and unique.
       expect(facts.map((fact) => fact.fact_id)).toEqual(

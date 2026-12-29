@@ -108,7 +108,7 @@ export function CountyRunsPageClient({
         ready: false as const,
         reason: `OpenPlan could not read a boundary for ${
           resolvedPlace.label ?? "that place"
-        }, so there is no area to analyse. Try the county that contains it.`,
+        }, so there is no area to analyze. Try the county that contains it.`,
       };
     }
     return {

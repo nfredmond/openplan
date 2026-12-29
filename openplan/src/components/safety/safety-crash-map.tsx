@@ -411,7 +411,7 @@ export function SafetyCrashMap({
         // an unknown SEVERITY rather than for an absent report.
         const severity = isCrashSeverity(props.severity)
           ? SEVERITY_LABELS[props.severity]
-          : "Severity not recognised";
+          : "Severity not recognized";
         const modes = [
           props.pedestrianInvolved ? "pedestrian" : null,
           props.bicyclistInvolved ? "bicyclist" : null,

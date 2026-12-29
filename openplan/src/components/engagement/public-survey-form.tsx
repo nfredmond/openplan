@@ -196,7 +196,7 @@ const PENDING_PORTAL_COPY = {
   /** → survey.textPlaceholder */
   textPlaceholder: "Type your response",
   /** → survey.mapZoomHint */
-  mapZoomHint: "Zoom to your neighbourhood before dropping a pin.",
+  mapZoomHint: "Zoom to your neighborhood before dropping a pin.",
   /** → survey.fileRemove */
   remove: "Remove",
   /** → survey.submitAnother */

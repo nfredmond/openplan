@@ -305,7 +305,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
             result: {
               status: "failed",
               message: "The project map could not be loaded.",
-              hint: "The map layer answered in a shape this panel does not recognise.",
+              hint: "The map layer answered in a shape this panel does not recognize.",
             },
           });
           return;
@@ -487,7 +487,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
         <div className="module-section-heading">
           <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Programmed project locations</h2>
           <p className="module-section-description">
-            Every project programmed in this cycle that has a location recorded, coloured by whether
+            Every project programmed in this cycle that has a location recorded, colored by whether
             it is a commitment, on the illustrative list, or still a candidate.
           </p>
         </div>
@@ -558,7 +558,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
               {isPublic ? null : (
                 <p className="mx-auto mt-1.5 max-w-prose text-sm text-muted-foreground">
                   {collection && collection.matchedCount > 0
-                    ? "Open a project from the lists above and set its location. Each one you place appears here, coloured by its role in this plan."
+                    ? "Open a project from the lists above and set its location. Each one you place appears here, colored by its role in this plan."
                     : "Add projects to this plan, then record where each one is. The map fills in as they are placed."}
                 </p>
               )}
@@ -613,7 +613,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
                   className="inline-block h-2.5 w-2.5 rounded-full border border-white/70"
                   style={{ backgroundColor: UNKNOWN_ROLE_COLOR }}
                 />
-                Role not recognised
+                Role not recognized
               </li>
             ) : null}
           </ul>

@@ -1,4 +1,5 @@
 import type { DatasetLineageReadinessLevel } from "./dataset-lineage-readiness";
+import { counted } from "@/lib/text/words";
 
 export type DatasetDependentOutputLevel = "output_ready" | "review_ready" | "blocked" | "registry_only";
 
@@ -32,10 +33,6 @@ export type DatasetDependentOutputContext = {
 
 function normalized(value: string | null | undefined): string {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
-}
-
-function pluralize(count: number, singular: string, plural = `${singular}s`): string {
-  return `${count} ${count === 1 ? singular : plural}`;
 }
 
 function isLineageReportReady(level: DatasetLineageReadinessLevel): boolean {
@@ -76,7 +73,7 @@ export function resolveDatasetDependentOutputContext(
       "project_link",
       "Project linkage",
       hasProjectLink,
-      `${pluralize(linkedProjectCount, "project")} can see this dataset from the shared spine.`,
+      `${counted(linkedProjectCount, "project")} can see this dataset from the shared spine.`,
       "Link at least one project before treating this as dependent planning evidence."
     ),
     makeHint(

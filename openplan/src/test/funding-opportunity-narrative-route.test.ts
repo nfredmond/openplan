@@ -647,7 +647,7 @@ describe("/api/funding-opportunities/[opportunityId]/narrative-draft", () => {
     expect(generationArgs.prompt).toContain(
       "An AI-assisted synthesis of 42 approved public comments"
     );
-    expect(generationArgs.prompt).toContain('"Crossing safety" (12 comment(s), negative)');
+    expect(generationArgs.prompt).toContain('"Crossing safety" (12 comments, negative)');
     expect(generationArgs.prompt).toContain("the Main St Bridge project");
     // The prompt flips to the engagement-facts posture — the no-engagement
     // guard must be gone.

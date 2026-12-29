@@ -1,5 +1,6 @@
 'use client';
 import { useEffect,useState } from 'react';
+import { inWords } from "@/lib/text/words";
 import { SurveyReviewAttachments, SurveyHistoricalAttachments } from './survey-review-attachments';
 import { Button } from '@/components/ui/button';
 import { EngagementTextInspection } from './engagement-text-inspection';
@@ -9,7 +10,7 @@ function ResponseReview({session,answers,onReviewed,campaignId}:{session:Session
  const [history,setHistory]=useState<Array<{id:string;actor_id:string|null;recorded_at:string;reason:string;before_json:unknown;after_json:unknown}>|null>(null);
  const [reason,setReason]=useState(''),[redactions,setRedactions]=useState<Record<string,string>>({}),[error,setError]=useState<string|null>(null),[busy,setBusy]=useState(false);
  async function review(status:string){setBusy(true);try{const response=await fetch(`/api/engagement/campaigns/${campaignId}/survey/review`,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({sessionId:session.id,expectedUpdatedAt:session.updated_at,status,reason,redactions})});const data=await response.json();if(!response.ok)throw new Error(data.error);onReviewed();}catch(cause){setError(cause instanceof Error?cause.message:'Review failed');}finally{setBusy(false);}}
- return <article className="rounded border p-4 space-y-3"><h3 className="break-all font-semibold">Survey response {session.id}</h3><p>{session.status} · {session.created_at}</p><p className="text-xs break-all">Configuration {session.configuration_version_id||'Historical definition unavailable'}</p>
+ return <article className="rounded border p-4 space-y-3"><h3 className="break-all font-semibold">Survey response {session.id}</h3><p>{inWords(session.status)} · {session.created_at}</p><p className="text-xs break-all">Configuration {session.configuration_version_id||'Historical definition unavailable'}</p>
  {answers.map(answer=><div key={answer.id} className="space-y-2">
    <h4>{answer.question_prompt_snapshot ?? 'Historical prompt unavailable'}</h4>
    {answer.question_prompt_snapshot !== null ? <EngagementTextInspection text={answer.question_prompt_snapshot} label="Retained survey question" /> : null}

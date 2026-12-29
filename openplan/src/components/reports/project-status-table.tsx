@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { inWords } from "@/lib/text/words";
 import { formatMoney } from "@/lib/money/format";
 import type { ProjectPortfolioRow } from "@/lib/projects/portfolio";
 import { projectPhaseText, projectStatusText } from "@/lib/projects/status-report";
@@ -54,7 +55,7 @@ export function ProjectStatusTable({
                   <>
                     <p>{deadlines.next.title}</p>
                     <p className="text-xs text-muted-foreground">
-                      {deadlines.next.kind} · {formatWorkDeadlineDate(deadlines.next.dueOn)}
+                      {inWords(deadlines.next.kind)} · {formatWorkDeadlineDate(deadlines.next.dueOn)}
                     </p>
                   </>
                 ) : (

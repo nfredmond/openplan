@@ -1,4 +1,5 @@
 import { readModelAttemptOutputs, currentCompletedModelOutputs, filterCompletedAttemptRows } from "@/lib/models/attempt-output-read";
+import { inWords } from "@/lib/text/words";
 import { setupPendingSentence } from "@/lib/ui/setup-pending";
 import { loadModelRecoveryStatuses } from "@/lib/models/recovery-status-server";
 import { modelRecoveryNeedsReview, type ModelRecoveryStatus } from "@/lib/models/recovery-status";
@@ -1074,7 +1075,7 @@ export default async function ModelDetailPage({
                   {primaryProjectResult.data ? (
                     <MetaList>
                       <MetaItem>{primaryProjectResult.data.status || "Status pending"}</MetaItem>
-                      {primaryProjectResult.data.delivery_phase ? <MetaItem>{primaryProjectResult.data.delivery_phase}</MetaItem> : null}
+                      {primaryProjectResult.data.delivery_phase ? <MetaItem>{inWords(primaryProjectResult.data.delivery_phase)}</MetaItem> : null}
                       <MetaItem>Updated {formatModelDateTime(primaryProjectResult.data.updated_at)}</MetaItem>
                     </MetaList>
                   ) : null}
@@ -1160,7 +1161,7 @@ export default async function ModelDetailPage({
                   {networkBasisVersion ? (
                     <>
                       <MetaList>
-                        <MetaItem>{networkBasisVersion.status}</MetaItem>
+                        <MetaItem>{inWords(networkBasisVersion.status)}</MetaItem>
                         <MetaItem>Updated {formatModelDateTime(networkBasisVersion.updated_at)}</MetaItem>
                         {/*
                           WHICH NETWORK THIS MODEL RAN AGAINST. The digest was

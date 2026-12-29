@@ -403,7 +403,7 @@ export function ReportCreator({
       {
         id: "evidence",
         title: "Analysis citations",
-        hint: "Optional. You can attach analysis later, and a report with nothing attached simply makes no modelling claims.",
+        hint: "Optional. You can attach analysis later, and a report with nothing attached simply makes no modeling claims.",
         fields: [
           { name: "modelingCountyRunId", label: "Modeling evidence" },
           { name: "guidedSnapshotId", label: "Saved guided comparison" },

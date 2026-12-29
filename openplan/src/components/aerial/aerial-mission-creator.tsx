@@ -81,7 +81,7 @@ export function AerialMissionCreator({
       {
         id: "what",
         title: "Mission record",
-        hint: "A name you would recognise later, and what kind of flight it was.",
+        hint: "A name you would recognize later, and what kind of flight it was.",
         fields: [
           {
             name: "title",

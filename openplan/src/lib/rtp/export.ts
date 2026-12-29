@@ -1,4 +1,5 @@
 import { comparableFundingText } from "@/lib/grants/award-handoff";
+import { counted } from "@/lib/text/words";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
 import {
@@ -537,7 +538,7 @@ function fundingSourceContextMarkup(input: {
         readiness
           ? `<p><strong>${esc(readiness.label)}:</strong> ${esc(readiness.detail)}</p>
              <p class="muted">${esc(
-               `${readiness.readyProjectScanCount} ready · ${readiness.attentionProjectScanCount} attention · ${readiness.blockedProjectScanCount} blocked project scans; ${readiness.modelingEvidenceCount} modeling evidence item(s); ${readiness.engagementReadyForHandoffCount} engagement item(s) ready for handoff.`
+               `${readiness.readyProjectScanCount} ready · ${readiness.attentionProjectScanCount} attention · ${readiness.blockedProjectScanCount} blocked project scans; ${counted(readiness.modelingEvidenceCount, "modeling evidence item")}; ${counted(readiness.engagementReadyForHandoffCount, "engagement item")} ready for handoff.`
              )}</p>`
           : '<p class="muted">No funding source-context readiness was captured when this document was generated, so nothing here says whether the funding basis is fit for outside use.</p>'
       }

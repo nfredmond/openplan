@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { counted } from "@/lib/text/words";
 import {
   parseEngagementGeometry,
   computeEngagementGeometryRepresentativePoint,
@@ -573,7 +574,7 @@ export function validateSurveyAnswer(
     case "file_upload": {
       const cfg = config as z.infer<typeof fileUploadConfigSchema>;
       const files = (a.files as { path: string; mime: string; size: number; original_name?: string }[]) ?? [];
-      if (files.length > cfg.max_files) return fail("TOO_MANY_FILES", `Attach at most ${cfg.max_files} file(s).`);
+      if (files.length > cfg.max_files) return fail("TOO_MANY_FILES", `Attach at most ${counted(cfg.max_files, "file")}.`);
       for (const f of files) {
         if (f.size > cfg.max_size_bytes) return fail("FILE_TOO_LARGE", "A file exceeds the size limit.");
         if (!cfg.accept.includes(f.mime as (typeof cfg.accept)[number])) return fail("UNSUPPORTED_MIME", "Unsupported file type.");

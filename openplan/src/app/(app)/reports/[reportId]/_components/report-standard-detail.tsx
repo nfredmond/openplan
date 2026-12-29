@@ -1,4 +1,5 @@
 import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
+import { inWords } from "@/lib/text/words";
 import { EngagementReviewFiles } from "@/components/engagement/engagement-review-files";
 import type { ComponentProps } from "react";
 import Link from "next/link";
@@ -437,7 +438,7 @@ export function ReportStandardDetail({
               return <div key={section.sectionKey} className="mt-4 space-y-2">
                 <h3>{section.title}</h3>
                 {draft ? <>
-                  <p>Saved draft status: {draft.status}.</p>
+                  <p>Saved draft status: {inWords(draft.status)}.</p>
                   {draft.model ? <p>Draft model: {draft.model}</p> : null}
                   <DraftGroundingLine draft={draft} anchorId={`narrative-grounding-line-${section.sectionKey}`} />
                   <p className="whitespace-pre-wrap">{stripFactCitationTokens(draft.accepted_markdown ?? draft.draft_markdown)}</p>

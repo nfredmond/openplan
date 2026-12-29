@@ -720,8 +720,8 @@ describe("SafetyWorkspace coverage disclosure", () => {
       />
     );
     const history = screen.getByLabelText("Import history");
-    expect(history).toHaveTextContent("failed");
-    expect(history).toHaveTextContent("fetching");
+    expect(history).toHaveTextContent("Failed");
+    expect(history).toHaveTextContent("Fetching");
     expect(history).not.toHaveTextContent(/0 crashes ingested/);
   });
 

@@ -71,7 +71,7 @@ export const PALETTES: readonly PaletteDefinition[] = [
   {
     id: "slate",
     label: "Slate",
-    description: "Almost no colour. Neutral greys throughout, so only status and data carry hue.",
+    description: "Almost no color. Neutral grays throughout, so only status and data carry hue.",
     swatch: {
       light: { bg: "#f5f6f7", panel: "#ffffff", accent: "#475569", accent2: "#334155" },
       dark: { bg: "#121417", panel: "#1e2227", accent: "#94a3b8", accent2: "#cbd5e1" },

@@ -349,7 +349,7 @@ export function ProjectFundingPanel({
             <div className="module-summary-card">
               <p className="module-summary-label">Award risk</p>
               <p className="module-summary-value">{awardWatchCount}</p>
-              <p className="module-summary-detail">Award record(s) flagged watch or critical.</p>
+              <p className="module-summary-detail">Awards marked watch or critical.</p>
             </div>
           </div>
 

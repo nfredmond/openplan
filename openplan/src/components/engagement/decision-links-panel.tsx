@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { inWords } from "@/lib/text/words";
 import { DecisionSynthesisEvidence } from "./decision-synthesis-evidence";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,7 @@ function downloadCopy(name: string, content: string) {
 
 function ContextSummary({ context }: { context: DecisionLinkContext }) {
   return <div className="space-y-2 break-words text-sm">
-    <p><strong>{context.decision.title}</strong> · {context.decision.status} · {context.project.name}</p>
+    <p><strong>{context.decision.title}</strong> · {inWords(context.decision.status)} · {context.project.name}</p>
     <p className="whitespace-pre-wrap">{context.decision.rationale}</p>
     <p><strong>Response revision {context.responseHistory.revision}: {context.response.theme_title}</strong></p>
     <p className="whitespace-pre-wrap">You said: {context.response.you_said}</p>
@@ -194,7 +195,7 @@ function DecisionEditor(props: Props) {
       <label className="block text-sm" htmlFor={`${id}-decision`}>Project decision</label>
       <select id={`${id}-decision`} className={field} value={decisionId} onChange={event => { setDecisionId(event.target.value); setPreview(null); }}>
         <option value="">Select a decision</option>
-        {snapshot?.decisions.map(({ record, projectName }) => <option key={record.id} value={record.id}>{projectName}: {record.title} · {record.status}</option>)}
+        {snapshot?.decisions.map(({ record, projectName }) => <option key={record.id} value={record.id}>{projectName}: {record.title} · {inWords(record.status)}</option>)}
         {decisionId && !snapshot?.decisions.some(row => row.record.id === decisionId) && <option value={decisionId}>Retained decision, current decision unavailable</option>}
       </select>
       {snapshot?.decisionCount === 0 && <p className="text-sm">No decisions are available on this campaign&apos;s linked projects. Add a decision in Projects and link its project to this campaign.</p>}

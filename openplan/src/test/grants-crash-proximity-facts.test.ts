@@ -68,9 +68,9 @@ describe("crash-proximity grant facts — the aggregate, and nothing else", () =
 
     expect(claims).toHaveLength(1);
     expect(claims[0]).toContain(
-      'Of the 3 mapped public comment(s) on "Ridge Road Listening Campaign" that fall inside acquired crash data, 2 sit within 100 m of at least one reported collision'
+      'Of the 3 mapped public comments on "Ridge Road Listening Campaign" that fall inside acquired crash data, 2 sit within 100 m of at least one reported collision'
     );
-    expect(claims[0]).toContain("median 5 collision(s) each");
+    expect(claims[0]).toContain("median 5 collisions each");
     expect(claims[0]).toContain(ENGAGEMENT_CRASH_PROXIMITY_NARRATIVE_CAVEAT);
   });
 
@@ -108,12 +108,12 @@ describe("crash-proximity grant facts — the aggregate, and nothing else", () =
 
     const gap = claims.find((claim) => claim.includes("fall outside every completed"));
     expect(gap).toBeDefined();
-    expect(gap).toContain("2 of the 3 mapped public comment(s)");
+    expect(gap).toContain("2 of the 3 mapped public comments");
     expect(gap).toContain("cannot speak to those locations either way");
     expect(gap).toContain(ENGAGEMENT_CRASH_PROXIMITY_NARRATIVE_CAVEAT);
     // And the covered ones are counted against the COVERED denominator, not
     // against the campaign total — 1 of 1, not 1 of 3.
-    expect(claims[0]).toContain("Of the 1 mapped public comment(s)");
+    expect(claims[0]).toMatch(/^Of the 1 mapped public comment on .* that falls inside acquired crash data, 1 sits within 100 m/);
   });
 
   it("says nothing at all when nothing was acquired anywhere near the campaign", () => {
@@ -128,8 +128,8 @@ describe("crash-proximity grant facts — the aggregate, and nothing else", () =
     );
 
     expect(claims).toHaveLength(1);
-    expect(claims[0]).toContain("fall outside every completed crash acquisition");
-    expect(claims.some((claim) => claim.includes("sit within 100 m of at least one"))).toBe(false);
+    expect(claims[0]).toContain("1 of the 1 mapped public comment on \"Ridge Road Listening Campaign\" falls outside every completed crash acquisition");
+    expect(claims.some((claim) => /sits? within 100 m of at least one/.test(claim))).toBe(false);
   });
 
   it("carries the caveat in ONE sentence, so the grounding validator can cite it", () => {

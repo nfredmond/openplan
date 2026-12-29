@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { inWords } from "@/lib/text/words";
 import Link from "next/link";
 import type mapboxgl from "mapbox-gl";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
@@ -2227,7 +2228,7 @@ export function SafetyWorkspace({
                     : "area not recorded for this import"}
                 </span>
                 <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
-                  {entry.status}
+                  {inWords(entry.status)}
                 </span>
                 {entry.projectId && (
                   <Link

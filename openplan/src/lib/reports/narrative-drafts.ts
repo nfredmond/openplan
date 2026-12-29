@@ -1,4 +1,5 @@
 import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
+import { counted } from "@/lib/text/words";
 /**
  * Document narrative drafts — the storage/typing layer for AI-drafted,
  * operator-ACCEPTED narrative blocks (document_narrative_drafts, migration
@@ -188,7 +189,7 @@ function fundingSnapshotClaims(snapshot: ProjectFundingSnapshot, projectName: st
     `${projectName} funding posture at this moment: ${snapshot.label} — ${snapshot.reason}`,
     `${projectName} funding pipeline posture: ${snapshot.pipelineLabel} — ${snapshot.pipelineReason}`,
     `${projectName} reimbursement posture: ${snapshot.reimbursementLabel} — ${snapshot.reimbursementReason}`,
-    `${projectName} committed award dollars: ${formatAmount(snapshot.committedFundingAmount)} across ${snapshot.awardCount} award record(s).`,
+    `${projectName} committed award dollars: ${formatAmount(snapshot.committedFundingAmount)} across ${counted(snapshot.awardCount, "award")}.`,
     snapshot.fundingNeedAmount !== null && snapshot.fundingNeedAmount > 0
       ? `${projectName} recorded funding need: ${formatAmount(snapshot.fundingNeedAmount)}.`
       : null,
@@ -280,7 +281,7 @@ export function buildReportSectionFacts(
       data.project.updated_at
         ? `The project record was last updated ${formatFactDateTime(data.project.updated_at)}.`
         : null,
-      `${data.runs.length} analysis run(s), ${data.citedModelRuns.length} cited worker model run(s), and ${data.citedCountyRuns.length} cited county validation run(s) are attached to this report.`,
+      `${counted(data.runs.length, "analysis run")}, ${counted(data.citedModelRuns.length, "cited worker model run")}, and ${counted(data.citedCountyRuns.length, "cited county validation run")} are attached to this report.`,
       ...(data.projectFundingSnapshot
         ? fundingSnapshotClaims(data.projectFundingSnapshot, projectName)
         : []),
@@ -289,7 +290,7 @@ export function buildReportSectionFacts(
 
   if (sectionKey === "run_summaries") {
     return buildNarrativeFactList([
-      `${data.runs.length} analysis run(s), ${data.citedModelRuns.length} cited worker model run(s), and ${data.citedCountyRuns.length} cited county validation run(s) are attached to this report.`,
+      `${counted(data.runs.length, "analysis run")}, ${counted(data.citedModelRuns.length, "cited worker model run")}, and ${counted(data.citedCountyRuns.length, "cited county validation run")} are attached to this report.`,
       ...legacyRunClaims(data.runs),
       ...citedModelRunClaims(data.citedModelRuns),
       ...citedCountyRunClaims(data.citedCountyRuns),

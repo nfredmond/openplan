@@ -352,7 +352,7 @@ describe("Data Hub composer: the request body survived the move to guided flows"
     // sheet's own alert. An error a planner cannot see from the field it
     // concerns is the same as no error.
     expect(
-      sheet("data-hub-connector").getAllByText(/give the source a name you will recognise in a list/i)
+      sheet("data-hub-connector").getAllByText(/give the source a name you will recognize in a list/i)
     ).toHaveLength(2);
     // Still on the first step: the name question is still on screen.
     expect(sheet("data-hub-connector").getByLabelText(/^connector name$/i)).toBeInTheDocument();

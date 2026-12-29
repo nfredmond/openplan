@@ -525,7 +525,7 @@ function pdfRenderingCheck(facts: DeploymentHealthFacts): DeploymentCheck {
     status: "warn",
     detail:
       "No browser rendering engine is available on this deployment, so PDF exports are produced by " +
-      "OpenPlan's built-in typesetter. Every section is present and nothing is shortened, but colours, " +
+      "OpenPlan's built-in typesetter. Every section is present and nothing is shortened, but colors, " +
       "charts and table rules are not reproduced and non-Latin scripts are not rendered. HTML exports " +
       "are unaffected.",
     remedy:

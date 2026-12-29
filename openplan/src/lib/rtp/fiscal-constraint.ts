@@ -370,7 +370,7 @@ export function buildRtpFiscalConstraint(
     summaryBlockers.push({
       code: "no_horizon_bands",
       detail:
-        "This plan has no horizon bands, so costs and revenues belong to no period and cannot be compared. Add the periods this plan programmes money across.",
+        "This plan has no horizon bands, so costs and revenues belong to no period and cannot be compared. Add the periods this plan programs money across.",
     });
   }
 
@@ -403,7 +403,7 @@ export function buildRtpFiscalConstraint(
     summaryBlockers.push({
       code: "no_revenue_recorded",
       detail:
-        "No revenue assumptions have been recorded, so there is nothing to compare the programme against. Zero revenue is an empty financial element, not an over-committed plan.",
+        "No revenue assumptions have been recorded, so there is nothing to compare the program against. Zero revenue is an empty financial element, not an over-committed plan.",
     });
   }
 
@@ -529,8 +529,8 @@ export function describeRtpFiscalConstraint(summary: RtpFiscalConstraintSummary)
     formatMoney(value, { precision: "whole" });
 
   if (summary.verdict === "constrained") {
-    return `The constrained programme totals ${money(summary.totalCost)} against ${money(summary.revenue)} of reasonably available revenue ${basisPhrase}, leaving ${money(summary.balance)} unprogrammed.`;
+    return `The constrained program totals ${money(summary.totalCost)} against ${money(summary.revenue)} of reasonably available revenue ${basisPhrase}, leaving ${money(summary.balance)} unprogrammed.`;
   }
 
-  return `The constrained programme totals ${money(summary.totalCost)} against ${money(summary.revenue)} of reasonably available revenue ${basisPhrase}, ${money(Math.abs(summary.balance))} more than the plan can pay for.`;
+  return `The constrained program totals ${money(summary.totalCost)} against ${money(summary.revenue)} of reasonably available revenue ${basisPhrase}, ${money(Math.abs(summary.balance))} more than the plan can pay for.`;
 }

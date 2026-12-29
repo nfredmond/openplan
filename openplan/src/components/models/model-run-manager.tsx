@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { counted, inWords } from "@/lib/text/words";
 import { SetupPendingNotice } from "@/components/ui/setup-pending-notice";
 import { scoreValueForPresentation } from "@/lib/analysis/score-presentation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -368,7 +369,7 @@ function ManagedRunPromotionControl({
           <option value="">Select scenario entry</option>
           {scenarioEntries.map((entry) => (
             <option key={entry.id} value={entry.id}>
-              {entry.label} · {entry.entryType} · {entry.status}
+              {entry.label} · {inWords(entry.entryType)} · {inWords(entry.status)}
             </option>
           ))}
         </select>
@@ -995,7 +996,7 @@ export function ModelRunManager({
                       than individual departures. The modeling worker leaves those out of the transit
                       skim and says how many it left out
                       {selectedTransitFeed.scheduledTripCount
-                        ? `, so this run's transit comes from the other ${selectedTransitFeed.scheduledTripCount.toLocaleString("en-US")} scheduled trip(s)`
+                        ? `, so this run's transit comes from the other ${counted(selectedTransitFeed.scheduledTripCount, "scheduled trip")}`
                         : ""}
                       . The feed is still handed over. Re-ingesting will not change the split; it is
                       how the agency publishes.
@@ -1018,7 +1019,7 @@ export function ModelRunManager({
                       data-testid="managed-run-transit-feed-coverage-no"
                     >
                       None of this feed&apos;s stops fall inside this study area&apos;s bounding box. The
-                      run can still be launched (the modeling worker makes the final judgement
+                      run can still be launched (the modeling worker makes the final judgment
                       against the resolved zone system), but this usually means a different agency
                       serves the area.
                     </p>
@@ -1452,7 +1453,7 @@ export function ModelRunManager({
                               <Button type="button" size="sm" variant="outline" onClick={() => startFreshRunFrom(run)}>Start a new run</Button>
                             ) : null}
                             <OperatorDetail testId="run-recovery-operator-detail">
-                              <p>Saved run status: {run.status}.</p>
+                              <p>Saved run status: {inWords(run.status)}.</p>
                               {run.recovery?.state === "historical_unassessed" ? <p>Enrolled as historical at {run.recovery.enrolledAt}. The database refuses writes to this run, and a decision does not lift that.</p> : null}
                               {run.recovery?.state === "historical_unassessed" && run.recovery.historicalDecision ? (
                                 <p>Decision {run.recovery.historicalDecision.outcome} recorded {run.recovery.historicalDecision.recordedAt} by {run.recovery.historicalDecision.actorId}, request {run.recovery.historicalDecision.requestId}. Reason: {run.recovery.historicalDecision.reason}</p>
@@ -1610,7 +1611,7 @@ function RunAccuracyByClass({
       stations.length
         ? accuracyScatterSvg(stations, {
             mode,
-            title: "Modelled volume against observed count",
+            title: "Modeled volume against observed count",
             subtitle: `${stations.length} matched station${stations.length === 1 ? "" : "s"} · each dot is one count location`,
           })
         : null,
@@ -1660,7 +1661,7 @@ function RunAccuracyByClass({
                 {worst.map((row) => (
                   <li key={row.label} className="text-muted-foreground">
                     <span className="text-foreground">{row.label}</span>: observed{" "}
-                    {Math.round(row.observed).toLocaleString("en-US")}, modelled{" "}
+                    {Math.round(row.observed).toLocaleString("en-US")}, modeled{" "}
                     {Math.round(row.modelled).toLocaleString("en-US")} ({row.ratio.toFixed(2)}×)
                   </li>
                 ))}

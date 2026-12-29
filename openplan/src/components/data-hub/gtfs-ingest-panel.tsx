@@ -397,7 +397,7 @@ export function GtfsIngestPanel({
     if (adoption && !adoption.adopted && adoption.reason === "promotion_failed") {
       setOutcome({
         tone: "warn",
-        headline: `${what} succeeded, and this workspace is still analysing with the previous feed.`,
+        headline: `${what} succeeded, and this workspace is still analyzing with the previous feed.`,
         lines: [
           adoption.detail,
           "The new ingest is stored and complete; only the statement that switches it into use did not land. Try again.",
