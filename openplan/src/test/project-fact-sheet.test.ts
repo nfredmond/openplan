@@ -547,7 +547,7 @@ describe("GET /api/projects/[projectId]/fact-sheet", () => {
       const fake = fakeClient({ timeZone: timeZone ?? undefined });
       createClientMock.mockResolvedValue(fake.client);
       await GET(request("?format=html"), params);
-      return ["project_deliverables", "project_milestones"].map((table) => fake.calls[table].find(([method]) => method === "gte")?.[2]);
+      return ["project_deliverables", "active_project_milestones"].map((table) => fake.calls[table].find(([method]) => method === "gte")?.[2]);
     };
     expect(await dayAt(Date.parse(ends) - 1)).toEqual(["2026-12-24", "2026-12-24"]);
     expect(await dayAt(Date.parse(ends))).toEqual(["2026-12-25", "2026-12-25"]);

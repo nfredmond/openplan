@@ -234,7 +234,7 @@ describe("project record lists", () => {
         expect(within(panel(now)).getAllByRole("button").length).toBeGreaterThan(0);
       }
       // Current work first, history last.
-      expect([...schedule.milestones].sort((a, b) => milestonePriority(a, NOW) - milestonePriority(b, NOW)).map((row) => row.id)).toEqual(["m-now", "m-old"]);
+      expect([...schedule.milestones].sort((a, b) => milestonePriority(a, NOW, null) - milestonePriority(b, NOW, null)).map((row) => row.id)).toEqual(["m-now", "m-old"]);
 
       const timeline = buildProjectTimelineItems({
         milestones: schedule.milestones, submittals: schedule.submittals, projectInvoices: [], deliverables: [], risks: [], issues: [],
