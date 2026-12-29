@@ -253,10 +253,11 @@ export function ProjectFundingPanel({
     && !awardInvoiceTotalsWithheldReason && !projectInvoiceTotalsWithheldReason && !unlinkedProjectInvoices.length
     && !comparisonBackedFundingReport && !reportEvidenceUnavailable && !comparableFunding;
   const allObligated = obligationMetCount > 0 && obligationMetCount === awardCount;
-  const obligationTitle = comparableFunding ? "Review award conditions"
-    : nextObligationAward?.title ?? (allObligated ? "Obligated" : obligationMetCount > 0 ? "Date missing" : "No obligation date recorded");
-  const obligationDetail = comparableFunding ? "Check the obligation dates for each award version."
-    : nextObligationAward ? `Obligation due ${fmtDateTime(nextObligationAward.obligation_due_at, timeZone)}.`
+  const obligationTitle = nextObligationAward?.title ?? (comparableFunding ? "Review award conditions" : allObligated ? "Obligated" : obligationMetCount > 0 ? "Date missing" : "No obligation date recorded");
+  const obligationDetail = nextObligationAward
+    ? `Obligation due ${fmtDateTime(nextObligationAward.obligation_due_at, timeZone)}.${comparableFunding ? " Check the award conditions for other dates." : ""}`
+    : comparableFunding ? "Check the obligation dates for each award version."
+    : allObligated && !latestObligationMetOn ? "No obligation deadline is ahead."
     : allObligated ? `${awardCount === 1 ? "Obligated" : "All obligated, latest"} on ${formatWorkDeadlineDate(latestObligationMetOn)}. No obligation deadline is ahead.`
     : obligationMetCount > 0 ? `${obligationMetCount} of ${awardCount} awards obligated. Check the missing obligation date.`
     : "Add obligation dates to your awards and this will warn you before a deadline passes.";

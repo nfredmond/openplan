@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpers";
 import { summarizeGrantsReimbursement } from "@/lib/grants/reimbursement-summary";
 import { awardBalancesByAward, summarizeBillingInvoiceRecords } from "@/lib/invoicing/invoice-records";
-import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
+import { awardForNextObligation, buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { GrantsAwardsReimbursementSection } from "@/components/grants/grants-awards-reimbursement-section";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -109,6 +109,15 @@ describe("Grants reimbursement closure presentation", () => {
     view.rerender(<GrantsAwardsReimbursementSection {...props({ ...item, obligationDatesUnavailable: true })} workspaceCalendar={calendar} />);
     expect(screen.getByText("Obligation dates unavailable")).toBeInTheDocument();
     expect(screen.queryByText(/Next obligation Synthetic/)).toBeNull();
+  });
+
+  it("still names the next deadline when another award keeps its dates in its award conditions", () => {
+    const open = award({ id: "open", title: "Open award", spending_status: "active", closure_basis: null, closed_at: null, obligation_due_at: "2027-01-07T17:00:00Z" });
+    const managed = award({ id: "managed", title: "Award with terms", currency_code: "USD", current_handoff_revision_id: "revision", latest_handoff_revision_id: "revision", obligation_due_at: "2027-01-02T17:00:00Z" });
+    const item = stack([managed, open]);
+    item.nextObligationAward = awardForNextObligation(item.awards, item.summary.nextObligationAt);
+    render(<GrantsAwardsReimbursementSection {...props(item)} />);
+    expect(screen.getByText("Next obligation Open award · January 7, 2027 at 17:00 (UTC, no workspace time zone set). Check the award conditions for other dates")).toBeInTheDocument();
   });
 
   it("renders the released rehearsal as financially closed without changing requested or paid money", () => {

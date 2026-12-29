@@ -67,15 +67,15 @@ function obligationLabel(
   workspaceCalendar: WorkspaceCalendar | null
 ) {
   if (obligationDatesUnavailable) return "Obligation dates unavailable";
-  if (awards.some((award) => award.latest_handoff_revision_id || award.current_handoff_revision_id)) {
-    return "Check obligation dates in the award conditions";
-  }
+  const inConditions = awards.some((award) => award.latest_handoff_revision_id || award.current_handoff_revision_id);
   if (nextObligationAward && summary.nextObligationAt) {
-    return `Next obligation ${nextObligationAward.title} · ${formatWorkspaceRecordTime(summary.nextObligationAt, workspaceCalendar)}`;
+    return `Next obligation ${nextObligationAward.title} · ${formatWorkspaceRecordTime(summary.nextObligationAt, workspaceCalendar)}${inConditions ? ". Check the award conditions for other dates" : ""}`;
   }
+  if (inConditions) return "Check obligation dates in the award conditions";
   if (summary.obligationMetCount === awards.length && summary.latestObligationMetOn) {
     return `${awards.length === 1 ? "Obligated" : "All obligated, latest"} on ${formatWorkDeadlineDate(summary.latestObligationMetOn)}`;
   }
+  if (summary.obligationMetCount === awards.length) return "No obligation deadline is ahead";
   return "Next obligation date not recorded";
 }
 

@@ -1274,6 +1274,21 @@ describe("GrantsPage", () => {
     expect(screen.queryByText(/^Next obligation Already obligated/)).toBeNull();
   });
 
+  it("names the open award, not one closed before its obligation date", async () => {
+    seedComposerStackAward();
+    const [award] = (await fundingAwardsOrderMock()).data;
+    fundingAwardsOrderMock.mockResolvedValue({
+      data: [
+        { ...award, title: "Award A", obligation_due_at: "2027-01-03T17:00:00Z", spending_status: "fully_spent", closure_basis: "recorded_on_import", closed_at: "2026-12-20T17:00:00Z" },
+        { ...award, id: "award-b", title: "Award B", obligation_due_at: "2027-01-07T17:00:00Z", spending_status: "active" },
+      ],
+      error: null,
+    });
+    await renderPage({ tab: "awards" });
+    expect(screen.getByText(/^Next obligation Award B/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Next obligation Award A/)).toBeNull();
+  });
+
   it("shows completion when an obligated award has no due date", async () => {
     seedComposerStackAward();
     const [award] = (await fundingAwardsOrderMock()).data;

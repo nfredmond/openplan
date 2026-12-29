@@ -1,10 +1,38 @@
 import { describe, expect, it } from "vitest";
 import {
+  awardForNextObligation,
   buildProjectFundingSnapshot,
   buildProjectFundingStackSummary,
   projectFundingReimbursementTone,
   projectFundingStackTone,
 } from "@/lib/projects/funding";
+
+describe("the next obligation date", () => {
+  const closed = { title: "A", awarded_amount: 100, obligation_due_at: "2027-01-03T17:00:00Z", spending_status: "fully_spent", closure_basis: "recorded_on_import", closed_at: "2026-12-20T17:00:00Z" };
+  const open = { title: "B", awarded_amount: 100, obligation_due_at: "2027-01-07T17:00:00Z", spending_status: "active" };
+  const next = (awards: Array<typeof open>) => {
+    const summary = buildProjectFundingStackSummary(null, awards, [], []);
+    return { title: awardForNextObligation(awards, summary.nextObligationAt)?.title ?? null, met: summary.obligationMetCount, on: summary.latestObligationMetOn };
+  };
+
+  it("skips an award closed before its date, as the deadline sheet does", () => {
+    expect(next([closed, open])).toEqual({ title: "B", met: 1, on: null });
+    expect(next([closed])).toEqual({ title: null, met: 1, on: null });
+    // Two awards due the same day: the open one is named.
+    expect(next([closed, { ...open, obligation_due_at: closed.obligation_due_at }]).title).toBe("B");
+  });
+
+  it("keeps an award closed on or after its date, or on a day nobody recorded", () => {
+    expect(next([{ ...closed, closed_at: "2027-01-04T17:00:00Z" }, open] as Array<typeof open>).title).toBe("A");
+    expect(next([{ ...closed, closed_at: null }, open] as unknown as Array<typeof open>).title).toBe("A");
+  });
+
+  it("keeps the date of an award with no current terms beside one that has them", () => {
+    const managed = { ...open, title: "Terms", awarded_amount: "100.00", match_amount: "0.00", currency_code: "USD", obligation_due_at: "2027-01-02T17:00:00Z", current_handoff_revision_id: "revision", latest_handoff_revision_id: "revision" };
+    expect(next([managed, closed, open] as unknown as Array<typeof open>).title).toBe("B");
+    expect(next([managed] as unknown as Array<typeof open>).title).toBeNull();
+  });
+});
 
 describe("project funding stack summary", () => {
   it("retains recorded row counts when managed funding comparability is unassessed", () => {
