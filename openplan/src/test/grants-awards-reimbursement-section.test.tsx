@@ -84,6 +84,11 @@ describe("Grants reimbursement closure presentation", () => {
     expect(screen.getByText("Released balance $95,000.00")).toBeInTheDocument();
   });
 
+  it("opens the award deadline sheet from its header", () => {
+    render(<GrantsAwardsReimbursementSection {...props()} />);
+    expect(screen.getByRole("link", { name: "Deadline sheet" })).toHaveAttribute("href", "/grants/deadlines");
+  });
+
   it("distinguishes the UTC calendar from a failed workspace read on the award card", () => {
     const view = render(<GrantsAwardsReimbursementSection {...props()} />);
     expect(screen.getByText("Closed December 12, 2026 at 01:00 (UTC, no workspace time zone set)")).toBeInTheDocument();
