@@ -53,6 +53,7 @@ beforeEach(() => {
     materialShrinkage: false, isCurrent: false, changes: {
      previous: { ...schedule, versionId: id(9) }, proposed: { ...schedule, versionId: id(6) },
      lines: [line, ...Array.from({ length: 260 }, (_, i) => ({ ...line, routeId: String(i), after: before })),
+      { ...line, routeId: "S", direction: 1, day: "Sunday", after: { ...before, trips: 0, span: null, peak: null } },
       { ...line, routeId: "X", issue: "unpaired", after: null }],
     } } });
   }
@@ -98,7 +99,15 @@ describe("planner managed transit panel", () => {
   state = "ready"; compare = true; await panel(true);
   fireEvent.change(screen.getByRole("combobox", { name: "Open a recent version" }), { target: { value: id(6) } });
   expect(await screen.findByText("4 fewer")).toBeInTheDocument();
-  expect(screen.getByText("Unpaired route or direction")).toBeInTheDocument();
+  expect(screen.getByText("In only one schedule")).toBeInTheDocument();
+  expect(screen.getByText("Not in this schedule")).toBeInTheDocument();
+  expect(screen.getByText("10 fewer")).toBeInTheDocument();
+  expect(screen.getByText("No trips counted")).toBeInTheDocument();
+  expect(screen.getByText("Direction 1")).toBeInTheDocument();
+  // Equal counts on one date each are not proof that nothing changes.
+  expect(screen.getAllByText("Same on the dates counted")).toHaveLength(260);
+  expect(screen.getByText(/busiest date for the day\. A change on any other date does not show here\./)).toBeInTheDocument();
+  expect(screen.queryByText("No change")).toBeNull();
   expect(screen.getByRole("button", { name: "Use this reviewed version" })).toBeDisabled();
   expect(posts).toHaveLength(0);
  });

@@ -5,16 +5,17 @@ import type { RouteChanges } from "./managed-progress";
 import { GTFS_CURRENT_VERSION_FILTER } from "./persist";
 import { readRouteDays } from "./read-route-days";
 import { buildRouteFrequencyTable, routeFrequencyDatesCounted, routeFrequencyRouteLabel, routeServiceDayKey } from "./route-frequency-table";
-import { DEFAULT_SERVICE_DAY_GROUPING_PROFILE as profile } from "./service-day-groups";
+import { DEFAULT_SERVICE_DAY_GROUPING_PROFILE as profile, EVERY_DAY_SEPARATELY } from "./service-day-groups";
 import { GTFS_SERVICE_DAY_NAMES, type GtfsServiceDayName } from "./types";
 
 type Line = RouteChanges["lines"][number];
+type Service = NonNullable<Line["before"]>;
 type Version = { is_current: boolean; status: string; service_start_date: string | null; service_end_date: string | null; route_service_level_rows: number };
 
-// Compare individual days first. A Friday cut must survive an unchanged weekday median.
-const daily = { ...profile, groups: GTFS_SERVICE_DAY_NAMES.map(day => ({
-  key: day, label: day[0].toUpperCase() + day.slice(1), days: [day],
-})) };
+const dayLabels = new Map(EVERY_DAY_SEPARATELY.groups.map(group => [group.days[0], group.label]));
+
+/** The import stores no row for a route with no trips on the date it counted. */
+const noTrips = (other: Service): Service => ({ ...other, trips: 0, span: null, peak: null, minimum: false });
 
 async function schedule(client: SupabaseClient, workspaceId: string, feedId: string, versionId: string, current: boolean) {
   const version = await client.from("gtfs_feed_versions")
@@ -29,28 +30,30 @@ async function schedule(client: SupabaseClient, workspaceId: string, feedId: str
   if (!read.complete || read.distinct !== read.rows.length || read.rows.length !== expected) {
     throw new Error("Incomplete schedule");
   }
-  const table = buildRouteFrequencyTable(read.rows, daily);
+  // Compare individual days first. A Friday cut must survive an unchanged weekday median.
+  const table = buildRouteFrequencyTable(read.rows, EVERY_DAY_SEPARATELY);
   const rows = new Map(read.rows.map(row => [routeServiceDayKey(row), row]));
   const limited = !start || !end || Date.parse(end) - Date.parse(start) < 6 * 86400000;
-  const uncertainDays = new Set(table.datesCounted.filter(day => day.dates.length !== 1 || day.someNotRecorded).map(day => day.day));
-  const days = new Map<string, { service: NonNullable<Line["before"]>; valid: boolean }>();
+  const counted = new Set(table.datesCounted.map(({ day }) => day));
+  const comparable = new Set(table.datesCounted.filter(({ day, dates: [date, ...others], someNotRecorded }) =>
+    !limited && date && !others.length && !someNotRecorded && date >= start && date <= end &&
+    GTFS_SERVICE_DAY_NAMES[(new Date(date).getUTCDay() + 6) % 7] === day).map(({ day }) => day));
+  const days = new Map<string, Service>();
   for (const line of table.lines) {
     for (const group of line.groups) {
       if (!group.daysCounted) continue;
       const key = routeServiceDayKey({ route_id: line.routeId, direction_id: line.directionId, service_day: group.key });
       const row = rows.get(key)!;
-      const { representative_date: date, derivation_method: method, route_type: mode } = row;
+      const { derivation_method: method, route_type: mode } = row;
       if ((method !== "scheduled" && method !== "frequencies" && method !== "mixed") ||
         mode === undefined || row.trips_per_day === null || group.tripsPerDay === null) throw new Error("Missing service data");
-      const valid = Boolean(!limited && !uncertainDays.has(group.key as GtfsServiceDayName) && date && start && end && date >= start && date <= end &&
-        GTFS_SERVICE_DAY_NAMES[(new Date(date).getUTCDay() + 6) % 7] === group.key);
-      days.set(key, { valid, service: { trips: group.tripsPerDay, span: group.spanHours,
-        peak: group.peakHeadwayMinutes, minimum: group.peakHeadwayIsMinimum, method, mode } });
+      days.set(key, { trips: group.tripsPerDay, span: group.spanHours,
+        peak: group.peakHeadwayMinutes, minimum: group.peakHeadwayIsMinimum, method, mode });
     }
   }
   return {
     summary: { versionId, start, end, dates: routeFrequencyDatesCounted(table), limited },
-    lines: new Map(table.lines.map(line => [line.key, line])), days,
+    lines: new Map(table.lines.map(line => [line.key, line])), days, counted, comparable,
   };
 }
 
@@ -72,11 +75,13 @@ export async function readRouteChanges(client: SupabaseClient, workspaceId: stri
         const row = routeServiceDayKey({ route_id: routeId, direction_id: direction, service_day: day });
         const old = previous.days.get(row), next = proposed.days.get(row);
         if (!old && !next) return [];
-        const before = old?.service ?? null, after = next?.service ?? null;
-        const issue = unpaired ? "unpaired" : !before || !after ? "day"
-          : !old?.valid || !next?.valid ? "calendar"
-          : before.method !== after.method || before.mode !== after.mode ? "definition" : null;
-        return [{ routeId, name, direction, day: day[0].toUpperCase() + day.slice(1), before, after, issue }];
+        const issue = unpaired ? "unpaired"
+          : !previous.counted.has(day) || !proposed.counted.has(day) ? "day"
+          : !previous.comparable.has(day) || !proposed.comparable.has(day) ? "calendar"
+          : old && next && (old.method !== next.method || old.mode !== next.mode) ? "definition" : null;
+        // Both schedules counted this day, so a missing row is a day without trips.
+        const before = old ?? (issue ? null : noTrips(next!)), after = next ?? (issue ? null : noTrips(old!));
+        return [{ routeId, name, direction, day: dayLabels.get(day)!, before, after, issue }];
       });
       // Use the shorter label only when it describes every day of the group.
       if (entries.length === group.days.length && entries.every(entry =>

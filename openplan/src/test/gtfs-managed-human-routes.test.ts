@@ -36,7 +36,7 @@ beforeEach(() => {
  vi.mocked(executeGtfsHumanCommand).mockResolvedValue({ command: id(5), version: id(4), adopted: true, alreadyCurrent: false, basis, adoptedAt: "2026-10-10T12:00:00Z", reviewAccepted: true, humanAcceptShrinkage: false });
 });
 afterEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs(); });
-function schedules(fault?: "holiday" | "failed" | "short" | "duplicate" | "oversize" | "stale") {
+function schedules(fault?: "holiday" | "failed" | "short" | "duplicate" | "oversize" | "stale" | "sunday" | "uncounted") {
  const reviewed = { ...basis, routeCount: 202, previousVersionId: id(9), previousRouteCount: 202, previousStopCount: 287 };
  vi.mocked(readGtfsAdoptionReview).mockResolvedValue({ basis: reviewed, materialShrinkage: false, isCurrent: false });
  const db = createRecordingSupabase(query => {
@@ -45,12 +45,21 @@ function schedules(fault?: "holiday" | "failed" | "short" | "duplicate" | "overs
   if (query.table === "gtfs_feed_versions") return { data: {
    status: "ready", is_current: old && fault !== "stale",
    service_start_date: "2026-12-21", service_end_date: fault === "holiday" && !old ? "2026-12-25" : "2027-01-01",
-   route_service_level_rows: 1006,
+   route_service_level_rows: fault !== "sunday" && fault !== "uncounted" ? 1006 : old ? 12 : fault === "sunday" ? 7 : 6,
   }, error: null };
   const offset = Number(query.ops.find(op => op.verb === "range")!.args[0]);
   if (offset && !old && fault === "failed") return { data: null, error: { message: "private" } };
   const days = ["monday", "tuesday", "wednesday", "thursday", "friday"];
   const length = fault === "short" && !old ? 1005 : 1006;
+  // Six routes run on Sunday now. The proposed schedule keeps it on route 0 only, or counts no Sunday at all.
+  if (fault === "sunday" || fault === "uncounted") {
+   const rows = [0, 1, 2, 3, 4, 5].flatMap(route => ["monday", ...(old || (route === 0 && fault === "sunday") ? ["sunday"] : [])].map(day => ({
+    route_id: String(route), direction_id: 0, route_short_name: null, route_long_name: null, service_day: day,
+    representative_date: day === "monday" ? "2026-12-21" : "2026-12-27", trips_per_day: route === 0 && !old ? 8 : 10, span_hours: 10,
+    peak_headway_seconds: 600, peak_headway_is_lower_bound: false, derivation_method: "scheduled", route_type: 3,
+   })));
+   return { data: rows.slice(offset), error: null };
+  }
   return { data: Array.from({ length: Math.min(500, length - offset) }, (_, i) => {
    const n = offset + i, day = n % 5;
    return {
@@ -81,7 +90,7 @@ describe("changes before transit adoption", () => {
    expect.objectContaining({ routeId: "0", day: "Friday", after: expect.objectContaining({ trips: 6 }) }),
    expect.objectContaining({ routeId: "1", day: "Monday", issue: "definition" }),
    expect.objectContaining({ routeId: "5", direction: 1, issue: "unpaired" }),
-   expect.objectContaining({ routeId: "5", direction: 0, day: "Monday", issue: "day" }),
+   expect.objectContaining({ routeId: "5", direction: 0, day: "Monday", issue: null, before: expect.objectContaining({ trips: 0 }) }),
    expect.objectContaining({ routeId: "old", issue: "unpaired", after: null }),
    expect.objectContaining({ routeId: "new", issue: "unpaired", before: null }),
   ]));
@@ -107,6 +116,21 @@ describe("changes before transit adoption", () => {
   const { changes } = readGtfsClientReview(await (await invoke("review")).json(), basisScope());
   expect(changes?.proposed.limited).toBe(true);
   expect(changes?.lines.some(line => !line.issue)).toBe(false);
+ });
+ it("reports a route that loses its Sunday trips, ahead of smaller cuts", async () => {
+  schedules("sunday");
+  const { changes } = readGtfsClientReview(await (await invoke("review")).json(), basisScope());
+  expect(changes?.lines.slice(0, 5)).toEqual(["1", "2", "3", "4", "5"].map(routeId => expect.objectContaining({
+   routeId, day: "Sunday", issue: null, before: expect.objectContaining({ trips: 10 }), after: expect.objectContaining({ trips: 0, span: null, peak: null }),
+  })));
+  expect(changes?.lines[5]).toMatchObject({ routeId: "0", after: { trips: 8 } });
+ });
+ it("does not claim lost trips on a day the proposed schedule never counted", async () => {
+  schedules("uncounted");
+  const { changes } = readGtfsClientReview(await (await invoke("review")).json(), basisScope());
+  const sundays = changes!.lines.filter(line => line.day === "Sunday");
+  expect(sundays).toHaveLength(6);
+  expect(sundays.every(line => line.issue === "day" && line.after === null)).toBe(true);
  });
  it.each(["failed", "short", "duplicate", "oversize", "stale"] as const)("discards a %s route read", async fault => {
   schedules(fault);
