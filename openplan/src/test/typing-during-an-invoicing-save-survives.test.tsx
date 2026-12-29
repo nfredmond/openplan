@@ -132,6 +132,8 @@ describe("a new settlement entry", () => {
     await waitFor(() => expect(box("Amount")).toHaveValue(""));
     expect(screen.queryByText(MOVED)).toBeNull();
     expect(screen.getByText("New settlement entry")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Reason for the correction")).toBeNull();
+    expect(sent[0].content.correctionEvidence).toBe("");
     for (const [label, value] of [["Invoice", `outgoing:${id(2)}`], ["Transaction ID", "WIRE-8"], ["Amount", "5.00"], ["Reference in your accounting system", "Ledger"], ["Supporting document", id(6)]]) type(label, value);
     submit();
     await waitFor(() => expect(sent).toHaveLength(2));
