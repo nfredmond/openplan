@@ -1640,3 +1640,39 @@ it("does not say a funding need was saved when only the local match was", async 
 });
 
 });
+
+it("lists every project still short of its funding need in the Funding gaps tab, largest first", async () => {
+  projectsOrderMock.mockResolvedValue({
+    data: [
+      { id: "project-1", name: "Main Street Safety" },
+      { id: "project-2", name: "River Trail" },
+      { id: "project-3", name: "Clean Fleet" },
+      { id: "project-4", name: "Depot Plaza" },
+    ],
+    error: null,
+  });
+  // The seed pursues a $400,000 call for River Trail and a $300,000 one for Clean Fleet.
+  projectFundingProfilesEqMock.mockResolvedValue({
+    data: [
+      { project_id: "project-2", funding_need_amount: 500000, local_match_need_amount: null, notes: null },
+      { project_id: "project-3", funding_need_amount: 1250000, local_match_need_amount: null, notes: null },
+      { project_id: "project-4", funding_need_amount: null, local_match_need_amount: null, notes: null },
+    ],
+    error: null,
+  });
+  await renderPage({ tab: "gaps" });
+  const section = document.getElementById("grants-funding-gaps")!;
+  expect(within(section).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+    "Clean Fleet$950,000.00 of $1,250,000.00",
+    "River Trail$100,000.00 of $500,000.00",
+  ]);
+  expect(within(section).getByRole("link", { name: "River Trail" })).toHaveAttribute("href", "/projects/project-2#project-funding-opportunities");
+});
+
+it("does not say there is no gap when the funding needs could not be read", async () => {
+  projectFundingProfilesEqMock.mockResolvedValue({ data: null, error: { message: "timeout" } });
+  await renderPage({ tab: "gaps" });
+  const section = document.getElementById("grants-funding-gaps")!;
+  expect(section).toHaveTextContent("Funding needs could not be loaded, so gaps are not shown.");
+  expect(section).not.toHaveTextContent(/No project/);
+});
