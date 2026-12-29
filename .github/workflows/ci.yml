@@ -41,6 +41,7 @@ jobs:
       - run: node scripts/ops/rls-gate.mjs
       - run: npm run audit:dependencies
       - run: npm run build
+      - run: npm run typecheck
 
   unit-tests:
     name: unit tests, part ${{ matrix.part }} of 4

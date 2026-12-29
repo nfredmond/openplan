@@ -171,6 +171,9 @@ const nextConfig: NextConfig = {
   },
   typescript: {
     ignoreBuildErrors: process.env.VERCEL === "1",
+    // The build checks the app. The tests, half of the files, need more memory
+    // than the build allows itself; `npm run typecheck` checks them with the app.
+    tsconfigPath: "tsconfig.build.json",
   },
   // Published evidence lives beside the application package. Trace from the
   // repository root and retain the frozen studies and fixed disclosure metadata.

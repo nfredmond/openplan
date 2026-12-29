@@ -248,12 +248,12 @@ async function pdf(name: string, html: string) {
 
 /**
  * Words past the right edge of a section's text column, footer excluded. The
- * report prints on Letter with 72.75 pt from the page edge to the column's
- * right side (48 px margin, 24 px padding, 1 px border, 24 px padding). The
+ * report prints on Letter with 45.75 pt from the page edge to the column's
+ * right side (48 px margin, 1 px border, 12 px padding). The
  * application's print layout has no main side padding since
  * KI-2026-11-16-104, so its column ends 54.75 pt from the page edge.
  */
-const REPORT_CARD_INSET_PT = 72.75;
+const REPORT_CARD_INSET_PT = 45.75;
 const APPLICATION_CARD_INSET_PT = 54.75;
 function wordsPastCard(file: string, insetPt: number): string[] {
   const xml = execFileSync(tool("pdftotext"), ["-bbox", file, "-"]).toString();

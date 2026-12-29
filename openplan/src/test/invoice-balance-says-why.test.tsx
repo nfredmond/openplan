@@ -72,6 +72,7 @@ describe("the balance under an invoice", () => {
   });
 
   it("says an overpaid invoice is overpaid, with nothing due", async () => {
+    mocks.contractAccess.mockResolvedValue(allowed("finance"));
     mocks.settlementPosition.mockReturnValue([{ ...position, open: "-9548.11", currentlyDue: null, payments: "13580.56" }]);
     expect(await render()).toContain("Documented open balance $0.00; overpaid by $9,548.11; currently due $0.00;");
   });
