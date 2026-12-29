@@ -766,12 +766,12 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             <Link href={`/rtp/${cycle.id}/document`} className="module-inline-action">
               Open plan document
             </Link>
-            <Link href={`/api/rtp-cycles/${cycle.id}/export?format=html`} target="_blank" className="module-inline-action">
+            <a href={`/api/rtp-cycles/${cycle.id}/export?format=html`} target="_blank" rel="noreferrer" className="module-inline-action">
               Open printable page
-            </Link>
-            <Link href={`/api/rtp-cycles/${cycle.id}/export?format=pdf`} target="_blank" className="module-inline-action">
+            </a>
+            <a href={`/api/rtp-cycles/${cycle.id}/export?format=pdf`} target="_blank" rel="noreferrer" className="module-inline-action">
               Open PDF
-            </Link>
+            </a>
           </div>
 
           {packetReportsWithComparison.length > 0 ? (
