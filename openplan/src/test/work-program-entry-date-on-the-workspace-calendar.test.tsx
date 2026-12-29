@@ -72,7 +72,7 @@ describe("the reporting panel hands the entry form the workspace calendar", () =
       vi.setSystemTime(new Date("2026-10-14T20:00:00Z"));
       vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(data), { status: 200 })));
       onCalendar(timeZone,
-        <ReportingPanel
+        <ReportingPanel canWrite
           programId="00000000-0000-4000-8000-000000000004"
           workspaceId="00000000-0000-4000-8000-000000000001"
           userId="00000000-0000-4000-8000-000000000002"
@@ -88,7 +88,7 @@ describe("the reporting panel hands the entry form the workspace calendar", () =
     const managed = { ...data, canManage: true, actuals: [], rates: [], contracts: [], deliverables: [], timeSources: [], spendSources: [] };
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(managed), { status: 200 })));
     onCalendar("America/Los_Angeles",
-      <ReportingPanel
+      <ReportingPanel canWrite
         programId="00000000-0000-4000-8000-000000000004"
         workspaceId="00000000-0000-4000-8000-000000000001"
         userId="00000000-0000-4000-8000-000000000002"
@@ -126,7 +126,7 @@ describe("saved times read on the workspace calendar", () => {
       ["/work-program/closeout", { source, sourceHash: "a".repeat(64), records: [record] }],
       ["/work-program/reporting", { canManage: true, staff: [], actuals: [], rates: [], contracts: [], deliverables: [], timeSources: [], spendSources: [], periods: [], events: [], revisions: [report.snapshot.baseline], reports: [report] }],
     ]);
-    onCalendar(timeZone, <ReportingPanel programId="p" workspaceId="w" userId="u" />);
+    onCalendar(timeZone, <ReportingPanel canWrite programId="p" workspaceId="w" userId="u" />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Inspect issued budget" }));
     expect(section("budget-position")).toHaveTextContent(`Source cutoff ${at("August 31, 2026 at 19:00")}.`);

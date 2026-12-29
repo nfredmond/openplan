@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { useEntryRefusal } from "@/components/ui/entry-refusal";
 import { ActualEntry, type OpenSource, type ReportingData } from "./actual-entry";
 import { ReimbursementPanel } from "./reimbursement-panel";
@@ -10,7 +11,9 @@ import { HELD_SAVE, sendRecoverableSave } from "@/lib/http/recoverable-save";
 import type { ActualCommand, ManagementCommand, ReportingPeriod, PeriodReport } from "@/lib/programs/work-program/reporting";
 type Data = ReportingData & { periods: ReportingPeriod[]; reports: PeriodReport[]; events: { id: string; revision_id: string; kind: string; payload: { targetEventId?: string } }[] };
 type Props = { programId: string; workspaceId: string; userId: string };
-export function ReportingPanel(props: Props) {
+/** `canWrite` is the `programs.write` check the routes make. Without it there is nothing here to enter or read. */
+export function ReportingPanel({ canWrite, ...props }: Props & { canWrite: boolean }) {
+ if (!canWrite) return <ReadOnlyAccessNote/>;
  return <ProgramReporting key={`${props.workspaceId}:${props.programId}:${props.userId}`} {...props}/>;
 }
 function ProgramReporting({ programId, workspaceId, userId }: Props) {

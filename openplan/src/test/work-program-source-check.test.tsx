@@ -32,7 +32,7 @@ it("reviews current sources by project or contract, saves exact rows through Act
    kind: detail.kind, entry_date: detail.entryDate, detail, time_entry_id: detail.kind === "labor" ? time.id : null, spend_entry_id: detail.kind === "expense" ? expense.id : null });
   return Response.json({});
  }));
- render(<ReportingPanel programId={id(9)} workspaceId={id(20)} userId={id(21)}/>);
+ render(<ReportingPanel canWrite programId={id(9)} workspaceId={id(20)} userId={id(21)}/>);
  fireEvent.click(await screen.findByText("August · Issued", { selector: "button" }));
  click("Check sources");
  expect(screen.getByText(/3 sources · 3 unassigned/)).toBeTruthy();
@@ -89,7 +89,7 @@ it("counts this program's expenses that have no project or no amount yet, and ke
    actual(33, "commitment", "draft", { description: "Purchase order" }, { amount: "50" }),
   ] };
  vi.stubGlobal("fetch", vi.fn(async () => Response.json(data)));
- render(<ReportingPanel programId={id(9)} workspaceId={id(20)} userId={id(21)}/>);
+ render(<ReportingPanel canWrite programId={id(9)} workspaceId={id(20)} userId={id(21)}/>);
  fireEvent.click(await screen.findByText("August · Draft", { selector: "button" }));
  click("Check sources");
  expect(screen.getByText("3 sources · 0 unassigned · 2 draft · 0 excluded · 1 approved")).toBeTruthy();

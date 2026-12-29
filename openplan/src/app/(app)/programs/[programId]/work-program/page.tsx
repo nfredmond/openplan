@@ -19,6 +19,7 @@ export default async function WorkProgramPage({ params }: { params: Promise<{ pr
   const access = await loadProgramAccess(supabase, programId, user.id, "programs.read");
   if (access.error) return <p role="alert">Program access could not be checked. Reload when the connection recovers.</p>;
   if (!access.program || !access.allowed || !access.membership) notFound();
+  const canWrite = canAccessWorkspaceAction("programs.write", access.membership.role);
   try {
     const preparation = await loadWorkProgramPreparation(supabase, programId);
     const documents: { id: string; title: string }[] = [];
@@ -48,8 +49,8 @@ export default async function WorkProgramPage({ params }: { params: Promise<{ pr
     if (staff.error || contracts.error) throw new Error("Staff and contracts could not be read");
     // New entries are dated today, and times are shown, on the workspace calendar. When it cannot be read they use UTC and say so.
     const calendar = verifiedCalendar(await loadWorkspaceCalendar(supabase, access.program.workspace_id));
-    const reporting = <section aria-labelledby="reporting" className="space-y-4 min-w-0"><h2 id="reporting" className="text-2xl font-semibold">Reporting</h2><ReportingPanel programId={programId} workspaceId={access.program.workspace_id} userId={user.id} /></section>;
-    const preparationSection = <section aria-labelledby="preparation" className="space-y-4 min-w-0"><h2 id="preparation" className="text-2xl font-semibold">Preparation and adoption history</h2><WorkProgramEditor programId={programId} workspaceId={access.program.workspace_id} userId={user.id} agency={access.program.sponsor_agency ?? ""} initial={preparation} documents={documents} evidenceDocuments={evidenceDocuments} projects={projects} staff={(staff.data ?? []).map((row) => ({ value: row.id, label: row.name }))} contracts={(contracts.data ?? []).map((row) => ({ value: row.id, label: row.title }))} canWrite={canAccessWorkspaceAction("programs.write", access.membership.role)} /></section>;
+    const reporting = <section aria-labelledby="reporting" className="space-y-4 min-w-0"><h2 id="reporting" className="text-2xl font-semibold">Reporting</h2><ReportingPanel programId={programId} workspaceId={access.program.workspace_id} userId={user.id} canWrite={canWrite} /></section>;
+    const preparationSection = <section aria-labelledby="preparation" className="space-y-4 min-w-0"><h2 id="preparation" className="text-2xl font-semibold">Preparation and adoption history</h2><WorkProgramEditor programId={programId} workspaceId={access.program.workspace_id} userId={user.id} agency={access.program.sponsor_agency ?? ""} initial={preparation} documents={documents} evidenceDocuments={evidenceDocuments} projects={projects} staff={(staff.data ?? []).map((row) => ({ value: row.id, label: row.name }))} contracts={(contracts.data ?? []).map((row) => ({ value: row.id, label: row.title }))} canWrite={canWrite} /></section>;
     return <section className="space-y-6 min-w-0">
       <Link href={`/programs/${programId}`} className="underline">Back to {access.program.title}</Link>
       <header><h1 className="text-3xl font-semibold">Work program</h1><p className="mt-2 text-muted-foreground">Prepare this year&apos;s work program from last year&apos;s adopted copy.</p></header>

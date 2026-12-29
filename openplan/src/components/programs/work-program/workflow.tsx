@@ -12,8 +12,8 @@ import { mayHaveSaved } from "@/lib/http/recoverable-save";
 import type { WorkProgramPreparation } from "@/lib/programs/work-program/types";
 
 const reviewFormSchema = workflowCommandSchema.omit({requestId:true,expectedSequence:true,expectedRevision:true,revisionId:true,revisionHash:true}).extend({note:z.string().max(12000)});
-type Props = { programId: string; userId: string; preparation: WorkProgramPreparation; dirty: boolean; canWrite: boolean; documents: { id: string; title: string }[]; onAmendment: () => Promise<void> };
-export function WorkProgramWorkflow({ programId, userId, preparation, dirty, canWrite, documents, onAmendment }: Props) {
+type Props = { programId: string; userId: string; preparation: WorkProgramPreparation; dirty: boolean; canWrite: boolean; saving?: boolean; documents: { id: string; title: string }[]; onAmendment: () => Promise<void> };
+export function WorkProgramWorkflow({ programId, userId, preparation, dirty, canWrite, saving = false, documents, onAmendment }: Props) {
   const savedTime = useSavedTime(), refusal = useEntryRefusal();
   const [data, setData] = useState<WorkflowData | null>(null), [message, setMessage] = useState("");
   const [selected, setSelected] = useState(""), [kind, setKind] = useState<WorkflowCommand["kind"]>("submit");
@@ -96,7 +96,7 @@ export function WorkProgramWorkflow({ programId, userId, preparation, dirty, can
     {revision && <SelectField label="Selected review revision" name="revisionId" value={revision.id} onChange={setSelected}>{preparation.revisions.map(row => <option key={row.id} value={row.id}>Revision {row.revision}{row.id === data?.state.effective_revision_id ? " · adopted" : ""}</option>)}</SelectField>}
     {revision && <TechnicalDetails>Revision checksum (SHA-256): {revision.content_sha256}</TechnicalDetails>}
     {data?.assignments.length ? <ul className="space-y-2 text-sm">{data.assignments.map(row => <li key={row.id}>{name(row.assignee_user_id)}: {workProgramWord(row.status)}. {row.due_on ? `Due ${row.due_on}` : "No due date assigned"}. <a className="underline" href="/my-work">Open My work</a></li>)}</ul> : null}
-    <fieldset disabled={!canWrite || !data || !revision || busy || dirty} className="min-w-0 space-y-4">
+    {canWrite && <><fieldset disabled={!data || !revision || busy || saving || dirty} className="min-w-0 space-y-4">
       <legend className="font-medium">Save a review action</legend>
       <SelectField label="Review action" value={kind} onChange={value => setKind(value as WorkflowCommand["kind"])}>{workflowKinds.map(value => <option key={value} value={value}>{workflowLabels[value]}</option>)}</SelectField>
       {kind === "submit" && <><fieldset className="space-y-2"><legend>Assign independent reviewers</legend>{eligibleReviewers.map(member => <label key={member.id} className="flex items-start gap-2 text-sm"><input type="checkbox" name="reviewerIds" checked={reviewers.includes(member.id)} onChange={event => setReviewers(current => event.target.checked ? [...current, member.id] : current.filter(id => id !== member.id))} /><span className="break-all">{member.label}</span></label>)}{unavailableReviewers.map(id => <label key={id} className="flex items-start gap-2 text-sm"><input type="checkbox" checked onChange={() => setReviewers(current => current.filter(value => value !== id))} /><span className="break-all">Unavailable reviewer {id}. Uncheck to remove this saved selection.</span></label>)}</fieldset><Field label="Review due date, optional" type="date" name="dueOn" value={dueOn} onChange={setDueOn} /></>}
@@ -109,9 +109,9 @@ export function WorkProgramWorkflow({ programId, userId, preparation, dirty, can
       <Button type="button" className="h-auto whitespace-normal" onClick={() => void record()} disabled={!note.trim()}>Save selected action</Button>
     </fieldset>
     {dirty && <p role="status">Save or discard local edits before saving a review action against a saved version.</p>}
-    {pending.current && !busy && <RetrySave busy={busy} onRetry={() => void record(true)}/>}
+    {pending.current && !busy && <RetrySave busy={busy} onRetry={() => void record(true)}/>}</>}
     <Button type="button" variant="outline" disabled={busy} onClick={() => setGeneration(value => value + 1)}>Reload review history</Button>
-    {unreadableDraft && <details><summary>Unrestored review draft</summary><p>Keep this original text while checking the saved revision and access. It has not been used as a decision.</p><textarea className="w-full min-w-0" rows={6} readOnly aria-label="Retained unreadable review draft" value={unreadableDraft} /></details>}
+    {canWrite && unreadableDraft && <details><summary>Unrestored review draft</summary><p>Keep this original text while checking the saved revision and access. It has not been used as a decision.</p><textarea className="w-full min-w-0" rows={6} readOnly aria-label="Retained unreadable review draft" value={unreadableDraft} /></details>}
     {message && <p role="status" className="break-words">{message}</p>}
     {revision && data && <section className="min-w-0 space-y-3"><h4 className="font-semibold">Selected review and amendment files</h4>
       <p className="text-sm">Includes this saved revision, its review history, open comments and changes from the adopted version. Copies are kept in Documents.</p>

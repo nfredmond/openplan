@@ -112,7 +112,7 @@ describe("OWP closeout review boundaries", () => {
   it.each([false, true])("shows closeout navigation only with manager access: %s", async canManage => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ canManage, revisions: [] }) }));
     try {
-      render(<ReportingPanel programId={randomUUID()} workspaceId={randomUUID()} userId={randomUUID()}/>);
+      render(<ReportingPanel canWrite programId={randomUUID()} workspaceId={randomUUID()} userId={randomUUID()}/>);
       await screen.findByText(/Save a preparation revision before entering actual work/);
       expect(screen.queryByRole("link", { name: "Closeout review" }) !== null).toBe(canManage);
       expect(screen.queryByRole("link", { name: "Saved reconciliation" }) !== null).toBe(canManage);

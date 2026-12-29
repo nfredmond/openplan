@@ -127,7 +127,7 @@ describe("a refused work program entry", () => {
   const data = { canManage: true, periods: [], reports: [], events: [], staff: [], projects: [], contracts: [], timeSources: [], spendSources: [], actuals: [], revisions: [{ id: id(4), revision: 1, content_json: { elements: [] } }] };
   it("names the box in the entry form", async () => {
     server(data, undefined, actualCommandSchema);
-    render(<ReportingPanel programId={id(9)} workspaceId={id(20)} userId={id(21)} />);
+    render(<ReportingPanel canWrite programId={id(9)} workspaceId={id(20)} userId={id(21)} />);
     const hours = await screen.findByLabelText("Hours");
     const form = hours.closest("form")!;
     type(form, { sourceKey: "T-1", sourceReference: "Timesheet", description: "Survey", hours: "1h" });
