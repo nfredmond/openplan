@@ -674,6 +674,7 @@ export function ProjectDeliveryBoard({
                         recordType="submittal"
                         currentStatus={submittal.status}
                         canWrite={canWrite && !submittal.withdrawn}
+                        reviewCycle={submittal.review_cycle}
                         seen={submittal.updated_at}
                         agency={submittal.agency_label}
                         reference={submittal.reference_number}

@@ -44,6 +44,7 @@ export function RecordStatusAdvanceButton({
   currentStatus,
   completeNeedsDate = false,
   completionDateRecorded = false,
+  reviewCycle,
   seen,
   agency,
   reference,
@@ -62,6 +63,8 @@ export function RecordStatusAdvanceButton({
   completeNeedsDate?: boolean;
   /** A milestone that already carries its completion date is not asked again. */
   completionDateRecorded?: boolean;
+  /** A submittal's current review cycle. Without review history, sending it back after revisions adds one. */
+  reviewCycle?: number;
   seen?: string;
   agency?: string | null;
   reference?: string | null;
@@ -80,7 +83,7 @@ export function RecordStatusAdvanceButton({
   today?: string;
 }) {
   const router = useRouter();
-  const [review, setReview] = useState<ReviewKind | "history" | null>(null);
+  const [review, setReview] = useState<{ kind: ReviewKind | "undo" | null; status: string } | null>(null);
   const historyFocus = useInlineFormFocus<HTMLElement, HTMLDivElement>(Boolean(review));
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -106,10 +109,19 @@ export function RecordStatusAdvanceButton({
       if (completeNeedsDate) return { label: "Date obligated", submitLabel: "Save date and complete", required: true };
       if (!completionDateRecorded) return { label: "Date completed (optional)", submitLabel: "Mark complete", required: false };
     }
-    if (recordType === "submittal" && currentStatus === "accepted" && status === "submitted") {
-      return { label: "Date sent", submitLabel: "Mark submitted", required: true };
+    if (recordType === "submittal" && status === "submitted") {
+      return { label: "Date sent", submitLabel: resubmitting(status) ? "Mark resubmitted" : "Mark submitted", required: true };
     }
     return null;
+  }
+
+  function resubmitting(status: string): boolean {
+    return recordType === "submittal" && currentStatus === "revise_and_resubmit" && status === "submitted";
+  }
+
+  /** The sent day already on record. Sending a returned packet again is a new sending, so it starts from today. */
+  function recordedSentDay(status: string): string | null {
+    return recordType === "submittal" && status === "submitted" && !resubmitting(status) ? sentOn : null;
   }
 
   const datePrompt = askingFor ? datePromptFor(askingFor) : null;
@@ -121,26 +133,25 @@ export function RecordStatusAdvanceButton({
     if (!isSaving) setAskingFor(null);
   });
 
-  async function applyStatus(status: string, date?: string, dateAnswered = false, from: "button" | "list" = "list") {
+  /** `plain` saves the status alone: there is no review step to record or withdraw. */
+  async function applyStatus(status: string, date?: string, dateAnswered = false, from: "button" | "list" = "list", plain = dateAnswered) {
     if (status === currentStatus) return;
-    if (recordType === "submittal") {
-      const step = submittalReviewStep(currentStatus, status);
-      if (step === false) return;
-      if (step) {
-        setMessage(null);
-        setError(null);
-        setOpener(from);
-        setReview(step);
-        return;
-      }
+    const kind = recordType === "submittal" && !plain ? submittalReviewStep(currentStatus, status) : null;
+    if (kind) {
+      setMessage(null);
+      setError(null);
+      setOpener(from);
+      setReview({ kind, status });
+      return;
     }
     if (datePromptFor(status) && !dateAnswered) {
-      setActualDate(recordType === "submittal" && sentOn ? sentOn : promptDay);
+      setActualDate(recordedSentDay(status) ?? promptDay);
       setError(null);
       setOpener(from);
       setAskingFor(status);
       return;
     }
+    const nextReviewCycle = resubmitting(status) && reviewCycle !== undefined && reviewCycle < 99 ? reviewCycle + 1 : null;
 
     setError(null);
     setMessage(null);
@@ -157,7 +168,8 @@ export function RecordStatusAdvanceButton({
           status,
           ...(date && recordType === "milestone" ? { actualDate: date } : {}),
           // An unchanged recorded day is not sent, so the stored time stays as it was.
-          ...(date && recordType === "submittal" && date !== sentOn ? { submittedOn: date } : {}),
+          ...(date && recordType === "submittal" && date !== recordedSentDay(status) ? { submittedOn: date } : {}),
+          ...(nextReviewCycle ? { reviewCycle: nextReviewCycle } : {}),
         }),
       });
 
@@ -211,7 +223,7 @@ export function RecordStatusAdvanceButton({
             onChange={(event) => void applyStatus(event.target.value)}
           >
             {statuses.map((status) => (
-              <option key={status} value={status} disabled={recordType === "submittal" && submittalReviewStep(currentStatus, status) === false}>
+              <option key={status} value={status}>
                 {recordCodeLabel(status)}
               </option>
             ))}
@@ -219,7 +231,7 @@ export function RecordStatusAdvanceButton({
         </> : null}
         {recordType === "submittal" && !askingFor ? (
           <Button type="button" ref={historyFocus.triggerRef as RefObject<HTMLButtonElement | null>}
-            variant="ghost" size="sm" disabled={isSaving} onClick={() => { setMessage(null); setError(null); setReview("history"); }}>
+            variant="ghost" size="sm" disabled={isSaving} onClick={() => { setMessage(null); setError(null); setReview({ kind: null, status: currentStatus }); }}>
             Review history
           </Button>
         ) : null}
@@ -228,8 +240,9 @@ export function RecordStatusAdvanceButton({
           <SubmittalHistory
             url={`/api/projects/${projectId}/records/${recordId}/steps`}
             seen={seen} agency={agency} reference={reference} canWrite={canWrite}
-            kind={review === "history" ? null : review} today={promptDay}
+            kind={review.kind} today={promptDay} sentOn={sentOn}
             resending={currentStatus === "revise_and_resubmit"}
+            onPlainEdit={() => { setReview(null); void applyStatus(review.status, undefined, false, opener, true); }}
             onClose={(notice) => { setReview(null); setMessage(notice ?? null); }}
           />
         </div>

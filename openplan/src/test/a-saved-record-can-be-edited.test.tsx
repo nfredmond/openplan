@@ -573,11 +573,12 @@ describe("the edit control on the project page's five lists", () => {
   // the packet shows that day and keeps the time it was stored with.
   it("keeps a packet's recorded sent date when it is set back to submitted", async () => {
     const accepted: SubmittalRow = { ...SUBMITTAL, status: "accepted", submitted_at: "2026-12-24T03:00:00.000Z" };
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ steps: [], seen: accepted.updated_at, userId: "member" }) });
     renderPage(true, [accepted], "America/New_York");
 
     const row = document.getElementById("project-submittal-s-1") as HTMLElement;
     fireEvent.change(within(row).getByLabelText("Set submittal status"), { target: { value: "submitted" } });
-    expect(within(row).getByLabelText("Date sent")).toHaveValue("2026-12-23");
+    expect(await within(row).findByLabelText("Date sent")).toHaveValue("2026-12-23");
     fireEvent.click(within(row).getByRole("button", { name: "Mark submitted" }));
 
     await waitFor(() => expect(lastRequest().url).toBe(`/api/projects/${PROJECT_ID}/records/s-1`));

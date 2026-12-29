@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RecordStatusAdvanceButton } from "@/components/projects/record-status-advance-button";
+import { projectRecordStatuses, submittalReviewStep } from "@/lib/projects/record-status-transitions";
 import { confirmDestructiveAction } from "./helpers/confirm-dialog";
 
 const refresh = vi.fn();
@@ -13,10 +14,14 @@ const send = vi.fn();
 const button = (name: string) => screen.getByRole("button", { name });
 const click = (name: string) => fireEvent.click(button(name));
 const enter = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const renderRow = (canWrite = true) => render(
-  <RecordStatusAdvanceButton projectId="project" recordId="packet" recordType="submittal" seen={seen}
-    currentStatus="submitted" canWrite={canWrite} today="2026-02-01" agency="Office" reference="File" />
+const renderRow = (canWrite = true, currentStatus = "submitted", sentOn: string | null = null) => render(
+  <RecordStatusAdvanceButton projectId="project" recordId="packet" recordType="submittal" seen={seen} sentOn={sentOn} reviewCycle={2}
+    currentStatus={currentStatus} canWrite={canWrite} today="2026-02-01" agency="Office" reference="File" />
 );
+const choose = (status: string) => fireEvent.change(screen.getByLabelText("Set submittal status"), { target: { value: status } });
+const plainSaves = () => send.mock.calls.filter(([url]) => url === "/api/projects/project/records/packet").map(([, init]) => JSON.parse(init.body));
+const statuses = projectRecordStatuses("submittal");
+const accepted = { ...step, id: "a", step: 2, kind: "accepted", day: "2026-01-20" };
 
 describe("opening a submittal's review history", () => {
   beforeEach(() => {
@@ -103,5 +108,98 @@ describe("opening a submittal's review history", () => {
     click("Mark accepted");
     expect(await screen.findByRole("alert")).toHaveTextContent("changed");
     expect(button("Mark accepted")).toBeDisabled();
+  });
+
+  it.each([
+    ["an unchanged send", "internal_review", [step], "2025-12-01"],
+    ["no history", "draft", [], "2025-12-01"],
+    ["a send after a return", "internal_review", [step, { ...step, id: "r", step: 2, kind: "returned" }], "2026-02-01"],
+    ["a resubmission", "revise_and_resubmit", [], "2026-02-01"],
+  ])("starts from the right day for %s", async (_, status, steps, day) => {
+    send.mockResolvedValue(loaded(steps));
+    renderRow(true, status, "2025-12-01");
+    choose("submitted");
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Mark (re)?submitted$/ })).toBeEnabled());
+    expect(screen.getByLabelText("Date sent")).toHaveValue(day);
+  });
+
+  it("keeps every other status move a single step", async () => {
+    const moves = statuses.flatMap(from => statuses.filter(to => to !== from && !submittalReviewStep(from, to)).map(to => [from, to]));
+    expect(moves).toEqual(expect.arrayContaining([["draft", "accepted"], ["draft", "revise_and_resubmit"], ["internal_review", "accepted"],
+      ["internal_review", "revise_and_resubmit"], ["revise_and_resubmit", "accepted"]]));
+    for (const [from, to] of moves) {
+      send.mockClear();
+      const row = renderRow(true, from);
+      expect(screen.getAllByRole<HTMLOptionElement>("option").some(option => option.disabled)).toBe(false);
+      choose(to);
+      await waitFor(() => expect(plainSaves()).toEqual([{ recordType: "submittal", status: to }]));
+      row.unmount();
+    }
+  });
+
+  it("withdraws the recorded acceptance when an accepted packet is set back to submitted", async () => {
+    send.mockResolvedValueOnce(loaded([step, accepted]));
+    renderRow(true, "accepted", "2025-12-01");
+    choose("submitted");
+    const reason = await screen.findByLabelText("Reason for change");
+    expect(reason).toHaveFocus();
+    fireEvent.change(reason, { target: { value: "Wrong packet" } });
+    click("Withdraw step");
+    await confirmDestructiveAction("Withdraw step");
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(JSON.parse(send.mock.calls[1][1].body).entry).toEqual({ kind: "accepted", corrects: "a", withdrawn: true, reason: "Wrong packet" });
+    expect(plainSaves()).toEqual([]);
+  });
+
+  it("does not change the status of an accepted packet from a stale page", async () => {
+    send.mockResolvedValueOnce(response({ seen: "later", steps: [], userId: "writer" }));
+    renderRow(true, "accepted", "2025-12-01");
+    choose("submitted");
+    expect(await screen.findByRole("alert")).toHaveTextContent("changed");
+    expect(screen.queryByLabelText("Date sent")).toBeNull();
+  });
+
+  describe("on a site without the history table", () => {
+    const missing = response({ error: "Review history needs a database update.", notInstalled: true }, 503);
+    beforeEach(() => { send.mockResolvedValue(loaded()).mockResolvedValueOnce(missing); });
+
+    it.each([["submitted", "accepted"], ["submitted", "revise_and_resubmit"]])("still moves %s to %s", async (from, to) => {
+      renderRow(true, from);
+      choose(to);
+      await waitFor(() => expect(plainSaves()).toEqual([{ recordType: "submittal", status: to }]));
+      await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    });
+
+    it.each([
+      ["internal_review", "Mark submitted", "2025-12-01", {}],
+      ["revise_and_resubmit", "Mark resubmitted", "2026-02-01", { submittedOn: "2026-02-01", reviewCycle: 3 }],
+    ])("still sends from %s with its date", async (from, name, day, extra) => {
+      renderRow(true, from, "2025-12-01");
+      click(name);
+      await waitFor(() => expect(screen.queryByLabelText("Agency")).toBeNull());
+      expect(screen.getByLabelText("Date sent")).toHaveValue(day);
+      expect(screen.getByLabelText("Date sent")).toHaveFocus();
+      expect(plainSaves()).toEqual([]);
+      click(name);
+      await waitFor(() => expect(plainSaves()).toEqual([{ recordType: "submittal", status: "submitted", ...extra }]));
+    });
+
+    it("says so instead of offering another try", async () => {
+      renderRow();
+      click("Review history");
+      expect(await screen.findByRole("alert")).toHaveTextContent("needs a database update");
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+      expect(screen.queryByText("No review history recorded")).toBeNull();
+      expect(plainSaves()).toEqual([]);
+    });
+  });
+
+  it("moves the keyboard into the opened history and back", async () => {
+    renderRow();
+    click("Review history");
+    const panel = document.activeElement!;
+    expect(panel).toContainElement(button("Close history"));
+    fireEvent.keyDown(panel, { key: "Escape" });
+    expect(button("Review history")).toHaveFocus();
   });
 });

@@ -59,8 +59,11 @@ export async function GET(request: NextRequest, { params }: Context) {
       return page;
     }, { exactCount: true });
     if (!history.complete) {
-      audit.warn("submittal_history_unavailable", { recordId, pending: isMissingPublicTable(history.error, "submittal_steps") });
-      return unavailable();
+      const notInstalled = isMissingPublicTable(history.error, "submittal_steps");
+      audit.warn("submittal_history_unavailable", { recordId, notInstalled });
+      return notInstalled ? NextResponse.json({
+        error: "Review history needs a database update on this installation. Ask whoever runs OpenPlan here.", notInstalled,
+      }, { status: 503 }) : unavailable();
     }
     return NextResponse.json({ steps: history.rows, userId: user.id, seen: parent.data.updated_at }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {

@@ -192,11 +192,11 @@ describe("the submittal status control", () => {
     render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" seen={seen} currentStatus="accepted" sentOn="2026-11-03" today="2026-12-24" />);
 
     fireEvent.change(screen.getByLabelText("Set submittal status"), { target: { value: "submitted" } });
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Date sent")).toHaveValue("2026-11-03");
+    // No acceptance is on record, so there is none to withdraw.
+    expect(await screen.findByLabelText("Date sent")).toHaveValue("2026-11-03");
     fireEvent.click(screen.getByRole("button", { name: "Mark submitted" }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(body()).toEqual({ recordType: "submittal", status: "submitted" });
   });
 
@@ -204,10 +204,10 @@ describe("the submittal status control", () => {
     render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" seen={seen} currentStatus="accepted" sentOn="2026-11-03" today="2026-12-24" />);
 
     fireEvent.change(screen.getByLabelText("Set submittal status"), { target: { value: "submitted" } });
-    fireEvent.change(screen.getByLabelText("Date sent"), { target: { value: "2026-11-04" } });
+    fireEvent.change(await screen.findByLabelText("Date sent"), { target: { value: "2026-11-04" } });
     fireEvent.click(screen.getByRole("button", { name: "Mark submitted" }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(body()).toEqual({ recordType: "submittal", status: "submitted", submittedOn: "2026-11-04" });
   });
 

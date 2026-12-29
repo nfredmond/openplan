@@ -60,12 +60,9 @@ const ROUTE_URL_FRAGMENT = "/records/${";
  * the reason it is still open. Delete an entry the moment a surface sends it —
  * a stale entry fails below.
  *
- * Older clients still send reviewCycle. The new form cannot safely choose a
- * round from a stale row. The live submittal-steps test proves that the save
- * advances it even after an intervening internal review.
+ * The award outcome editor now sends `note`; no unsent field remains.
  */
 const KNOWN_UNSENT: Record<string, string> = {
-  reviewCycle: "The signed-in review transaction computes this field under lock. The PATCH route still accepts it for older clients.",
 };
 
 /** A minimal core the parser must find, or the parser itself is broken. */

@@ -65,8 +65,12 @@ describe("project submittal review route", () => {
   it("distinguishes a missing table or answer from an empty history", async () => {
     range.mockResolvedValueOnce({ data: null, error: { code: "42P01", message: 'relation "public.submittal_steps" does not exist' } })
       .mockResolvedValueOnce({ data: null, error: null }).mockResolvedValueOnce({ data: [], count: 0 });
-    expect((await read()).status).toBe(503);
-    expect((await read()).status).toBe(503);
+    const missing = await read();
+    expect(missing.status).toBe(503);
+    expect(await missing.json()).toEqual({ notInstalled: true, error: expect.stringContaining("database update") });
+    const failed = await read();
+    expect(failed.status).toBe(503);
+    expect(await failed.json()).toEqual({ error: "Review history could not be loaded. Try again." });
     expect(await (await read()).json()).toMatchObject({ steps: [] });
     parent.mockResolvedValueOnce({ data: null });
     expect((await read()).status).toBe(404);
