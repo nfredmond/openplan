@@ -122,10 +122,7 @@ export function CommentImportPanel({ campaignId }: { campaignId: string }) {
       </div>
 
       <p className="rounded-md border border-border/60 px-3 py-2 text-xs leading-5 text-muted-foreground">
-        Imported comments arrive as <strong>pending</strong> and go through the same moderation queue as
-        everything else. A file is not a review. They cannot be marked as public portal submissions:
-        that means somebody submitted it themselves under a rate limit and a share token, which a
-        spreadsheet row cannot be given afterwards.
+        Imported comments wait for review like any other. They cannot be marked as sent through the public page.
       </p>
 
       {error ? (

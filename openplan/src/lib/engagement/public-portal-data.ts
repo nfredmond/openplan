@@ -790,6 +790,7 @@ export type PublicPortalProps = {
   readFailures: {
     comments: boolean;
     categories: boolean;
+    survey?: boolean;
     /**
      * The published "You said / We did" entries.
      *
@@ -1236,7 +1237,8 @@ async function buildPublicPortalBundle(
       : (geofenceResult.data as Record<string, unknown> | null)?.[SUBMISSION_GEOFENCE_COLUMN] === true,
   });
 
-  const surveyQuestions: PortalSurveyQuestionView[] = surveyDefinition.questions.map((question) => {
+  // A partial definition can ask an unanswerable question or skip a required one.
+  const surveyQuestions: PortalSurveyQuestionView[] = surveyDefinition.error ? [] : surveyDefinition.questions.map((question) => {
     // A `map_point` question that names no camera of its own inherits the
     // campaign's framing instead of opening on the continent, and carries the
     // sentence saying which. The question's own camera always wins — see
@@ -1334,7 +1336,7 @@ async function buildPublicPortalBundle(
     if (!retained.error) for (const row of retained.data ?? []) retainedCategories.set(row.id, row.definition_json.categories ?? []);
   }
   const historicalLabel = (item: ApprovedItemRow) => item.category_id
-    ? retainedCategories.get(item.configuration_version_id ?? "")?.find(category => category.id === item.category_id)?.label ?? "Historical category definition unavailable"
+    ? retainedCategories.get(item.configuration_version_id ?? "")?.find(category => category.id === item.category_id)?.label ?? null
     : null;
 
   const portalProps: PublicPortalProps = {
@@ -1371,6 +1373,7 @@ async function buildPublicPortalBundle(
     readFailures: {
       comments: approvedItemsReadFailed,
       categories: categoriesReadFailed,
+      survey: Boolean(surveyDefinition.error),
       /*
         A response is published only when every comment it cites is public, and
         that cannot be checked when the comments read failed. Those responses

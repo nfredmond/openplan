@@ -224,8 +224,11 @@ export type RtpReleaseReviewSummary = {
   state: RtpReleaseReviewState;
 };
 
-/** Labels saved in packets generated before December 24, 2026, in the words used now. */
-const RENAMED_PUBLIC_REVIEW_LABELS: Readonly<Record<string, string>> = {
+/** Labels saved in packets generated before December 28, 2026, in the words used now. */
+const RENAMED_SAVED_LABELS: Readonly<Record<string, string>> = {
+  "Foundation ready": "Setup complete",
+  "Adopted cycle": "Adopted",
+  "Ready for build-out": "Ready to start",
   "Comment-response foundation ready": "Approved comments ready",
   "Public review foundation ready": "Public review set up",
   "Needs review foundation": "Public review not set up",
@@ -233,8 +236,8 @@ const RENAMED_PUBLIC_REVIEW_LABELS: Readonly<Record<string, string>> = {
 };
 
 /** A saved label in today's words, so a rename is never reported as a change to the plan. */
-export function currentRtpPublicReviewLabel(label: string | null): string | null {
-  return label === null ? null : RENAMED_PUBLIC_REVIEW_LABELS[label] ?? label;
+export function currentRtpSavedLabel(label: string | null): string | null {
+  return label === null ? null : RENAMED_SAVED_LABELS[label] ?? label;
 }
 
 export function parseStoredRtpPublicReviewSummary(
@@ -246,7 +249,7 @@ export function parseStoredRtpPublicReviewSummary(
     return null;
   }
 
-  const label = currentRtpPublicReviewLabel(asString(summary.label));
+  const label = currentRtpSavedLabel(asString(summary.label));
   const detail = asString(summary.detail);
   if (!label || !detail) {
     return null;

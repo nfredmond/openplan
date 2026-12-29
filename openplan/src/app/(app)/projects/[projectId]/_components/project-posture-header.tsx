@@ -101,6 +101,7 @@ type ProjectPostureHeaderProps = {
   openIssueCount: number | null;
   /** Lanes holding more rows than were read: their counts print as "At least". */
   countsTruncated?: { milestones: boolean; submittals: boolean; risks: boolean; issues: boolean };
+  scheduleUnread?: { milestones: boolean; submittals: boolean };
   /** Knowledge Base documents attached to this project; null when the count is unavailable (schema pending / read failed). */
   kbDocumentCount: number | null;
   reportRecordCount: number;
@@ -133,6 +134,7 @@ export function ProjectPostureHeader({
   openRiskCount,
   openIssueCount,
   countsTruncated,
+  scheduleUnread,
   kbDocumentCount,
   timeZone,
 }: ProjectPostureHeaderProps) {
@@ -198,11 +200,11 @@ export function ProjectPostureHeader({
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Milestones</p>
-            <p className="module-summary-value">{atLeast(projectControlsSummary.milestoneCount, countsTruncated?.milestones)}</p>
+            <p className="module-summary-value">{atLeast(projectControlsSummary.milestoneCount, countsTruncated?.milestones, scheduleUnread?.milestones)}</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Pending submittals</p>
-            <p className="module-summary-value">{atLeast(projectControlsSummary.pendingSubmittalCount, countsTruncated?.submittals)}</p>
+            <p className="module-summary-value">{atLeast(projectControlsSummary.pendingSubmittalCount, countsTruncated?.submittals, scheduleUnread?.submittals)}</p>
             <p className="module-summary-detail">In draft, in review or awaiting a reply.</p>
           </div>
           <div className="module-summary-card">

@@ -47,4 +47,12 @@ describe("map-view-state helpers", () => {
       ])
     );
   });
+
+  it("says a setting was not recorded instead of printing its usual default", () => {
+    const summary = summarizeMapViewState(normalizeMapViewState({ tractMetric: "poverty" }));
+    expect(summary).toEqual([
+      { label: "Tract theme", value: "Poverty" },
+      ...["Census tracts", "Crash layer", "Crash filter", "Project overlay"].map((label) => ({ label, value: "Not recorded" })),
+    ]);
+  });
 });

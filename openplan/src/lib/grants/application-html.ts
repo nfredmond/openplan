@@ -36,6 +36,7 @@ import {
   type ApplicationSectionRow,
 } from "@/lib/grants/application";
 import { formatMoney } from "@/lib/money/format";
+import { fundingClosing } from "@/lib/operations/funding-decision-status";
 import {
   evidenceAppendicesMarkup,
   type EvidenceAppendix,
@@ -435,13 +436,13 @@ function coverMarkup(data: GrantApplicationExportData, draftStamps: readonly str
     ? `${applicantFacts}
       <div><dt>Issuing agency</dt><dd>${esc(opportunity.agency_name ?? "Not set")}</dd></div>
       <div><dt>Solicitation number</dt><dd>${esc(opportunity.solicitation_number ?? "Not set")}</dd></div>
-      <div><dt>Proposals due</dt><dd>${esc(formatDateTime(opportunity.closes_at, calendar))}</dd></div>
+      <div><dt>Proposals due</dt><dd>${esc(formatDateTime(fundingClosing(opportunity.closes_at), calendar))}</dd></div>
       <div><dt>Sections final</dt><dd>${finalCount} of ${data.sections.length}</dd></div>
       <div><dt>Assembled</dt><dd>${esc(formatDateTime(data.generatedAt, calendar))}</dd></div>`
     : `${applicantFacts}
       <div><dt>Funder / agency</dt><dd>${esc(opportunity.agency_name ?? "Not set")}</dd></div>${programFact}
       <div><dt>Expected award</dt><dd>${esc(formatAmount(opportunity.expected_award_amount))}</dd></div>
-      <div><dt>Closes</dt><dd>${esc(formatDateTime(opportunity.closes_at, calendar))}</dd></div>
+      <div><dt>Closes</dt><dd>${esc(formatDateTime(fundingClosing(opportunity.closes_at), calendar))}</dd></div>
       <div><dt>Sections final</dt><dd>${finalCount} of ${data.sections.length}</dd></div>
       <div><dt>Assembled</dt><dd>${esc(formatDateTime(data.generatedAt, calendar))}</dd></div>`;
 

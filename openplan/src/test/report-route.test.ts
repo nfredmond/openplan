@@ -137,6 +137,57 @@ describe("POST /api/report", () => {
     decisionInsertMock.mockResolvedValue({ error: null });
   });
 
+  it("qualifies both proxy counts, omits the incomplete share and checks both saved narratives", async () => {
+    const { data } = await runsSingleMock();
+    runsSingleMock.mockResolvedValue({ data: { ...data, summary_text: "Commute Mode Share: 0% bike.",
+      ai_interpretation: "The corridor recorded 3 fatal crashes.", metrics: {
+        ...data.metrics, tractCount: 5, disadvantagedTracts: 0, burdenedLowIncomeTracts: 0, proxyUnjudgedTracts: 1,
+        pctDisadvantaged: null, pctBike: 0, censusMeasuredUniverses: { tracts: true, bikeCommute: false },
+        sourceSnapshots: { ...data.metrics.sourceSnapshots, crashes: { ...data.metrics.sourceSnapshots.crashes, source: "state", truncated: true } },
+      } }, error: null });
+    const html = await (await postReport(jsonRequest({ runId, format: "html" }))).text();
+    expect(html).toContain("0 of 5, 1 could not be judged");
+    expect(html).not.toContain("A count of zero means no tract met those fixed lines.");
+    expect(html).toContain("Burdened Low-Income Tracts</td><td>0, 1 could not be judged");
+    expect(html).not.toMatch(/0 of 5 \(0%\)|0% bike|3 fatal crashes/);
+  });
+
+  it("keeps the percentage beside the count when only a median is missing", async () => {
+    const { data } = await runsSingleMock();
+    runsSingleMock.mockResolvedValue({ data: { ...data, metrics: {
+      ...data.metrics, tractCount: 5, disadvantagedTracts: 1, pctDisadvantaged: 20, proxyUnjudgedTracts: 1,
+    } }, error: null });
+    const html = await (await postReport(jsonRequest({ runId, format: "html" }))).text();
+    expect(html).toContain("1 of 5 (20%), 1 could not be judged");
+  });
+
+  it("exports a run with a documented withheld composite without printing its raw value", async () => {
+    const { data } = await runsSingleMock();
+    runsSingleMock.mockResolvedValue({ data: { ...data, metrics: {
+      ...data.metrics, overallScore: null, rawScores: { overallScore: 89 }, proxyUnjudgedTracts: 1,
+      scorePresentation: {
+        equity: { eligible: false, value: null, withheldReason: "Some tracts could not be judged." },
+        overall: { eligible: false, value: null, withheldReason: "Some tracts could not be judged." },
+      },
+    } }, error: null });
+    const response = await postReport(jsonRequest({ runId, format: "html" }));
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("Overall composite withheld");
+    expect(html).toContain("Some tracts could not be judged.");
+    expect(html).not.toMatch(/89\/100|>74<\/div>/);
+  });
+
+  it("says which missing scores withhold the overall score when an older run recorded no reason", async () => {
+    const { data } = await runsSingleMock();
+    runsSingleMock.mockResolvedValue({ data: { ...data, metrics: { ...data.metrics,
+      dataQuality: { censusAvailable: true, transitDataAvailable: true, crashDataAvailable: false },
+    } }, error: null });
+    const html = await (await postReport(jsonRequest({ runId, format: "html" }))).text();
+    expect(html).toContain("Overall composite withheld");
+    expect(html).toContain("It is built from three scores, and this run has no safety score to show.");
+  });
+
   it("returns 400 for invalid format", async () => {
     const response = await postReport(jsonRequest({ runId, format: "docx" }));
 
@@ -211,7 +262,7 @@ describe("POST /api/report", () => {
 
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({
-      error: "Required report artifacts missing",
+      error: "No report was made. This run is missing: the written summary; the date crash data was read. Run the analysis again, then make the report from the new run.",
       decision: "HOLD",
       missingArtifacts: expect.arrayContaining([
         "summary_text",
@@ -753,6 +804,25 @@ describe("POST /api/report", () => {
       for (const heading of headings) {
         expect(drawn).toContain(heading);
       }
+    });
+
+    it("prints a withheld overall score with its reason and keeps the limits", async () => {
+      const { data } = await runsSingleMock();
+      runsSingleMock.mockResolvedValue({ data: { ...data, metrics: { ...data.metrics, overallScore: null, accessibilityScore: null,
+        rawScores: { overallScore: 89 },
+        scorePresentation: {
+          accessibility: { eligible: false, value: null, withheldReason: "Transit inputs are unavailable." },
+          safety: { eligible: true, value: 72, withheldReason: null },
+          equity: { eligible: true, value: 74, withheldReason: null },
+          overall: { eligible: false, value: null, withheldReason: "No transit source answered." },
+        },
+      } }, error: null });
+      const { drawn } = await pdfText();
+      const text = drawn.replace(/\s+/g, " ");
+      expect(text).toContain("Overall composite withheld");
+      expect(text).toContain("No transit source answered.");
+      expect(text).toContain("What the equity score counts:");
+      expect(text).not.toContain("89/100");
     });
 
     it("discloses the typesetting tier inside the document", async () => {

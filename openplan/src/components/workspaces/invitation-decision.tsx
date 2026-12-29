@@ -29,7 +29,7 @@ export function InvitationDecision({
   roleDescription,
   invitedEmail,
   invitedBy,
-  expiresAt,
+  openUntil,
 }: {
   token: string;
   /** Null when the workspace name could not be read; the decision stands anyway. */
@@ -39,7 +39,8 @@ export function InvitationDecision({
   invitedEmail: string;
   /** Null when the inviter's account is gone or unreadable. */
   invitedBy: string | null;
-  expiresAt: string;
+  /** The last day, on the workspace's calendar, as its team list shows it. */
+  openUntil: string;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState<"accept" | "decline" | null>(null);
@@ -101,11 +102,6 @@ export function InvitationDecision({
     );
   }
 
-  const expiry = new Date(expiresAt);
-  const expiryLabel = Number.isNaN(expiry.getTime())
-    ? null
-    : expiry.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
-
   return (
     <section className="rounded-lg border border-border/70 bg-background/60 px-6 py-6">
       <h1 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-3xl">
@@ -129,12 +125,10 @@ export function InvitationDecision({
             <dd className="text-muted-foreground">{invitedBy}</dd>
           </div>
         ) : null}
-        {expiryLabel ? (
-          <div className="flex flex-wrap gap-x-3 gap-y-1">
-            <dt className="font-semibold text-foreground">Open until</dt>
-            <dd className="text-muted-foreground">{expiryLabel}</dd>
-          </div>
-        ) : null}
+        <div className="flex flex-wrap gap-x-3 gap-y-1">
+          <dt className="font-semibold text-foreground">Open until</dt>
+          <dd className="text-muted-foreground">{openUntil}</dd>
+        </div>
       </dl>
 
       <p className="mt-4 text-sm leading-6 text-muted-foreground">

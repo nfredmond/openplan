@@ -1,6 +1,6 @@
 import { crashes } from "./fixtures/complete-crash-snapshot";
 import { describe, expect, it } from "vitest";
-import { buildMetricDeltas, deltaTone, formatDelta } from "@/lib/analysis/compare";
+import { buildMetricDeltas, compareCrashCoverage, deltaTone, formatDelta } from "@/lib/analysis/compare";
 import {
   OSM_STOP_INVENTORY_METHOD,
   gtfsServiceLevelMethod,
@@ -37,6 +37,50 @@ describe("analysis comparison utilities", () => {
     }
     const same = buildMetricDeltas(run(crashes), run({ ...crashes, yearsQueried: [2022, 2021], label: "Revised label" }));
     expect(same.find(row => row.key === "totalFatalCrashes")?.delta).toBe(0);
+  });
+
+  it("says exactly why two crash reads cannot be compared", () => {
+    const reason = (current: object, baseline: object) => compareCrashCoverage(
+      { sourceSnapshots: { crashes: { ...crashes, ...current } } }, { sourceSnapshots: { crashes: { ...crashes, ...baseline } } });
+    // A crash whose death count is blank may have been fatal, so four fatal
+    // crashes on each side is not evidence that nothing changed.
+    const open = { unclassifiedCrashes: 6, unclassifiedPossiblyFatal: 6 };
+    expect(reason(open, open)).toEqual({
+      reason: "Crash counts not compared. Both runs: 6 crashes have no severity and could be fatal.",
+      fatalReason: "Crash counts not compared. Both runs: 6 crashes have no severity and could be fatal.",
+      current: "State records · 2021, 2022 · all severities · 6 crashes have no severity and could be fatal",
+      baseline: "State records · 2021, 2022 · all severities · 6 crashes have no severity and could be fatal",
+    });
+    expect(reason({ unclassifiedCrashes: 6, unclassifiedPossiblyFatal: 2 }, {}).fatalReason)
+      .toBe("Crash counts not compared. This run: 6 crashes have no severity, 2 could be fatal.");
+    // A run from before the split was recorded makes no claim about deaths, and still compares nothing.
+    const older = reason({ unclassifiedCrashes: 6 }, { unclassifiedCrashes: 6 });
+    expect(older.reason).toBe("Crash counts not compared. Both runs: 6 crashes have no severity.");
+    expect(older.fatalReason).toBe(older.reason);
+    expect(reason({ unclassifiedCrashes: 1, unclassifiedPossiblyFatal: 1 }, { publishedThrough: "2022-09-30" }).reason)
+      .toBe("Crash counts not compared. This run: 1 crash has no severity and could be fatal. Baseline: crash records stop at 2022-09-30.");
+    expect(reason({}, { truncated: true }).reason).toBe("Crash counts not compared. Baseline: not every crash record was read.");
+    expect(reason({}, { yearsQueried: [2020, 2022] }).reason).toBe("Crash counts not compared. Baseline: crash year 2021 is missing.");
+    expect(reason({ unclassifiedCrashes: 0 }, {}).reason).toBeNull();
+  });
+
+  it("compares fatal crashes when no crash without a severity can hide one", () => {
+    const run = (fatal: number, snapshot: object = {}) => ({
+      totalFatalCrashes: fatal, safetyScore: 70, overallScore: 64,
+      sourceSnapshots: { ...transitProvenance, crashes: { ...crashes, unclassifiedCrashes: 6, unclassifiedPossiblyFatal: 0, ...snapshot } },
+    });
+    const row = (rows: ReturnType<typeof buildMetricDeltas>, key: string) => rows.find((entry) => entry.key === key);
+    const rows = buildMetricDeltas(run(5), run(4));
+    expect(row(rows, "totalFatalCrashes")).toMatchObject({ delta: 1, incomparable: false });
+    for (const key of ["safetyScore", "overallScore"]) {
+      expect(row(rows, key)).toMatchObject({
+        delta: null, incomparableReason: "Safety score not compared. Both runs: 6 crashes have no severity.",
+      });
+    }
+    // Any other gap still refuses the fatal count.
+    for (const gap of [{ publishedThrough: "2022-09-30" }, { yearsQueried: [2020, 2022] }, { truncated: true }, { source: "another" }]) {
+      expect(row(buildMetricDeltas(run(5), run(4, gap)), "totalFatalCrashes")?.delta, JSON.stringify(gap)).toBeNull();
+    }
   });
 
   it("never reads a legacy run's stored zero as a crash count, and names an estimate", () => {

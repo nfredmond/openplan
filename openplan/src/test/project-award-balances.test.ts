@@ -97,7 +97,7 @@ describe("award ceilings remain independent in project totals", () => {
     expect(result.retentionHeld).toBe(1000);
     expect(result.uninvoicedAwardAmount).toBe(0);
     expect(result.reimbursementStatus).toBe("partially_paid");
-    expect(getReimbursementActionLabel(result.reimbursementStatus)).not.toContain("Close");
+    expect(getReimbursementActionLabel(result.reimbursementStatus, true)).not.toContain("Close");
     expect(closeout(result)?.status).toBe("blocked");
     const draft = summary([{ ...settled, amount: 1000 }, { ...excess, funding_award_id: "bridge", status: "draft", amount: 0 }], [awards[0]]);
     expect(closeout(draft)?.status).not.toBe("ready");
@@ -241,10 +241,9 @@ describe("a grant with a recorded award is not also counted as likely money", ()
       remainingFundingGap: 500_000, unfundedAfterLikelyAmount: 500_000,
       pursuedOpportunityCount: 0, pipelineStatus: "partially_covered", pipelineLabel: "Gap remains",
     });
-    // The snapshot's count is the decision, as printed in report packets: the call is
-    // still decided "pursue". Its money moves to committed, so it is not likely money.
+    // A report prints this count beside the dollars, so it leaves the won call out too.
     expect(buildProjectFundingSnapshot({ profile: need, awards: [award], opportunities: [pursued] }))
-      .toMatchObject({ likelyFundingAmount: 0, unfundedAfterLikelyAmount: 500_000, pursuedOpportunityCount: 1 });
+      .toMatchObject({ likelyFundingAmount: 0, unfundedAfterLikelyAmount: 500_000, pursuedOpportunityCount: 0 });
     expect(sumLikelyFunding([pursued], [award]).amount).toBe(0);
   });
 

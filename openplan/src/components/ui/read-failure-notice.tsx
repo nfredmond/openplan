@@ -45,10 +45,10 @@ export const OPERATOR_DETAIL_SUMMARY = "Technical detail for whoever runs this d
  * structural (a missing column, a policy that hides the row); a reload fixes the
  * first and never the second, and only the person who runs the deployment can
  * fix the second. Saying "reload, and if it persists, ask them" is true either
- * way, and points at the disclosure that holds what they will need.
+ * way. The disclosure under it names itself as theirs.
  */
 export const READ_FAILURE_PLANNER_ACTION =
-  "Reload the page to try again. If it keeps happening, ask whoever runs this deployment. The technical detail below is for them.";
+  "Reload the page to try again. If it keeps happening, ask whoever runs this deployment.";
 
 /**
  * The collapsed second register: operator plumbing — a database message, an

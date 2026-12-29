@@ -1,11 +1,11 @@
-import { latestTodayAnywhere } from "@/lib/time/workspace-calendar";
+import { isTimestampPast, latestTodayAnywhere } from "@/lib/time/workspace-calendar";
 import { reportReviewSuffix } from "@/lib/projects/report-review-scope";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, type ComparableFunding, type ComparableAward } from "@/lib/grants/award-handoff";
 import { summarizeAwardBalances, type AwardClosureFacts } from "@/lib/grants/reimbursement-summary";
 import { roundCurrencyAmount, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import { formatMoney } from "@/lib/money/format";
-import { isAwardedFundingOpportunity, isFundingWindowClosingSoon } from "@/lib/operations/funding-decision-status";
+import { fundingAwardEndsWork, isActiveFundingCall, isFundingWindowClosingSoon } from "@/lib/operations/funding-decision-status";
 import { counted } from "@/lib/text/words";
 
 export type ProjectFundingProfileLike = {
@@ -237,10 +237,7 @@ export function likelyFundingOpportunities<T extends FundingOpportunityLike>(
   return opportunities.filter(
     (opportunity) =>
       opportunity.decision_state === "pursue" &&
-      !opportunity.awardRecorded &&
-      !opportunity.has_source_backed_issuance &&
-      opportunity.opportunity_status !== "awarded" &&
-      opportunity.opportunity_status !== "archived" &&
+      isActiveFundingCall(opportunity) &&
       !(opportunity.id && awardedOpportunityIds.has(opportunity.id))
   );
 }
@@ -320,7 +317,7 @@ export function buildProjectFundingStackSummary(
       requestedReimbursementAmount: Number.NaN, paidReimbursementAmount: Number.NaN, outstandingReimbursementAmount: Number.NaN,
       draftReimbursementAmount: Number.NaN, uninvoicedAwardAmount: Number.NaN,
       nextObligationAt: null, obligationMetCount: 0, latestObligationMetOn: null as string | null, awardRiskCount: awards.filter((a) => a.risk_flag === "watch" || a.risk_flag === "critical").length,
-      pursuedOpportunityCount: opportunities.filter((o) => o.decision_state === "pursue" && !o.awardRecorded && !o.has_source_backed_issuance).length,
+      pursuedOpportunityCount: likelyFundingOpportunities(opportunities, awards).length,
       status: "unknown" as ProjectFundingStackStatus, label: "Recorded award ceilings; coverage unassessed",
       reason: "Use the exact version/currency snapshot. Target currency and cost basis are not established for comparison.",
       pipelineStatus: "unknown" as ProjectFundingPipelineStatus, pipelineLabel: "Pipeline comparison unassessed", pipelineReason: "Issued opportunity estimates are excluded. Any remaining tranche needs its own source.",
@@ -720,13 +717,15 @@ export function buildProjectFundingProfileScan(input: {
       nextAction: "Add the next obligation deadline before calling the award stack operations-ready.",
       amount: null,
     });
-  } else if (obligationDaysUntil < 0) {
+  } else if (isTimestampPast(summary.nextObligationAt, now)) {
     lanes.push({
       id: "obligation",
       label: "Obligation timing",
       status: "blocked",
       statusLabel: "Overdue",
-      detail: `Next obligation date is ${Math.abs(obligationDaysUntil)} day${Math.abs(obligationDaysUntil) === 1 ? "" : "s"} overdue.`,
+      detail: obligationDaysUntil < 0
+        ? `Next obligation date is ${Math.abs(obligationDaysUntil)} day${Math.abs(obligationDaysUntil) === 1 ? "" : "s"} overdue.`
+        : "The next obligation date has passed.",
       nextAction: "Review the award file and update obligation posture before relying on this profile for closeout or RTP readiness.",
       amount: null,
     });
@@ -935,7 +934,13 @@ export function buildProjectFundingSnapshot(input: {
   capturedAt?: string | null;
   projectUpdatedAt?: string | null;
 }): ProjectFundingSnapshot {
-  const opportunities = input.opportunities ?? [];
+  // The awards themselves say which calls are won, so every count below uses the
+  // same fact as the dollars. A saved decision stays "pursue" after the award.
+  const awardedCallIds = new Set(input.awards.map((award) => award.funding_opportunity_id));
+  const opportunities = (input.opportunities ?? []).map((opportunity) => ({
+    ...opportunity,
+    awardRecorded: opportunity.awardRecorded || Boolean(opportunity.id && awardedCallIds.has(opportunity.id)),
+  }));
   const invoices = input.invoices ?? [];
   const summary = buildProjectFundingStackSummary(
     input.profile,
@@ -945,13 +950,11 @@ export function buildProjectFundingSnapshot(input: {
   );
 
   const openOpportunityCount = opportunities.filter(
-    (opportunity) => opportunity.opportunity_status === "open"
-  ).length;
-  const pursuedOpportunityCount = opportunities.filter(
-    (opportunity) => !opportunity.awardRecorded && !opportunity.has_source_backed_issuance && opportunity.decision_state === "pursue"
+    (opportunity) => isActiveFundingCall(opportunity) && opportunity.opportunity_status === "open"
   ).length;
   const awardedOpportunityCount = opportunities.filter((opportunity) =>
-    isAwardedFundingOpportunity({
+    fundingAwardEndsWork({
+      awardRecorded: opportunity.awardRecorded,
       opportunityStatus: opportunity.opportunity_status,
       decisionState: opportunity.decision_state,
       has_source_backed_issuance: opportunity.has_source_backed_issuance,
@@ -1002,7 +1005,7 @@ export function buildProjectFundingSnapshot(input: {
     awardCount: input.awards.length,
     opportunityCount: opportunities.length,
     openOpportunityCount,
-    pursuedOpportunityCount,
+    pursuedOpportunityCount: summary.pursuedOpportunityCount,
     awardedOpportunityCount,
     closingSoonOpportunityCount,
     reimbursementPacketCount,

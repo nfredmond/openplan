@@ -127,13 +127,27 @@ describe("the participant map without a usable token", () => {
     );
 
     const notice = screen.getByTestId("engagement-map-unavailable");
-    const resident = notice.cloneNode(true) as HTMLElement;
-    resident.querySelector("details")?.remove();
-    expect(resident).toHaveTextContent(messages.messages["portal.mapMissingTitle"]);
-    expect(resident).toHaveTextContent(messages.messages["portal.mapMissingBody"]);
-    expect(resident.textContent).not.toMatch(/map key|whoever runs|Commenting and surveys/i);
-    expect(notice.querySelector("details")).toHaveTextContent("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN");
+    expect(notice).toHaveTextContent(messages.messages["portal.mapMissingTitle"]);
+    expect(notice).toHaveTextContent(messages.messages["portal.mapMissingBody"]);
+    expect(notice.textContent).not.toMatch(/map key|whoever runs|Commenting and surveys|NEXT_PUBLIC/i);
+    expect(notice.querySelector("details")).toBeNull();
+    expect(notice.closest(".public-map-frame")).toBeNull();
   }, 60_000); // Loads the whole public page afresh, which is slow on a busy machine.
+
+  it("lets the inline comment notice take just the space its text needs", async () => {
+    const { PublicEngagementPortal } = await import("@/components/engagement/public-engagement-portal");
+    const { resolvePortalLocale } = await import("@/lib/engagement/portal-i18n/locales");
+    const { buildPortalMessageBundle } = await import("@/lib/engagement/portal-i18n/messages");
+    const { resolvePortalMapFraming } = await import("@/lib/engagement/public-portal-data");
+    const locale = resolvePortalLocale({ requested: "en", acceptLanguage: null });
+    render(<PublicEngagementPortal shareToken="share-token-12345" acceptingSubmissions
+      engagementType="map_feedback" categories={[]} approvedItems={[]} locale={locale}
+      messages={buildPortalMessageBundle(locale)} mapFraming={resolvePortalMapFraming({})} />);
+    const notice = screen.getByTestId("geometry-picker-map-unavailable");
+    expect(notice.closest(".public-map-frame")).toBeNull();
+    expect(notice.className).not.toMatch(/(?:^| )(?:min-)?h-/);
+    expect(screen.getByTestId("portal-guided-form")).toHaveClass("pt-0");
+  }, 60_000);
 
   it("shows one notice for the campaign overview and its paged review list", async () => {
     const LocationDisplayMap = await importLocationDisplayMap();

@@ -15,7 +15,7 @@ import {
   CRASH_SEVERITY_BANDS,
   facetAvailability,
   facetValues,
-  parseFacetParam,
+  parseCrashFilterSelection,
   restrictCrashQueryToSeverityBand,
   type CrashFilterSelection,
 } from "@/lib/safety/crash-filters";
@@ -112,31 +112,6 @@ const querySchema = z.object({
   part: z.literal("ksi_concentrations").optional(),
 });
 
-/**
- * THE FACET FILTERS ARE NOT SPELLED HERE.
- *
- * They used to be: a hand-written `severity` refinement and a `mode` enum, whose
- * twin lived in `safety-workspace.tsx` for the live lane and was documented as
- * having been "written to mirror" this one. Both are now generated from
- * `CRASH_FILTER_FACETS`, so a facet cannot be filterable in one lane and dead in
- * the other. `parseFacetParam` returns null — not an empty list — for a value
- * outside the vocabulary, which is what turns a typo into a 400 rather than into
- * a silently unfiltered total.
- *
- * `mode` is gone as a parameter name. It was a single-choice enum over two of
- * the three involvement flags; `involvement` is the multi-select over all three,
- * and motorcyclists are reachable for the first time.
- */
-function parseFacetSelection(params: URLSearchParams): CrashFilterSelection | null {
-  const selection: CrashFilterSelection = {};
-  for (const facet of CRASH_FILTER_FACETS) {
-    const parsed = parseFacetParam(facet, params.get(facet.id));
-    if (parsed === null) return null;
-    if (parsed.length > 0) selection[facet.id] = parsed;
-  }
-  return selection;
-}
-
 function membershipErrorResponse(result: Extract<WorkspaceMembershipResult, { ok: false }>) {
   if (result.kind === "schema_pending") {
     return NextResponse.json(
@@ -170,7 +145,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Invalid bounding box" }, { status: 400 });
     }
 
-    const facetSelection = parseFacetSelection(request.nextUrl.searchParams);
+    // The filters are declared once, in `CRASH_FILTER_FACETS`, for this route and
+    // the live lane alike. A value outside the vocabulary is a 400, never a
+    // silently unfiltered total.
+    const facetSelection = parseCrashFilterSelection((key) => request.nextUrl.searchParams.get(key));
     if (facetSelection === null) {
       return NextResponse.json({ error: "Invalid crash query parameters" }, { status: 400 });
     }

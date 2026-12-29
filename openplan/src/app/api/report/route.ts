@@ -8,10 +8,11 @@ import { resolveCensusScoreInputCoverage } from "@/lib/analysis/census-score-inp
 import { renderReportPdf } from "@/lib/reports/pdf";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { BODY_LIMITS, readJsonWithLimit } from "@/lib/http/body-limit";
-import { evaluateReportArtifactGate } from "@/lib/stage-gates/report-artifacts";
+import { describeMissingArtifacts, evaluateReportArtifactGate } from "@/lib/stage-gates/report-artifacts";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
 import {
+  unjudgedTractsNote,
   federalJustice40ShortStatus,
   PROGRAM_DISCONTINUED_CAVEAT,
 } from "@/lib/data-sources/equity-designation/disclosure";
@@ -25,6 +26,7 @@ import {
 } from "@/lib/data-sources/equity";
 import { formatMoney } from "@/lib/money/format";
 import { resolveEstimatedDomains } from "@/lib/analysis/estimated-source";
+import { normalizeMapViewState, summarizeMapViewState } from "@/lib/analysis/map-view-state";
 import { absentFigureLabel, missingSafetyScoreNote, presentRunMetrics } from "@/lib/analysis/run-evidence";
 import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { scoreValueForPresentation, scoreWithheldReason } from "@/lib/analysis/score-presentation";
@@ -206,77 +208,6 @@ function getTemplateMeta(template: "atp" | "ss4a") {
   };
 }
 
-function titleize(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
-function formatCrashUserFilterLabel(value: string | undefined): string {
-  if (value === "vru") return "Ped or bike";
-  if (value === "pedestrian") return "Ped only";
-  if (value === "bicycle") return "Bike only";
-  return "All users";
-}
-
-function formatGeometryAttachmentLabel(value: string | null | undefined): string {
-  if (value === "analysis_tracts") return "Analysis tracts";
-  if (value === "analysis_corridor") return "Analysis corridor";
-  if (value === "analysis_crash_points") return "Analysis crash points";
-  if (!value || value === "none") return "None";
-  return titleize(value);
-}
-
-function formatOverlayModeLabel(value: string | null | undefined): string {
-  if (value === "thematic_overlay") return "Thematic overlay";
-  if (value === "coverage_footprint") return "Coverage footprint";
-  return "Unknown";
-}
-
-function buildMapViewSummary(
-  mapViewState: Record<string, unknown> | null | undefined
-): string[] {
-  if (!mapViewState) {
-    return [];
-  }
-
-  const overlayContext =
-    mapViewState.activeOverlayContext &&
-    typeof mapViewState.activeOverlayContext === "object" &&
-    !Array.isArray(mapViewState.activeOverlayContext)
-      ? (mapViewState.activeOverlayContext as Record<string, unknown>)
-      : null;
-
-  const overlayValue =
-    typeof overlayContext?.datasetName === "string"
-      ? overlayContext.overlayMode === "thematic_overlay"
-        ? `${overlayContext.datasetName} · ${typeof overlayContext.thematicMetricLabel === "string" && overlayContext.thematicMetricLabel.length > 0 ? overlayContext.thematicMetricLabel : titleize(typeof overlayContext.thematicMetricKey === "string" ? overlayContext.thematicMetricKey : undefined)}`
-        : overlayContext.datasetName
-      : typeof mapViewState.activeDatasetOverlayId === "string"
-        ? "Selected"
-        : "None";
-
-  const rows = [
-    `Tract theme: ${titleize(typeof mapViewState.tractMetric === "string" ? mapViewState.tractMetric : "unknown")}`,
-    `Census tracts: ${mapViewState.showTracts === false ? "Hidden" : "Visible"}`,
-    `Crash layer: ${mapViewState.showCrashes === false ? "Hidden" : "Visible when available"}`,
-    `Crash severity filter: ${titleize(typeof mapViewState.crashSeverityFilter === "string" ? mapViewState.crashSeverityFilter : "all")}`,
-    `Crash user filter: ${formatCrashUserFilterLabel(typeof mapViewState.crashUserFilter === "string" ? mapViewState.crashUserFilter : "all")}`,
-    `Project overlay: ${overlayValue}`,
-  ];
-
-  if (overlayContext) {
-    rows.push(`Overlay mode: ${formatOverlayModeLabel(typeof overlayContext.overlayMode === "string" ? overlayContext.overlayMode : undefined)}`);
-    rows.push(`Overlay geometry: ${formatGeometryAttachmentLabel(typeof overlayContext.geometryAttachment === "string" ? overlayContext.geometryAttachment : null)}`);
-  }
-
-  return rows;
-}
-
 function buildHtml(
   run: Record<string, unknown>,
   template: "atp" | "ss4a",
@@ -284,6 +215,11 @@ function buildHtml(
 ): string {
   const stored = (run.metrics ?? {}) as Record<string, unknown>;
   const m = presentRunMetrics(stored);
+  const proxyNote = unjudgedTractsNote(m.proxyUnjudgedTracts);
+  const proxyCount = typeof m.disadvantagedTracts === "number"
+    ? fmt(m.disadvantagedTracts) + (typeof m.tractCount === "number" ? " of " + fmt(m.tractCount) : "") +
+      (typeof m.pctDisadvantaged === "number" ? " (" + pct(m.pctDisadvantaged) + ")" : "") + proxyNote
+    : NOT_MEASURED;
   const estimated = resolveEstimatedDomains(stored);
   const orAbsent = (key: string) => esc(String(m[key] ?? absentFigureLabel(stored, key)));
   const countOf = (key: string, isEstimate: boolean) =>
@@ -302,7 +238,7 @@ function buildHtml(
     typeof run.ai_interpretation === "string"
       ? presentRunSummary(stripFactCitationTokens(run.ai_interpretation), stored).text
       : null;
-  const mapViewSummary = buildMapViewSummary(mapViewState);
+  const mapViewSummary = summarizeMapViewState(normalizeMapViewState(mapViewState));
 
   const confidence = (m.confidence as string) ?? "unknown";
   // Every run has recorded this since the traceability block existed; no report
@@ -415,7 +351,7 @@ function buildHtml(
   <div class="logo">OpenPlan</div>
   <h1>${esc(title)}</h1>
   <div class="subtitle">
-    Generated: ${esc(generatedAt)} · Analysis run: ${esc(timestamp)} · Program lens: ${esc(templateMeta.label)} · Confidence: ${esc(confidence)} · Narrative mode: ${esc(aiNarrativeStatus)}
+    Generated: ${esc(generatedAt)} · Analysis run: ${esc(timestamp)} · Program lens: ${esc(templateMeta.label)} · Confidence: ${esc(confidence)} · Narrative: ${esc(aiNarrativeStatus)}
   </div>
 </div>
 
@@ -521,13 +457,13 @@ ${transitCaveats
 <h2>Equity &amp; Environmental Justice</h2>
 <table>
   <tr><th>Metric</th><th>Value</th></tr>
-  <tr><td>Disadvantaged Tracts (proxy screening, not CEJST)</td><td>${typeof m.disadvantagedTracts === "number" ? `${fmt(m.disadvantagedTracts)} of ${fmt(m.tractCount as number)} (${pct(m.pctDisadvantaged as number)})` : NOT_MEASURED}</td></tr>
+  <tr><td>Disadvantaged Tracts (proxy screening, not CEJST)</td><td>${proxyCount}</td></tr>
   <tr><td>Low-Income Tracts (median household income below ${esc(proxyLowIncomeLine())})</td><td>${fmt(m.lowIncomeTracts as number)}</td></tr>
   <tr><td>High-Poverty Tracts (&ge;${EQUITY_PROXY_THRESHOLDS.highPovertyPct}%)</td><td>${fmt(m.highPovertyTracts as number)}</td></tr>
   <tr><td>High-Minority Tracts (&ge;${EQUITY_PROXY_THRESHOLDS.highMinorityPct}%)</td><td>${fmt(m.highMinorityTracts as number)}</td></tr>
   <tr><td>Low Vehicle Access Tracts (&ge;${EQUITY_PROXY_THRESHOLDS.lowVehicleAccessPct}% zero-vehicle households)</td><td>${fmt(m.lowVehicleAccessTracts as number)}</td></tr>
   <tr><td>Transit Dependency Tracts (&ge;${EQUITY_PROXY_THRESHOLDS.transitDependencyPct}% transit commute share)</td><td>${fmt(m.highTransitDependencyTracts as number)}</td></tr>
-  <tr><td>Burdened Low-Income Tracts</td><td>${fmt(m.burdenedLowIncomeTracts as number)}</td></tr>
+  <tr><td>Burdened Low-Income Tracts</td><td>${typeof m.burdenedLowIncomeTracts === "number" ? fmt(m.burdenedLowIncomeTracts) + proxyNote : NOT_MEASURED}</td></tr>
   <tr><td>Proxy screening method</td><td>${esc(String(m.equitySource ?? "proxy-census"))} (ACS income + burden, not a federal designation)</td></tr>
   <tr><td>Federal Justice40 / CEJST determination</td><td>${
     federalJ40
@@ -535,7 +471,7 @@ ${transitCaveats
       : "Not recorded (legacy run: equity shown is an ACS proxy, not CEJST)"
   }</td></tr>
 </table>
-<p class="note"><strong>What the proxy counts:</strong> ${esc(proxyFlagRule())} ${esc(proxyLowIncomeRule())} A count of zero means no tract met those fixed lines. It is not a finding that no disadvantaged community is present.</p>
+<p class="note"><strong>What the proxy counts:</strong> ${esc(proxyFlagRule())} ${esc(proxyLowIncomeRule())} ${proxyNote ? "A count of zero applies only to the tracts that could be judged." : "A count of zero means no tract met those fixed lines."} It is not a finding that no disadvantaged community is present.</p>
 <p class="note"><strong>What the equity score counts:</strong> ${esc(equityScoreMeaning())}</p>
 
 ${title6Flags.length > 0 ? `
@@ -570,10 +506,7 @@ ${mapViewSummary.length > 0 ? `
 <table>
   <tr><th>View setting</th><th>Value</th></tr>
   ${mapViewSummary
-    .map((line) => {
-      const [label, ...rest] = line.split(": ");
-      return `<tr><td>${esc(label)}</td><td>${esc(rest.join(": ") || "N/A")}</td></tr>`;
-    })
+    .map(({ label, value }) => `<tr><td>${esc(label)}</td><td>${esc(value)}</td></tr>`)
     .join("\n")}
 </table>
 ` : ""}
@@ -760,7 +693,7 @@ export async function POST(request: NextRequest) {
     if (gateResult.decision === "HOLD") {
       return NextResponse.json(
         {
-          error: "Required report artifacts missing",
+          error: `No report was made. This run is missing: ${describeMissingArtifacts(gateResult.missingArtifacts)}. Run the analysis again, then make the report from the new run.`,
           decision: gateResult.decision,
           missingArtifacts: gateResult.missingArtifacts,
         },

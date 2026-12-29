@@ -80,6 +80,25 @@ describe("WorkspaceTimeZonePanel", () => {
     expect(JSON.parse(String(fetchCalls[0].init?.body))).toEqual({ workspaceId: "w-1", timeZone: "America/Chicago" });
   });
 
+  it("returns the keyboard to the zone after Clear removes itself", async () => {
+    render(
+      <WorkspaceTimeZonePanel
+        workspaceId="w-1"
+        canManage
+        savedTimeZone="America/Chicago"
+        effective={{ timeZone: "America/Chicago", source: "workspace_setting" }}
+        fallback={UTC_FALLBACK}
+        unreadable={false}
+      />
+    );
+    const clear = screen.getByRole("button", { name: "Clear" });
+    clear.focus();
+    fireEvent.click(clear);
+    expect(await screen.findByText("Not set. Dates use UTC.")).toBeInTheDocument();
+    expect(clear).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("combobox")).toHaveFocus());
+  });
+
   it("shows a viewer the zone in use and no control", () => {
     render(
       <WorkspaceTimeZonePanel

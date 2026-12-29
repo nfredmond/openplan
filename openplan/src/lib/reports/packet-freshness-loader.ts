@@ -19,8 +19,10 @@ import {
   buildReportRegistryDriftSummary,
   resolveTrackedReportSourceUpdatedAt,
 } from "./report-registry-freshness";
+import { compareRtpPacketWithPlan, type RtpLivePlan, type RtpPacketComparison } from "./rtp-packet-plan";
+import { loadRtpLivePlans } from "./rtp-packet-plan-reads";
 import { packetSafetyStanding, type PacketSafetyStanding } from "./packet-safety-standing";
-import { describeUncomparedSources, reportUncomparedSourceLabel, type ReportDriftSummary } from "./source-review-posture";
+import { describeUncomparedSources, formatDriftLabelList, reportUncomparedSourceLabel, type ReportDriftSummary } from "./source-review-posture";
 import type { ProjectJurisdictionRow } from "@/lib/projects/project-jurisdiction";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
@@ -52,7 +54,16 @@ export type RegistryPacketFreshnessEvaluation = {
   packetFreshness: ReportPacketFreshness;
   guidedComparison: { liveEvidenceStatus?: "unassessed"; problem: string | null } | undefined;
   sourceReviewDriftSummary: ReportDriftSummary;
+  /** What a regional plan's packet printed beside the plan now. Null for other reports and before a first packet. */
+  planComparison: RtpPacketComparison | null;
 };
+
+/** A plan rewritten from end to end names its first changes and counts the rest. */
+function nameChanges(labels: string[]) {
+  return formatDriftLabelList(labels.length > 6 ? [...labels.slice(0, 5), `${labels.length - 5} more`] : labels);
+}
+
+const COMPARED_BY_DATE = "This older packet is compared by its saved counts and by date.";
 
 /** Compare the registry's tracked sources, receipt, jurisdiction and saved comparison for every surface. */
 export function evaluateRegistryPacketFreshness(input: {
@@ -64,6 +75,8 @@ export function evaluateRegistryPacketFreshness(input: {
   artifactsReadFailed: boolean;
   safetyStanding: PacketSafetyStanding;
   safetyReadFailed: boolean;
+  /** The regional plan as it is now. Null for a report that is not a plan's packet. */
+  livePlan: RtpLivePlan | null;
 }): RegistryPacketFreshnessEvaluation {
   const { report, latestArtifact } = input;
   const packetGeneratedAt = latestArtifact?.generated_at ?? report.generated_at;
@@ -73,11 +86,18 @@ export function evaluateRegistryPacketFreshness(input: {
   // not the jurisdiction fingerprint of any single project in the regional plan.
   const cycleOnly = Boolean(report.rtp_cycle_id && !report.project_id && !report.engagement_campaign_id);
   const source = asRecord(latestArtifact?.metadata_json?.sourceContext);
+  const planComparison = cycleOnly && latestArtifact && input.livePlan
+    ? compareRtpPacketWithPlan({ metadata: latestArtifact.metadata_json, generatedAt: latestArtifact.generated_at, live: input.livePlan })
+    : null;
+  // A packet that recorded the plan it printed is judged by that record. The
+  // plan row's own timestamp moves for edits the packet never showed.
+  const comparedByRecord = planComparison !== null && !planComparison.byDate;
+  const rtpCycleUpdatedAt = comparedByRecord ? null : input.rtpCycleUpdatedAt;
   const cycleUnverified = cycleOnly && (
     input.artifactsReadFailed || generationWritebackCurrent !== true ||
     source?.reportOrigin !== "rtp_cycle_packet" || source.rtpCycleId !== report.rtp_cycle_id ||
     !input.rtpCycleUpdatedAt || !Number.isFinite(Date.parse(input.rtpCycleUpdatedAt)) ||
-    source.rtpCycleUpdatedAt !== input.rtpCycleUpdatedAt ||
+    (!comparedByRecord && source.rtpCycleUpdatedAt !== input.rtpCycleUpdatedAt) || planComparison?.unread ||
     !latestArtifact || !Number.isFinite(Date.parse(latestArtifact.generated_at))
   );
   const jurisdictionState: ReportJurisdictionState = input.artifactsReadFailed
@@ -92,7 +112,7 @@ export function evaluateRegistryPacketFreshness(input: {
     updatedAt: resolveTrackedReportSourceUpdatedAt({
       generatedAt: packetGeneratedAt,
       reportUpdatedAt: report.updated_at,
-      cycleUpdatedAt: input.rtpCycleUpdatedAt,
+      cycleUpdatedAt: rtpCycleUpdatedAt,
       artifactMetadata: latestArtifact?.metadata_json ?? null,
       safetyUpdatedAt,
     }),
@@ -133,6 +153,16 @@ export function evaluateRegistryPacketFreshness(input: {
     packetFreshness = { label: "Source evidence unassessed", tone: "warning",
       detail: "The retained packet could not be matched to the current RTP cycle and report revision. Check both records before release review." };
   }
+  if (planComparison?.changedLabels.length && packetFreshness.label !== PACKET_FRESHNESS_LABELS.NO_PACKET) {
+    packetFreshness = { label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED, tone: "warning",
+      detail: `Changed since this packet was made: ${nameChanges(planComparison.changedLabels)}.${planComparison.byDate ? ` ${COMPARED_BY_DATE}` : ""}` };
+  } else if (planComparison && packetFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT) {
+    // Say only what was compared. An older packet cannot show a record that has since been removed.
+    packetFreshness = { ...packetFreshness,
+      detail: planComparison.byDate
+        ? `No change found. ${COMPARED_BY_DATE} A removed cost line would not show.`
+        : "The chapters, costs, projects, dates and counts this packet printed have not changed." };
+  }
   if (report.rtp_basis_stale && packetFreshness.label !== PACKET_FRESHNESS_LABELS.NO_PACKET) {
     const reason = report.rtp_basis_stale_reason?.trim() || RTP_BASIS_STALE_FALLBACK_REASON;
     packetFreshness = { label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED, tone: "warning",
@@ -142,7 +172,8 @@ export function evaluateRegistryPacketFreshness(input: {
     packetFreshnessLabel: packetFreshness.label,
     generatedAt: packetGeneratedAt,
     reportUpdatedAt: report.updated_at,
-    rtpCycleUpdatedAt: input.rtpCycleUpdatedAt,
+    // A compared plan names its own changes below.
+    rtpCycleUpdatedAt: planComparison ? null : rtpCycleUpdatedAt,
     safetyUpdatedAt,
     safetyEvidenceReadFailed: packetSafetyEvidenceReadFailed,
     jurisdictionState,
@@ -156,7 +187,7 @@ export function evaluateRegistryPacketFreshness(input: {
   if (report.rtp_basis_stale && packetFreshness.label !== PACKET_FRESHNESS_LABELS.NO_PACKET) {
     sourceReviewDriftSummary.reviewLabels = [...(sourceReviewDriftSummary.reviewLabels ?? []), report.rtp_basis_stale_reason?.trim() || RTP_BASIS_STALE_FALLBACK_REASON];
   }
-  sourceReviewDriftSummary.labels.push(...input.safetyStanding.changed);
+  sourceReviewDriftSummary.labels.push(...(planComparison?.changedLabels ?? []), ...input.safetyStanding.changed);
   sourceReviewDriftSummary.changedCount = sourceReviewDriftSummary.labels.length;
   if (input.safetyStanding.changed.length && packetFreshness.label !== PACKET_FRESHNESS_LABELS.NO_PACKET) {
     packetFreshness = { label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED, tone: "warning",
@@ -187,6 +218,7 @@ export function evaluateRegistryPacketFreshness(input: {
     packetFreshness,
     guidedComparison,
     sourceReviewDriftSummary,
+    planComparison,
   };
 }
 
@@ -253,6 +285,8 @@ export type ReportPacketFreshnessEntry = {
   standing: PacketFreshnessStanding;
   latestArtifact: PacketArtifact | null;
   evaluation: RegistryPacketFreshnessEvaluation;
+  /** The regional plan behind a board packet as it is now, when it was read. */
+  livePlan: RtpLivePlan | null;
 };
 
 type PacketFreshnessReadFailure = { label: string; message: string; pending: boolean };
@@ -313,7 +347,11 @@ export async function loadReportPacketFreshness(
     : workspacePacketFreshnessForRequest(supabase, options.workspaceId);
 }
 
-type PacketFreshnessScope = { workspaceId: string; projectId?: string | null; reportIds?: readonly string[] };
+type PacketFreshnessScope = {
+  workspaceId: string; projectId?: string | null; reportIds?: readonly string[];
+  /** Also read the plan behind a board packet that has no file yet, for a page that shows the plan. */
+  plansWithoutPacket?: boolean;
+};
 
 /** Dashboard and Grants ask about the whole workspace more than once per page. The client is part of the key, so no caller sees another's read. */
 const workspacePacketFreshnessForRequest = cache((supabase: unknown, workspaceId: string) =>
@@ -376,7 +414,17 @@ async function readReportPacketFreshness(
     if (read.failure) { safetyFailure = read.failure; break; }
     safetyRows.push(...read.rows);
   }
-  const failures = [reportsRead.failure, metadataFailure, safetyFailure].filter(
+  const verifiedCycle = (row: Record<string, unknown>) => {
+    const cycle = asRecord(row.rtp_cycles);
+    return cycle && cycle.workspace_id === row.workspace_id && cycle.id === row.rtp_cycle_id ? cycle : null;
+  };
+  const livePlans = await loadRtpLivePlans(supabase, options.workspaceId, reportsRead.rows.flatMap((row) => {
+    const generated = asRecord(row.report_artifacts) !== null;
+    return verifiedCycle(row) && (generated || options.plansWithoutPacket)
+      ? [{ reportId: String(row.id), rtpCycleId: String(row.rtp_cycle_id), generated }] : [];
+  }));
+  const failures = [reportsRead.failure, metadataFailure, safetyFailure,
+    ...livePlans.failures.map(({ label, error }) => failure(label, error))].filter(
     (entry): entry is PacketFreshnessReadFailure => entry !== null
   );
 
@@ -395,14 +443,14 @@ async function readReportPacketFreshness(
     const project = projectRow && projectRow.workspace_id === report.workspace_id && projectRow.id === report.project_id
       ? (projectRow as ProjectJurisdictionRow)
       : undefined;
-    const cycle = asRecord(row.rtp_cycles);
-    const rtpCycleUpdatedAt = cycle && cycle.workspace_id === report.workspace_id && cycle.id === report.rtp_cycle_id
-      ? asText(cycle.updated_at) : null;
+    const rtpCycleUpdatedAt = asText(verifiedCycle(row)?.updated_at);
+    const livePlan = livePlans.plans.get(report.id) ?? null;
     const evaluation = evaluateRegistryPacketFreshness({
       report, latestArtifact, rtpCycleUpdatedAt, project,
       artifactsReadFailed: false, safetyReadFailed: safetyFailure !== null,
       safetyStanding: packetSafetyStanding({ report, artifact: latestArtifact, project: project as Record<string, unknown> | undefined,
         acquisitions: safetyFailure ? [] : safetyRows, readFailed: safetyFailure !== null }),
+      livePlan,
     });
     const freshness = evaluation.packetFreshness;
     const basisStale: RtpBasisStaleFlag | null = row.rtp_basis_stale === true
@@ -421,6 +469,7 @@ async function readReportPacketFreshness(
       standing: classifyPacketFreshness(freshness, null),
       latestArtifact,
       evaluation,
+      livePlan,
     };
   });
 

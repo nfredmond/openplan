@@ -263,7 +263,7 @@ describe("the deliverable update control is reachable from the delivery board", 
     expect(values).toEqual(["not_started", "in_progress", "blocked", "complete"]);
   });
 
-  it("writes an edited budget and percent complete, re-asserting the rendered status", async () => {
+  it("writes an edited budget and percent complete, and leaves the status as stored", async () => {
     await renderBoardFromRealBuilders();
 
     const row = deliverableRow("Existing Conditions Memo");
@@ -277,7 +277,6 @@ describe("the deliverable update control is reachable from the delivery board", 
     expect(init.method).toBe("PATCH");
     expect(JSON.parse(String(init.body))).toEqual({
       recordType: "deliverable",
-      status: "in_progress",
       budgetAmount: 7500.5,
       percentComplete: 65,
     });

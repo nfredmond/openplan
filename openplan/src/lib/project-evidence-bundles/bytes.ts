@@ -227,11 +227,12 @@ export async function resolveInvoicePdfBytes(
       .single(),
     caller
       .from("client_invoice_line_items")
-      .select("description, quantity, unit_label, unit_amount, amount, position")
+      .select("description, quantity, unit_label, unit_amount, amount, position", { count: "exact" })
       .eq("invoice_id", invoice.id)
       .order("position", { ascending: true }),
   ]);
-  if (workspaceResult.error || clientResult.error || lineItemsResult.error) {
+  if (workspaceResult.error || clientResult.error || lineItemsResult.error ||
+      !lineItemsResult.data || lineItemsResult.count !== lineItemsResult.data.length) {
     throw new ProjectEvidenceBundleError("missing_evidence", "The invoice document could not be assembled.");
   }
 

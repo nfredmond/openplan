@@ -419,7 +419,7 @@ export function HighInjuryNetworkPanel({
                     ) : null}
                     <details className="mt-1" data-testid="safety-hin-treatments">
                       <summary className="cursor-pointer text-muted-foreground">
-                        Countermeasures ({chosen.length})
+                        Countermeasures{canWriteReports ? ` (${chosen.length})` : ""}
                       </summary>
                       {treatmentGroups(segment.patterns).map(({ label, items }) => (
                         <fieldset key={label} className="mt-2 min-w-0">
@@ -428,12 +428,13 @@ export function HighInjuryNetworkPanel({
                             {items.map((countermeasure) => (
                               <li key={countermeasure.id}>
                                 <label className="flex items-start gap-1">
-                                  <input
-                                    type="checkbox"
-                                    checked={chosen.includes(countermeasure.id)}
-                                    disabled={!canWriteReports}
-                                    onChange={() => toggle(segment.id, countermeasure.id)}
-                                  />
+                                  {canWriteReports ? (
+                                    <input
+                                      type="checkbox"
+                                      checked={chosen.includes(countermeasure.id)}
+                                      onChange={() => toggle(segment.id, countermeasure.id)}
+                                    />
+                                  ) : null}
                                   <span>
                                     {countermeasure.name}
                                     <ListStatus countermeasure={countermeasure} />

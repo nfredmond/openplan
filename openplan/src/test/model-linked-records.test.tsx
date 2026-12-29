@@ -26,7 +26,7 @@ describe("ModelLinkedRecordsBoard", () => {
 
     render(<ModelLinkedRecordsBoard sections={sections} totalLinkCount={0} />);
 
-    expect(screen.getByText("No explicit links yet")).toBeTruthy();
+    expect(screen.getByText("No links yet")).toBeTruthy();
     expect(screen.queryByText("Scenario links")).toBeNull();
   });
 
@@ -59,7 +59,7 @@ describe("ModelLinkedRecordsBoard", () => {
     expect(screen.getByText("Plan links")).toBeTruthy();
     expect(screen.getByText("1 linked")).toBeTruthy();
     expect(screen.getByText("0 linked")).toBeTruthy();
-    expect(screen.getByText("1 explicit links")).toBeTruthy();
+    expect(screen.getByText("1 link")).toBeTruthy();
 
     const link = screen.getByRole("link", { name: "VMT pilot" });
     expect(link.getAttribute("href")).toBe("/scenarios/s1");
@@ -108,14 +108,14 @@ describe("ModelLinkedRecordsBoard when a read failed", () => {
 
   it("does not collapse into the empty state when the only section is unreadable", () => {
     // Before: `count > 0` was the sole test, so an unreadable section counted as
-    // zero and the whole board said "No explicit links yet".
+    // zero and the whole board said "No links yet".
     const sections: ModelLinkedRecordSection[] = [
       section({ title: "Plan links", count: 3, unavailable: UNREADABLE }),
     ];
 
     render(<ModelLinkedRecordsBoard sections={sections} totalLinkCount={3} />);
 
-    expect(screen.queryByText("No explicit links yet")).toBeNull();
+    expect(screen.queryByText("No links yet")).toBeNull();
     expect(screen.getByText("Plan links")).toBeTruthy();
     expect(screen.getByText(UNREADABLE)).toBeTruthy();
   });
@@ -153,15 +153,15 @@ describe("ModelLinkedRecordsBoard when a read failed", () => {
 
   it("stops reporting a total when the link set itself could not be read", () => {
     // `totalLinkCount` is `links.length` — and when the `model_links` read
-    // fails, that array was never filled. Rendering "0 explicit links" would
+    // fails, that array was never filled. Rendering "0 links" would
     // state the failure as a count.
     const sections: ModelLinkedRecordSection[] = [section({ title: "Plan links", count: 0 })];
 
     render(<ModelLinkedRecordsBoard sections={sections} totalLinkCount={0} linkSetUnavailable />);
 
-    expect(screen.queryByText("0 explicit links")).toBeNull();
+    expect(screen.queryByText("0 links")).toBeNull();
     expect(screen.getByText("links unreadable")).toBeTruthy();
     expect(screen.getByText("Model links unavailable")).toBeTruthy();
-    expect(screen.queryByText("No explicit links yet")).toBeNull();
+    expect(screen.queryByText("No links yet")).toBeNull();
   });
 });

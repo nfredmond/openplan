@@ -452,6 +452,19 @@ export async function confirmSubscription(
   return { ok: true, found: !writeMatchedNoRows(result) };
 }
 
+// Match the same token as the opt-out, even if the project changed its public link.
+// A missing or unreadable title must never prevent someone from opting out.
+export async function readUnsubscribeProjectTitle(client: QueryClient, token: string): Promise<string | null> {
+  const { data, error } = await client
+    .from("engagement_subscriptions")
+    .select("engagement_campaigns(title)")
+    .eq("unsubscribe_token", token)
+    .maybeSingle();
+  if (error || !data) return null;
+  const project = z.object({ title: z.string() }).safeParse(data.engagement_campaigns);
+  return project.success ? project.data.title : null;
+}
+
 export async function unsubscribeByToken(client: QueryClient, token: string): Promise<{ ok: boolean; found: boolean }> {
   const result = await client
     .from("engagement_subscriptions")

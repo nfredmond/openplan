@@ -134,8 +134,9 @@ describe("a read-only member", () => {
     expect(screen.queryByTestId("safety-hin-save")).toBeNull();
     expect(screen.queryByRole("link", { name: /Choose or create/ })).toBeNull();
     expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
-    const treatments = within(screen.getAllByTestId("safety-hin-treatments")[0]).getAllByRole("checkbox", { hidden: true });
-    expect(treatments.filter((box) => !(box as HTMLInputElement).disabled)).toEqual([]);
+    const treatments = within(screen.getAllByTestId("safety-hin-treatments")[0]);
+    expect(treatments.queryAllByRole("checkbox", { hidden: true })).toEqual([]);
+    expect(treatments.getAllByRole("listitem", { hidden: true }).length).toBeGreaterThan(0);
   });
 
   it("is not offered a new report either", () => {

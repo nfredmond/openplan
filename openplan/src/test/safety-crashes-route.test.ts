@@ -302,6 +302,7 @@ describe("POST /api/safety/crashes/ingest guards", () => {
       ingestRequest({ workspaceId: WORKSPACE_ID, bbox: BBOX, years: [2025], projectId: PROJECT_ID })
     );
     expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ areaMatch: "no_project_area", error: expect.stringMatching(/no study area/i) });
     expect(ingestMock).not.toHaveBeenCalled();
   });
 

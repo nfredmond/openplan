@@ -62,7 +62,9 @@ describe.each(CONTROLS)("Replace link on the $name share card", ({ endpoint, pub
 
     await waitFor(() => expect(screen.getByRole("link", { name: new RegExp(`${publicPath}new-token-67890$`) })).toBeInTheDocument());
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith(endpoint, { method: "POST" });
+    expect(fetchMock).toHaveBeenCalledWith(endpoint, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ currentToken: "old-token-12345" }),
+    });
     expect(screen.queryByText(/old-token-12345/)).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent("Link replaced");
     expect(screen.getByRole("button", { name: unpublish })).toBeInTheDocument();
@@ -87,13 +89,27 @@ describe.each(CONTROLS)("Replace link on the $name share card", ({ endpoint, pub
     fireEvent.click(within(askToReplace()).getByRole("button", { name: "Replace link" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("Link replaced");
-    expect(fetchMock).toHaveBeenCalledWith(endpoint, { method: "POST" });
+    expect(fetchMock).toHaveBeenCalledWith(endpoint, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ currentToken: "old-token-12345" }),
+    });
     expect(screen.queryByText(/-token-/)).toBeNull();
 
     // Publishing afterwards opens the address the card kept, not the leaked one.
     fetchMock.mockResolvedValue(replied({ enabled: true }));
     fireEvent.click(screen.getByRole("button", { name: publish }));
     expect(await screen.findByRole("link", { name: new RegExp(`${publicPath}new-token-67890$`) })).toBeInTheDocument();
+  });
+
+  it("drops \"Link replaced\" once the page is taken down", async () => {
+    fetchMock.mockResolvedValueOnce(replied({ enabled: true, token: "new-token-67890" }));
+    show();
+    fireEvent.click(within(askToReplace()).getByRole("button", { name: "Replace link" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Link replaced");
+
+    fetchMock.mockResolvedValueOnce(replied({ enabled: false }));
+    fireEvent.click(screen.getByRole("button", { name: unpublish }));
+    expect(await screen.findByRole("button", { name: publish })).toBeInTheDocument();
+    expect(screen.queryByText("Link replaced")).toBeNull();
   });
 
   it("shows a viewer the link and none of the buttons that change it", () => {
@@ -116,6 +132,11 @@ describe.each(CONTROLS)("Replace link on the $name share card", ({ endpoint, pub
     expect(screen.queryByRole("button", { name: "Replace link" })).toBeNull();
   });
 
+  it("does not say the page is off while it is live", () => {
+    show();
+    expect(screen.queryByText(/Off until|visible outside the workspace/)).toBeNull();
+  });
+
   it("keeps the link when the planner backs out", async () => {
     show();
     fireEvent.click(within(askToReplace()).getByRole("button", { name: "Keep the current link" }));
@@ -124,6 +145,20 @@ describe.each(CONTROLS)("Replace link on the $name share card", ({ endpoint, pub
     await Promise.resolve();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByRole("link", { name: new RegExp(`${publicPath}old-token-12345$`) })).toBeInTheDocument();
+  });
+
+  it("loads a colleague's current link after a conflict and requires another confirmation", async () => {
+    fetchMock.mockResolvedValue(replied({ error: "Someone else replaced this link.", token: "current-token", enabled: true }, 409));
+    show();
+    fireEvent.click(within(askToReplace()).getByRole("button", { name: "Replace link" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Someone else replaced this link.");
+    expect(screen.getByRole("link", { name: new RegExp(`${publicPath}current-token$`) })).toBeInTheDocument();
+    expect(screen.queryByText(/old-token-12345/)).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(askToReplace()).getByRole("button", { name: "Replace link" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ currentToken: "current-token" });
   });
 
   it("says so and keeps the old link when the server refuses", async () => {

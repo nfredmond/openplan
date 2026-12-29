@@ -7,7 +7,7 @@ const m = vi.hoisted(() => ({ rpc: vi.fn(), access: vi.fn(), service: vi.fn(), u
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc: m.rpc, from: m.from, auth: { getUser: m.user } }), createServiceRoleClient: m.service }));
 vi.mock("@/lib/observability/audit", () => ({ createApiAuditLogger: () => ({ error: vi.fn() }) }));
 vi.mock("@/lib/engagement/api", () => ({ loadCampaignAccess: m.access }));
-import { GET } from "@/app/api/engagement/campaigns/[campaignId]/notifications/route";
+import { GET, PATCH } from "@/app/api/engagement/campaigns/[campaignId]/notifications/route";
 import { EngagementNotificationsInbox } from "@/components/engagement/notifications-inbox";
 const campaignId = "11111111-1111-4111-8111-111111111111";
 function record() { return { ok: true as const, campaignId, total: 1009,
@@ -17,7 +17,7 @@ function record() { return { ok: true as const, campaignId, total: 1009,
 async function route() { return GET(new NextRequest(`http://localhost/api/engagement/campaigns/${campaignId}/notifications`), { params: Promise.resolve({ campaignId }) }); }
 function show(body: unknown) {
   vi.spyOn(global, "fetch").mockResolvedValue({ ok: true, json: async () => body } as Response);
-  render(<EngagementNotificationsInbox campaignId={campaignId} initialNotifications={[]} />);
+  render(<EngagementNotificationsInbox calendar={null} canWrite campaignId={campaignId} initialNotifications={[]} />);
 }
 beforeEach(() => {
   vi.clearAllMocks(); m.rpc.mockResolvedValue({ data: record(), error: null });
@@ -60,6 +60,13 @@ describe("complete delivery record in Activity", () => {
     m.rpc.mockResolvedValue({ data: null, error: { code: "42501", message: "private@example.org" } });
     const body = await (await route()).json(); expect(body.emailDelivery.ok).toBe(false); expect(JSON.stringify(body)).not.toContain("private@example.org");
     show(body); await screen.findByText("The email delivery record could not be read"); expect(screen.queryByText(/No emails have been queued/)).toBeNull();
+    expect(screen.getByTestId("email-delivery-panel").textContent).toContain("No delivery outcome can be inferred. OpenPlan cannot tell you");
+  });
+  it("asks for the writing role before changing the team's shared read mark", async () => {
+    m.access.mockImplementation(async (_client: unknown, _campaign: string, _user: string, action: string) => ({ allowed: action === "engagement.read", campaign: { id: campaignId }, error: null }));
+    const res = await PATCH(new NextRequest(`http://localhost/api/engagement/campaigns/${campaignId}/notifications`, { method: "PATCH", body: JSON.stringify({ markAllRead: true }) }), { params: Promise.resolve({ campaignId }) });
+    expect(res.status).toBe(403); expect(m.from).not.toHaveBeenCalled();
+    expect((await route()).status).toBe(200);
   });
   it("does not read outcomes when campaign access is denied", async () => {
     m.access.mockResolvedValue({ allowed: false, campaign: { id: campaignId }, error: null });
@@ -80,10 +87,10 @@ describe("complete delivery record in Activity", () => {
   });
   it("hides the old campaign record during navigation", async () => {
     vi.spyOn(global, "fetch").mockResolvedValueOnce({ ok: true, json: async () => ({ emailDelivery: record() }) } as Response);
-    const view = render(<EngagementNotificationsInbox campaignId={campaignId} initialNotifications={[]} />);
+    const view = render(<EngagementNotificationsInbox calendar={null} canWrite campaignId={campaignId} initialNotifications={[]} />);
     await screen.findByText("1 Outcome uncertain");
     vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>(() => {}));
-    view.rerender(<EngagementNotificationsInbox campaignId="22222222-2222-4222-8222-222222222222" initialNotifications={[]} />);
+    view.rerender(<EngagementNotificationsInbox calendar={null} canWrite campaignId="22222222-2222-4222-8222-222222222222" initialNotifications={[]} />);
     expect(screen.queryByText("1 Outcome uncertain")).toBeNull();
   });
   it("refuses raw provider text in failure details", () => {

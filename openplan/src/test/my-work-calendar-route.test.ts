@@ -280,6 +280,23 @@ describe("GET /api/my-work/calendar", () => {
     );
   });
 
+  it.each([
+    [LA, "2026-08-12T07:00:00.000Z"],
+    ["Asia/Tokyo", "2026-08-11T15:00:00.000Z"],
+    [null, "2026-08-12T12:00:00.000Z"],
+  ])("keeps a date in the file until its day ends (%s)", async (zone, ends) => {
+    const db = seeded();
+    db.workspaces = [{ id: WS_A, time_zone: zone, home_country_code: null }];
+    db.project_deliverables.push({ id: "d-edge", project_id: P1, title: "Edge memo", summary: null, status: "not_started", due_date: "2026-08-11", owner_label: null, assignee_user_id: ME });
+    db.rtp_cycles.push({ id: "cycle-edge", workspace_id: WS_A, title: "Edge plan", status: "draft", adoption_target_date: "2026-08-11", public_review_close_at: null });
+    serve(db);
+    const edges = async () => (await eventsOf(await GET(request()))).map((event) => event.title).filter((title) => title.startsWith("Edge")).sort();
+    vi.setSystemTime(new Date(Date.parse(ends) - 1));
+    expect(await edges()).toEqual(["Edge memo", "Edge plan"]);
+    vi.setSystemTime(new Date(ends));
+    expect(await edges()).toEqual([]);
+  });
+
   it("makes no file when the workspace's time zone could not be read", async () => {
     const db = seeded();
     db.workspaces = [];

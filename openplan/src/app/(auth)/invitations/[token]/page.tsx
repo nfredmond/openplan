@@ -4,6 +4,7 @@ import { InvitationDecision } from "@/components/workspaces/invitation-decision"
 import { InvitationSwitchAccount } from "@/components/workspaces/invitation-switch-account";
 import { WorkspaceSwitchButton } from "@/components/workspaces/workspace-switcher";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
+import { formatHandoutDay, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import {
   invitationPath,
   isInvitationExpired,
@@ -236,7 +237,10 @@ export default async function InvitationPage({ params }: PageProps) {
       roleDescription={WORKSPACE_ROLE_DESCRIPTIONS[invitation.role]}
       invitedEmail={invitation.email}
       invitedBy={await inviterEmail(service, invitation)}
-      expiresAt={invitation.expires_at}
+      openUntil={formatHandoutDay(
+        invitation.expires_at,
+        verifiedCalendar(await loadWorkspaceCalendar(service, invitation.workspace_id))
+      )}
     />
   );
 }

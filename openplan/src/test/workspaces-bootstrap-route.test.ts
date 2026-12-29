@@ -86,11 +86,17 @@ describe("POST /api/workspaces/bootstrap", () => {
     });
   });
 
-  it("returns 400 for invalid payload", async () => {
-    const response = await postBootstrap(jsonRequest({}));
+  it.each([
+    [{}, "Enter a name of 1 to 120 characters."],
+    [{ workspaceName: "n".repeat(121) }, "Enter a name of 1 to 120 characters."],
+    [{ workspaceName: "\u200b" }, "Use at least one letter or number."],
+    [{ workspaceName: "Agency", stageGateTemplateId: "" }, "Invalid input"],
+  ])("refuses an invalid payload and says why: %o", async (payload, error) => {
+    const response = await postBootstrap(jsonRequest(payload));
 
     expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ error: "Invalid input" });
+    expect(await response.json()).toMatchObject({ error });
+    expect(rpcMock).not.toHaveBeenCalled();
   });
 
   it("returns 401 when unauthenticated", async () => {

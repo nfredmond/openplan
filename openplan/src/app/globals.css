@@ -2520,7 +2520,6 @@
 
   .analysis-comparison-narrative-copy,
   .analysis-comparison-section-copy,
-  .analysis-comparison-evidence-group-copy,
   .analysis-comparison-support-copy,
   .analysis-comparison-headline-detail {
     font-size: var(--fs-compact);
@@ -2534,7 +2533,6 @@
     max-width: 46rem;
   }
 
-  .analysis-comparison-narrative-badges,
   .analysis-comparison-action-buttons {
     display: flex;
     flex-wrap: wrap;
@@ -2617,8 +2615,7 @@
   }
 
   .analysis-comparison-support-row,
-  .analysis-comparison-evidence-row,
-  .analysis-comparison-evidence-empty {
+  .analysis-comparison-evidence-row {
     border-radius: calc(0.375rem * var(--corner-scale));
     border: 1px solid rgba(255, 255, 255, 0.08);
     background: rgba(2, 8, 15, 0.3);
@@ -2713,12 +2710,6 @@
 
   .analysis-comparison-evidence-row.is-aligned {
     border-color: rgba(148, 163, 184, 0.14);
-  }
-
-  .analysis-comparison-evidence-empty p {
-    font-size: var(--fs-compact);
-    line-height: 1.58;
-    color: rgba(226, 232, 240, 0.72);
   }
 
   .analysis-comparison-actions {
@@ -3430,8 +3421,7 @@
 .public-hero,
 .public-surface,
 .public-form-shell,
-.public-success-state,
-.public-map-frame {
+.public-success-state {
   min-width: 0;
   border: 1px solid rgba(199, 210, 220, 0.74);
   background:
@@ -3980,18 +3970,6 @@
   }
 }
 
-.public-map-frame {
-  overflow: hidden;
-}
-
-.public-map-frame--editor {
-  min-height: 18rem;
-}
-
-.public-map-frame--display {
-  min-height: 22rem;
-}
-
 .public-success-state {
   text-align: center;
 }
@@ -4006,8 +3984,7 @@
 .dark .public-hero,
 .dark .public-surface,
 .dark .public-form-shell,
-.dark .public-success-state,
-.dark .public-map-frame {
+.dark .public-success-state {
   border-color: rgba(64, 82, 96, 0.78);
   background:
     linear-gradient(180deg, rgba(17, 28, 38, 0.96), rgba(11, 18, 25, 0.98)),
@@ -4111,7 +4088,16 @@
 .chapter-markdown ul,
 .chapter-markdown ol {
   margin: 0.6em 0;
-  padding-left: 1.3em;
+  padding-left: 1.6em;
+}
+
+/* The reset removes list markers. */
+.chapter-markdown ul {
+  list-style: disc;
+}
+
+.chapter-markdown ol {
+  list-style: decimal;
 }
 
 .chapter-markdown li {
@@ -4122,7 +4108,7 @@
   margin: 1em 0;
   padding: 0.6em 0.9em;
   border-left: 3px solid color-mix(in srgb, var(--foreground) 22%, transparent);
-  background: color-mix(in srgb, var(--muted, #f4f4f5) 60%, transparent);
+  background: var(--secondary);
   border-radius: 0 calc(0.375rem * var(--corner-scale)) calc(0.375rem * var(--corner-scale)) 0;
   color: color-mix(in srgb, var(--foreground) 85%, transparent);
 }
@@ -4139,14 +4125,14 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.9em;
   padding: 0.1em 0.35em;
-  background: color-mix(in srgb, var(--muted, #f4f4f5) 70%, transparent);
+  background: var(--secondary);
   border-radius: calc(0.25rem * var(--corner-scale));
 }
 
 .chapter-markdown pre {
   margin: 0.8em 0;
   padding: 0.75em 1em;
-  background: color-mix(in srgb, var(--muted, #f4f4f5) 70%, transparent);
+  background: var(--secondary);
   border-radius: calc(0.375rem * var(--corner-scale));
   overflow-x: auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -4185,7 +4171,8 @@
 }
 
 .chapter-markdown th {
-  background: color-mix(in srgb, var(--muted, #f4f4f5) 65%, transparent);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
   font-weight: 600;
   border-bottom-width: 2px;
 }
@@ -4362,16 +4349,13 @@
     min-width: 0 !important;
   }
 
-  .published-reading :is(table, tr, figure, img, canvas, aside, blockquote, [role="status"], [role="note"], [role="alert"]) {
+  .published-reading :is(table, tr, li, figure, img, canvas, aside, blockquote, .rounded-lg.border, [role="status"], [role="note"], [role="alert"]) {
     break-inside: avoid;
     page-break-inside: avoid;
   }
 
-  .published-reading thead {
-    display: table-header-group;
-  }
-
-  .published-reading :is(h1, h2, h3, h4, h5, h6) {
+  /* The small line above a heading ("Chapter 2") stays with it. */
+  .published-reading :is(h1, h2, h3, h4, h5, h6, p:first-child:has(+ :is(h1, h2, h3, h4))) {
     break-after: avoid;
     page-break-after: avoid;
   }
@@ -5182,7 +5166,6 @@
 
 :root:not(.dark) .analysis-comparison-narrative-copy,
 :root:not(.dark) .analysis-comparison-section-copy,
-:root:not(.dark) .analysis-comparison-evidence-group-copy,
 :root:not(.dark) .analysis-comparison-support-copy,
 :root:not(.dark) .analysis-comparison-headline-detail {
   color: var(--muted-foreground);
@@ -5225,8 +5208,7 @@
 }
 
 :root:not(.dark) .analysis-comparison-support-row,
-:root:not(.dark) .analysis-comparison-evidence-row,
-:root:not(.dark) .analysis-comparison-evidence-empty {
+:root:not(.dark) .analysis-comparison-evidence-row {
   border: 1px solid var(--border);
   background: color-mix(in srgb, var(--foreground) 4%, transparent);
   box-shadow: none;
@@ -5264,10 +5246,6 @@
 
 :root:not(.dark) .analysis-comparison-evidence-row.is-aligned {
   border-color: var(--border);
-}
-
-:root:not(.dark) .analysis-comparison-evidence-empty p {
-  color: var(--muted-foreground);
 }
 
 :root:not(.dark) .analysis-comparison-actions {

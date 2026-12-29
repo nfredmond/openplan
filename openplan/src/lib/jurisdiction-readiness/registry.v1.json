@@ -520,7 +520,7 @@
     {
       "id": "ddot-dc-source-adapter",
       "path": "openplan/src/lib/safety/sources/ddot-dc.ts",
-      "sha256": "1de8737f7c1ab871f8d2769b367a515ebf0016f75c4008ed05dcd7e15afab188"
+      "sha256": "4673529928193fb9c55e527914d2f21de1923dd3f6353df2ee039d77e351213a"
     },
     {
       "id": "state-injury-crash-source-review-20261101",

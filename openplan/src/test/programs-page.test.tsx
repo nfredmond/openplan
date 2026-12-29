@@ -509,7 +509,7 @@ describe("ProgramsPage", () => {
       workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null });
       fundingOpportunitiesOrderMock.mockResolvedValue({
         data: [
-          { id: "opp-1", workspace_id: "workspace-1", program_id: "program-1", project_id: null, title: "Published notice", opportunity_status: "open", decision_state: "monitor", agency_name: null, owner_label: null, cadence_label: null, expected_award_amount: null, summary: null, opens_at: "2026-12-01T00:00:00+00:00", closes_at: "2027-01-15T23:59:59+00:00", decision_due_at: null, updated_at: "2026-12-25T01:10:00+00:00", created_at: "2026-12-01T00:00:00+00:00" },
+          { id: "opp-1", workspace_id: "workspace-1", program_id: "program-1", project_id: null, title: "Published notice", opportunity_status: "open", decision_state: "monitor", agency_name: null, owner_label: null, cadence_label: "grants.gov posted: closes Jan 15, 2027; verify the NOFO.", expected_award_amount: null, summary: null, opens_at: "2026-12-01T00:00:00+00:00", closes_at: "2027-01-15T23:59:59+00:00", decision_due_at: null, updated_at: "2026-12-25T01:10:00+00:00", created_at: "2026-12-01T00:00:00+00:00" },
           { id: "opp-2", workspace_id: "workspace-1", program_id: "program-1", project_id: null, title: "Entered deadline", opportunity_status: "open", decision_state: "monitor", agency_name: null, owner_label: null, cadence_label: null, expected_award_amount: null, summary: null, opens_at: null, closes_at: "2027-03-05T01:00:00+00:00", decision_due_at: "2027-02-20T02:00:00+00:00", updated_at: "2026-12-25T01:10:00+00:00", created_at: "2026-12-01T00:00:00+00:00" },
         ],
         error: null,

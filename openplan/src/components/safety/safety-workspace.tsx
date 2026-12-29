@@ -76,6 +76,7 @@ import {
   type SafetyLiveCrashRead,
   type SafetyProjectOption,
 } from "@/lib/safety/client-types";
+import { useFocusReturn } from "@/lib/ui/use-focus-return";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   describeGeocodingShortfall,
@@ -99,6 +100,9 @@ import { HighInjuryNetworkPanel, type HighInjuryNetworkReportTarget } from "./hi
 import { HIGH_INJURY_NETWORK_COLOR, highInjuryNetworkFeatureCollection, unbrokenGeometry } from "@/lib/safety/high-injury-network";
 import { describeMissingRoadName } from "@/lib/safety/road-context";
 import { fitInstructionFromGeometry } from "@/lib/cartographic/geometry-bbox";
+
+const NOTHING_MATCHES = "Nothing matches these filters in this area, so there is nothing to export.";
+const PROJECT_HAS_NO_AREA = "This project has no study area yet. Set it on the project first, or choose No project.";
 
 function CutoffProvenanceLink({
   provenance,
@@ -399,8 +403,8 @@ type SafetyWorkspaceProps = {
   actorId?: string;
   workspaceId: string;
   /**
-   * reports.write. Retrieval stays offered to every role: the route reads
-   * crashes for a read-only member wherever nothing would be stored.
+   * reports.write. Without it, retrieval is not offered: every registered
+   * crash source is stored, so the route would refuse.
    */
   canWriteReports: boolean;
   latestIngest: SafetyIngestSummary | null;
@@ -560,6 +564,7 @@ export function SafetyWorkspace({
   const [ingesting, setIngesting] = useState(false);
   const [ingestElapsedSeconds, setIngestElapsedSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [retrievalHeader, returnFocus] = useFocusReturn<HTMLElement>();
   useEffect(() => {
     if (!ingesting) {
       setIngestElapsedSeconds(0);
@@ -952,7 +957,9 @@ export function SafetyWorkspace({
         if (res.status === 401 || res.status === 403) {
           setError("Check that you are signed in and have permission to save crashes. Then try again.");
         } else if (res.status === 409) {
-          setError("The area does not match this project. Open Safety from the project or clear the project selection.");
+          setError(body?.areaMatch === "no_project_area"
+            ? PROJECT_HAS_NO_AREA
+            : "The area does not match this project. Open Safety from the project or clear the project selection.");
         } else if (res.status === 400) {
           setError("Check the study boundary and years, then try again.");
         } else {
@@ -1065,11 +1072,14 @@ export function SafetyWorkspace({
         setFailedAttempt(summary);
         // A failed attempt can have a successful HTTP response. Keep its
         // timestamp and source details in coverage, with advice at the button.
-        setError(summary.fetchError === CRASH_STORE_NEEDS_WRITE_ACCESS
-          ? "Ask an editor to retrieve and save the crashes."
-          : describeCrashRetrievalFailure(summary.fetchError).kind === "not_saved"
+        if (summary.fetchError === CRASH_STORE_NEEDS_WRITE_ACCESS) {
+          // The note that replaces the button says who can do this.
+          returnFocus("ask-editor");
+        } else {
+          setError(describeCrashRetrievalFailure(summary.fetchError).kind === "not_saved"
             ? "OpenPlan could not save the crash data. Try again in a few minutes."
             : "The source did not return the requested crash data. Try again in a few minutes.");
+        }
       } else {
         // A live read must not survive alongside a stored acquisition.
         setLiveRead(null);
@@ -1114,7 +1124,7 @@ export function SafetyWorkspace({
     } finally {
       setIngesting(false);
     }
-  }, [workspaceId, bbox, countyCode, projectId, years, yearWindow, place, drawnBoundary, areaKey, corridorText]);
+  }, [workspaceId, bbox, countyCode, projectId, years, yearWindow, place, drawnBoundary, areaKey, corridorText, returnFocus]);
 
   // Every acquisition and response belongs to the area it was retrieved for
   // and to no other. Keep the matching server-provided acquisition on initial
@@ -1212,8 +1222,10 @@ export function SafetyWorkspace({
   // returned nothing.
   const nothingRetrieved = onlyAttemptHasNoResult && !liveRead;
   const retrievalFailure = failedAttempt ? describeCrashRetrievalFailure(failedAttempt.fetchError) : null;
-  // A member who may not store crashes gets the same refusal every time.
-  const retryCannotHelp = failedAttempt?.fetchError === CRASH_STORE_NEEDS_WRITE_ACCESS;
+  const refusedToStore = failedAttempt?.fetchError === CRASH_STORE_NEEDS_WRITE_ACCESS;
+  // Every registered source is stored, so the route refuses a read-only member
+  // wherever it finds crashes. A role lowered since the page loaded is refused too.
+  const editorMustRetrieve = refusedToStore || !canWriteReports;
   const shownDataRetrievedAt = liveRead?.retrievedAt ?? ingest?.createdAt ?? null;
 
   const selectedCrash = useMemo(
@@ -1578,7 +1590,7 @@ export function SafetyWorkspace({
             padding and its clamp(2rem,3vw,2.8rem) title without touching a
             shared stylesheet that twenty other modules render.
           */}
-          <header className="module-intro-card shrink-0 rounded-none border-0 border-b p-4">
+          <header ref={retrievalHeader} className="module-intro-card shrink-0 rounded-none border-0 border-b p-4">
             <div className="module-intro-body mt-0">
               <h1 className="module-intro-title text-xl">Safety</h1>
               <p className="module-intro-description text-xs">
@@ -1618,7 +1630,7 @@ export function SafetyWorkspace({
                   </label>
                 </form>
               )}
-              <label className="flex flex-col gap-1 text-xs">
+              {editorMustRetrieve ? null : <><label className="flex flex-col gap-1 text-xs">
                 <span className="text-muted-foreground">Years</span>
                 <select
                   value={yearWindow}
@@ -1641,9 +1653,17 @@ export function SafetyWorkspace({
                 className="module-intro-action"
               >
                 {ingesting ? "Retrieving crashes…" : "Retrieve crash data"}
-              </button>
+              </button></>}
             </div>
+            {editorMustRetrieve && ingest?.status !== "no_coverage" ? (
+              <p data-focus-key="ask-editor" tabIndex={-1} className="mt-2 text-xs text-muted-foreground">Ask an editor to retrieve and save the crashes.</p>
+            ) : null}
             {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
+            {error === PROJECT_HAS_NO_AREA && projectId ? (
+              <Link href={`/projects/${projectId}#project-identity`} className="mt-1 inline-block text-sm underline underline-offset-2">
+                Set the project&rsquo;s study area
+              </Link>
+            ) : null}
             {/* Said before the press (KI-2026-08-31-015): an acquisition is
                 attached to a project when it is made, and only a project's
                 acquisitions can be chosen as report evidence. */}
@@ -1806,7 +1826,9 @@ export function SafetyWorkspace({
         severityCompleteness={activeCompleteness}
         sourceConfigured={sourceConfigured}
         noSourceMessage={
-          bbox
+          editorMustRetrieve
+            ? "There are no retrieved crashes to filter yet."
+            : bbox
             ? "No crash source has answered for this study area yet, so there is nothing to filter. Use the retrieval button at the top of the page; if no source covers this area, OpenPlan will say so rather than showing an empty map."
             : "Filters appear after you choose a study area and retrieve crashes."
         }
@@ -1821,7 +1843,7 @@ export function SafetyWorkspace({
             className={`flex flex-col items-start gap-2${nothingRetrieved ? "" : " mb-3 border-b pb-3"}`}
           >
             <p className="font-medium text-destructive">{retrievalFailure.title}</p>
-            {retryCannotHelp ? <p>{retrievalFailure.reason}</p> : retrievalFailure.reason ? (
+            {refusedToStore ? <p>{retrievalFailure.reason}</p> : retrievalFailure.reason ? (
               <OperatorDetail summary="Details for the site administrator">
                 <p className="break-words">{retrievalFailure.reason}</p>
               </OperatorDetail>
@@ -1832,7 +1854,7 @@ export function SafetyWorkspace({
                 ? ""
                 : ` Still showing the crashes retrieved ${formatWorkspaceRecordTime(shownDataRetrievedAt, calendar)}.`}
             </p>
-            {retryCannotHelp ? null : (
+            {editorMustRetrieve ? null : (
               <button
                 type="button"
                 onClick={() => void runIngest()}
@@ -1859,7 +1881,7 @@ export function SafetyWorkspace({
                 Still showing the crashes retrieved {formatWorkspaceRecordTime(shownDataRetrievedAt, calendar)}.
               </p>
             )}
-            {unfinishedIsOverdue ? (
+            {unfinishedIsOverdue && !editorMustRetrieve ? (
               <button
                 type="button"
                 onClick={() => void runIngest()}
@@ -1946,7 +1968,7 @@ export function SafetyWorkspace({
             {ingest.status === "ready" ? (
               <YearsNotReadNote
                 years={storedYearsNotRead}
-                onRetry={failedAttempt || unfinishedAttempt ? null : () => void runIngest()}
+                onRetry={failedAttempt || unfinishedAttempt || editorMustRetrieve ? null : () => void runIngest()}
                 retrying={ingesting}
                 canRetry={Boolean(bbox)}
               />
@@ -2017,7 +2039,7 @@ export function SafetyWorkspace({
             ) : <>
             {Array.isArray(response?.ksiConcentrations) && response.ksiConcentrations.length > 0 ? (
               <section className="rounded-lg border border-border/70 bg-muted/20 p-3">
-                <h2 className="text-sm font-semibold">Highest observed KSI concentrations</h2>
+                <h2 className="text-sm font-semibold">Highest concentrations of killed or seriously injured (KSI) crashes</h2>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Ranked from every stored fatal and serious-injury crash in this selected area,
                   not only the dots the map can draw. A concentration is two or more crashes within
@@ -2094,7 +2116,7 @@ export function SafetyWorkspace({
               <section className="rounded-lg border border-border/70 bg-muted/20 p-3">
                 <h2 className="text-sm font-semibold">Community burden screen</h2>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  The same mapped KSI crashes are grouped by Census tract and ranked by observed
+                  The same mapped fatal and serious-injury crashes are grouped by Census tract and ranked by observed
                   count. Demographics come from {response.ksiEquityDemographicSource.label} {response.ksiEquityDemographicSource.vintage} and are compared with medians for tracts intersecting the selected area.
                   Counts per 100,000 residents are not adjusted for roadway exposure, travel, or
                   time. This is screening context, not a causal, protected-class, or legal disparity finding.
@@ -2103,12 +2125,12 @@ export function SafetyWorkspace({
                   {response.ksiEquityTracts.slice(0, 5).map((tract) => (
                     <li key={tract.geoid} className="rounded-md border border-border/60 bg-background/60 p-2 text-xs">
                       <p className="font-semibold">
-                        {tract.rank}. {tract.tractName ?? `Census tract ${tract.geoid}`} · {tract.ksiCrashCount.toLocaleString("en-US")} KSI crashes
+                        {tract.rank}. {tract.tractName ?? `Census tract ${tract.geoid}`} · {tract.ksiCrashCount.toLocaleString("en-US")} fatal or serious-injury {tract.ksiCrashCount === 1 ? "crash" : "crashes"}
                       </p>
                       <p className="text-muted-foreground">
                         {tract.ksiPer100k === null
                           ? "Resident-normalized rate not available"
-                          : `${tract.ksiPer100k.toFixed(1)} KSI crashes per 100,000 tract residents`} · {tract.fatalCrashCount.toLocaleString("en-US")} fatal · {tract.seriousInjuryCrashCount.toLocaleString("en-US")} serious injury
+                          : `${tract.ksiPer100k.toFixed(1)} per 100,000 tract residents`} · {tract.fatalCrashCount.toLocaleString("en-US")} fatal · {tract.seriousInjuryCrashCount.toLocaleString("en-US")} serious injury
                       </p>
                       <p className="text-muted-foreground">
                         {describeTractMetric("Poverty", tract.pctPoverty, tract.areaMedianPctPoverty)} · {describeTractMetric("Nonwhite population", tract.pctNonwhite, tract.areaMedianPctNonwhite)} · {describeTractMetric("Zero-vehicle households", tract.pctZeroVehicle, tract.areaMedianPctZeroVehicle)}
@@ -2119,12 +2141,12 @@ export function SafetyWorkspace({
               </section>
             ) : response?.ksiEquityTracts === null ? (
               <p className="text-muted-foreground">
-                OpenPlan could not compare mapped KSI crashes with community conditions. The crash
+                OpenPlan could not compare mapped fatal and serious-injury crashes with community conditions. The crash
                 counts still loaded; this demographic comparison did not.
               </p>
             ) : response && Array.isArray(response.ksiEquityTracts) && response.ksiEquityTracts.length === 0 ? (
               <p className="text-muted-foreground">
-                No loaded Census tract demographics overlap the mapped KSI crashes in this area, so
+                No loaded Census tract demographics overlap the mapped fatal and serious-injury crashes in this area, so
                 community burden is not determined here. The crash workflow remains available.
               </p>
             ) : null}
@@ -2405,13 +2427,14 @@ export function SafetyWorkspace({
               // unfinished one may still hold crashes here. The note then names
               // the next step and claims nothing about storage.
               disabledReason={
-                liveRead || !bbox ? null :
+                liveRead ? (liveRead.collection.features.length > 0 && visibleFeatures.length === 0 ? NOTHING_MATCHES : null) :
+                !bbox ? null :
                 !response ? "Nothing to export until crashes load." :
                 !ingest && response.matchedCount === 0 ? "Retrieve crashes for this area first." :
                 ingest?.status === "no_coverage" ? "No source covers this area, so there is nothing to export." :
                 response.custodyWarning ? response.custodyWarning :
                 response.matchedCount > 0 ? null :
-                "Nothing matches these filters in this area, so there is nothing to export."
+                NOTHING_MATCHES
               }
             />
           </div>}

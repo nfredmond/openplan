@@ -99,10 +99,10 @@ describe("ExploreHoverInspector", () => {
       />
     );
 
-    expect(screen.getByText("Crash inspector")).toBeInTheDocument();
+    expect(screen.getByText("Crash")).toBeInTheDocument();
     expect(screen.getAllByText("Fatal crash").length).toBeGreaterThan(0);
-    expect(screen.getByText("Fatal / Ped only")).toBeInTheDocument();
+    expect(screen.getByText("Fatal / Walking only")).toBeInTheDocument();
     expect(screen.getByText("2024")).toBeInTheDocument();
-    expect(screen.getByText("Ped")).toBeInTheDocument();
+    expect(screen.getByText("Walking")).toBeInTheDocument();
   });
 });

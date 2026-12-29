@@ -69,7 +69,9 @@ export async function GET(request: NextRequest) {
     // a roster or the reminder settings must not refresh the last successful
     // sweep shown in My Work. A workspace whose assignees have all left is not
     // a failed read. One workspace's missing calendar is not checked here: it
-    // would hold back every workspace's sweep.
+    // would hold back every workspace's sweep. A source that reached the page
+    // ceiling is logged below and does not count either: the rows it left out
+    // are the oldest overdue ones, and they would be left out again every day.
     const failedRead = Object.values(result.perSource).some(source => source.failed);
     if (!result.writeError && !failedRead && !result.emailsFailed
       && !result.workspacesWithoutRoster.length && !result.reminderPreferencesUnavailable) {

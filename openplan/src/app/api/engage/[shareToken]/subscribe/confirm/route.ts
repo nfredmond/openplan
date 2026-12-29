@@ -34,10 +34,15 @@ async function readLink(supabase: ServiceClient, request: NextRequest, context: 
     return { page: subscriptionLinkPage("Invalid confirmation link", "This confirmation link is missing or malformed.") };
   }
 
+  // The status filter is the access control: this is a service-role client and
+  // the confirmation token is not checked yet. A draft, closed or archived
+  // campaign matches no row, as on the public page, so an old email can neither
+  // read its title nor add a subscriber to it.
   const campaignResult = await supabase
     .from("engagement_campaigns")
     .select("id, title")
     .eq("share_token", shareToken)
+    .eq("status", "active")
     .maybeSingle();
 
   // A campaign this deployment could not READ is not an expired link. Telling a
@@ -71,7 +76,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
   const audit = createApiAuditLogger("engagement.subscribe.confirm", request);
   const link = await readLink(createServiceRoleClient(), request, context, audit);
   if (link.page) return link.page;
-  return subscriptionLinkPage("Get email updates?", `Updates about "${link.campaign.title}" will come to this email address.`, {
+  // The token is not checked until the button is pressed, so this page names no campaign.
+  return subscriptionLinkPage("Get email updates?", "Updates about this project will come to this email address.", {
     button: "Confirm email updates",
   });
 }

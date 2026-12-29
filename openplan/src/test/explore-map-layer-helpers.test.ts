@@ -12,9 +12,13 @@ import {
   formatCurrency,
   formatPercent,
   formatSourceToken,
+  compareMapViews,
+  describeMapViewMatch,
   getComparisonNarrativeLead,
   prioritizeMapComparisonRows,
 } from "@/app/(app)/explore/_components/_helpers";
+import { describeMovement } from "@/lib/analysis/compare";
+import { summarizeMapViewState } from "@/lib/analysis/map-view-state";
 import { screeningScorePaint } from "@/lib/cartographic/screening-score-ramp";
 import { buildAnalysisCorridorFillExpression } from "@/app/(app)/explore/_components/explore-analysis-layer-install";
 import type { AnalysisContextResponse } from "@/app/(app)/explore/_components/_types";
@@ -110,23 +114,42 @@ describe("explore map layer helpers", () => {
     ]);
   });
 
-  it("selects the comparison narrative lead from metric and map-context movement", () => {
-    expect(getComparisonNarrativeLead(2, 0)).toMatchObject({
-      title: "Metric movement is supported by aligned map posture.",
-      tone: "success",
+  it("leads with what was compared, and counts only that", () => {
+    const moved = describeMovement([{ delta: 2 }, { delta: 0 }, { delta: null }]);
+    const oneScore = describeMovement([{ delta: 2 }, { delta: null }, { delta: null }, { delta: null }]);
+    const full = describeMovement([{ delta: 0 }, { delta: 0 }]);
+    const match = { label: "Map settings match", tone: "success" as const };
+
+    expect(getComparisonNarrativeLead(full, full, match)).toEqual({
+      title: "No change in 2 figures.", detail: "Map settings match.", tone: "neutral",
     });
-    expect(getComparisonNarrativeLead(2, 1)).toMatchObject({
-      title: "Metric movement is present, but the evidence frame changed.",
+    expect(getComparisonNarrativeLead(moved, oneScore, match)).toEqual({
+      title: "1 of 2 compared figures changed.",
+      detail: "1 of the 4 scores could be compared. Map settings match.",
       tone: "warning",
     });
-    expect(getComparisonNarrativeLead(0, 1)).toMatchObject({
-      title: "Scores are flat, but the evidence frame is not.",
-      tone: "warning",
+    const none = describeMovement([{ delta: null }, { delta: null }]);
+    expect(getComparisonNarrativeLead(none, none, match).title).toBe("Nothing could be compared.");
+    expect(getComparisonNarrativeLead(none, none, match).detail).toMatch(/^No score or count has a value in both runs\./);
+    expect(getComparisonNarrativeLead(none, none, match, "The runs use different crash sources.").detail)
+      .toMatch(/^The runs use different crash sources\./);
+  });
+
+  it("never counts a setting a run did not record as a difference", () => {
+    const saved = summarizeMapViewState({
+      tractMetric: "poverty", showTracts: true, showCrashes: true, crashSeverityFilter: "all", crashUserFilter: "all", activeDatasetOverlayId: null,
     });
-    expect(getComparisonNarrativeLead(0, 0)).toMatchObject({
-      title: "Both score movement and map posture are stable.",
-      tone: "neutral",
-    });
+    const rows = compareMapViews(saved, []);
+    expect(rows.map((row) => row.baseline)).toEqual(rows.map(() => "Not recorded"));
+    expect(rows.every((row) => row.changed === null)).toBe(true);
+    expect(describeMapViewMatch(rows)).toEqual({ label: "Map settings not recorded", tone: "neutral" });
+
+    const partly = compareMapViews(saved, summarizeMapViewState({ tractMetric: "income", showTracts: true }));
+    expect(partly.filter((row) => row.changed).map((row) => row.label)).toEqual(["Tract theme"]);
+    expect(describeMapViewMatch(partly)).toEqual({ label: "1 map setting differs", tone: "warning" });
+    expect(describeMapViewMatch(compareMapViews(saved, summarizeMapViewState({ showTracts: true }))).label)
+      .toBe("Recorded map settings match");
+    expect(describeMapViewMatch(compareMapViews(saved, saved))).toEqual({ label: "Map settings match", tone: "success" });
   });
 
   it("formats source tokens and numeric display values for Explore side panels", () => {

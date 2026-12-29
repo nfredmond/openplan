@@ -20,16 +20,35 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
 const campaignRead = vi.fn();
+const updateSubscription = vi.fn();
+const subscriptionRead = vi.fn();
 let subscription: Row;
+let campaignStatus: string;
 let writeError: { code: string; message: string } | null;
 
 const fakeSupabase = {
   from: vi.fn((table: string) => {
     if (table === "engagement_campaigns") {
-      return { select: () => ({ eq: () => ({ maybeSingle: campaignRead }) }) };
+      const filters: Row = {};
+      const query = {
+        eq: (column: string, value: unknown) => ((filters[column] = value), query),
+        maybeSingle: () => campaignRead(filters),
+      };
+      return { select: () => query };
     }
     return {
+      select: (projection: string) => ({
+        eq: (column: string, token: string) => ({
+          maybeSingle: async () => {
+            subscriptionRead(table, projection, column, token);
+            if (subscription[column] !== token) return { data: null, error: null };
+            const { data, error } = await campaignRead({ share_token: TOKEN, status: campaignStatus });
+            return { data: data ? { engagement_campaigns: { title: data.title } } : null, error };
+          },
+        }),
+      }),
       update: (patch: Row) => {
+        updateSubscription(patch);
         const filters: Row = {};
         const query = {
           eq: (column: string, value: unknown) => ((filters[column] = value), query),
@@ -78,8 +97,17 @@ async function pageText(response: Response): Promise<string> {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  campaignRead.mockReset();
   writeError = null;
-  campaignRead.mockResolvedValue({ data: { id: "c1", title: `Downtown <b>"plan"</b>` }, error: null });
+  campaignStatus = "active";
+  // The campaign read answers as the database would: only a row every filter matches.
+  campaignRead.mockImplementation(async (filters: Row) => ({
+    data:
+      filters.share_token === TOKEN && filters.status === campaignStatus
+        ? { id: "c1", title: `Downtown <b>"plan"</b>` }
+        : null,
+    error: null,
+  }));
   subscription = {
     id: "s1",
     campaign_id: "c1",
@@ -98,7 +126,25 @@ describe("opening an emailed link", () => {
       expect(response.status).toBe(200);
     }
     expect(subscription).toEqual(before);
-    expect(fakeSupabase.from).not.toHaveBeenCalledWith("engagement_subscriptions");
+    expect(updateSubscription).not.toHaveBeenCalled();
+  });
+
+  it("names only the project linked to the unsubscribe token, as escaped text", async () => {
+    const html = await (await unsubscribe("GET")).text();
+    expect(html).toContain("Downtown &lt;b&gt;&quot;plan&quot;&lt;/b&gt;");
+    expect(html).not.toMatch(/campaign|stop-token/i);
+    expect(subscriptionRead).toHaveBeenCalledWith("engagement_subscriptions", "engagement_campaigns(title)", "unsubscribe_token", "stop-token");
+    expect(await pageText(await unsubscribe("POST"))).not.toMatch(/campaign/i);
+  });
+
+  it("keeps the opt-out button but gives no title on an unknown token or a lookup failure", async () => {
+    campaignRead.mockResolvedValueOnce({ data: null, error: { message: "private detail" } });
+    for (const token of ["unknown", "stop-token"]) {
+      const text = await pageText(await unsubscribe("GET", token));
+      expect(text).toContain("Stop these updates");
+      expect(text).not.toMatch(/Downtown|campaign|private detail/i);
+    }
+    expect(updateSubscription).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -119,9 +165,8 @@ describe("opening an emailed link", () => {
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
   });
 
-  it("names the campaign as text, never as markup", async () => {
-    const html = await (await confirm("GET")).text();
-    expect(html).toContain("Downtown &lt;b&gt;&quot;plan&quot;&lt;/b&gt;");
+  it("names no campaign before the token is checked", async () => {
+    expect(await (await confirm("GET")).text()).not.toContain("Downtown");
   });
 });
 
@@ -129,6 +174,8 @@ describe("pressing the button", () => {
   it("confirms the subscription and names the campaign", async () => {
     const html = await (await confirm("POST")).text();
     expect(html).toContain("You&#39;re subscribed");
+    // Named as text, never as markup.
+    expect(html).toContain("Downtown &lt;b&gt;&quot;plan&quot;&lt;/b&gt;");
     expect(html).not.toContain("<form");
     expect(subscription).toMatchObject({ confirmed: true, unsubscribed_at: null });
     expect(subscription.confirmed_at).toEqual(expect.any(String));
@@ -138,6 +185,13 @@ describe("pressing the button", () => {
     subscription.confirmed = true;
     expect(await pageText(await unsubscribe("POST"))).toContain("You're unsubscribed");
     expect(subscription).toMatchObject({ confirmed: false, unsubscribed_at: expect.any(String) });
+  });
+
+  it("still stops the updates after the campaign closes", async () => {
+    campaignStatus = "closed";
+    subscription.confirmed = true;
+    expect(await pageText(await unsubscribe("POST"))).toContain("You're unsubscribed");
+    expect(subscription.confirmed).toBe(false);
   });
 
   it("does not let an old confirmation link undo an opt-out", async () => {
@@ -175,6 +229,16 @@ describe.each(["GET", "POST"] as const)("a confirmation link that cannot be used
   it("says the link expired only when the read SUCCEEDED and found no campaign", async () => {
     campaignRead.mockResolvedValue({ data: null, error: null });
     expect(await (await confirm(method)).text()).toContain("Confirmation link expired");
+  });
+
+  it.each(["draft", "closed", "archived"])("neither names nor confirms a %s campaign", async (status) => {
+    campaignStatus = status;
+    const html = await (await confirm(method)).text();
+
+    expect(html).toContain("Confirmation link expired");
+    expect(html).not.toContain("Downtown");
+    expect(html).not.toContain("<form");
+    expect(subscription.confirmed).toBe(false);
   });
 
   it.each([

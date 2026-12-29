@@ -1,4 +1,5 @@
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { comparableAwardFunding, comparableFundingText } from "@/lib/grants/award-handoff";
 import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
 import Link from "next/link";
@@ -24,7 +25,6 @@ import { formatCurrency } from "@/lib/grants/award-currency";
 import {
   getReimbursementActionLabel,
   isDecisionSoon,
-  isInvoiceOverdue,
   resolveProjectExactBillingTriageTarget,
 } from "@/lib/grants/page-helpers";
 
@@ -298,13 +298,13 @@ export function GrantsAwardsReimbursementSection({
               const exactBillingTriageInvoice = resolveProjectExactBillingTriageTarget(item.linkedInvoices.filter((invoice) => presentation.openAwardIds.includes(invoice.funding_award_id ?? "")));
               const actionLabel = presentation.financiallyClosed ? "Review closed reimbursement records"
                 : presentation.closureUnassessed && presentation.openAwardIds.length === 0 ? "Review closure records"
-                  : getReimbursementActionLabel(presentation.reimbursementStatus);
+                  : getReimbursementActionLabel(presentation.reimbursementStatus, canWriteInvoices);
               const exactBillingTriageHref = exactBillingTriageInvoice
                 ? buildInvoiceTriageHref({
                     workspaceId,
                     invoiceId: exactBillingTriageInvoice.id,
                     linkage: "linked",
-                    overdue: isInvoiceOverdue(exactBillingTriageInvoice.status, exactBillingTriageInvoice.due_date) ? "overdue" : "all",
+                    overdue: isInvoiceOverdue(exactBillingTriageInvoice.status, exactBillingTriageInvoice.due_date, new Date(), workspaceCalendar) ? "overdue" : "all",
                     projectId: item.project.id,
                   })
                 : null;

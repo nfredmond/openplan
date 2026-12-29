@@ -53,7 +53,7 @@ export type ProjectFactSheetInput = {
   };
   /** The project's own geometry, read in full. The sheet draws it or says there is none. */
   geography: PacketGeographyInput;
-  /** Milestones and deliverables not complete and due today or later, soonest first. */
+  /** Milestones and deliverables not complete and not overdue, soonest first. */
   upcoming: Array<{ title: string; dueDate: string }>;
   /** How many of them the project has in all. Overdue and finished ones are not counted. */
   upcomingCount: number;

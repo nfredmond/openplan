@@ -6,10 +6,12 @@ import { navLabel } from "@/components/nav/nav-registry";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import { CorridorUpload } from "@/components/corridor/CorridorUpload";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
+import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { parseCorridorText, type ResolvedStudyArea } from "@/lib/models/study-area";
+import { parseCorridorText } from "@/lib/models/study-area";
 import type { PlaceBoundaryResponse } from "@/lib/api/place-geographies";
 import type { CorridorGeometry, HomeGeographyLoadState } from "./_types";
+import type { InheritedStudyArea } from "./use-explore-study-area";
 
 /**
  * The study area for an Analysis Studio run — two ways in, one boundary out.
@@ -44,6 +46,8 @@ import type { CorridorGeometry, HomeGeographyLoadState } from "./_types";
  */
 
 type ExploreStudyAreaPanelProps = {
+  /** Leaves out the inputs and keeps what says which area the map shows. */
+  readOnly?: boolean;
   /** The page's study area. `null` until something sets one. */
   corridorGeojson: CorridorGeometry | null;
   /** Publishes a new study area, or `null` when it is cleared. */
@@ -55,7 +59,12 @@ type ExploreStudyAreaPanelProps = {
    * is the page's job; this panel only needs to recognize it so it can say where
    * the area came from.
    */
-  studyArea: ResolvedStudyArea;
+  studyArea: InheritedStudyArea;
+  /** The chosen project's area, when a different one is on screen. Offered, never applied. */
+  offeredArea?: InheritedStudyArea | null;
+  onUseOfferedArea?: () => void;
+  /** A project chosen on this page that has no area of its own. */
+  projectWithoutArea?: { id: string; name: string } | null;
   homeGeographyLoadState: HomeGeographyLoadState;
   /**
    * The project named in `?projectId=`, when it was read and belongs to this
@@ -74,10 +83,14 @@ type ExploreStudyAreaPanelProps = {
 };
 
 export function ExploreStudyAreaPanel({
+  readOnly = false,
   corridorGeojson,
   onCorridorChange,
   onPlaceResolved,
   studyArea,
+  offeredArea = null,
+  onUseOfferedArea,
+  projectWithoutArea = null,
   homeGeographyLoadState,
   openedForProject,
   projectAreaNotice,
@@ -131,12 +144,19 @@ export function ExploreStudyAreaPanel({
   // project area has no name at all, and inventing "Custom study area" for it
   // would hide that it was inherited rather than picked.
   const inheritedPlace = studyArea.label ? ` (${studyArea.label})` : "";
-  const inheritedFromCopy =
-    studyArea.origin === "project"
-      ? `Prefilled from the study area of ${
-          openedForProject?.name ?? "the project this page was opened for"
-        }${inheritedPlace}. Change or clear it here. The project record itself is not affected.`
-      : `Prefilled from this workspace's home geography${inheritedPlace}. Change or clear it here. The workspace setting itself is not affected.`;
+  const fromProject = studyArea.origin === "project";
+  const inheritedFrom = `${
+    fromProject
+      ? `the study area of ${studyArea.projectName ?? "the project this page was opened for"}`
+      : "this workspace's home geography"
+  }${inheritedPlace}`;
+  const inheritedFromCopy = readOnly
+    ? `The map shows ${inheritedFrom}.`
+    : `Prefilled from ${inheritedFrom}. Change or clear it here. The ${
+        fromProject ? "project record" : "workspace setting"
+      } itself is not affected.`;
+
+  if (readOnly && !projectAreaNotice && !inheritedIsCurrent) return null;
 
   return (
     <>
@@ -144,14 +164,18 @@ export function ExploreStudyAreaPanel({
         <div className="analysis-studio-header">
           <div className="analysis-studio-heading">
             <h2 className="analysis-studio-title">Study area</h2>
-            <p className="analysis-studio-description">
-              Search for a place or draw the area below. This sets the boundary for the run; it does
-              not analyze anything on its own.
-            </p>
+            {readOnly ? null : (
+              <p className="analysis-studio-description">
+                Search for a place or draw the area below. This sets the boundary for the run; it does
+                not analyze anything on its own.
+              </p>
+            )}
           </div>
-          <StatusBadge tone={hasStudyArea ? "success" : "neutral"}>
-            {hasStudyArea ? "Study area set" : "No study area yet"}
-          </StatusBadge>
+          {readOnly ? null : (
+            <StatusBadge tone={hasStudyArea ? "success" : "neutral"}>
+              {hasStudyArea ? "Study area set" : "No study area yet"}
+            </StatusBadge>
+          )}
         </div>
 
         <div className="analysis-studio-body">
@@ -180,7 +204,31 @@ export function ExploreStudyAreaPanel({
 
           {inheritedIsCurrent ? <p className="analysis-studio-note">{inheritedFromCopy}</p> : null}
 
-          {homeGeographyLoadState === "loaded" && studyArea.origin === "none" && !hasStudyArea ? (
+          {!readOnly && offeredArea ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="analysis-studio-note">
+                {offeredArea.projectName ?? "This project"} has its own study area
+                {offeredArea.label ? ` (${offeredArea.label})` : ""}.
+              </p>
+              <Button type="button" size="sm" variant="outline" onClick={onUseOfferedArea}>
+                Use the project&apos;s area
+              </Button>
+            </div>
+          ) : null}
+
+          {!readOnly && projectWithoutArea ? (
+            <p className="analysis-studio-note">
+              {projectWithoutArea.name} has no study area yet.{" "}
+              <Link
+                className="underline underline-offset-2"
+                href={`/projects/${projectWithoutArea.id}#project-identity`}
+              >
+                Set it on the project
+              </Link>
+            </p>
+          ) : null}
+
+          {!readOnly && homeGeographyLoadState === "loaded" && studyArea.origin === "none" && !hasStudyArea ? (
             <p className="analysis-studio-note">
               No home geography is set for this workspace, so nothing is preselected. A workspace owner
               or admin can set one in{" "}
@@ -191,14 +239,14 @@ export function ExploreStudyAreaPanel({
             </p>
           ) : null}
 
-          {homeGeographyLoadState === "unavailable" && studyArea.origin !== "project" ? (
+          {!readOnly && homeGeographyLoadState === "unavailable" && studyArea.origin !== "project" ? (
             <p className="analysis-studio-note">
               This workspace&apos;s home geography could not be checked, so nothing is preselected.
               Search for the place below.
             </p>
           ) : null}
 
-          <StudyAreaPicker
+          {readOnly ? null : <StudyAreaPicker
             corridorText={corridorText}
             onCorridorChange={handlePickerChange}
             onPlaceResolved={onPlaceResolved}
@@ -209,13 +257,15 @@ export function ExploreStudyAreaPanel({
             // inherited boundary anonymous. An uploaded file is an area the
             // panel cannot vouch for at all, so it carries no label.
             externalLabel={inheritedIsCurrent ? studyArea.originLabel : null}
-          />
+          />}
         </div>
       </section>
 
-      <div className="analysis-studio-surface-slot">
-        <CorridorUpload onUpload={handleUpload} isCurrentBoundary={uploadIsCurrent} />
-      </div>
+      {readOnly ? null : (
+        <div className="analysis-studio-surface-slot">
+          <CorridorUpload onUpload={handleUpload} isCurrentBoundary={uploadIsCurrent} />
+        </div>
+      )}
     </>
   );
 }

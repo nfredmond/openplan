@@ -45,6 +45,7 @@ import { isInterruptedModelRun } from "@/lib/models/run-status";
 import {
   GRANT_DECISION_LABEL,
   fundingAwardEndsWork,
+  fundingClosing,
   fundingClosingText,
   fundingDeadlineFacts,
   isCurrentFundingCall,
@@ -56,13 +57,14 @@ import {
   CLOSED_DELIVERABLE_STATUS,
   CLOSED_MILESTONE_STATUS,
   formatWorkDeadlineDate,
-  invoicePriority,
   isDeadlinePast,
+  isInvoiceOverdue,
   RETURNED_SUBMITTAL_STATUS,
   SETTLED_INVOICE_STATUSES,
   SUBMITTAL_STATUSES_NOT_OURS,
   submittalDeadline,
 } from "@/lib/work/deadlines";
+import { isTimestampPast, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 import type { MyWorkBlockId, MyWorkItem, MyWorkSourceId } from "./types";
 import { recordCodeLabel } from "@/lib/projects/project-record-fields";
@@ -164,6 +166,8 @@ export type MyWorkSourceContext = {
   limitPerSource: number;
   /** The workspace's IANA zone. A TIMESTAMPTZ is shown as its day on this calendar. */
   timeZone: string;
+  /** The same calendar with its source, which decides when a due day has passed. */
+  calendar: WorkspaceCalendar;
 };
 
 // ── row helpers ─────────────────────────────────────────────────────────────
@@ -295,11 +299,11 @@ const deliverablesSource: MyWorkSource = {
     { kind: "neq", column: "status", value: CLOSED_DELIVERABLE_STATUS },
     { kind: "notNull", column: "due_date" },
   ],
-  toItems: (rows, { now, timeZone }) =>
+  toItems: (rows, { now, calendar, timeZone }) =>
     rows.map((row) => {
       const project = embedded(row.projects);
       const dueOn = asString(row.due_date);
-      const overdue = isDeadlinePast(dueOn, now);
+      const overdue = isDeadlinePast(dueOn, now, calendar);
       const status = humanizeStatus(asString(row.status));
       const due = dueOn ? `due ${formatWorkDeadlineDate(dueOn, timeZone)}` : "no due date";
       return {
@@ -338,13 +342,13 @@ const milestonesSource: MyWorkSource = {
     { kind: "neq", column: "status", value: CLOSED_MILESTONE_STATUS },
     { kind: "notNull", column: "target_date" },
   ],
-  toItems: (rows, { now, timeZone }) => {
+  toItems: (rows, { now, calendar, timeZone }) => {
     const today = calendarDateInTimeZone(now, timeZone);
     // Recording the award's obligated date finishes the milestone too.
     return rows.filter((row) => !milestoneObligationMetOn(row, today)).map((row) => {
       const project = embedded(row.projects);
       const dueOn = asString(row.target_date);
-      const overdue = isDeadlinePast(dueOn, now);
+      const overdue = isDeadlinePast(dueOn, now, calendar);
       const phase = asString(row.phase_code);
       const awardId = asString(row.funding_award_id);
       const isObligation = asString(row.milestone_type) === "obligation";
@@ -392,11 +396,11 @@ const submittalsSource: MyWorkSource = {
     { kind: "notIn", column: "status", values: [...SUBMITTAL_STATUSES_NOT_OURS, RETURNED_SUBMITTAL_STATUS] },
     { kind: "notNull", column: "due_date" },
   ],
-  toItems: (rows, { now, timeZone }) =>
+  toItems: (rows, { now, calendar, timeZone }) =>
     rows.map((row) => {
       const project = embedded(row.projects);
       const dueOn = asString(row.due_date);
-      const overdue = isDeadlinePast(dueOn, now);
+      const overdue = isDeadlinePast(dueOn, now, calendar);
       const agency = asString(row.agency_label);
       const type = asString(row.submittal_type);
       const award = submittalAwardTitle(row);
@@ -435,12 +439,12 @@ const returnedSubmittalsSource: MyWorkSource = {
   orderAscending: false,
   dueColumn: "due_date",
   staticFilters: [{ kind: "eq", column: "status", value: RETURNED_SUBMITTAL_STATUS }],
-  toItems: (rows, { now, timeZone }) => rows.map((row) => {
+  toItems: (rows, { now, calendar, timeZone }) => rows.map((row) => {
     const dueOn = submittalDeadline(
       { status: RETURNED_SUBMITTAL_STATUS, due_date: asString(row.due_date), submitted_at: asString(row.submitted_at) },
       timeZone
     );
-    const overdue = isDeadlinePast(dueOn, now);
+    const overdue = isDeadlinePast(dueOn, now, calendar);
     return {
       sourceId: "returned_submittals",
       block: dueOn ? "deadlines" : "undated",
@@ -1012,11 +1016,11 @@ const landUsePlanActionsSource: MyWorkSource = {
   staticFilters: [
     { kind: "notIn", column: "status", values: ["completed", "deferred"] },
   ],
-  toItems: (rows, { now, timeZone }) => rows.map((row) => {
+  toItems: (rows, { now, calendar, timeZone }) => rows.map((row) => {
     const version = embedded(row.land_use_plan_versions);
     const plan = embedded(version?.land_use_plans);
     const dueOn = asString(row.due_on);
-    const overdue = isDeadlinePast(dueOn, now);
+    const overdue = isDeadlinePast(dueOn, now, calendar);
     const planId = asString(plan?.id);
     return {
       sourceId: "land_use_plan_actions",
@@ -1057,7 +1061,7 @@ const contractTasksSource: MyWorkSource = {
   table: "contract_active_tasks_my_work", select: "id, engagement_id, workspace_id, assignee_user_id, project_id, title, deadline",
   workspaceFilterColumn: "workspace_id", assigneeColumn: "assignee_user_id", orderColumn: "id", orderAscending: true, dueColumn: "deadline",
   staticFilters: [],
-  toItems: (rows,{now}) => rows.map(row => { const task=row,dueOn=asString(task?.deadline),overdue=dueOn?isDeadlinePast(dueOn,now):false;return { sourceId:"contract_tasks",block:dueOn?"deadlines":"undated",id:String(row.id),title:asString(task?.title)??"Contract task",projectId:asString(task?.project_id),projectName:null,dueOn,isOverdue:overdue,assigneeUserId:asString(row.assignee_user_id),ownerLabel:null,badge:{label:"Contract task",tone:overdue?"warning":"neutral"},detail:dueOn?`Agreed deadline ${dueOn}`:"Agreed deadline unrecorded",href:`/invoicing/engagements/${row.engagement_id}?tab=remaining`,dedupKey:null } satisfies MyWorkItem; }),
+  toItems: (rows,{now,calendar}) => rows.map(row => { const task=row,dueOn=asString(task?.deadline),overdue=dueOn?isDeadlinePast(dueOn,now,calendar):false;return { sourceId:"contract_tasks",block:dueOn?"deadlines":"undated",id:String(row.id),title:asString(task?.title)??"Contract task",projectId:asString(task?.project_id),projectName:null,dueOn,isOverdue:overdue,assigneeUserId:asString(row.assignee_user_id),ownerLabel:null,badge:{label:"Contract task",tone:overdue?"warning":"neutral"},detail:dueOn?`Agreed deadline ${dueOn}`:"Agreed deadline unrecorded",href:`/invoicing/engagements/${row.engagement_id}?tab=remaining`,dedupKey:null } satisfies MyWorkItem; }),
 };
 
 const workProgramPeriodsSource: MyWorkSource = {
@@ -1073,8 +1077,8 @@ const workProgramReviewsSource: MyWorkSource = {
   table: "program_work_program_reviews", select: "id, program_id, revision_id, assignee_user_id, due_on, status, programs!inner(title, workspace_id)",
   workspaceFilterColumn: "workspace_id", assigneeColumn: "assignee_user_id", orderColumn: "due_on", orderAscending: true, dueColumn: "due_on",
   staticFilters: [{ kind: "in", column: "status", values: ["pending", "returned"] }],
-  toItems: (rows, { now, timeZone }) => rows.map(row => {
-    const program = embedded(row.programs), dueOn = asString(row.due_on), overdue = isDeadlinePast(dueOn, now);
+  toItems: (rows, { now, calendar, timeZone }) => rows.map(row => {
+    const program = embedded(row.programs), dueOn = asString(row.due_on), overdue = isDeadlinePast(dueOn, now, calendar);
     return { sourceId: "work_program_reviews", block: dueOn ? "deadlines" : "undated", id: String(row.id),
       title: `${row.status === "returned" ? "Revise" : "Review"} ${asString(program?.title) ?? "work program"}`, projectId: null, projectName: null, dueOn, isOverdue: overdue,
       ...assigneeKey(row), ownerLabel: null, badge: dueOn ? deadlineBadge("OWP review", overdue) : { label: row.status === "returned" ? "Changes requested" : "OWP review", tone: "neutral" }, detail: dueOn ? `Due ${formatWorkDeadlineDate(dueOn, timeZone)}` : "No due date assigned",
@@ -1097,10 +1101,10 @@ const landUsePlanProcessSource: MyWorkSource = {
     { kind: "notNull", column: "due_on" },
     { kind: "notIn", column: "status", values: ["complete", "not_applicable"] },
   ],
-  toItems: (rows, { now, timeZone }) => rows.map((row) => {
+  toItems: (rows, { now, calendar, timeZone }) => rows.map((row) => {
     const plan = embedded(row.land_use_plans);
     const dueOn = asString(row.due_on);
-    const overdue = isDeadlinePast(dueOn, now);
+    const overdue = isDeadlinePast(dueOn, now, calendar);
     return {
       sourceId: "land_use_plan_process",
       block: "workspace_deadlines",
@@ -1131,10 +1135,10 @@ const landUsePlanReviewClosingSource: MyWorkSource = {
   orderColumn: "review_close_on",
   orderAscending: true,
   staticFilters: [{ kind: "eq", column: "status", value: "open" }],
-  toItems: (rows, { now, timeZone }) => rows.map((row) => {
+  toItems: (rows, { now, calendar, timeZone }) => rows.map((row) => {
     const plan = embedded(row.land_use_plans);
     const dueOn = asString(row.review_close_on);
-    const overdue = isDeadlinePast(dueOn, now);
+    const overdue = isDeadlinePast(dueOn, now, calendar);
     return {
       sourceId: "land_use_plan_review_closing",
       block: "workspace_deadlines",
@@ -1172,7 +1176,7 @@ const grantDecisionsSource: MyWorkSource = {
     { kind: "notNull", column: "decision_due_at" },
     { kind: "in", column: "decision_state", values: UNDECIDED_FUNDING_STATES },
   ],
-  toItems: (rows, { now, timeZone }) =>
+  toItems: (rows, { now, calendar, timeZone }) =>
     rows
       .map((row) => {
         // The predicates come from lib/operations/funding-decision-status.ts
@@ -1183,7 +1187,7 @@ const grantDecisionsSource: MyWorkSource = {
         const facts = fundingDeadlineFacts(row);
         if (!isFundingDecisionOutstanding(facts)) return null as MyWorkItem | null;
         const project = embedded(row.projects);
-        const overdue = isDeadlinePast(facts.decisionDueAt, now);
+        const overdue = isDeadlinePast(facts.decisionDueAt, now, calendar);
         const closing = fundingClosingText(facts, now, timeZone);
         return {
           sourceId: "grant_decisions",
@@ -1250,14 +1254,14 @@ const grantApplicationDueSource: MyWorkSource = {
     { kind: "eq", column: "decision_state", value: PURSUED_DECISION_STATE },
     { kind: "notIn", column: "opportunity_status", values: PURSUIT_ENDED_OPPORTUNITY_STATUSES },
   ],
-  toItems: (rows, { now, timeZone }) =>
+  toItems: (rows, { now, calendar, timeZone }) =>
     rows.filter((row) => !fundingAwardEndsWork(fundingDeadlineFacts(row))).map((row) => {
       const project = embedded(row.projects);
       const id = String(row.id);
-      const closesAt = asString(row.closes_at);
-      // closes_at is a full timestamp entered as a local date and time, so the
-      // shared rule compares instants.
-      const overdue = isDeadlinePast(closesAt, now);
+      // A moment somebody entered, or the plain day of a listing with no time.
+      // That day is the funder's, so it is past once it has ended everywhere.
+      const closesAt = fundingClosing(asString(row.closes_at));
+      const overdue = isTimestampPast(closesAt, now);
       const closes = formatWorkDeadlineDate(closesAt, timeZone);
       return {
         sourceId: "grant_application_due",
@@ -1441,11 +1445,11 @@ const awardExpendituresSource: MyWorkSource = {
     { kind: "notNull", column: "expenditure_deadline_at" },
     { kind: "neq", column: "spending_status", value: AWARD_FULLY_SPENT_STATUS },
   ],
-  toItems: (rows, { now, timeZone }) =>
+  toItems: (rows, { now, calendar, timeZone }) =>
     rows.map((row) => {
       const project = embedded(row.projects);
       const dueOn = awardSpendByDue(asString(row.expenditure_deadline_at));
-      const overdue = isDeadlinePast(dueOn, now);
+      const overdue = isDeadlinePast(dueOn, now, calendar);
       const risk = asString(row.risk_flag);
       return {
         sourceId: "award_expenditures",
@@ -1471,7 +1475,7 @@ const awardExpendituresSource: MyWorkSource = {
     }),
 };
 
-// ── 11. Invoice windows — invoicePriority's own vocabulary ───────────────────
+// ── 11. Invoice windows — the shared invoice rule ────────────────────────────
 
 const invoiceWindowsSource: MyWorkSource = {
   id: "invoice_windows",
@@ -1486,21 +1490,16 @@ const invoiceWindowsSource: MyWorkSource = {
   orderAscending: true,
   staticFilters: [
     { kind: "notNull", column: "due_date" },
-    // The same settled-status vocabulary the project control room's
-    // invoicePriority uses, imported rather than retyped.
+    // The same settled-status vocabulary `isInvoiceOverdue` uses, imported
+    // rather than retyped.
     { kind: "notIn", column: "status", values: SETTLED_INVOICE_STATUSES },
   ],
-  toItems: (rows, { now, timeZone }) =>
+  toItems: (rows, { now, calendar, timeZone }) =>
     rows.map((row) => {
       const project = embedded(row.projects);
       const dueOn = asString(row.due_date);
       const submittedTo = asString(row.submitted_to);
-      // OVERDUE IS THE CONTROL ROOM'S DEFINITION, NOT A SECOND ONE. Priority 0
-      // in `invoicePriority` is exactly "unsettled and past its due date" —
-      // asking that function instead of re-testing the date here is what keeps
-      // an invoice from reading as late on this page and current on the
-      // project's own invoice lane.
-      const overdue = invoicePriority({ status: asString(row.status), due_date: dueOn }, now) === 0;
+      const overdue = isInvoiceOverdue(asString(row.status), dueOn, now, calendar);
       return {
         sourceId: "invoice_windows",
         block: "workspace_deadlines",

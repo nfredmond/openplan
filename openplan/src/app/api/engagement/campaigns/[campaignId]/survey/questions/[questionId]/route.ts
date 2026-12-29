@@ -47,7 +47,7 @@ const patchQuestionSchema = z
 type RouteContext = { params: Promise<{ campaignId: string; questionId: string }> };
 
 const QUESTION_SELECT =
-  "id, campaign_id, category_id, question_type, prompt, help_text, required, is_active, sort_order, config_json, created_at, updated_at";
+  "id, campaign_id, category_id, question_type, prompt, help_text, required, is_active, status, sort_order, config_json, created_at, updated_at";
 
 async function authorize(request: NextRequest, campaignId: string) {
   const supabase = await createClient();
@@ -129,7 +129,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
     if (parsed.data.config !== undefined) {
       const configResult = validateSurveyConfig(existing.question_type as SurveyQuestionType, parsed.data.config);
-      if (!configResult.ok) return NextResponse.json({ error: `Invalid question configuration: ${configResult.message}` }, { status: 400 });
+      if (!configResult.ok) return NextResponse.json({ error: configResult.message }, { status: 400 });
       updates.config_json = configResult.config;
     }
 

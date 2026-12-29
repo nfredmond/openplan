@@ -83,7 +83,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         dueOnOrBefore: until,
         datedOnly: true,
         now,
-        timeZone,
+        calendar,
       }),
       loadWorkspaceDates(
         supabase as unknown as WorkspaceDatesSupabaseLike,
@@ -91,7 +91,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         today,
         until,
         now,
-        timeZone,
+        calendar,
         MY_WORK_MAX_LIMIT_PER_SOURCE
       ),
     ]);
@@ -146,8 +146,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const events = sortComingUp([...fromWork, ...dates.items]).filter(
-      (event) => event.dueOn >= today && event.dueOn <= until
+    // A date still open in a workspace with no time zone can sit just before today.
+    const events = sortComingUp([...fromWork, ...dates.missed, ...dates.items]).filter(
+      (event) => !event.overdue && event.dueOn <= until
     );
     if (events.length === 0) {
       return NextResponse.json({ error: "Nothing is due in the next 12 months.", code: "no_dates" }, { status: 404 });

@@ -17,6 +17,17 @@ const fromMock = vi.fn((table: string) => {
   if (table === "workspaces") return {
     select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { time_zone: "America/Los_Angeles" }, error: null }) }) }),
   };
+  if (table === "reports") return {
+    select: (columns: string) => ({
+      eq: (column: string, workspace: string) => ({
+        in: async (key: string, ids: string[]) => ({
+          data: columns === "id, title" && column === "workspace_id" && workspace === WORKSPACE_ID && key === "id"
+            && ids.includes(REPORT_ID) ? [{ id: REPORT_ID, title: "Crossing study" }] : [],
+          error: null,
+        }),
+      }),
+    }),
+  };
   if (table !== "assistant_action_executions") throw new Error(`Unexpected table: ${table}`);
   return {
     select(columns: string, options: { count: string }) {
@@ -111,6 +122,7 @@ vi.mock("@/components/assistant/approved-hold-recovery", () => ({ ApprovedHoldRe
 import AssistantActivityPage from "@/app/(app)/assistant-activity/page";
 
 const WORKSPACE_ID = "workspace-1";
+const REPORT_ID = "33333333-3333-4333-8333-333333333333";
 const APPROVER_ID = "99999999-9999-4999-8999-999999999999";
 
 const EXECUTIONS = [
@@ -152,6 +164,8 @@ const EXECUTIONS = [
 
 type Execution = Omit<(typeof EXECUTIONS)[number], "input_summary"> & {
   input_summary: { reportId: string } | null;
+  record_title?: string;
+  report_id?: string;
   actor_kind?: string; actor_agent_id?: string | null; approved_by_user_id?: string; approved_at?: string;
 };
 let rows: Execution[];
@@ -308,7 +322,18 @@ describe("AssistantActivityPage", () => {
     );
     expect(lines).toContain("Refused 0,Not recorded,2026-03-08 00:00,2026-03-09 00:10,Failed,Not recorded,Not recorded,,2026-03-08T08:00:00.000Z,");
     expect(csv).not.toMatch(/outside|PRIVATE|fed987|approval-1|user-1|planner_agent_quick_link|caller@/i);
-    for (const select of projections) expect(select).not.toMatch(/input_|error_message|approval_id|key|chat/);
+    // Only the two screen reads can ask for these individual record fields.
+    for (const [index, select] of projections.entries()) {
+      const fields = select.split(", ").filter((field) => field.includes("input_"));
+      if (index < 2) {
+        expect(fields).toEqual([
+          "record_title:input_summary->>title", "report_id:input_summary->>reportId", "project_id:input_summary->>projectId",
+          "opportunity_id:input_summary->>opportunityId", "invoice_id:input_summary->>invoiceId", "run_id:input_summary->>modelRunId",
+          "cycle_id:input_summary->>rtpCycleId", "feed_id:input_summary->>feedId", "campaign_id:input_summary->>campaignId",
+        ]);
+      } else expect(fields).toEqual([]);
+      expect(select).not.toMatch(/error_message|approval_id|key|chat/);
+    }
   });
 
   const exportQuery = "?" + new URLSearchParams({ ...period, workspaceId: WORKSPACE_ID });
@@ -370,7 +395,7 @@ describe("AssistantActivityPage", () => {
     mixedRows();
     await renderPage(newYearsEve);
     const row = (title: string) => screen.getByRole("heading", { name: title }).closest(".module-record-row")!.textContent;
-    expect(row("Create funding opportunity")).toMatch(/Saved by a workspace member$/);
+    expect(row("Create funding opportunity")).toContain("Saved by caller@example.gov");
     expect(row("Create funding opportunity")).not.toMatch(/Approval|approval/);
     expect(row("Generate report artifact")).toContain("Drafted by the Planner Agent · No approval needed");
     expect(row("Record stage-gate hold")).toContain("Authorship not recorded · Approval not recorded");
@@ -397,6 +422,41 @@ describe("AssistantActivityPage", () => {
     authGetUserMock.mockResolvedValue({ data: { user: null } });
     expect((await download(exportQuery)).status).toBe(401);
     expect(fromMock).not.toHaveBeenCalled();
+  });
+
+  it("names the member and record without showing inputs, account IDs or records outside this workspace", async () => {
+    rows = [
+      { ...EXECUTIONS[0], actor_kind: "user", execution_source: "manual", report_id: REPORT_ID },
+      { ...EXECUTIONS[1], actor_kind: "user", execution_source: "manual", record_title: "Culvert round two", user_id: "gone" },
+    ];
+    await renderPage();
+    expect(document.body.textContent).toContain("Saved by caller@example.gov");
+    expect(document.body.textContent).toContain("Crossing study");
+    expect(document.body.textContent).toContain("Culvert round two");
+    expect(document.body.textContent).toContain("a former member");
+    expect(document.body.textContent).not.toContain("Saved by a former member");
+    expect(document.body.innerHTML).not.toContain(REPORT_ID);
+    expect(projections[0].split(", ")).toEqual(expect.arrayContaining([
+      "user_id", "record_title:input_summary->>title", "report_id:input_summary->>reportId",
+    ]));
+  });
+
+  it("withholds names when the roster fails and the record is missing", async () => {
+    rosterError = { message: "PRIVATE" };
+    rows = [{ ...EXECUTIONS[0], actor_kind: "user", execution_source: "manual", report_id: APPROVER_ID }];
+    await renderPage();
+    expect(document.body.textContent).toContain("Saved by a member (name unavailable)");
+    expect(document.body.textContent).toContain("Record name unavailable");
+    expect(document.body.innerHTML).not.toContain(APPROVER_ID);
+    expect(document.body.textContent).not.toMatch(/Crossing study|PRIVATE|former member|@example/);
+  });
+
+  it("explains reversed dates and keeps both values without requesting the history", async () => {
+    await renderPage({ from: "2026-04-01", to: "2026-03-01" });
+    expect(screen.getByText(/From date is after the Through date/)).toBeTruthy();
+    expect(screen.getByLabelText("From")).toHaveValue("2026-04-01");
+    expect(screen.getByLabelText("Through")).toHaveValue("2026-03-01");
+    expect(executionsRangeMock).not.toHaveBeenCalled();
   });
 
   it("refuses malformed or inverted filters and shows a failed read without zero counts", async () => {

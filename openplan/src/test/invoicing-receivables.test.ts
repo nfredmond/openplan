@@ -97,25 +97,39 @@ describe("outstanding and overdue", () => {
   });
 
   it("overdue requires sent status, a valid due date, and a past due date", () => {
-    expect(isReceivableOverdue("sent", "2026-07-01", NOW)).toBe(true);
-    expect(isReceivableOverdue("sent", "2026-08-01", NOW)).toBe(false);
-    expect(isReceivableOverdue("draft", "2026-07-01", NOW)).toBe(false);
-    expect(isReceivableOverdue("paid", "2026-07-01", NOW)).toBe(false);
-    expect(isReceivableOverdue("void", "2026-07-01", NOW)).toBe(false);
-    expect(isReceivableOverdue("sent", null, NOW)).toBe(false);
-    expect(isReceivableOverdue("sent", "not-a-date", NOW)).toBe(false);
+    expect(isReceivableOverdue("sent", "2026-07-01", NOW, null)).toBe(true);
+    expect(isReceivableOverdue("sent", "2026-08-01", NOW, null)).toBe(false);
+    expect(isReceivableOverdue("draft", "2026-07-01", NOW, null)).toBe(false);
+    expect(isReceivableOverdue("paid", "2026-07-01", NOW, null)).toBe(false);
+    expect(isReceivableOverdue("void", "2026-07-01", NOW, null)).toBe(false);
+    expect(isReceivableOverdue("sent", null, NOW, null)).toBe(false);
+    expect(isReceivableOverdue("sent", "not-a-date", NOW, null)).toBe(false);
   });
 
   it("starts the day after the due date: due TODAY is not overdue, due yesterday is", () => {
     const dueToday = "2026-07-27"; // NOW is 2026-07-27T12:00:00Z
     const dueYesterday = "2026-07-26";
 
-    expect(isReceivableOverdue("sent", dueToday, NOW)).toBe(false);
-    expect(isReceivableOverdue("sent", dueYesterday, NOW)).toBe(true);
+    expect(isReceivableOverdue("sent", dueToday, NOW, null)).toBe(false);
+    expect(isReceivableOverdue("sent", dueYesterday, NOW, null)).toBe(true);
   });
 });
 
 describe("summarizeReceivables", () => {
+  it("retains counts but no shared amount for mixed-currency client invoices", () => {
+    const invoices = ["CAD", "USD"].map((currency_code) => ({
+      currency_code, engagement_id: "eng-1", status: "sent", subtotal_amount: 100,
+    }));
+    expect(summarizeReceivables(invoices, NOW, null)).toMatchObject({ sentCount: 2, totalAmount: null, outstandingAmount: null });
+    expect(buildEngagementBilledSummary({ id: "eng-1" }, invoices)).toMatchObject({ billedToDate: null, remaining: null });
+    expect(summarizeReceivables([invoices[0], { ...invoices[1], status: "void" }], NOW, null).totalAmount).toBe(100);
+    for (const currency_code of ["CAD", null]) {
+      const older = [{ ...invoices[0], currency_code }, { ...invoices[1], currency_code: null }];
+      expect(summarizeReceivables(older, NOW, null)).toMatchObject({ totalAmount: 200, outstandingAmount: 200 });
+      expect(buildEngagementBilledSummary({ id: "eng-1", not_to_exceed_amount: 150 }, older)).toMatchObject({ billedToDate: 200, remaining: -50, isOverNte: true });
+    }
+  });
+
   it("produces headline counts and amounts with void excluded from every amount", () => {
     const summary = summarizeReceivables(
       [
@@ -125,7 +139,8 @@ describe("summarizeReceivables", () => {
         { status: "paid", total_amount: 400 },
         { status: "void", total_amount: 5000 },
       ],
-      NOW
+      NOW,
+      null
     );
 
     expect(summary).toEqual({
@@ -144,8 +159,8 @@ describe("summarizeReceivables", () => {
   });
 
   it("is empty-safe", () => {
-    expect(summarizeReceivables(null).totalCount).toBe(0);
-    expect(summarizeReceivables(undefined).totalAmount).toBe(0);
+    expect(summarizeReceivables(null, NOW, null).totalCount).toBe(0);
+    expect(summarizeReceivables(undefined, NOW, null).totalAmount).toBe(0);
   });
 });
 

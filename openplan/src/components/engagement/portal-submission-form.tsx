@@ -231,6 +231,9 @@ export function PortalSubmissionForm({
   const [title, setTitle] = useState("");
   const [submittedBy, setSubmittedBy] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
+  // An upload can survive a failed submit and a reload. Older drafts have no filename.
+  const [uploadedPhotoName, setUploadedPhotoName] = useState<string | null>(null);
+  const photoName = photoFile?.name ?? uploadedPhotoName;
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<PortalDisclosureView | null>(null);
   const [website, setWebsite] = useState("");
@@ -304,23 +307,26 @@ export function PortalSubmissionForm({
           setInlineGeometry(parsedGeometry?.ok ? parsedGeometry.geometry : null);
           if(parsedGeometry?.ok && parsedGeometry.geometry)restoreStage.current?.(parsedGeometry.geometry);
           if (saved.receipt) { setReceipt(saved.receipt); setSubmitted(true); }
+          // A photo that reached the server before the reload is shown as attached, with a way to remove it.
+          const uploaded = !saved.receipt && localStorage.getItem(`openplan-engagement-photo:${shareToken}:${saved.requestId}`);
+          setUploadedPhotoName(uploaded ? (typeof saved.photoName === "string" ? saved.photoName : "") : null);
           if (saved.configurationVersionId && saved.configurationVersionId !== configurationVersionId && !saved.receipt) setDraftWarning("recovery.changed");
-          else if (saved.hadPhoto && !saved.receipt) setDraftWarning("recovery.photoRestored");
+          else if (saved.hadPhoto && !uploaded && !saved.receipt) setDraftWarning("recovery.photoRestored");
         }
         setDraftReady(true);
       } catch {
         setDraftWarning("recovery.unreadable");
       }
     });
-  }, [draftKey, previewMode, configurationVersionId]);
+  }, [draftKey, previewMode, configurationVersionId, shareToken]);
 
   useEffect(() => {
     if (!draftReady || previewMode || !requestId) return;
     try {
       localStorage.setItem(draftKey, JSON.stringify({ version: 1, configurationVersionId, requestId, body, whereWords, categoryId, title, submittedBy, ageBand, zip5, primaryLanguage, raceEthnicity, householdTenure, priorReceipt,
-        geometry: place.source === "stage" ? place.geometry ?? inlineGeometry : inlineGeometry, hadPhoto: Boolean(photoFile), receipt }));
+        geometry: place.source === "stage" ? place.geometry ?? inlineGeometry : inlineGeometry, hadPhoto: photoName !== null, photoName: receipt ? undefined : photoName, receipt }));
     } catch { setDraftWarning("recovery.storageUnavailable"); }
-  }, [draftReady, previewMode, draftKey, configurationVersionId, requestId, body, whereWords, categoryId, title, submittedBy, place, inlineGeometry, photoFile, receipt, ageBand, zip5, primaryLanguage, raceEthnicity, householdTenure, priorReceipt]);
+  }, [draftReady, previewMode, draftKey, configurationVersionId, requestId, body, whereWords, categoryId, title, submittedBy, place, inlineGeometry, photoName, receipt, ageBand, zip5, primaryLanguage, raceEthnicity, householdTenure, priorReceipt]);
 
   const photoLimit = formatPortalMegabytes(PORTAL_PHOTO_BYTES, bcp47);
   const optionalHint = t("survey.optional");
@@ -400,6 +406,8 @@ export function PortalSubmissionForm({
   }, [categories, translator]);
 
   function forgetUploadedPhoto() {
+    setUploadedPhotoName(null);
+    if (draftWarning === "recovery.photoRestored") setDraftWarning(null);
     try { localStorage.removeItem(`openplan-engagement-photo:${shareToken}:${requestId}`); } catch { /* Storage may be disabled. */ }
   }
 
@@ -534,6 +542,7 @@ export function PortalSubmissionForm({
       submittedBy,
       geometry,
       photoFile,
+      keepUploadedPhoto: uploadedPhotoName !== null,
       website,
       demographics: demographicsEnabled
         ? { ageBand, zip5, primaryLanguage, raceEthnicity, householdTenure }
@@ -558,8 +567,7 @@ export function PortalSubmissionForm({
       marked `lang="en"` and still useless to them.
 
       The English is not thrown away: it is the only clue about WHY, and it is
-      kept for whoever runs the deployment behind `OperatorDetail`, the same
-      disclosure this surface already uses for the missing map key.
+      kept for whoever runs the deployment behind `OperatorDetail`.
     */
     setError(
       result.photoError === "tooLarge" ? portalMessageView(translator, "portal.photoTooLarge", { limit: photoLimit })
@@ -801,24 +809,22 @@ export function PortalSubmissionForm({
           </div>
         ) : null}
 
-        <div className="public-map-frame public-map-frame--editor">
-          <GeometryPickerMap
-            onGeometryChange={setInlineGeometry}
-            contextLayers={place.contextLayers}
-            /*
-              THE MAP SPEAKS THE RESIDENT'S LANGUAGE. Every sentence this picker
-              produces is an English literal inside it by default — on a page
-              that declares Spanish, Farsi or Arabic on its own wrapper. `words`
-              is the catalog's answer and `lang` stamps what those words are
-              actually written in.
-            */
-            words={pickerWords}
-            lang={bcp47}
-            {...(place.mapFraming.view
-              ? { initialCenter: place.mapFraming.view.center, initialZoom: place.mapFraming.view.zoom }
-              : {})}
-          />
-        </div>
+        <GeometryPickerMap
+          onGeometryChange={setInlineGeometry}
+          contextLayers={place.contextLayers}
+          /*
+            THE MAP SPEAKS THE RESIDENT'S LANGUAGE. Every sentence this picker
+            produces is an English literal inside it by default — on a page
+            that declares Spanish, Farsi or Arabic on its own wrapper. `words`
+            is the catalog's answer and `lang` stamps what those words are
+            actually written in.
+          */
+          words={pickerWords}
+          lang={bcp47}
+          {...(place.mapFraming.view
+            ? { initialCenter: place.mapFraming.view.center, initialZoom: place.mapFraming.view.zoom }
+            : {})}
+        />
 
         {canDraw ? locationStatus : null}
         {wordsField}
@@ -1034,14 +1040,21 @@ export function PortalSubmissionForm({
                   {photoError.sentence}
                 </p>
               ) : null}
-              {photoPreviewUrl ? (
+              {photoName !== null ? (
                 <div className="flex items-center gap-3">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- local object URL preview */}
-                  <img
-                    src={photoPreviewUrl}
-                    alt={t("portal.photoPreviewAlt")}
-                    className="h-20 w-20 rounded-lg border border-border object-cover"
-                  />
+                  {photoPreviewUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- local object URL preview
+                    <img
+                      src={photoPreviewUrl}
+                      alt={t("portal.photoPreviewAlt")}
+                      className="h-20 w-20 rounded-lg border border-border object-cover"
+                    />
+                  ) : (
+                    <div className="min-w-0 text-sm text-foreground">
+                      <p>{t("portal.photoKept")}</p>
+                      {photoName ? <p className="[overflow-wrap:anywhere]" dir="auto">{photoName}</p> : null}
+                    </div>
+                  )}
                   {/*
                     A WAY TO UNDO IT. Clearing the file input is not something a
                     resident can do from the keyboard in every browser, and a
@@ -1214,6 +1227,13 @@ export function PortalSubmissionForm({
               <p className="mt-2 whitespace-pre-wrap text-sm text-foreground [overflow-wrap:anywhere]" dir="auto" data-testid="portal-review-body">
                 {body.trim() || t("portal.yourInputHint")}
               </p>
+              {photoName !== null ? (
+                <figure className="mt-2 flex items-center gap-2 text-sm">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- local object URL preview */}
+                  {photoPreviewUrl ? <img src={photoPreviewUrl} alt={t("portal.photoPreviewAlt")} className="size-12 shrink-0 rounded object-cover" /> : null}
+                  <figcaption className="[overflow-wrap:anywhere]" dir="auto">{photoName || t("portal.photoKept")}</figcaption>
+                </figure>
+              ) : null}
               <div className="mt-2 space-y-1 text-sm text-muted-foreground [overflow-wrap:anywhere]" data-testid="portal-review-location">
                 {whereWords.trim() ? <p>{t("portal.whereRecorded", { place: whereWords.trim() })}</p> : null}
                 {geometry ? <p>{t("portal.locationSet")}</p> : !whereWords.trim() ? <p>{t("portal.reviewNoLocation")}</p> : null}

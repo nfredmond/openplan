@@ -4,7 +4,7 @@ import {
   activityFilters,
   approvalNeeded,
   formatActionKindLabel,
-  loadApproverNames,
+  loadActivityNames,
   loadAssistantActivityRows,
   recordedApproval,
 } from "@/lib/assistant/activity-summary";
@@ -40,14 +40,14 @@ export async function GET(request: NextRequest) {
     const workspaceId = membership.workspace_id;
     const calendar = await loadWorkspaceCalendar(supabase, workspaceId);
     if (calendar.readError) return unavailable();
-    const filters = activityFilters(Object.fromEntries(search), calendar.timeZone);
-    if (!filters) return NextResponse.json({ error: "Check the dates and outcome." }, { status: 400 });
+    const { filters, error: filterError } = activityFilters(Object.fromEntries(search), calendar.timeZone);
+    if (!filters) return NextResponse.json({ error: filterError }, { status: 400 });
     const { data, error } = await loadAssistantActivityRows(supabase, { workspaceId, filters, limit: null });
     if (error || !data) return unavailable();
 
     // The table also holds what members save by hand. Say who acted and
     // whether an approval was needed, so a missing one is never implied.
-    const approverName = await loadApproverNames(user.id, workspaceId, data);
+    const approverName = await loadActivityNames(user.id, workspaceId, data);
     const zone = workspaceZoneLabel(calendar);
     const local = (value: string | null | undefined) => dateTimeInputOf(value, calendar.timeZone).replace("T", " ");
     const lines = [[

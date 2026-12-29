@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, ShieldAlert, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { counted } from "@/lib/text/words";
 import type { ModerationQueueView, ModerationSeverity } from "@/lib/engagement/ai-moderation-shared";
 import { MODERATION_CAVEAT } from "@/lib/engagement/ai-moderation-shared";
 
@@ -70,13 +71,10 @@ export function AiModerationPanel({
   return (
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
-        <div className="space-y-1">
-          <p className="text-sm font-semibold text-foreground">AI moderation assistance</p>
-          <p className="text-xs text-muted-foreground">
-            Flags possible toxicity, personal info, off-topic, spam, or instructions to the screen across the {queueCount} comment
-            {queueCount === 1 ? "" : "s"} still awaiting review, with a rationale. Never auto-rejects.
-          </p>
-        </div>
+        <p className="text-xs text-muted-foreground">
+          Flags possible abuse, personal details, off-topic comments, spam and instructions aimed at the AI in the{" "}
+          {counted(queueCount, "comment")} waiting for review.
+        </p>
         <Button type="button" variant="outline" onClick={() => void handleScan()} disabled={isRunning}>
           {isRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldAlert className="h-4 w-4" />}
           Run scan

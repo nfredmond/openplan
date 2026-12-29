@@ -16,7 +16,8 @@ import {
   isFundingDecisionOutstanding,
   isFundingWindowClosingSoon,
 } from "@/lib/operations/funding-decision-status";
-import { isDeadlinePast } from "@/lib/work/deadlines";
+import { isTimestampPast, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { titleize } from "@/lib/ui/value-label";
 
 export { titleize };
@@ -360,19 +361,6 @@ export function toneForInvoiceStatus(
   return "neutral";
 }
 
-/** Unsettled and past its due date, by the shared {@link isDeadlinePast} rule. */
-export function isInvoiceOverdue(
-  status: string,
-  dueDate: string | null | undefined,
-  now: Date = new Date()
-): boolean {
-  if (status === "paid" || status === "rejected") {
-    return false;
-  }
-
-  return isDeadlinePast(dueDate, now);
-}
-
 export function formatInvoiceQueueReason(reason: string) {
   return reason.replace(/^Exact award relink is ready now:\s*/i, "");
 }
@@ -419,7 +407,7 @@ export function opportunityDecisionTiming(
   };
   const now = new Date();
   if (!isFundingDecisionOutstanding(facts)) return null;
-  if (isDeadlinePast(facts.decisionDueAt, now)) return "overdue";
+  if (isTimestampPast(facts.decisionDueAt, now)) return "overdue";
   return isFundingDecisionDueSoon(facts, now) ? "soon" : null;
 }
 
@@ -470,8 +458,11 @@ export function getReimbursementPriority(
 }
 
 export function getReimbursementActionLabel(
-  status: ReturnType<typeof buildProjectFundingStackSummary>["reimbursementStatus"]
+  status: ReturnType<typeof buildProjectFundingStackSummary>["reimbursementStatus"],
+  canWriteInvoices: boolean
 ) {
+  // Someone who cannot write a request gets a place to look, not a task.
+  if (!canWriteInvoices) return "View reimbursement requests";
   switch (status) {
     case "not_started":
       return "Start a reimbursement request";
@@ -576,7 +567,8 @@ export function resolveGrantsQueueHref(
   },
   workspaceId: string,
   exactBillingTriageInvoiceByProjectId: Map<string, BillingInvoiceRow>,
-  invoiceById: Map<string, BillingInvoiceRow>
+  invoiceById: Map<string, BillingInvoiceRow>,
+  calendar: WorkspaceCalendar | null
 ) {
   if (
     item.key === "relink-project-invoice-awards" &&
@@ -589,7 +581,7 @@ export function resolveGrantsQueueHref(
         workspaceId,
         invoiceId: targetInvoice.id,
         linkage: "unlinked",
-        overdue: isInvoiceOverdue(targetInvoice.status, targetInvoice.due_date) ? "overdue" : "all",
+        overdue: isInvoiceOverdue(targetInvoice.status, targetInvoice.due_date, new Date(), calendar) ? "overdue" : "all",
         projectId: item.targetProjectId,
       });
     }
@@ -602,7 +594,7 @@ export function resolveGrantsQueueHref(
         workspaceId,
         invoiceId: targetInvoice.id,
         linkage: "linked",
-        overdue: isInvoiceOverdue(targetInvoice.status, targetInvoice.due_date) ? "overdue" : "all",
+        overdue: isInvoiceOverdue(targetInvoice.status, targetInvoice.due_date, new Date(), calendar) ? "overdue" : "all",
         projectId: item.targetProjectId,
       });
     }

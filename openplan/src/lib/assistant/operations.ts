@@ -22,8 +22,8 @@ import {
 } from "@/lib/assistant/rtp-packet-posture";
 import { buildInvoiceTriageHref, buildInvoicingHref } from "@/lib/invoicing/triage-links";
 import { resolveWorkspaceCommandHref } from "@/lib/operations/grants-links";
-import { isDeadlinePast } from "@/lib/work/deadlines";
-import { describeFundingDeadlines, isPendingFundingDecision } from "@/lib/operations/funding-decision-status";
+import { isTimestampPast } from "@/lib/time/workspace-calendar";
+import { describeFundingDeadlines, fundingClosing, isPendingFundingDecision } from "@/lib/operations/funding-decision-status";
 import {
   buildRtpReleaseReviewSummary,
   parseStoredRtpPublicReviewSummary,
@@ -706,7 +706,7 @@ const STAGE_GATE_HOLD_ARTIFACT_LIMIT = 50;
 // Recheck the decision in supplied contexts before displaying a proposal or building an action.
 export function pendingAssistantFundingLead(summary: ProjectAssistantContext["fundingSummary"] | ProgramAssistantContext["fundingSummary"]) {
   const lead = summary.leadOpportunity;
-  return lead && lead.hasSourceBackedIssuance === false && !isDeadlinePast(lead.closesAt, new Date())
+  return lead && lead.hasSourceBackedIssuance === false && !isTimestampPast(fundingClosing(lead.closesAt), new Date())
     && isPendingFundingDecision({ opportunityStatus: lead.status, decisionState: lead.decisionState })
     ? lead : null;
 }

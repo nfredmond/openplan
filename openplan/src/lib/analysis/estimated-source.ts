@@ -14,7 +14,7 @@ export type EvidenceState = "measured" | "estimated" | "withheld" | "unavailable
 
 export const ESTIMATED_BADGE_LABEL = "Estimated";
 
-export type SourceSnapshotLike = { source?: string | null; state?: string | null } | null | undefined;
+export type SourceSnapshotLike = { source?: string | null; state?: string | null; truncated?: unknown } | null | undefined;
 
 /** True when a source snapshot records an estimated / fallback provider. */
 export function isEstimatedSource(snapshot: SourceSnapshotLike): boolean {
@@ -66,15 +66,16 @@ type MetricsLike = {
  * A crash record names its `source` only when one answered. A record without
  * one is an outage or an area no source covers. A run with no crash record at
  * all predates them, when a missing source was replaced by an estimate.
+ *
+ * A read the source cut off is withheld on either record of it: the run's own
+ * completeness flag, or the `truncated` mark runs saved before that flag carry.
  */
 export function crashEvidenceState(metrics: MetricsLike | undefined): EvidenceState {
   const snapshot = metrics?.sourceSnapshots?.crashes;
   const quality = metrics?.dataQuality;
-  if (typeof snapshot?.source === "string") {
-    if (isEstimatedSource(snapshot)) return "estimated";
-    return quality?.crashDataComplete === false ? "withheld" : "measured";
-  }
-  if (quality?.crashDataAvailable === true) return "measured";
+  const answered = quality?.crashDataComplete === false || snapshot?.truncated === true ? "withheld" : "measured";
+  if (typeof snapshot?.source === "string") return isEstimatedSource(snapshot) ? "estimated" : answered;
+  if (quality?.crashDataAvailable === true) return answered;
   if (typeof snapshot?.state === "string") return "unavailable";
   if (quality?.crashDataAvailable !== false) return "not_recorded";
   return snapshot || metrics?.totalFatalCrashes === null ? "unavailable" : "estimated";

@@ -79,9 +79,9 @@ export function crashHistoryRefusal(input: {
   return null;
 }
 
-function chosenValues(selection: CrashFilterSelection, facetId: "severity" | "involvement"): readonly string[] {
+function chosenValues(selection: CrashFilterSelection, facetId: "severity" | "involvement"): readonly string[] | null {
   const facet = CRASH_FILTER_FACETS.find((candidate) => candidate.id === facetId);
-  return facet ? narrowedChoice(facet, selection[facetId]) : [];
+  return facet ? narrowedChoice(facet, selection[facetId]) : null;
 }
 
 type HistoryColumn = { header: string; cell: (features: readonly SafetyCrashFeature[]) => Cell };
@@ -89,7 +89,7 @@ type HistoryColumn = { header: string; cell: (features: readonly SafetyCrashFeat
 function historyColumns(input: CrashHistoryInput, seriousInjury: SeriousInjuryAvailability): HistoryColumn[] {
   const severities = chosenValues(input.selection, "severity");
   const involvement = chosenValues(input.selection, "involvement");
-  const filteredOut = (chosen: readonly string[], value: string) => chosen.length > 0 && !chosen.includes(value);
+  const filteredOut = (chosen: readonly string[] | null, value: string) => chosen !== null && !chosen.includes(value);
 
   const severityCell = (band: CrashSeverity): HistoryColumn["cell"] => {
     if (seriousInjury.effective === "fatal_only" && band !== "fatal") return () => NOT_IN_SOURCE;

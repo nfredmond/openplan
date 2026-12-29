@@ -81,8 +81,7 @@ export default async function MyWorkPage({
       // the dashboard and the reminder digest use. A failed read answers UTC.
       loadWorkspaceCalendar(supabase, workspaceId),
     ]);
-    const { timeZone } = calendar;
-    const work = await loadMyWork(supabase, { workspaceId, userId: user.id, scope, roster, timeZone, readOnly: isViewer });
+    const work = await loadMyWork(supabase, { workspaceId, userId: user.id, scope, roster, calendar, readOnly: isViewer });
     return { roster, calendar, work };
   };
   // Only the queue needs the roster and the calendar, so nothing else waits for them.

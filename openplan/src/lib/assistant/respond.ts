@@ -9,6 +9,7 @@ import { ASSISTANT_READ_SUBJECTS, type AssistantContextReadFailure } from "@/lib
 import type {
   AssistantContext,
   AssistantModuleLaneSummary,
+  GrantDeadline,
   ModelAssistantContext,
   PlanAssistantContext,
   ProgramAssistantContext,
@@ -33,10 +34,10 @@ import { absentFigureLabel } from "@/lib/analysis/run-evidence";
 import { replyLink, withoutRecordLinks } from "@/lib/assistant/reply-links";
 import { buildInvoicingHref } from "@/lib/invoicing/triage-links";
 import { resolveWorkspaceCommandHref } from "@/lib/operations/grants-links";
-import { describeFundingDeadlines, FUNDING_CLOSING_SOON_WINDOW_DAYS, fundingDaysUntil } from "@/lib/operations/funding-decision-status";
+import { describeFundingDeadlines, FUNDING_CLOSING_SOON_WINDOW_DAYS, fundingClosing } from "@/lib/operations/funding-decision-status";
 import { COVERAGE_STATE_COPY } from "@/lib/safety/client-types";
-import { formatHandoutDay } from "@/lib/time/workspace-calendar";
-import { counted } from "@/lib/text/words";
+import { formatHandoutDay, isTimestampPast } from "@/lib/time/workspace-calendar";
+import { counted, endSentencesOnce } from "@/lib/text/words";
 import { describeRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import type { WorkspaceCommandQueueItem, WorkspaceOperationsSummary } from "@/lib/operations/workspace-summary";
 import { getReportPacketFreshness } from "@/lib/reports/catalog";
@@ -232,25 +233,14 @@ function describeReadFailures(context: ContextWithReadFailures): string | null {
   );
 }
 
-function withPreviewReadFailureDisclosure(
-  context: ContextWithReadFailures,
-  preview: AssistantPreview
-): AssistantPreview {
-  const disclosure = describeReadFailures(context);
-  return disclosure ? { ...preview, facts: [disclosure, ...preview.facts] } : preview;
-}
-
-function withResponseReadFailureDisclosure(
-  context: ContextWithReadFailures,
-  response: AssistantResponse
-): AssistantResponse {
-  const disclosure = describeReadFailures(context);
-  if (!disclosure) return response;
-
-  return {
-    ...response,
-    findings: [disclosure, ...response.findings],
-  };
+function replyLines(items: (string | null)[], summary?: string): string[] {
+  const lines = new Set<string>();
+  for (const item of items) {
+    if (!item) continue;
+    const line = endSentencesOnce(item.trim());
+    if (line && line !== summary) lines.add(line);
+  }
+  return [...lines];
 }
 
 function metricLabel(metrics: Record<string, unknown>, key: string): string {
@@ -281,14 +271,17 @@ function workspaceNextItem(context: WorkspaceAssistantContext): NextStep | null 
 
 /** How much is waiting, or that part of it could not be read. */
 function workspaceWaitingLine(context: WorkspaceAssistantContext): string {
-  const { counts, readNotice } = context.operationsSummary;
-  const waiting = counts.queueDepth;
+  const waiting = context.operationsSummary.counts.queueDepth;
   if (waiting > 0) return `${counted(waiting, "item")} ${waiting === 1 ? "needs" : "need"} attention.`;
-  return queueNotice(context.operationsSummary)
-    ? readNotice
-      ? "OpenPlan could not read every record, so it cannot say whether anything needs attention."
-      : "Reimbursements need a check."
-    : "OpenPlan has no suggested next step right now.";
+  return unassessedLine(context) ?? "OpenPlan has no suggested next step right now.";
+}
+
+/** The short form of a queue notice. The notice itself, with its reason, stays in the findings. */
+function unassessedLine(context: WorkspaceAssistantContext): string | null {
+  if (!queueNotice(context.operationsSummary)) return null;
+  return context.operationsSummary.readNotice
+    ? "OpenPlan could not read every record, so it cannot say whether anything needs attention."
+    : "Reimbursements need a check.";
 }
 
 /** Each kind of open funding work that is not empty, most urgent first. */
@@ -690,6 +683,18 @@ function projectNextStep(context: ProjectAssistantContext): NextStep {
     : { title: "Open the project", detail: "No holds, funding deadlines, risks or issues are on record.", href: base };
 }
 
+function readinessLines(readiness: ProjectAssistantContext["jurisdictionReadiness"]) {
+  if (!readiness) return [];
+  const jobs = new Map<string, string[]>();
+  for (const { job, statusLabel } of readiness.reports) {
+    const labels = jobs.get(statusLabel) ?? [];
+    labels.push(job.label);
+    jobs.set(statusLabel, labels);
+  }
+  const results = Array.from(jobs, ([status, labels]) => `${status}: ${labels.join(", ")}.`);
+  return [`${readiness.jurisdiction.label}. ${results.join(" ")}`];
+}
+
 function buildProjectPreview(context: ProjectAssistantContext): AssistantPreview {
   const { counts, fundingSummary: funding, stageGateSummary } = context;
   const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);
@@ -733,9 +738,7 @@ function buildProjectPreview(context: ProjectAssistantContext): AssistantPreview
       recordsFailure
         ? unknownBecauseUnread(recordsFailure, "the project's deliverables, decisions and meetings")
         : records ? `${records} on record.` : "No deliverables, decisions or meetings are on record.",
-      context.jurisdictionReadiness
-        ? `${context.jurisdictionReadiness.jurisdiction.label} readiness: ${context.jurisdictionReadiness.reports.map((report) => `${report.job.label} is ${report.statusLabel.toLowerCase()}`).join("; ")}.`
-        : null,
+      ...readinessLines(context.jurisdictionReadiness),
       datasetsFailure
         ? unknownBecauseUnread(datasetsFailure, "the datasets linked to this project")
         : counts.linkedDatasets > 0 ? `${counted(counts.linkedDatasets, "dataset")} linked.` : null,
@@ -1294,7 +1297,7 @@ function runFacts(context: RunAssistantContext): string[] {
   const { run, baselineRun } = context;
   const baselineFailure = readFailure(context, ASSISTANT_READ_SUBJECTS.baselineRun);
   return [
-    run.summary,
+    ...(run.summary?.split(/\r?\n/) ?? []),
     asString(run.metrics.confidence) ? `Confidence: ${String(run.metrics.confidence)}.` : "No confidence level was recorded.",
     baselineFailure
       ? unknownBecauseUnread(baselineFailure, "the baseline for this run")
@@ -1357,7 +1360,14 @@ export function buildAssistantPreview(records: AssistantContext): AssistantPrevi
     }
   })();
 
-  return withPreviewReadFailureDisclosure(context, preview);
+  const summary = endSentencesOnce(preview.summary);
+  const cue = preview.operatorCue;
+  return {
+    ...preview,
+    summary,
+    operatorCue: cue && { ...cue, title: endSentencesOnce(cue.title), detail: endSentencesOnce(cue.detail) },
+    facts: replyLines([describeReadFailures(context), ...preview.facts], summary),
+  };
 }
 
 function buildWorkspaceResponse(context: WorkspaceAssistantContext, workflowId: string): AssistantResponse {
@@ -1398,7 +1408,7 @@ function buildWorkspaceResponse(context: WorkspaceAssistantContext, workflowId: 
       label,
       title: `Funding in ${context.workspace.name ?? "this workspace"}`,
       summary: first?.line
-        ?? (fundingGapUnassessed ? gapUnknownLine : reimbursementNotice ?? readNotice ?? "No project shows a funding gap."),
+        ?? (fundingGapUnassessed ? gapUnknownLine : unassessedLine(context) ?? "No project shows a funding gap."),
       findings: [
         ...others.map((item) => item.line),
         ...notices,
@@ -2020,12 +2030,16 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
   const lead = opportunities?.lead ?? null;
   const leadHref = lead ? `/grants?focusOpportunityId=${lead.id}#funding-opportunity-${lead.id}` : "/grants";
   const isDecision = lead?.deadlineKind === "decision";
-  const leadDate = (isDecision ? lead?.decisionDueAt : lead?.closesAt) ?? null;
-  const leadDay = leadDate && formatHandoutDay(leadDate, lane?.calendar ?? null);
-  const leadIsPast = (fundingDaysUntil(leadDate, new Date()) ?? 0) < 0;
-  const leadLine = lead && leadDay
-    ? `${lead.title}: ${isDecision ? (leadIsPast ? "decision was due" : "decision due") : "closes"} ${leadDay}.`
-    : null;
+  const dated = (deadline: GrantDeadline | null | undefined) => {
+    const decision = deadline?.deadlineKind === "decision";
+    const date = (decision ? deadline?.decisionDueAt : fundingClosing(deadline?.closesAt)) ?? null;
+    const day = date && formatHandoutDay(date, lane?.calendar ?? null);
+    const verb = !decision ? "closes" : isTimestampPast(date, new Date()) ? "decision was due" : "decision due";
+    return deadline && day ? `${deadline.title}: ${verb} ${day}.` : null;
+  };
+  const leadLine = dated(lead);
+  const upcomingLine = dated(opportunities?.upcoming);
+  const upcoming = upcomingLine ? [`Next: ${upcomingLine}`] : [];
   const pressure = opportunities ? describeFundingDeadlines(opportunities) : "";
   const deadlineLine = !opportunities
     ? laneUnknown(context, "the grant deadlines", ASSISTANT_READ_SUBJECTS.fundingOpportunities)
@@ -2062,9 +2076,9 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
       ...shared,
       title: "Decisions and deadlines",
       summary: deadlineLine,
-      findings: opportunities
-        ? undecided > 0 ? [`${counted(undecided, "opportunity", "opportunities")} still ${undecided === 1 ? "needs" : "need"} a pursue or skip decision.`] : []
-        : [],
+      findings: undecided > 0
+        ? [...upcoming, `${counted(undecided, "opportunity", "opportunities")} still ${undecided === 1 ? "needs" : "need"} a pursue or skip decision.`]
+        : upcoming,
       nextSteps: [nextStep],
     };
   }
@@ -2087,7 +2101,7 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
     ...shared,
     title: `Grants in ${context.workspace.name ?? "this workspace"}`,
     summary: deadlineLine,
-    findings: [opportunityLine, awardLine],
+    findings: [...upcoming, opportunityLine, awardLine],
     nextSteps: [nextStep],
   };
 }
@@ -2583,8 +2597,14 @@ export function buildAssistantResponse(
 
   // The disclosure is applied OUTSIDE the local-console pass so it stays the
   // first finding a planner and a model both see, whatever the console added.
-  return withResponseReadFailureDisclosure(
-    context,
-    applyLocalConsoleStateToResponse(response, localConsoleState)
-  );
+  const reply = applyLocalConsoleStateToResponse(response, localConsoleState);
+  const summary = endSentencesOnce(reply.summary);
+  return {
+    ...reply,
+    summary,
+    findings: replyLines([describeReadFailures(context), ...reply.findings], summary),
+    nextSteps: replyLines(reply.nextSteps),
+    evidence: replyLines(reply.evidence),
+    ...(reply.caution ? { caution: endSentencesOnce(reply.caution) } : {}),
+  };
 }

@@ -30,6 +30,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  *       is genuinely nothing.
  */
 
+vi.mock("server-only", () => ({}));
+
 const notFoundMock = vi.fn(() => {
   throw new Error("NEXT_NOT_FOUND");
 });
@@ -1032,6 +1034,20 @@ describe("the compiled RTP document page separates a failed read from an absence
     ).toBeInTheDocument();
   });
 
+  it("heads the project list with words that fit every role, and says where the money is", async () => {
+    tableResults.project_rtp_cycle_links = {
+      data: [{ id: "link-1", portfolio_role: "illustrative", priority_rationale: null,
+        projects: { id: "project-1", name: "Trail", status: null, delivery_phase: null, summary: null } }],
+      error: null,
+    };
+    await renderDocument();
+
+    expect(screen.getByText("Illustrative")).toBeInTheDocument();
+    expect(screen.getByText("The projects linked to this plan, each with its role and the reason it is listed.")).toBeInTheDocument();
+    expect(screen.getByText(/The financial element is on the plan's working page/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/pays for/);
+  });
+
   it("(c) still shows the ordinary empty states when every read SUCCEEDS and there is nothing", async () => {
     await renderDocument();
 
@@ -1151,7 +1167,7 @@ function seedLinkedFunding(reader: typeof FUNDING_READERS[number]["name"], popul
   tableResults.funding_awards = {
     data: populated ? [{ id: "award-1", project_id: "project-1", awarded_amount: 10, match_amount: 0,
       risk_flag: "none", obligation_due_at: null, latest_handoff_revision_id: null,
-      current_handoff_revision_id: null, currency_code: "USD", has_source_backed_issuance: false }] : [],
+      current_handoff_revision_id: null, currency_code: null, has_source_backed_issuance: false }] : [],
     error: null, count: populated ? 1 : 0,
   };
   tableResults.funding_opportunities = {
@@ -1162,7 +1178,7 @@ function seedLinkedFunding(reader: typeof FUNDING_READERS[number]["name"], popul
   tableResults.billing_invoice_records = {
     data: populated ? [{ project_id: "project-1", funding_award_id: "award-1", status: "submitted",
       amount: 2, retention_percent: 0, retention_amount: 0, net_amount: 2, due_date: null,
-      award_handoff_revision_id: null, currency_code: "USD", handoff_applicable_revision_id: null }] : [],
+      award_handoff_revision_id: null, currency_code: null, handoff_applicable_revision_id: null }] : [],
     error: null, count: populated ? 1 : 0,
   };
 }

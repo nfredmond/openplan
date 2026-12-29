@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { protectedRoutePrefixes } from '@/components/nav/nav-registry'
+import { refuseUnregisteredAgentWrite } from '@/lib/assistant/agent-write-routes'
 import { strayAuthLinkQuery } from '@/lib/auth/callback-destination'
 import { updateSession } from '@/lib/supabase/middleware'
 
@@ -24,6 +25,12 @@ export async function proxy(request: NextRequest) {
   request.headers.set(REQUEST_ID_HEADER, requestId)
 
   const pathname = request.nextUrl.pathname
+
+  const agentRefusal = refuseUnregisteredAgentWrite(request)
+  if (agentRefusal) {
+    agentRefusal.headers.set(REQUEST_ID_HEADER, requestId)
+    return agentRefusal
+  }
 
   // An emailed link the provider sent to the home page: redeem it or explain it.
   const strayLink = strayAuthLinkQuery(pathname, request.nextUrl.searchParams)

@@ -5,6 +5,7 @@ import {
   facetAvailability,
   facetValueLabel,
   facetValues,
+  narrowedChoice,
   type CrashFacetDefinition,
   type CrashFacetId,
   type CrashFilterSelection,
@@ -87,7 +88,7 @@ function FacetControl({
   severityCompleteness?: string;
 }) {
   const availability = facetAvailability(facet, dimensionCoverage);
-  const chosen = selection[facet.id] ?? [];
+  const chosen = selection[facet.id];
 
   return (
     <fieldset
@@ -98,14 +99,14 @@ function FacetControl({
       <legend className="text-xs font-medium text-muted-foreground">{facet.label}</legend>
       <div className="flex flex-wrap gap-1.5">
         {facetValues(facet).map((value) => {
-          const active = chosen.includes(value);
+          const active = chosen?.includes(value) ?? false;
           // A value switched off by this facet's own filter is excluded from the
           // map by construction, so its on-map count is always 0. Printing that
           // "(0)" beside property-damage-only, which is off by default, read as
           // "no such crashes" when the source held them. No count is shown.
           // Likewise a facet the source does not record: every crash lacks the
           // value, so "(0)" beside each option would be a count of nothing.
-          const filteredOut = chosen.length > 0 && !active;
+          const filteredOut = !active && narrowedChoice(facet, chosen) !== null;
           const count = filteredOut || availability.disabled || !counts ? undefined : counts[value] ?? null;
           const notCovered = facet.id === "severity" && (
             (severityCompleteness === "fatal_only" && ["severe_injury", "injury", "pdo"].includes(value))
@@ -165,8 +166,7 @@ export function CrashFilterPanel({
   // withheld, which is the default. It is not a footnote about a checkbox — it
   // is the reason the default is what it is, and a planner who switches PDO on
   // needs the comparability warning more, not less.
-  const severityChoice = selection.severity ?? [];
-  const pdoExcluded = severityChoice.length > 0 && !severityChoice.includes("pdo");
+  const pdoExcluded = selection.severity !== undefined && !selection.severity.includes("pdo");
 
   return (
     <section className="flex flex-col gap-3 rounded-lg border p-4" aria-label="Crash filters">

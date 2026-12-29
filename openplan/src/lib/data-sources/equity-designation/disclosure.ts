@@ -11,6 +11,11 @@
 import type { Justice40Determination } from "./types";
 import { counted } from "@/lib/text/words";
 
+/** Keep this with the count, including in excerpts and printed tables. */
+export function unjudgedTractsNote(unjudged: unknown): string {
+  return typeof unjudged === "number" && unjudged > 0 ? `, ${unjudged.toLocaleString("en-US")} could not be judged` : "";
+}
+
 /** The rescission facts, stated once. */
 export const PROGRAM_DISCONTINUED_CAVEAT =
   "The federal Justice40 Initiative and CEJST were rescinded (Executive Order 14008 revoked 2025-01-20; the tool was taken offline ~2025-01-22). This is a frozen historical snapshot, NOT a current federal eligibility or funding determination.";
@@ -95,12 +100,20 @@ export function federalJustice40NarrativeLine(det: Justice40Determination): stri
 export function proxyEquityNarrativeLine(input: {
   disadvantagedTracts: number;
   totalTracts: number;
+  /** Tracts whose flag is unknown. */
+  unjudgedTracts?: number;
+  /** False when the ACS gave no figures here for a table the proxy reads, so the count is not shown anywhere. */
+  measured?: boolean;
 }): string {
   if (input.totalTracts === 0) {
     return "**Equity (proxy screening):** Not measured. No census tracts were read for this run.";
   }
+  if (input.measured === false) {
+    return "**Equity (proxy screening):** Not measured. The ACS did not report all the figures needed for screening.";
+  }
+  const note = unjudgedTractsNote(input.unjudgedTracts);
   return (
-    `**Equity (proxy screening):** ${input.disadvantagedTracts} of ${counted(input.totalTracts, "tract")} flagged by an ` +
+    `**Equity (proxy screening):** ${input.disadvantagedTracts} of ${counted(input.totalTracts, "tract")} flagged${note ? `${note}. OpenPlan screened tracts using an` : " by an"} ` +
     `ACS income + burden proxy (median household income <$50k plus at least one of: poverty ≥30%, minority ≥50%, ` +
     `zero-vehicle ≥10%, transit commute ≥15%). This is a screening proxy, not a federal designation. Method: proxy-census.`
   );

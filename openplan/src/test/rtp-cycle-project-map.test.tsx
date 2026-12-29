@@ -669,7 +669,7 @@ describe("RtpCycleProjectMap", () => {
     expect(console.error).toHaveBeenCalledWith("[map] the map could not start", startupError);
     expect(await screen.findByText(/Map unavailable/i)).toBeTruthy();
     // The plan's own facts survive a browser that cannot draw.
-    expect(screen.getByText(/2 located projects in this plan are still listed above/i)).toBeTruthy();
+    expect(screen.getByText(/2 located projects in this plan are still listed on this page/i)).toBeTruthy();
     expect(screen.queryByText(/No projects linked/i)).toBeNull();
     expect(screen.getByTestId("rtp-cycle-project-map-canvas").id).toBe("rtp-cycle-project-map-canvas");
   });
@@ -844,7 +844,10 @@ describe("RTP engine choice and asynchronous lifecycle", () => {
     global.fetch = vi.fn();
     const { RtpCycleProjectMap } = await importPanel();
     render(<RtpCycleProjectMap collection={collection({ features: [feature()], withoutGeometry: 2 })} audience="public" />);
-    expect(screen.getByText(/has no map key set up/i)).toBeTruthy();
+    // A resident cannot set up a map key or ask the operator to.
+    expect(screen.getByText("The map cannot be shown right now.")).toBeTruthy();
+    expect(screen.queryByText(/NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN/)).toBeNull();
+    expect(screen.queryByText(/has no map key set up/i)).toBeNull();
     expect(screen.getByText(/1 of the 3 projects loaded for this plan/i)).toBeTruthy();
     expect(screen.queryByTestId("rtp-cycle-project-map-canvas")).toBeNull();
     await mapLibraryLoaded();
@@ -949,7 +952,8 @@ describe("RTP engine choice and asynchronous lifecycle", () => {
     vi.stubEnv("NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL", OPEN_STYLE);
     const { RtpCycleProjectMap } = await importPanel();
     render(<RtpCycleProjectMap collection={collection({ features: [feature()] })} audience="public" />);
-    expect(screen.getByText(/is set but is not a public key/i)).toBeTruthy();
+    expect(screen.getByText("The map cannot be shown right now.")).toBeTruthy();
+    expect(screen.queryByText(/is set but is not a public key/i)).toBeNull();
     expect(screen.queryByTestId("rtp-cycle-project-map-canvas")).toBeNull();
     await mapLibraryLoaded();
     expect(mapboxMocks.Map).not.toHaveBeenCalled();
@@ -1058,6 +1062,7 @@ describe("RTP engine choice and asynchronous lifecycle", () => {
       expect(console.error).toHaveBeenCalledWith("[map] the map could not start", startupError);
     }
     expect(await screen.findByText(/Map unavailable/i)).toBeTruthy();
+    expect(screen.queryByText(/Details for the site administrator/i)).toBeNull();
     expect(screen.queryByText(/No projects linked/i)).toBeNull();
     expect(mapboxMocks.Map).not.toHaveBeenCalled();
   });
@@ -1155,6 +1160,13 @@ describe("describeRtpCycleProjectMapCoverage", () => {
     );
     expect(notes[0]).toMatch(/6 of 7 projects have no location recorded/i);
     expect(notes[0]).not.toMatch(/loaded for this map/i);
+  });
+
+  it("states the gap to a resident without telling them to fix it", async () => {
+    const { RtpCycleProjectMap } = await importPanel();
+    render(<RtpCycleProjectMap audience="public" collection={collection({ features: [feature()], withoutGeometry: 6 })} />);
+    expect(screen.getByText(/6 of 7 projects have no location recorded/i)).toBeTruthy();
+    expect(screen.queryByText(/Set a location/i)).toBeNull();
   });
 
   it("uses the singular for one unplaced project", async () => {

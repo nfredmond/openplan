@@ -135,6 +135,18 @@ describe("EngagementCampaignCreator template selection", () => {
     expect(screen.getByLabelText(/Summary/)).toHaveValue("Staff text");
   });
 
+  it("says a missing title once, under the title", async () => {
+    render(<EngagementCampaignCreator projects={[]} />);
+    openFlow();
+    next();
+    next();
+
+    const sentence = "Give the campaign a title. This is what residents see first.";
+    expect(screen.getAllByText(sentence)).toHaveLength(1);
+    expect(screen.getByLabelText(/^Title$/)).toHaveAccessibleDescription(sentence);
+    expect(screen.getByRole("alert")).toHaveTextContent(sentence);
+  });
+
   it("sends no templateId for the default blank campaign", async () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ campaignId: "campaign-2" }) });
 
