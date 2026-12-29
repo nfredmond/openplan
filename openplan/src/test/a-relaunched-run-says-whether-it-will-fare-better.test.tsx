@@ -28,7 +28,7 @@ const MODEL_RUN_ID = "22222222-2222-4222-8222-222222222222";
 
 function renderFailedRun() {
   return render(
-    <ModelRunEvidencePanel
+    <ModelRunEvidencePanel canWrite
       modelId={MODEL_ID}
       modelRunId={MODEL_RUN_ID}
       runTitle="Screening run that nothing picked up"

@@ -58,7 +58,7 @@ describe("network package ingest instructions", () => {
   });
 
   it("tells a planner that ingest discards the geometry rather than storing it", async () => {
-    const { container } = render(await NetworkPackagesPanel({ workspaceId: "workspace-1" }));
+    const { container } = render(await NetworkPackagesPanel({ workspaceId: "workspace-1", canWrite: true }));
     const text = container.textContent ?? "";
 
     expect(text).not.toMatch(/store the bundle/i);
@@ -66,13 +66,21 @@ describe("network package ingest instructions", () => {
   });
 
   it("points at the endpoints that actually create zones, corridors, and connectors", async () => {
-    const { container } = render(await NetworkPackagesPanel({ workspaceId: "workspace-1" }));
+    const { container } = render(await NetworkPackagesPanel({ workspaceId: "workspace-1", canWrite: true }));
     const text = container.textContent ?? "";
 
     for (const table of COMPONENT_TABLES) {
       const segment = table.replace("network_", "");
       expect(text).toContain(`.../${segment}`);
     }
+  });
+
+  it("offers no upload to a reader the routes would refuse", async () => {
+    const { container } = render(await NetworkPackagesPanel({ workspaceId: "workspace-1", canWrite: false }));
+
+    expect(container.textContent).toContain("No ingested network packages");
+    expect(container.textContent).not.toMatch(/upload a network package/i);
+    expect(container.querySelector("input, button, form")).toBeNull();
   });
 
   it("still matches the route, which writes no network geometry of its own", () => {

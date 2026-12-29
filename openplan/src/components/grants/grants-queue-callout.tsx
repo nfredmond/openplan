@@ -10,10 +10,13 @@ import type { WorkspaceCommandQueueItem } from "@/lib/operations/workspace-summa
 export function GrantsQueueCallout({
   kind,
   command,
+  canAct,
   className = "mt-5",
 }: {
   kind: GrantsQueueCalloutKind;
   command: Pick<WorkspaceCommandQueueItem, "detail" | "href" | "tone" | "key" | "targetOpportunityTitle">;
+  /** programs.write. False keeps the text and leaves out the link, which opens a form this member does not have. */
+  canAct: boolean;
   className?: string;
 }) {
   const copy = resolveGrantsQueueCalloutCopy(kind, command);
@@ -33,10 +36,12 @@ export function GrantsQueueCallout({
           </div>
           <p className="mt-1">{command.detail}</p>
         </div>
-        <Link href={command.href} className={classes.link}>
-          {copy.actionLabel}
-          <ArrowRight className="h-4 w-4" />
-        </Link>
+        {canAct ? (
+          <Link href={command.href} className={classes.link}>
+            {copy.actionLabel}
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        ) : null}
       </div>
     </div>
   );

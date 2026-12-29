@@ -21,6 +21,7 @@ import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { CountyRunModelingEvidence } from "@/components/county-runs/county-run-modeling-evidence";
 import { CountyRunObservedCounts } from "@/components/county-runs/county-run-observed-counts";
 import { CountyRunValidationPrep } from "@/components/county-runs/county-run-validation-prep";
@@ -29,9 +30,14 @@ const COUNTY_RUN_STUCK_THRESHOLD_MS = 10 * 60 * 1000;
 
 export function CountyRunDetailClient({
   countyRunId,
+  canWrite,
+  readOnly = false,
   countyOnrampWorkerConfigured = null,
 }: {
   countyRunId: string;
+  canWrite: boolean;
+  /** True for a read-only role, false when the role could not be read. */
+  readOnly?: boolean;
   /**
    * Whether this deployment has a county worker, read server-side by the page
    * from `isCountyOnrampWorkerConfigured()`. Only the boolean crosses to the
@@ -209,14 +215,14 @@ export function CountyRunDetailClient({
             <RefreshCcw className="h-4 w-4" />
             Refresh
           </Button>
-          <Button onClick={() => void runEnqueue()} disabled={actionLoading || !canEnqueue}>
+          {canWrite ? <Button onClick={() => void runEnqueue()} disabled={actionLoading || !canEnqueue}>
             {workerAttemptActive
               ? enqueueStatus === "cancelling" ? "Cancellation requested" : "Worker attempt active"
               : enqueueRefused
                 ? "No worker to hand this to"
                 : "Prepare run handoff"}
-          </Button>
-          {workerAttemptActive ? (
+          </Button> : null}
+          {canWrite && workerAttemptActive ? (
             <Button
               variant="destructive"
               onClick={() => void cancelRun()}
@@ -232,6 +238,7 @@ export function CountyRunDetailClient({
             {linkCopyState === "copied" ? "Copied detail link" : "Copy page link"}
           </Button>
         </div>
+        {readOnly ? <div className="mt-3"><ReadOnlyAccessNote /></div> : null}
         {/* The stored status alone cannot tell these two apart: "prepared" reads
             as background execution, and on a deployment with no worker it means
             the opposite. The record knows which one this is, so the record's
@@ -254,19 +261,21 @@ export function CountyRunDetailClient({
               <code>workers/county_onramp_worker/DEPLOY.md</code>. Nothing about this workspace or
               this county is blocking it, and there is nothing to buy. OpenPlan is free.
             </p>
-            <label className="mt-3 flex items-start gap-2 text-xs">
-              <input
-                type="checkbox"
-                className="mt-0.5 h-4 w-4 rounded border-border"
-                checked={workerConfiguredSinceLastAttempt}
-                onChange={(event) => setWorkerConfiguredSinceLastAttempt(event.target.checked)}
-              />
-              <span>
-                A validation worker has been configured on this OpenPlan installation since that
-                attempt. Prepare the handoff again. (This page reads the stored result, not the
-                installation&apos;s configuration, so only you can tell it that changed.)
-              </span>
-            </label>
+            {canWrite ? (
+              <label className="mt-3 flex items-start gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 rounded border-border"
+                  checked={workerConfiguredSinceLastAttempt}
+                  onChange={(event) => setWorkerConfiguredSinceLastAttempt(event.target.checked)}
+                />
+                <span>
+                  A validation worker has been configured on this OpenPlan installation since that
+                  attempt. Prepare the handoff again. (This page reads the stored result, not the
+                  installation&apos;s configuration, so only you can tell it that changed.)
+                </span>
+              </label>
+            ) : null}
           </div>
         ) : (
           <p className="mt-3 text-sm text-muted-foreground">{enqueueHelp}</p>
@@ -292,7 +301,7 @@ export function CountyRunDetailClient({
             <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
             <span>
               This run has gone over 10 minutes without a worker heartbeat. Check the modeling worker
-              log and use the cancel control if this attempt cannot continue (see{" "}
+              log{canWrite ? " and use the cancel control if this attempt cannot continue" : ""} (see{" "}
               <code>workers/county_onramp_worker/DEPLOY.md</code>).
             </span>
           </div>
@@ -595,7 +604,7 @@ export function CountyRunDetailClient({
           then asks whether the validator can run against it. The other order
           sends them to a check that will always say the same thing. */}
       {data.manifest ? (
-        <CountyRunObservedCounts countyRunId={countyRunId} workerConfigured={countyOnrampWorkerConfigured} />
+        <CountyRunObservedCounts countyRunId={countyRunId} canWrite={canWrite} workerConfigured={countyOnrampWorkerConfigured} />
       ) : null}
       {data.manifest ? (
         <CountyRunValidationPrep countyRunId={countyRunId} workerConfigured={countyOnrampWorkerConfigured} />

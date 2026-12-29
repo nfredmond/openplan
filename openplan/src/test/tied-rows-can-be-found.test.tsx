@@ -213,7 +213,7 @@ describe("the Safety screen's list", () => {
   it("shows the same numbers and locations as the exports", () => {
     const network = tiedNetwork();
     render(
-      <HighInjuryNetworkPanel network={network} sourceLabel="FARS" showOnMap onShowOnMapChange={() => {}} onFocusSegment={() => {}}
+      <HighInjuryNetworkPanel canWriteReports network={network} sourceLabel="FARS" showOnMap onShowOnMapChange={() => {}} onFocusSegment={() => {}}
         ingestId={EVIDENCE_IDS.ingest} reports={[]} />,
     );
     const rows = screen.getAllByTestId("safety-hin-row");

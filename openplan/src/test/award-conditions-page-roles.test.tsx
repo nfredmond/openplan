@@ -62,7 +62,7 @@ describe("the award conditions page offers the award form only to roles that can
     await renderFor(member);
     expect(screen.queryByTestId("award-form")).toBeNull();
     expect(screen.getByText("No award is recorded for this grant yet.")).toBeInTheDocument();
-    expect(screen.queryByText(/Add it below/)).toBeNull();
+    expect(screen.queryByText(/Record it below/)).toBeNull();
     // The page itself still reads.
     expect(screen.getByText("Safe Routes 2027")).toBeInTheDocument();
   });

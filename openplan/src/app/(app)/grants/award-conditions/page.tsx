@@ -2,14 +2,17 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { SetupPendingNotice } from "@/components/ui/setup-pending-notice";
-import { OperatorDetail, READ_FAILURE_PLANNER_ACTION } from "@/components/ui/read-failure-notice";
+import { OperatorDetail, READ_FAILURE_PLANNER_ACTION, ReadFailureNotice } from "@/components/ui/read-failure-notice";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { createClient } from "@/lib/supabase/server";
 import { ProjectFundingAwardCreator } from "@/components/projects/project-funding-award-creator";
 import { AwardConditionHandoff } from "@/components/grants/award-condition-handoff";
 import { HANDOFF_AWARD_SELECT } from "@/lib/grants/award-handoff";
-import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
+import { ReadFailureLog } from "@/lib/ui/read-failures";
+import { readRecordWorkspaceRole } from "@/lib/workspaces/membership";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 
 export const metadata = moduleMetadata("Award conditions");
 
@@ -73,18 +76,21 @@ export default async function AwardConditionsPage({ searchParams }: { searchPara
     return <AwardConditionsState><p>Award conditions could not be read completely. Nothing was saved. {READ_FAILURE_PLANNER_ACTION}</p><OperatorDetail>{awards.error?.message ?? "The exact count does not match the returned award set."}</OperatorDetail></AwardConditionsState>;
   }
   // Recording an award needs programs.write, and recording one as already
-  // closed is owner or admin only (awards.close). A viewer or an unreadable
-  // role gets no form: the route would refuse the save after it was filled in.
-  const member = await client.from("workspace_members").select("role").eq("workspace_id", o.workspace_id).eq("user_id", user.id).maybeSingle();
-  const canRecordAward = !member.error && canAccessWorkspaceAction("programs.write", member.data?.role);
-  const canRecordClosure = !member.error && canAccessWorkspaceAction("awards.close", member.data?.role);
+  // closed is owner or admin only (awards.close). An unreadable role hides the
+  // controls. The routes check again.
+  const reads = new ReadFailureLog();
+  const role = await readRecordWorkspaceRole(client, user.id, o.workspace_id, reads);
+  const canRecordClosure = canAccessWorkspaceAction("awards.close", role);
+  const canWrite = canAccessWorkspaceAction("programs.write", role);
   const available = awards.data.filter((a) => !a.funding_opportunity_id || a.funding_opportunity_id === o.id);
   const calendar = verifiedCalendar(await loadWorkspaceCalendar(client, o.workspace_id));
   return <div className="module-page space-y-6">
     <Link href="/grants?tab=awards">Back to Grants</Link>
-    <header><h1 className="text-2xl font-semibold">Award conditions</h1><p>{o.title}</p><p className="text-sm text-muted-foreground">Enter the terms from the award notice and compare them with your application.</p></header>
-    {available.map((a) => <AwardConditionHandoff key={a.id} awardId={a.id} opportunityId={o.id} title={a.title} initiallyOpen={a.id === params.awardId} />)}
-    {!available.length ? <p>No award is recorded for this grant yet.{canRecordAward ? " Record it below." : ""}</p> : null}
-    {canRecordAward ? <ProjectFundingAwardCreator projectId={o.project_id} opportunityOptions={[{ id: o.id, title: o.title }]} defaultOpportunityId={o.id} defaultProgramId={o.program_id} titleLabel="Record another award" canRecordClosure={canRecordClosure} calendar={calendar} description="One grant can have more than one award." /> : null}
+    <header><h1 className="text-2xl font-semibold">Award conditions</h1><p>{o.title}</p>{canWrite ? <p className="text-sm text-muted-foreground">Enter the terms from the award notice and compare them with your application.</p> : null}</header>
+    {isReadOnlyWorkspaceRole(role) ? <ReadOnlyAccessNote /> : null}
+    <ReadFailureNotice reads={reads} />
+    {available.map((a) => <AwardConditionHandoff key={a.id} awardId={a.id} opportunityId={o.id} title={a.title} initiallyOpen={a.id === params.awardId} canWrite={canWrite} />)}
+    {!available.length ? <p>No award is recorded for this grant yet.{canWrite ? " Record it below." : ""}</p> : null}
+    {canWrite ? <ProjectFundingAwardCreator projectId={o.project_id} opportunityOptions={[{ id: o.id, title: o.title }]} defaultOpportunityId={o.id} defaultProgramId={o.program_id} titleLabel="Record another award" canRecordClosure={canRecordClosure} calendar={calendar} description="One grant can have more than one award." /> : null}
   </div>;
 }

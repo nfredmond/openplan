@@ -54,7 +54,7 @@ function succeededRun(engineKey: string) {
 
 function renderManagerWith(run: ReturnType<typeof succeededRun>) {
   return render(
-    <ModelRunManager
+    <ModelRunManager canWrite
       modelId={MODEL_ID}
       modelTitle="Any-place screening"
       defaultQueryText="Screening run"

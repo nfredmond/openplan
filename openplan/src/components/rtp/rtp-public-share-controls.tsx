@@ -15,7 +15,7 @@ export function RtpPublicShareControls({
   rtpCycleId: string;
   initialEnabled: boolean;
   initialToken: string | null;
-  /** Whether this person's role may publish or unpublish. */
+  /** plans.write, as the share route checks. A read-only member keeps the link to a published page. */
   canWrite: boolean;
 }) {
   const router = useRouter();
@@ -75,9 +75,11 @@ export function RtpPublicShareControls({
           <Globe className="mt-0.5 h-4 w-4 text-muted-foreground" />
           <div>
             <h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold text-foreground">Public project priorities</h2>
-            <p className="text-xs text-muted-foreground">
-              Publish a read-only page showing the prioritized portfolio and the reasons behind it, to share with the community.
-            </p>
+            {canWrite ? (
+              <p className="text-xs text-muted-foreground">
+                Publish a read-only page showing the prioritized portfolio and the reasons behind it, to share with the community.
+              </p>
+            ) : null}
           </div>
         </div>
         {canWrite ? (

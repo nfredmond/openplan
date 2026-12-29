@@ -35,7 +35,7 @@ function runWithArtifacts(artifacts: ModelRunArtifact[], reason: string | null =
 
 function renderRun(run: ReturnType<typeof runWithArtifacts>) {
   render(
-    <ModelRunManager
+    <ModelRunManager canWrite
       modelId={MODEL_ID}
       modelTitle="Validation model"
       defaultQueryText="Baseline"

@@ -13,6 +13,7 @@
  */
 
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
+import type { ReadFailureLog } from "@/lib/ui/read-failures";
 
 /**
  * Compatibility re-export. Membership is not where "is this a pending migration?"
@@ -67,4 +68,23 @@ export async function checkWorkspaceMembership(
     return { ok: false, kind: "not_member", message: "Workspace not found" };
   }
   return { ok: true, role: data.role };
+}
+
+/**
+ * The reader's role in the workspace that owns a record page. That workspace
+ * may not be the active one. A failed read is named at the top of the page and
+ * gives no role, so the page offers no control the server might refuse.
+ */
+export async function readRecordWorkspaceRole(
+  supabase: unknown,
+  userId: string,
+  workspaceId: string,
+  reads: ReadFailureLog
+): Promise<string | null> {
+  const membership = await checkWorkspaceMembership(supabase, userId, workspaceId);
+  if (membership.ok) return membership.role;
+  if (membership.kind !== "not_member") {
+    reads.check("your role in this workspace", { error: { message: membership.message } });
+  }
+  return null;
 }
