@@ -612,4 +612,10 @@ it("treats a difference equal to the adopted threshold as within it, and any rea
   }), "stopEventsPerDay");
   expect(percent(43)).toMatchObject({ thresholdDifference: -14, exceedsAdoptedThreshold: false });
   expect(percent(42.99)).toMatchObject({ thresholdDifference: -14.02, exceedsAdoptedThreshold: true });
+  // Just over and just under a threshold never round onto it, however close.
+  expect(percent(42.999995)).toMatchObject({ thresholdDifference: -14.00001, exceedsAdoptedThreshold: true });
+  expect(percent(43.01)).toMatchObject({ thresholdDifference: -13.98, exceedsAdoptedThreshold: false });
+  // Away from the threshold, one decimal like the values beside it.
+  expect(percent(33.3333)).toMatchObject({ thresholdDifference: -33.3, exceedsAdoptedThreshold: true });
+  expect(percent(76.0123)).toMatchObject({ thresholdDifference: 52, exceedsAdoptedThreshold: false });
 });
