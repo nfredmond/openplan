@@ -138,12 +138,6 @@ export type EngagementItemSummaryRow = {
   updated_at: string | null;
 };
 
-export type ReportArtifactRow = {
-  report_id: string;
-  generated_at: string;
-  metadata_json: Record<string, unknown> | null;
-};
-
 export type ModelingClaimDecisionDefaultRow = {
   county_run_id: string | null;
 };

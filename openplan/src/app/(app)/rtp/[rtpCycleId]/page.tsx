@@ -20,7 +20,6 @@ import type {
   ModelingClaimDecisionDefaultRow,
   ProjectFundingProfileRow,
   ProjectRtpLinkRow,
-  ReportArtifactRow,
   RtpCycleChapterRow,
   RtpCycleRow,
   RtpPacketReportRow,
@@ -64,6 +63,7 @@ import {
   describeComparisonSnapshotAggregate,
   parseStoredComparisonSnapshotAggregate,
 } from "@/lib/reports/catalog";
+import { loadNewestReportArtifacts } from "@/lib/reports/newest-artifact";
 import {
   loadScenarioComparisonSummaryForProjects,
   totalReadySnapshotCount,
@@ -438,22 +438,11 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
 
   const packetReportsState = classifyRead(reads, "the board packet records for this cycle", packetReportsResult);
   const packetReports = packetReportsResult.error ? [] : ((packetReportsResult.data ?? []) as RtpPacketReportRow[]);
-  const packetReportIds = packetReports.map((report) => report.id);
-  const packetArtifactsResult = packetReportIds.length
-    ? await supabase
-        .from("report_artifacts")
-        .select("report_id, generated_at, metadata_json")
-        .in("report_id", packetReportIds)
-        .order("generated_at", { ascending: false })
-    : { data: [], error: null };
+  const packetArtifactsResult = await loadNewestReportArtifacts(supabase, packetReports.map((report) => report.id));
   const packetArtifactsState = classifyRead(reads, "the generated packet artifacts", packetArtifactsResult);
-  const packetArtifactsData = packetArtifactsResult.error ? [] : packetArtifactsResult.data;
-  const latestArtifactByReportId = new Map<string, ReportArtifactRow>();
-  for (const artifact of (packetArtifactsData ?? []) as ReportArtifactRow[]) {
-    if (!latestArtifactByReportId.has(artifact.report_id)) {
-      latestArtifactByReportId.set(artifact.report_id, artifact);
-    }
-  }
+  const latestArtifactByReportId = new Map(
+    (packetArtifactsResult.data ?? []).map((artifact) => [artifact.report_id, artifact])
+  );
   const packetReportsWithComparison = packetReports.map((report) => ({
     ...report,
     comparisonDigest: describeComparisonSnapshotAggregate(

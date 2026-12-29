@@ -12,6 +12,7 @@ import {
   getRtpPacketPresetAlignment,
 } from "@/lib/reports/catalog";
 import { buildProjectGrantModelingEvidenceByProjectId } from "@/lib/grants/modeling-evidence";
+import { loadNewestReportArtifacts } from "@/lib/reports/newest-artifact";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
 import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -126,12 +127,6 @@ type ProjectReportRow = {
   updated_at: string;
   generated_at: string | null;
   latest_artifact_kind: string | null;
-};
-
-type ProjectReportArtifactRow = {
-  report_id: string;
-  generated_at: string;
-  metadata_json: Record<string, unknown> | null;
 };
 
 type ModelingClaimDecisionDefaultRow = {
@@ -354,18 +349,12 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   const linkedProjectReports = linkedProjectReportsResult.error
     ? []
     : ((linkedProjectReportsResult.data ?? []) as ProjectReportRow[]);
-  const linkedProjectReportIds = linkedProjectReports.map((r) => r.id);
-  const linkedProjectReportArtifactsResult = linkedProjectReportIds.length
-    ? await supabase
-        .from("report_artifacts")
-        .select("report_id, generated_at, metadata_json")
-        .in("report_id", linkedProjectReportIds)
-        .order("generated_at", { ascending: false })
-    : { data: [], error: null };
+  const linkedProjectReportArtifactsResult = await loadNewestReportArtifacts(
+    supabase,
+    linkedProjectReports.map((report) => report.id)
+  );
   classifyRead(reads, "the generated report artifacts", linkedProjectReportArtifactsResult);
-  const linkedProjectReportArtifacts = linkedProjectReportArtifactsResult.error
-    ? []
-    : ((linkedProjectReportArtifactsResult.data ?? []) as ProjectReportArtifactRow[]);
+  const linkedProjectReportArtifacts = linkedProjectReportArtifactsResult.data ?? [];
   const projectGrantModelingEvidenceByProjectId = buildProjectGrantModelingEvidenceByProjectId(
     linkedProjectReports,
     linkedProjectReportArtifacts
