@@ -1136,6 +1136,22 @@ export async function loadSurveyRequestReceipt(supabase: QueryClient, campaignId
 const SURVEY_REVIEW_PAGE_SIZE = 20;
 
 /**
+ * How many of a campaign's survey responses still need a reviewer: the same
+ * waiting statuses as comments. A failed read answers with its error and no
+ * count, because an unread queue is not an empty one. The caller must already
+ * have proved the reader may see the campaign.
+ */
+export async function countWaitingSurveyResponses(
+  supabase: QueryClient,
+  campaignId: string
+): Promise<{ count: number | null; error: { message: string } | null }> {
+  const { count, error } = await supabase.from("engagement_survey_response_sessions").select("id", { count: "exact", head: true })
+    .eq("campaign_id", campaignId).in("status", [...ENGAGEMENT_ITEM_ACTIONABLE_STATUSES]);
+  if (error || typeof count !== "number") return { count: null, error: { message: error?.message ?? "Response count unavailable" } };
+  return { count, error: null };
+}
+
+/**
  * One page of received survey responses, oldest first. Staff caller must
  * establish engagement.write before passing the privileged client.
  *
@@ -1148,17 +1164,18 @@ const SURVEY_REVIEW_PAGE_SIZE = 20;
  * from the survey definition it was saved under.
  */
 export async function loadSurveyReviewPage(supabase: QueryClient, campaignId: string, page: number, options: { waitingOnly?: boolean } = {}) {
-  const waitingStatuses = [...ENGAGEMENT_ITEM_ACTIONABLE_STATUSES];
-  const waiting = await supabase.from("engagement_survey_response_sessions").select("id", { count: "exact", head: true }).eq("campaign_id", campaignId).in("status", waitingStatuses);
-  const received = await supabase.from("engagement_survey_response_sessions").select("id", { count: "exact", head: true }).eq("campaign_id", campaignId);
-  if (waiting.error || received.error || waiting.count === null || received.count === null) return { error: waiting.error?.message ?? received.error?.message ?? "Response count unavailable" };
+  const [waiting, received] = await Promise.all([
+    countWaitingSurveyResponses(supabase, campaignId),
+    supabase.from("engagement_survey_response_sessions").select("id", { count: "exact", head: true }).eq("campaign_id", campaignId),
+  ]);
+  if (waiting.count === null || received.error || received.count === null) return { error: waiting.error?.message ?? received.error?.message ?? "Response count unavailable" };
 
   const listed = options.waitingOnly ? waiting.count : received.count;
   const pageCount = Math.max(1, Math.ceil(listed / SURVEY_REVIEW_PAGE_SIZE));
   const shownPage = Math.min(page, pageCount - 1);
   const from = shownPage * SURVEY_REVIEW_PAGE_SIZE;
   let query = supabase.from("engagement_survey_response_sessions").select("id, status, submitted_by, moderation_notes, configuration_version_id, created_at, updated_at").eq("campaign_id", campaignId);
-  if (options.waitingOnly) query = query.in("status", waitingStatuses);
+  if (options.waitingOnly) query = query.in("status", [...ENGAGEMENT_ITEM_ACTIONABLE_STATUSES]);
   const sessions = await query.order("created_at", { ascending: true }).order("id").range(from, from + SURVEY_REVIEW_PAGE_SIZE - 1);
   if (sessions.error || !sessions.data) return { error: sessions.error?.message ?? "Response list unavailable" };
 

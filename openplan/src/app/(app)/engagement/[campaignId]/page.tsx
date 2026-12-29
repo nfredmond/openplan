@@ -52,7 +52,7 @@ import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { buildEngagementCommentMatrixPreview } from "@/lib/engagement/comment-matrix";
 import { getEngagementHandoffReadiness, getEngagementPublicReviewCopyGuard } from "@/lib/engagement/readiness";
-import { loadSurveyBuilderDefinition, aggregateCampaignSurvey } from "@/lib/engagement/survey-responses";
+import { loadSurveyBuilderDefinition, aggregateCampaignSurvey, countWaitingSurveyResponses } from "@/lib/engagement/survey-responses";
 import { loadCloseLoopEntries } from "@/lib/engagement/close-loop";
 import { loadOperatorNotifications } from "@/lib/notifications/engagement";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
@@ -282,11 +282,13 @@ export default async function EngagementCampaignDetailPage({
   // Participation insights (E3): sentiment for the hotspot test is AI-derived
   // from the campaign's E1 synthesis (a proxy), never a column.
   const negativeItemIds = negativeItemIdsFromSyntheses([campaign.ai_synthesis_json]);
+  const surveyReader = createServiceRoleClient();
   const [
     reportProjects,
     [projectResult, categoriesResult, itemsResult, projectsResult, { reportsResult, reportSectionLinksResult, reportArtifactsResult }, rtpCycleResult, rtpChapterResult, publicSlugResult, crashCorroborationResult],
     surveyQuestions,
     surveyResults,
+    surveyWaiting,
     closeLoopEntries,
     notifications,
     [layerAccess, contextLayers, publishedContextLayers, portalPlaceCandidates, workspaceCalendar],
@@ -301,7 +303,8 @@ export default async function EngagementCampaignDetailPage({
     loadSurveyBuilderDefinition(supabase, campaign.id),
     // Survey RESULTS read the sensitive response tables → service-role (RLS proven
     // by the campaign membership check above). Reads stay confined to survey-responses.ts.
-    aggregateCampaignSurvey(createServiceRoleClient(), campaign.id, campaign.configuration_version_id),
+    aggregateCampaignSurvey(surveyReader, campaign.id, campaign.configuration_version_id),
+    countWaitingSurveyResponses(surveyReader, campaign.id),
     // Close-loop entries are operator-authored (RLS client is fine — membership proven above).
     loadCloseLoopEntries(supabase, campaign.id),
     // Operator inbox — engagement_notifications has a member SELECT policy, so the
@@ -408,6 +411,10 @@ export default async function EngagementCampaignDetailPage({
   // "N approved responses" above "No active survey questions", and another
   // took the whole panel away as if nobody had answered.
   const surveyResultsUnreadable = reads.check("this campaign's survey results", surveyResults);
+  // Survey responses wait for review as comments do, and only the Responses tab
+  // listed them. An unread count is named above and shown nowhere as zero.
+  reads.check("how many survey responses wait for review", surveyWaiting);
+  const surveyWaitingLabel = `${surveyWaiting.count} survey ${surveyWaiting.count === 1 ? "response" : "responses"} waiting`;
   const builderCategories = ((categories ?? []) as Array<{ id: string; label: string }>).map((category) => ({
     id: category.id,
     label: category.label,
@@ -651,6 +658,17 @@ export default async function EngagementCampaignDetailPage({
                   ? `${counts.statusCounts.flagged} flagged`
                   : "No flagged items"}
             </span>
+            {!surveyWaiting.count ? null : canManageContextLayers ? (
+              <Link
+                href={`/engagement/${campaign.id}?tab=responses`}
+                className="text-label text-muted-foreground underline underline-offset-2 hover:text-foreground"
+              >
+                {surveyWaitingLabel}
+              </Link>
+            ) : (
+              // A viewer has no review list to open, so this is not a link.
+              <span className="text-label text-muted-foreground">{surveyWaitingLabel}</span>
+            )}
           </>
         }
         description={

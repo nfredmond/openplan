@@ -74,6 +74,11 @@ const redirectMock = vi.fn((..._args: unknown[]) => {
 
 const routerRefreshMock = vi.fn();
 
+/** What the count of survey responses waiting for review answers. Nothing waits unless a test says so. */
+const surveyWaitingStandIn = vi.hoisted(() => ({
+  value: { data: null, count: 0, error: null } as { data: null; count: number | null; error: { message: string } | null },
+}));
+
 const authGetUserMock = vi.fn();
 
 const campaignMaybeSingleMock = vi.fn();
@@ -463,12 +468,18 @@ vi.mock("@/lib/supabase/server", () => {
   // Generic empty-result chainable for the service-role client (survey results
   // aggregation + photo signing). Every builder method returns itself; awaiting
   // yields { data: [], error: null }.
-  const emptyChain = (): Record<string, unknown> => {
+  const emptyChain = (table: string): Record<string, unknown> => {
     const chain: Record<string, unknown> = {};
-    for (const method of ["select", "eq", "in", "order", "limit", "not", "gte"]) chain[method] = () => chain;
+    for (const method of ["eq", "in", "order", "limit", "not", "gte"]) chain[method] = () => chain;
+    // A head count of the response sessions is the waiting count; every other read is empty.
+    let waitingCount = false;
+    chain.select = (_columns: string, options?: { head?: boolean }) => {
+      waitingCount = table === "engagement_survey_response_sessions" && Boolean(options?.head);
+      return chain;
+    };
     chain.maybeSingle = async () => ({ data: null, error: null });
     chain.single = async () => ({ data: null, error: null });
-    chain.then = (resolve: (v: { data: unknown[]; error: null }) => unknown) => resolve({ data: [], error: null });
+    chain.then = (resolve: (v: unknown) => unknown) => resolve(waitingCount ? surveyWaitingStandIn.value : { data: [], error: null });
     // The survey aggregation pages now, so it terminates on `.range` rather
     // than awaiting the chain. Empty either way — an empty page is what tells
     // the loop the read is exhausted.
@@ -480,7 +491,7 @@ vi.mock("@/lib/supabase/server", () => {
     createServiceRoleClient: () => {
       readClock.serviceRoleClients += 1;
       return readClock.wrap({
-        from: () => emptyChain(),
+        from: (table: string) => emptyChain(table),
         storage: { from: () => ({ createSignedUrls: async () => ({ data: [] }) }) },
       });
     },
@@ -754,6 +765,7 @@ describe("EngagementCampaignDetailPage", () => {
     workspaceCalendarRow = null;
     surveyQuestionsReadError = null;
     surveyResultsStandIn.value = null;
+    surveyWaitingStandIn.value = { data: null, count: 0, error: null };
     closeLoopReadError = null;
     membershipMaybeSingleMock.mockResolvedValue({
       data: { workspace_id: "50000000-0000-4000-8000-000000000002", role: "admin" },
@@ -986,6 +998,54 @@ describe("EngagementCampaignDetailPage", () => {
         updated_at: "2026-03-28T21:30:00.000Z",
       },
     ]);
+  });
+
+  describe("survey responses waiting for review", () => {
+    const waitingLink = (name: string) => screen.queryByRole("link", { name });
+
+    it("says how many wait in the header of every tab, with a way to the review list", async () => {
+      surveyWaitingStandIn.value = { data: null, count: 3, error: null };
+      for (const tab of CAMPAIGN_TABS) {
+        await renderTabAfresh(tab);
+        expect(waitingLink("3 survey responses waiting")).toHaveAttribute(
+          "href",
+          "/engagement/50000000-0000-4000-8000-000000000001?tab=responses"
+        );
+      }
+
+      await renderTabAfresh("record", () => {
+        surveyWaitingStandIn.value = { data: null, count: 1, error: null };
+      });
+      expect(waitingLink("1 survey response waiting")).toBeInTheDocument();
+    });
+
+    it("says nothing when none wait", async () => {
+      await renderPage({ tab: "record" });
+      expect(screen.queryByText(/survey responses? waiting/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Partial campaign data unavailable/i)).not.toBeInTheDocument();
+    });
+
+    it("tells a viewer the count without a link to a list they cannot open", async () => {
+      surveyWaitingStandIn.value = { data: null, count: 2, error: null };
+      membershipMaybeSingleMock.mockResolvedValue({
+        data: { workspace_id: "50000000-0000-4000-8000-000000000002", role: "viewer" },
+        error: null,
+      });
+      await renderPage({ tab: "record" });
+
+      expect(screen.getByText("2 survey responses waiting")).toBeInTheDocument();
+      expect(waitingLink("2 survey responses waiting")).not.toBeInTheDocument();
+    });
+
+    it("names an unread count as unread instead of showing none waiting", async () => {
+      surveyWaitingStandIn.value = { data: null, count: null, error: { message: "statement timeout" } };
+      await renderPage({ tab: "record" });
+
+      expect(screen.queryByText(/survey responses? waiting/)).not.toBeInTheDocument();
+      expect(
+        screen.getByText(/This page could not read how many survey responses wait for review\./)
+      ).toBeInTheDocument();
+    });
   });
 
   describe("the reads run together", () => {
