@@ -34,6 +34,7 @@ import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-m
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
+import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import { amountsLeftOut, buildProjectFundingStackSummary, countPossibleGaps, noAmountNote } from "@/lib/projects/funding";
 import {
   buildRtpAdoptionRecordProofSummary,
@@ -553,15 +554,15 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     (link) => !link.fundingStack.comparableFunding && !link.fundingStack.hasTargetNeed
   ).length;
   const paidReimbursementTotal = projectLinksWithFunding.reduce(
-    (sum, link) => sum + link.fundingStack.paidReimbursementAmount,
+    (sum, link) => roundCurrencyAmount(sum + link.fundingStack.paidReimbursementAmount),
     0
   );
   const outstandingReimbursementTotal = projectLinksWithFunding.reduce(
-    (sum, link) => sum + link.fundingStack.outstandingReimbursementAmount,
+    (sum, link) => roundCurrencyAmount(sum + link.fundingStack.outstandingReimbursementAmount),
     0
   );
   const uninvoicedAwardTotal = projectLinksWithFunding.reduce(
-    (sum, link) => sum + link.fundingStack.uninvoicedAwardAmount,
+    (sum, link) => roundCurrencyAmount(sum + link.fundingStack.uninvoicedAwardAmount),
     0
   );
 

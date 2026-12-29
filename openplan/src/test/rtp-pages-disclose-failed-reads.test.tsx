@@ -1392,6 +1392,23 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
     expectProjectsFundingUnavailable();
   });
 
+  it("adds reimbursements across projects to the cent, with no stray remainder", async () => {
+    seedProjectsFunding();
+    const perProject = (table: string, change: (row: Record<string, unknown>, id: string, amount: number) => Record<string, unknown>) => {
+      const [row] = tableResults[table].data as Array<Record<string, unknown>>;
+      const data = [87436.59, 16882.96, 1528.75, 0.7].map((amount, index) => change(row, `project-${index + 1}`, amount));
+      tableResults[table] = { data, error: null, count: data.length };
+    };
+    perProject("project_rtp_cycle_links", (row, id) => ({ ...row, id: `link-${id}`, project_id: id, projects: { ...(row.projects as object), id } }));
+    perProject("project_funding_profiles", (row, project_id) => ({ ...row, project_id }));
+    perProject("funding_awards", (row, project_id, awarded_amount) => ({ ...row, id: `award-${project_id}`, project_id, awarded_amount }));
+    perProject("billing_invoice_records", (row, project_id, amount) => ({ ...row, project_id, funding_award_id: `award-${project_id}`, amount, net_amount: amount }));
+
+    await renderDetail("projects");
+
+    expect(screen.getByText("Outstanding requests").parentElement).toHaveTextContent("$105,849Submitted");
+  });
+
   it.each([
     { state: "complete nonempty", populated: true, badge: "Funded", funding: "Project funding: $10 committed · $0 still to raise", values: ["1", "0", "0", "$0", "$2.25", "$7.75"] },
     { state: "successful exact-zero", populated: false, badge: "Unfunded", funding: "Project funding: $0 committed · $10 still to raise", values: ["0", "0", "1", "$0", "$0", "$0"] },
