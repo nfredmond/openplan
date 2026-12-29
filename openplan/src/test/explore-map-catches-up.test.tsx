@@ -83,6 +83,38 @@ describe("the Corridor Analysis map", () => {
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
+  it.each([true, false])("waits through first draw and retires stale maps (retry %s)", async (retry) => {
+    vi.doMock("mapbox-gl", () => createMapboxGlModuleFake());
+    const { ExploreWorkbench } = await import("@/app/(app)/explore/_components/explore-workbench");
+    vi.useFakeTimers();
+    try {
+      const view = render(<CartographicProvider>
+        <ExploreWorkbench projectPlace={null} openedForProject={null} projectAreaNotice={null} />
+      </CartographicProvider>);
+      await act(async () => { await vi.dynamicImportSettled(); });
+      const first = lastFakeMap();
+      act(() => { vi.advanceTimersByTime(15_000); });
+      const button = screen.getByRole("button", { name: "Try again" });
+      button.focus();
+      expect(first.removed).toBe(false);
+      if (retry) {
+        fireEvent.click(button);
+        await act(async () => { await vi.dynamicImportSettled(); });
+        expect(first.removed).toBe(true);
+        expect(screen.getByText("Loading the map…")).toBeInTheDocument();
+        act(() => { first.emit("load"); vi.advanceTimersByTime(15_000); });
+        expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+      }
+      finishLoading();
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+      expect(fakeMaps().filter((item) => !item.removed)).toHaveLength(1);
+      view.unmount();
+      expect(lastFakeMap().removed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("draws and frames the project's area once the library arrives", async () => {
     const library = Promise.withResolvers<void>();
     vi.doMock("mapbox-gl", async () => {

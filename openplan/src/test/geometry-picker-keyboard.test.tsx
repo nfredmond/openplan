@@ -66,6 +66,30 @@ afterEach(() => {
 });
 
 describe("GeometryPickerMap keyboard accessibility (WCAG 2.1.1)", () => {
+  it("protects the saved point from pointer, keyboard and mode changes before load", async () => {
+    vi.resetModules();
+    const { GeometryPickerMap } = await import("@/components/engagement/geometry-picker-map");
+    const change = vi.fn();
+    const view = render(<GeometryPickerMap geometry={{ type: "Point", coordinates: [-120, 40] }} onGeometryChange={change} />);
+    await mapLibraryLoaded();
+    const events = mapboxMocks.instances[0].on as ReturnType<typeof vi.fn>;
+    const emit = (name: string) => act(() => {
+      const handler = events.mock.calls.find(([event]) => event === name)![1];
+      handler({ lngLat: { lng: -121, lat: 38 }, preventDefault: vi.fn() });
+    });
+    const box = view.getByRole("application");
+    emit("click");
+    emit("contextmenu");
+    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.click(view.getByRole("button", { name: "A street or path" }));
+    expect(change).not.toHaveBeenCalled();
+    emit("load");
+    emit("click");
+    expect(change).toHaveBeenLastCalledWith({ type: "Point", coordinates: [-121, 38] });
+    emit("contextmenu");
+    expect(change).toHaveBeenLastCalledWith(null);
+  });
+
   it("exposes the map as a single focusable application widget with instructions", async () => {
     const { getByRole } = await renderPicker(() => {});
     const app = getByRole("application");

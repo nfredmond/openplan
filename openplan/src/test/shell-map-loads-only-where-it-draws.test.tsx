@@ -104,7 +104,7 @@ describe("the shell map loader", () => {
   it("holds the map's place on the Aerial index until the home area answers, then frames it", async () => {
     let answer!: (view: HomeMapView) => void;
     await renderLoader("/aerial", new Promise((resolve) => { answer = resolve; }));
-    expect(screen.getByTestId("cartographic-map-backdrop-placeholder")).toBeInTheDocument();
+    expect(screen.getByTestId("cartographic-map-backdrop-placeholder")).toHaveTextContent("Loading the map");
     expect(screen.queryByTestId("shell-backdrop")).toBeNull();
     const view: HomeMapView = { center: [-90, 40], zoom: 9 };
     await act(async () => answer(view));

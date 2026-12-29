@@ -316,6 +316,38 @@ describe("the layer a resident switched off is not named as if it were drawn", (
 // ── 3. The background picker actually changes the background ─────────────────
 
 describe("choosing a different background", () => {
+  it("accepts edits only while the active background is ready and drawing is enabled", async () => {
+    const change = vi.fn();
+    const { map, rerender } = await renderStage({
+      initialGeometry: { type: "Point", coordinates: [-120, 38] }, onGeometryChange: change,
+    });
+    if (!map) throw new Error("no map was constructed");
+    const box = screen.getByRole("application");
+    const click = () => fireMapEvent(map, "click", { point: { x: 1, y: 2 }, lngLat: { lng: -121, lat: 39 } });
+    const undo = () => fireMapEvent(map, "contextmenu", { preventDefault: vi.fn() });
+    const blocked = () => {
+      change.mockClear();
+      undo();
+      click();
+      for (const key of ["Enter", " ", "Backspace", "Escape"]) fireEvent.keyDown(box, { key });
+      expect(change).not.toHaveBeenCalled();
+    };
+    blocked();
+    styleLoads(map);
+    click();
+    expect(change).toHaveBeenLastCalledWith({ type: "Point", coordinates: [-121, 39] });
+    rerender({ selectedBasemapId: "satellite" });
+    blocked();
+    styleLoads(map);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(change).toHaveBeenLastCalledWith({ type: "Point", coordinates: [0, 0] });
+    rerender({ selectedBasemapId: "satellite", drawEnabled: false });
+    blocked();
+    rerender({ selectedBasemapId: "satellite" });
+    undo();
+    expect(change).toHaveBeenLastCalledWith(null);
+  });
+
   it("swaps the style on the live map", async () => {
     const { rerender, map } = await renderStage({ selectedBasemapId: "streets" });
     if (!map) throw new Error("no map was constructed");
@@ -450,6 +482,7 @@ describe("drawing reports geometry after the stage commits its own state", () =>
       | undefined;
     if (!map) throw new Error("no map was constructed");
 
+    styleLoads(map);
     fireMapEvent(map, "click", { point: { x: 0, y: 0 }, lngLat: { lng: -121.05, lat: 39.2 } });
 
     expect(consoleError.mock.calls.flat().join(" ")).not.toContain("Cannot update a component");

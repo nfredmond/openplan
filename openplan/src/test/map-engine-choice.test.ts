@@ -159,6 +159,33 @@ describe("startMap", () => {
     expect(remove).toHaveBeenCalledTimes(1);
   });
 
+  it("ignores a library that arrives after timeout and teardown", async () => {
+    const pending = Promise.withResolvers<void>();
+    vi.doMock("mapbox-gl", async () => {
+      await pending.promise;
+      return fakeMapboxModule();
+    });
+    const { startMap, MAP_ARRIVAL_LIMIT_MS } = await engineModule();
+    const build = vi.fn(() => () => undefined);
+    const onCannotStart = vi.fn();
+    const onDelayed = vi.fn();
+    vi.useFakeTimers();
+    try {
+      const stop = startMap({ kind: "mapbox", token: "pk.abc" }, build, { onCannotStart, onDelayed });
+      vi.advanceTimersByTime(MAP_ARRIVAL_LIMIT_MS);
+      expect(onDelayed.mock.calls).toEqual([[true]]);
+      stop();
+      pending.resolve();
+      await vi.dynamicImportSettled();
+      expect(build).not.toHaveBeenCalled();
+      expect(onDelayed.mock.calls).toEqual([[true]]);
+      expect(onCannotStart).not.toHaveBeenCalled();
+    } finally {
+      pending.resolve();
+      vi.useRealTimers();
+    }
+  });
+
   it("builds at once with a Mapbox the caller already has", async () => {
     const { startMap } = await engineModule();
     const mapbox = await fakeMapbox();
@@ -167,7 +194,7 @@ describe("startMap", () => {
       return () => undefined;
     });
     startMap({ kind: "mapbox", token: "pk.abc" }, mapbox, build, vi.fn());
-    expect(build).toHaveBeenCalledWith(mapbox);
+    expect(build).toHaveBeenCalledWith(mapbox, expect.any(Function));
     expect(mapbox.accessToken).toBe("pk.abc");
     expect(protocols.added).toEqual([]);
   });
