@@ -173,7 +173,7 @@ const money = (value: string) => formatMoney(Number(value), { precision: "auto" 
 const DATED: RtpExportSectionKey[] = ["cycle_overview", "adoption_readiness"];
 const COSTED: RtpExportSectionKey[] = ["financial_element", "project_lists"];
 const LISTED: RtpExportSectionKey[] = ["project_lists", "portfolio_posture"];
-const CONSULTED: RtpExportSectionKey[] = ["engagement_posture", "comment_response"];
+const CONSULTED: RtpExportSectionKey[] = ["engagement_posture"];
 
 const GROUPS: Record<RtpPlanGroup, { label: string; sections?: RtpExportSectionKey[]; fields: Field[] }> = {
   plan: {
@@ -188,8 +188,8 @@ const GROUPS: Record<RtpPlanGroup, { label: string; sections?: RtpExportSectionK
       { key: "adoptionDate", label: "adoption date", show: formatRtpDate, sections: DATED },
       { key: "reviewOpens", label: "public review opening", sections: DATED },
       { key: "reviewCloses", label: "public review closing", sections: DATED },
-      { key: "basisYear", label: "cost basis year", show: same, sections: COSTED },
-      { key: "inflation", label: "inflation rate", sections: COSTED },
+      { key: "basisYear", label: "cost basis year", show: same, sections: ["financial_element"] },
+      { key: "inflation", label: "inflation rate", sections: ["financial_element"] },
     ],
   },
   chapters: {
@@ -208,8 +208,8 @@ const GROUPS: Record<RtpPlanGroup, { label: string; sections?: RtpExportSectionK
       { key: "name", label: "name", show: same },
       { key: "firstYear", label: "first year", show: same },
       { key: "lastYear", label: "last year", show: same },
-      { key: "escalation", label: "cost escalation year", show: same },
-      { key: "basis", label: "cost method" },
+      { key: "escalation", label: "cost escalation year", show: same, sections: ["financial_element"] },
+      { key: "basis", label: "cost method", sections: ["financial_element"] },
     ],
   },
   financialLines: {
@@ -227,7 +227,7 @@ const GROUPS: Record<RtpPlanGroup, { label: string; sections?: RtpExportSectionK
     label: "Linked projects",
     fields: [
       { key: "name", label: "name", show: same, sections: [...LISTED, "financial_element"] },
-      { key: "role", label: "role", show: formatRtpPortfolioRoleLabel },
+      { key: "role", label: "role", show: formatRtpPortfolioRoleLabel, sections: [...LISTED, "financial_element"] },
       { key: "amount", label: "cost", show: money, sections: COSTED },
       { key: "basisYear", label: "basis year", show: same, sections: COSTED },
       { key: "period", label: "period", sections: COSTED },
@@ -242,7 +242,7 @@ const GROUPS: Record<RtpPlanGroup, { label: string; sections?: RtpExportSectionK
       { key: "status", label: "status", show: titleize, sections: CONSULTED },
       { key: "kind", label: "type", sections: CONSULTED },
       { key: "summary", label: "summary", sections: CONSULTED },
-      { key: "chapter", label: "chapter", sections: ["engagement_posture"] },
+      { key: "chapter", label: "chapter", sections: [...CONSULTED, "chapter_digest"] },
     ],
   },
 };
@@ -288,7 +288,7 @@ export function compareRtpPacketWithPlan(input: {
     changedLabels: shown.filter((item) => item.status !== "unchanged").map((item) => item.label),
     unread: RTP_PLAN_GROUPS.some((group) => live.rows[group] === null && printed(GROUPS[group].sections))
       || live.sectionKeys === null
-      || (live.comments === null && printed(CONSULTED))
+      || (live.comments === null && printed(["engagement_posture", "comment_response"]))
       || (live.funding === null && printed(["portfolio_posture"])),
     byDate: !saved,
   };
@@ -453,6 +453,9 @@ function compareFunding(saved: PortfolioFundingSnapshot | null, live: PortfolioF
     ["Awarded", amount(saved.committedFundingAmount), amount(live.committedFundingAmount)],
     ["Uncovered", gap(saved), gap(live)],
     ["Outstanding reimbursement", amount(saved.outstandingReimbursementAmount), amount(live.outstandingReimbursementAmount)],
+    // The packet says in words where reimbursement stands, and these two amounts decide the words.
+    ["Reimbursement paid", amount(saved.paidReimbursementAmount), amount(live.paidReimbursementAmount)],
+    ["Awarded and not invoiced", amount(saved.uninvoicedAwardAmount), amount(live.uninvoicedAwardAmount)],
     ["Recorded award ceilings", recorded(saved, "ceiling"), recorded(live, "ceiling")],
     ["Recorded match", recorded(saved, "match"), recorded(live, "match")],
   ] as const;

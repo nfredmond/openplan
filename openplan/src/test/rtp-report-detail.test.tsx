@@ -24,7 +24,7 @@ import { RtpReportDetail } from "@/components/reports/rtp-report-detail";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { compareRtpPacketWithPlan, type RtpLivePlan } from "@/lib/reports/rtp-packet-plan";
 
-const CURRENT = { label: PACKET_FRESHNESS_LABELS.CURRENT, tone: "success" as const, detail: "The plan has not changed since this packet was made." };
+const CURRENT = { label: PACKET_FRESHNESS_LABELS.CURRENT, tone: "success" as const, detail: "The chapters, costs, projects, dates and counts this packet printed have not changed." };
 const OUT_OF_DATE = { label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED, tone: "warning" as const, detail: "Changed since this packet was made: Project funding." };
 
 /** The plan as it is now, for a packet made before plan records were kept. */

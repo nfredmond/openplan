@@ -5,6 +5,7 @@ vi.mock("server-only", () => ({}));
 import { loadReportPacketFreshness } from "@/lib/reports/packet-freshness-loader";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { buildRtpPacketPlanRecord } from "@/lib/reports/rtp-packet-plan";
+import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { DEFAULT_RTP_EXPORT_SECTION_KEYS, normalizeRtpLinkedProjects } from "@/lib/rtp/export";
 import { toRtpFinancialLine, toRtpHorizonBand } from "@/lib/rtp/financial-element-queries";
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
@@ -89,7 +90,7 @@ describe("a board packet is judged by what it printed", () => {
   it("is current a moment after it was made", async () => {
     const packet = await judge();
     expect(packet).toMatchObject({ label: PACKET_FRESHNESS_LABELS.CURRENT, changes: [], failures: [] });
-    expect(packet.detail).toBe("The plan has not changed since this packet was made.");
+    expect(packet.detail).toBe("The chapters, costs, projects, dates and counts this packet printed have not changed.");
     expect(packet.drift.totalCount).toBe(0);
   });
 
@@ -137,6 +138,38 @@ describe("a board packet is judged by what it printed", () => {
     expect(await judge()).toMatchObject({ label: PACKET_FRESHNESS_LABELS.CURRENT, changes: [] });
   });
 
+  it("ignores a role, campaign or inflation rate that a chapters-only packet did not print", async () => {
+    const change = () => {
+      db.project_rtp_cycle_links[0].portfolio_role = "illustrative";
+      db.engagement_campaigns[0].title = "Second open house";
+      db.rtp_cycles[0].annual_inflation_rate = 0.04;
+    };
+    makePacket(["chapter_digest", "comment_response"]);
+    change();
+    expect(await judge()).toMatchObject({ label: PACKET_FRESHNESS_LABELS.CURRENT, changes: [] });
+
+    planDb();
+    makePacket();
+    change();
+    expect((await judge()).drift.labels).toEqual(["Plan details", "Linked projects", "Engagement campaigns"]);
+  });
+
+  it("reports an award invoiced and paid since, though nothing is outstanding on either date", async () => {
+    const profile = { project_id: FRESH_P1, funding_need_amount: 200000, local_match_need_amount: 0, updated_at: EARLIER };
+    const award = { id: "award-1", project_id: FRESH_P1, awarded_amount: 200000, match_amount: 0, risk_flag: "none", obligation_due_at: null, updated_at: EARLIER, created_at: EARLIER };
+    db.project_funding_profiles = [{ id: "profile-1", ...profile }];
+    db.funding_awards = [award];
+    source.rtpFundingSnapshot = buildPortfolioFundingSnapshot({ projects: [{ profile, awards: [award], opportunities: [], invoices: [] }], capturedAt: EARLIER });
+    expect(await judge()).toMatchObject({ label: PACKET_FRESHNESS_LABELS.CURRENT, changes: [] });
+
+    db.billing_invoice_records = [{ id: "invoice-1", project_id: FRESH_P1, funding_award_id: "award-1", status: "paid", amount: 200000, retention_percent: 0, retention_amount: 0, net_amount: 200000, due_date: null, invoice_date: "2026-04-02", created_at: LATER }];
+    const packet = await judge();
+    expect(packet.label).toBe(PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED);
+    expect(packet.changes).toEqual([
+      { label: "Project funding", status: "updated", detail: "Reimbursement paid: $0 to $200,000. Awarded and not invoiced: $200,000 to $0." },
+    ]);
+  });
+
   it.each([
     ["rtp_cycle_chapters", "the chapters of this RTP cycle"],
     ["rtp_financial_assumptions", "the financial lines of this RTP cycle"],
@@ -162,7 +195,7 @@ describe("a packet made before plan records were kept", () => {
   it("does not take a renamed label for a change, and says how it was compared", async () => {
     const packet = await judge();
     expect(packet).toMatchObject({ label: PACKET_FRESHNESS_LABELS.CURRENT, changes: [] });
-    expect(packet.detail).toContain("compared by its saved counts and by date");
+    expect(packet.detail).toBe("No change found. This older packet is compared by its saved counts and by date. A removed cost line would not show.");
   });
 
   it("still reports a readiness verdict that did change", async () => {

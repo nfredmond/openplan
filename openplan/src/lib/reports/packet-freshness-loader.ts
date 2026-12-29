@@ -157,8 +157,11 @@ export function evaluateRegistryPacketFreshness(input: {
     packetFreshness = { label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED, tone: "warning",
       detail: `Changed since this packet was made: ${nameChanges(planComparison.changedLabels)}.${planComparison.byDate ? ` ${COMPARED_BY_DATE}` : ""}` };
   } else if (planComparison && packetFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT) {
+    // Say only what was compared. An older packet cannot show a record that has since been removed.
     packetFreshness = { ...packetFreshness,
-      detail: `The plan has not changed since this packet was made.${planComparison.byDate ? ` ${COMPARED_BY_DATE}` : ""}` };
+      detail: planComparison.byDate
+        ? `No change found. ${COMPARED_BY_DATE} A removed cost line would not show.`
+        : "The chapters, costs, projects, dates and counts this packet printed have not changed." };
   }
   if (report.rtp_basis_stale && packetFreshness.label !== PACKET_FRESHNESS_LABELS.NO_PACKET) {
     const reason = report.rtp_basis_stale_reason?.trim() || RTP_BASIS_STALE_FALLBACK_REASON;
