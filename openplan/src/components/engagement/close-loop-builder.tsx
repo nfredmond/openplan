@@ -336,7 +336,7 @@ export function EngagementCloseLoopBuilder({
       <fieldset disabled={!canWrite || readError || readLoading || !writes.ready || writes.busy || Boolean(writes.pending)} className="min-w-0">
       <div className="mt-5 space-y-3">
         {entries.length === 0 ? (
-          !readError && <p className="text-sm text-muted-foreground">{canWrite ? "No entries yet. Draft from community input or add one below." : "No entries yet."}</p>
+          !readError && <p className="text-sm text-muted-foreground">{canWrite ? "No entries yet. Draft one from comments or add one below." : "No entries yet."}</p>
         ) : (
           entries.map((entry) => (
             <CloseLoopCard

@@ -558,7 +558,7 @@ function ScenarioEntryCard({
       <div className="mt-4 grid gap-3 rounded-[0.5rem] border border-border/70 bg-background/60 p-4 lg:grid-cols-3">
         <div className="space-y-3">
           <div>
-            <p className="text-xs font-semibold text-muted-foreground">{canWrite ? "Operator actions" : "Attached evidence"}</p>
+            <p className="text-xs font-semibold text-muted-foreground">{canWrite ? "Actions" : "Attached evidence"}</p>
             {canWrite ? (
               <p className="mt-2 text-sm text-muted-foreground">
                 Use the attached evidence in Analysis Studio, launch a new managed run from the linked model, or move directly into a report workflow when the comparison is ready.

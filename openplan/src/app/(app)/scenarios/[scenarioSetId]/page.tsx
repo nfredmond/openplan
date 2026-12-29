@@ -1141,7 +1141,7 @@ export default async function ScenarioSetDetailPage({
               </div>
             ) : recentComparisonSnapshots.length === 0 ? (
               <div className="module-empty-state mt-5 text-sm">
-                No saved comparison snapshots yet.{canWrite ? " The next useful step is to persist one ready alternative so reports and operator surfaces can reuse the same comparison artifact." : ""}
+                No saved comparison snapshots yet.{canWrite ? " Save one from a ready alternative, and reports can reuse it." : ""}
               </div>
             ) : (
               <div className="mt-5 module-record-list grid-cols-[minmax(0,1fr)]">

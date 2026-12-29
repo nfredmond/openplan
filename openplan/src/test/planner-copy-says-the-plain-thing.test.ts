@@ -201,7 +201,7 @@ function collectCopy(): string[] {
  * 0 is the assertion that it stays gone.
  */
 const BASELINE: Readonly<Record<string, number>> = {
-  artifact: 20,
+  artifact: 19,
   attribute: 3,
   basemap: 2,
   // 22 on 2026-12-25: a draft request can now be edited, and its form has the same
@@ -219,14 +219,14 @@ const BASELINE: Readonly<Record<string, number>> = {
   geometry: 9,
   "governance hold": 2,
   ingest: 6,
-  input: 30,
+  input: 29,
   intake: 2,
   lane: 0,
   legible: 1,
   migration: 0,
   mode: 10,
   "moderation queue": 1,
-  operator: 28,
+  operator: 26,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
   packet: 72,
   payload: 2,
@@ -248,7 +248,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   spine: 2,
   "study area": 20,
   submission: 3,
-  surface: 7,
+  surface: 6,
   trace: 0,
   upstream: 0,
   // The cross-workspace package notice uses the real membership object three
