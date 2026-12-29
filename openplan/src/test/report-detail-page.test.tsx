@@ -1176,7 +1176,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role }, error: null });
     await renderReport("packet");
     expectReportMembershipQuery();
-    expect(screen.getByRole("button", { name: "Save metadata" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save details" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Generate the report packet" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^(Re)?generate (HTML|PDF) packet$/i })).toBeInTheDocument();
     expect(screen.getByLabelText("Edit Status snapshot draft")).toBeInTheDocument();
@@ -1190,7 +1190,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     await renderReport(tab);
     expectReportMembershipQuery();
     expect(guidedPageMocks.controls).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Save metadata" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save details" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /generate.*packet/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     for (const id of ["report-controls", "detail-title", "detail-summary", "detail-status"]) {
@@ -1230,7 +1230,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       expectReportMembershipQuery();
       expect(guidedPageMocks.controls).not.toHaveBeenCalled();
       expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /Save metadata|generate.*packet|Accept|Dismiss|draft/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Save details|generate.*packet|Accept|Dismiss|draft/i })).not.toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Download HTML" })).toBeInTheDocument();
       expect(screen.getByText("Retained synthetic draft for access review.")).toBeInTheDocument();
       expect(screen.queryByText(/PRIVATE membership diagnostic/)).not.toBeInTheDocument();
@@ -1482,7 +1482,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         expect(screen.getByRole("button", { name: "Cancel preparation" })).toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Retry saved snapshot" })).toBeInTheDocument();
         expect(screen.queryByRole("article", { name: "Saved report evidence" })).not.toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Save metadata" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Save details" })).toBeInTheDocument();
         const editor = screen.getByTestId("dual-demand-agreement-panel");
         expect(within(editor).getByRole("checkbox", { name: /Loaded Avenue/ })).toBeChecked();
         expect(within(editor).getByRole("checkbox", { name: /Unselected Street/ })).not.toBeChecked();
@@ -1502,7 +1502,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         expect(within(within(panel).getByRole("region", { name: "Saved aerial image" })).getByRole("listitem")).toHaveTextContent(/^Selected image details unavailable$/);
         expect(panel.querySelector("input, select, textarea, button, form")).toBeNull();
         expect(guidedPageMocks.controls).not.toHaveBeenCalled();
-        expect(screen.queryByRole("button", { name: /Save metadata|generate.*packet/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /Save details|generate.*packet/i })).not.toBeInTheDocument();
         if (access === "permission error") expect(screen.getByText("Editing permissions could not be verified. Reload this page to try again.")).toBeInTheDocument();
         expect(screen.queryByText(/PRIVATE saved evidence role failure/)).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: /Cancel preparation|Retry saved snapshot/i })).not.toBeInTheDocument();

@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 import { changedFields, type FieldKind } from "@/lib/api/changed-fields";
 import { reviewWindowProblem } from "@/lib/rtp/review-window";
 import { UTC_TIME_ZONE, dateTimeInputOf, workspaceZoneLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -280,7 +281,7 @@ function RtpCycleDetailsForm({
 
       onSaved();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "The plan details were not saved. Try again.");
+      setError(describeRequestFailure(caught, "save the plan details"));
     } finally {
       setIsSaving(false);
     }

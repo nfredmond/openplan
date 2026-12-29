@@ -6,8 +6,10 @@ import { Loader2, Save, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useRefreshedForm } from "@/components/ui/use-refreshed-form";
 import { changedFields } from "@/lib/api/changed-fields";
 import { changedLinks, LINK_OWNERS } from "@/lib/api/link-changes";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 import {
   formatPlanLinkTypeLabel,
   PLAN_LINK_TYPE_OPTIONS,
@@ -88,6 +90,7 @@ function detailsOf(plan: PlanDetailControlsProps["plan"]) {
   };
 }
 type Details = ReturnType<typeof detailsOf>;
+const DETAIL_KINDS = { horizonYear: "number" } as const;
 
 /** What the plan stores for one input. An empty input clears the field. */
 function storedValue(field: keyof Details, value: string): string | number | null {
@@ -109,6 +112,10 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
   const router = useRouter();
   const [details, setDetails] = useState(() => detailsOf(plan));
   const [savedDetails, setSavedDetails] = useState(details);
+  useRefreshedForm({
+    stored: detailsOf(plan), form: details, opened: savedDetails, kinds: DETAIL_KINDS,
+    apply: (form, opened) => { setDetails(form); setSavedDetails(opened); },
+  });
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -216,7 +223,8 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
 
       // Only the details changed here are sent, each with what it showed before,
       // so an older window cannot put back what a colleague has since changed.
-      const changed = Object.keys(changedFields(savedDetails, details, { horizonYear: "number" })) as Array<keyof Details>;
+      const changes = changedFields(savedDetails, details, DETAIL_KINDS);
+      const changed = Object.keys(changes) as Array<keyof Details>;
       const valuesOf = (from: Details) => Object.fromEntries(changed.map((field) => [field, storedValue(field, from[field])]));
       if (changed.length === 0 && Object.keys(linkChanges).length === 0) {
         setMessage("No changes to save.");
@@ -235,11 +243,11 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
 
       const payload = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) {
-        throw new Error(payload.error || "Failed to update plan");
+        throw new Error(payload.error || "The plan was not saved. Try again.");
       }
 
       // What was just saved is the new starting point, so a second save sends only what changes next.
-      setSavedDetails(details);
+      setSavedDetails((current) => ({ ...current, ...changes }));
       setMessage("Saved.");
       setLinkEditor((current) =>
         current.status === "ready"
@@ -256,7 +264,7 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
       );
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to update plan");
+      setError(describeRequestFailure(submitError, "save the plan"));
     } finally {
       setIsSaving(false);
     }

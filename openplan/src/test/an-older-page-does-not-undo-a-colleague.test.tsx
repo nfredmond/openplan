@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactElement } from "react";
+import { cloneElement, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CampaignAccessibilityEditor } from "@/components/engagement/campaign-accessibility-editor";
 import { EngagementCampaignControls } from "@/components/engagement/engagement-campaign-controls";
@@ -233,7 +233,7 @@ const oneField: Case[] = [
   ["a funding need", fundingNeed, () => type("Funding need", "3,000,000"), "Save funding profile", { fundingNeedAmount: 3000000 }],
   ["a cost in a plan", planCost, () => { press("Edit cost"); type("Cost is in dollars of year", "2027"); }, "Save cost", { linkId: CYCLE, costBasisYear: 2027 }],
   ["a funding decision", decision, () => type("Fit notes", "Strong fit"), "Save decision", { fitNotes: "Strong fit" }],
-  ["a report", report, () => type("Title", "Safety report"), "Save metadata", { title: "Safety report" }],
+  ["a report", report, () => type("Title", "Safety report"), "Save details", { title: "Safety report" }],
   ["a time entry", timeEntry, () => { press("Correct"); type("Corrected hours", "3"); }, "Save correction", { workspaceId: ID, hours: 3 }],
   ["a staff record", invoicing, () => { press("Edit"); type("Title for Sam", "Lead"); }, "Save staff record", { workspaceId: ID, title: "Lead" }],
   ["a billing client", billingClient, () => { press("Edit client"); type("Contact name", "Ben"); }, "Save client", { workspaceId: ID, contactName: "Ben" }],
@@ -327,7 +327,7 @@ describe("a save from an older page names only what was changed", () => {
   it.each([
     ["a plan", plan, /save/i], ["a scenario set", scenarioSet, /save/i], ["a scenario", scenarioEntry, "Save entry"],
     ["a campaign", campaign, "Save campaign"], ["a funding need", fundingNeed, "Save funding profile"],
-    ["a funding decision", decision, "Save decision"], ["a report", report, "Save metadata"],
+    ["a funding decision", decision, "Save decision"], ["a report", report, "Save details"],
   ] as Array<[string, ReactElement, string | RegExp]>)("says so and sends nothing when nothing changed on %s", async (_name, form, save) => {
     render(form);
     press(save);
@@ -353,6 +353,63 @@ describe("a save from an older page names only what was changed", () => {
     press("Save");
     expect(screen.getByText("No changes to save.")).toBeInTheDocument();
     expect(writes).toEqual([]);
+  });
+
+  // A settings form is filled when its page opens and stays on screen, so a
+  // refresh after a save used to leave it showing what a colleague had replaced.
+  const renamed = (form: ReactElement<Record<string, object>>, record: string) =>
+    cloneElement(form, { [record]: { ...form.props[record], title: "Renamed by a colleague" } });
+  const settings: Array<[string, ReactElement<Record<string, object>>, string, string | RegExp, Record<string, unknown>]> = [
+    ["a plan", plan, "plan", /save/i, { replaces: { title: "Renamed by a colleague" } }],
+    ["a program", program, "program", "Save program record", {}],
+    ["a report", report, "report", "Save details", {}],
+  ];
+  it.each(settings)("shows a colleague's new title on %s and keeps the words typed here", async (_name, form, record, save, replaces) => {
+    const { rerender } = render(form);
+    type("Summary", "My words");
+    rerender(renamed(form, record));
+    expect(screen.getByLabelText("Title")).toHaveValue("Renamed by a colleague");
+    expect(screen.getByLabelText("Summary")).toHaveValue("My words");
+    press(save);
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toMatchObject({ summary: "My words" });
+    expect(writes[0]).not.toHaveProperty("title");
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+
+    // The new title is now the starting point for the next edit.
+    type("Title", "Agreed title");
+    press(save);
+    await waitFor(() => expect(writes).toHaveLength(2));
+    expect(writes[1]).toEqual({ title: "Agreed title", ...replaces });
+  });
+
+  it.each(settings)("never replaces a title typed on %s", async (_name, form, record, save) => {
+    const { rerender } = render(form);
+    type("Title", "My title");
+    rerender(renamed(form, record));
+    expect(screen.getByLabelText("Title")).toHaveValue("My title");
+    press(save);
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toMatchObject({ title: "My title" });
+    // A plan's save still names the title this form opened on, so the route can refuse it.
+    if (record === "plan") expect(writes[0].replaces).toEqual({ title: "Active transportation plan" });
+  });
+
+  it.each([
+    ...settings.map(([name, form, , save]) => [name, form, () => type("Title", "My title"), save] as const),
+    ["a regional plan's details", planDetails, () => { press("Edit plan details"); type("Plan title", "My title"); }, "Save details"] as const,
+  ])("explains a lost connection or a web page answer on %s in plain words", async (_name, form, edit, save) => {
+    const load = fetch;
+    let answer = async (): Promise<Response> => { throw new TypeError("Failed to fetch"); };
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => init?.method === "PATCH" ? answer() : load(url, init)));
+    render(form);
+    edit();
+    press(save);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^OpenPlan did not receive a response while trying to save the /);
+    answer = async () => new Response("<html>oops</html>", { status: 502 });
+    press(save);
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/not saved\. Try again\.$/));
+    expect(typedIn).toHaveValue("My title");
   });
 
   it("opens a billing client as the page now shows it", async () => {
