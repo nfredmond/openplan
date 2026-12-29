@@ -118,7 +118,7 @@ vi.mock("@/lib/workspaces/current", () => ({
 }));
 
 vi.mock("@/components/programs/program-creator", () => ({
-  ProgramCreator: () => <div data-testid="program-creator" />,
+  ProgramCreator: ({ calendar }: { calendar: unknown }) => <div data-testid="program-creator" data-calendar={JSON.stringify(calendar)} />,
 }));
 
 vi.mock("@/components/programs/funding-opportunity-creator", () => ({
@@ -289,6 +289,12 @@ describe("ProgramsPage", () => {
     expect(screen.getByText("Program lead Planner")).toBeInTheDocument();
     expect(screen.getByText("Program frequency Quarterly")).toBeInTheDocument();
     expect(screen.queryByText(/^(Owner|Cadence|How often) /)).not.toBeInTheDocument();
+  });
+
+  it("tells the new-program form when the workspace calendar could not be read", async () => {
+    workspaceCalendarMock.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+    await renderPage();
+    expect(screen.getByTestId("program-creator")).toHaveAttribute("data-calendar", "null");
   });
 
   // An opportunity's dates printed on the server's clock with no zone named, so

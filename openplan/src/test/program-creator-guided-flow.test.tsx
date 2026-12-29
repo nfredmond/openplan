@@ -9,6 +9,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { ProgramCreator } from "@/components/programs/program-creator";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { PROGRAM_FUNDING_CLASSIFICATION_OPTIONS } from "@/lib/programs/catalog";
 
 /**
@@ -45,8 +46,8 @@ function next() {
 }
 
 /** Fill the two required answers and land on the dates step. */
-function openToDates() {
-  render(<ProgramCreator projects={PROJECTS} calendar={{ timeZone: "America/Denver", source: "workspace_setting" }} />);
+function openToDates(calendar: WorkspaceCalendar | null = { timeZone: "America/Denver", source: "workspace_setting" }) {
+  render(<ProgramCreator projects={PROJECTS} calendar={calendar} />);
   fireEvent.click(screen.getByTestId("program-creator-open"));
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "2027 RTIP package" } });
   fireEvent.change(screen.getByLabelText("Funding cycle"), {
@@ -62,6 +63,11 @@ describe("the program creator", () => {
     render(<ProgramCreator projects={PROJECTS} />);
     expect(screen.getByTestId("program-creator-open")).toBeInTheDocument();
     expect(screen.queryByLabelText("Name")).toBeNull();
+  });
+
+  it("says the calendar is unavailable, not unset, when it could not be read", () => {
+    openToDates(null);
+    expect(screen.getByLabelText("Nominations due (UTC, workspace calendar unavailable)")).toBeInTheDocument();
   });
 
   it("posts every field the inline form posted", async () => {

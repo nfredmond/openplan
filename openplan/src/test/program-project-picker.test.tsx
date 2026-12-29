@@ -48,6 +48,11 @@ describe("the dates on a program", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it("says the calendar is unavailable, not unset, when it could not be read", () => {
+    render(<ProgramDetailControls {...props()} calendar={null} />);
+    expect(screen.getByLabelText("Nomination due (UTC, workspace calendar unavailable)")).toBeInTheDocument();
+  });
+
   it("reads and saves on the workspace's clock, not the browser's", async () => {
     answer({});
     const base = props();

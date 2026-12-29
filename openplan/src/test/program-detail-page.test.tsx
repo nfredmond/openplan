@@ -272,8 +272,8 @@ vi.mock("@/lib/programs/project-list-read", () => ({
 }));
 
 vi.mock("@/components/programs/program-detail-controls", () => ({
-  ProgramDetailControls: ({ projects, linksUnreadable }: { projects: unknown[]; linksUnreadable: boolean }) => (
-    <div data-testid="program-detail-controls" data-links-unreadable={linksUnreadable}>
+  ProgramDetailControls: ({ projects, linksUnreadable, calendar }: { projects: unknown[]; linksUnreadable: boolean; calendar: unknown }) => (
+    <div data-testid="program-detail-controls" data-links-unreadable={linksUnreadable} data-calendar={JSON.stringify(calendar)}>
       {projects.length} project choices
     </div>
   ),
@@ -788,6 +788,15 @@ describe("ProgramDetailPage", () => {
 
     expect(screen.getByText("1234 project choices")).toBeInTheDocument();
     expect(screen.getByTestId("program-detail-controls")).toHaveAttribute("data-links-unreadable", "false");
+  });
+
+  it("tells the edit form when the workspace calendar could not be read", async () => {
+    await renderPage("edit");
+    expect(screen.getByTestId("program-detail-controls")).toHaveAttribute("data-calendar", '{"timeZone":"UTC","source":"utc_fallback"}');
+    cleanup();
+    workspaceCalendarMock.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+    await renderPage("edit");
+    expect(screen.getByTestId("program-detail-controls")).toHaveAttribute("data-calendar", "null");
   });
 
   it("tells the edit form when the program's links could not be read", async () => {

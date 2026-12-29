@@ -48,7 +48,7 @@ type ProgramDetailControlsProps = {
   };
   /** The program's links could not be read, so `selectedLinks` is empty rather than true. */
   linksUnreadable: boolean;
-  /** Dates are entered and shown on the workspace calendar. Absent means UTC. */
+  /** Dates are entered and shown on the workspace calendar. Null when it could not be read; the dates are then UTC. */
   calendar?: WorkspaceCalendar | null;
 };
 
@@ -76,7 +76,7 @@ export function ProgramDetailControls({
 }: ProgramDetailControlsProps) {
   const router = useRouter();
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
-  const zoneLabel = timeZoneInputLabel(calendar);
+  const zoneLabel = calendar ? timeZoneInputLabel(calendar) : "UTC, workspace calendar unavailable";
   const [title, setTitle] = useState(program.title);
   const [summary, setSummary] = useState(program.summary ?? "");
   const [status, setStatus] = useState(program.status);

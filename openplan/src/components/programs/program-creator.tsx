@@ -74,12 +74,12 @@ export function ProgramCreator({
   calendar,
 }: {
   projects: ProjectOption[];
-  /** Dates are entered on the workspace calendar. Absent means UTC. */
+  /** Dates are entered on the workspace calendar. Null when it could not be read; the dates are then UTC. */
   calendar?: WorkspaceCalendar | null;
 }) {
   const router = useRouter();
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
-  const zoneLabel = timeZoneInputLabel(calendar);
+  const zoneLabel = calendar ? timeZoneInputLabel(calendar) : "UTC, workspace calendar unavailable";
 
   const steps = useMemo<GuidedFlowStep<ProgramValues>[]>(
     () => [
