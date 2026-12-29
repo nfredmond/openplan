@@ -98,7 +98,7 @@ const invoiceInsertSelectMock = vi.fn(() => ({ single: invoiceInsertSingleMock }
 const invoiceInsertMock = vi.fn(() => ({ select: invoiceInsertSelectMock }));
 const invoiceUpdateSingleMock = vi.fn();
 const invoiceUpdateSelectMock = vi.fn(() => ({ single: invoiceUpdateSingleMock }));
-const invoiceUpdateEqMock = vi.fn(() => ({ select: invoiceUpdateSelectMock }));
+const invoiceUpdateEqMock = vi.fn(() => ({ select: invoiceUpdateSelectMock, eq:vi.fn().mockReturnThis(), is:vi.fn().mockReturnThis() }));
 const invoiceUpdateMock = vi.fn(() => ({ eq: invoiceUpdateEqMock }));
 
 // client_invoice_line_items — insert().select() for new sets, plain awaited
@@ -1612,6 +1612,16 @@ describe("PATCH /api/invoicing/client-invoices/[invoiceId]: an entered sent or p
       context
     );
   }
+
+  it("only fills a missing due date when sending, never before the invoice date",async()=>{
+    for(const [dueDate,expected] of [["2026-09-29",422],["2026-02-30",400],["2026-10-31",200]] as const){
+      invoiceIs({status:"draft",invoice_date:"2026-09-30",due_date:null});
+      expect((await patch({status:"sent",sentDate:"2026-10-01",dueDate})).status).toBe(expected);
+      invoiceDetailSingleMock.mockReset();
+    }
+    expect(invoiceUpdateMock).toHaveBeenCalledOnce();
+    expect(invoiceUpdateMock).toHaveBeenCalledWith({status:"sent",sent_date:"2026-10-01",due_date:"2026-10-31"});
+  });
 
   it("records the sent date the planner entered", async () => {
     invoiceIs({ status: "draft", invoice_date: "2026-09-30" });

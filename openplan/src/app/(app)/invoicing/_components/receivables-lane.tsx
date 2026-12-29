@@ -462,6 +462,7 @@ export async function ReceivablesLane({
                               canWrite={canWriteInvoices}
                               workspaceCalendar={statusCalendar}
                               invoiceDate={invoice.invoice_date}
+                              dueDate={invoice.due_date}
                               sentDate={invoice.sent_date}
                             />
                           </div>

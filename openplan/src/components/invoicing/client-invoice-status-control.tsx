@@ -19,6 +19,7 @@ type ClientInvoiceStatusControlProps = {
   /** Null when the workspace calendar could not be verified. Sent and paid then wait for a reload. */
   workspaceCalendar: WorkspaceCalendar | null;
   invoiceDate: string | null;
+  dueDate: string | null;
   sentDate: string | null;
 };
 
@@ -42,6 +43,7 @@ export function ClientInvoiceStatusControl({
   canWrite,
   workspaceCalendar,
   invoiceDate,
+  dueDate,
   sentDate,
 }: ClientInvoiceStatusControlProps) {
   const router = useRouter();
@@ -52,6 +54,8 @@ export function ClientInvoiceStatusControl({
   const group = useRecordFocus(dating, savingStatus !== null);
   // Null follows the workspace's current day until the planner picks one.
   const [enteredDay, setEnteredDay] = useState<string | null>(null);
+  const [due,setDue]=useState("");
+  const [noDue,setNoDue]=useState(false);
   const [enteredInvoiceDay, setEnteredInvoiceDay] = useState<string | null>(null);
   const { today, refreshToday } = useReimbursementCalendarDay(canWrite ? workspaceCalendar : null, dating !== null);
 
@@ -66,7 +70,7 @@ export function ClientInvoiceStatusControl({
         body: JSON.stringify({
           workspaceId,
           status: nextStatus,
-          ...(nextStatus === "sent" ? { sentDate: day, invoiceDate: invoiceDay } : nextStatus === "paid" ? { paidDate: day } : {}),
+          ...(nextStatus === "sent" ? { sentDate: day, invoiceDate: invoiceDay, dueDate: dueDate ? undefined : noDue ? null : due } : nextStatus === "paid" ? { paidDate: day } : {}),
         }),
       });
       const payload = (await response.json()) as { error?: string; details?: string };
@@ -87,6 +91,8 @@ export function ClientInvoiceStatusControl({
     refreshToday();
     setEnteredDay(null);
     setEnteredInvoiceDay(null);
+    setDue("");
+    setNoDue(false);
     setDating(step);
   }
 
@@ -159,6 +165,7 @@ export function ClientInvoiceStatusControl({
             const day = enteredDay ?? today;
             if (!day) return setError(dating === "sent" ? "Enter the sent date." : "Enter the paid date.");
             if (asksInvoiceDay && !invoiceDay) return setError("Enter the invoice date.");
+            if (dating==="sent" && !dueDate && !noDue && !due) return setError("Enter a due date or choose No due date.");
             void transitionTo(dating, day, asksInvoiceDay && invoiceDay ? invoiceDay : undefined);
           }}
         >
@@ -175,6 +182,15 @@ export function ClientInvoiceStatusControl({
               />
             </label>
           ) : null}
+          {dating==="sent" && !dueDate && <>
+            <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
+              Due date
+              <Input type="date" min={invoiceDay || undefined} required={!noDue} disabled={noDue} value={noDue ? "" : due} onChange={event=>setDue(event.target.value)}/>
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={noDue} onChange={event=>setNoDue(event.target.checked)}/> No due date
+            </label>
+          </>}
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground" htmlFor={dateInputId}>
             {dating === "sent" ? "Sent date" : "Paid date"}
             <Input

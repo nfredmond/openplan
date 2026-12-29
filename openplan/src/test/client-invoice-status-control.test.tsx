@@ -34,6 +34,7 @@ function renderControl(
       canWrite={canWrite}
       workspaceCalendar={LOS_ANGELES}
       invoiceDate="2026-11-28"
+      dueDate="2027-02-28"
       sentDate={status === "draft" ? null : "2026-12-01"}
       {...overrides}
     />
@@ -84,6 +85,22 @@ describe("ClientInvoiceStatusControl", () => {
     renderControl("draft", false);
     const link = screen.getByRole("link", { name: "Download PDF" });
     expect(link).toHaveAttribute("href", "/api/invoicing/client-invoices/inv-1/pdf");
+  });
+
+  it.each(["2027-01-31",null])("asks about a missing due date before sending (%s)",async(dueDate)=>{
+    const request=vi.fn(async()=>({ok:true,json:async()=>({})}));
+    vi.stubGlobal("fetch",request);
+    renderControl("draft",true,{dueDate:null});
+    const send=()=>fireEvent.click(screen.getByRole("button",{name:"Mark sent"}));
+    send();
+    expect(screen.getByLabelText("Due date")).toBeRequired();
+    send();
+    expect(request).not.toHaveBeenCalled();
+    if(dueDate)fireEvent.change(screen.getByLabelText("Due date"),{target:{value:dueDate}});
+    else fireEvent.click(screen.getByLabelText("No due date"));
+    send();
+    await waitFor(()=>expect(request).toHaveBeenCalledOnce());
+    expect(sentBody(request)).toMatchObject({status:"sent",dueDate});
   });
 
   it("asks for the sent date before sending anything, starting on the workspace's day", async () => {
