@@ -135,6 +135,7 @@ async function loadAndRender(tables: Record<string, Row[]> = {}, failTable?: str
     <>
       <a href="#project-milestone-m-9">Jump to the last finished milestone</a>
       <ProjectDeliveryBoard
+        projectInvoices={[]}
         project={PROJECT}
         projectControlsSummary={controlsSummary}
         invoiceSummary={controlsSummary.invoiceSummary}

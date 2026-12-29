@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 import { useRouter } from "next/navigation";
 import { ActionFeedback, type ActionFeedbackState } from "@/components/ui/action-feedback";
 
@@ -68,7 +69,7 @@ export function useMeasureSubmit() {
     } catch (error) {
       setState({
         busy: false,
-        error: error instanceof Error ? error.message : "The change was not saved.",
+        error: describeRequestFailure(error, "save the change"),
         details: null,
         message: null,
       });

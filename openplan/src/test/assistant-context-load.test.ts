@@ -1413,29 +1413,31 @@ describe("assistant issuance guidance from complete scoped reads", () => {
     const context = await loadSuggestionFixture(kind, {
       awards: [], invoices: [], opportunities: [issuedOpportunity, { ...issuedOpportunity, id: "issued-pursue", decision_state: "pursue" }, fresh],
     });
-    expect(context.fundingSummary).toMatchObject({ opportunityCount: 3, openCount: 3, pursueCount: 1, awardRecordCount: 2, closingSoonCount: 1, overdueDecisionCount: 1 });
+    expect(context.fundingSummary).toMatchObject({ opportunityCount: 3, openCount: 3, pursueCount: 0, awardRecordCount: 2, closingSoonCount: 1, overdueDecisionCount: 1 });
     expect(context.fundingSummary.leadOpportunity?.id).toBe("opportunity-pending");
     expect(context.fundingSummary.leadClosingOpportunity?.id).toBe("opportunity-pending");
     expect(context.fundingSummary.leadOverdueOpportunity?.id).toBe("opportunity-pending");
     const response = buildAssistantResponse(context, `${kind}-funding`);
-    expect(response.evidence).toContain("Pursue decisions: 1");
+    // The issued call marked pursue is won, so it is no longer one being pursued.
+    expect(response.evidence.join(" ")).not.toContain("Pursue decisions");
     expect(response.summary).toContain("3 open or upcoming");
   });
 
   it.each(["project", "program"] as const)("keeps historical %s decisions without hiding an open grant", async (kind) => {
     const pending = { ...issuedOpportunity, id: "next", title: "Rural access", has_source_backed_issuance: false, closes_at: null, decision_due_at: null };
-    for (const prior of [
-      { opportunity_status: "archived", has_source_backed_issuance: false },
-      { opportunity_status: "closed", has_source_backed_issuance: false },
-      { opportunity_status: "open", has_source_backed_issuance: false, closes_at: "2000-01-01" },
-      { opportunity_status: "awarded", has_source_backed_issuance: false },
-      { opportunity_status: "open", has_source_backed_issuance: true },
-    ]) {
+    // Won and archived calls are counted as the project page counts them: not as pursued.
+    for (const [marked, prior] of [
+      [0, { opportunity_status: "archived", has_source_backed_issuance: false }],
+      [1, { opportunity_status: "closed", has_source_backed_issuance: false }],
+      [1, { opportunity_status: "open", has_source_backed_issuance: false, closes_at: "2000-01-01" }],
+      [0, { opportunity_status: "awarded", has_source_backed_issuance: false }],
+      [0, { opportunity_status: "open", has_source_backed_issuance: true }],
+    ] as const) {
       const context = await loadSuggestionFixture(kind, {
         awards: [], invoices: [], opportunities: [{ ...issuedOpportunity, ...prior, decision_state: "pursue" }, pending],
       });
-      expect(context.fundingSummary).toMatchObject({ pursueCount: 1, activePursueCount: 0, leadOpportunity: { id: "next" } });
-      expect(buildAssistantChatContextLines(context).join(" ")).toContain("1 marked pursue · 0 active pursuits");
+      expect(context.fundingSummary).toMatchObject({ pursueCount: marked, activePursueCount: 0, leadOpportunity: { id: "next" } });
+      expect(buildAssistantChatContextLines(context).join(" ")).toContain(`${marked} marked pursue · 0 active pursuits`);
       const action = buildAssistantOperations(context).find((item) => item.id === `${kind}-advance-funding-opportunity`);
       expect(action).toMatchObject({
         approval: "approval_required",
@@ -1445,7 +1447,7 @@ describe("assistant issuance guidance from complete scoped reads", () => {
       const facts = buildAssistantPreview(context).facts.join(" ");
       expect(facts).toContain("Next to decide: Rural access.");
       const response = buildAssistantResponse(context, `${kind}-funding`);
-      expect(response.evidence).toContain("Pursue decisions: 1");
+      expect(response.evidence.includes("Pursue decisions: 1")).toBe(marked === 1);
       expect(response.findings).toContain("Next to decide: Rural access.");
     }
   });

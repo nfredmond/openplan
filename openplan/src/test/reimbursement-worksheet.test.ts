@@ -1006,6 +1006,9 @@ describe("award identity on loose worksheet pages", () => {
 
   it("bounds wide and huge repeated titles within the narrower A4 footer", () => {
     for (const title of ["W".repeat(10000), "Long corridor safety improvements ".repeat(500)]) {
+      const rescinded = buildWorksheetFooterLabel({ title, spending_status: "active", rescinded: true }, "DDDDDDDDDDDD");
+      expect(rescinded).toContain("... [DDDDDDDDDDDD] Rescinded");
+      expect(measureText(`Page 2001 of 2001 · ${rescinded}`, "F1", 8)).toBeLessThanOrEqual(490);
       const footer = buildWorksheetFooterLabel({ title, spending_status: "fully_spent" }, "DDDDDDDDDDDD");
       expect(footer).toContain(WORKSHEET_FOOTER_NOTE);
       expect(footer).toContain("... [DDDDDDDDDDDD] Closed");

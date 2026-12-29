@@ -97,7 +97,7 @@ describe("ESComplete snapshot reader", () => {
       const summary = await summaryOf("200", "7");
       expect(summary).toMatchObject({ billedToDate: 200, draftedUnbilled: 7, remaining: -50, isOverNte: true });
       expect(summary.byCurrency).toBeUndefined();
-      expect(renderToStaticMarkup(<EngagementNteBar summary={summary} />)).toBe('<p class="text-xs text-muted-foreground">200.00 gross billed before retention. Not-to-exceed 150.00. Check it against the agreement. 7.00 gross remains in draft. No currency stated.</p>');
+      expect(renderToStaticMarkup(<EngagementNteBar summary={summary} />)).toBe('<p class="text-xs text-muted-foreground">200.00 gross billed before retention. Not-to-exceed 150.00. Check it against the agreement.<strong class="font-semibold text-amber-700 dark:text-amber-300"> Billing is 50.00 over the not-to-exceed.</strong> 7.00 gross remains in draft. No currency stated.</p>');
     });
 
     it("lists the amounts that state no currency beside two that differ", async () => {

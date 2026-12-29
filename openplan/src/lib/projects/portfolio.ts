@@ -193,7 +193,7 @@ function buildDeadlineColumn(
     candidates.push({ kind: "deliverable", title: row.title ?? "(untitled deliverable)", dueOn: row.due_date });
   }
   for (const row of inputs.milestones.byProjectId.get(projectId) ?? []) {
-    if (row.status === CLOSED_MILESTONE_STATUS || !row.target_date) continue;
+    if (row.status === CLOSED_MILESTONE_STATUS || row.withdrawn || !row.target_date) continue;
     candidates.push({ kind: "milestone", title: row.title ?? "(untitled milestone)", dueOn: row.target_date });
   }
   for (const row of inputs.submittals.byProjectId.get(projectId) ?? []) {

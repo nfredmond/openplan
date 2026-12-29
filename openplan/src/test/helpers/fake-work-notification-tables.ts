@@ -146,7 +146,8 @@ function selected(value: unknown, columns: string): unknown {
   for (const part of splitTopLevel(columns).map((entry) => entry.trim())) {
     if (part === "*") Object.assign(out, value);
     const open = part.indexOf("(");
-    const name = open === -1 ? part : part.slice(0, open).split("!")[0];
+    // The caller reads an aliased column under its alias, so the row holds it there.
+    const name = (open === -1 ? part : part.slice(0, open)).split("!")[0].split(":")[0];
     if (!(name in value)) continue;
     const stored = (value as Row)[name];
     out[name] = open === -1 ? stored : selected(stored, part.slice(open + 1, part.lastIndexOf(")")));
@@ -353,7 +354,9 @@ export class FakeWorkDb {
       // The calendar view is a filter over this table, so a fixture that lists
       // only the view's rows has listed the base rows it needs.
       const stored = this.tables[table] ?? (table === "funding_awards" ? this.tables.legacy_calendar_funding_awards : undefined);
-      let rows = (stored ?? []).filter((row) =>
+      // Reminders a sweep wrote are read back beside the fixture's own.
+      const written = table === "work_notifications" ? this.notifications : [];
+      let rows = [...(stored ?? []), ...written].filter((row) =>
         record.filters.every((filter) => passes(row, filter))
       );
       if (record.order) {

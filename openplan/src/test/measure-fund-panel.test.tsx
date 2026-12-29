@@ -622,9 +622,9 @@ describe("the allocation column says little, and says it once", () => {
   it("says what a saved allocation could not distribute, to viewers too", () => {
     render(<MeasureFundPanel measureId="m" currencyCode="USD" canWrite={false} {...panelProps([ROWS[0]], { allocationRowCount: 3,
       undistributed: [{ periodId: REPORTED, categoryId: "roads", categoryLabel: "Local roads", amount: 1094822.52,
-        reason: "Missing Population figure: Birch." }] })} />);
+        reason: "Missing Population figure in every edition: Birch." }] })} />);
     expect(screen.getByRole("row", { name: /FY26 Q1/ })).toHaveTextContent(
-      "Not distributed: Local roads, $1,094,822.52. Missing Population figure: Birch.");
+      "Not distributed: Local roads, $1,094,822.52. Missing Population figure in every edition: Birch.");
   });
 
   it("says what was not distributed beside the result of applying the ordinance", async () => {
@@ -635,6 +635,34 @@ describe("the allocation column says little, and says it once", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply the ordinance" }));
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Not distributed: Local roads, $1,094,822.52. Missing Population figure (1999): every recipient.");
+  });
+
+  it("says a recompute's outcome in the period's own row, in place of what the saved period can tell", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ undistributed: [
+      { periodId: THREE[1].id, categoryId: "roads", categoryLabel: "Local roads", amount: 50000,
+        reason: "Missing Population figure (1999): every recipient." }] }), { status: 201 })));
+    show(THREE, { allocationRowCount: 3, allocation: needsEdition,
+      undistributed: [{ periodId: THREE[1].id, categoryId: "roads", categoryLabel: "Local roads", amount: 50000,
+        reason: "Missing Population figure in every edition: Birch." }] });
+    const box = screen.getByLabelText("Edition for FY27 Q2");
+    const row = box.closest("tr") as HTMLElement;
+    fireEvent.change(box, { target: { value: "1999" } });
+    fireEvent.click(within(row).getByRole("button", { name: "Recompute" }));
+
+    expect(await within(row).findByRole("status")).toHaveTextContent("Missing Population figure (1999): every recipient.");
+    expect(row).not.toHaveTextContent("Birch");
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    // The other periods keep what their saved allocations say.
+    expect(screen.getAllByText(/in every edition: Birch/)).toHaveLength(2);
+  });
+
+  it("says a refused recompute beside the period, and keeps what was saved", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "The rule changed." }), { status: 409 })));
+    show([THREE[0]], { allocationRowCount: 3, undistributed: [{ periodId: THREE[0].id, categoryId: "roads", categoryLabel: "Local roads", amount: 50000, reason: null }] });
+    const row = screen.getByRole("row", { name: /FY27 Q1/ });
+    fireEvent.click(within(row).getByRole("button", { name: "Recompute" }));
+    expect(await within(row).findByRole("alert")).toHaveTextContent("The rule changed.");
+    expect(row).toHaveTextContent("Not distributed: Local roads");
   });
 
   it("asks for the edition once, however many periods wait on it", () => {

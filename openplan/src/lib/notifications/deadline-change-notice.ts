@@ -16,7 +16,8 @@ export type DeadlineChange = {
   actorUserId: string | null;
 };
 
-const INSTANT = "\\d{4}-\\d{2}-\\d{2}T[\\d:.]+(?:Z|[+-]\\d{2}:?\\d{2})";
+/** An exact time as the database and the first reminders wrote it. */
+export const INSTANT = "\\d{4}-\\d{2}-\\d{2}T[\\d:.]+(?:Z|[+-]\\d{2}:?\\d{2})";
 const NOTICE = new RegExp(
   `^(Application closing|Pursue-or-skip decision) deadline recorded in OpenPlan\\. Previous: (${INSTANT}|not recorded)\\. New: (${INSTANT}|not recorded \\(cleared\\))\\.(?:.*?Recorded actor: ([0-9a-f-]{36})\\.)?`
 );

@@ -14,7 +14,7 @@ export type EngagementSummaryScope = {
   engagementId?: string;
   excludeInvoiceId?: string;
 };
-type CountedInvoice = { engagement_id: string | null; status: string | null; currency_code: string | null; subtotal_amount: number | string | null };
+type CountedInvoice = { engagement_id: string | null; invoice_number: string; status: string | null; currency_code: string | null; subtotal_amount: number | string | null };
 type CountedInvoiceQuery = PromiseLike<{ data: unknown; error: { code?: string; message: string } | null }> & {
   eq(column: string, value: string): CountedInvoiceQuery;
   neq(column: string, value: string): CountedInvoiceQuery;
@@ -40,7 +40,7 @@ const COUNTED_INVOICE_STATUSES = ["sent", "paid", "draft"] as const;
 async function readCountedInvoices(client: EngagementSummaryClient, scope: EngagementSummaryScope) {
   return readEveryPageAsResult<CountedInvoice>((from, to) => {
     let query = (client.from("client_invoices") as { select: (columns: string) => CountedInvoiceQuery })
-      .select("engagement_id, status, currency_code, subtotal_amount")
+      .select("engagement_id, invoice_number, status, currency_code, subtotal_amount")
       .eq("workspace_id", scope.workspaceId).in("status", COUNTED_INVOICE_STATUSES);
     if (scope.engagementId !== undefined) query = query.eq("engagement_id", scope.engagementId);
     if (scope.excludeInvoiceId !== undefined) query = query.neq("id", scope.excludeInvoiceId);
@@ -62,7 +62,7 @@ function withCurrencies(summary: EngagementBilledSummary, engagementId: string, 
         throw new Error("Invoices changed while their currencies were read. Reload to see the totals.");
       }
     }
-    return { ...summary, currencies };
+    return { ...summary, currencies, draftInvoiceNumbers: invoices.filter((invoice) => invoice.status === "draft").map((invoice) => invoice.invoice_number) };
   }
   const { unavailable, ...rest } = summary;
   return {

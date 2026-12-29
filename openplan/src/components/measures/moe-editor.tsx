@@ -139,7 +139,7 @@ export function MoeEditor({
                 </th>
                 <td role="cell" className={STACKED_CELL}>
                   <StackedCellLabel>Fiscal year</StackedCellLabel>
-                  <span>{line.fiscalYearLabel}</span>
+                  <span className="@4xl:whitespace-nowrap">{line.fiscalYearLabel}</span>
                 </td>
                 <td role="cell" className={`${STACKED_CELL} tabular-nums @4xl:text-right`}>
                   <StackedCellLabel>Required</StackedCellLabel>

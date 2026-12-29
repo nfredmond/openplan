@@ -275,6 +275,8 @@ export function PortalSubmissionForm({
     one pin is a pin that disagrees with itself.
   */
   const [inlineGeometry, setInlineGeometry] = useState<EngagementGeometry | null>(null);
+  // Raised whenever the form, not the resident's drawing, sets the place, so the map redraws.
+  const [redrawCount, setRedrawCount] = useState(0);
   const restoreStage = useRef(place.source === "stage" ? place.onRestoreGeometry : undefined);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -315,6 +317,7 @@ export function PortalSubmissionForm({
           const parsedGeometry = saved.geometry ? parseEngagementGeometry(saved.geometry) : null;
           if (parsedGeometry && !parsedGeometry.ok && !saved.receipt) throw new Error("Unreadable drawing");
           setInlineGeometry(parsedGeometry?.ok ? parsedGeometry.geometry : null);
+          setRedrawCount((count) => count + 1);
           if(parsedGeometry?.ok && parsedGeometry.geometry)restoreStage.current?.(parsedGeometry.geometry);
           if (saved.receipt) { setReceipt(saved.receipt); setSubmitted(true); }
           // A photo that reached the server before the reload is shown as attached, with a way to remove it.
@@ -357,6 +360,7 @@ export function PortalSubmissionForm({
   const clearGeometry = () => {
     if (place.source === "stage") place.onClearGeometry();
     setInlineGeometry(null);
+    setRedrawCount((count) => count + 1);
   };
 
   /*
@@ -477,7 +481,6 @@ export function PortalSubmissionForm({
     setReceipt(null);
     setDraftWarning(null);
     setRestoredKey(draftKey);
-    setInlineGeometry(null);
     setSubmitted(false);
     setBody("");
     setWhereWords("");
@@ -836,6 +839,8 @@ export function PortalSubmissionForm({
 
         <GeometryPickerMap
           onGeometryChange={setInlineGeometry}
+          geometry={inlineGeometry}
+          redrawCount={redrawCount}
           onUnavailable={() => setInlineMapFailed(true)}
           contextLayers={place.contextLayers}
           /*

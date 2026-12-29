@@ -422,6 +422,12 @@ describe("invoice award suggestions and active follow-ups", () => {
     expect(resolveExactBillingInvoiceAwardMatch(invoice, [invoice], [{ ...award, spending_status }])).toBeNull();
   });
 
+  it("withholds a suggestion for an award the funder rescinded", () => {
+    const withTerms = (state: string) => ({ ...award, current_handoff_revision_id: "terms", current_terms: { state } });
+    expect(resolveExactBillingInvoiceAwardMatch(invoice, [invoice], [withTerms("rescinded")])).toBeNull();
+    expect(resolveExactBillingInvoiceAwardMatch(invoice, [invoice], [withTerms("issued")])).not.toBeNull();
+  });
+
   it.each(["fully_spent", "unknown", null, undefined])("does not discard a second project award with status %s", (spending_status) => {
     const secondAward = { ...award, id: "second-award", spending_status };
     expect(resolveExactBillingInvoiceAwardMatch(invoice, [invoice], [award, secondAward])).toBeNull();

@@ -388,7 +388,7 @@ describe("GET /api/county-runs/[countyRunId]", () => {
     expect(document).not.toContain("met OpenPlan's screening thresholds");
     // Mutation methods are instrumented separately from the read projections.
     expect(claimDecisionSelectMock).toHaveBeenCalledTimes(2);
-    expect(sourceManifestSelectMock).toHaveBeenCalledWith("id, source_key, source_kind, source_label, source_url, source_vintage, geography_id, geography_label, license_note, citation_text");
+    expect(sourceManifestSelectMock).toHaveBeenCalledWith("id, source_key, source_kind, source_label, source_url, source_vintage, geography_id, geography_label, license_note, citation_text", expect.anything());
     expect(claimDecisionEqCountyRunIdMock).toHaveBeenCalledWith("county_run_id", row.id);
   });
 
