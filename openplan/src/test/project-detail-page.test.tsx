@@ -1654,10 +1654,10 @@ describe("ProjectDetailPage", () => {
     // The registered profile's own label for the recorded posture — the fix
     // for every new invoice showing the DB default's vocabulary instead.
     expect(screen.getByText(/Local-agency consulting/)).toBeInTheDocument();
-    // The un-backfilled row's legacy value, humanized via titleize.
-    expect(screen.getByText(/Federal Aid Candidate/)).toBeInTheDocument();
+    // The un-backfilled row's legacy value, as words in sentence case.
+    expect(screen.getByText(/Federal aid candidate/)).toBeInTheDocument();
     // Neither row shows the DB default's label.
-    expect(screen.queryByText(/Deferred Exact Forms/)).toBeNull();
+    expect(screen.queryByText(/Deferred exact forms/i)).toBeNull();
     expect(screen.queryByText(/Exact forms deferred/)).toBeNull();
   });
 
@@ -2768,7 +2768,7 @@ describe("ProjectDetailPage", () => {
       // on every tab, as the single-scroll page did.
       await expectOnEveryTab(() => {
         expect(screen.queryByText(/Partial project data unavailable/i)).toBeNull();
-        expect(screen.queryByText(/could not be read, so this panel is unavailable/i)).toBeNull();
+        expect(screen.queryByText(/could not be read(?:, so this panel is unavailable|\. This does not mean none are recorded)/i)).toBeNull();
       });
       // The header count is on the "overview" tab.
       await rerenderOnTab("overview");
@@ -4107,6 +4107,26 @@ describe("ProjectDetailPage", () => {
     // Once in its own list and once in the activity feed. A decision is a day in both.
     expect(screen.getAllByText(meetingTime)).toHaveLength(2);
     expect(screen.getAllByText(decisionDay)).toHaveLength(2);
+  });
+
+  // A failed read, and a saved zone the runtime rejects even though the home
+  // country has a zone of its own. The add form says UTC for both, so the list,
+  // the activity feed and the edit form must too.
+  it.each([
+    ["the calendar cannot be read", { data: null, error: { message: "timeout" } }],
+    ["the saved zone is not a real one", { data: { time_zone: "Mars/Base", home_country_code: "JP" }, error: null }],
+  ])("keeps every meeting time on UTC and says why when %s", async (_case, calendarRead) => {
+    workspaceCalendarMock.mockResolvedValueOnce(calendarRead);
+    meetingsLimitMock.mockResolvedValue({
+      data: [{ id: "meeting-1", title: "Design sync", notes: null, meeting_at: "2026-12-10T22:00:00+00:00", attendees_summary: null, created_at: "2026-12-01T00:00:00+00:00" }],
+      error: null,
+    });
+
+    await renderPage("record");
+
+    expect(screen.getAllByText("Dec 10, 2026, 10:00 PM UTC")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Edit Design sync" }));
+    expect(screen.getByLabelText("Date and time (UTC, workspace calendar unavailable)")).toHaveValue("2026-12-10T22:00");
   });
 
   // A US workspace has several zones, so until someone saves one its calendar

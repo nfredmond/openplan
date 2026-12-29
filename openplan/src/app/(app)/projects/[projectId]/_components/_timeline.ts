@@ -1,6 +1,6 @@
 import {
   fmtCurrency,
-  titleize,
+  recordCodeLabel,
   toneForDecision,
   toneForDeliverableStatus,
   toneForInvoiceStatus,
@@ -69,6 +69,7 @@ export function buildProjectTimelineItems({
   citedModelRuns,
   citedCountyRuns,
   recentGateDecisions,
+  gates,
   limit = 12,
 }: {
   milestones: MilestoneRow[];
@@ -83,6 +84,8 @@ export function buildProjectTimelineItems({
   citedModelRuns: CitedModelRunItem[];
   citedCountyRuns: CitedCountyRunItem[];
   recentGateDecisions: StageGateDecisionRow[] | null;
+  /** The review process's gates, for their names. */
+  gates?: ReadonlyArray<{ gateId: string; name: string }> | null;
   limit?: number;
 }): TimelineItem[] {
   return [
@@ -90,9 +93,9 @@ export function buildProjectTimelineItems({
       id: `milestone-${item.id}`,
       type: "milestone",
       title: item.title,
-      description: item.summary || item.notes || "Milestone added to the project control room.",
+      description: item.summary || item.notes || "Milestone added to project.",
       at: item.actual_date || item.target_date || item.created_at,
-      badge: `Milestone · ${titleize(item.status)}`,
+      badge: `Milestone · ${recordCodeLabel(item.status)}`,
       tone: toneForMilestoneStatus(item.status),
     })),
     ...submittals.slice(0, DATED_LANE_WINDOW).map((item) => ({
@@ -101,10 +104,10 @@ export function buildProjectTimelineItems({
       title: item.title,
       description:
         item.notes ||
-        `${titleize(item.submittal_type)}${item.agency_label ? ` · ${item.agency_label}` : ""}`,
+        `${recordCodeLabel(item.submittal_type)}${item.agency_label ? ` · ${item.agency_label}` : ""}`,
       at: item.submitted_at || item.due_date || item.created_at,
       dayOnly: Boolean(item.submitted_at),
-      badge: `Submittal · ${titleize(item.status)}`,
+      badge: `Submittal · ${recordCodeLabel(item.status)}`,
       tone: toneForSubmittalStatus(item.status),
     })),
     ...projectInvoices.map((item) => ({
@@ -113,7 +116,7 @@ export function buildProjectTimelineItems({
       title: item.invoice_number,
       description: `${fmtCurrency(item.net_amount)} net${item.submitted_to ? ` · ${item.submitted_to}` : ""}`,
       at: item.invoice_date || item.created_at,
-      badge: `Invoice · ${titleize(item.status)}`,
+      badge: `Invoice · ${recordCodeLabel(item.status)}`,
       tone: toneForInvoiceStatus(item.status),
     })),
     ...(deliverables ?? []).slice(0, LANE_WINDOW).map((item) => ({
@@ -122,7 +125,7 @@ export function buildProjectTimelineItems({
       title: item.title,
       description: item.summary || "Deliverable added to project.",
       at: item.created_at,
-      badge: `Deliverable · ${titleize(item.status)}`,
+      badge: `Deliverable · ${recordCodeLabel(item.status)}`,
       tone: toneForDeliverableStatus(item.status),
     })),
     ...(risks ?? []).slice(0, LANE_WINDOW).map((item) => ({
@@ -131,7 +134,7 @@ export function buildProjectTimelineItems({
       title: item.title,
       description: item.description || "Risk recorded for this project.",
       at: item.created_at,
-      badge: `Risk · ${titleize(item.severity)}`,
+      badge: `Risk · ${recordCodeLabel(item.severity)}`,
       tone: toneForRiskSeverity(item.severity),
     })),
     ...(issues ?? []).slice(0, LANE_WINDOW).map((item) => ({
@@ -140,7 +143,7 @@ export function buildProjectTimelineItems({
       title: item.title,
       description: item.description || "Issue logged for this project.",
       at: item.created_at,
-      badge: `Issue · ${titleize(item.status)}`,
+      badge: `Issue · ${recordCodeLabel(item.status)}`,
       tone: toneForRiskSeverity(item.severity),
     })),
     ...(decisions ?? []).slice(0, LANE_WINDOW).map((item) => ({
@@ -150,7 +153,7 @@ export function buildProjectTimelineItems({
       description: item.rationale,
       at: item.decided_at || item.created_at,
       dayOnly: Boolean(item.decided_at),
-      badge: `Decision · ${titleize(item.status)}`,
+      badge: `Decision · ${recordCodeLabel(item.status)}`,
       tone: toneForDecision(item.status),
     })),
     ...(meetings ?? []).slice(0, LANE_WINDOW).map((item) => ({
@@ -168,16 +171,16 @@ export function buildProjectTimelineItems({
       title: item.title,
       description: item.summary_text || "Analysis run created.",
       at: item.created_at,
-      badge: "Analysis Run",
+      badge: "Analysis run",
       tone: "success" as const,
     })),
     ...citedModelRuns.map((item) => ({
       id: `cited-model-run-${item.id}`,
       type: "run",
       title: item.run_title,
-      description: "Worker model run cited by a project report (screening-grade).",
+      description: "Model run cited by a project report. Screening-grade.",
       at: item.created_at ?? null,
-      badge: `Cited Model Run · ${titleize(item.status)}`,
+      badge: `Cited model run · ${recordCodeLabel(item.status)}`,
       tone: "info" as const,
     })),
     ...citedCountyRuns.map((item) => ({
@@ -186,16 +189,17 @@ export function buildProjectTimelineItems({
       title: item.run_name ?? "County run",
       description: "County validation run cited by a project report.",
       at: item.updated_at ?? null,
-      badge: `Cited County Run · ${titleize(item.stage ?? "unknown")}`,
+      badge: `Cited county run · ${recordCodeLabel(item.stage ?? "unknown")}`,
       tone: "info" as const,
     })),
     ...(recentGateDecisions ?? []).map((item) => ({
       id: `gate-${item.id}`,
       type: "gate",
-      title: item.gate_id,
+      // The gate's name from the review process, never its stored id.
+      title: gates?.find((gate) => gate.gateId === item.gate_id)?.name ?? "Gate decision",
       description: item.rationale ?? "",
       at: item.decided_at,
-      badge: `Stage Gate · ${item.decision}`,
+      badge: `Stage gate · ${item.decision}`,
       tone: toneForDecision(item.decision),
     })),
   ]

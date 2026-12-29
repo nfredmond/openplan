@@ -3,7 +3,6 @@ import { gtfsClientSubmission, readGtfsClientRequests, retainGtfsClientRequest, 
 import { gtfsClientDecisionRequest, readGtfsClientDecisions, retainGtfsClientDecision, dismissGtfsClientDecision, type GtfsClientDecision } from "./managed-client-decision";
 import { readGtfsClientProgress, readGtfsClientReview } from "./managed-progress";
 import { fetchGtfsClientJson, readGtfsClientDecisionReceipt } from "./managed-client-transport";
-import type { GtfsAdoptionReview } from "./managed-human-command";
 import { z } from "zod";
 
 type Progress = ReturnType<typeof readGtfsClientProgress>;
@@ -115,7 +114,7 @@ export class GtfsClientController {
   if (job.progress?.status || job.progress?.cancellation) throw new Error("Check this existing import. Resupply is for an unconfirmed request.");
   await this.send(job.request, file);
  }
- async review(feedId: string, versionId: string): Promise<GtfsAdoptionReview> {
+ async review(feedId: string, versionId: string) {
   feedId = z.string().uuid().parse(feedId); versionId = z.string().uuid().parse(versionId);
   const reply = await this.json(`/api/gtfs/versions/${versionId}/review?workspaceId=${this.options.scope.workspaceId}`);
   if (!reply.ok) throw new Error(`Completed transit review is unavailable (${reply.status}).`);

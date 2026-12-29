@@ -133,10 +133,14 @@ describe("the project's spending entries", () => {
   it("refuses an amount the ledger would round or cannot read", () => {
     renderPanel([COUNTS]);
     fireEvent.click(screen.getByRole("button", { name: "Edit Traffic counts" }));
-    for (const value of ["15000.005", "-5", "fifteen"]) {
+    for (const [value, reason] of [
+      ["15000.005", "Give the amount to the cent, with no more than two decimal places."],
+      ["-5", "The amount cannot be less than zero."],
+      ["fifteen", "Give the amount in dollars and cents, such as $1,250.50."],
+    ]) {
       fireEvent.change(within(list()).getByLabelText("Amount"), { target: { value } });
       fireEvent.click(within(list()).getByRole("button", { name: "Save changes" }));
-      expect(within(list()).getByRole("alert"), value).toHaveTextContent("Enter the amount as a number, such as 1250.00.");
+      expect(within(list()).getByRole("alert"), value).toHaveTextContent(reason);
     }
     expect(fetchMock).not.toHaveBeenCalled();
   });

@@ -432,15 +432,20 @@ export function subscribeEmailRefusal(
   return null;
 }
 
+/**
+ * An old confirmation link cannot undo an opt-out: a row that was unsubscribed
+ * is left alone. Signing up again mints new tokens and clears `unsubscribed_at`.
+ */
 export async function confirmSubscription(
   client: QueryClient,
   params: { campaignId: string; token: string }
 ): Promise<{ ok: boolean; found: boolean }> {
   const result = await client
     .from("engagement_subscriptions")
-    .update({ confirmed: true, confirmed_at: new Date().toISOString(), unsubscribed_at: null })
+    .update({ confirmed: true, confirmed_at: new Date().toISOString() })
     .eq("campaign_id", params.campaignId)
     .eq("confirm_token", params.token)
+    .is("unsubscribed_at", null)
     .select("id")
     .maybeSingle();
   if (isWriteFailure(result.error)) return { ok: false, found: false };
