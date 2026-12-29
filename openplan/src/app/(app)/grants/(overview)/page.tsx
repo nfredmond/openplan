@@ -70,6 +70,7 @@ import {
   buildProjectGrantModelingEvidenceByProjectId,
   describeProjectGrantModelingReadiness,
 } from "@/lib/grants/modeling-evidence";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { createClient } from "@/lib/supabase/server";
 import {
   loadCurrentWorkspaceMembership,
@@ -248,11 +249,18 @@ export default async function GrantsPage({
       )
       .eq("workspace_id", membership.workspace_id)
       .order("updated_at", { ascending: false }),
-    supabase
-      .from("projects")
-      .select("id, name, estimated_cost_amount::text, estimated_cost_currency, estimated_cost_basis_year")
-      .eq("workspace_id", membership.workspace_id)
-      .order("updated_at", { ascending: false }),
+    // Read in full: a project or need left out would read as no funding gap.
+    readEveryPageAsResult<ProjectOption>(
+      (from, to) =>
+        supabase
+          .from("projects")
+          .select("id, name, estimated_cost_amount::text, estimated_cost_currency, estimated_cost_basis_year")
+          .eq("workspace_id", membership.workspace_id)
+          .order("updated_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to),
+      "this workspace has more projects than could be read"
+    ),
     supabase
       .from("programs")
       .select("id, title")
@@ -268,10 +276,16 @@ export default async function GrantsPage({
       .select("id, project_id, funding_award_id, invoice_number, status, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, over_ceiling_note", {count:"exact"})
       .eq("workspace_id", membership.workspace_id)
       .order("due_date", { ascending: true }),
-    supabase
-      .from("project_funding_profiles")
-      .select("project_id, funding_need_amount, local_match_need_amount, notes")
-      .eq("workspace_id", membership.workspace_id),
+    readEveryPageAsResult<ProjectFundingProfileRow>(
+      (from, to) =>
+        supabase
+          .from("project_funding_profiles")
+          .select("project_id, funding_need_amount, local_match_need_amount, notes")
+          .eq("workspace_id", membership.workspace_id)
+          .order("project_id", { ascending: true })
+          .range(from, to),
+      "this workspace has more funding profiles than could be read"
+    ),
     // Latest screening per project via the DISTINCT ON view — bounded by
     // project count, so no workspace-wide row cap can drop an older project's
     // newest save (which would falsely flip its bca-support cue to "none").
@@ -390,7 +404,7 @@ export default async function GrantsPage({
   const reimbursementProfile =
     reimbursementProfileResolution.kind === "resolved" ? reimbursementProfileResolution.binding : null;
 
-  const projectOptions = (projectsData ?? []) as ProjectOption[];
+  const projectOptions = projectsData ?? [];
   const planningContext = resolvePlanningContext(
     activeFocusedProjectId,
     activeFocusedProjectId
@@ -441,7 +455,7 @@ export default async function GrantsPage({
     project: normalizeJoinedRecord(award.projects),
   }));
   const fundingInvoices = (fundingInvoicesData ?? []) as BillingInvoiceRow[];
-  const projectFundingProfiles = (projectFundingProfilesData ?? []) as ProjectFundingProfileRow[];
+  const projectFundingProfiles = projectFundingProfilesData ?? [];
 
   const fundingAwardOpportunityIds = new Set(
     fundingAwards.map((award) => award.funding_opportunity_id).filter((value): value is string => Boolean(value))
@@ -593,7 +607,8 @@ export default async function GrantsPage({
   const awardBalances = hasManagedAwards ? null : awardBalancesByAward(fundingAwards, awardLinkedInvoices);
   const uninvoicedCommittedAmount = awardBalances ? awardBalances.uninvoicedAmount : Number.NaN;
   const awardWatchCount = fundingAwards.filter((award) => award.risk_flag === "watch" || award.risk_flag === "critical").length;
-  const fundingNeedAnchorProjects = projectOptions
+  // Needs that did not load are not needs nobody entered.
+  const fundingNeedAnchorProjects = (fundingNeedsUnread ? [] : projectOptions)
     .map((project) => {
       const fundingProfile = projectFundingProfileByProjectId.get(project.id) ?? null;
       const fundingNeedAmount = Number(fundingProfile?.funding_need_amount ?? 0);
