@@ -208,7 +208,7 @@ export function CrashExportButton({
     }
   }
 
-  const unavailable = disabledReason ?? (bbox ? null : "Set a study area first.");
+  const unavailable = disabledReason ?? (bbox ? null : "Choose a study area and retrieve crashes first.");
 
   return (
     <div className="flex flex-wrap items-center gap-2">

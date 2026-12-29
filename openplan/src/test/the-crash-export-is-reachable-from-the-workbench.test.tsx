@@ -207,14 +207,45 @@ describe("a planner can actually download the crashes they are looking at", () =
     expect(new URL(navigatedTo!, "http://localhost").searchParams.has("studyArea")).toBe(false);
   });
 
-  it("says why the control is unavailable rather than greying out in silence", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => crashResponse(0)) as unknown as typeof fetch);
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+  // Each reason names the next thing to do, and none describes a control the
+  // planner cannot see yet (walk defect 102).
+  it("asks for a study area first, before filters or counts exist", () => {
+    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+
+    const sidebar = screen.getByTestId("safety-sidebar");
+    expect(sidebar).toHaveTextContent("Choose a study area and retrieve crashes first.");
+    expect(sidebar).not.toHaveTextContent(/Nothing matches|No crashes loaded/);
+    expect(screen.getByRole("button", { name: /Download CSV/ })).toBeDisabled();
+  });
+
+  it("says nothing is stored when the area has no retrieval, and stays disabled while loading", async () => {
+    let answer: (response: Response) => void = () => {};
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { answer = resolve; })) as unknown as typeof fetch);
+    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
     fireEvent.click(screen.getByText("pick-ca-county"));
 
-    await waitFor(() => {
-      expect(screen.getByText(/Nothing matches these filters in this extent yet/)).toBeInTheDocument();
+    expect(await screen.findByText("Nothing to export until crashes load.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Download CSV/ })).toBeDisabled();
+    answer(crashResponse(0));
+    expect(await screen.findByText(/No crashes are stored for this area/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Download CSV/ })).toBeDisabled();
+  });
+
+  it("blames the filters only when a source has answered for this area", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => crashResponse(0)) as unknown as typeof fetch);
+    const corridorText = JSON.stringify({
+      type: "Polygon",
+      coordinates: [[[-121.3, 39.1], [-120.3, 39.1], [-120.3, 39.6], [-121.3, 39.6], [-121.3, 39.1]]],
     });
+    render(
+      <SafetyWorkspace
+        workspaceId="ws-1"
+        latestIngest={ingest()}
+        studyArea={{ corridorText, place: null, label: null, origin: "project", originLabel: "the saved test area" }}
+      />
+    );
+
+    expect(await screen.findByText(/Nothing matches these filters in this area/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Download CSV/ })).toBeDisabled();
   });
 });

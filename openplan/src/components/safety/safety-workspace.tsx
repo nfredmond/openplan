@@ -2159,7 +2159,7 @@ export function SafetyWorkspace({
                 `Showing ${response.returnedCount.toLocaleString("en-US")} of ${
                   response.matchedCountIsExact === false ? "at least " : ""
                 }${response.matchedCount.toLocaleString("en-US")} crashes matching these filters in view.`
-              : "No crashes loaded."}{" "}
+              : bbox ? "No crashes loaded." : null}{" "}
         {/* Rows the query matched and could not render — an unusable coordinate
             pair or a severity outside the vocabulary. Named separately from the
             display cap, because "there are more beyond the cap" sends a planner
@@ -2268,11 +2268,16 @@ export function SafetyWorkspace({
               studyAreaLabel={place?.label ?? null}
               liveFeatures={liveRead ? visibleFeatures : null}
               liveRead={liveRead}
+              // No study area is the button's own message. No response is not
+              // a count of zero, and filters only exist once a source answered.
               disabledReason={
-                !liveRead && response?.custodyWarning ? response.custodyWarning :
-                !liveRead && (response?.matchedCount ?? 0) === 0
-                  ? "Nothing matches these filters in this extent yet, so there is nothing to export."
-                  : null
+                liveRead || !bbox ? null :
+                response?.custodyWarning ? response.custodyWarning :
+                !response ? "Nothing to export until crashes load." :
+                response.matchedCount > 0 ? null :
+                sourceConfigured
+                  ? "Nothing matches these filters in this area, so there is nothing to export."
+                  : "No crashes are stored for this area, so there is nothing to export."
               }
             />
           </div>}
