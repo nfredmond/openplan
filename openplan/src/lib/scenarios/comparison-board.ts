@@ -72,6 +72,8 @@ export type ScenarioComparisonBoardCard = {
   candidateModelRun: { engineKey: string; status: string } | null;
   baselineModelRun: { engineKey: string; status: string } | null;
   changedMetricCount: number;
+  /** Why no figure could be compared. Null when at least one was. */
+  notComparedReason: string | null;
   analysisHref: string;
   headlineMetrics: ScenarioComparisonBoardMetric[];
   sourceContext: ScenarioComparisonSourceContext;
@@ -231,6 +233,10 @@ export function buildScenarioComparisonBoard({
       const deltas = buildMetricDeltas(evidence.metrics, baselineEvidence.metrics);
       const coverage = compareCrashCoverage(evidence.metrics, baselineEvidence.metrics);
       const changedMetricCount = deltas.filter((metric) => metric.delta !== null && metric.delta !== 0).length;
+      // The first refused figure is the overall score, which carries every reason that applies.
+      const notComparedReason = deltas.some((metric) => metric.delta !== null)
+        ? null
+        : deltas.find((metric) => metric.incomparable)?.incomparableReason ?? "These two runs have no figure in common.";
       const headlineMetrics = deltas.slice(0, 4).map((metric) => ({
         key: metric.key,
         label: metric.label,
@@ -258,6 +264,7 @@ export function buildScenarioComparisonBoard({
         candidateModelRun: evidence.modelRun,
         baselineModelRun: baselineEvidence.modelRun,
         changedMetricCount,
+        notComparedReason,
         // The Studio deep-link only understands Analysis Studio run ids; a
         // model-run-backed card links without run pinning rather than pointing
         // Studio at an id it cannot open.
@@ -285,6 +292,7 @@ export function buildScenarioComparisonBoard({
             attachedRun: { title: evidence.runTitle },
           },
           changedMetricCount,
+          nothingCompared: notComparedReason !== null,
           evidenceLabels: headlineMetrics.map((metric) => metric.label),
           caveats: [...baselineEvidence.caveats, ...evidence.caveats,
             [coverage.reason, `Crash records: alternative ${coverage.current}; baseline ${coverage.baseline}.`].filter(Boolean).join(" "),

@@ -321,6 +321,16 @@ export function transitMethodComparabilityKey(method: TransitAccessMethod): stri
   );
 }
 
+/** What a run did about transit, as the rest of a sentence that names the run. */
+function transitMeasurementPhrase(method: TransitAccessMethod): string {
+  if (method.id === "not-measured") return "did not measure transit";
+  if (method.id === "osm-stop-inventory") return "counted the stops mapped in OpenStreetMap";
+  if (method.id !== "gtfs-service-levels") return `measured transit by ${method.label}`;
+  return transitMethodComparabilityKey(method).includes(":with-frequency")
+    ? "counted stops and service frequency from a transit agency feed"
+    : "counted stops from a transit agency feed, without service frequency";
+}
+
 /**
  * Why two runs cannot be subtracted, in one sentence a planner can act on.
  * Null when they can.
@@ -379,8 +389,8 @@ export function transitComparabilityRefusal(
   }
 
   return (
-    `Measured differently: this run used ${current.label.toLowerCase()}, the baseline used ` +
-    `${baseline.label.toLowerCase()}. A difference between them is a change in how transit was measured, ` +
+    `Measured differently: this run ${transitMeasurementPhrase(current)}, and the baseline ` +
+    `${transitMeasurementPhrase(baseline)}. A difference between them is a change in how transit was measured, ` +
     `not a change in the corridor, so no delta is shown.`
   );
 }

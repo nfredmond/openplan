@@ -1,5 +1,5 @@
 import { crashes } from "./fixtures/complete-crash-snapshot";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Run } from "@/components/runs/RunHistory";
@@ -316,6 +316,17 @@ describe("ExploreResultsBoard", () => {
       }
     }
   );
+
+  it("does not call two runs the same when none of their figures could be compared", () => {
+    const board = (metrics: Run["metrics"]) => render(<ExploreResultsBoard analysisResult={buildAnalysisResult()} comparisonRun={{ ...buildComparisonRun(), metrics }}
+      queryText="Check the corridor" currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
+    board({});
+    expect(screen.getAllByText("Nothing could be compared").length).toBeGreaterThan(1);
+    expect(screen.queryByText("No measured differences")).not.toBeInTheDocument();
+    cleanup();
+    board(buildAnalysisResult().metrics as Run["metrics"]);
+    expect(screen.getAllByText("No measured differences").length).toBeGreaterThan(1);
+  });
 
   it("exports comparison artifacts with metric deltas and map-context rows", () => {
     render(

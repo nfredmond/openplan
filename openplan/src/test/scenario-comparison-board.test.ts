@@ -467,7 +467,7 @@ describe("buildScenarioComparisonBoard", () => {
     const metric = accessibility(card);
     expect(metric.deltaLabel).toBe("Not comparable");
     expect(metric.incomparableReason).toMatch(/change in how transit was measured/i);
-    expect(metric.incomparableReason).toMatch(/openstreetmap stop inventory/i);
+    expect(metric.incomparableReason).toMatch(/baseline counted the stops mapped in OpenStreetMap/);
 
     // And a comparable metric carries no reason, so the sentence cannot become
     // decoration that appears on every tile.
@@ -475,6 +475,23 @@ describe("buildScenarioComparisonBoard", () => {
     const safety = (card.headlineMetrics as any[]).find((entry) => entry.key === "safetyScore");
     expect(safety.incomparable).toBe(false);
     expect(safety.incomparableReason).toBeNull();
+  });
+
+  it("says nothing could be compared, and why, when no figure could be", () => {
+    const refused = boardFor(
+      { accessibilityScore: 45, sourceSnapshots: { transit: osmTransit() } },
+      { runMetrics: { accessibilityScore: 58, sourceSnapshots: { transit: gtfsTransit() } } }
+    );
+    expect(refused.changedMetricCount).toBe(0);
+    expect(refused.notComparedReason).toMatch(/^Measured differently: /);
+    expect(refused.sourceContext.exportReady).toBe(false);
+    expect(refused.sourceContext.exportReadiness).toMatch(/nothing could be compared/);
+
+    const measuredTheSame = { sourceSnapshots: { crashes, transit: osmTransit() } };
+    expect(boardFor({ ...measuredTheSame, overallScore: 50 }, { runMetrics: { ...measuredTheSame, pctZeroVehicle: 4 } }).notComparedReason)
+      .toBe("These two runs have no figure in common.");
+    // Equal figures were compared.
+    expect(boardFor({ ...measuredTheSame, safetyScore: 50 }, { runMetrics: { ...measuredTheSame, safetyScore: 50 } }).notComparedReason).toBeNull();
   });
 
   describe("modelRunComparisonMetrics", () => {

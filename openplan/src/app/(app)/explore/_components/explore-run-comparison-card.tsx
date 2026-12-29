@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { type CrashCoverageComparison, deltaTone, formatDelta } from "@/lib/analysis/compare";
+import { counted } from "@/lib/text/words";
 import { toneFromDelta } from "@/lib/ui/status";
 import { formatRunTimestamp } from "./_helpers";
 import type { AnalysisResult } from "./_types";
@@ -19,6 +20,8 @@ type ExploreRunComparisonCardProps = {
   comparisonRun: Run;
   crashCoverage: CrashCoverageComparison;
   comparisonMetricChangeCount: number;
+  /** What to say when no figure moved: none differ, or none could be compared. */
+  comparisonNoChangeLabel: string;
   comparisonViewDifferenceCount: number;
   comparisonNarrativeLead: ComparisonNarrativeLead;
   comparisonHeadlineDeltas: ComparisonDelta[];
@@ -47,6 +50,7 @@ export function ExploreRunComparisonCard({
   comparisonRun,
   crashCoverage,
   comparisonMetricChangeCount,
+  comparisonNoChangeLabel,
   comparisonViewDifferenceCount,
   comparisonNarrativeLead,
   comparisonHeadlineDeltas,
@@ -76,7 +80,7 @@ export function ExploreRunComparisonCard({
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge tone="warning">Pinned baseline</StatusBadge>
           <StatusBadge tone={comparisonMetricChangeCount > 0 ? "info" : "neutral"}>
-            {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} metric shifts` : "No measured differences"}
+            {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} metric shifts` : comparisonNoChangeLabel}
           </StatusBadge>
           <StatusBadge tone={comparisonViewDifferenceCount > 0 ? "warning" : "success"}>
             {comparisonViewDifferenceCount > 0 ? `${comparisonViewDifferenceCount} view differences` : "Map view aligned"}
@@ -270,7 +274,7 @@ export function ExploreRunComparisonCard({
               </div>
               <div className="analysis-comparison-narrative-badges">
                 <StatusBadge tone={comparisonMetricChangeCount > 0 ? "info" : "neutral"}>
-                  {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} score or count shifts` : "No measured differences"}
+                  {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} score or count shifts` : comparisonNoChangeLabel}
                 </StatusBadge>
                 <StatusBadge tone={comparisonViewDifferenceCount > 0 ? "warning" : "success"}>
                   {comparisonViewDifferenceCount > 0 ? `${comparisonViewDifferenceCount} evidence differences` : "Map views aligned"}
@@ -284,7 +288,7 @@ export function ExploreRunComparisonCard({
                   <h3 className="analysis-comparison-section-label">Key metric differences</h3>
                 </div>
                 <StatusBadge tone={comparisonChangedDeltas.length > 0 ? "info" : "neutral"}>
-                  {comparisonChangedDeltas.length > 0 ? `${comparisonChangedDeltas.length} metrics moved` : "No measured differences"}
+                  {comparisonChangedDeltas.length > 0 ? `${counted(comparisonChangedDeltas.length, "metric")} moved` : comparisonNoChangeLabel}
                 </StatusBadge>
               </div>
 

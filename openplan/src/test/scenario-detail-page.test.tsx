@@ -851,8 +851,8 @@ describe("ScenarioSetDetailPage", () => {
    */
   it("prints why a metric could not be subtracted, beside the two values", async () => {
     const reason =
-      "Measured differently: this run used ingested gtfs service levels, the baseline used openstreetmap " +
-      "stop inventory. A difference between them is a change in how transit was measured, not a change in " +
+      "Measured differently: this run counted stops and service frequency from a transit agency feed, and the " +
+      "baseline counted the stops mapped in OpenStreetMap. A difference between them is a change in how transit was measured, not a change in " +
       "the corridor, so no delta is shown.";
 
     buildScenarioComparisonBoardMock.mockReturnValueOnce([
@@ -907,6 +907,7 @@ describe("ScenarioSetDetailPage", () => {
     await renderPage("comparisons");
 
     expect(screen.getByText("Not comparable")).toBeInTheDocument();
+    expect(screen.getByText("1 metric moved")).toBeInTheDocument();
     expect(screen.getByText(/change in how transit was measured/i)).toBeInTheDocument();
     // Both values still shown: it is the SUBTRACTION that is refused.
     expect(screen.getByText("58")).toBeInTheDocument();
@@ -914,6 +915,20 @@ describe("ScenarioSetDetailPage", () => {
     // And a comparable metric carries no sentence, so it cannot become decoration
     // that appears on every tile and stops being read.
     expect(screen.getAllByText(/change in how transit was measured/i)).toHaveLength(1);
+  });
+
+  it("says nothing could be compared instead of counting no movement", async () => {
+    buildScenarioComparisonBoardMock.mockReturnValueOnce([{
+      entryId: "entry-alt-1", candidateLabel: "Bike package", candidateRunTitle: "Bike run", baselineLabel: "Existing", baselineRunTitle: "Existing run",
+      changedMetricCount: 0, notComparedReason: "Measured differently.", analysisHref: "/explore",
+      headlineMetrics: [{ key: "overallScore", label: "Overall Score", currentLabel: "58", baselineLabel: "45", deltaLabel: "Not comparable",
+        tone: "neutral", incomparable: true, incomparableReason: "Measured differently." }],
+      sourceContext: { pairingLabel: "Pair", sourceSummary: "", caveatSummary: "", exportReadiness: "" },
+    }]);
+    await renderPage("comparisons");
+    expect(screen.getByText("Nothing could be compared")).toBeInTheDocument();
+    expect(screen.getAllByText("Measured differently.")).toHaveLength(1);
+    expect(screen.queryByText(/moved|^Compared$|Ready to compare/)).not.toBeInTheDocument();
   });
 
   it("renders the trip-gen comparison save affordance only when baseline and an alternative both have succeeded runs", async () => {
