@@ -45,6 +45,7 @@ import { isInterruptedModelRun } from "@/lib/models/run-status";
 import {
   GRANT_DECISION_LABEL,
   fundingAwardEndsWork,
+  fundingClosing,
   fundingClosingText,
   fundingDeadlineFacts,
   isCurrentFundingCall,
@@ -1254,9 +1255,8 @@ const grantApplicationDueSource: MyWorkSource = {
     rows.filter((row) => !fundingAwardEndsWork(fundingDeadlineFacts(row))).map((row) => {
       const project = embedded(row.projects);
       const id = String(row.id);
-      const closesAt = asString(row.closes_at);
-      // closes_at is a full timestamp entered as a local date and time, so the
-      // shared rule compares instants.
+      // A moment somebody entered, or the plain day of a listing with no time.
+      const closesAt = fundingClosing(asString(row.closes_at));
       const overdue = isDeadlinePast(closesAt, now);
       const closes = formatWorkDeadlineDate(closesAt, timeZone);
       return {

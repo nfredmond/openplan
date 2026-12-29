@@ -19,12 +19,27 @@
  * null decision_state.
  */
 
+import { calendarDayOf } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate, isDeadlinePast } from "@/lib/work/deadlines";
 
 export const FUNDING_CLOSING_SOON_WINDOW_DAYS = 14;
 const FUNDING_CLOSING_SOON_WINDOW_MS = FUNDING_CLOSING_SOON_WINDOW_DAYS * 86400000;
 
 const PENDING_DECISION_OPPORTUNITY_STATUSES: readonly string[] = ["open", "upcoming"];
+
+/**
+ * A call's saved closing as it was given: the moment somebody entered, or the
+ * plain day (`YYYY-MM-DD`) of a listing that published no time. That day is
+ * stored as its last second in UTC. Every form saves whole minutes, so nothing
+ * typed can match it. Read as a moment, the day turned into the next one in
+ * Guam and Tokyo.
+ */
+export function fundingClosing(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const at = new Date(value);
+  const wholeDay = [at.getUTCHours(), at.getUTCMinutes(), at.getUTCSeconds(), at.getUTCMilliseconds()].join(":") === "23:59:59:0";
+  return wholeDay ? calendarDayOf(value, "UTC") : value;
+}
 
 /** A linked award ends outstanding work without changing the saved decision or certifying an award notice. */
 export function fundingDeadlineFacts(row: Record<string, unknown>) {
@@ -60,7 +75,7 @@ export function isCurrentFundingCall(
   return !fundingAwardEndsWork(facts) && facts.has_source_backed_issuance === false
     && PENDING_DECISION_OPPORTUNITY_STATUSES.includes(facts.opportunityStatus ?? "")
     && (facts.decisionState === "monitor" || facts.decisionState === "pursue")
-    && !isDeadlinePast(facts.closesAt, now);
+    && !isDeadlinePast(fundingClosing(facts.closesAt), now);
 }
 
 /**
@@ -144,8 +159,9 @@ export function fundingClosingText(
   now: Date,
   timeZone: string
 ): string | null {
-  if (!facts.closesAt || !isPendingFundingDecision(facts)) return null;
-  return `Call ${isDeadlinePast(facts.closesAt, now) ? "closed" : "closes"} ${formatWorkDeadlineDate(facts.closesAt, timeZone)}`;
+  const closing = fundingClosing(facts.closesAt);
+  if (!closing || !isPendingFundingDecision(facts)) return null;
+  return `Call ${isDeadlinePast(closing, now) ? "closed" : "closes"} ${formatWorkDeadlineDate(closing, timeZone)}`;
 }
 
 /** A pending decision whose recorded decision_due_at has already passed. */

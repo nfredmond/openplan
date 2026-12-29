@@ -23,7 +23,7 @@ import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/ro
 import { readRecordWorkspaceRole } from "@/lib/workspaces/membership";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { createClient } from "@/lib/supabase/server";
-import { formatDeadline } from "@/lib/grants/deadline-edit";
+import { formatDeadline, fundingOpening } from "@/lib/grants/deadline-edit";
 import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ProgramCycleMetadataCard, ProgramReadinessCard } from "./_components/program-overview-cards";
 import { resolvePageTab, unreadableLanes, type PageTabDefinition } from "@/lib/ui/page-tabs";
@@ -1039,7 +1039,7 @@ export default async function ProgramDetailPage({
                               <MetaItem>Lead contact {opportunity.owner_label || "Not set"}</MetaItem>
                               <MetaItem>Application frequency {opportunity.cadence_label || "Not set"}</MetaItem>
                               <MetaItem>Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</MetaItem>
-                              <MetaItem>Opens {formatDeadline(opportunity.opens_at, "opens", calendar.timeZone)}</MetaItem>
+                              <MetaItem>Opens {formatDeadline(fundingOpening(opportunity), "opens", calendar.timeZone)}</MetaItem>
                               <MetaItem>Closes {formatDeadline(opportunity.closes_at, "closes", calendar.timeZone)}</MetaItem>
                               <MetaItem>Decision due {formatDeadline(opportunity.decision_due_at, "decision", calendar.timeZone)}</MetaItem>
                               {opportunity.project?.name ? <MetaItem>Project {opportunity.project.name}</MetaItem> : null}
