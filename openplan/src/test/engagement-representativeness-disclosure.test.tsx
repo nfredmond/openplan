@@ -186,7 +186,7 @@ describe("RepresentativenessPanel", () => {
   it("shows the reason there are no census figures", async () => {
     const message = "Census figures need a Census API key and none is set.";
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "census_unavailable", message }), { status: 502 })));
-    render(<RepresentativenessPanel campaignId="c1" initialResult={null} canWrite />);
+    render(<RepresentativenessPanel calendar={null} campaignId="c1" initialResult={null} canWrite />);
     fireEvent.click(screen.getByRole("button", { name: "Compute" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
   });

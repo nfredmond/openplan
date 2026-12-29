@@ -41,9 +41,9 @@ describe("EngagementNotificationsInbox", () => {
     try {
       const markups = ["UTC", "America/Los_Angeles", "Pacific/Honolulu"].map((zone) => {
         process.env.TZ = zone;
-        return renderToStaticMarkup(<EngagementNotificationsInbox campaignId="c1" initialNotifications={[notif()]} />);
+        return renderToStaticMarkup(<EngagementNotificationsInbox calendar={{ timeZone: "America/Los_Angeles", source: "workspace_setting" }} campaignId="c1" initialNotifications={[notif()]} />);
       });
-      expect(markups[0]).toContain("7/22/2026, 12:00:00 AM UTC");
+      expect(markups[0]).toContain("July 21, 2026 at 17:00 (America/Los_Angeles)");
       expect(markups[1]).toBe(markups[0]);
       expect(markups[2]).toBe(markups[0]);
     } finally {
@@ -52,14 +52,19 @@ describe("EngagementNotificationsInbox", () => {
     }
   });
 
+  it("says a time is UTC when the workspace calendar could not be read", () => {
+    render(<EngagementNotificationsInbox calendar={null} campaignId="c1" initialNotifications={[notif()]} />);
+    expect(screen.getByText("July 22, 2026 at 00:00 (UTC, workspace calendar unavailable)")).toBeTruthy();
+  });
+
   it("shows an empty state when there is no activity", () => {
-    render(<EngagementNotificationsInbox campaignId="c1" initialNotifications={[]} />);
+    render(<EngagementNotificationsInbox calendar={null} campaignId="c1" initialNotifications={[]} />);
     expect(screen.getByText("No activity yet.")).toBeTruthy();
   });
 
   it("renders notifications with an unread count and marks one read", async () => {
     const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue({ ok: true, json: async () => ({ ok: true }) } as unknown as Response);
-    render(<EngagementNotificationsInbox campaignId="c1" initialNotifications={[notif()]} />);
+    render(<EngagementNotificationsInbox calendar={null} campaignId="c1" initialNotifications={[notif()]} />);
 
     expect(screen.getByText(/1 unread/i)).toBeTruthy();
     expect(screen.getByText("New public submission on “Downtown”")).toBeTruthy();
@@ -73,7 +78,7 @@ describe("EngagementNotificationsInbox", () => {
 
   it("mark-all-read posts markAllRead and clears the unread count", async () => {
     const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue({ ok: true, json: async () => ({ ok: true }) } as unknown as Response);
-    render(<EngagementNotificationsInbox campaignId="c1" initialNotifications={[notif(), notif({ id: "n2" })]} />);
+    render(<EngagementNotificationsInbox calendar={null} campaignId="c1" initialNotifications={[notif(), notif({ id: "n2" })]} />);
 
     fireEvent.click(screen.getByRole("button", { name: /mark all read/i }));
     await waitFor(() => expect(markCalls(fetchSpy)).toHaveLength(1));

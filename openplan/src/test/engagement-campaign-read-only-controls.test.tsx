@@ -25,7 +25,7 @@ const ENTRY: CloseLoopEntryRow = {
 
 function builder(canWrite: boolean, entries: CloseLoopEntryRow[]) {
   return (
-    <EngagementCloseLoopBuilder
+    <EngagementCloseLoopBuilder calendar={null}
       canWrite={canWrite}
       workspaceId="50000000-0000-4000-8000-000000000005"
       userId="staff-1"
@@ -68,7 +68,7 @@ describe("campaign controls for a read-only member", () => {
     [false, 0],
     [true, 1],
   ])("offers the screening button when canWrite is %s: %i", (canWrite, count) => {
-    render(<RepresentativenessPanel campaignId="10000000-0000-4000-8000-000000000001" initialResult={null} canWrite={canWrite} />);
+    render(<RepresentativenessPanel calendar={null} campaignId="10000000-0000-4000-8000-000000000001" initialResult={null} canWrite={canWrite} />);
 
     expect(screen.queryAllByRole("button", { name: "Compute" })).toHaveLength(count);
     expect(screen.getByText(/No screening yet/)).toBeInTheDocument();

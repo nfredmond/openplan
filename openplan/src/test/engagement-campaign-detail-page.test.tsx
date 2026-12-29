@@ -675,7 +675,7 @@ describe("EngagementCampaignDetailPage", () => {
     campaignMaybeSingleMock.mockResolvedValueOnce({ ...existing, data: { ...existing.data, ai_synthesis_json: historical, ai_synthesized_at: synthesizedAt } });
     itemsOrderMock.mockResolvedValueOnce({ data: [], error: null });
     await renderPage({ tab: "analysis" });
-    expect(JSON.parse(screen.getByTestId("engagement-synthesis-panel").textContent!)).toEqual({ initialSynthesis: historical, initialSynthesizedAt: synthesizedAt });
+    expect(JSON.parse(screen.getByTestId("engagement-synthesis-panel").textContent!)).toEqual({ initialSynthesis: historical, initialSynthesizedAt: synthesizedAt, calendar: null });
     expect(screen.getByTestId("synthesis-source-scope")).toBeInTheDocument();
     expect(campaignSelectMock.mock.calls.some(([columns]) => columns?.includes("ai_synthesis_json") && columns.includes("ai_synthesized_at"))).toBe(true);
   });

@@ -944,7 +944,7 @@ export default async function EngagementCampaignDetailPage({
         {canManageContextLayers ? <SurveyReviewQueue campaignId={campaign.id} calendar={workspaceCalendar} /> : null}
         <div className="mt-6 min-w-0 space-y-6">
         {/* Refresh Activity each time its tab opens. */}
-        {activeTab === "responses" && <EngagementNotificationsInbox campaignId={campaign.id} initialNotifications={notifications} />}
+        {activeTab === "responses" && <EngagementNotificationsInbox calendar={workspaceCalendar} campaignId={campaign.id} initialNotifications={notifications} />}
 
         {locatedItems.length > 0 ? (
           <article className="module-section-surface">
@@ -1143,6 +1143,7 @@ export default async function EngagementCampaignDetailPage({
           approved comments listed above.
         */}
         <EngagementCloseLoopBuilder
+          calendar={workspaceCalendar}
           workspaceId={campaign.workspace_id}
           key={`${user.id}:${campaign.id}`}
           userId={user.id}
@@ -1229,6 +1230,7 @@ export default async function EngagementCampaignDetailPage({
         {campaign.ai_synthesis_json ? (
           <article className="module-section-surface" aria-label="Earlier synthesis record">
             <EngagementSynthesisPanel
+              calendar={workspaceCalendar}
               initialSynthesis={campaign.ai_synthesis_json}
               initialSynthesizedAt={campaign.ai_synthesized_at}
             />
@@ -1326,7 +1328,7 @@ export default async function EngagementCampaignDetailPage({
               </div>
             </div>
             <div className="mt-5">
-              <RepresentativenessPanel campaignId={campaign.id} initialResult={campaign.representativeness_json} canWrite={canManageContextLayers} />
+              <RepresentativenessPanel calendar={workspaceCalendar} campaignId={campaign.id} initialResult={campaign.representativeness_json} canWrite={canManageContextLayers} />
             </div>
           </article>
         ) : null}

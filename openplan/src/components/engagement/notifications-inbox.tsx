@@ -5,7 +5,7 @@ import { counted } from "@/lib/text/words";
 import { Bell, Check, Loader2, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { formatEngagementDateTime } from "@/lib/engagement/catalog";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import type {
   EngagementNotificationRow,
   EngagementNotificationType,
@@ -53,7 +53,7 @@ const DELIVERY_LABELS: { key: keyof Extract<EmailDeliverySummary, { ok: true }>[
   { key: "cancelled", label: "Cancelled before sending", tone: "neutral" },
 ];
 
-function EmailDeliveryPanel({ delivery }: { delivery: DeliveryState }) {
+function EmailDeliveryPanel({ delivery, calendar }: { delivery: DeliveryState; calendar: WorkspaceCalendar | null }) {
   if (delivery.state === "loading") {
     return (
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -102,7 +102,7 @@ function EmailDeliveryPanel({ delivery }: { delivery: DeliveryState }) {
       </div>
       <p className="text-muted-foreground">
         {summary.total} message{summary.total === 1 ? "" : "s"} recorded
-        {summary.lastRecordedAt ? `, most recently ${formatEngagementDateTime(summary.lastRecordedAt)}` : ""}.
+        {summary.lastRecordedAt ? `, most recently ${formatWorkspaceRecordTime(summary.lastRecordedAt, calendar)}` : ""}.
       </p>
       <p className="text-muted-foreground">Email service acceptance does not confirm inbox delivery.</p>
       {summary.broadcasts.queued > 0 ? <p>{counted(summary.broadcasts.queued, "published update")} waiting for recipient preparation. Recipient count is not known yet.</p> : null}
@@ -118,7 +118,7 @@ function EmailDeliveryPanel({ delivery }: { delivery: DeliveryState }) {
       ) : null}
       {summary.lastFailure ? (
         <p className="text-amber-800 dark:text-amber-200">
-          Latest failed message, recorded {formatEngagementDateTime(summary.lastFailure.at)}: {maskEmailAddresses(summary.lastFailure.message)}
+          Latest failed message, recorded {formatWorkspaceRecordTime(summary.lastFailure.at, calendar)}: {maskEmailAddresses(summary.lastFailure.message)}
         </p>
       ) : null}
       <p className="text-xs text-muted-foreground">
@@ -133,9 +133,12 @@ function EmailDeliveryPanel({ delivery }: { delivery: DeliveryState }) {
 export function EngagementNotificationsInbox({
   campaignId,
   initialNotifications,
+  calendar,
 }: {
   campaignId: string;
   initialNotifications: EngagementNotificationRow[];
+  /** Null when the workspace calendar could not be read. Times then say UTC. */
+  calendar: WorkspaceCalendar | null;
 }) {
   const [items, setItems] = useState<EngagementNotificationRow[]>(initialNotifications);
   const [busy, setBusy] = useState(false);
@@ -231,7 +234,7 @@ export function EngagementNotificationsInbox({
           What became of the update emails and confirmations OpenPlan queued for this campaign.
         </p>
         <div className="mt-3">
-          <EmailDeliveryPanel delivery={delivery.state === "ready" && delivery.summary.campaignId !== campaignId ? { state: "loading" } : delivery} />
+          <EmailDeliveryPanel calendar={calendar} delivery={delivery.state === "ready" && delivery.summary.campaignId !== campaignId ? { state: "loading" } : delivery} />
         </div>
       </div>
 
@@ -246,7 +249,7 @@ export function EngagementNotificationsInbox({
               <div className="module-record-kicker">
                 <StatusBadge tone={TYPE_TONE[n.type]}>{TYPE_LABEL[n.type]}</StatusBadge>
                 {!n.is_read ? <StatusBadge tone="neutral">Unread</StatusBadge> : null}
-                <span className="text-xs text-muted-foreground">{formatEngagementDateTime(n.created_at)}</span>
+                <span className="text-xs text-muted-foreground">{formatWorkspaceRecordTime(n.created_at, calendar)}</span>
               </div>
               <p className="mt-1 font-medium text-foreground">{n.title}</p>
               {n.body ? <p className="text-sm text-muted-foreground">{n.body}</p> : null}
