@@ -785,7 +785,17 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
     if (goesLive === "publishing" && focusInvalidAmount(settings.current)) return;
     await run("publish", "Failed to update question", () => patch({ status: published ? "draft" : "published" }));
   }
+  const { confirm, confirmDialog } = useConfirmDialog();
   async function del() {
+    // Even a draft may have received answers before it was unpublished.
+    const confirmed = await confirm({
+      headline: "Delete this question?",
+      prompt: `Delete “${question.prompt}”?`,
+      consequence: `${published && question.is_active ? "This question is live on the survey. " : ""}Archive keeps the question and its options for later.`,
+      confirmLabel: "Delete question",
+      alternative: question.is_active ? { label: "Archive instead", onSelect: toggleArchive } : undefined,
+    });
+    if (!confirmed) return;
     await run("delete", "Failed to delete question", async () => {
       await api(base, "DELETE");
       onRemove(question.id);
@@ -890,6 +900,7 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
           ) : null}
         </fieldset>
       ) : null}
+    {confirmDialog}
     </div>
   );
 }

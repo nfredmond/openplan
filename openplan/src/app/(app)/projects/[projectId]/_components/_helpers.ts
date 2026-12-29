@@ -6,7 +6,8 @@ export { formatRecordStamp as fmtDateTime } from "@/lib/time/workspace-calendar"
 export { recordCodeLabel } from "@/lib/projects/project-record-fields";
 
 /** Said on a row its award no longer makes due. */
-export function withdrawnLabel(withdrawn: true | "rescinded"): string {
+export function withdrawnLabel(withdrawn: true | "rescinded" | "closed"): string {
+  if (withdrawn === "closed") return "Award closed";
   return withdrawn === "rescinded" ? "Award rescinded by the funder" : "No longer in award terms";
 }
 

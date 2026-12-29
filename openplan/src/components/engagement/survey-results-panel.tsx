@@ -1,7 +1,7 @@
 import { ShowAllRecords } from "@/components/projects/show-all-records";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ChartShareBar } from "@/components/ui/chart-share-bar";
-import { SURVEY_QUESTION_TYPES, SURVEY_SMALL_SAMPLE_N } from "@/lib/engagement/survey";
+import { budgetAmountWords, SURVEY_QUESTION_TYPES, SURVEY_SMALL_SAMPLE_N } from "@/lib/engagement/survey";
 import type { SurveyQuestionAggregation } from "@/lib/engagement/survey-responses";
 
 // Presentational only — the page computes aggregateCampaignSurvey() with a
@@ -132,12 +132,12 @@ function renderBody(q: SurveyQuestionAggregation) {
       );
     }
     case "budget_allocation": {
-      const a = q.aggregation as { rows: { option_id: string; label: string; totalAllocated: number; pctOfPool: number }[]; pool: number; unit: string };
+      const a = q.aggregation as { rows: { option_id: string; label: string; totalAllocated: number; pctOfPool: number }[]; pool: number; unit: "usd" | "percent" | "points" };
       return (
         <>
-          <p className="text-xs text-muted-foreground">{a.pool.toLocaleString("en-US")} {a.unit} allocated across all responses.</p>
+          <p className="text-xs text-muted-foreground">{budgetAmountWords(a.pool, a.unit)} allocated across all responses.</p>
           {a.rows.map((r) => (
-            <Bar key={r.option_id} label={r.label} value={`${r.totalAllocated.toLocaleString("en-US")} · ${pctText(r.pctOfPool)}`} pct={r.pctOfPool} muted={r.totalAllocated === 0} />
+            <Bar key={r.option_id} label={r.label} value={`${budgetAmountWords(r.totalAllocated, a.unit)} · ${pctText(r.pctOfPool)}`} pct={r.pctOfPool} muted={r.totalAllocated === 0} />
           ))}
         </>
       );

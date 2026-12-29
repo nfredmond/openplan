@@ -4,7 +4,8 @@ import { PORTAL_PHOTO_BYTES, uploadPortalPhoto } from "@/lib/engagement/portal-p
 
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { PortalPriorReceipt, type PriorReceipt, PortalRecoveryCopy } from "./portal-recovery-copy";
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
 import { CheckCircle2, History, Loader2, Save, Send, Star, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -498,12 +499,12 @@ function questionDisclosures(question: PortalSurveyQuestion, translator: PortalT
 
   for (const text of texts) {
     const view = portalTextDisclosureView(text, translator);
-    if (view) remember(view);
+    if (view && (text.provenance !== "untranslated" || translator.locale === "en")) remember(view);
   }
 
   const hasConfigText = configAuthoredText(question).length > 0;
   const promptAlreadyDiscloses = portalTextIsFallback(question.promptText);
-  if (hasConfigText && !promptAlreadyDiscloses && question.promptText.textLocaleStated) {
+  if (translator.locale === "en" && hasConfigText && !promptAlreadyDiscloses && question.promptText.textLocaleStated) {
     remember(
       portalMessageView(translator, "provenance.untranslated.unknownSource", { language: translator.nativeName })
     );
@@ -1136,7 +1137,9 @@ function BudgetWidget({
     for (const allocation of saved) {
       const record = asAnswerRecord(allocation);
       if (typeof record?.option_id === "string" && typeof record.amount === "number") {
-        restored[record.option_id] = String(record.amount);
+        restored[record.option_id] = cfg.unit === "usd" && !Number.isInteger(record.amount)
+          ? record.amount.toFixed(2)
+          : String(record.amount);
       }
     }
     return restored;
@@ -1439,6 +1442,69 @@ function stillOffered(question: PortalSurveyQuestion, answer: unknown): boolean 
   return named.every((id) => id === undefined || id === OTHER_SENTINEL || question.options.some((option) => option.id === id));
 }
 
+/** Snapshot the displayed wording, including translated options, before the questions can change. */
+function surveyReceipt(
+  questions: PortalSurveyQuestion[],
+  answers: Record<string, unknown>,
+  name: string,
+  translator: PortalTranslator
+): string {
+  const parts = [translator.t("recovery.receipt")];
+  if (name) parts.push(`${translator.t("portal.nameLabel")}\n${name}`);
+  // In the survey's order, whatever order they were answered in.
+  const place = (id: string) => {
+    const at = questions.findIndex((entry) => entry.id === id);
+    return at < 0 ? questions.length : at;
+  };
+  const position = ([longitude, latitude]: [number, number]) => translator.t("survey.receiptPlace", {
+    latitude: String(Number(latitude.toFixed(6))),
+    longitude: String(Number(longitude.toFixed(6))),
+  });
+  for (const [id, raw] of Object.entries(answers).sort(([a], [b]) => place(a) - place(b))) {
+    const answer = asAnswerRecord(raw);
+    if (!answer) continue;
+    // A receipt made before wording was kept must never borrow a newer question or choice.
+    const question = questions.find((entry) => entry.id === id);
+    const option = (key: unknown) => question?.options.find((entry) => entry.id === key)?.labelText.text ?? "…";
+    const lines: string[] = [];
+    if (answer.option_id && answer.option_id !== OTHER_SENTINEL) lines.push(option(answer.option_id));
+    if (Array.isArray(answer.option_ids)) lines.push(...answer.option_ids.map(option));
+    if (Array.isArray(answer.ranking)) {
+      answer.ranking.forEach((key, i) => lines.push(`${formatPortalNumber(i + 1, translator.bcp47)}. ${option(key)}`));
+    }
+    if (Array.isArray(answer.allocations)) {
+      const unit = question && budgetConfigSchema.safeParse(question.config);
+      for (const row of answer.allocations) {
+        const allocation = asAnswerRecord(row);
+        if (typeof allocation?.amount !== "number") continue;
+        const amount = unit?.success
+          ? formatBudgetAmount(allocation.amount, unit.data.unit, translator.bcp47)
+          : formatPortalNumber(allocation.amount, translator.bcp47);
+        lines.push(`${option(allocation.option_id)}: ${amount}`);
+      }
+    }
+    if (typeof answer.value === "number") {
+      const labels = question?.questionType === "likert" && asAnswerRecord(question.config)?.labels;
+      const label = Array.isArray(labels) && labels[answer.value - 1];
+      lines.push(typeof label === "string" ? label : formatPortalNumber(answer.value, translator.bcp47));
+    }
+    for (const text of [answer.text, answer.other_text, answer.note]) if (typeof text === "string") lines.push(text);
+    const geometry = readStoredEngagementGeometry(answer.geometry);
+    if (geometry?.type === "Point") lines.push(position(geometry.coordinates));
+    else if (geometry?.type === "LineString") lines.push(...geometry.coordinates.map(position));
+    // An area ends where it began, which is said once.
+    else if (geometry) lines.push(...geometry.coordinates[0].slice(0, -1).map(position));
+    if (Array.isArray(answer.files)) {
+      for (const file of answer.files) {
+        const filename = asAnswerRecord(file)?.original_name;
+        if (typeof filename === "string") lines.push(filename);
+      }
+    }
+    parts.push([question?.promptText.text ?? "…", ...lines].join("\n"));
+  }
+  return parts.join("\n\n");
+}
+
 /** What this browser has under a key. Null when it has nothing, or will not say. */
 function readKey(key: string): string | null {
   try {
@@ -1466,7 +1532,7 @@ function QuestionField({
   translator: PortalTranslator;
   shareToken: string;
   /** The server validator's own words — English. See `englishSentence`. */
-  error?: string;
+  error?: PortalDisclosureView;
   /** This participant's saved answer, when they are resuming. */
   initialAnswer?: unknown;
   onChange: (answer: unknown) => void;
@@ -1480,6 +1546,7 @@ function QuestionField({
 }) {
   const def = SURVEY_QUESTION_TYPES[question.questionType];
   const badgeText = questionBadgeText(question, translator);
+  const configOnly = !badgeText && translator.locale !== "en" && configAuthoredText(question).length > 0;
   const disclosures = questionDisclosures(question, translator);
 
   function renderWidget() {
@@ -1542,6 +1609,7 @@ function QuestionField({
           NEAR THE QUESTION, not in a footer. A resident deciding what a question
           asks needs to know a machine worded it at the moment they read it.
         */}
+        {configOnly && <Copy className="ms-2 text-xs text-muted-foreground" of={portalMessageView(translator, "provenance.untranslated.label")} />}
         {badgeText ? <ProvenanceBadge text={badgeText} translator={translator} /> : null}
       </legend>
       {question.helpTextText ? (
@@ -1587,7 +1655,7 @@ function QuestionField({
       {/* Above the controls, so it is in view when a refused send moves here. */}
       {error ? (
         <p role="alert" className="mb-3 text-sm text-destructive">
-          <PendingCopy>{error}</PendingCopy>
+          <Copy of={error} />
         </p>
       ) : null}
       <div className="mt-1">{renderWidget()}</div>
@@ -1614,7 +1682,8 @@ type DraftNotice =
   | { kind: "notKept" }
   | { kind: "restored"; savedAt: string | null }
   | { kind: "gone" }
-  | { kind: "changed" }
+  /** `answersBack`: some of the answers still fit, and are in the form. */
+  | { kind: "changed"; answersBack: boolean }
   | { kind: "checkFailed" }
   | { kind: "saveFailed"; serverSentence: string | null }
   | { kind: "discarded" }
@@ -1641,6 +1710,7 @@ export function PublicSurveyForm({
   questions,
   messages,
   onSendingChange,
+  pageHasLanguageNotice = false,
   previewMode = false,
 }: {
   shareToken: string;
@@ -1648,6 +1718,7 @@ export function PublicSurveyForm({
   questions: PortalSurveyQuestion[];
   /** True while a response is on its way. The page around the form holds still with it. */
   onSendingChange?: (sending: boolean) => void;
+  pageHasLanguageNotice?: boolean;
   /**
    * Operator preview: render the survey exactly as a resident gets it, and send
    * nothing — no submit, no draft save, no draft resume. Guarded at every
@@ -1688,6 +1759,7 @@ export function PublicSurveyForm({
   const [pendingUploads, setPendingUploads] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [priorReceipt, setPriorReceipt] = useState<PriorReceipt | null>(null);
+  const [receiptWords, setReceiptWords] = useState<string | null>(null);
   const [receiptId, setReceiptId] = useState<string | null>(null);
   const requestId = useRef<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -1702,7 +1774,7 @@ export function PublicSurveyForm({
     setFocusReceipt(false);
   }, [submitted, focusReceipt]);
   const [error, setError] = useState<PortalDisclosureView | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [fieldErrors, setFieldErrors] = useState<Record<string, PortalDisclosureView>>({});
   // Remounts every widget on "submit another" so local widget state resets.
   const [formNonce, setFormNonce] = useState(0);
 
@@ -1714,6 +1786,7 @@ export function PublicSurveyForm({
   const [siteDraftUnread, setSiteDraftUnread] = useState(false);
   // Counts what makes an earlier request for that draft moot: a newer one, a cleared form or a send.
   const opening = useRef(0);
+  const [openingCleared, setOpeningCleared] = useState(false);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [draftNotice, setDraftNotice] = useState<DraftNotice | null>(null);
   /** Somebody's unsent answers came back, perhaps not this resident's. */
@@ -1728,7 +1801,10 @@ export function PublicSurveyForm({
 
   const translator = useMemo(() => createPortalTranslator(messages), [messages]);
   // While answers are on their way they stay as they were sent.
-  const held = isSubmitting || isSavingDraft;
+  const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
+  const [rejectedQuestions, setRejectedQuestions] = useState<PortalSurveyQuestion[] | null>(null);
+  const held = isSubmitting || isSavingDraft || openingCleared || refreshing;
   useEffect(() => {
     if (!held) return;
     onSendingChange?.(true);
@@ -1772,7 +1848,7 @@ export function PublicSurveyForm({
   const [storageUnavailable, setStorageUnavailable] = useState(false);
   useEffect(() => {
     if (!localReady || previewMode || localProblem) return;
-    const kept = replaceHeld(localCopy.current, JSON.stringify({ version: 1, configurationVersionId, answers, askedAs, submittedBy, receiptId, priorReceipt,
+    const kept = replaceHeld(localCopy.current, JSON.stringify({ version: 1, configurationVersionId, answers, askedAs, submittedBy, receiptId, receiptWords, priorReceipt,
       // Which site draft these answers already take in. Null when there is one still to open.
       siteDraft: resumeToken && !siteDraftUnread ? portalSourceFingerprint(resumeToken) : null, requestId: requestId.current }), typedHere.current && !receiptId);
     // The form still sends when nothing is kept, and says so.
@@ -1782,7 +1858,7 @@ export function PublicSurveyForm({
     else if (receiptId) replaceHeld(localCopy.current, null);
     // What was typed since a save is not in it, so its promise ends here.
     else if (typedHere.current) setDraftNotice((notice) => (notice?.kind === "saved" ? null : notice));
-  }, [localReady, localProblem, previewMode, configurationVersionId, answers, askedAs, submittedBy, receiptId, priorReceipt, resumeToken, siteDraftUnread]);
+  }, [localReady, localProblem, previewMode, configurationVersionId, answers, askedAs, submittedBy, receiptId, receiptWords, priorReceipt, resumeToken, siteDraftUnread]);
 
   /** Whether the copy in this browser has these answers, and not others. */
   function holdsHere(given: Record<string, unknown>): boolean {
@@ -1811,6 +1887,21 @@ export function PublicSurveyForm({
     return kept;
   }
 
+  // A router refresh preserves client state, including words that could not be saved.
+  // Re-seed each widget against the new question list before it can be submitted.
+  if (rejectedQuestions && rejectedQuestions !== questions) {
+    const kept = keptAnswers(Object.entries(answers).map(([questionId, answer]) => ({
+      questionId, answer, asked: askedAs[questionId],
+    })));
+    setRejectedQuestions(null);
+    const still = resolveSurveyVisibility(visibilityQuestions, kept.answers).answers;
+    setAnswers(still);
+    setAskedAs({ ...askedAs, ...kept.askedAs });
+    setFormNonce(formNonce + 1);
+    setDraftNotice({ kind: "changed", answersBack: Object.keys(still).length > 0 });
+    setFocusTitle(true);
+  }
+
   /** Put brought-back answers in the form and its widgets, and say so. */
   function bringBack({ answers: saved, askedAs }: KeptAnswers, changed: boolean, savedAt: string | null): KeptAnswers {
     const answers = resolveSurveyVisibility(visibilityQuestions, saved).answers;
@@ -1821,8 +1912,10 @@ export function PublicSurveyForm({
     setBroughtBack(true);
     // Remount the widgets so each one seeds itself from the restored answer.
     setFormNonce((nonce) => nonce + 1);
+    const answersBack = Object.keys(answers).length > 0;
     const asksAgain = changed || Object.keys(answers).some((id) => askedAs[id] !== fingerprints.get(id));
-    setDraftNotice(asksAgain ? { kind: "changed" } : { kind: "restored", savedAt });
+    // A kept name alone is not an answer, so nothing says answers are back.
+    setDraftNotice(asksAgain ? { kind: "changed", answersBack } : answersBack ? { kind: "restored", savedAt } : null);
     return { answers, askedAs };
   }
 
@@ -1896,6 +1989,9 @@ export function PublicSurveyForm({
           if (saved.receiptId) {
             // A receipt is what was sent. Nothing here rewrites it, whatever the survey asks now.
             setAnswers(saved.answers);
+            setReceiptWords(typeof saved.receiptWords === "string"
+              ? saved.receiptWords
+              : surveyReceipt([], saved.answers, saved.submittedBy, translator));
             setReceiptId(saved.receiptId);
             setSubmitted(true);
             setResumeToken(token);
@@ -2030,6 +2126,15 @@ export function PublicSurveyForm({
       }
       if (!response.ok) throw new Error(payload.error || "");
 
+      // A send in another tab can finish while this new draft is being created.
+      if (payload.resumeToken) {
+        const current = readKey(localAnswerKey);
+        if (current && JSON.parse(current)?.receiptId) {
+          await deleteSiteDraft(payload.resumeToken);
+          setDraftNotice({ kind: "notKept" });
+          return;
+        }
+      }
       const token = payload.resumeToken ?? kept.token;
       // Coming back takes the site's key or the answers themselves, in this browser.
       const keyOutcome = token === null ? "blocked" : replaceHeld(storedKey, token);
@@ -2075,6 +2180,7 @@ export function PublicSurveyForm({
     setLocalReady(!more);
     replaceHeld({ key: requestKey, text: requestId.current ?? readKey(requestKey) }, null);
     requestId.current = null;
+    setReceiptWords(null);
     setReceiptId(null);
     setSubmitted(false);
     setAnswers({});
@@ -2092,12 +2198,18 @@ export function PublicSurveyForm({
   }
 
   /** The site's older answers, for a resident who cleared the ones here. */
-  function openCleared(token: string) {
+  async function openCleared(token: string) {
+    setOpeningCleared(true);
+    // An earlier "we brought back" would be on a blank form until these arrive.
+    setDraftNotice(null);
     setAskedAs({});
     setSiteDraftUnread(true);
-    // The button that was pressed goes with the offer.
-    setFocusTitle(true);
-    void openSiteDraft(token);
+    try {
+      await openSiteDraft(token);
+    } finally {
+      setOpeningCleared(false);
+      setFocusTitle(true);
+    }
   }
 
   /** Delete the site's draft, then the browser's copy, and only then say the answers are gone. */
@@ -2137,20 +2249,13 @@ export function PublicSurveyForm({
     const payloadAnswers = payloadOf(answers);
 
     if (payloadAnswers.length === 0) {
-      // SAME CHECK, translated words. The condition is unchanged — nothing
-      // answered, no request — because the server validator is the authority on
-      // what a valid response is and its contract must not move. Only what the
-      // resident READS changes.
-      //
-      // Which sentence: with a required question on the form, "answer the
-      // required questions" is both true and in the catalog, so a Spanish
-      // resident gets Spanish. With nothing required it would be false, so the
-      // weaker English sentence is used and marked as English.
-      setError(
-        visibleQuestions.some((question) => question.required)
-          ? portalMessageView(translator, "survey.requiredMissing")
-          : englishSentence(PENDING_PORTAL_COPY.noAnswers)
-      );
+      const first = visibleQuestions.find((question) => question.required);
+      if (first) {
+        setFieldErrors({ [first.id]: portalMessageView(translator, "survey.requiredMissing") });
+        document.getElementById(surveyQuestionElementId(first.id))?.focus();
+      } else {
+        setError(englishSentence(PENDING_PORTAL_COPY.noAnswers));
+      }
       return;
     }
 
@@ -2190,6 +2295,11 @@ export function PublicSurveyForm({
       });
       const payload = (await response.json()) as { error?: string; questionId?: string; sessionId?: string; success?: boolean; previousReceipt?: PriorReceipt };
       if(response.status === 409 && payload.previousReceipt) { setFocusReceipt(true); setPriorReceipt(payload.previousReceipt); return; }
+      if (response.status === 409) {
+        setRejectedQuestions(questions);
+        startRefresh(() => router.refresh());
+        return;
+      }
       if (!response.ok || payload.success !== true || !payload.sessionId) {
         // The route's validation messages are English literals (it returns a
         // `code` beside them, but the catalog has no key per
@@ -2201,7 +2311,7 @@ export function PublicSurveyForm({
           ? document.getElementById(surveyQuestionElementId(payload.questionId))
           : null;
         if (payload.questionId && refusedQuestion) {
-          setFieldErrors({ [payload.questionId]: payload.error || PENDING_PORTAL_COPY.reviewAnswer });
+          setFieldErrors({ [payload.questionId]: englishSentence(payload.error || PENDING_PORTAL_COPY.reviewAnswer) });
           // A question takes focus only once the form lets go.
           flushSync(() => setIsSubmitting(false));
           refusedQuestion.focus();
@@ -2215,9 +2325,11 @@ export function PublicSurveyForm({
       // nobody could open is not in this response, so its only key stays.
       opening.current += 1;
       const sentAnswers = Object.fromEntries(payloadAnswers.map(({ questionId, answer }) => [questionId, answer]));
+      const words = surveyReceipt(visibleQuestions, sentAnswers, submittedBy, translator);
+      setReceiptWords(words);
       const copy = localCopy.current;
       // Kept at once: the form may have been closed before this reply came.
-      if (copy.text) replaceHeld(copy, JSON.stringify({ ...JSON.parse(copy.text), answers: sentAnswers, receiptId: payload.sessionId, siteDraft: null }));
+      if (copy.text) replaceHeld(copy, JSON.stringify({ ...JSON.parse(copy.text), answers: sentAnswers, submittedBy, receiptId: payload.sessionId, receiptWords: words, siteDraft: null }));
       if (!unopened) {
         replaceHeld({ key: draftStorageKey, text: finishedDraft }, null);
         setResumeToken(null);
@@ -2237,41 +2349,7 @@ export function PublicSurveyForm({
     }
   }
 
-  /**
-   * WHAT THIS FORM IS NOT SAYING IN THE PARTICIPANT'S LANGUAGE.
-   *
-   * Rendered whenever the page is not in the language OpenPlan's copy is written
-   * in. TWO different things make that necessary and one condition covers both:
-   * `PENDING_PORTAL_COPY` is not empty, so some of this form's widget copy has
-   * no catalog key and is English on every locale; and a locale with no catalog
-   * at all falls every key back to English, which `PortalMessageBundle` reports
-   * but which `translator.t` returns as a plain string. `translator.ts` offers a
-   * surface two ways to be honest about that — "mark each fallback, or rely on
-   * the page-level disclosure that `hasFallbacks` drives" — and this form does
-   * BOTH: `portalMessageView` marks each fallback run with `lang="en"` for a screen reader,
-   * and this sentence tells a reader who is not using one. Neither substitutes
-   * for the other, because unlabelled English inside an otherwise-Spanish form
-   * tells a resident the agency chose to write it that way, and under Title VI an
-   * agency can be held to what it appears to have published.
-   *
-   * It uses `language.partialNotice`, a catalog key, so the disclosure is in the
-   * participant's language wherever a catalog exists — and on the locales
-   * where none does yet, the disclosure is itself one of the English runs it is
-   * disclosing, and is marked as English like the rest. The page may carry the
-   * same sentence from `PortalLanguageNotice`; that duplication is accepted
-   * deliberately, because this form is reached through a tab and a disclosure a
-   * resident has to scroll away to find is one they will not read.
-   *
-   * THE CONDITION IS THE PAGE'S LANGUAGE ALONE, and that is not a shortcut for
-   * the two reasons above — it is a third fact that outlives both. The
-   * question-TYPE label rendered `sr-only` in every fieldset is
-   * `SURVEY_QUESTION_TYPES[...].label`, an operator-taxonomy string from
-   * `survey.ts` that this catalog has no key for and is not proposed one, so a
-   * screen-reader participant meets English on this form on every non-English
-   * locale no matter how complete the catalog becomes. Landing the proposed keys
-   * shrinks what is untranslated; it does not make this notice false, and
-   * retiring it would have to wait on that label too.
-   */
+  // The portal already discloses fallback copy above the tabs.
   const draftNote = storageUnavailable
     ? portalMessageView(translator, "recovery.storageUnavailable")
     : portalMessageView(translator, "survey.draftDeviceOnly", {
@@ -2307,7 +2385,7 @@ export function PublicSurveyForm({
       case "gone":
         return portalMessageView(translator, "survey.draftGone");
       case "changed":
-        return portalMessageView(translator, "recovery.changed");
+        return portalMessageView(translator, notice.answersBack ? "survey.changed" : "recovery.changed");
       case "checkFailed":
         return portalMessageView(translator, "survey.draftCheckFailed");
       case "discarded":
@@ -2326,33 +2404,36 @@ export function PublicSurveyForm({
   const saveNotice = draftNotice !== null && (["saved", "notKept", "saveFailed"].includes(draftNotice.kind) || (draftNotice.kind === "discardFailed" && !draftNotice.above));
   const offerNewDraft = broughtBack && !saveNotice;
   const draftBusy = held || localProblem !== null || pendingUploads > 0 || previewMode;
-  const draftNoticeBox = draftNotice ? (
+  // What came back may be somebody else's name, so the way to start over stays without a notice.
+  const draftNoticeBox = draftNotice || offerNewDraft ? (
     <div
       className={cn(
         "rounded-lg border px-3 py-2 text-xs",
         // What a button just did is said beside that button. News about an
         // earlier visit, or an emptied form, is said above the questions.
         saveNotice ? "basis-full" : "mb-4",
-        draftNotice.kind === "notKept" || draftNotice.kind === "saveFailed" || draftNotice.kind === "checkFailed" || draftNotice.kind === "discardFailed"
+        draftNotice && ["notKept", "saveFailed", "checkFailed", "discardFailed"].includes(draftNotice.kind)
           ? "border-red-300/80 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
           : "border-border/70 bg-muted/40 text-muted-foreground"
       )}
     >
-      <p role="status">
-        <Copy of={draftNoticeView(draftNotice)} />
-        {draftNotice.kind === "saved" && draftNotice.filesNotSaved ? (
-          <>
-            {" "}
-            <Copy of={portalMessageView(translator, "survey.draftFilesNotSaved")} />
-          </>
-        ) : null}
-        {offerNewDraft && draftNotice.kind !== "discardFailed" ? (
-          <>
-            {" "}
-            <Copy of={portalMessageView(translator, "survey.notYours")} />
-          </>
-        ) : null}
-      </p>
+      {draftNotice ? (
+        <p role="status">
+          <Copy of={draftNoticeView(draftNotice)} />
+          {draftNotice.kind === "saved" && draftNotice.filesNotSaved ? (
+            <>
+              {" "}
+              <Copy of={portalMessageView(translator, "survey.draftFilesNotSaved")} />
+            </>
+          ) : null}
+          {offerNewDraft && draftNotice.kind !== "discardFailed" ? (
+            <>
+              {" "}
+              <Copy of={portalMessageView(translator, "survey.notYours")} />
+            </>
+          ) : null}
+        </p>
+      ) : null}
       {offerNewDraft ? (
         <button
           type="button"
@@ -2366,7 +2447,7 @@ export function PublicSurveyForm({
     </div>
   ) : null;
 
-  const hasUntranslatedCopy = translator.locale !== PENDING_COPY_LOCALE;
+  const hasUntranslatedCopy = !pageHasLanguageNotice && translator.locale !== PENDING_COPY_LOCALE;
 
   // The whole form is one language and one direction. Set here rather than
   // inherited: this is a client island reached through a tab, and a `dir` that
@@ -2378,7 +2459,7 @@ export function PublicSurveyForm({
   if (submitted) {
     return (
       <div className="public-success-state" {...rootLanguage}>
-        {receiptId ? <p className="break-all"><PortalRecoveryCopy translator={translator} message="recovery.receipt"/> {receiptId}. <a className="underline" download={`survey-receipt-${receiptId}.json`} href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify({ sessionId: receiptId, answers }, null, 2))}`}><PortalRecoveryCopy translator={translator} message="recovery.saveReceipt"/></a></p> : null}
+        {receiptId ? <p className="break-all"><PortalRecoveryCopy translator={translator} message="recovery.receipt"/> {receiptId}. <a className="underline" download={`${translator.t("recovery.receipt")}.txt`} href={`data:text/plain;charset=utf-8,${encodeURIComponent(receiptWords ?? "")}`}><PortalRecoveryCopy translator={translator} message="recovery.saveReceipt"/></a></p> : null}
         <CheckCircle2 className="mx-auto h-9 w-9 text-[color:var(--pine)]" />
         <h2 ref={receivedHeadingRef} tabIndex={-1} className="mt-4 text-xl font-semibold text-foreground focus:outline-none">
           <Copy of={portalMessageView(translator, "recovery.receipt")} />
@@ -2572,9 +2653,9 @@ export function PublicSurveyForm({
             <Copy of={portalMessageView(translator, "survey.draftDiscard")} />
           </Button>
         ) : null}
-        {resumeToken && !siteDraftUnread && Object.keys(answers).length === 0 && Object.keys(askedAs).length > 0 ? (
-          <Button type="button" variant="ghost" size="sm" disabled={draftBusy} onClick={() => openCleared(resumeToken)}>
-            <History className="h-4 w-4" />
+        {resumeToken && (openingCleared || (!siteDraftUnread && Object.keys(answers).length === 0 && Object.keys(askedAs).length > 0)) ? (
+          <Button type="button" variant="ghost" size="sm" disabled={draftBusy} aria-busy={openingCleared} onClick={() => void openCleared(resumeToken)}>
+            {openingCleared ? <Loader2 className="h-4 w-4 animate-spin" /> : <History className="h-4 w-4" />}
             <Copy of={portalMessageView(translator, "survey.draftOpen")} />
           </Button>
         ) : null}

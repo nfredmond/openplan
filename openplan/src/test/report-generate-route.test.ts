@@ -2,7 +2,7 @@ import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { buildSafetySeedPreview } from "@/lib/grants/ss4a-safety-seed";
 import { guidedReportSelectionFixture } from "@/test/fixtures/guided-report-evidence";
 import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
-import { formatWorkspaceRecordTime } from "@/lib/time/workspace-calendar";
+import { formatWorkspaceTime } from "@/lib/time/workspace-calendar";
 import { sortedSelectColumns } from "./helpers/sorted-select-columns";
 const verifyGuidedReportMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/reports/guided-comparison-server", async (importOriginal) => ({
@@ -1880,8 +1880,12 @@ describe("POST /api/reports/[reportId]/generate", () => {
         // The file prints the saved generation time, not a second reading of the clock.
         const generatedAt = artifactsInsertMock.mock.calls[0][0].generated_at as string;
         expect(document).toContain(target === "rtp"
-          ? formatWorkspaceRecordTime(generatedAt, { timeZone: "UTC", source: "utc_fallback" })
+          ? `<dt>Generated</dt><dd>${formatWorkspaceTime(generatedAt, { timeZone: "UTC", source: "utc_fallback" }).replace(/ UTC$/, "")}</dd>`
           : formatEvidenceTimestamp(generatedAt));
+        if (target === "rtp") {
+          expect(document).toContain("<dt>All times</dt><dd>UTC</dd>");
+          expect(document).not.toContain("no workspace time zone set");
+        }
         expect(options.generatedAt).toBeNull();
         expect(serviceStorageUploadMock).toHaveBeenCalledTimes(1);
         const [path, bytes] = serviceStorageUploadMock.mock.calls[0];
@@ -3681,7 +3685,8 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const FIRST_CAMPAIGN = "99999999-9999-4999-8999-999999999999";
     const SECOND_CAMPAIGN = "88888888-8888-4888-8888-888888888888";
     const ITEM_COLUMNS =
-      "id, campaign_id, category_id, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at";
+      "id, campaign_id, category_id, status, source_type, created_at, updated_at, " +
+      "visibility:metadata_json->>visibility, private_note:metadata_json->>private_note, internal_note:metadata_json->>internal_note";
 
     function comments(campaignId: string, count: number, prefix: string) {
       return Array.from({ length: count }, (_, index) => ({

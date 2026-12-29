@@ -106,7 +106,7 @@ describe("existing moderation and saved-source homes", () => {
 
   it("uses the existing survey read and preserves an empty textual answer and its typed fields", async () => {
     const answer = { id: "answer-1", session_id: "session-1", question_prompt_snapshot: "Question\u202E", answer_text: "", answer_json: { value: "বাংলা\u200C" } };
-    const payload = { waitingTotal: 1, receivedTotal: 1, page: 0, pageCount: 1, sessions: [{ id: "session-1", status: "pending", created_at: "2026-10-18T00:00:00Z", updated_at: "2026-10-18T00:00:00Z", configuration_version_id: null }], answers: [answer] };
+    const payload = { waitingTotal: 1, receivedTotal: 1, page: 0, pageCount: 1, sessions: [{ id: "session-1", status: "pending", source_type: "meeting", submitted_by: "Pat", created_at: "2026-10-18T00:00:00Z", updated_at: "2026-10-18T00:00:00Z", configuration_version_id: null }], answers: [answer] };
     const before = JSON.stringify(payload);
     const fetchSpy = vi.fn().mockResolvedValue({ ok: true, json: async () => payload });
     vi.stubGlobal("fetch", fetchSpy);
@@ -114,10 +114,15 @@ describe("existing moderation and saved-source homes", () => {
     await screen.findByRole("heading", { name: /^Response received/ });
     expect(screen.queryByLabelText("Retained survey answer, readable text")).toBeNull();
     toggleInspection("Record details");
-    expect(screen.getByLabelText("Retained survey answer, readable text").textContent).toBe("");
-    expect(screen.getByLabelText("Retained survey question, readable text").textContent).toBe(answer.question_prompt_snapshot);
-    toggleInspection("Inspect hidden characters in Typed answer, JSON representation: 1 occurrence");
-    expect(screen.getByLabelText("Typed answer, JSON representation, escaped inspection").textContent).toContain("বাংলা\\u{200C}");
+    expect(screen.getByText("Source: Meeting")).toBeInTheDocument();
+    expect(screen.getByText("Survey version not recorded")).toBeInTheDocument();
+    expect(screen.getAllByText("Pat")).toHaveLength(2);
+    expect(screen.queryByText(/বাংলা/)).toBeNull();
+    expect(screen.getByText("Left blank")).toBeInTheDocument();
+    toggleInspection("Inspect hidden characters");
+    expect(screen.getByLabelText("Question 1, readable text").textContent).toBe(answer.question_prompt_snapshot);
+    toggleInspection("Inspect hidden characters in Saved fields for answer 1: 1 occurrence");
+    expect(screen.getByLabelText("Saved fields for answer 1, escaped inspection").textContent).toContain("বাংলা\\u{200C}");
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(fetchSpy).toHaveBeenCalledWith("/api/engagement/campaigns/campaign-1/survey/review?page=0&status=waiting");
     expect(JSON.stringify(payload)).toBe(before);

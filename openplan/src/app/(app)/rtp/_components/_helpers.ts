@@ -2,7 +2,7 @@ import { formatMoney } from "@/lib/money/format";
 import type { BoardPacketFilter, PacketAttention, PlanStageFilter } from "./_types";
 
 export function formatUsdAmount(value: number) {
-  return formatMoney(value, { precision: "auto", absent: "Unassessed" });
+  return formatMoney(value, { precision: "auto", absent: "Not assessed" });
 }
 
 export const PLAN_STAGE_FILTERS: ReadonlyArray<{ value: PlanStageFilter; label: string }> = [

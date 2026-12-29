@@ -76,7 +76,7 @@ const fromMock = vi.fn((table: string) => {
   if (table === "projects") return { select: projectsSelectMock };
   if (table === "funding_awards") return { select: fundingAwardsSelectMock };
   if (table === "billing_invoice_records") return { select: invoicesSelectMock };
-  if (table === "project_milestones") return { select: milestonesSelectMock };
+  if (table === "active_project_milestones") return { select: milestonesSelectMock };
   if (table === "project_submittals") return { select: submittalsSelectMock };
   throw new Error(`Unexpected table: ${table}`);
 });
@@ -278,7 +278,7 @@ describe("the reimbursement lane does not render a failed read as an answer", ()
     });
     await renderLane();
     expect(screen.getAllByText(new RegExp(`Obligation milestone ${said}`)).length).toBeGreaterThan(0);
-    expect(milestonesSelectMock.mock.calls[0][0]).toContain("funding_awards(obligated_on)");
+    expect(milestonesSelectMock.mock.calls[0][0]).toContain("funding_awards(obligated_on, spending_status");
   });
 
   it("discloses an incomplete fulfillment read without calling it an empty schedule", async () => {

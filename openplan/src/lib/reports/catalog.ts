@@ -1,5 +1,6 @@
 import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
-import { comparableFundingDisclosure, readComparableFunding } from "@/lib/grants/award-handoff";
+import { planAwardAmounts } from "@/lib/grants/award-currency";
+import { readComparableFunding } from "@/lib/grants/award-handoff";
 import { formatWorkspaceRecordTime, isDateOnly, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { type EvidenceChainSummary } from "@/lib/reports/evidence-chain";
 import { fitReportTitle } from "@/lib/reports/text-limits";
@@ -10,7 +11,7 @@ import {
   getReportPacketWorkStatus,
   type ReportStatusTone,
 } from "@/lib/reports/packet-labels";
-import { GAP_LEAVES_OUT, amountsLeftOut, fundingGapText, type ProjectFundingSnapshot } from "@/lib/projects/funding";
+import { GAP_LEAVES_OUT, amountsLeftOut, fundingGapText, obligationFacts, type ProjectFundingSnapshot } from "@/lib/projects/funding";
 import {
   PROJECT_GEOGRAPHY_SECTION_KEY,
   PROJECT_GEOGRAPHY_SECTION_TITLE,
@@ -632,7 +633,8 @@ export function rtpSectionTitle(sectionKey: string, savedTitle?: string | null):
   );
 }
 
-export function formatReportTypeLabel(reportType: string | null | undefined): string {
+export function formatReportTypeLabel(reportType: string | null | undefined, campaignId?: string | null): string {
+  if (campaignId && reportType === "project_status") return "Engagement report";
   if (reportType === "land_use_plan_packet") return "Land Use Plan Packet";
   if (reportType === "land_use_plan_implementation_report") return "Land Use Plan Implementation Report";
   return (
@@ -1077,6 +1079,11 @@ export function parseStoredFundingSnapshot(
     draftReimbursementAmount: asNullableNumber(summary.draftReimbursementAmount),
     uninvoicedAwardAmount: asNullableNumber(summary.uninvoicedAwardAmount),
     nextObligationAt: asNullableString(summary.nextObligationAt),
+    ...obligationFacts({
+      obligationReviewCount: asNullableNumber(summary.obligationReviewCount) ?? 0,
+      obligationMetCount: asNullableNumber(summary.obligationMetCount) ?? 0,
+      latestObligationMetOn: asNullableString(summary.latestObligationMetOn),
+    }),
     awardRiskCount: asNullableNumber(summary.awardRiskCount) ?? 0,
     awardCount: asNullableNumber(summary.awardCount) ?? 0,
     opportunityCount: asNullableNumber(summary.opportunityCount) ?? 0,
@@ -1234,7 +1241,7 @@ export function describeFundingSnapshot(
     return null;
   }
 
-  if (summary.comparableFunding) return {headline:"Recorded award ceilings; coverage unassessed",detail:comparableFundingDisclosure(summary.comparableFunding),timingDetail:summary.latestSourceUpdatedAt ? `Funding sources current through ${formatDateTime(summary.latestSourceUpdatedAt, calendar)}.` : null};
+  if (summary.comparableFunding) return {headline:"Award limits recorded. Coverage unknown",detail:planAwardAmounts(summary.comparableFunding),timingDetail:summary.latestSourceUpdatedAt ? `Funding sources current through ${formatDateTime(summary.latestSourceUpdatedAt, calendar)}.` : null};
 
   const headlineParts = [
     summary.awardCount > 0 ? `${summary.awardCount} award${summary.awardCount === 1 ? "" : "s"}` : null,

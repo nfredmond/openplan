@@ -12,6 +12,30 @@ The rules for the register are in that file.
 
 ## Closed by the December 29, 2026 database work
 
+- KI-2026-12-29-049: Reply and Cancel reply, Mark read and Add section now move the keyboard to the form, the next reminder or the new section. Add line already returned to its button and has a test. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-049 | Low | Open | After Mark read in My Work, Add section in an application or Add line in a plan, keyboard focus drops to the top of the page. | Move focus to the form, the new row or the next item. |
+
+- KI-2026-12-29-048: The receipt now lists the questions in survey order, the chosen answers in words and any name the resident gave. Proof: public-survey-form.test.tsx. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-048 | Low | Open | The receipt a resident saves after a survey lists question and answer ids instead of their words, and leaves out the name they gave. | Write the questions, the chosen answers and the name into the file. |
+
+- KI-2026-12-29-051: Read the map opens Map layers and Legend at every width below 1,101 px, their controls are at least 44 px tall, and coverage notes scroll inside the map strip. Proof: reading-the-map-uncovers-it.test.tsx. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-051 | Medium | Open | On a phone or a window narrower than 1,101 px, the map backdrop has no legend and no layer switches, even after Read the map. On a phone, open coverage notes cover the page title until they are closed. | Let Read the map open the legend and the layer switches, and keep the notes inside the map strip. |
+
+- KI-2026-12-29-052: Safety and Corridor Analysis read the uploaded layer list without a map and turn the switches off. Proof: safety-map-first-shell.test.tsx and explore-side-panel.test.tsx. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-052 | Low | Open | On a site with no map key, the Safety Layers tab says no agency layers exist, because it reads the list only once a map is drawn. | Read the list without the map, or say the layers need one. |
+
 - KI-2026-11-14-050: Named roads are looked up for every crash place and stored by place, source and edition, so a wider retrieval adds roads and the Safety page and reports use the same lookup (migrations 20261229010000 and 20261229020000). Crashes that still wait are counted on screen. Proof: road-cells-same-area-same-roads.test.ts, road-lookup-gets-past-bad-cells.test.ts and fatal-only-network-ranks-named-roads.test.ts.
 - KI-2026-12-29-016: The count of crashes near comments is found through an index by place, and the campaign page no longer waits for it (migrations 20261229030000 and 20261229030100). At 500,000 crashes and 200 comments the page's widest choice, 500 m, took about 1.5 seconds. The row as it stood:
 

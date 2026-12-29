@@ -329,6 +329,18 @@ describe("the reminder panel", () => {
     expect(await scan(old)).toMatchObject({ ok: false, pending: false });
   });
 
+  it("moves focus to the next reminder, then to the heading when none remain", async () => {
+    const panel = async (from: number) => <WorkNotificationInboxPanel inbox={await inboxFrom(rows().slice(from))} sweepFreshness="healthy" />;
+    const view = render(await panel(0));
+    const mark = () => screen.getAllByRole("button", { name: "Mark read" })[0];
+    for (const from of [1, 2]) {
+      fireEvent.click(mark());
+      await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(from));
+      view.rerender(await panel(from));
+      expect(from === 1 ? mark() : screen.getByRole("heading", { name: /Reminders/ })).toHaveFocus();
+    }
+  });
+
   it("marks one read through the route, then re-reads the page", async () => {
     await renderPanel(await inboxFrom(rows()));
 

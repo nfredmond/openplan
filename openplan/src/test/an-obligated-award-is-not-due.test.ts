@@ -10,7 +10,7 @@ import { buildProjectControlsSummary } from "@/lib/projects/controls";
 import { buildProjectPortfolioSummary } from "@/lib/projects/portfolio";
 import { loadProjectPortfolioInputs } from "@/lib/projects/portfolio-queries";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
-import { MILESTONE_AWARD_SELECT } from "@/lib/projects/award-obligation";
+import { MILESTONE_AWARD_SELECT, withAwardObligation, milestoneDateEnded } from "@/lib/projects/award-obligation";
 import { SUBMITTAL_AWARD_SELECT, submittalAwardTitle } from "@/lib/projects/submittal-award";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
@@ -214,6 +214,20 @@ describe("an obligated award on the project's own pages", () => {
     expect(await portfolio()).toBe("complete");
     expect((await lanes()).milestones.find((row) => row.id === "m-obligation")).toMatchObject({ status: "complete", actual_date: "2026-07-28" });
   });
+});
+
+it("keeps a closed award's obligation on file but out of upcoming work", async () => {
+  const { db, award, milestone } = overdueDb();
+  Object.assign(award, { spending_status: "fully_spent", closed_at: "2026-07-20T00:00:00Z" });
+  expect(await listed(db)).toEqual([AWARD_PLAIN]);
+  expect(MILESTONE_AWARD_SELECT).toContain("spending_status");
+  const row = { ...milestone, funding_awards: [award] };
+  expect(milestoneDateEnded(row)).toBe(true);
+  expect(withAwardObligation(row)).toMatchObject({ withdrawn: "closed", status: milestone.status });
+  expect(withdrawnLabel("closed")).toBe("Award closed");
+  expect(milestoneDateEnded({ ...row, milestone_type: "construction" })).toBe(false);
+  award.spending_status = "active";
+  expect(milestoneDateEnded(row)).toBe(false);
 });
 
 describe("an award the funder rescinded", () => {

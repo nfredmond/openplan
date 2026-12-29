@@ -44,8 +44,9 @@ export function samplePackets(): RtpExportHtmlInput[] {
       amount === null ? [] : [{ id: `${band.id}-${kind}`, horizonBandId: band.id, entryKind: kind as "revenue", sourceName: "Line", amount: Number(amount), amountBasisYear: any(...amountYears) }]));
     const complete = any(true, false);
     const linkedProjects = list(any(0, 1, 2, 4), (n) => {
-      const project = { id: `project-${n}`, name: `Project ${n}`, status: any("active", null), delivery_phase: null, summary: any("Project summary", null) };
-      return { id: `link-${n}`, project_id: project.id, portfolio_role: any("constrained", ...RTP_PORTFOLIO_ROLE_OPTIONS.map((o) => o.value), "other_role"),
+      const row = { id: `project-${n}`, name: `Project ${n}`, status: any("active", null), delivery_phase: null, summary: any("Project summary", null) };
+      const project = index % 10 === 0 ? null : row;
+      return { id: `link-${n}`, project_id: row.id, portfolio_role: any("constrained", ...RTP_PORTFOLIO_ROLE_OPTIONS.map((o) => o.value), "other_role"),
         priority_rationale: any("Reason", null), priority_scores: any(null, rate(() => 5), rate(() => 2), rate(() => 1), { safety: 4 }, rate(() => any(undefined, undefined, 1, 2, 3, 4, 5))),
         horizon_band_id: (complete ? horizonBands[0] : any(...horizonBands, undefined))?.id ?? null, estimated_cost: complete ? 1234567 : any(1000.25, null),
         cost_basis_year: any(...amountYears), projects: project, project };
@@ -98,11 +99,11 @@ export function samplePackets(): RtpExportHtmlInput[] {
       cycle, chapters, linkedProjects, campaigns, priorityCriteria: resolveRtpPriorityCriteria(any(null, ...rtpPriorityFrameworkRegistry.descriptors)),
       options: {
         documentTitle: any("Plan", "Packet"), sectionKeys: [], calendar, horizonBands, financialLines, fundingSnapshot, modelingEvidence,
-        publicReviewSummary: any({ label: "", detail: "", tone: "info", actionItems: [], pendingCommentCount: 1, readyCommentCount: 2 } as const, null) as never,
+        publicReviewSummary: any({ label: "", detail: "", tone: "info", actionItems: [], waitingCommentCount: 1, readyCommentCount: 2, heldCommentCount: comments.filter(c => c.sourceType === "internal").length } as const, null) as never,
         fiscalConstraint: any(true, true, true, false) ? buildRtpFiscalConstraint({
           cycleHorizonStartYear: cycle.horizon_start_year, cycleHorizonEndYear: cycle.horizon_end_year, cycleFinancialBasisYear: basisYear,
           annualInflationRate: inflation, bands: horizonBands, lines: financialLines,
-          projects: linkedProjects.map((link) => ({ linkId: link.id, projectId: link.project_id, projectName: link.project.name, portfolioRole: link.portfolio_role,
+          projects: linkedProjects.map((link) => ({ linkId: link.id, projectId: link.project_id, projectName: link.project?.name ?? null, portfolioRole: link.portfolio_role,
             horizonBandId: link.horizon_band_id, estimatedCost: link.estimated_cost, costBasisYear: link.cost_basis_year })),
         }) : null,
         transcriptions: any(true, true, false) ? Object.fromEntries([...linkedProjects, ...financialLines].map(({ id }) => [id, any(citation(), undefined)])) as never : null,

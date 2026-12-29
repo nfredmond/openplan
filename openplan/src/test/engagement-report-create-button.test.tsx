@@ -58,12 +58,14 @@ describe("EngagementReportCreateButton", () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ reportId: "report-withheld" }), { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
     // One uncategorized item exists, and it was rejected (withheld from every report).
-    render(<EngagementReportCreateButton {...sharedCampaignProps} counts={{ ...sharedCampaignProps.counts, uncategorizedItems: 1, uncategorizedItemsNeedingCategory: 0, totalItems: 2 }} />);
+    render(<EngagementReportCreateButton {...sharedCampaignProps} surveyWaitingCount={1} counts={{ ...sharedCampaignProps.counts, uncategorizedItems: 1, uncategorizedItemsNeedingCategory: 0, totalItems: 2 }} />);
     fireEvent.click(screen.getByRole("button", { name: "Create handoff report" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     const body = JSON.parse(String(fetchMock.mock.calls[0][1].body));
     expect(body.summary).not.toMatch(/still needs? a category/);
-    expect(body.summary).toContain("Every item a report can include has a category.");
+    expect(body.summary).toContain("1 approved and categorized comment is ready");
+    expect(body.summary).toContain("No comments are waiting for review. 1 survey response is waiting for review.");
+    expect(body.summary).toContain("Every comment a report can include has a category.");
   });
 
   it("names only the reportable uncategorized items in the packet summary", async () => {
@@ -73,7 +75,8 @@ describe("EngagementReportCreateButton", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create handoff report" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     const body = JSON.parse(String(fetchMock.mock.calls[0][1].body));
-    expect(body.summary).toContain("2 items still need a category.");
+    expect(body.summary).toContain("survey responses waiting for review was unavailable");
+    expect(body.summary).toContain("2 comments still need a category.");
   });
 
   it("withholds creation when the selected project leaves the refreshed coverage set", () => {
@@ -141,7 +144,7 @@ describe("EngagementReportCreateButton", () => {
       screen.getByText("A project status report that keeps a copy of this campaign's counts as they are now.")
     ).toBeInTheDocument();
     expect(
-      screen.getByText("11 ready for a report • 18 total items • 3 to review • 2 uncategorized")
+      screen.getByText("11 ready for a report • 18 total comments • 3 to review • 2 uncategorized")
     ).toBeInTheDocument();
   });
 
@@ -220,7 +223,7 @@ describe("EngagementReportCreateButton", () => {
     );
 
     expect(
-      screen.getByText(/A status report on this campaign.*This campaign has no linked project\./i)
+      screen.getByText(/An engagement report.*This campaign has no linked project\./i)
     ).toBeInTheDocument();
 
     const button = screen.getByRole("button", { name: /create handoff report/i });

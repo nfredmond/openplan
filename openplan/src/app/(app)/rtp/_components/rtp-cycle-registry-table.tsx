@@ -306,7 +306,7 @@ export function RtpCycleRegistryTable({
                       </>
                     ) : (
                       // Amounts in different currencies or terms have no honest total.
-                      "Cannot be totaled. Check award currency and terms."
+                      "Not assessed"
                     )}
                   </dd>
                 </div>

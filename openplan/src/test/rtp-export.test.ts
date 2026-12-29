@@ -23,9 +23,10 @@ describe("buildRtpExportHtml", () => {
     // The saved reason tells staff which totals to use. The plan states the limit instead.
     expect(snapshot.reason).toContain("Use exact version");
     expect(html).not.toContain("Use exact version");
-    expect(html).toContain("The target currency and cost basis are not established.");
-    expect(html).toContain('<strong>0.03 USD</strong><br/><span class="muted">recorded award ceilings captured</span>');
-    expect(html).toContain('<strong>Unassessed</strong><br/><span class="muted">uncovered after likely dollars, not counting local match</span>');
+    expect(html).toContain("$0.03 awarded");
+    expect(html).not.toMatch(/award-version|unbound invoice|0.03 USD/);
+    expect(html).toContain("Reimbursements not assessed");
+    expect(html).toContain('<strong>Not assessed</strong><br/><span class="muted">uncovered after likely dollars, not counting local match</span>');
     const unset=buildPortfolioFundingSnapshot({projects:[{profile:{funding_need_amount:100},awards:[]},{profile:null,awards:[]}]});
     expect(render(unset)).toContain('uncovered after likely dollars, not counting local match or 1 project with no funding need set</span>');
     const none=render(buildPortfolioFundingSnapshot({projects:[{profile:null,awards:[]},{profile:null,awards:[]}]}));
@@ -35,7 +36,7 @@ describe("buildRtpExportHtml", () => {
     expect(call(null)).toContain('<strong>At most $100</strong><br/><span class="muted">uncovered');
     expect(call(null)).toContain('No amount on 1 pursued call, so gaps could be fewer or smaller.');
     const zero=buildPortfolioFundingSnapshot({projects:[{profile:null,awards:[{...award,awarded_amount:'0.00'}]}]});
-    expect(render(zero)).toContain('<strong>0 USD</strong><br/><span class="muted">recorded award ceilings captured</span>');
+    expect(render(zero)).toContain("$0 awarded");
   });
 
   it("opens with the plan at a glance before its sections", () => {
@@ -98,7 +99,7 @@ describe("buildRtpExportHtml", () => {
     expect(html).toContain('<p class="eyebrow">At a glance</p>');
     // A note to staff does not belong on a board copy.
     expect(html).not.toContain("completeness pass");
-    expect(html).toContain("1/1</strong> chapters complete or ready");
+    expect(html).toContain("1/1</strong> chapter complete or ready");
     expect(html).toContain("Sections:</strong> Plan overview · Adoption status");
     expect(html.indexOf("At a glance")).toBeLessThan(html.indexOf("Plan overview</h2>"));
   });
@@ -617,7 +618,7 @@ describe("the document a board reads", () => {
   it("keeps a printed project card whole, and lets a chapter run over pages", () => {
     const html = render();
     expect(html).toContain(".card, li { break-inside: avoid; }");
-    expect(html).toContain(".card.chapter { break-inside: auto; }");
+    expect(html).toContain(".card.chapter, .card.funding { break-inside: auto; }");
   });
 
   it("keeps a heading and its introduction with the table or card after them", () => {
@@ -640,6 +641,7 @@ describe("the document a board reads", () => {
 
   it("counts one project as one project", () => {
     const summary = (html: string) => new DOMParser().parseFromString(html, "text/html").body.textContent;
+    expect(summary(packetCountMarkup({ chapterCompleteCount: 1, chapterReadyForReviewCount: 0 } as never, [{}] as never, [], []))).toContain("1/1 chapter complete or ready");
     expect(summary(packetCountMarkup({} as never, [], [{}] as never, [{}] as never))).toMatch(/1 project\s+1 engagement campaign\s/);
     expect(summary(packetCountMarkup({} as never, [], [{}, {}] as never, []))).toMatch(/2 projects\s+0 engagement campaigns\s/);
   });

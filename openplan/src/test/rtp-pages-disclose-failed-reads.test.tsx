@@ -706,6 +706,7 @@ describe("the fiscal-constraint finding is rendered where a planner will see it"
 
     expect(screen.getByTestId("rtp-horizon-band-editor")).toBeInTheDocument();
     expect(screen.getByTestId("rtp-financial-ledger-editor")).toBeInTheDocument();
+    expect(screen.getByTestId("rtp-cycle-details-editor")).toBeInTheDocument();
     expect(screen.getByTestId("rtp-performance-measure-editor")).toBeInTheDocument();
   });
 
@@ -831,6 +832,8 @@ describe("the map and the comment-response record are reachable on the cycle pag
   it("renders the comment-response record", async () => {
     await renderDetail("comments");
     expect(screen.getByText("Public comments and responses")).toBeInTheDocument();
+    expect(screen.getByText("Counts approved comments sorted by topic.")).toBeInTheDocument();
+    expect(screen.queryByText("Sorted by topic and ready for the packet.")).toBeNull();
   });
 
   it("prints the next steps in the page's own text colour, not the dark card's", async () => {
@@ -992,9 +995,18 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
 
     const card = screen.getByText("Pending comments").parentElement as HTMLElement;
     expect(card.textContent).toContain("1234");
-    expect(selectCalls.engagement_items?.[0]).toBe(
-      "id, campaign_id, category_id, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at"
-    );
+    expect(selectCalls.engagement_items?.[0]).toContain("category_id, status, source_type");
+    for (const key of ["visibility", "private_note", "internal_note"]) {
+      expect(selectCalls.engagement_items?.[0]).toContain(`metadata_json->>${key}`);
+    }
+  });
+
+  it("keeps approved staff notes separate from comments ready for the packet", async () => {
+    tableResults.engagement_campaigns = { data: [{ id: "c", title: "Open house", status: "active" }], error: null };
+    tableResults.engagement_items = { data: [{ id: "i", campaign_id: "c", category_id: "topic", status: "approved", source_type: "internal" }], error: null };
+    await renderDetail("comments");
+    expect(screen.getByText("Approved comments").parentElement).toHaveTextContent("Approved comments0");
+    expect(screen.getByText("Approved comments").parentElement).toHaveTextContent("Staff or private notes: 1");
   });
 
   it("shows flagged comments beside the pending count, and asks for their review", async () => {
@@ -1531,6 +1543,11 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
     const card = screen.getByText("Still unfunded").parentElement;
     expect(card).toHaveTextContent("Still unfundedNot assessedCoverage could not be assessed for 1 project.");
     expect(card).not.toHaveTextContent(/gap remains|cover every project/i);
+    expect(document.body).not.toHaveTextContent(/revision-1|10 USD/);
+    expect(document.body).toHaveTextContent("$10 awarded");
+    for (const label of ["Paid reimbursements", "Outstanding requests", "Uninvoiced awards"]) {
+      expect(screen.getByText(label).parentElement).toHaveTextContent("Not assessed");
+    }
 
     // A second project with no need set gets its own note and is not counted in both.
     cleanup();
@@ -1633,6 +1650,12 @@ describe("staff are told when an open review has nowhere to comment", () => {
       "href",
       `/rtp/${CYCLE_ROW.id}?tab=comments`
     );
+  });
+
+  it("does not warn that public review is open for a draft", async () => {
+    tableResults.rtp_cycles = { data: { ...openReview, status: "draft" }, error: null };
+    await renderDetail();
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
   });
 
   it("says nothing when a campaign is taking comments", async () => {

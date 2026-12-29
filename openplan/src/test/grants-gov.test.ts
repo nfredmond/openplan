@@ -266,12 +266,12 @@ describe("describeGrantsGovWindow", () => {
   it("escalates tone as the close date approaches", () => {
     // 2026-08-31 is 44+ days past NOW → neutral.
     expect(describeGrantsGovWindow(opportunity(), NOW).tone).toBe("neutral");
-    // 25 days out → warning. ceil((08-12T23:59:59Z - 07-18T12:00Z)/day) = 26.
+    // 25 calendar days out.
     expect(describeGrantsGovWindow(opportunity({ closeDate: "2026-08-12" }), NOW)).toEqual({
-      label: "Closes Aug 12, 2026 (26 days left)",
+      label: "Closes Aug 12, 2026 (25 days left)",
       tone: "warning",
     });
-    // 8 days out → danger.
+    // 7 days out → danger.
     expect(describeGrantsGovWindow(opportunity({ closeDate: "2026-07-25" }), NOW).tone).toBe("danger");
     // Past → neutral "Closed".
     expect(describeGrantsGovWindow(opportunity({ closeDate: "2026-07-01" }), NOW).label).toBe(
@@ -280,15 +280,16 @@ describe("describeGrantsGovWindow", () => {
   });
 
   it("reports Closed, not '0 days left', for the whole day after the deadline", () => {
-    // Regression: daysLeft === 0 means now is past the 23:59:59Z close.
+    expect(describeGrantsGovWindow(opportunity({ closeDate: "2026-07-18" }), new Date("2026-07-18T01:00:00Z"), "America/Chicago").label)
+      .toContain("1 day left");
     expect(describeGrantsGovWindow(opportunity({ closeDate: "2026-07-17" }), NOW)).toEqual({
       label: "Closed Jul 17, 2026",
       tone: "neutral",
     });
-    // On the deadline day itself it still counts 1 day left.
+    // The closing date itself is today.
     expect(
       describeGrantsGovWindow(opportunity({ closeDate: "2026-07-18" }), NOW)
-    ).toEqual({ label: "Closes Jul 18, 2026 (1 day left)", tone: "danger" });
+    ).toEqual({ label: "Closes today (Jul 18, 2026)", tone: "danger" });
   });
 
   it("is honest when a posted notice has no close date", () => {
