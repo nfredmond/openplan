@@ -178,7 +178,6 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 
 **Getting around**
 
-- The first letter typed or choice made after a save is kept. Some invoicing, contract and work program forms dropped it.
 - The header shows as much of the workspace name as fits, and the workspace menu works fully from the keyboard. The side menu shows when there is more to scroll to.
 - A link to a contract, or to a grant's opportunity or invoice, in another of your workspaces offers to switch to it.
 - Times are written one way on screens, in notices and in plan documents, such as Dec 28, 2026, 8:39 PM HST.
@@ -202,6 +201,15 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - On a phone or narrow window, Read the map in Aerial opens the map layers and the legend, with controls large enough to tap. Details for a shape you select no longer cover them or run off the screen.
 - Safety and Corridor Analysis list uploaded layers and finished imagery on a site with no map, with their switches turned off.
 - If a layer list fails to load in Aerial, Safety, Corridor Analysis or the data hub, you can try again without reloading the page. Aerial says when there is no finished imagery.
+
+### Typing kept and staff notes left out (December 29, 2026)
+
+No database change. Deploy this before you install `20261229000800_private_comment_codes.sql`.
+
+- The first letter typed or choice made after a save is kept. Some contract, work program and land use plan forms dropped it.
+- The public data address of a campaign (`/api/engage/<link>`) no longer returns the staff summary when the campaign has a public description.
+- The CSV and JSON comment exports leave out private review notes. The notes stay on each comment.
+- Regional plan packets count comments through the protected comment view.
 
 ### Working faster and with fewer dead ends (December 24 to 29, 2026)
 
@@ -1494,7 +1502,6 @@ before it:
   hook lint rules, which report 219 errors in existing code. That is a separate
   change.
 
-
 **Release record, October 23, 2026.** Before publication, the repeat path in
 `assistant_chat_private.intent` gained an original-approval guard: a repeat of
 an unapproved proposal now refuses with `42501` instead of minting a new card.
@@ -2406,7 +2413,6 @@ receive separate enrollment records. Historical reconciliation and full
 continuation remain unfinished. Retention and explicit abandonment do not
 authorize restarting interrupted computation.
 
-
 Migration `20261016000017_legacy_kpi_command_receipts.sql` adds private KPI
 recovery receipts. It preserves exact requests and rejects old rows whose stage
 cannot be established. Both normal worker KPI writers now retain exact requests
@@ -2467,7 +2473,6 @@ Published distributed model results verify retained hashes, identities, summary
 agreement and required values before display. Missing evidence stays unavailable.
 AequilibraE and ActivitySim remain separate and scientifically inconclusive.
 No frozen study, model default or untouched acceptance set changes.
-
 
 Staff can explicitly queue a saved synthesis execution allowance. A continuous
 local worker discovers these requests and reuses the segment, context and thematic
@@ -2880,7 +2885,6 @@ copies exclude it. Earlier files remain unchanged after correction. Optional
 generation and the wider M9b workflow remain open.
 The [release verification](docs/reviews/2026-09-27-synthesis-response-links/RELEASE_VERIFICATION.md) records engineering evidence and publication status.
 
-
 ## 0.63.0 (2026-09-27)
 
 Staff can approve an exact saved synthesis revision, withdraw that approval with
@@ -2947,7 +2951,6 @@ report's sections, cited runs and artifact records, with an explicit null projec
 Reports that name a project still load it and report genuine lookup failures.
 Desktop/390px checks retained original PDF/XLSX/ZIP hashes and denied anonymous
 access. **No migrations or worker changes.** Pull, build and restart the app.
-
 
 ## 0.61.0 — 2026-09-14
 
@@ -3445,7 +3448,6 @@ records completed checks and remaining limits. No new database migration.
 
 Development release. [Engineering evidence](docs/reviews/2026-09-09-v048-release/VERIFICATION.md) covers saved OWP reconciliation, closure, refund matching and multiple successor allocations. No human review or finance sign-off is required for this release.
 
-
 - Split unfinished OWP work among adopted successor elements and funds, or combine old elements in a successor. Saved reconciliation retains each allocation, original approval and correction history without copying expenses. Combined source/successor funding limits include earlier approved mappings. Apply `work_program_multi_carryover` (`20261007000001`). Independent two-cycle reconstruction and exact restore remain open.
 
 - Match outgoing OWP refunds to existing approved payments, preserving unknown, partial and excess refund balances. Receipt/refund conflicts and over-allocation across approved baselines are refused by physical entry identity, including after correction. Matched late refunds remain protected by period closure. Apply `work_program_refund_matches` (`20261006000001`). Payment direction is a reviewer decision with evidence; this does not verify a bank transfer or add a cost.
@@ -3630,7 +3632,6 @@ claim is promoted.
 - The aerial roadmap now includes an ODX comparison and WaypointMap mission/controller
   workflow reference, with DJI Mini 4 Pro identified by Nathaniel. Processing speed,
   quality and controller transfer are separate tests; no engine replacement is claimed.
-
 
 - First-week browser checks use a locked local MCP launcher that avoids script
   injection from iframe-reference normalization. Console errors still fail the
