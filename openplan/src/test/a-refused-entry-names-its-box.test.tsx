@@ -175,6 +175,18 @@ describe("a saved entry", () => {
     expect(note).not.toBeInTheDocument();
   });
 
+  it.each(["input", "invalid"] as const)("is no longer called saved once the next one is started or stopped (%s)", async (event) => {
+    server(contract());
+    render(<ContractManagement userId="planner" initial={contract()} />);
+    tab("Settlement");
+    const form = document.querySelector<HTMLFormElement>("form")!;
+    type(form, { invoiceId: `outgoing:${id(2)}`, sourceKey: "WIRE-8", date: "2026-09-02", amount: "50", sourceReference: "Bank notice", documentId: id(3) });
+    fireEvent.click(pressed(form));
+    const note = await screen.findByText("Saved.");
+    fireEvent[event](box(form, "sourceReference"));
+    expect(note).not.toBeInTheDocument();
+  });
+
   it("is confirmed at the top when its own form has closed", async () => {
     const state = contract(), approved = state.baselines.at(-1)!;
     const proposed = { ...approved, state: "proposed" as const };
