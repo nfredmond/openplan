@@ -580,7 +580,8 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     if (role === "owner") {
       expect(screen.getByText("Use the generation control to save the first packet file.")).toBeInTheDocument();
       expect(screen.getByText("Use the generation control to save an HTML packet preview.")).toBeInTheDocument();
-      expect(screen.queryByText("Review the saved section order and inclusion below.")).not.toBeInTheDocument();
+      const structure = screen.getByRole("heading", { name: "Packet structure" }).closest("article")!;
+      expect(structure.querySelector(".module-section-description")).toBeNull();
       expect(screen.getByRole("button", { name: /^(Re)?generate (HTML|PDF) packet$/i })).toBeInTheDocument();
       expect(screen.queryByText("A workspace editor can generate the first packet file.")).not.toBeInTheDocument();
     } else {
