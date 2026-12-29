@@ -12,21 +12,31 @@
 import { unstable_cache } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isCorridorLineGeoJson } from "@/lib/cartographic/corridor-line-geojson";
-import { inBatches, readEveryPageByIds } from "@/lib/supabase/paged-read";
+import { inBatches, readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { isMissingPublicTable } from "@/lib/supabase/pending-schema";
+import { counted } from "@/lib/text/words";
 import { roadCell } from "./road-cell-grid";
 import {
   distanceToRoadMeters,
   matchSafetyRoadIdentity,
   ROAD_NAME_METERS,
+  ROAD_NAMES_NOT_SET_UP,
+  type RoadLookUpBlock,
   type SafetyRoadContextFeature,
   type SafetyRoadIdentity,
 } from "./road-context";
 import { lookUpUsRoadCells, US_ROAD_SOURCE_ID, type UsRoadLookup, type UsRoadPiece } from "./us-road-context-adapter";
 
-/** Cells read or written in one request, and requests open at once. */
+/** Whole cells read or written in one request. */
 const CELL_BATCH = 50;
+/** Cells in one key read, which carries them in its address. */
+const KEY_BATCH = 250;
+/** Cells in one read of the roads near crashes. The function takes no more. */
+const NEAR_BATCH = 100;
+/** Database requests open at once. */
 const OPEN_REQUESTS = 6;
+/** Points are sent to the nearest 1/2000 degree, so a cell never sends more than 121. */
+const POINTS_PER_DEGREE = 2_000;
 const NAMES_KEPT_SECONDS = 30 * 24 * 60 * 60;
 
 type Point = { longitude: number; latitude: number };
@@ -38,9 +48,17 @@ export type RoadView = {
   placeRoads: SafetyRoadContextFeature[];
   /** True when the roads around this place were not looked up yet. */
   isPending: (point: Point) => boolean;
+  /** Set when no lookup can finish here, so nobody is told to look up more. */
+  lookUpBlocked?: RoadLookUpBlock;
+  /** Places whose roads were not looked up yet. */
+  placesNotLookedUp: number;
   /** True when a newer edition is stored in part, so segment ids will change once it is whole. */
   newerEditionStarted: boolean;
-  /** The nearest named road, or why there is none. `others` are roads known from elsewhere. */
+  /**
+   * The nearest named road, or why there is none. `others` are roads known from
+   * elsewhere. They name nothing until this place is looked up, because a nearer
+   * road may still turn up.
+   */
   nameNear: (point: Point, others?: readonly SafetyRoadContextFeature[]) => SafetyRoadIdentity;
 };
 
@@ -74,6 +92,60 @@ function pointsByCell(points: readonly Point[]): Map<number, Point[]> {
 const byId = (roads: Map<string, SafetyRoadContextFeature>) =>
   [...roads.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
 
+type ReadError = { message: string; code?: string | null };
+type StoredCell = { cell: number; roads: unknown; complete?: boolean };
+
+/** Every batch's rows, reading a few batches at a time, or the first error. Nothing more is asked after an error. */
+async function readBatches<Row>(
+  cells: readonly number[],
+  size: number,
+  read: (batch: number[]) => Promise<{ data: Row[] | null; error: ReadError | null }>,
+): Promise<{ rows: Row[]; error: ReadError | null }> {
+  const rows: Row[] = [];
+  for (const open of inBatches(inBatches(cells, size), OPEN_REQUESTS)) {
+    for (const { data, error } of await Promise.all(open.map(read))) {
+      if (error || !data) return { rows: [], error: error ?? { message: "The stored roads came back unreadable." } };
+      rows.push(...data);
+    }
+  }
+  return { rows, error: null };
+}
+
+/** Ask for stored cells. A reply cut short by a row limit is asked for the rest; a cell never answered is left out. */
+async function readCells(
+  batch: number[],
+  ask: (cells: number[]) => PromiseLike<{ data: unknown; error: ReadError | null }>,
+): Promise<{ data: StoredCell[] | null; error: ReadError | null }> {
+  const rows: StoredCell[] = [];
+  for (let left = batch; left.length > 0;) {
+    const { data, error } = await ask(left);
+    if (error || !Array.isArray(data)) return { data: null, error };
+    rows.push(...data as StoredCell[]);
+    const answered = new Set(rows.map((row) => Number(row.cell)));
+    const next = left.filter((cell) => !answered.has(cell));
+    if (next.length === left.length) break;
+    left = next;
+  }
+  return { data: rows, error: null };
+}
+
+/** The points as the database function takes them, near ones sent once. */
+function pointArguments(cells: readonly number[], crashCells: ReadonlyMap<number, Point[]>) {
+  const points = cells.flatMap((cell) => {
+    const near = new Map((crashCells.get(cell) ?? []).map(({ longitude, latitude }) => {
+      const [x, y] = [Math.round(longitude * POINTS_PER_DEGREE), Math.round(latitude * POINTS_PER_DEGREE)];
+      return [`${x}:${y}`, { cell, longitude: x / POINTS_PER_DEGREE, latitude: y / POINTS_PER_DEGREE }];
+    }));
+    return [...near.values()];
+  });
+  return {
+    p_cells: cells,
+    p_point_cells: points.map((point) => point.cell),
+    p_point_longitudes: points.map((point) => point.longitude),
+    p_point_latitudes: points.map((point) => point.latitude),
+  };
+}
+
 /**
  * Look up roads that only name places, for a view with no project to save cells
  * in. A whole answer is kept on the server, so the same view asks once.
@@ -100,6 +172,10 @@ async function lookUpNamesOnly(cells: readonly number[]): Promise<UsRoadLookup |
  * once and saved: the places first, then the cells holding the most crashes.
  * Whatever is not answered stays pending and is asked for by the next view.
  * Without a project nothing is saved, so roads can name a place but not rank.
+ *
+ * Crash cells come back with only the roads near their crashes. Until the
+ * database function for that is installed they are read whole, which gives the
+ * same ranking.
  */
 export async function loadRoadView(
   client: unknown,
@@ -117,8 +193,10 @@ export async function loadRoadView(
   const placeCells = pointsByCell(points.places ?? []);
   const needed = [...new Set([
     ...placeCells.keys(),
-    ...[...crashCells].sort(([a, x], [b, y]) => y.length - x.length || a - b).map(([cell]) => cell),
+    // Without a project no crash can rank, so its roads are not asked for.
+    ...(projectId ? [...crashCells].sort(([a, x], [b, y]) => y.length - x.length || a - b).map(([cell]) => cell) : []),
   ])];
+  let lookUpBlocked: RoadLookUpBlock | undefined = projectId ? undefined : "no_project";
   const stored = new Map<string, Set<number>>();
   const addStored = (vintage: string, cell: number) => stored.set(vintage, (stored.get(vintage) ?? new Set()).add(cell));
   const db = client as SupabaseClient;
@@ -139,22 +217,25 @@ export async function loadRoadView(
   };
 
   if (projectId && needed.length > 0) {
-    const keys = await readEveryPageByIds<{ cell: number; source_vintage: string }>(
-      needed.map(String),
-      (batch, from, to) => db.from("safety_road_cells")
-        .select("cell, source_vintage")
-        .eq("project_id", projectId)
-        .eq("source_id", US_ROAD_SOURCE_ID)
-        .in("cell", batch)
-        .order("cell", { ascending: true })
-        .order("source_vintage", { ascending: true })
-        .range(from, to),
-      "The stored road cells could not be read in full.",
-    );
-    // Before the table is installed every place is simply not looked up yet.
-    if (isMissingPublicTable(keys.error, "safety_road_cells")) lookUp = undefined;
-    else if (keys.error) return null;
-    for (const row of keys.data ?? []) addStored(row.source_vintage, Number(row.cell));
+    const { rows, error } = await readBatches<{ cell: number; source_vintage: string }>(needed, KEY_BATCH, (batch) =>
+      readEveryPageAsResult(
+        (from, to) => db.from("safety_road_cells")
+          .select("cell, source_vintage", { count: "exact" })
+          .eq("project_id", projectId)
+          .eq("source_id", US_ROAD_SOURCE_ID)
+          .in("cell", batch)
+          .order("cell", { ascending: true })
+          .order("source_vintage", { ascending: true })
+          .range(from, to),
+        "The stored road cells could not be read in full.",
+        { exactCount: true },
+      ));
+    // Before the table is installed no place can be looked up.
+    if (isMissingPublicTable(error, "safety_road_cells")) {
+      lookUpBlocked = "not_installed";
+      lookUp = undefined;
+    } else if (error) return null;
+    for (const row of rows) addStored(row.source_vintage, Number(row.cell));
   }
 
   let fresh: UsRoadLookup | null = null;
@@ -189,35 +270,43 @@ export async function loadRoadView(
   const ranked = new Set<number>();
   const named = new Set<number>();
   const keep = (cell: number, pieces: readonly SafetyRoadContextFeature[]) => {
+    if (!placeCells.has(cell)) return;
     named.add(cell);
-    if (placeCells.has(cell)) for (const piece of pieces) placeRoads.set(piece.id, piece);
+    for (const piece of pieces) placeRoads.set(piece.id, piece);
   };
   if (projectId && vintage) {
     const unreadable: number[] = [];
     const cells = needed.filter((cell) => stored.get(vintage)?.has(cell));
-    for (const open of inBatches(inBatches(cells, CELL_BATCH), OPEN_REQUESTS)) {
-      const pages = await Promise.all(open.map((batch) => db.from("safety_road_cells")
+    const readWhole = (asked: readonly number[]) => readBatches(asked, CELL_BATCH, (batch) => readCells(batch, (left) =>
+      db.from("safety_road_cells")
         .select("cell, roads")
         .eq("project_id", projectId)
         .eq("source_id", US_ROAD_SOURCE_ID)
         .eq("source_vintage", vintage)
-        .in("cell", batch)));
-      for (const { data, error } of pages) {
-        if (error || !Array.isArray(data)) return null;
-        for (const row of data as Array<{ cell: number; roads: unknown }>) {
-          const cell = Number(row.cell);
-          const pieces = pieceFeatures(row.roads, vintage);
-          if (!pieces) {
-            unreadable.push(cell);
-            continue;
-          }
-          ranked.add(cell);
-          keep(cell, pieces);
-          for (const piece of pieces) {
-            if (crashCells.get(cell)?.some((point) => distanceToRoadMeters(point.longitude, point.latitude, piece) <= ROAD_NAME_METERS)) {
-              roads.set(piece.id, piece);
-            }
-          }
+        .in("cell", left)));
+    // Places keep every road in their cell, for small maps.
+    const places = await readWhole(cells.filter((cell) => placeCells.has(cell)));
+    const crashOnly = cells.filter((cell) => !placeCells.has(cell));
+    let near = await readBatches(crashOnly, NEAR_BATCH, (batch) => readCells(batch, (left) =>
+      db.rpc("safety_road_cells_near_points", {
+        p_project_id: projectId, p_source_id: US_ROAD_SOURCE_ID, p_source_vintage: vintage, ...pointArguments(left, crashCells),
+      })));
+    // The function answers for every cell it is asked about, stored or not.
+    near.rows = near.rows.filter((row) => row.complete === true);
+    if (near.error && ["PGRST202", "42883"].includes(near.error.code ?? "")) near = await readWhole(crashOnly);
+    if (places.error || near.error) return null;
+    for (const row of [...places.rows, ...near.rows]) {
+      const cell = Number(row.cell);
+      const pieces = pieceFeatures(row.roads, vintage);
+      if (!pieces) {
+        unreadable.push(cell);
+        continue;
+      }
+      ranked.add(cell);
+      keep(cell, pieces);
+      for (const piece of pieces) {
+        if (crashCells.get(cell)?.some((point) => distanceToRoadMeters(point.longitude, point.latitude, piece) <= ROAD_NAME_METERS)) {
+          roads.set(piece.id, piece);
         }
       }
     }
@@ -230,7 +319,7 @@ export async function loadRoadView(
   // Roads read but not saved can still name a place, in the edition used above.
   if (fresh && !options.savedOnly && (vintage ?? fresh.vintage) === fresh.vintage) {
     for (const [cell, answer] of fresh.cells) {
-      if (!named.has(cell)) keep(cell, pieceFeatures(answer.roads, fresh.vintage) ?? []);
+      if (placeCells.has(cell) && !named.has(cell)) keep(cell, pieceFeatures(answer.roads, fresh.vintage) ?? []);
     }
   }
 
@@ -242,17 +331,23 @@ export async function loadRoadView(
       const cell = roadCell(point);
       return cell !== null && !ranked.has(cell);
     },
+    ...(lookUpBlocked ? { lookUpBlocked } : {}),
+    placesNotLookedUp: [...placeCells].reduce((sum, [cell, held]) => sum + (named.has(cell) ? 0 : held.length), 0),
     newerEditionStarted: vintage !== null && [...stored.keys()].some((edition) => edition > vintage),
     nameNear: (point, others = []) => {
       const cell = roadCell(point);
-      return matchSafetyRoadIdentity(point.longitude, point.latitude, [...(cell !== null && named.has(cell) ? known : []), ...others]);
+      if (cell !== null && !named.has(cell)) return { status: "unavailable", reason: "not_looked_up" };
+      return matchSafetyRoadIdentity(point.longitude, point.latitude, [...(cell === null ? [] : known), ...others]);
     },
   };
 }
 
-/** One sentence on where the road names beside a list of places come from. `null` is a failed read. */
+/** Where the road names beside a list of places come from. `null` is a failed read, undefined no road source. */
 export function describeRoadNames(view: RoadView | null | undefined, otherRoads: number): string {
-  if (view === null && otherRoads === 0) return "Road names could not be read. That is a failed read, not an absence of roads.";
-  if (!view?.placeRoads.length && otherRoads === 0) return "Road names are not available here. Coordinates are the source location.";
-  return `A place takes the name of the nearest named road within ${ROAD_NAME_METERS} meters. A place without one keeps its coordinates.`;
+  if (view === null) return "Road names could not be read. That is a failed read, not an absence of roads.";
+  if (view?.lookUpBlocked === "not_installed") return ROAD_NAMES_NOT_SET_UP;
+  const waiting = view?.placesNotLookedUp ?? 0;
+  const pending = waiting > 0 ? `Road names are not looked up yet for ${counted(waiting, "place", "places")}. ` : "";
+  if (!view?.placeRoads.length && otherRoads === 0) return pending.trim() || "Road names are not available here. Coordinates are the source location.";
+  return `${pending}A place takes the name of the nearest named road within ${ROAD_NAME_METERS} meters. A place without one keeps its coordinates.`;
 }

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { type SupabaseClient } from "@supabase/supabase-js";
 import { LIVE_RLS, getLocalSupabaseEnv, liveClient, type LocalSupabaseEnv } from "./local-supabase-env";
 import { resolveLocalDbContainer, queryCatalog, executeSql } from "./helpers/live-catalog";
+import { roadCell } from "@/lib/safety/road-cell-grid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 type ProbeRow = Record<string, unknown>;
@@ -2757,6 +2758,42 @@ liveDescribe("workspace RLS live isolation", () => {
     const deleted = await service.from("projects").delete().eq("id", projectId);
     expect(deleted.error).toBeNull();
     expect(await count()).toBe(0);
+  });
+
+  it("returns road cells near points only to the project's own members, and marks a cell it does not hold", async () => {
+    const projectId = randomUUID();
+    const edition = "2025-01-01";
+    const place = { longitude: -120.4975, latitude: 39.501 };
+    const [cell, next] = [roadCell(place)!, roadCell(place)! + 1];
+    const piece = (id: string, latitude: number) => ({ id: `road:${id}:0`, name: id, meters: 258, line: [[-120.499, latitude], [-120.496, latitude]] });
+    await mustInsert(service, "projects", { id: projectId, workspace_id: context.workspaceBId, name: `Road cells near ${context.suffix}` });
+    await mustInsert(service, "safety_road_cells", {
+      project_id: projectId, source_id: "us-census-tiger-line-cache", source_vintage: edition,
+      cell, roads: [piece("near", 39.501), piece("far", 39.5045)], confirmed_count: 2,
+    });
+    const near = {
+      p_project_id: projectId, p_source_id: "us-census-tiger-line-cache", p_source_vintage: edition,
+      p_cells: [cell, next], p_point_cells: [cell], p_point_longitudes: [place.longitude], p_point_latitudes: [place.latitude],
+    };
+    const read = (caller: typeof userB, given: object = near) => caller.rpc("safety_road_cells_near_points", given);
+    const missing = (asked: number) => ({ cell: asked, complete: false, roads: [] });
+
+    const own = await read(userB);
+    expect(own.error, "the project's own member").toBeNull();
+    expect(own.data).toEqual([{ cell, complete: true, roads: [piece("near", 39.501)] }, missing(next)]);
+    // Another tenant learns nothing, not even that the cell is stored.
+    const foreign = await read(userA);
+    expect(foreign.error, "tenant A").toBeNull();
+    expect(foreign.data).toEqual([missing(cell), missing(next)]);
+    const anonymous = await read(anon);
+    expect(anonymous.error?.code, "anon").toBe("42501");
+    expect(anonymous.data).toBeNull();
+    const otherEdition = await read(userB, { ...near, p_source_vintage: "2026-01-01" });
+    expect(otherEdition.data).toEqual([missing(cell), missing(next)]);
+    const tooMany = await read(userB, { ...near, p_cells: Array.from({ length: 101 }, (_, index) => index) });
+    expect(tooMany.error?.code, "more than 100 cells").toBe("22023");
+
+    expect((await service.from("projects").delete().eq("id", projectId)).error).toBeNull();
   });
 
   it("rejects cross-workspace project inserts even when created_by is the caller", async () => {

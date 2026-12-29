@@ -33,8 +33,19 @@ export type SafetyRoadIdentity =
     }
   | {
       status: "unavailable";
-      reason: "no_registered_road_evidence" | "no_named_road_within_150m";
+      reason: "no_registered_road_evidence" | "no_named_road_within_150m" | "not_looked_up";
     };
+
+/** Why roads cannot be looked up: the database part is missing, or no project is chosen to keep them in. */
+export type RoadLookUpBlock = "not_installed" | "no_project";
+export const ROAD_NAMES_NOT_SET_UP = "Road names are not set up on this site yet.";
+
+/** What stands where a place's road name would be. */
+export function describeMissingRoadName(identity: SafetyRoadIdentity | undefined): string {
+  return identity?.status === "unavailable" && identity.reason === "not_looked_up"
+    ? "Road name not looked up yet. The coordinates are the source location."
+    : "Road name unavailable. The coordinates are the source location.";
+}
 
 export type CachedRoadRow = {
   id: string;
