@@ -567,13 +567,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         edit: parsed.data,
         replaces: parsed.data.replaces,
         stored: program,
-        write: (onlyAt) =>
-          detailSupabase
+        write: (onlyAt) => {
+          const update = detailSupabase
             .from("programs")
             .update(programUpdate)
-            .match({ id: program.id, workspace_id: program.workspace_id, ...(onlyAt ? { updated_at: onlyAt } : {}) })
-            .select("id")
-            .maybeSingle(),
+            .eq("id", program.id)
+            .eq("workspace_id", program.workspace_id);
+          return (onlyAt ? update.eq("updated_at", onlyAt) : update).select("id").maybeSingle();
+        },
         reread: () => loadProgramAccess(supabase, program.id, user.id, "programs.write").then((now) => ({ data: now.program })),
       });
 

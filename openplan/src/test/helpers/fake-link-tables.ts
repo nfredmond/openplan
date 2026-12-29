@@ -58,10 +58,6 @@ export function fakeLinkTables(tables: Record<string, Row[]>, userId: string) {
         filters.push((row) => row[column] === value);
         return builder;
       },
-      match: (wanted: Row) => {
-        filters.push((row) => Object.entries(wanted).every(([column, value]) => row[column] === value));
-        return builder;
-      },
       in: (column: string, values: unknown[]) => {
         filters.push((row) => values.includes(row[column]));
         return builder;

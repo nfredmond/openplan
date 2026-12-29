@@ -18,7 +18,7 @@ const programEqMock = vi.fn(() => ({ maybeSingle: programMaybeSingleMock }));
 const programSelectMock = vi.fn(() => ({ eq: programEqMock }));
 const programUpdateResultMock = vi.fn().mockResolvedValue({ data: { id: PROGRAM_ID }, error: null });
 const programUpdateChain = {
-  match: vi.fn(() => programUpdateChain),
+  eq: vi.fn(() => programUpdateChain),
   select: vi.fn(() => ({ maybeSingle: programUpdateResultMock })),
 };
 const programUpdateMock = vi.fn(() => programUpdateChain);
