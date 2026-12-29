@@ -25,6 +25,7 @@ import {
 } from "@/lib/data-sources/equity-designation/disclosure";
 import { fetchTractOverlayFeatures } from "@/lib/data-sources/census-geometry";
 import { fetchLODESForCorridor } from "@/lib/data-sources/lodes";
+import { keptSourceFileStore } from "@/lib/safety/sources/kept-source-files";
 import { fetchCrashesForStudyArea } from "@/lib/data-sources/crashes";
 import { fetchTransitAccessForBbox } from "@/lib/data-sources/transit";
 import { screenEquity } from "@/lib/data-sources/equity";
@@ -536,7 +537,7 @@ export async function POST(request: NextRequest) {
           stateFips: crashStudyPlace.stateFips,
           tribalArea: crashStudyPlace.tribalArea,
           boundary: { geometry: corridorGeojson, source: parsed.data.place ? "picked_place" : "drawn_area" },
-        }),
+        }, { keptFiles: keptSourceFileStore(supabase) }),
       ]);
 
       // LODES depends on census population

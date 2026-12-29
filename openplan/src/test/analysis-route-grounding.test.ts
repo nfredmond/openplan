@@ -798,6 +798,9 @@ describe("/api/analysis crash state", () => {
     const response = await postAnalysis(analysisRequest({ ...VALID_BODY, ...body }));
     expect(response.status).toBe(200);
     expect(fetchCrashesForStudyAreaMock).toHaveBeenCalledTimes(1);
+    expect(fetchCrashesForStudyAreaMock.mock.calls[0][1]).toMatchObject({
+      keptFiles: { read: expect.any(Function), write: expect.any(Function) },
+    });
     const [area] = fetchCrashesForStudyAreaMock.mock.calls[0] as [{ bbox: unknown; stateFips: unknown }];
     expect(area.bbox).toEqual(CORRIDOR_BBOX);
     return area.stateFips;
