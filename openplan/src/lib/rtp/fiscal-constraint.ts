@@ -162,6 +162,8 @@ export interface RtpFiscalConstraintSummary {
   blockers: RtpFiscalBlocker[];
   constrainedProjectCount: number;
   illustrativeProjectCount: number;
+  /** Every project linked to the plan, in any role. */
+  linkedProjectCount: number;
   /** Constrained projects that could not be counted, and why. */
   unresolvedProjects: RtpFiscalUnresolvedProject[];
 }
@@ -507,6 +509,7 @@ export function buildRtpFiscalConstraint(
     blockers: summaryBlockers,
     constrainedProjectCount: constrained.length,
     illustrativeProjectCount,
+    linkedProjectCount: input.projects.length,
     unresolvedProjects,
   };
 }
@@ -524,19 +527,17 @@ export function rtpFiscalVerdictTone(verdict: RtpFiscalVerdict): "success" | "wa
 }
 
 /**
- * One sentence a board can read, which never claims more than was computed.
- * The dollar basis travels with the number because a constant-dollar total
- * presented as year-of-expenditure is exactly the misstatement 23 CFR
- * 450.324(f)(11)(iv) is about.
- */
-/**
- * True when the agency has entered no financial element at all: no periods and
- * no revenue. The public plan page then says one plain line instead of a
- * verdict box about a comparison nobody has set up.
+ * True when the agency has entered nothing at all: no periods and no projects.
+ * Revenue needs a period to belong to, so no periods already means no revenue.
+ * The public plan then says one plain line instead of a verdict box about a
+ * comparison nobody has set up.
+ *
+ * A plan with a project is never "unpublished", whatever else is missing: the
+ * same page lists that project with its cost, and one line saying no costs are
+ * published would deny it.
  */
 export function rtpFinancialElementIsUnpublished(summary: RtpFiscalConstraintSummary): boolean {
-  const codes = new Set(summary.blockers.map((blocker) => blocker.code));
-  return codes.has("no_horizon_bands") && codes.has("no_revenue_recorded");
+  return summary.bands.length === 0 && summary.linkedProjectCount === 0;
 }
 
 /** What the public plan page says when the financial element has not been entered. */
@@ -544,6 +545,11 @@ export const RTP_FINANCIAL_ELEMENT_UNPUBLISHED =
   "The agency has not published costs and revenue for this plan yet.";
 
 /**
+ * One sentence a board can read, which never claims more than was computed.
+ * The dollar basis travels with the number because a constant-dollar total
+ * presented as year-of-expenditure is exactly the misstatement 23 CFR
+ * 450.324(f)(11)(iv) is about.
+ *
  * `audience: "public"` is for the published plan a resident reads: the same
  * numbers and the same verdict, with each missing piece stated as a fact and no
  * instruction to staff. The default is the planner's sentence.

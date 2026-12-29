@@ -209,7 +209,30 @@ describe("the RTP document's words", () => {
     expect(empty).toContain("The agency has not published costs and revenue for this plan yet.");
     const partial = readerText(render(PACIFIC, {}, { fiscalConstraint: noRevenue }));
     expect(partial).toContain("The agency has not published expected revenue for this plan yet");
-    for (const text of [empty, partial]) {
+    // A packet prints its project list with a cost subtotal, so a plan with a
+    // priced project and no periods must not say no costs are published.
+    const pricedNoPeriods = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026,
+      annualInflationRate: null,
+      bands: [],
+      lines: [],
+      projects: [
+        {
+          linkId: "link-1",
+          projectId: "project-1",
+          projectName: "Main Street",
+          portfolioRole: "constrained",
+          horizonBandId: null,
+          estimatedCost: 12_000_000,
+          costBasisYear: 2026,
+        },
+      ],
+    });
+    const priced = readerText(render(PACIFIC, {}, { fiscalConstraint: pricedNoPeriods }));
+    expect(priced).not.toContain("The agency has not published costs and revenue for this plan yet.");
+    expect(priced).toContain("The agency has not published the periods this plan");
+    expect(priced).toContain("1 project in the constrained program is not assigned to a funding period");
+    for (const text of [empty, partial, priced]) {
       expect(text).not.toMatch(/Add the periods|Zero revenue|No revenue assumptions have been recorded/);
     }
   });

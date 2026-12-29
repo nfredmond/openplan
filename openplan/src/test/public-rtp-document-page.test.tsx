@@ -1265,13 +1265,36 @@ describe("public RTP document page — the fiscal verdict is never computed from
     Object.assign(tableData.rtp_cycles as Record<string, unknown>, { status });
     tableData.rtp_horizon_bands = [];
     tableData.rtp_financial_assumptions = [];
+    tableData.project_rtp_cycle_links = [];
 
     const { container } = await renderPage();
 
     expect(screen.getByText("The agency has not published costs and revenue for this plan yet.")).toBeTruthy();
+    expect(screen.getByText("No projects have been published for this plan yet.")).toBeTruthy();
     const text = container.textContent ?? "";
     expect(text).not.toMatch(/Add the periods|Zero revenue|horizon bands|has not been determined/);
     expect(screen.queryByText("Not determined")).toBeNull();
+  });
+
+  /*
+    The one line used to show for every plan with no periods. This plan has no
+    periods and a $400,000 project, so the page said "has not published costs"
+    and then listed that cost under Project lists.
+  */
+  it("does not say no costs are published above a project list that shows a cost", async () => {
+    tableData.rtp_horizon_bands = [];
+    tableData.rtp_financial_assumptions = [];
+
+    const { container } = await renderPage();
+
+    const text = container.textContent ?? "";
+    expect(text).toContain("$400,000");
+    expect(text).not.toContain("The agency has not published costs and revenue for this plan yet.");
+    expect(screen.getByText("Not determined")).toBeTruthy();
+    expect(text).toContain("The agency has not published the periods this plan's money is planned across");
+    expect(text).toContain("1 project in the constrained program is not assigned to a funding period, so its cost is not counted.");
+    expect(text).toContain("1 project is in the fiscally constrained program, and 1 is on the illustrative list");
+    expect(text).not.toMatch(/Add the periods|Zero revenue|horizon bands/);
   });
 
   it("tells residents what is missing without telling them to fix it", async () => {

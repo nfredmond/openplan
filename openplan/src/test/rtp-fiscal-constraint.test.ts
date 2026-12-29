@@ -530,6 +530,43 @@ describe("the public wording of what is missing", () => {
     );
   });
 
+  /*
+    The one line used to show for any plan with no periods, because revenue
+    needs a period and so "no periods" always brought "no revenue" with it. A
+    plan with no periods and priced projects then said "has not published
+    costs" above a project list with dollar costs in it.
+  */
+  it.each([
+    ["a constrained and an illustrative project", [project(12_000_000, { projectId: "a", horizonBandId: null }), project(5_000_000, { projectId: "b", horizonBandId: null, portfolioRole: "illustrative" })]],
+    ["only a candidate project", [project(5_000_000, { horizonBandId: null, portfolioRole: "candidate" })]],
+    ["a project with no cost", [project(null, { horizonBandId: null })]],
+  ])("does not say no costs are published when a plan with no periods has %s", (_name, projects) => {
+    const summary = buildRtpFiscalConstraint({ ...BASE, bands: [], lines: [], projects });
+
+    expect(summary.blockers.map((blocker) => blocker.code)).toEqual(
+      expect.arrayContaining(["no_horizon_bands", "no_revenue_recorded"])
+    );
+    expect(rtpFinancialElementIsUnpublished(summary)).toBe(false);
+    const sentence = describeRtpFiscalConstraint(summary, { audience: "public" });
+    expect(sentence).not.toContain(RTP_FINANCIAL_ELEMENT_UNPUBLISHED);
+    expect(sentence).toContain("The agency has not published the periods this plan's money is planned across");
+    expect(sentence).not.toMatch(INSTRUCTION);
+  });
+
+  it("says a project with no period is not counted, in the public sentence", () => {
+    const summary = buildRtpFiscalConstraint({
+      ...BASE,
+      bands: [],
+      lines: [],
+      projects: [project(12_000_000, { horizonBandId: null })],
+    });
+
+    expect(summary.linkedProjectCount).toBe(1);
+    expect(describeRtpFiscalConstraint(summary, { audience: "public" })).toContain(
+      "1 project in the constrained program is not assigned to a funding period, so its cost is not counted."
+    );
+  });
+
   it("says the same numbers to the public as to staff when the verdict is known", () => {
     const known = buildRtpFiscalConstraint({ ...BASE, lines: [revenue(500)], projects: [project(100)] });
     expect(known.verdict).toBe("constrained");

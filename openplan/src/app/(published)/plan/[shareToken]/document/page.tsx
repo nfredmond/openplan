@@ -955,8 +955,8 @@ export default async function PublicRtpDocumentPage({
             </Notice>
           </div>
         ) : rtpFinancialElementIsUnpublished(fiscal) ? (
-          // Nothing has been entered. One plain line, not a verdict box about a
-          // comparison nobody has set up, and never the planner's instructions.
+          // No periods and no projects. One plain line, not a verdict box about
+          // a comparison nobody has set up, and never the planner's instructions.
           <p className={`mt-4 ${PROSE} text-muted-foreground`}>{RTP_FINANCIAL_ELEMENT_UNPUBLISHED}</p>
         ) : (
           <>
