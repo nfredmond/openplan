@@ -128,7 +128,7 @@ export async function readPlanFunding(
       (ids, from, to) =>
         supabase
           .from("funding_awards")
-          .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at")
+          .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id")
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),
@@ -139,7 +139,7 @@ export async function readPlanFunding(
       (ids, from, to) =>
         supabase
           .from("funding_opportunities")
-          .select("project_id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance")
+          .select("id, project_id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance")
           .in("project_id", ids)
           .order("id", { ascending: true })
           .range(from, to),

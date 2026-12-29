@@ -157,27 +157,27 @@ describe("grants-links", () => {
   it("keeps grants queue callout copy coherent across lane variants", () => {
     expect(resolveGrantsQueueCalloutCopy("workspace", buildCommand({ tone: "warning" }))).toEqual({
       title: "Where to start",
-      actionLabel: "Open next grants action",
+      actionLabel: "Open the next step",
       badgeLabel: "Next",
     });
     expect(resolveGrantsQueueCalloutCopy("sourcing", buildCommand({ tone: "warning" }))).toEqual({
       title: "Where to start on funding gaps",
-      actionLabel: "Open sourcing lane",
+      actionLabel: "Open funding gaps",
       badgeLabel: "Next",
     });
     expect(resolveGrantsQueueCalloutCopy("reimbursement", buildCommand({ tone: "info" }))).toEqual({
       title: "Where to start on reimbursements",
-      actionLabel: "Open reimbursement follow-through",
+      actionLabel: "Open reimbursements",
       badgeLabel: "Queue",
     });
     expect(resolveGrantsQueueCalloutCopy("award", buildCommand({ tone: "warning" }))).toEqual({
       title: "Where to start on awards",
-      actionLabel: "Open award conversion",
+      actionLabel: "Record the award",
       badgeLabel: "Next",
     });
     expect(resolveGrantsQueueCalloutCopy("decision", buildCommand({ tone: "success" }))).toEqual({
       title: "Where to start on decisions",
-      actionLabel: "Open opportunity decision",
+      actionLabel: "Open the opportunity",
       badgeLabel: "Queue",
     });
   });
@@ -194,8 +194,8 @@ describe("grants-links", () => {
         })
       )
     ).toEqual({
-      title: "Lead overdue opportunity decision command from workspace queue: ATP Cycle 8",
-      actionLabel: "Open overdue decision lane",
+      title: "Decision overdue: ATP Cycle 8",
+      actionLabel: "Record the decision",
       badgeLabel: "Next",
     });
   });
@@ -210,8 +210,8 @@ describe("grants-links", () => {
         })
       )
     ).toEqual({
-      title: "Lead overdue opportunity decision command from workspace queue",
-      actionLabel: "Open overdue decision lane",
+      title: "Decision overdue",
+      actionLabel: "Record the decision",
       badgeLabel: "Next",
     });
   });
@@ -229,7 +229,7 @@ describe("grants-links", () => {
       )
     ).toEqual({
       title: "Where to start on decisions: ATP Cycle 8",
-      actionLabel: "Open opportunity decision",
+      actionLabel: "Open the opportunity",
       badgeLabel: "Next",
     });
   });
@@ -247,7 +247,7 @@ describe("grants-links", () => {
       )
     ).toEqual({
       title: "Where to start on decisions: ATP Cycle 8",
-      actionLabel: "Open opportunity decision",
+      actionLabel: "Open the opportunity",
       badgeLabel: "Next",
     });
   });
@@ -265,7 +265,7 @@ describe("grants-links", () => {
       )
     ).toEqual({
       title: "Where to start on awards: ATP Cycle 8",
-      actionLabel: "Open award conversion",
+      actionLabel: "Record the award",
       badgeLabel: "Next",
     });
   });
@@ -281,7 +281,7 @@ describe("grants-links", () => {
       )
     ).toEqual({
       title: "Where to start on decisions",
-      actionLabel: "Open opportunity decision",
+      actionLabel: "Open the opportunity",
       badgeLabel: "Next",
     });
   });
@@ -398,7 +398,7 @@ describe("grants-links", () => {
     };
     expect(resolveRtpFundingFollowThrough(gapSnapshot)).toEqual({
       href: "/grants#grants-gap-resolution-lane",
-      title: "Linked RTP projects still carry uncovered funding gaps.",
+      title: "Linked RTP projects still have funding gaps.",
       actionLabel: "Open gap resolution",
     });
 
@@ -425,7 +425,7 @@ describe("grants-links", () => {
     };
     expect(resolveRtpFundingFollowThrough(reimbursementSnapshot)).toEqual({
       href: "/grants#grants-reimbursement-triage",
-      title: "Reimbursement follow-through is still active across linked RTP projects.",
+      title: "Linked RTP projects still have reimbursements outstanding.",
       actionLabel: "Open reimbursement triage",
     });
   });
