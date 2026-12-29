@@ -127,6 +127,20 @@ describe("/api/programs/[programId]/projects", () => {
     expect(projectLinks()).toEqual([]);
   });
 
+  it("saves again once after a deadlock, then says nothing changed", async () => {
+    const deadlock = { data: null, error: { code: "40P01", message: "deadlock detected" } };
+    const rpc = vi.fn().mockResolvedValueOnce(deadlock).mockResolvedValueOnce({ data: { added: 1, removed: 0 }, error: null });
+    createClientMock.mockResolvedValue({ ...db.client, rpc });
+    expect(await (await add([PROJECTS[0]])).json()).toEqual({ added: 1, alreadyPresent: 0 });
+
+    rpc.mockReset().mockResolvedValue(deadlock);
+    const refused = await add([PROJECTS[0]]);
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error).toBe("Nothing was changed. Save again.");
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(projectLinks()).toEqual([]);
+  });
+
   it("adds 60 projects and leaves the plan, report and campaign links alone", async () => {
     const before = structuredClone(otherLinks());
 

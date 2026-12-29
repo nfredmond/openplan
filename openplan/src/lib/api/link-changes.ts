@@ -171,6 +171,8 @@ export async function removeLinks(
   return { removed, error: null };
 }
 
+const DEADLOCK = "40P01";
+
 /** One save for the program form and the project picker. Older installations
  * still need the paged read, recount and compensation used by plans and models. */
 export async function changeProgramLinks(
@@ -183,9 +185,10 @@ export async function changeProgramLinks(
   }
 ): Promise<{ added: number; removed: number; failure: LinkWriteFailure | null }> {
   if (!links.length && !removing.length) return { added: 0, removed: 0, failure: null };
-  const { data, error } = await supabase.rpc("change_program_links", {
-    p_program_id: programId, p_add: links, p_remove: removing,
-  });
+  const save = () => supabase.rpc("change_program_links", { p_program_id: programId, p_add: links, p_remove: removing });
+  let { data, error } = await save();
+  // A deadlock rolled the whole save back. It can happen while an older app version writes links directly.
+  if (error?.code === DEADLOCK) ({ data, error } = await save());
   if (missingWriteRpc(error, "change_program_links")) {
     const owner: LinkOwner = { kind: "program", id: programId };
     const addition = links.length ? await addLinks(supabase, { owner, userId, links, removing }) : { added: 0, failure: null };
@@ -209,6 +212,7 @@ export async function changeProgramLinks(
   }
   if (error?.code === "P0002") return refuse(404, "Program not found");
   if (error?.code === "42501") return refuse(403, "Workspace access denied");
+  if (error?.code === DEADLOCK) return refuse(409, "Nothing was changed. Save again.");
   if (error || !Number.isSafeInteger(data?.added) || !Number.isSafeInteger(data?.removed)) {
     return refuse(500, "Could not confirm the link changes. Reload the page to check.");
   }
