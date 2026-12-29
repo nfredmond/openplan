@@ -466,17 +466,17 @@ export function getReimbursementActionLabel(
 ) {
   switch (status) {
     case "not_started":
-      return "Start reimbursement packet";
+      return "Start a reimbursement request";
     case "drafting":
-      return "Advance draft reimbursement";
+      return "Finish the draft request";
     case "in_review":
-      return "Review in-flight reimbursement";
+      return "Check the pending request";
     case "partially_paid":
-      return "Review remaining reimbursement";
+      return "Review what is still unpaid";
     case "paid":
-      return "Review paid billing record";
+      return "Review paid requests";
     default:
-      return "Open billing register";
+      return "Open invoices";
   }
 }
 

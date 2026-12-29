@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -50,7 +50,7 @@ const ROWS: Row[] = [
   },
 ];
 
-function panelProps(rows: Row[]) {
+function panelProps(rows: Row[], allocation: Partial<Pick<MeasurePanelPeriod, "allocationRowCount" | "allocation">> = {}) {
   const result = buildMeasureReceiptLedger({ periodRead: { ok: true, periods: rows } });
   if (!result.ok) throw new Error("fixture ledger failed");
   const periods: MeasurePanelPeriod[] = result.ledger.lines.map((line) => {
@@ -69,6 +69,7 @@ function panelProps(rows: Row[]) {
       varianceAmount: line.varianceAmount,
       allocationRowCount: 0,
       allocation: { available: true, vintageDependentCategoryLabels: [] },
+      ...allocation,
     };
   });
   return { ledger: result.ledger, periods };
@@ -590,6 +591,99 @@ describe("a receipt cannot be dated after the workspace's day", () => {
     expect(form.getByLabelText("Date received")).not.toHaveAttribute("max");
     fireEvent.change(form.getByLabelText("Date received"), { target: { value: "2031-12-31" } });
     expect(form.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+});
+
+describe("the allocation column says little, and says it once", () => {
+  const THREE: Row[] = [1, 2, 3].map((quarter) => ({
+    ...ROWS[0],
+    id: `3333333${quarter}-3333-4333-8333-333333333333`,
+    period_label: `FY27 Q${quarter}`,
+    period_start: `2026-${String(quarter * 3 - 2).padStart(2, "0")}-01`,
+    period_end: `2026-${String(quarter * 3).padStart(2, "0")}-${quarter === 1 ? 31 : 30}`,
+  }));
+  const needsEdition = { available: true as const, vintageDependentCategoryLabels: ["Street repair", "Bus service"] };
+
+  function show(rows: Row[], allocation: Parameters<typeof panelProps>[1]) {
+    return render(<MeasureFundPanel measureId="m" currencyCode="USD" canWrite {...panelProps(rows, allocation)} />);
+  }
+
+  it("counts allocations in words", () => {
+    const one = show([ROWS[0]], { allocationRowCount: 1 });
+    expect(screen.getByText("1 allocation")).toBeInTheDocument();
+    one.unmount();
+    show([ROWS[0]], { allocationRowCount: 3 });
+    expect(screen.getByText("3 allocations")).toBeInTheDocument();
+  });
+
+  it("asks for the edition once, however many periods wait on it", () => {
+    show(THREE, { allocationRowCount: 3, allocation: needsEdition });
+
+    const prompts = screen.getAllByText(/edition of the figures/);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toHaveTextContent("allocated nothing from Street repair, Bus service.");
+    for (const quarter of [1, 2, 3]) {
+      const box = screen.getByLabelText(`Edition for FY27 Q${quarter}`);
+      expect(box).toHaveAttribute("aria-describedby", prompts[0].id);
+      expect(within(box.closest("tr") as HTMLElement).getByRole("button", { name: "Recompute" })).toBeDisabled();
+    }
+    expect(document.body.textContent).not.toMatch(/vintage/i);
+  });
+
+  it("keeps the edition note in place while the boxes fill", () => {
+    show([THREE[0]], { allocation: needsEdition });
+    const box = screen.getByLabelText("Edition for FY27 Q1");
+    fireEvent.change(box, { target: { value: "2" } });
+    const note = document.getElementById(box.getAttribute("aria-describedby")!);
+    expect(note).toHaveTextContent("written as it is under Apportionment values");
+    expect(note).toHaveTextContent("allocated nothing from Street repair, Bus service.");
+  });
+
+  it("shows no edition note when no period has a box for one", () => {
+    const pooled = show(THREE, {});
+    expect(screen.queryByText(/edition of the figures/)).toBeNull();
+    pooled.unmount();
+    show([{ ...THREE[0], received_amount: null, received_on: null }], { allocation: needsEdition });
+    expect(screen.queryByLabelText("Edition for FY27 Q1")).toBeNull();
+    expect(screen.queryByText(/edition of the figures/)).toBeNull();
+  });
+
+  it("counts one stretch of missing calendar as one", () => {
+    show([ROWS[0], { ...ROWS[0], id: UNREPORTED, period_label: "FY26 Q3", period_start: "2026-01-01", period_end: "2026-03-31" }], {});
+    expect(screen.getByText(/This is a floor/)).toHaveTextContent("; 1 stretch of calendar is covered by no period at all.");
+  });
+
+  it("writes no count as a word with (s) on the measure screens", () => {
+    const folder = path.join(process.cwd(), "src/components/measures");
+    const files = [
+      ...readdirSync(folder).map((name) => path.join(folder, name)),
+      path.join(process.cwd(), "src/app/(app)/programs/[programId]/measure/page.tsx"),
+    ];
+    const found = files.filter((file) => /[a-z]\((?:s|es)\)/.test(readFileSync(file, "utf8")));
+    expect(found).toEqual([]);
+  });
+
+  it("answers a duplicate figure in the same word as the box it was typed in", () => {
+    const route = readFileSync(path.join(process.cwd(), "src/app/api/measures/[measureId]/basis-values/route.ts"), "utf8");
+    expect(route).toMatch(/"[^"\n]*\bedition\b[^"\n]*"/);
+    expect(route).not.toMatch(/"[^"\n]*\bvintage\b[^"\n]*"/i);
+  });
+});
+
+describe("the receipts table fits a phone", () => {
+  it("stacks each period under its column names instead of forcing a wide table", () => {
+    renderPanel();
+    const table = within(screen.getByRole("region", { name: "Fund receipts" })).getByRole("table");
+    expect(table.className).not.toMatch(/min-w-/);
+    expect(table).toHaveClass("block", "@4xl:table");
+    expect(table.querySelector("thead")).toHaveClass("hidden", "@4xl:table-header-group");
+
+    const row = within(table).getByRole("rowheader", { name: /FY26 Q1/ }).closest("tr") as HTMLElement;
+    expect(row).toHaveClass("grid", "@4xl:table-row");
+    for (const name of ["Fiscal year", "Adopted forecast", "Received", "Allocation"]) {
+      expect(within(row).getByText(name)).toHaveClass("@4xl:hidden");
+    }
+    expect(within(row).getByRole("button", { name: "Edit FY26 Q1" }).closest("td")).toHaveClass("block", "@4xl:table-cell");
   });
 });
 

@@ -6,11 +6,11 @@ import { ArrowRight } from "lucide-react";
 import { InvoiceTriageLinkCopy } from "@/components/invoicing/invoice-triage-link-copy";
 import { invoiceAwardOption } from "@/lib/invoicing/invoice-records";
 import { InvoiceRecordComposer } from "@/components/invoicing/invoice-record-composer";
-import { FundingAwardCloseoutPanel } from "@/components/grants/funding-award-closeout-control";
+import { FundingAwardCloseoutGuidance, FundingAwardCloseoutPanel } from "@/components/grants/funding-award-closeout-control";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/state-block";
 import {
-  INTERIM_DEFAULT_RATIONALE,
+  interimDefaultNotice,
   type ReimbursementProfileBinding,
 } from "@/lib/invoicing/reimbursement-profile-binding";
 import {
@@ -161,6 +161,7 @@ export function GrantsAwardsReimbursementSection({
         ? reimbursementComposerStack.nextObligationAward : null,
     };
   })() : null;
+  const profileNotice = interimDefaultNotice(reimbursementProfile);
   return (
     <article id="grants-awards-reimbursement" className="module-section-surface">
       {comparable ? <AwardFundingFacts snapshot={comparable} /> : null}
@@ -265,18 +266,7 @@ export function GrantsAwardsReimbursementSection({
                   : ""
               }`}
             >
-              {activeFocusedProjectId === composerStack.project.id ? (
-                <div className="mb-3 rounded-2xl border border-sky-300/70 bg-sky-50/80 px-4 py-3 text-sm text-sky-950 dark:border-sky-700/60 dark:bg-sky-950/25 dark:text-sky-100">
-                  <p className="font-semibold tracking-tight">Selected workspace priority</p>
-                  <p className="mt-1">This reimbursement composer is pre-targeted to {composerStack.project.name} so the grants command board can start the exact packet it flagged next.</p>
-                </div>
-              ) : null}
-              {reimbursementProfile?.selection === "interim_unconfigured_default" ? (
-                <div className="mb-3 rounded-2xl border-l-2 border-sky-300/80 bg-sky-50/80 px-4 py-3 text-sm text-sky-950 dark:border-sky-800/60 dark:bg-sky-950/25 dark:text-sky-100">
-                  Reimbursement postures here come from the {reimbursementProfile.profileName} profile as an
-                  interim default: {INTERIM_DEFAULT_RATIONALE}
-                </div>
-              ) : null}
+              {profileNotice ? <p className="mb-3 text-sm text-muted-foreground">{profileNotice}</p> : null}
               <InvoiceRecordComposer
                 workspaceCalendar={workspaceCalendar}
                 workspaceId={workspaceId}
@@ -286,13 +276,17 @@ export function GrantsAwardsReimbursementSection({
                 defaultProjectId={composerStack.project.id}
                 defaultFundingAwardId={composerStack.nextObligationAward?.id ?? composerStack.awards[0]?.id ?? null}
                 defaultInvoiceNumber={`${composerStack.project.name.replace(/\s+/g, " ").trim().slice(0, 32)} reimbursement`}
-
-                titleLabel="New award reimbursement record"
-                description="Record the first invoice against this award right here in Grants, so reimbursement tracking starts immediately. Deeper invoice work can continue from the project's own page."
+                titleLabel="New reimbursement request"
+                // Names what the request is against: the box sits above every award card.
+                description={composerStack.awards.length === 1
+                  ? `${composerStack.awards[0].title}, ${composerStack.project.name}`
+                  : composerStack.project.name}
                 reimbursementProfile={reimbursementProfile}
               />
             </div>
           ) : null}
+
+          <FundingAwardCloseoutGuidance canClose={canCloseOutAwards} />
 
           <div className="mt-5 module-record-list">
             {stacks.map((item) => {
@@ -328,7 +322,7 @@ export function GrantsAwardsReimbursementSection({
                       <StatusBadge tone={presentation.financiallyClosed ? "success" : presentation.closureUnassessed ? "warning" : projectFundingReimbursementTone(presentation.reimbursementStatus)}>
                         {presentation.reimbursementLabel}
                       </StatusBadge>
-                      {activeFocusedProjectId === item.project.id ? <StatusBadge tone="info">Selected workspace priority</StatusBadge> : null}
+                      {activeFocusedProjectId === item.project.id ? <StatusBadge tone="info">Selected</StatusBadge> : null}
                       <StatusBadge tone="info">{item.awards.length} award{item.awards.length === 1 ? "" : "s"}</StatusBadge>
                       {item.summary.awardRiskCount > 0 ? (
                         <StatusBadge tone="warning">{item.summary.awardRiskCount} at risk</StatusBadge>
@@ -367,7 +361,7 @@ export function GrantsAwardsReimbursementSection({
                         className="inline-flex items-center gap-2 text-[color:var(--pine)] transition hover:text-[color:var(--pine-deep)]"
                       >
                         {exactBillingTriageHref
-                          ? `${actionLabel} in billing triage`
+                          ? `${actionLabel} in Invoicing`
                           : actionLabel}
                         <ArrowRight className="h-4 w-4" />
                       </Link>

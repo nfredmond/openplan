@@ -5,6 +5,7 @@ import { readTypedDecimal } from "@/lib/money/typed-amount";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { STACKED_CELL, StackedCellLabel } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { MeasureField, MeasureSubmitFeedback, useMeasureSubmit } from "./measure-form-shell";
@@ -193,6 +194,19 @@ export function MeasureFundPanel({
     setEditing((current) => (current ? { ...current, draft: { ...current.draft, ...patch } } : current));
   const setEditActed = (acted: boolean) => setEditing((current) => (current ? { ...current, acted } : current));
 
+  // Said once above the table, not in every row, and kept while the boxes fill: they point at it.
+  const editionCategories = canWrite
+    ? [
+        ...new Set(
+          periods.flatMap((period) =>
+            period.receivedAmount !== null && period.allocation.available
+              ? period.allocation.vintageDependentCategoryLabels
+              : []
+          )
+        ),
+      ]
+    : [];
+
   const forecast = readTypedDecimal(periodForecast, "forecast");
 
   const canOpenPeriod =
@@ -292,7 +306,7 @@ export function MeasureFundPanel({
                   ? `; no receipt has been reported for ${ledger.coverage.missingPeriods.join(", ")}`
                   : "") +
                 (ledger.coverage.calendarGaps.length > 0
-                  ? `; ${ledger.coverage.calendarGaps.length} stretch(es) of calendar are covered by no period at all`
+                  ? `; ${ledger.coverage.calendarGaps.length === 1 ? "1 stretch of calendar is" : `${ledger.coverage.calendarGaps.length} stretches of calendar are`} covered by no period at all`
                   : "") +
                 ". An unreported amount is not zero."
               : `Every one of the ${ledger.coverage.openedPeriodCount} periods opened has a reported receipt.`}
@@ -469,109 +483,127 @@ export function MeasureFundPanel({
         </form>
       ) : null}
 
-      <div className="mt-4 overflow-x-auto" role="region" aria-labelledby="measure-receipts" tabIndex={0}>
-        <table className="w-full min-w-[44rem] text-sm">
-          <thead>
-            <tr className="border-b border-border/70 text-left text-label text-muted-foreground">
-              <th className="py-2 pr-3">Period</th>
-              <th className="py-2 pr-3">Fiscal year</th>
-              <th className="py-2 pr-3 text-right">Adopted forecast</th>
-              <th className="py-2 pr-3 text-right">Received</th>
-              <th className="py-2 pr-3">Allocation</th>
+      {editionCategories.length > 0 ? (
+        <p id="measure-edition-note" className="mt-4 max-w-2xl text-sm text-foreground">
+          Enter the edition of the figures the ordinance names, written as it is under Apportionment values.
+          Without a match, recipients would be allocated nothing from {editionCategories.join(", ")}.
+        </p>
+      ) : null}
+
+      {/* Six columns do not fit a phone, so a narrow panel stacks each period. The roles are written out because a table shown as a block loses them. */}
+      <div className="@container mt-4 overflow-x-auto" role="region" aria-labelledby="measure-receipts" tabIndex={0}>
+        <table role="table" className="block w-full text-sm @4xl:table">
+          <thead role="rowgroup" className="hidden @4xl:table-header-group">
+            <tr role="row" className="border-b border-border/70 text-left text-label text-muted-foreground">
+              <th role="columnheader" scope="col" className="py-2 pr-4">Period</th>
+              <th role="columnheader" scope="col" className="py-2 pr-4">Fiscal year</th>
+              <th role="columnheader" scope="col" className="py-2 pr-4 text-right">Adopted forecast</th>
+              <th role="columnheader" scope="col" className="py-2 pr-4 text-right">Received</th>
+              <th role="columnheader" scope="col" className="py-2 pr-4">Allocation</th>
               {canWrite ? (
-                <th className="py-2">
+                <th role="columnheader" scope="col" className="py-2">
                   <span className="sr-only">Edit</span>
                 </th>
               ) : null}
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup" className="block @4xl:table-row-group">
             {periods.map((period) => {
               const categories = period.allocation.available ? period.allocation.vintageDependentCategoryLabels : [];
               const vintage = vintages[period.id] ?? "";
               const vintageMissing = categories.length > 0 && !vintage.trim();
               return (
-                <tr key={period.id} className="border-b border-border/40 align-top">
-                  <td className="py-3 pr-3">
+                <tr
+                  key={period.id}
+                  role="row"
+                  className="grid gap-2 border-b border-border/40 py-3 align-top @4xl:table-row @4xl:py-0"
+                >
+                  <th role="rowheader" scope="row" className="block text-left font-normal @4xl:table-cell @4xl:py-3 @4xl:pr-4">
                     <div className="font-medium">{period.periodLabel}</div>
                     <div className="text-xs text-muted-foreground">
                       {period.periodStart} – {period.periodEnd}
                     </div>
+                  </th>
+                  <td role="cell" className={STACKED_CELL}>
+                    <StackedCellLabel>Fiscal year</StackedCellLabel>
+                    <span>{period.fiscalYearLabel}</span>
                   </td>
-                  <td className="py-3 pr-3">{period.fiscalYearLabel}</td>
-                  <td className="py-3 pr-3 text-right tabular-nums">
-                    {period.forecastAmount === null ? (
-                      <span className="text-muted-foreground">None adopted</span>
-                    ) : (
-                      formatLedgerMoney(period.forecastAmount, currencyCode)
-                    )}
-                    {period.forecastBasisNote ? (
-                      <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{period.forecastBasisNote}</div>
-                    ) : null}
+                  <td role="cell" className={`${STACKED_CELL} tabular-nums @4xl:text-right`}>
+                    <StackedCellLabel>Adopted forecast</StackedCellLabel>
+                    <div>
+                      {period.forecastAmount === null ? (
+                        <span className="text-muted-foreground">None adopted</span>
+                      ) : (
+                        formatLedgerMoney(period.forecastAmount, currencyCode)
+                      )}
+                      {period.forecastBasisNote ? (
+                        <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{period.forecastBasisNote}</div>
+                      ) : null}
+                    </div>
                   </td>
-                  <td className="py-3 pr-3 text-right tabular-nums">
-                    {period.receivedAmount === null ? (
-                      <StatusBadge tone="warning">Not reported</StatusBadge>
-                    ) : (
-                      formatLedgerMoney(period.receivedAmount, currencyCode)
-                    )}
-                    {period.receivedOn ? (
-                      <div className="text-xs text-muted-foreground">Received {period.receivedOn}</div>
-                    ) : null}
-                    {period.receiptSourceNote ? (
-                      <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{period.receiptSourceNote}</div>
-                    ) : null}
-                    {period.varianceAmount !== null ? (
-                      <div className="text-xs text-muted-foreground">
-                        {forecastDifferenceText(period.varianceAmount, currencyCode)}
-                      </div>
-                    ) : null}
+                  <td role="cell" className={`${STACKED_CELL} tabular-nums @4xl:text-right`}>
+                    <StackedCellLabel>Received</StackedCellLabel>
+                    <div>
+                      {period.receivedAmount === null ? (
+                        <StatusBadge tone="warning">Not reported</StatusBadge>
+                      ) : (
+                        formatLedgerMoney(period.receivedAmount, currencyCode)
+                      )}
+                      {period.receivedOn ? (
+                        <div className="text-xs text-muted-foreground">Received {period.receivedOn}</div>
+                      ) : null}
+                      {period.receiptSourceNote ? (
+                        <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{period.receiptSourceNote}</div>
+                      ) : null}
+                      {period.varianceAmount !== null ? (
+                        <div className="text-xs text-muted-foreground">
+                          {forecastDifferenceText(period.varianceAmount, currencyCode)}
+                        </div>
+                      ) : null}
+                    </div>
                   </td>
-                  <td className="py-3 pr-3">
-                    {period.allocationRowCount > 0 ? (
-                      <span className="text-xs text-muted-foreground">{period.allocationRowCount} line(s)</span>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">Not allocated</span>
-                    )}
-                    {canWrite && period.receivedAmount !== null ? !period.allocation.available ? (
-                      <p className="mt-1 text-xs text-muted-foreground">{period.allocation.reason}</p>
-                    ) : (
-                      <div className="mt-1 space-y-2">
-                        {categories.length > 0 ? (
-                          <MeasureField
-                            label={`Apportionment vintage in force for ${period.periodLabel}`}
-                            htmlFor={`basis-vintage-${period.id}`}
-                            hint="Enter the edition of the figures named in the ordinance for this period."
+                  <td role="cell" className={STACKED_CELL}>
+                    <StackedCellLabel>Allocation</StackedCellLabel>
+                    <div>
+                      <span className="text-xs text-muted-foreground">
+                        {period.allocationRowCount === 0
+                          ? "Not allocated"
+                          : period.allocationRowCount === 1
+                            ? "1 allocation"
+                            : `${period.allocationRowCount} allocations`}
+                      </span>
+                      {canWrite && period.receivedAmount !== null ? !period.allocation.available ? (
+                        <p className="mt-1 text-xs text-muted-foreground">{period.allocation.reason}</p>
+                      ) : (
+                        <div className="mt-1 space-y-2">
+                          {categories.length > 0 ? (
+                            <MeasureField label={`Edition for ${period.periodLabel}`} htmlFor={`basis-vintage-${period.id}`}>
+                              <Input
+                                id={`basis-vintage-${period.id}`}
+                                aria-describedby="measure-edition-note"
+                                value={vintage}
+                                onChange={(event) => {
+                                  const value = event.target.value;
+                                  setVintages((current) => ({ ...current, [period.id]: value }));
+                                }}
+                              />
+                            </MeasureField>
+                          ) : null}
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={state.busy || vintageMissing}
+                            onClick={() => allocatePeriod(period)}
                           >
-                            <Input
-                              id={`basis-vintage-${period.id}`}
-                              value={vintage}
-                              onChange={(event) => {
-                                const value = event.target.value;
-                                setVintages((current) => ({ ...current, [period.id]: value }));
-                              }}
-                            />
-                          </MeasureField>
-                        ) : null}
-                        {vintageMissing ? (
-                          <p role="status" className="text-sm text-foreground">
-                            Name the edition for {categories.join(", ")}. Without it, recipients would be allocated nothing from these categories.
-                          </p>
-                        ) : null}
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={state.busy || vintageMissing}
-                          onClick={() => allocatePeriod(period)}
-                        >
-                          {period.allocationRowCount > 0 ? "Recompute" : "Apply the ordinance"}
-                        </Button>
-                      </div>
-                    ) : null}
+                            {period.allocationRowCount > 0 ? "Recompute" : "Apply the ordinance"}
+                          </Button>
+                        </div>
+                      ) : null}
+                    </div>
                   </td>
                   {canWrite ? (
-                    <td className="py-3">
+                    <td role="cell" className="block @4xl:table-cell @4xl:py-3">
                       <Button
                         type="button"
                         size="sm"
@@ -591,8 +623,8 @@ export function MeasureFundPanel({
               );
             })}
             {periods.length === 0 ? (
-              <tr>
-                <td colSpan={canWrite ? 6 : 5} className="py-6 text-center text-sm text-muted-foreground">
+              <tr role="row" className="block @4xl:table-row">
+                <td role="cell" colSpan={canWrite ? 6 : 5} className="block py-6 text-center text-sm text-muted-foreground @4xl:table-cell">
                   No periods have been opened yet. A fund with no periods has not been told anything, which is
                   not the same as a fund that has received nothing.
                 </td>
