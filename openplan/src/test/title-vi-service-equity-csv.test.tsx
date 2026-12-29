@@ -81,7 +81,7 @@ describe("the service equity file", () => {
 
   it("says no threshold is adopted for the half that has none", () => {
     expect(rows).toContainEqual(["Disproportionate-burden threshold (% worse than the rest of the service area)", "No threshold adopted"]);
-    for (const row of rows.filter((candidate) => candidate[0] === "Low-income tracts" && candidate.length === 11)) {
+    for (const row of rows.filter((candidate) => candidate[0] === "Low-income tracts" && candidate.length === 12)) {
       expect(row[7]).toBe("No threshold adopted");
     }
   });
@@ -145,6 +145,21 @@ describe("downloading it from the panel", () => {
     expect(rows).toContainEqual(["Transit feed", "River Bus"]);
     expect(rows).toContainEqual(["Feed excluded", "Hill Shuttle"]);
     expect(rows).toContainEqual(["Feed excluded", "Lake Express"]);
+  });
+
+  it("labels points, incompatible units and the legacy measure on screen and in the download", async () => {
+    show();
+    const policy = { ...POLICY, disparateImpactMeasure: "percentage_points" as const, disproportionateBurdenThresholdPct: 10 };
+    await answerNext(0, { serviceDay: "saturday", policy, result: { ok: true, comparison: compare(policy) } });
+    expect(screen.getByText("-100 percentage points")).toBeInTheDocument();
+    expect(screen.getAllByText(/points do not apply/i)).toHaveLength(4);
+    expect(screen.getByText(/confirm.*disproportionate-burden/i)).toBeInTheDocument();
+    fireEvent.click(button()!);
+    const csv = await blobs[0].text();
+    expect(csv).toContain("Disparate-impact threshold (percentage points)");
+    expect(csv).toMatch(/points do not apply/i);
+    expect(csv).toMatch(/confirm.*disproportionate-burden/i);
+    expect(csv).toContain("Relative percent");
   });
 
   it("offers no file when the comparison is refused", async () => {

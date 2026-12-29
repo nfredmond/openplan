@@ -244,5 +244,8 @@ export function saveFailureDetails(error: PostgrestLikeError): string {
 
 /** The reply for a failed save. Log the database error before calling this. */
 export function saveFailedResponse(error: PostgrestLikeError, message: string): NextResponse {
+  if (error?.code === "23503" && error.message === "Choose an award recorded on this project.") {
+    return NextResponse.json({ error: error.message }, { status: 400 });
+  }
   return custodyRefusal(error) ?? NextResponse.json({ error: message, details: saveFailureDetails(error) }, { status: 500 });
 }

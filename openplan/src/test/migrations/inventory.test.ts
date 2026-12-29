@@ -606,9 +606,10 @@ const EXPECTED = {
   // tables (RTP link workspace scope). It adds no relation, view or policy.
   // 20261229000500 adds project_budget_clears with RLS and no view.
   // 20261229010000 adds one RLS table, safety_road_cells.
-  relations: 355,
+  // 20261229000800 adds two views for comment and history review.
+  relations: 357,
   tables: 335,
-  views: 20,
+  views: 22,
   rlsEnabledTables: 335,
 } as const;
 
@@ -1102,6 +1103,8 @@ describe("migration schema inventory", () => {
       "contract_participant_my_work",
       "contract_pending_my_work",
       "current_award_handoff_records",
+      "engagement_item_history_for_review",
+      "engagement_items_for_review",
       "engagement_public_items",
       "funding_award_handoff_fulfillment",
       "funding_opportunity_issuance",
