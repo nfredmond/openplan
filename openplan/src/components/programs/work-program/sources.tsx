@@ -3,17 +3,18 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { WorkProgramSource } from "@/lib/programs/work-program/types";
 import type { WorkProgramSourceElement } from "@/lib/programs/work-program/source-extraction";
+import { formatRecordedMoment } from "@/lib/time/workspace-calendar";
 import { Field, SelectField, fieldClass } from "./fields";
 import { uploadKnowledgeBaseFile } from "@/lib/knowledge-base/upload-client";
 
 type Props = {
   programId: string; workspaceId: string; sources: WorkProgramSource[];
-  documents: { id: string; title: string }[]; canWrite: boolean;
+  documents: { id: string; title: string }[]; canWrite: boolean; timeZone: string;
   onAttached: () => Promise<void>;
   onSelectVersion: (sourceId: string, versionId: string | null) => void;
   onPropose: (source: WorkProgramSource, elements: WorkProgramSourceElement[]) => void;
 };
-export function WorkProgramSources({ programId, workspaceId, sources, documents, canWrite, onAttached, onPropose, onSelectVersion }: Props) {
+export function WorkProgramSources({ programId, workspaceId, sources, documents, canWrite, timeZone, onAttached, onPropose, onSelectVersion }: Props) {
   const [documentId, setDocumentId] = useState("");
   const [role, setRole] = useState("predecessor");
   const [url, setUrl] = useState("");
@@ -88,7 +89,7 @@ export function WorkProgramSources({ programId, workspaceId, sources, documents,
       <Field label="Official source URL, if known" value={url} onChange={setUrl} type="url" />
       <SelectField label="Source review" value={extraction} onChange={setExtraction}><option value="review">Extract recognized work elements</option><option value="manual">Manual page review</option></SelectField>
       {extraction === "manual" && <Field label="PDF page count, if indexing failed" type="number" value={pageCount} onChange={setPageCount} />}
-      {documentExtractions.length > 0 && <SelectField label="Retained document extraction" value={extractionId} onChange={setExtractionId}><option value="">Latest retained extraction</option>{documentExtractions.map((row) => <option key={row.id} value={row.id}>{row.created_at} · {row.page_count} pages</option>)}</SelectField>}
+      {documentExtractions.length > 0 && <SelectField label="Retained document extraction" value={extractionId} onChange={setExtractionId}><option value="">Latest retained extraction</option>{documentExtractions.map((row) => <option key={row.id} value={row.id}>{formatRecordedMoment(row.created_at, timeZone) ?? "Time not recorded"} · {row.page_count} pages</option>)}</SelectField>}
       <div className="self-end"><Button type="button" onClick={() => void attach()}>{busy ? "Retaining source…" : "Retain and review source"}</Button></div>
     </fieldset>}
     {documentId && <div className="space-y-3 text-sm"><a className="underline" target="_blank" rel="noreferrer" href={`/api/knowledge-base/documents/${documentId}/download?disposition=inline`}>Open retained original for manual review</a>{job && <p role="status">Reading: {job.status}. {job.progress ?? 0}% {job.failure_detail || job.message}</p>}{canWrite && <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => void read("text")}>Read or retry embedded text</Button><Button type="button" variant="outline" disabled={busy} onClick={() => void read("ocr")}>Read scanned pages with OCR</Button>{job && ["queued", "running"].includes(job.status) && <Button type="button" variant="outline" disabled={busy} onClick={() => void read("text", true)}>Cancel reading</Button>}</div>}</div>}
@@ -98,7 +99,7 @@ export function WorkProgramSources({ programId, workspaceId, sources, documents,
       <summary className="cursor-pointer font-medium break-words">{source.title} · {source.source_role} · {source.page_count} PDF pages</summary>
       <div className="mt-4 space-y-4 text-sm">
         <p><a className="underline" href={`/api/knowledge-base/documents/${source.document_id}/download`}>Download retained original</a>{source.source_url && <> · <a className="underline" href={source.source_url} target="_blank" rel="noreferrer">Official source</a></>}</p>
-        <SelectField label="Review extraction version" value={source.selectedVersionId ?? ""} onChange={(id) => onSelectVersion(source.id, id || null)}><option value="">Original attachment</option>{source.versions?.map((version) => <option key={version.id} value={version.id}>{version.created_at} · {version.extraction_json.parser}</option>)}</SelectField>
+        <SelectField label="Review extraction version" value={source.selectedVersionId ?? ""} onChange={(id) => onSelectVersion(source.id, id || null)}><option value="">Original attachment</option>{source.versions?.map((version) => <option key={version.id} value={version.id}>{formatRecordedMoment(version.created_at, timeZone) ?? "Time not recorded"} · {version.extraction_json.parser}</option>)}</SelectField>
         <p className="break-all text-xs text-muted-foreground">Original SHA-256: {source.document_checksum}</p>
         {source.extraction_json.warnings.map((warning) => <p key={warning}>{warning}</p>)}
         {canWrite && source.extraction_json.elements.length > 0 && <Button type="button" variant="outline" className="h-auto min-h-10 max-w-full whitespace-normal" onClick={() => onPropose(source, source.extraction_json.elements)}>Add all work elements for review</Button>}
