@@ -70,7 +70,7 @@ export function ProjectFundingAwardCreator({
   defaultTitle,
   titleLabel = "Record a funding award",
   description,
-  timeZone = "UTC",
+  timeZone,
   canRecordClosure = false,
 }: {
   projectId: string;
@@ -86,7 +86,8 @@ export function ProjectFundingAwardCreator({
    * route refuses (review 95).
    */
   canRecordClosure?: boolean;
-  timeZone?: string;
+  /** The workspace's zone, which the route checks the obligated date against. */
+  timeZone: string;
 }) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);

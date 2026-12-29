@@ -9,7 +9,10 @@ vi.mock("next/navigation", () => ({
 
 // My Work reads report-packet freshness through a server-only module.
 vi.mock("server-only", () => ({}));
+const createClientMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/supabase/server", () => ({ createClient: createClientMock }));
 
+import AwardConditionsPage from "@/app/(app)/grants/award-conditions/page";
 import { ProjectFundingAwardCreator } from "@/components/projects/project-funding-award-creator";
 import { comingUpFromMyWork } from "@/lib/dashboard/coming-up";
 import { loadMyWork } from "@/lib/my-work/query";
@@ -41,13 +44,14 @@ function renderCreator(canRecordClosure = true) {
       projectId="44444444-4444-4444-8444-444444444444"
       opportunityOptions={[]}
       canRecordClosure={canRecordClosure}
+      timeZone="America/Los_Angeles"
     />
   );
 }
 
 /** A caller that passes no permission at all. */
 function renderCreatorWithNoPermissionProp() {
-  return render(<ProjectFundingAwardCreator projectId="44444444-4444-4444-8444-444444444444" opportunityOptions={[]} />);
+  return render(<ProjectFundingAwardCreator projectId="44444444-4444-4444-8444-444444444444" opportunityOptions={[]} timeZone="America/Los_Angeles" />);
 }
 
 function next() {
@@ -73,6 +77,42 @@ function advanceToEnd(throughClosure: boolean) {
 function submit() {
   fireEvent.click(screen.getByRole("button", { name: "Save the award" }));
 }
+
+describe("the award form on the award conditions page", () => {
+  // 20:00 UTC on December 28 is already December 29 in Guam and still the 28th in California.
+  it.each([
+    ["Pacific/Guam", "2026-12-29"],
+    ["America/Los_Angeles", "2026-12-28"],
+  ])("takes today from the workspace calendar in %s", async (zone, today) => {
+    vi.useFakeTimers({ now: new Date("2026-12-28T20:00:00Z"), toFake: ["Date"] });
+    try {
+      const answers: Record<string, unknown> = {
+        funding_opportunities: { id: "opp-1", workspace_id: WS_A, project_id: P1, program_id: null, title: "2027 call", pursuit_kind: "grant", expected_award_amount: null },
+        funding_awards: [],
+        workspace_members: { role: "member" },
+        workspaces: { time_zone: zone, home_country_code: "US" },
+      };
+      createClientMock.mockResolvedValue({
+        auth: { getUser: async () => ({ data: { user: { id: ME } } }) },
+        from: (table: string) => {
+          const query = {
+            select: () => query,
+            eq: () => query,
+            order: async () => ({ data: answers[table], count: 0, error: null }),
+            maybeSingle: async () => ({ data: answers[table], error: null }),
+          };
+          return query;
+        },
+      });
+      render(await AwardConditionsPage({ searchParams: Promise.resolve({ opportunityId: "opp-1" }) }));
+      openToSpending();
+      advanceToEnd(false);
+      expect(screen.getByLabelText("Obligated on")).toHaveAttribute("max", today);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe("ProjectFundingAwardCreator", () => {
   beforeEach(() => {

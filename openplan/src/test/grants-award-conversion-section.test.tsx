@@ -35,6 +35,7 @@ function renderSection(focusedId: string | null) {
       activeFocusedOpportunityId={focusedId}
       awardCommandCallout={null}
       canLinkProject
+      timeZone="America/Los_Angeles"
     />
   );
 }
