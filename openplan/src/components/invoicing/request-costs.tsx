@@ -1,11 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useEntryRefusal } from "@/components/ui/entry-refusal";
 import { Input } from "@/components/ui/input";
+import { useFocusNotice } from "@/components/ui/retry-save";
 import { Textarea } from "@/components/ui/textarea";
 import { sendRecoverableSave } from "@/lib/http/recoverable-save";
 import { costMoney, costRecord, dollars, leftToClaim, listedCosts, type CostRecord } from "@/lib/invoicing/request-costs";
@@ -20,13 +21,20 @@ type Command = {
   entry: { lines: { spendEntryId: string; amount: string }[] } | { release: string };
 };
 
+const UNAVAILABLE = { zero: "No amount", claimed: "Fully claimed", work_program: "On a work program claim" };
+const READ_ONLY = {
+  terms: "Not available for requests under award conditions.",
+  currency: "Only requests in US dollars can list costs.",
+  project: "This request has no project. Link an award that has one.",
+};
+
 function typedCost(raw: string) {
   const parsed = readTypedDecimal(raw, "amount claimed");
   return parsed.ok && parsed.value && /^\d{1,10}(\.\d{1,2})?$/.test(parsed.value) && moneyCents(parsed.value) > BigInt(0)
     ? parsed.value : null;
 }
 
-export function RequestCosts({ invoiceId, canWrite, calendar }: { invoiceId: string; canWrite: boolean; calendar: WorkspaceCalendar | null }) {
+export function RequestCosts({ invoiceId, updatedAt, canWrite, calendar }: { invoiceId: string; updatedAt?: string | null; canWrite: boolean; calendar: WorkspaceCalendar | null }) {
   const url = `/api/invoicing/invoices/${invoiceId}/costs`;
   const router = useRouter();
   const refusal = useEntryRefusal();
@@ -38,6 +46,9 @@ export function RequestCosts({ invoiceId, canWrite, calendar }: { invoiceId: str
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState("");
   const [retry, setRetry] = useState<Command | null>(null);
+  const [done, setDone] = useState("");
+  const notice = useFocusNotice();
+  const registered = useRef(updatedAt);
   const storage = (user: string) => `request-costs:${user}:${invoiceId}`;
 
   async function load() {
@@ -50,27 +61,39 @@ export function RequestCosts({ invoiceId, canWrite, calendar }: { invoiceId: str
       const saved = costRecord.parse(data.record);
       if (saved.id !== invoiceId || !data.owner) throw new Error();
       const { listed } = listedCosts(saved);
-      setDraft(Object.fromEntries([...listed].map(([id, row]) => [id, dollars(row.claimed)])));
+      // Keep amounts being typed when something else on the request changed.
+      if (record?.history.length !== saved.history.length) setDraft(Object.fromEntries([...listed].map(([id, row]) => [id, dollars(row.claimed)])));
       setRecord(saved);
       setOwner(data.owner);
       try { setRetry(JSON.parse(localStorage.getItem(storage(data.owner)) ?? "null")); } catch { setRetry(null); }
     } catch {
+      // Older costs would only be refused on the next save.
+      setRecord(null);
       setProblem("Costs could not be loaded. Try again.");
     } finally {
       setPending(false);
     }
   }
 
+  // The register read the request again. Load the costs again unless this panel already has that version.
+  const reload = useEffectEvent(() => { if (record && record.seen !== updatedAt) void load(); });
+  useEffect(() => {
+    if (pending || registered.current === updatedAt) return;
+    registered.current = updatedAt;
+    reload();
+  }, [pending, updatedAt]);
+
   async function save(command: Command) {
     setPending(true);
     setProblem("");
+    setDone("");
     refusal.clear();
     const result = await sendRecoverableSave(url, storage(owner), command, retry, owner);
     if (result.outcome === "saved") {
       setRetry(null);
-      setRecord(null);
       setReason("");
       await load();
+      refusal.say("Saved.", text => { setDone(text); notice.focus(); });
       router.refresh();
     } else {
       if (result.outcome === "refused") {
@@ -86,6 +109,8 @@ export function RequestCosts({ invoiceId, canWrite, calendar }: { invoiceId: str
   const { listed, released, unlisted } = record ? listedCosts(record) : { listed: new Map() as ReturnType<typeof listedCosts>["listed"], released: null, unlisted: BigInt(0) };
   const edit = canWrite && record?.canEdit;
   const release = canWrite && record?.canRelease && listed.size > 0 && !released;
+  const available = record?.costs.filter(cost => !cost.unavailable || Object.hasOwn(draft, cost.id)) ?? [];
+  const unavailable = record?.costs.filter(cost => !available.includes(cost)) ?? [];
   const lines = Object.entries(draft).map(([spendEntryId, raw]) => ({ spendEntryId, amount: typedCost(raw) ?? "" }));
   const remaining = record && lines.every(line => line.amount)
     ? lines.reduce((balance, line) => balance - moneyCents(line.amount), moneyCents(record.gross)) : null;
@@ -107,9 +132,11 @@ export function RequestCosts({ invoiceId, canWrite, calendar }: { invoiceId: str
     await save({ seen: record.seen, requestId: crypto.randomUUID(), entry: release ? { release: reason.trim() } : { lines } });
   }
 
-  return <details className="my-3 min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]" {...refusal.pressed}
+  return <details className="my-3 min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]" {...refusal.pressed} onInputCapture={undefined}
+    onChangeCapture={() => { refusal.pressed.onChangeCapture(); setDone(""); }}
     onToggle={event => { if (event.currentTarget.open && !record && !pending) void load(); }}>
     <summary className="cursor-pointer font-medium">Costs in this request</summary>
+    <div ref={notice.ref} tabIndex={-1}>{done && <p role="status">{done}</p>}</div>
     {problem && <p role="alert">{problem}</p>}
     {!record && (pending ? <p role="status">Loading costs…</p> : problem && <Button onClick={load}>Try again</Button>)}
     {record && <>
@@ -127,6 +154,7 @@ export function RequestCosts({ invoiceId, canWrite, calendar }: { invoiceId: str
             ? `Released. ${row.reason}` : `${row.description} · ${costMoney(moneyCents(row.amount))}`}
         </p>)}
       </details>}
+      {canWrite && record.readOnly && <p>{READ_ONLY[record.readOnly]}</p>}
       {canWrite && retry ? <div>
         <p>Check whether the previous save went through.</p>
         <Button disabled={pending} onClick={() => save(retry)}>{pending ? "Checking…" : "Retry save"}</Button>
@@ -134,7 +162,7 @@ export function RequestCosts({ invoiceId, canWrite, calendar }: { invoiceId: str
         {release ? <label>Reason for release
           <Textarea name="release" maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />
         </label> : <>
-          {!record.costs.length && <p>No project costs available.</p>}
+          {!record.costs.length && !record.readOnly && <p>This project has no costs yet.</p>}
           {[...listed.values()].filter(row => !record.costs.some(cost => cost.id === row.id)).map(row =>
             <label key={row.id} className="block">
               <input type="checkbox" checked={Object.hasOwn(draft, row.id)} onChange={event => {
@@ -144,7 +172,7 @@ export function RequestCosts({ invoiceId, canWrite, calendar }: { invoiceId: str
                 setDraft(next);
               }} /> Keep {row.description}
             </label>)}
-          {record.costs.map(cost => {
+          {available.map(cost => {
             const saved = listed.get(cost.id)?.claimed ?? BigInt(0);
             const selected = Object.hasOwn(draft, cost.id);
             const amount = selected ? typedCost(draft[cost.id]) : "0";
@@ -165,9 +193,15 @@ export function RequestCosts({ invoiceId, canWrite, calendar }: { invoiceId: str
               {amount && <p>Left to claim: {costMoney(leftToClaim(cost, saved, moneyCents(amount)))}</p>}
             </div>;
           })}
+          {unavailable.length > 0 && <details open={!available.length} className="border-t pt-2">
+            <summary>Unavailable costs ({unavailable.length})</summary>
+            {unavailable.map(cost => <p key={cost.id}>
+              {formatWorkDeadlineDate(cost.day)} · {cost.description} {cost.vendor} · {costMoney(moneyCents(cost.amount))} · <strong>{UNAVAILABLE[cost.unavailable!]}</strong>
+            </p>)}
+          </details>}
           {remaining !== null && <p>{remaining < BigInt(0) ? "Over request" : "Unlisted amount"}: {costMoney(remaining < BigInt(0) ? -remaining : remaining)}</p>}
         </>}
-        {(release || record.costs.length > 0 || listed.size > 0) &&
+        {(release || available.length > 0 || listed.size > 0) &&
           <Button type="button" onClick={submit}>{pending ? "Saving…" : release ? "Release costs" : "Save costs"}</Button>}
       </fieldset>}
     </>}

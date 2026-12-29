@@ -831,7 +831,7 @@ export async function ReimbursementLane({
                     </div>
                   ) : null}
 
-                  <RequestCosts calendar={workspaceCalendar} key={invoice.updated_at} invoiceId={invoice.id} canWrite={canWriteInvoices} />
+                  <RequestCosts calendar={workspaceCalendar} updatedAt={invoice.updated_at} invoiceId={invoice.id} canWrite={canWriteInvoices} />
                   {invoice.over_ceiling_note ? (
                     <p className="mt-3 whitespace-pre-wrap break-words text-xs text-muted-foreground"><strong>Over-ceiling explanation:</strong> {invoice.over_ceiling_note}</p>
                   ) : null}

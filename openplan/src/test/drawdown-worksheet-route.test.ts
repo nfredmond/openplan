@@ -234,14 +234,14 @@ beforeEach(() => {
 describe("GET the reimbursement worksheet", () => {
   const costs = {
     id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", seen, gross: "80000.00", status: "paid",
-    canEdit: false, canRelease: false, costs: [], history: [],
+    canEdit: false, canRelease: false, readOnly: null, costs: [], history: [],
   };
 
   it("separates listed costs and the unlisted balance from all period spending", async () => {
     const row = { id: handoffId(21), description: "Survey <A>", day: "2025-12-15", vendor: "R & D" };
     costRead.mockResolvedValue({ data: [{ ...costs,
       history: [{ ...row, amount: "60.01", cost: "100", at: seen, kind: "link" }],
-      costs: [{ ...row, amount: "59", held: "60.01", contract: false }],
+      costs: [{ ...row, amount: "59", held: "60.01", contract: false, unavailable: null }],
     }] });
     await GET(request(), context());
     expect(costRead).toHaveBeenCalledWith("read_request_costs", { p_invoices: [costs.id], p_picker: false });

@@ -28,6 +28,18 @@ create policy request_cost_links_read on public.request_cost_links for select to
     join public.workspace_members m on i.workspace_id=m.workspace_id
     where i.id=invoice_id and m.user_id=auth.uid()));
 
+-- A work program packet reserves every cost in its period, including those it
+-- marked $0 eligible. Only a cost with an eligible amount is claimed.
+create function public.work_program_claimed_entries(p_claims uuid[])
+returns table(claim_id uuid, entry_id uuid) language sql stable security invoker set search_path='' as $$
+  select c.id, v.entry_id from public.work_program_reimbursement_claims c
+    cross join lateral jsonb_array_elements(c.draft->'costs') d
+    join public.work_program_actual_versions v on v.id=(d->>'actualVersionId')::uuid
+   where c.id=any(p_claims) and coalesce(d->>'eligibleAmount','') !~ '^0+([.]0+)?$';
+$$;
+revoke all on function public.work_program_claimed_entries(uuid[]) from public, anon, service_role;
+grant execute on function public.work_program_claimed_entries(uuid[]) to authenticated;
+
 -- p_entry: {"lines":[{"spendEntryId":"..","amount":"60.00"}]} is the full list, or {"release":"reason"}.
 create function public.set_request_costs(p_invoice uuid, p_seen timestamptz, p_request uuid, p_entry jsonb)
 returns timestamptz language plpgsql security definer set search_path='' as $$
@@ -91,7 +103,9 @@ begin
       if l.wanted > 0 then
         if s.id is null or s.project_id is distinct from i.project_id then
           raise exception 'A listed cost is not recorded on this project' using errcode='22023'; end if;
-        if exists (select from public.work_program_reimbursement_sources r where r.workspace_id=i.workspace_id and r.source_identity='spend:'||s.id) then
+        if exists (select from public.work_program_reimbursement_sources r
+            cross join lateral public.work_program_claimed_entries(array[r.claim_id]) e
+            where r.workspace_id=i.workspace_id and r.source_identity='spend:'||s.id and e.entry_id=r.entry_id) then
           raise exception 'This cost is already claimed through a work program: %', s.description using errcode='22023'; end if;
         select coalesce(sum(amount),0) into others from public.request_cost_links where spend_entry_id=s.id and invoice_id<>i.id;
         if others + l.wanted > s.amount then
@@ -151,11 +165,14 @@ create trigger claimed_spend_guard before delete or update of id, project_id, am
 
 create function public.guard_work_program_cost_source() returns trigger
 language plpgsql security definer set search_path='' as $$
+declare s public.project_spend_entries;
 begin
+  -- This also runs when a corrected packet keeps a source it already reserved.
   if new.source_identity like 'spend:%' then
-    perform from public.project_spend_entries where id=substr(new.source_identity,7)::uuid for update;
-    if (select coalesce(sum(amount),0) from public.request_cost_links where spend_entry_id=substr(new.source_identity,7)::uuid) > 0 then
-      raise exception 'This cost is already on a reimbursement request' using errcode='PT409'; end if;
+    select * into s from public.project_spend_entries where id=substr(new.source_identity,7)::uuid for update;
+    if (select coalesce(sum(amount),0) from public.request_cost_links where spend_entry_id=s.id) > 0
+       and exists (select from public.work_program_claimed_entries(array[new.claim_id]) e where e.entry_id=new.entry_id) then
+      raise exception 'This cost is already on a reimbursement request: %', s.description using errcode='PT409'; end if;
   end if;
   return new;
 end $$;
@@ -174,7 +191,7 @@ create function public.read_request_costs(p_invoices uuid[], p_picker boolean)
 returns jsonb language sql stable security invoker set search_path='' as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id',i.id,'seen',i.updated_at,'status',i.status,'gross',i.amount::text,
-    'canEdit',access.edit,'canRelease',access.manage and i.status='rejected',
+    'canEdit',access.edit,'readOnly',case when access.open then rule.stop end,'canRelease',access.manage and i.status='rejected',
     'history',coalesce((
       select jsonb_agg(jsonb_build_object(
         'id',l.spend_entry_id,'kind',l.kind,'amount',l.amount::text,'day',l.spend_day,
@@ -186,27 +203,36 @@ returns jsonb language sql stable security invoker set search_path='' as $$
       select jsonb_agg(jsonb_build_object(
         'id',s.id,'day',s.entry_date,'description',s.description,'vendor',s.vendor_label,
         'amount',s.amount::text,'held',h.total::text,
+        'unavailable',case when not access.edit or h.mine>0 then null
+          when s.amount=0 then 'zero' when s.amount<=h.total then 'claimed'
+          when s.id=any(packets.spends) then 'work_program' end,
         'contract',access.edit and exists (select from public.contract_actual_versions v where v.spend_entry_id=s.id)
       ) order by s.entry_date desc,s.id)
       from public.project_spend_entries s
-      cross join lateral (select coalesce(sum(l.amount),0) total from public.request_cost_links l
-                           where l.spend_entry_id=s.id) h
-      where s.project_id=i.project_id and (
-        exists (select from public.request_cost_links l where l.invoice_id=i.id and l.spend_entry_id=s.id)
-        or (access.edit and s.amount>h.total and not exists (
-          select from public.work_program_reimbursement_sources r
-           where r.workspace_id=i.workspace_id and r.source_identity='spend:'||s.id)))
+      cross join lateral (select coalesce(sum(l.amount),0) total, coalesce(sum(l.amount) filter (where l.invoice_id=i.id),0) mine,
+          coalesce(bool_or(l.invoice_id=i.id),false) listed
+        from public.request_cost_links l where l.spend_entry_id=s.id) h
+      where s.project_id=i.project_id and (h.listed or access.edit)
     ),'[]'::jsonb)
   )), '[]'::jsonb)
   from public.billing_invoice_records i
   join public.workspace_members m on m.workspace_id=i.workspace_id and m.user_id=auth.uid()
+  -- Why a request that is still open cannot list costs.
+  cross join lateral (select case
+    when i.award_handoff_revision_id is not null then 'terms'
+    when coalesce(i.currency_code,'USD')<>'USD' then 'currency'
+    when not exists (select from public.projects where id=i.project_id and workspace_id=i.workspace_id) then 'project' end as stop) rule
   cross join lateral (
-    select p_picker and m.role in ('owner','admin') as manage,
-      p_picker and m.role in ('owner','admin') and i.status in ('draft','internal_review')
-        and i.award_handoff_revision_id is null and coalesce(i.currency_code,'USD')='USD'
-        and (exists (select from public.projects where id=i.project_id and workspace_id=i.workspace_id)
-          or (i.project_id is null and exists (select from public.request_cost_links where invoice_id=i.id))) as edit
+    select g.manage, g.open, g.open and (rule.stop is null or (rule.stop='project' and i.project_id is null
+        and exists (select from public.request_cost_links where invoice_id=i.id))) as edit
+      from (select p_picker and m.role in ('owner','admin') as manage,
+        p_picker and m.role in ('owner','admin') and i.status in ('draft','internal_review') as open) g
   ) access
+  cross join lateral (select case when access.edit then array(
+    select substr(r.source_identity,7)::uuid from public.work_program_reimbursement_sources r
+      join public.work_program_claimed_entries(array(select distinct q.claim_id from public.work_program_reimbursement_sources q
+        where q.workspace_id=i.workspace_id and q.source_identity like 'spend:%')) e on e.claim_id=r.claim_id and e.entry_id=r.entry_id
+     where r.workspace_id=i.workspace_id and r.source_identity like 'spend:%') end as spends) packets
   where i.id=any(p_invoices);
 $$;
 revoke all on function public.read_request_costs(uuid[],boolean) from public, anon, service_role;

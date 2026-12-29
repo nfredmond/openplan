@@ -4,8 +4,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { resolveLocalDbContainer } from "./helpers/live-catalog";
 import { LIVE_RLS } from "./local-supabase-env";
 
-const [w, owner, viewer, stranger, p, other, cost, a, b, c, award, task, program, packet, client, engagement, key] =
-  Array.from({ length: 17 }, () => randomUUID());
+const [w, owner, viewer, stranger, p, other, cost, a, b, c, award, task, client, engagement, key] =
+  Array.from({ length: 15 }, () => randomUUID());
 const login = (user: string) => `set local "request.jwt.claim.sub" = '${user}';`;
 const setup = `
   insert into auth.users(id,email) select id::uuid,id||'@example.test' from unnest(array['${owner}','${viewer}','${stranger}']) id;
@@ -23,7 +23,6 @@ const seen = (id: string) => `(select updated_at from public.billing_invoice_rec
 const save = (id: string, amount: string, request = randomUUID() as string, stamp = seen(id)) =>
   `select public.set_request_costs('${id}',${stamp},'${request}','{"lines":[{"spendEntryId":"${cost}","amount":"${amount}"}]}');`;
 const read = `select public.read_request_costs(array['${a}'::uuid],true);`;
-const held = `select sum(amount) from public.request_cost_links where spend_entry_id='${cost}';`;
 const reduce = `update public.project_spend_entries set amount=80 where id='${cost}';`;
 function refuses(sql: string, code = "22023") {
   return `do $$ begin ${sql.replace("select public.set_request_costs", "perform public.set_request_costs")}
@@ -127,15 +126,24 @@ function refuses(sql: string, code = "22023") {
     expect(JSON.parse(result)[0].costs[0].contract).toBe(true);
   });
 
-  it("excludes work program claims in both directions", () => {
-    const source = `insert into public.work_program_reimbursement_sources(workspace_id,program_id,claim_id,source_identity,entry_id)
-      values ('${w}','${program}','${packet}','spend:${cost}',gen_random_uuid());`;
-    expect(trial(`insert into public.programs(id,workspace_id,title,program_type,cycle_name) values ('${program}','${w}','Test','other','Test');
-      insert into public.work_program_reimbursement_claims(id,program_id,workspace_id,draft,created_by)
-        values ('${packet}','${program}','${w}','{}','${owner}');
-      ${save(a, "10")} ${refuses(source, "PT409")}
-      select public.set_request_costs('${a}',${seen(a)},gen_random_uuid(),'{"lines":[]}');
-      ${source} ${refuses(save(b, "1"))} ${held}`)).toBe("0.00");
+  // Work program claims are checked in work-program-reimbursement-rls, through the real packet review.
+  it("says why a cost or an open request cannot be used", () => {
+    const first = `public.read_request_costs(array['${b}'::uuid],true)->0`;
+    const lines = run(`begin; ${setup}
+      insert into public.project_spend_entries(id,project_id,description,amount) values ('${key}','${p}','Nothing spent',0);
+      set local role authenticated; ${save(a, "60")}
+      select ${first}#>>'{readOnly}', jsonb_path_query_array(${first}->'costs','$[*].unavailable');
+      ${save(a, "100")}
+      select x->>'id',x->>'unavailable' from jsonb_array_elements(${first}->'costs') x where x->>'unavailable'<>'' order by 2;
+      select x->'unavailable' from jsonb_array_elements(public.read_request_costs(array['${a}'::uuid],true)#>'{0,costs}') x where x->>'id'='${cost}';
+      ${login(viewer)} select ${first}->'readOnly',${first}->'costs';
+      reset role; ${login(owner)}
+      update public.billing_invoice_records set currency_code='CAD' where id='${b}'; select ${first}->>'readOnly',${first}->>'canEdit';
+      update public.billing_invoice_records set currency_code=null,project_id=null where id='${b}'; select ${first}->>'readOnly',${first}->>'canEdit';
+      update public.billing_invoice_records set status='submitted' where id='${b}'; select ${first}->'readOnly',${first}->>'canEdit';
+      rollback;`).filter(line => !/^\d{4}-/.test(line));
+    expect(JSON.parse(lines[0].slice(1)).sort()).toEqual([null, "zero"].sort());
+    expect(lines.slice(1)).toEqual([`${cost}|claimed`, `${key}|zero`, "null", "null|[]", "currency|false", "project|false", "null|false"]);
   });
 
   it("keeps empty requests optional, refuses cross-workspace spending and cannot attach non-USD costs", () => {

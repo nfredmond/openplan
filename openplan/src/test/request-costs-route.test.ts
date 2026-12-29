@@ -60,7 +60,7 @@ describe("request costs route", () => {
   it("requires a complete answer from the reader, including on a pending migration", async () => {
     rpc.mockResolvedValueOnce({ error: { code: "PGRST202" } }).mockResolvedValueOnce({ data: [] })
       .mockResolvedValueOnce({ data: [{ id: invoiceId, seen, gross: "60", status: "draft", costs: [], history: [],
-        canEdit: false, canRelease: false }] });
+        canEdit: false, canRelease: false, readOnly: null }] });
     for (const status of [503, 503, 200]) expect((await GET(new NextRequest(url), context)).status).toBe(status);
   });
 });

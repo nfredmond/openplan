@@ -123,6 +123,36 @@ live("OWP reimbursement source custody and correction cycle", () => {
  PERFORM public.enqueue_work_program_report(packet_id,'pdf',o);
  IF (SELECT title FROM public.kb_documents WHERE work_program_report_id=packet_id)<>'Reimbursement: Synthetic reimbursement v1' THEN RAISE EXCEPTION 'Packet document mislabeled'; END IF;
  `,"",contractSource));
+ // A project cost in the period that can also be listed on an ordinary reimbursement request.
+ const projectExpense = `
+ PERFORM public.record_work_program_actual(p,o,c||jsonb_build_object('requestId',gen_random_uuid(),'entryId',expense_entry,'sourceKey','synthetic-expense','kind','expense','staffId',NULL,'hours',NULL,'amount','25.00','description','Bus counts'));
+ SELECT * INTO expense FROM public.work_program_actual_versions WHERE entry_id=expense_entry;
+ INSERT INTO public.billing_invoice_records(id,workspace_id,project_id,invoice_number,amount) VALUES(document,w,project,'A',100);
+ PERFORM set_config('request.jwt.claim.sub',o::text,true);
+ `;
+ const decide = (amount: string) => `draft:=jsonb_set(draft,'{costs,1}',jsonb_build_object('actualVersionId',expense.id,'eligibleAmount','${amount}','eligibilityEvidence','Synthetic decision','shares',${Number(amount) ? `jsonb_build_array(jsonb_build_object('fundId',fund,'amount','${amount}','treatment','reimbursement','evidence','Synthetic share'))` : "'[]'::jsonb"}),true); c:=c||jsonb_build_object('draft',draft);`;
+ const list = "PERFORM public.set_request_costs(document,(SELECT updated_at FROM public.billing_invoice_records WHERE id=document),gen_random_uuid(),jsonb_build_object('lines',jsonb_build_array(jsonb_build_object('spendEntryId',expense.spend_entry_id,'amount','25.00'))));";
+ const picker = "(public.read_request_costs(ARRAY[document],true)#>>'{0,costs,0,unavailable}')";
+ const command = (kind: string, version: number) => `PERFORM public.work_program_reimbursement_command(p,o,jsonb_build_object('kind','${kind}','requestId',gen_random_uuid(),'claimId',cid,'expectedVersion',${version},'note','Synthetic'));`;
+ it.each([["listed", ""], ["paid", "UPDATE public.billing_invoice_records SET status='submitted' WHERE id=document; UPDATE public.billing_invoice_records SET status='approved_for_payment' WHERE id=document; UPDATE public.billing_invoice_records SET status='paid',paid_date='2026-08-31' WHERE id=document;"]])(
+  "reviews a packet that finds a cost on a %s request ineligible, and refuses to claim it", (_, pay) => marker(`${list}${pay}${decide("0.00")}${save}${review}
+ IF (SELECT count(*) FROM public.work_program_reimbursement_sources WHERE claim_id=cid)<>2 THEN RAISE EXCEPTION 'Source not retained'; END IF;
+ ${command("return", 2)}${decide("10.00")}
+ PERFORM public.work_program_reimbursement_command(p,o,c||jsonb_build_object('requestId',gen_random_uuid(),'expectedVersion',3));
+ BEGIN ${command("review", 4)} RAISE EXCEPTION 'Listed cost claimed twice'; EXCEPTION WHEN SQLSTATE 'PT409' THEN IF SQLERRM<>'This cost is already on a reimbursement request: Bus counts' THEN RAISE; END IF; END;
+ `, "", projectExpense));
+ it("lists a cost its packet found ineligible, and refuses one the packet claims", () => marker(`${decide("0")}${save}${review}
+ IF ${picker} IS NOT NULL THEN RAISE EXCEPTION 'Ineligible cost hidden'; END IF;
+ ${command("return", 2)}${decide("0.01")}
+ PERFORM public.work_program_reimbursement_command(p,o,c||jsonb_build_object('requestId',gen_random_uuid(),'expectedVersion',3));
+ IF ${picker} IS DISTINCT FROM 'work_program' THEN RAISE EXCEPTION 'Claimed cost offered'; END IF;
+ BEGIN ${list} RAISE EXCEPTION 'Packet cost listed'; EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM NOT LIKE 'This cost is already claimed through a work program%' THEN RAISE; END IF; END;
+ ${decide("0")}
+ PERFORM public.work_program_reimbursement_command(p,o,c||jsonb_build_object('requestId',gen_random_uuid(),'expectedVersion',4));
+ EXECUTE 'SET LOCAL ROLE authenticated'; ${list}
+ IF ${picker} IS NOT NULL THEN RAISE EXCEPTION 'Listed cost hidden'; END IF;
+ EXECUTE 'RESET ROLE'; ${command("review", 5)}
+ `, "", projectExpense));
  it("rejects a stale shared M11 valuation even after the OWP management report is reissued", () => marker(`${includeContract}
  PERFORM public.record_work_program_actual(p,o,expense.detail||jsonb_build_object('requestId',gen_random_uuid(),'entryId',expense_entry,'expectedVersion',1,'amount','24.00','correctionNote','Synthetic corrected vendor cost'));
  PERFORM public.work_program_management_command(p,o,jsonb_build_object('kind','correct','requestId',gen_random_uuid(),'periodId',period_id,'expectedVersion',3,'note','Reissue after source correction'));

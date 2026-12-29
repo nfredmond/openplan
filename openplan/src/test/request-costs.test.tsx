@@ -8,10 +8,10 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 const invoiceId = crypto.randomUUID();
 const owner = crypto.randomUUID();
 const cost = { id: crypto.randomUUID(), day: "2026-04-20", description: "Survey", vendor: "Field team",
-  amount: "1500.20", held: "200.10", contract: true };
+  amount: "1500.20", held: "200.10", contract: true, unavailable: null };
 const seen = "2026-04-20T08:04:10.123456+00:00";
 const change = { ...cost, kind: "link" as const, amount: "60.00", cost: cost.amount, at: seen };
-const record: CostRecord = { id: invoiceId, seen, gross: "1400", status: "draft", canEdit: true, canRelease: false,
+const record: CostRecord = { id: invoiceId, seen, gross: "1400", status: "draft", canEdit: true, canRelease: false, readOnly: null,
   costs: [cost], history: [] };
 const fetcher = vi.fn();
 
@@ -24,8 +24,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 function open(saved: CostRecord, canWrite = true) {
   fetcher.mockResolvedValueOnce(Response.json({ owner, record: saved }));
-  render(<RequestCosts invoiceId={invoiceId} canWrite={canWrite} calendar={null} />);
+  const panel = (updatedAt: string) => <RequestCosts invoiceId={invoiceId} updatedAt={updatedAt} canWrite={canWrite} calendar={null} />;
+  const view = render(panel(saved.seen));
   fireEvent.click(screen.getByText("Costs in this request"));
+  /** The register reads the request again. */
+  return (updatedAt: string) => view.rerender(panel(updatedAt));
 }
 
 describe("listed project costs", () => {
@@ -81,6 +84,74 @@ describe("listed project costs", () => {
     expect(result.listed.get(cost.id)?.claimed).toBe(BigInt(5000));
     expect(result.unlisted).toBe(BigInt(135000));
   });
+
+  const later = "2026-04-20T09:00:00.5+00:00";
+  const answer = (saved: CostRecord) => fetcher.mockResolvedValueOnce(Response.json({ owner, record: saved }));
+
+  it("keeps the panel open after a save and says so by the button", async () => {
+    const refresh = open(record);
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fetcher.mockResolvedValueOnce(Response.json({ updatedAt: later }));
+    answer({ ...record, seen: later, history: [change] });
+    const button = screen.getByText("Save costs");
+    button.focus();
+    fireEvent.click(button);
+    const saved = await screen.findByText("Saved.");
+    refresh(later);
+    expect(button.nextElementSibling).toBe(saved);
+    expect(document.activeElement).toBe(button);
+    expect(button.closest("details")!.open).toBe(true);
+    expect((screen.getByLabelText("Amount claimed") as HTMLInputElement).value).toBe("60.00");
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    fireEvent.change(screen.getByLabelText("Amount claimed"), { target: { value: "61" } });
+    expect(screen.queryByText("Saved.")).toBeNull();
+  });
+
+  it("moves focus to the result when a release takes its button away", async () => {
+    const rejected = { ...record, status: "rejected", canRelease: true, canEdit: false, history: [change] };
+    open(rejected);
+    fireEvent.change(await screen.findByLabelText("Reason for release"), { target: { value: "Returned" } });
+    fireEvent.click(screen.getByText("Release costs"));
+    fetcher.mockResolvedValueOnce(Response.json({ updatedAt: later }));
+    answer({ ...rejected, seen: later, history: [change, { id: cost.id, kind: "release", reason: "Returned", at: later }] });
+    fireEvent.click((await screen.findAllByText("Release costs")).at(-1)!);
+    const saved = await screen.findByText("Saved.");
+    await waitFor(() => expect(document.activeElement).toBe(saved.parentElement));
+    expect(screen.getByText("Costs released. Returned")).toBeTruthy();
+  });
+
+  it("loads the costs again when the request changes elsewhere, and keeps typed amounts", async () => {
+    const refresh = open(record);
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.change(screen.getByLabelText("Amount claimed"), { target: { value: "12.34" } });
+    answer({ ...record, seen: later, gross: "100" });
+    refresh(later);
+    expect(await screen.findByText("Unlisted amount: $87.66")).toBeTruthy();
+    fetcher.mockResolvedValueOnce(Response.json({ error: "No" }, { status: 422 }));
+    fireEvent.click(screen.getByText("Save costs"));
+    await screen.findByText("No");
+    expect(JSON.parse(fetcher.mock.calls[2][1].body)).toMatchObject({ seen: later, entry: { lines: [{ amount: "12.34" }] } });
+    answer({ ...record, seen, history: [change] });
+    refresh(seen);
+    await waitFor(() => expect((screen.getByLabelText("Amount claimed") as HTMLInputElement).value).toBe("60.00"));
+  });
+
+  it.each([
+    ["claimed", "Fully claimed"], ["work_program", "On a work program claim"], ["zero", "No amount"],
+  ] as const)("says why a cost cannot be listed: %s", async (unavailable, words) => {
+    open({ ...record, costs: [{ ...cost, unavailable }] });
+    expect(await screen.findByText(words)).toBeTruthy();
+    expect(screen.getByText("Unavailable costs (1)").closest("details")!.open).toBe(true);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByText("This project has no costs yet.")).toBeNull();
+  });
+
+  it.each([["terms", "under award conditions"], ["currency", "US dollars"], ["project", "no project"]] as const)(
+    "says why an open request cannot list costs: %s", async (readOnly, words) => {
+      open({ ...record, canEdit: false, readOnly, costs: [] });
+      expect(await screen.findByText(words, { exact: false })).toBeTruthy();
+    });
 
   it("never interprets a failed read as an empty list", async () => {
     fetcher.mockResolvedValueOnce(Response.json({}, { status: 503 }));

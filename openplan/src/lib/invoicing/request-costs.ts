@@ -12,11 +12,14 @@ const change = snapshot.extend({
 export const costRecord = z.object({
   id: z.string().uuid(), seen: z.string(), status: z.string(), gross: money,
   canEdit: z.boolean(), canRelease: z.boolean(),
+  /** Why an owner or admin cannot list costs on a request that is still open. */
+  readOnly: z.enum(["terms", "currency", "project"]).nullable(),
   history: z.array(z.discriminatedUnion("kind", [
     change,
     z.object({ id: z.string().uuid(), kind: z.literal("release"), reason: z.string(), at: z.string() }),
   ])),
-  costs: z.array(snapshot.extend({ amount: money, held: money, contract: z.boolean() })),
+  costs: z.array(snapshot.extend({ amount: money, held: money, contract: z.boolean(),
+    unavailable: z.enum(["zero", "claimed", "work_program"]).nullable() })),
 });
 export type CostRecord = z.infer<typeof costRecord>;
 type Cost = CostRecord["costs"][number];
