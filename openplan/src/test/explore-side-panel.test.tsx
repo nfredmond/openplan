@@ -63,6 +63,7 @@ describe("Explore side panel", () => {
   it("leaves the run controls out for a read-only member and keeps the history", async () => {
     renderExplore();
     expect(await screen.findByRole("button", { name: "Run Analysis" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Study area" })).toBeInTheDocument();
     expect(screen.queryByText("Your role has read-only access.")).not.toBeInTheDocument();
     cleanup();
 
@@ -70,6 +71,7 @@ describe("Explore side panel", () => {
     expect(await screen.findByText("Your role has read-only access.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Run Analysis" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Set up the analysis" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Study area" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Analysis run history" })).toBeInTheDocument();
   });
 

@@ -919,11 +919,11 @@ export function ExploreWorkbench({
                     {analysisContextLoadState === "loading"
                       ? "Loading project and dataset context…"
                       : analysisContext?.project
-                        ? "Runs you save will be attributed to this project."
+                        ? readOnly ? "Datasets linked to this project." : "Runs you save will be attributed to this project."
                         : analysisContextLoadState === "error"
                           ? "Project context is temporarily unavailable."
                           : workspaceProjects.length > 0
-                            ? "Pick a project to attribute your runs to it."
+                            ? readOnly ? "Pick a project to see its linked datasets." : "Pick a project to attribute your runs to it."
                             : workspaceProjectsLoaded
                               ? "This workspace has no projects yet."
                               : "No project selected."}
@@ -933,7 +933,7 @@ export function ExploreWorkbench({
                   {workspaceProjects.length > 0 ? (
                     <select
                       className="h-8 min-w-0 max-w-full rounded-md border border-input bg-background px-2 text-sm"
-                      aria-label="Attribute analysis to project"
+                      aria-label={readOnly ? "Project" : "Attribute analysis to project"}
                       value={selectedProjectId}
                       onChange={(event) => setSelectedProjectId(event.target.value)}
                     >
@@ -1034,7 +1034,7 @@ export function ExploreWorkbench({
                 <p className="mt-3 text-xs text-muted-foreground">Could not load project context from the workspace right now.</p>
               ) : null}
             </div>
-            <ExploreStudyAreaPanel
+            {readOnly ? <ReadOnlyAccessNote /> : <ExploreStudyAreaPanel
               corridorGeojson={corridorGeojson}
               onCorridorChange={setCorridorGeojson}
               onPlaceResolved={setPickedPlace}
@@ -1043,7 +1043,7 @@ export function ExploreWorkbench({
               openedForProject={openedForProject}
               projectAreaNotice={projectAreaNotice}
               projectAreaOperatorDetail={projectAreaOperatorDetail}
-            />
+            />}
 
             <ExploreLayerVisibilityControls
               mapReady={mapReady}
@@ -1101,12 +1101,9 @@ export function ExploreWorkbench({
                 onGenerateReport={generateReport}
                 onDownloadPdfReport={downloadPdfReport}
               />
-            ) : (
-              <>
-                <ReadOnlyAccessNote />
-                {error ? <ErrorState compact title="Input review required" description={error} /> : null}
-              </>
-            )}
+            ) : error ? (
+              <ErrorState compact title="Input review required" description={error} />
+            ) : null}
           </div>
         </div>
 

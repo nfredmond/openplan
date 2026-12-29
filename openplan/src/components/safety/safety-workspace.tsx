@@ -76,6 +76,7 @@ import {
   type SafetyLiveCrashRead,
   type SafetyProjectOption,
 } from "@/lib/safety/client-types";
+import { useFocusReturn } from "@/lib/ui/use-focus-return";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   describeGeocodingShortfall,
@@ -398,8 +399,8 @@ type SafetyWorkspaceProps = {
   actorId?: string;
   workspaceId: string;
   /**
-   * reports.write. Retrieval stays offered to every role: the route reads
-   * crashes for a read-only member wherever nothing would be stored.
+   * reports.write. Without it, retrieval is offered only where the route can
+   * read crashes without storing them.
    */
   canWriteReports: boolean;
   latestIngest: SafetyIngestSummary | null;
@@ -559,6 +560,7 @@ export function SafetyWorkspace({
   const [ingesting, setIngesting] = useState(false);
   const [ingestElapsedSeconds, setIngestElapsedSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [retrievalHeader, returnFocus] = useFocusReturn<HTMLElement>();
   useEffect(() => {
     if (!ingesting) {
       setIngestElapsedSeconds(0);
@@ -1058,11 +1060,14 @@ export function SafetyWorkspace({
         setFailedAttempt(summary);
         // A failed attempt can have a successful HTTP response. Keep its
         // timestamp and source details in coverage, with advice at the button.
-        setError(summary.fetchError === CRASH_STORE_NEEDS_WRITE_ACCESS
-          ? "Ask an editor to retrieve and save the crashes."
-          : describeCrashRetrievalFailure(summary.fetchError).kind === "not_saved"
+        if (summary.fetchError === CRASH_STORE_NEEDS_WRITE_ACCESS) {
+          // The note that replaces the button says who can do this.
+          returnFocus("ask-editor");
+        } else {
+          setError(describeCrashRetrievalFailure(summary.fetchError).kind === "not_saved"
             ? "OpenPlan could not save the crash data. Try again in a few minutes."
             : "The source did not return the requested crash data. Try again in a few minutes.");
+        }
       } else {
         // A live read must not survive alongside a stored acquisition.
         setLiveRead(null);
@@ -1107,7 +1112,7 @@ export function SafetyWorkspace({
     } finally {
       setIngesting(false);
     }
-  }, [workspaceId, bbox, countyCode, projectId, years, yearWindow, place, drawnBoundary, areaKey, corridorText]);
+  }, [workspaceId, bbox, countyCode, projectId, years, yearWindow, place, drawnBoundary, areaKey, corridorText, returnFocus]);
 
   // Every acquisition and response belongs to the area it was retrieved for
   // and to no other. Keep the matching server-provided acquisition on initial
@@ -1205,8 +1210,13 @@ export function SafetyWorkspace({
   // returned nothing.
   const nothingRetrieved = onlyAttemptHasNoResult && !liveRead;
   const retrievalFailure = failedAttempt ? describeCrashRetrievalFailure(failedAttempt.fetchError) : null;
-  // A member who may not store crashes gets the same refusal every time.
-  const retryCannotHelp = failedAttempt?.fetchError === CRASH_STORE_NEEDS_WRITE_ACCESS;
+  const refusedToStore = failedAttempt?.fetchError === CRASH_STORE_NEEDS_WRITE_ACCESS;
+  // Where a source's crashes are stored, the route refuses a read-only member
+  // every time. A saved attempt for this area shows that before they ask.
+  const editorMustRetrieve =
+    refusedToStore ||
+    (!canWriteReports &&
+      [ingest, failedAttempt, unfinishedAttempt].some((attempt) => attempt?.id && attempt.status !== "no_coverage"));
   const shownDataRetrievedAt = liveRead?.retrievedAt ?? ingest?.createdAt ?? null;
 
   const selectedCrash = useMemo(
@@ -1571,7 +1581,7 @@ export function SafetyWorkspace({
             padding and its clamp(2rem,3vw,2.8rem) title without touching a
             shared stylesheet that twenty other modules render.
           */}
-          <header className="module-intro-card shrink-0 rounded-none border-0 border-b p-4">
+          <header ref={retrievalHeader} className="module-intro-card shrink-0 rounded-none border-0 border-b p-4">
             <div className="module-intro-body mt-0">
               <h1 className="module-intro-title text-xl">Safety</h1>
               <p className="module-intro-description text-xs">
@@ -1611,7 +1621,7 @@ export function SafetyWorkspace({
                   </label>
                 </form>
               )}
-              <label className="flex flex-col gap-1 text-xs">
+              {editorMustRetrieve ? null : <><label className="flex flex-col gap-1 text-xs">
                 <span className="text-muted-foreground">Years</span>
                 <select
                   value={yearWindow}
@@ -1634,8 +1644,13 @@ export function SafetyWorkspace({
                 className="module-intro-action"
               >
                 {ingesting ? "Retrieving crashes…" : "Retrieve crash data"}
-              </button>
+              </button></>}
             </div>
+            {editorMustRetrieve ? (
+              <p data-focus-key="ask-editor" tabIndex={-1} className="mt-2 text-xs text-muted-foreground">Ask an editor to retrieve and save the crashes.</p>
+            ) : !canWriteReports ? (
+              <p className="mt-2 text-xs text-muted-foreground">Your role can look up crashes but not save them.</p>
+            ) : null}
             {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
             {/* Said before the press (KI-2026-08-31-015): an acquisition is
                 attached to a project when it is made, and only a project's
@@ -1814,7 +1829,7 @@ export function SafetyWorkspace({
             className={`flex flex-col items-start gap-2${nothingRetrieved ? "" : " mb-3 border-b pb-3"}`}
           >
             <p className="font-medium text-destructive">{retrievalFailure.title}</p>
-            {retryCannotHelp ? <p>{retrievalFailure.reason}</p> : retrievalFailure.reason ? (
+            {refusedToStore ? <p>{retrievalFailure.reason}</p> : retrievalFailure.reason ? (
               <OperatorDetail summary="Details for the site administrator">
                 <p className="break-words">{retrievalFailure.reason}</p>
               </OperatorDetail>
@@ -1825,7 +1840,7 @@ export function SafetyWorkspace({
                 ? ""
                 : ` Still showing the crashes retrieved ${formatWorkspaceRecordTime(shownDataRetrievedAt, calendar)}.`}
             </p>
-            {retryCannotHelp ? null : (
+            {editorMustRetrieve ? null : (
               <button
                 type="button"
                 onClick={() => void runIngest()}
@@ -1852,7 +1867,7 @@ export function SafetyWorkspace({
                 Still showing the crashes retrieved {formatWorkspaceRecordTime(shownDataRetrievedAt, calendar)}.
               </p>
             )}
-            {unfinishedIsOverdue ? (
+            {unfinishedIsOverdue && !editorMustRetrieve ? (
               <button
                 type="button"
                 onClick={() => void runIngest()}
@@ -1939,7 +1954,7 @@ export function SafetyWorkspace({
             {ingest.status === "ready" ? (
               <YearsNotReadNote
                 years={storedYearsNotRead}
-                onRetry={failedAttempt || unfinishedAttempt ? null : () => void runIngest()}
+                onRetry={failedAttempt || unfinishedAttempt || editorMustRetrieve ? null : () => void runIngest()}
                 retrying={ingesting}
                 canRetry={Boolean(bbox)}
               />
