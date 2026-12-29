@@ -107,7 +107,7 @@ export function RtpPublicShareControls({
                 href={publicPath ?? "#"}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-w-0 flex-1 truncate text-xs text-foreground underline-offset-2 hover:underline"
+                className="min-w-0 flex-[1_1_14rem] [overflow-wrap:anywhere] text-xs text-foreground underline-offset-2 hover:underline"
               >
                 {publicUrl}
               </a>

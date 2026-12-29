@@ -21,6 +21,9 @@ describe("the public plan link for a member who cannot publish", () => {
 
   it("keeps both buttons for a member who can publish", () => {
     const { unmount } = render(<RtpPublicShareControls rtpCycleId="cycle-1" initialEnabled initialToken="token-1" canWrite />);
+    const address = screen.getByRole("link", { name: /token-1$/ });
+    expect(address).toHaveClass("[overflow-wrap:anywhere]");
+    expect(address).not.toHaveClass("truncate");
     expect(screen.getByRole("button", { name: "Unpublish" })).toBeInTheDocument();
     unmount();
 
