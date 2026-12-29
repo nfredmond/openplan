@@ -1,3 +1,4 @@
+import { decimal } from "@/lib/programs/work-program/reporting";
 import { cents, decimalText } from "@/lib/programs/work-program/reporting";
 import { currentActuals, reconcileContract } from "./reconciliation";
 import type { ActualVersion,ContractCommand,ContractState } from "./schema";
@@ -54,12 +55,14 @@ export function splitBalance(position:Pick<InvoicePosition,"open"|"currentlyDue"
 export function overpaymentFrom(state:ContractState,command:ContractCommand):{number:string;currency:string;open:string;overpaid:string|null;creditBalance:string|null}|null{
  let invoiceId:string|null,saved:ContractState;
  if(command.kind==="settlement"){
+  const amount=decimal.safeParse(command.content.amount);if(!amount.success)return null;
   invoiceId=command.content.invoiceId;const closeout=state.closeout;if(!closeout)return null;
-  const others=closeout.settlements.filter(v=>v.content.eventId!==command.content.eventId),entry:SettlementVersion={id:command.requestId,version:command.expectedVersion+1,content:command.content,source_receipt:{id:command.content.documentId,checksum:"",storageRef:"",bytes:null},created_at:""};
+  const others=closeout.settlements.filter(v=>v.content.eventId!==command.content.eventId),entry:SettlementVersion={id:command.requestId,version:command.expectedVersion+1,content:{...command.content,amount:amount.data},source_receipt:{id:command.content.documentId,checksum:"",storageRef:"",bytes:null},created_at:""};
   saved={...state,closeout:{...closeout,settlements:[...others,entry]}};
  }else if(command.kind==="actual"&&["payment","credit"].includes(command.category)){
+  const amount=decimal.nullable().safeParse(command.amount);if(!amount.success)return null;
   invoiceId=command.invoiceId??null;
-  const others=state.actuals.filter(v=>v.entry_id!==command.entryId),entry:ActualVersion={id:command.requestId,entry_id:command.entryId,version:command.expectedVersion+1,command,amount:command.amount,hours:null,allocations:[],time_entry_id:null,spend_entry_id:null,created_at:""};
+  const others=state.actuals.filter(v=>v.entry_id!==command.entryId),entry:ActualVersion={id:command.requestId,entry_id:command.entryId,version:command.expectedVersion+1,command,amount:amount.data,hours:null,allocations:[],time_entry_id:null,spend_entry_id:null,created_at:""};
   saved={...state,actuals:[...others,entry]};
  }else return null;
  const find=(s:ContractState)=>settlementPosition(s).find(i=>i.id===invoiceId);

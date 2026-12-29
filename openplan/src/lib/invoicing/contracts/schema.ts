@@ -2,21 +2,21 @@ import { closeoutCommandSchemas, type CloseoutState } from "./closeout-schema";
 import { responseCommandSchemas, type ResponseState } from "./response-schema";
 import { deliveryCommandSchemas, type DeliveryState } from "./delivery-schema";
 import { z } from "zod";
-import { decimal } from "@/lib/programs/work-program/reporting";
+import { decimal, quantity } from "@/lib/programs/work-program/reporting";
 import { date, endsAfterStart } from "@/lib/programs/work-program/schema";
 const id = z.string().uuid();
 const optionalId = id.nullable();
 const text = z.string().trim().max(12000);
 const amount = decimal.nullable();
-export const taskSchema = z.object({ id, title: text.min(1).max(300), scope: text, fee: amount, cost: amount, hours: amount, deadline: date.nullable(), deliverableId: optionalId, staff: z.array(z.object({ staffId: id, hours: amount, cost: amount }).strict()).max(100) }).strict();
+export const taskSchema = z.object({ id, title: text.min(1).max(300), scope: text, fee: amount, cost: amount, hours: quantity.nullable(), deadline: date.nullable(), deliverableId: optionalId, staff: z.array(z.object({ staffId: id, hours: quantity.nullable(), cost: amount }).strict()).max(100) }).strict();
 export const authorizationSchema = z.object({startsOn:date, endsOn:date, beneficiary:text.min(1), funding:text, costBasis:text.min(1), eligibility:z.enum(["unassessed","eligible","ineligible"]), eligibilityEvidence:text}).strict().superRefine(endsAfterStart);
-export const baselineSchema = z.object({ billingDirection: z.enum(["outgoing", "received", "internal", "unassessed"]).optional(), authorization: authorizationSchema.optional(), title: text.min(1).max(300), scope: text.min(1), currency: z.string().regex(/^[A-Z]{3}$/), fee: amount, cost: amount, hours: amount, feeBasis: z.enum(["gross_fee", "unassessed"]), feeTerms: text, sourceDocuments: z.array(id).min(1).max(100), approvalEvidence: text, tasks: z.array(taskSchema).min(1).max(1000) }).strict();
+export const baselineSchema = z.object({ billingDirection: z.enum(["outgoing", "received", "internal", "unassessed"]).optional(), authorization: authorizationSchema.optional(), title: text.min(1).max(300), scope: text.min(1), currency: z.string().regex(/^[A-Z]{3}$/), fee: amount, cost: amount, hours: quantity.nullable(), feeBasis: z.enum(["gross_fee", "unassessed"]), feeTerms: text, sourceDocuments: z.array(id).min(1).max(100), approvalEvidence: text, tasks: z.array(taskSchema).min(1).max(1000) }).strict();
 export const allocationSchema = z.object({ taskId: id, deliverableId: optionalId, share: z.number().int().positive().max(10000) }).strict();
 const base = { requestId: id, expectedVersion: z.number().int().nonnegative() };
 export const contractActualSchema = z.object({
  kind: z.literal("actual"), ...base, entryId: id, sourceKey: text.min(1).max(500), sourceReference: text.min(1), entryDate: date,
  category: z.enum(["labor", "expense", "opening", "commitment", "payment", "credit"]), status: z.enum(["draft", "approved", "excluded"]), description: text.min(1), staffId: optionalId,
- hours: amount, amount, valuationBasis: z.enum(["recorded", "cost_rate", "unvalued"]), rateId: optionalId, billable: z.boolean(),
+ hours: quantity.nullable(), amount, valuationBasis: z.enum(["recorded", "cost_rate", "unvalued"]), rateId: optionalId, billable: z.boolean(),
  timeEntryId: optionalId, spendEntryId: optionalId, owpVersionId: optionalId, invoiceId: optionalId,
  allocations: z.array(allocationSchema).max(100), correctionNote: text, openingStart: date.nullable(), openingEnd: date.nullable(), openingBasis: text,
  reconciliationNote: text,
@@ -24,7 +24,7 @@ export const contractActualSchema = z.object({
 export const receivedLineSchema=z.object({description:text.min(1),amount:decimal,treatment:z.enum(["direct","indirect","fixed_fee"]),basis:text.min(1)}).strict();
 export const receivedContentSchema=z.object({number:text.min(1).max(120),date,currency:z.string().regex(/^[A-Z]{3}$/),lines:z.array(receivedLineSchema).min(1).max(200)}).strict();
 export const accountingFields=["externalId","sourceKey","amount","hours","currency"] as const;
-export const accountingRowSchema=z.object({externalId:text.min(1),sourceKey:text.min(1),amount:decimal,hours:amount,currency:z.string().regex(/^[A-Z]{3}$/)}).strict();
+export const accountingRowSchema=z.object({externalId:text.min(1),sourceKey:text.min(1),amount:decimal,hours:quantity.nullable(),currency:z.string().regex(/^[A-Z]{3}$/)}).strict();
 export const contractCommandSchema = z.discriminatedUnion("kind", [
  ...deliveryCommandSchemas,
  ...responseCommandSchemas,
@@ -42,8 +42,8 @@ export const contractCommandSchema = z.discriminatedUnion("kind", [
  z.object({ kind: z.literal("approve"), ...base, baselineId: id, approvalEvidence: text.min(1) }).strict(),
  contractActualSchema,
  z.object({ kind: z.literal("rate"), requestId: id, rateId: id, staffId: id, basis: z.enum(["cost", "billing"]), startsOn: date, endsOn: date, hourlyRate: decimal, sourceReference: text.min(1) }).strict().superRefine(endsAfterStart),
- z.object({ kind: z.literal("estimate"), ...base, taskId: id, asOf: date, hours: amount, cost: amount, basis: text.min(1), progress: z.number().min(0).max(100).nullable(), progressNote: text }).strict(),
- z.object({ kind: z.literal("bill"), requestId: id, invoiceNumber: text.min(1).max(120), invoiceDate: date, dueDate: date.nullable(), retentionPercent: decimal, entryIds: z.array(id).min(1).max(500) }).strict(),
+ z.object({ kind: z.literal("estimate"), ...base, taskId: id, asOf: date, hours: quantity.nullable(), cost: amount, basis: text.min(1), progress: z.number().min(0).max(100).nullable(), progressNote: text }).strict(),
+ z.object({ kind: z.literal("bill"), requestId: id, invoiceNumber: text.min(1).max(120), invoiceDate: date, dueDate: date.nullable(), retentionPercent: quantity, entryIds: z.array(id).min(1).max(500) }).strict(),
  z.object({ kind: z.literal("snapshot"), requestId: id, title: text.min(1).max(300), asOf: date, sourceCutoff: z.string().datetime({ offset: true }), coverageComplete: z.boolean(), coverageEvidence: text.min(1) }).strict(),
 ]);
 export type ContractCommand = z.infer<typeof contractCommandSchema>;

@@ -1,6 +1,6 @@
 import { contractMoney } from "./money";
 import type { ContractCommand } from "./schema";
-import { cents, decimalText } from "@/lib/programs/work-program/reporting";
+import { cents, decimal, decimalText } from "@/lib/programs/work-program/reporting";
 import { inWords } from "@/lib/text/words";
 
 const names: Record<Exclude<ContractCommand["kind"], "actual" | "settlement">, string> = {
@@ -13,12 +13,12 @@ const names: Record<Exclude<ContractCommand["kind"], "actual" | "settlement">, s
 
 /** The number or title a person would know the save by, and its amount. */
 function details(command: ContractCommand, currency: string | null | undefined): (string | null | undefined)[] {
-  const money = (amount: string | null | undefined, own = currency) => amount == null ? null : contractMoney(amount, own);
+  const money = (amount: string | null | undefined, own = currency) => amount == null ? null : contractMoney(decimal.safeParse(amount).data ?? amount, own);
   const hours = (amount: string | null | undefined) => amount == null ? null : `${amount} hours`;
   switch (command.kind) {
     case "settlement": return [command.content.sourceKey, money(command.content.amount, command.content.currency)];
     case "actual": return [command.sourceKey, hours(command.hours), money(command.amount)];
-    case "received_invoice": return [command.content.number, money(decimalText(command.content.lines.reduce((sum, line) => sum + cents(line.amount), BigInt(0))), command.content.currency)];
+    case "received_invoice": return [command.content.number, money(decimalText(command.content.lines.reduce((sum, line) => sum + cents(decimal.parse(line.amount)), BigInt(0))), command.content.currency)];
     case "baseline": return [command.content.title, money(command.content.fee, command.content.currency)];
     case "master_terms": return [money(command.ceiling, command.currency)];
     case "rate": return [command.hourlyRate && `${money(command.hourlyRate)} an hour`];

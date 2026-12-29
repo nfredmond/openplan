@@ -52,7 +52,7 @@ describe("a refused contract entry", () => {
   function settlement() {
     tab("Settlement");
     const form = document.querySelector<HTMLFormElement>("form")!;
-    type(form, { invoiceId: `outgoing:${id(2)}`, sourceKey: "WIRE-7", date: "2026-09-02", amount: "1,250", sourceReference: "Bank notice", documentId: id(3) });
+    type(form, { invoiceId: `outgoing:${id(2)}`, sourceKey: "WIRE-7", date: "2026-09-02", amount: "1,250.123", sourceReference: "Bank notice", documentId: id(3) });
     return form;
   }
 
@@ -64,11 +64,11 @@ describe("a refused contract entry", () => {
     fireEvent.submit(form);
     const alert = await within(form).findByRole("alert");
     const amount = box(form, "amount");
-    expect(alert).toHaveTextContent(`${amount.labels![0].textContent}: Enter a number such as 1250 or 1250.50, with no commas or currency sign.`);
+    expect(alert).toHaveTextContent(`${amount.labels![0].textContent}: Use at most two decimals.`);
     expect(amount).toHaveFocus();
     expect(amount).toHaveAttribute("aria-invalid", "true");
     expect(amount).toHaveAccessibleDescription(alert.textContent!);
-    expect(amount).toHaveValue("1,250");
+    expect(amount).toHaveValue("1,250.123");
     expect(box(form, "sourceKey")).toHaveValue("WIRE-7");
 
     // The next save clears it.
@@ -95,7 +95,7 @@ describe("a refused contract entry", () => {
     server(state, () => Response.json(plainRefusal("Contract delivery authority required"), { status: 403 }));
     render(<ContractManagement userId="planner" initial={state} />);
     const form = settlement();
-    type(form, { amount: "9999.99" });
+    type(form, { amount: "$9,999.99" });
     const button = form.querySelector<HTMLButtonElement>("button:not([type=button])")!;
     const posts = () => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST").length;
     fireEvent.click(button);
@@ -103,7 +103,7 @@ describe("a refused contract entry", () => {
     tab("Go back");
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(posts()).toBe(0);
-    expect(box(form, "amount")).toHaveValue("9999.99");
+    expect(box(form, "amount")).toHaveValue("$9,999.99");
     fireEvent.click(button);
     fireEvent.click(await screen.findByRole("button", { name: "Save it" }));
     const alert = await screen.findByText("Only a project manager, a finance reviewer or a workspace owner can do this.");
@@ -233,7 +233,7 @@ describe("a refused work program entry", () => {
     const form = hours.closest("form")!;
     type(form, { sourceKey: "T-1", sourceReference: "Timesheet", description: "Survey", hours: "1h" });
     fireEvent.submit(form);
-    expect(await within(form).findByText("Hours: Enter a number such as 1250 or 1250.50, with no commas or currency sign.")).toHaveAttribute("role", "alert");
+    expect(await within(form).findByText("Hours: Enter a number such as 1250 or 1250.50.")).toHaveAttribute("role", "alert");
     expect(hours).toHaveFocus();
     expect(hours).toHaveValue("1h");
   });
