@@ -8,3 +8,7 @@ it("sizes run controls by the width of their own panel", () => {
   expect(css).toMatch(/@container run-history[^{}]*\{\s*\.module-run-history-layout/);
   expect(css).not.toContain("flex: 0 0 15rem;");
 });
+
+it("gives the Safety project selector its own row", () => {
+  expect(source("components/safety/safety-workspace.tsx")).toMatch(/action="\/safety" method="get" className="[^"]*basis-full/);
+});
