@@ -1070,6 +1070,7 @@ export default async function EngagementCampaignDetailPage({
               label: category.label,
             }))}
             counts={counts}
+            calendar={{ timeZone: workspaceCalendar.timeZone, source: workspaceCalendar.source }}
           />
         ) : (
           <article className="module-section-surface">

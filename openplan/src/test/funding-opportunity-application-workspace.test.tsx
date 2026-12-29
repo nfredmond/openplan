@@ -150,6 +150,20 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps focus on a section moved by keyboard", async () => {
+    await openWorkspace(applicationPayload());
+    const down = await screen.findByRole("button", { name: "Move Project description and scope down" });
+    fetchMock.mockResolvedValue(
+      jsonResponse(200, { sections: [budgetSectionRow({ sort_order: 0 }), sectionRow({ sort_order: 1 })] })
+    );
+    down.focus();
+    fireEvent.click(down);
+    // Last in the list now, so Move down is off and the row's other button takes over.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move Project description and scope up" }))
+    );
+  });
+
   it("shows a protected code seed in a never-AI budget section and offers explicit code finalization", async () => {
     const provenance = buildSafetySeedPreview(safetySeedFixture()).sections[5].provenance;
     await openWorkspace(applicationPayload({ latestDraftsBySectionId: { [BUDGET_SECTION_ID]: {

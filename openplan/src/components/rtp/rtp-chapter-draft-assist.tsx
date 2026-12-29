@@ -1,6 +1,5 @@
 "use client";
 
-import { inWords } from "@/lib/text/words";
 import { useState } from "react";
 import { ArrowDownToLine, CloudOff, Loader2, PenLine, RefreshCw, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -186,11 +185,10 @@ export function RtpChapterDraftAssist({
         <div className="flex items-start gap-2">
           <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-violet-600 dark:text-violet-300" />
           <div>
-            <h5 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold text-foreground">AI chapter drafting</h5>
+            <h5 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold text-foreground">AI draft</h5>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Drafts grounded prose from this cycle&apos;s recorded readiness, portfolio, funding,
-              engagement, and modeling evidence. Inserted text lands in the editor below for you to
-              edit and save. The chapter content stays operator-authored.
+              Writes a first draft from this plan&apos;s own records. The chapter changes only when
+              you insert the draft and save.
             </p>
           </div>
         </div>
@@ -212,7 +210,7 @@ export function RtpChapterDraftAssist({
           ) : (
             <PenLine className="h-4 w-4" />
           )}
-          {draft ? "Regenerate draft" : "Draft chapter narrative"}
+          {draft ? "Write a new draft" : "Draft this chapter"}
         </Button>
         {draft && draft.status !== "dismissed" ? (
           <Button
@@ -251,8 +249,8 @@ export function RtpChapterDraftAssist({
         <div className="mt-3 flex items-start gap-2 rounded-xl border border-[color:var(--copper)]/40 bg-[color:var(--copper)]/10 px-3 py-2.5 text-xs text-[color:var(--copper)]">
           <CloudOff className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
-            AI drafting is offline: no Anthropic API key is configured for this deployment. New
-            drafts cannot be generated until the key is set.
+            AI drafting is not set up. An owner or admin can add an Anthropic API key in{" "}
+            <a className="underline" href="/workspace#workspace-integrations">settings</a>.
           </p>
         </div>
       ) : null}
@@ -272,7 +270,7 @@ export function RtpChapterDraftAssist({
         <div className="mt-3 space-y-2">
           <p className="text-label font-semibold text-foreground/70">
             AI draft{draft.model ? ` · ${draft.model}` : ""}
-            {draft.status !== "draft" ? ` · ${inWords(draft.status)}` : ""}
+            {draft.status === "accepted" ? " · inserted" : draft.status === "dismissed" ? " · dismissed" : ""}
           </p>
           <DraftGroundingLine draft={draft} />
           {/*
@@ -313,12 +311,7 @@ export function RtpChapterDraftAssist({
             {stripFactCitationTokens(draft.draft_markdown)}
           </div>
         </div>
-      ) : (
-        <p className="mt-3 text-sm text-muted-foreground">
-          No draft yet for this chapter in this session. Generate one to start from a grounded first
-          pass.
-        </p>
-      )}
+      ) : null}
     </div>
   );
 }

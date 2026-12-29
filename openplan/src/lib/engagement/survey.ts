@@ -33,6 +33,19 @@ export type SurveyQuestionType = (typeof SURVEY_QUESTION_TYPES_LIST)[number];
 // not privacy suppression), so it is its own constant.
 export const SURVEY_SMALL_SAMPLE_N = 10;
 export const SURVEY_FREE_TEXT_HARD_MAX = 5000;
+
+/** Text a planner types into a survey, refused with the reason and the limit. */
+function plannerText(name: string, max: number) {
+  return z.string().trim().max(max, `That ${name} is too long. Use ${max.toLocaleString("en-US")} characters or fewer.`);
+}
+export const surveyOptionLabelSchema = plannerText("option name", 500).min(1, "Enter an option name.");
+export const surveyPromptSchema = plannerText("question", 2000).min(1, "Enter a question.");
+export const surveyHelpTextSchema = plannerText("help text", 2000);
+
+/** The first refusal about one of the named typed fields, or the route's own words. */
+export function typedFieldProblem(error: z.ZodError, fields: string[], fallback: string): string {
+  return error.issues.find((issue) => fields.includes(String(issue.path[0])))?.message ?? fallback;
+}
 export const SURVEY_BUDGET_TOLERANCE = 1e-6;
 export const SURVEY_FILE_MAX_FILES_HARD_CAP = 5;
 
