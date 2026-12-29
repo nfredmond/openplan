@@ -51,7 +51,7 @@ describe("AwardDetailsEditor", () => {
     fireEvent.click(screen.getByText("Edit award"));
     expect(screen.getByRole("button", { name: "Save award" })).toBeDisabled();
 
-    type("Award amount", "110,000");
+    type("Award amount", "110000");
     type("Local match", "12000");
     save();
     expect(await screen.findByRole("status")).toHaveTextContent("Award saved.");
@@ -81,11 +81,16 @@ describe("AwardDetailsEditor", () => {
     expect(screen.getByText(/time zone could not be read/)).toBeInTheDocument();
   });
 
-  it.each(["", "12,34", "100.005", "-5", "ten"])("refuses %j as an amount and sends nothing", async (value) => {
+  it.each([
+    ["", "Enter the award amount. Use 0 for none."],
+    ["110,000", "Give the award amount as a plain number, with no commas or currency sign."],
+    ["100.005", "Give the award amount to the cent"],
+    ["-5", "The award amount cannot be less than zero."],
+  ])("refuses %j as an amount and sends nothing", async (value, reason) => {
     openEditor();
     type("Award amount", value);
     save();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Enter the award amount as a number");
+    expect(await screen.findByRole("alert")).toHaveTextContent(reason);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

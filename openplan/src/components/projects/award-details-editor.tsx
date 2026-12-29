@@ -8,6 +8,7 @@ import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
+import { readTypedAmount } from "@/lib/money/typed-amount";
 import {
   FUNDING_AWARD_CLOSED_SPENDING_STATUS,
   FUNDING_AWARD_MATCH_POSTURE_OPTIONS,
@@ -51,17 +52,6 @@ type Props = {
   workspaceCalendar: WorkspaceCalendar | null;
 };
 
-/** Up to twelve whole digits and two decimals, the size of the award's money columns. */
-const TYPED_AMOUNT = /^\$?(\d{1,12}|\d{1,3}(?:,\d{3}){1,3})(\.\d{1,2})?$/;
-
-function typedAmount(value: string, label: string): number {
-  const text = value.trim();
-  if (!TYPED_AMOUNT.test(text)) {
-    throw new Error(`Enter the ${label} as a number with no more than two decimals. Use 0 for none.`);
-  }
-  return Number(text.replace(/[$,]/g, ""));
-}
-
 function toDraft(award: EditableAward, workspaceCalendar: WorkspaceCalendar | null): Draft {
   return {
     title: award.title,
@@ -87,8 +77,10 @@ function changedFields(initial: Draft, draft: Draft, calendar: WorkspaceCalendar
     ["matchAmount", "match amount"],
   ] as const) {
     if (draft[name].trim() === initial[name]) continue;
-    const amount = typedAmount(draft[name], label);
-    if (amount !== Number(initial[name])) patch[name] = amount;
+    const amount = readTypedAmount(draft[name], label);
+    if (!amount.ok) throw new Error(amount.message);
+    if (amount.value === null) throw new Error(`Enter the ${label}. Use 0 for none.`);
+    if (amount.value !== Number(initial[name])) patch[name] = amount.value;
   }
   for (const name of ["matchPosture", "spendingStatus", "riskFlag"] as const) {
     if (draft[name] !== initial[name]) patch[name] = draft[name];
