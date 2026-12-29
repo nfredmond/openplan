@@ -35,8 +35,8 @@ function menuChoices(openTestId: string, label: string): Choice[] {
 
 const milestone = (phase: string) =>
   ({ id: "m-1", title: "Checkpoint", status: "scheduled", milestone_type: "schedule", phase_code: phase, target_date: "2026-09-15", actual_date: null, summary: null, notes: null, owner_label: null, assignee_user_id: null, created_at: "2026-08-01T00:00:00.000Z" }) as unknown as MilestoneRow;
-const submittal = (type: string) =>
-  ({ id: "s-1", title: "Sent item", status: "draft", submittal_type: type, due_date: "2026-09-20", submitted_at: null, review_cycle: 1, agency_label: null, notes: null, reference_number: null, assignee_user_id: null, created_at: "2026-08-01T00:00:00.000Z" }) as unknown as SubmittalRow;
+const submittal = (type: string, status = "draft") =>
+  ({ id: "s-1", title: "Sent item", status, submittal_type: type, due_date: "2026-09-20", submitted_at: null, review_cycle: 1, agency_label: null, notes: null, reference_number: null, assignee_user_id: null, created_at: "2026-08-01T00:00:00.000Z" }) as unknown as SubmittalRow;
 
 function renderBoard(milestones: MilestoneRow[], submittals: SubmittalRow[]) {
   const summary = buildProjectControlsSummary(milestones, submittals, [], undefined, "2026-08-20T00:00:00.000Z");
@@ -113,6 +113,16 @@ describe("a saved record reads the way its menu did", () => {
         expect(detail.startsWith(label), detail).toBe(true);
         expect(detail).not.toMatch(/packet packet|package packet/i);
       }
+
+      // Sent, the packet stays on the board's deadline list as with the reviewer.
+      const sent = [submittal(value, "submitted")];
+      const sentDetail = buildProjectControlsSummary([], sent, [], undefined, "2026-08-20T00:00:00.000Z").deadlineSummary.items[0]?.detail ?? "";
+      expect(sentDetail.startsWith(label), sentDetail).toBe(true);
+      expect(sentDetail).toContain("is with the reviewer");
+      expect(sentDetail).not.toMatch(/packet packet|package packet/i);
+      renderBoard([], sent);
+      expect(screen.getByText(sentDetail), value).toBeTruthy();
+      cleanup();
     }
   });
 

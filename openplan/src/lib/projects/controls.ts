@@ -228,7 +228,7 @@ export function buildProjectControlsSummary(
         title: item.title,
         deadlineAt: item.due_date,
         label: "With reviewer",
-        detail: `${item.submittal_type ? `${item.submittal_type} packet` : "Project packet"} ${item.agency_label ? `for ${item.agency_label}` : ""} is with the reviewer. Due date ${item.due_date}.`.replace(/ {2,}/g, " "),
+        detail: `${item.submittal_type ? submittalPacketLabel(item.submittal_type) : "Project packet"} ${item.agency_label ? `for ${item.agency_label}` : ""} is with the reviewer. Due date ${item.due_date}.`.replace(/ {2,}/g, " "),
         tone: "info" as const,
         isOverdue: false,
         targetId: PROJECT_CONTROL_TARGET_IDS.submittal,
