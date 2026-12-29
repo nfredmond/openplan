@@ -194,7 +194,7 @@ describe("buildGrantEvidenceReadinessCues", () => {
     const withSynthesis = buildGrantEvidenceReadinessCues(baseOpportunity, buildEvidence(), null, engagement);
     const synthesizedCue = withSynthesis.find((cue) => cue.key === "community-engagement");
     expect(synthesizedCue).toMatchObject({ label: "Community input synthesized", tone: "success" });
-    expect(synthesizedCue?.detail).toContain("42 approved comment(s)");
+    expect(synthesizedCue?.detail).toContain("42 approved comments");
     expect(synthesizedCue?.detail).toContain(ENGAGEMENT_NARRATIVE_CAVEAT);
 
     const unsynthesized = buildGrantEvidenceReadinessCues(baseOpportunity, buildEvidence(), null, {

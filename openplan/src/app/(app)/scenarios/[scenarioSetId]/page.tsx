@@ -1091,7 +1091,7 @@ export default async function ScenarioSetDetailPage({
                 <h2 className="module-section-title">Assumptions, data, and measured indicators</h2>
                 <p className="module-section-description">
                   What this scenario set assumes, where those numbers came from, and what was measured
-                  against them. A comparison that cannot name these is a number without a defence, and
+                  against them. A comparison that cannot name these is a number without a defense, and
                   until now OpenPlan had the records but offered no way to write or read them.
                 </p>
               </div>

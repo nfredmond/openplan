@@ -21,7 +21,7 @@ import { EngagementNotificationsInbox } from "@/components/engagement/notificati
 import { EngagementPublicLinkCompact } from "@/components/engagement/engagement-public-link-compact";
 import { EngagementCampaignCreatedNotice } from "@/components/engagement/campaign-created-notice";
 import { EngagementBulkModeration, type BulkItem } from "@/components/engagement/engagement-bulk-moderation";
-import { CampaignTranslationsPanel } from "@/components/engagement/campaign-translations-panel";
+import { CampaignTranslationsPanelLazy } from "@/components/engagement/campaign-translations-panel-lazy";
 import { CampaignLinkedReportsSection } from "@/components/engagement/campaign-linked-reports-section";
 import { CampaignHandoffReadinessSection } from "@/components/engagement/campaign-handoff-readiness-section";
 import { loadCampaignReportProjects, loadCoveredProjectReports } from "@/lib/engagement/campaign-projects";
@@ -45,20 +45,18 @@ import {
   readNearbyCrashes,
 } from "@/lib/engagement/crash-corroboration";
 import { PageTabPanel } from "@/components/ui/page-tab-panel";
-import { PAGE_TAB_QUERY_KEY, resolvePageTab } from "@/lib/ui/page-tabs";
+import { PAGE_TAB_QUERY_KEY, pageTabHref, resolvePageTab } from "@/lib/ui/page-tabs";
 import { buildCampaignTabs } from "./_tabs";
 import { CampaignModerationSummary } from "./_components/campaign-moderation-summary";
+import { CampaignRtpAttachment } from "./_components/campaign-rtp-attachment";
 import { loadCampaignRowForRequest } from "./_components/campaign-row-for-request";
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
+import { counted } from "@/lib/text/words";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { buildEngagementCommentMatrixPreview } from "@/lib/engagement/comment-matrix";
 import { getEngagementHandoffReadiness, getEngagementPublicReviewCopyGuard } from "@/lib/engagement/readiness";
-import {
-  loadSurveyBuilderDefinition,
-  aggregateCampaignSurvey,
-  countSurveyResponsesAwaitingReview,
-} from "@/lib/engagement/survey-responses";
+import { loadSurveyBuilderDefinition, aggregateCampaignSurvey, countWaitingSurveyResponses } from "@/lib/engagement/survey-responses";
 import { loadCloseLoopEntries } from "@/lib/engagement/close-loop";
 import { loadOperatorNotifications } from "@/lib/notifications/engagement";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
@@ -210,10 +208,37 @@ export default async function EngagementCampaignDetailPage({
   const crashRadiusMeters = clampCrashProximityMeters(query.crashRadius);
 
   const reads = new ReadFailureLog();
+  // Made before any read starts: an install without its service key stops here, with nothing left running.
+  const surveyReader = createServiceRoleClient();
 
-  const reportProjects = await loadCampaignReportProjects(supabase, campaign);
-  const projectCoverageUnreadable = reads.check("the projects this campaign covers", reportProjects);
-  const [projectResult, categoriesResult, itemsResult, projectsResult, reportsResult, rtpCycleResult, rtpChapterResult, publicSlugResult, crashCorroborationResult] = await Promise.all([
+  // ONE WAVE. Every read on this page needs only the campaign row, which the
+  // caller's own client has already returned, so they all start together. Two
+  // chains wait for an earlier answer: the reports on the covered projects
+  // (then their sections and packets), and the near-duplicate check, which
+  // needs two comments. Failed reads are still named below in the same order.
+  const reportProjectsRead = loadCampaignReportProjects(supabase, campaign);
+  const reportsRead = reportProjectsRead.then(async (coverage) => {
+    const reportsResult = await loadCoveredProjectReports(supabase, campaign.workspace_id, coverage);
+    const reportIds = ((reportsResult.data ?? []) as ReportRow[]).map((report) => report.id);
+    const [reportSectionLinksResult, reportArtifactsResult] = reportIds.length
+      ? await Promise.all([
+          supabase.from("report_sections").select("report_id, section_key, enabled, config_json").in("report_id", reportIds),
+          supabase.from("report_artifacts").select("report_id, generated_at").in("report_id", reportIds),
+        ])
+      : [
+          { data: [], error: null },
+          { data: [], error: null },
+        ];
+    return { reportsResult, reportSectionLinksResult, reportArtifactsResult };
+  });
+  const itemsRead = readEveryPage((from, to) => supabase
+    .from("engagement_items")
+    .select(
+      "id, campaign_id, category_id, title, body, submitted_by, status, source_type, moderation_notes, latitude, longitude, geometry, photo_path, votes_count, parent_item_id, metadata_json, created_at, updated_at"
+    )
+    .eq("campaign_id", campaign.id)
+    .order("updated_at", { ascending: false }).order("id", { ascending: true }).range(from, to)).then((result) => ({ data: result.complete ? result.rows : [], error: result.complete ? null : result.error ?? { message: "The complete contribution list could not be loaded." } }));
+  const recordsRead = Promise.all([
     campaign.project_id
       ? supabase
           .from("projects")
@@ -227,15 +252,9 @@ export default async function EngagementCampaignDetailPage({
       .eq("campaign_id", campaign.id)
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true }),
-    readEveryPage((from, to) => supabase
-      .from("engagement_items")
-      .select(
-        "id, campaign_id, category_id, title, body, submitted_by, status, source_type, moderation_notes, latitude, longitude, geometry, photo_path, votes_count, parent_item_id, metadata_json, created_at, updated_at"
-      )
-      .eq("campaign_id", campaign.id)
-      .order("updated_at", { ascending: false }).order("id", { ascending: true }).range(from, to)).then((result) => ({ data: result.complete ? result.rows : [], error: result.complete ? null : result.error ?? { message: "The complete contribution list could not be loaded." } })),
+    itemsRead,
     supabase.from("projects").select("id, name").eq("workspace_id", campaign.workspace_id).order("updated_at", { ascending: false }),
-    loadCoveredProjectReports(supabase, campaign.workspace_id, reportProjects),
+    reportsRead,
     // The RTP cycle (and chapter, when one is targeted) this campaign feeds.
     // Until the console read these, the attachment was set only from the RTP
     // side and was invisible here — a moderator classifying plan comments had
@@ -260,6 +279,92 @@ export default async function EngagementCampaignDetailPage({
     // lives with the planner.
     readNearbyCrashes(supabase, campaign.workspace_id, campaign.id, crashRadiusMeters),
   ]);
+  // Participation insights (E3): sentiment for the hotspot test is AI-derived
+  // from the campaign's E1 synthesis (a proxy), never a column.
+  const negativeItemIds = negativeItemIdsFromSyntheses([campaign.ai_synthesis_json]);
+  const [
+    reportProjects,
+    [projectResult, categoriesResult, itemsResult, projectsResult, { reportsResult, reportSectionLinksResult, reportArtifactsResult }, rtpCycleResult, rtpChapterResult, publicSlugResult, crashCorroborationResult],
+    surveyQuestions,
+    surveyResults,
+    surveyWaiting,
+    closeLoopEntries,
+    notifications,
+    [layerAccess, contextLayers, publishedContextLayers, portalPlaceCandidates, loadedCalendar],
+    { analysis: hotspots },
+    demographicsSource,
+    nearDuplicates,
+    translationState,
+    machineTranslationAvailable,
+  ] = await Promise.all([
+    reportProjectsRead,
+    recordsRead,
+    loadSurveyBuilderDefinition(supabase, campaign.id),
+    // Survey RESULTS read the sensitive response tables → service-role (RLS proven
+    // by the campaign membership check above). Reads stay confined to survey-responses.ts.
+    aggregateCampaignSurvey(surveyReader, campaign.id, campaign.configuration_version_id),
+    countWaitingSurveyResponses(surveyReader, campaign.id),
+    // Close-loop entries are operator-authored (RLS client is fine — membership proven above).
+    loadCloseLoopEntries(supabase, campaign.id),
+    // Operator inbox — engagement_notifications has a member SELECT policy, so the
+    // RLS client reads it directly (defense-in-depth with the membership proof above).
+    loadOperatorNotifications(supabase, campaign.id, { limit: 30 }),
+    // The role comes from the same check the upload route uses, so the page and
+    // the API agree on who gets a button. The layer summaries carry no geometry;
+    // the participant read adds it for published layers only, as residents see
+    // them. The place candidates are the ones the public page reads.
+    Promise.all([
+      loadCampaignAccess(supabase, campaign.id, user.id, "engagement.write"),
+      loadCampaignContextLayerSummaries(supabase, campaign.id),
+      loadParticipantContextLayers(supabase, campaign.id),
+      loadPortalPlaceCandidates(supabase, {
+        id: campaign.id,
+        workspace_id: campaign.workspace_id,
+        project_id: campaign.project_id,
+      }),
+      loadWorkspaceCalendar(supabase, campaign.workspace_id),
+    ]),
+    loadSentimentHotspots(supabase, {
+      workspaceId: campaign.workspace_id,
+      campaignId: campaign.id,
+      negativeItemIds,
+    }),
+    // E5a — k-anonymized self-reported demographics (only when the campaign opted
+    // in). The SOURCE, not the summary: a failed aggregate read used to arrive here
+    // as an empty one and render as "no respondents have shared demographics yet".
+    loadSelfReportedDemographicsSource(supabase, campaign.id, {
+      collectionEnabled: campaign.demographics_enabled,
+    }),
+    // E9 — fuzzy near-duplicate groups (pg_trgm) to help moderators collapse
+    // paraphrased/re-posted comments the exact fingerprint check misses.
+    itemsRead.then(async (itemsResult) =>
+      itemsResult.data.length >= 2
+        ? (await loadNearDuplicates(supabase, { workspaceId: campaign.workspace_id, campaignId: campaign.id })).analysis
+        : null
+    ),
+    // LANGUAGE ACCESS — what this campaign says in each of the languages the
+    // portal can be read in, and what may honestly be claimed about that.
+    //
+    // Read through the CALLER's client on purpose: `engagement_content_translations`
+    // has a member SELECT policy, so this is defense-in-depth with the membership
+    // the campaign read above already proved, and a viewer sees the same coverage
+    // an editor does (they simply get no controls).
+    //
+    // The reads inside are independently failure-tolerant, and one of those
+    // failures is a REAL state right now rather than a hypothesis: the migration
+    // that creates the table is not applied in every environment, and a select
+    // against a missing relation errors. `coverage` then arrives NULL and the panel
+    // says the answer is unknown — it must never draw a "not translated" card for
+    // every language out of a database failure, because that is a claim about the
+    // agency.
+    loadCampaignTranslationState(supabase, campaign),
+    // Whether the MODEL is reachable, asked inside the workspace's own integration
+    // context so a workspace holding its own key is not told the deployment has
+    // none. With no key the panel drops the suggestion controls and says why —
+    // hand authoring is the capability, the model is only an accelerator.
+    withWorkspaceIntegrationContext(campaign.workspace_id, async () => hasAnthropicAccess()),
+  ]);
+  const projectCoverageUnreadable = reads.check("the projects this campaign covers", reportProjects);
 
   // Named in the moderator's words, because these labels are read back in a
   // sentence at the top of the page.
@@ -282,27 +387,15 @@ export default async function EngagementCampaignDetailPage({
   const projects = projectsResult.data;
   const reports = reportsResult.data;
 
-  const surveyQuestions = await loadSurveyBuilderDefinition(supabase, campaign.id);
-  // Survey RESULTS read the sensitive response tables → service-role (RLS proven
-  // by the campaign membership check above). Reads stay confined to survey-responses.ts.
-  const surveyResults = await aggregateCampaignSurvey(createServiceRoleClient(), campaign.id, campaign.configuration_version_id);
   // A count that came back with an error is not a count. One failed read left
   // "N approved responses" above "No active survey questions", and another
   // took the whole panel away as if nobody had answered.
   const surveyResultsUnreadable = reads.check("this campaign's survey results", surveyResults);
-  // Survey responses nobody has decided on yet. Results show approved responses
-  // only, so without this count a campaign with 45 unreviewed responses showed
-  // "Review queue 0" and a blank where the results would be. Null means the
-  // count could not be read, which is not zero.
-  const surveyWaiting = await countSurveyResponsesAwaitingReview(createServiceRoleClient(), campaign.id);
-  const surveyWaitingCount = reads.check("survey responses waiting for review", surveyWaiting)
-    ? null
-    : surveyWaiting.pending + surveyWaiting.flagged;
-  // Close-loop entries are operator-authored (RLS client is fine — membership proven above).
-  const closeLoopEntries = await loadCloseLoopEntries(supabase, campaign.id);
-  // Operator inbox — engagement_notifications has a member SELECT policy, so the
-  // RLS client reads it directly (defense-in-depth with the membership proof above).
-  const notifications = await loadOperatorNotifications(supabase, campaign.id, { limit: 30 });
+  // Survey responses wait for review as comments do. A count that could not be
+  // read is null: named above, and shown nowhere as zero.
+  reads.check("how many survey responses wait for review", surveyWaiting);
+  const surveyWaitingCount = surveyWaiting.count;
+  const surveyWaitingLabel = surveyWaitingCount ? `${counted(surveyWaitingCount, "survey response")} waiting` : null;
   const builderCategories = ((categories ?? []) as Array<{ id: string; label: string }>).map((category) => ({
     id: category.id,
     label: category.label,
@@ -331,27 +424,6 @@ export default async function EngagementCampaignDetailPage({
   const categorySummaries = counts.categoryCounts.filter((category) => category.categoryId !== null);
   const uncategorizedSummary = counts.categoryCounts.find((category) => category.categoryId === null) ?? null;
   const reportRecords = (reports ?? []) as ReportRow[];
-  const [reportSectionLinksResult, reportArtifactsResult] = reportRecords.length
-    ? await Promise.all([
-        supabase
-          .from("report_sections")
-          .select("report_id, section_key, enabled, config_json")
-          .in(
-            "report_id",
-            reportRecords.map((report) => report.id)
-          ),
-        supabase
-          .from("report_artifacts")
-          .select("report_id, generated_at")
-          .in(
-            "report_id",
-            reportRecords.map((report) => report.id)
-          ),
-      ])
-    : [
-        { data: [], error: null },
-        { data: [], error: null },
-      ];
   // These two decide whether a report is labelled "Campaign source linked" or
   // "Project-linked only", and how fresh its packet is. A failed section read
   // silently demotes every report to project-linked — a statement that the
@@ -432,53 +504,12 @@ export default async function EngagementCampaignDetailPage({
     (item) => item.geometry !== null || (item.latitude !== null && item.longitude !== null)
   );
 
-  // THE CAMPAIGN'S GIS CONTEXT, AND WHO MAY CHANGE IT.
-  //
-  // Role comes from `loadCampaignAccess` — the SAME function the upload route
-  // gates on, called with the same action — so the panel and the API cannot
-  // disagree about who gets a button. RLS proved this user is IN the workspace;
-  // it did not prove their role. A viewer shown a control the route will 403 is
-  // a worse screen than no control, and a member denied one they are allowed to
-  // press is a capability nobody can reach.
-  //
-  // Two reads of the layer table, deliberately. The summary projection carries
-  // no geometry, because a campaign with a dozen parcel layers must not ship
-  // every polygon to a management list. The participant projection carries the
-  // geometry and only PUBLISHED layers, and it is the same call the portal
-  // makes, so a moderator reviews located comments against exactly what the
-  // resident was looking at when they wrote them — "move it to the other side"
-  // is no more reviewable over a blank basemap than it was writable over one.
-  // The publish flow's campaign-area advisory reads the SAME candidates the
-  // public portal and the campaign GET route read (`loadPortalPlaceCandidates`),
-  // so what the flow says about the campaign's area is the fact residents get,
-  // not a second calculation. Its three-state answer already keeps a failed
-  // read from arriving as "no area". The workspace calendar names the
-  // participation dates in staff sentences; a failed read answers UTC and the
-  // sentence names the zone.
-  const [layerAccess, contextLayers, publishedContextLayers, portalPlaceCandidates, workspaceCalendar] = await Promise.all([
-    loadCampaignAccess(supabase, campaign.id, user.id, "engagement.write"),
-    loadCampaignContextLayerSummaries(supabase, campaign.id),
-    loadParticipantContextLayers(supabase, campaign.id),
-    loadPortalPlaceCandidates(supabase, {
-      id: campaign.id,
-      workspace_id: campaign.workspace_id,
-      project_id: campaign.project_id,
-    }),
-    loadWorkspaceCalendar(supabase, campaign.workspace_id),
-  ]);
   reads.check("your role in this workspace", layerAccess);
   const canManageContextLayers = "allowed" in layerAccess && Boolean(layerAccess.allowed);
 
   // Participation insights (E3): the heatmap, the intake trend, and the
-  // screening-grade spatial hotspot test. Sentiment for the hotspot test is
-  // AI-derived from the campaign's E1 synthesis (a proxy), never a column.
-  const negativeItemIds = negativeItemIdsFromSyntheses([campaign.ai_synthesis_json]);
+  // screening-grade spatial hotspot test.
   const negativeItemIdSet = new Set(negativeItemIds);
-  const { analysis: hotspots } = await loadSentimentHotspots(supabase, {
-    workspaceId: campaign.workspace_id,
-    campaignId: campaign.id,
-    negativeItemIds,
-  });
   const heatmapPoints: HeatmapPoint[] = (
     (items ?? []) as Array<{
       id: string;
@@ -497,14 +528,8 @@ export default async function EngagementCampaignDetailPage({
     }));
   const intakeTrend = buildDailyIntake(
     (items ?? []) as Array<{ created_at?: string | null; updated_at?: string | null }>,
-    { timeZone: workspaceCalendar.timeZone }
+    { timeZone: loadedCalendar.timeZone }
   );
-  // E5a — k-anonymized self-reported demographics (only when the campaign opted
-  // in). The SOURCE, not the summary: a failed aggregate read used to arrive here
-  // as an empty one and render as "no respondents have shared demographics yet".
-  const demographicsSource = await loadSelfReportedDemographicsSource(supabase, campaign.id, {
-    collectionEnabled: campaign.demographics_enabled,
-  });
   // E5c — read the two representativeness screens against each other. Pure over
   // caches the page already holds, so it costs nothing extra to compute and
   // degrades in both directions: no self-reported side never reads as
@@ -513,12 +538,6 @@ export default async function EngagementCampaignDetailPage({
     ecological: campaign.representativeness_json,
     selfReported: demographicsSource,
   });
-  // E9 — fuzzy near-duplicate groups (pg_trgm) to help moderators collapse
-  // paraphrased/re-posted comments the exact fingerprint check misses.
-  const nearDuplicates =
-    (items?.length ?? 0) >= 2
-      ? (await loadNearDuplicates(supabase, { workspaceId: campaign.workspace_id, campaignId: campaign.id })).analysis
-      : null;
   const nearDuplicateSnippetById = new Map(
     ((items ?? []) as Array<{ id: string; body: string; status: string | null }>).map((item) => [
       item.id,
@@ -534,30 +553,6 @@ export default async function EngagementCampaignDetailPage({
     (items ?? []) as Array<{ id: string; body: string; status: string | null; metadata_json?: unknown }>
   );
 
-  // LANGUAGE ACCESS — what this campaign says in each of the languages the
-  // portal can be read in, and what may honestly be claimed about that.
-  //
-  // Read through the CALLER's client on purpose: `engagement_content_translations`
-  // has a member SELECT policy, so this is defense-in-depth with the membership
-  // the campaign read above already proved, and a viewer sees the same coverage
-  // an editor does (they simply get no controls).
-  //
-  // The reads inside are independently failure-tolerant, and one of those
-  // failures is a REAL state right now rather than a hypothesis: the migration
-  // that creates the table is not applied in every environment, and a select
-  // against a missing relation errors. `coverage` then arrives NULL and the panel
-  // says the answer is unknown — it must never draw a "not translated" card for
-  // every language out of a database failure, because that is a claim about the
-  // agency.
-  const translationState = await loadCampaignTranslationState(supabase, campaign);
-  // Whether the MODEL is reachable, asked inside the workspace's own integration
-  // context so a workspace holding its own key is not told the deployment has
-  // none. With no key the panel drops the suggestion controls and says why —
-  // hand authoring is the capability, the model is only an accelerator.
-  const machineTranslationAvailable = await withWorkspaceIntegrationContext(campaign.workspace_id, async () =>
-    hasAnthropicAccess()
-  );
-
   // MODERATION HONESTY. A live portal shows APPROVED comments only, so a
   // campaign that is live with submissions waiting and nothing yet approved is
   // publicly indistinguishable from a campaign nobody responded to — "0
@@ -565,8 +560,8 @@ export default async function EngagementCampaignDetailPage({
   // states that plainly, near the top, from the same portal-state function the
   // publish gate uses. It is withheld when the comments could not be read: a
   // failed read licenses no count, in either direction.
-  const recordCalendar = verifiedCalendar(workspaceCalendar);
-  const portalStateNow = getPublicPortalState(campaign, { timeZone: workspaceCalendar.timeZone });
+  const workspaceCalendar = verifiedCalendar(loadedCalendar);
+  const portalStateNow = getPublicPortalState(campaign, { timeZone: loadedCalendar.timeZone });
   const awaitingReviewCount = counts.moderationQueue.actionableCount;
   const showModerationHonestyBanner =
     !itemsUnreadable &&
@@ -626,6 +621,8 @@ export default async function EngagementCampaignDetailPage({
     requestedTab,
     campaign.status === "draft" ? "setup" : "responses",
   );
+  // Keeps the rest of the query, as the tab strip does.
+  const responsesHref = pageTabHref(`/engagement/${campaign.id}`, "responses", query);
   return (
     <section className="module-page grid-cols-[minmax(0,1fr)]">
       <CartographicSurfaceWide /><PlanningContextStripForProject requestedProjectId={query.projectId} project={project} error={projectResult.error} />
@@ -646,6 +643,18 @@ export default async function EngagementCampaignDetailPage({
                   ? `${counts.statusCounts.flagged} flagged`
                   : "No flagged items"}
             </span>
+            {!surveyWaitingLabel ? null : canManageContextLayers ? (
+              // To the review list itself, so it also moves a reader already on Responses.
+              <Link
+                href={`${responsesHref}#survey-review`}
+                className="text-label text-muted-foreground underline underline-offset-2 hover:text-foreground"
+              >
+                {surveyWaitingLabel}
+              </Link>
+            ) : (
+              // A viewer has no review list to open, so this is not a link.
+              <span className="text-label text-muted-foreground">{surveyWaitingLabel}</span>
+            )}
           </>
         }
         description={
@@ -671,7 +680,7 @@ export default async function EngagementCampaignDetailPage({
             } waiting for review. Residents currently see none of them. The public page shows approved comments only.`}
             action={
               activeTab === "responses" ? null : (
-                <Link href={`/engagement/${campaign.id}?tab=responses`} className="module-inline-action w-fit">
+                <Link href={responsesHref} className="module-inline-action w-fit">
                   Review comments
                 </Link>
               )
@@ -684,7 +693,7 @@ export default async function EngagementCampaignDetailPage({
 
       {/* Above the tab strip on purpose: whether residents can reach this
           campaign, and the link they use, matters on every tab. */}
-      <EngagementPublicLinkCompact campaign={campaign} publicSlug={publicSlug} timeZone={workspaceCalendar.timeZone} canManage={canManageContextLayers} />
+      <EngagementPublicLinkCompact campaign={campaign} publicSlug={publicSlug} timeZone={loadedCalendar.timeZone} canManage={canManageContextLayers} />
 
       <PageTabNav
         tabs={campaignTabs}
@@ -715,7 +724,7 @@ export default async function EngagementCampaignDetailPage({
               campaign={campaign}
               campaignArea={publishChecklistMapArea(portalPlaceCandidates)}
               projectArea={portalPlaceCandidates.projectReference ?? null}
-              timeZone={workspaceCalendar.timeZone}
+              timeZone={loadedCalendar.timeZone}
             />
           ) : null}
 
@@ -771,7 +780,7 @@ export default async function EngagementCampaignDetailPage({
                       <MetaItem>{Math.round(category.shareOfItems * 100)}% of campaign items</MetaItem>
                       <MetaItem>{category.pendingCount} pending</MetaItem>
                       <MetaItem>{category.approvedCount} approved</MetaItem>
-                      <MetaItem>Last activity {formatWorkspaceRecordTime(category.lastActivityAt, recordCalendar)}</MetaItem>
+                      <MetaItem>Last activity {formatWorkspaceRecordTime(category.lastActivityAt, workspaceCalendar)}</MetaItem>
                     </MetaList>
                     {canManageContextLayers && categories?.find(row => row.id === category.categoryId) ? <EngagementCategoryEditor key={categories.find(row => row.id === category.categoryId)!.updated_at} campaignId={campaign.id} category={categories.find(row => row.id === category.categoryId)!} /> : null}
                   </div>
@@ -791,7 +800,7 @@ export default async function EngagementCampaignDetailPage({
                     <MetaList>
                       <MetaItem>{uncategorizedSummary.pendingCount} pending</MetaItem>
                       <MetaItem>{uncategorizedSummary.flaggedCount} flagged</MetaItem>
-                      <MetaItem>Last activity {formatWorkspaceRecordTime(uncategorizedSummary.lastActivityAt, recordCalendar)}</MetaItem>
+                      <MetaItem>Last activity {formatWorkspaceRecordTime(uncategorizedSummary.lastActivityAt, workspaceCalendar)}</MetaItem>
                     </MetaList>
                   </div>
                 ) : null}
@@ -815,7 +824,7 @@ export default async function EngagementCampaignDetailPage({
             canWrite={canManageContextLayers}
           />
 
-          <CampaignTranslationsPanel
+          <CampaignTranslationsPanelLazy
             key={`${user.id}:${campaign.workspace_id}:${campaign.id}`}
             userId={user.id}
             workspaceId={campaign.workspace_id}
@@ -884,78 +893,14 @@ export default async function EngagementCampaignDetailPage({
           </>
           ) : null}
 
-          {/*
-            THE RTP ATTACHMENT, VISIBLE FROM THE CAMPAIGN SIDE. These two columns
-            were written only by the RTP cycle page's campaign creator and read by
-            nothing on this console, so a moderator triaging comments collected
-            for a plan could not see which plan. The display lives here; the edit
-            lives in Campaign metadata below (the same PATCH the rest of the
-            metadata uses).
-          */}
-          <article className="module-section-surface">
-            <div className="module-section-header">
-              <div className="module-section-heading">
-                <p className="module-section-label">Regional plan</p>
-                <h2 className="module-section-title">RTP attachment</h2>
-                <p className="module-section-description">
-                  The Regional Transportation Plan these comments feed, so they reach its comment
-                  responses without being sorted again by hand.
-                </p>
-              </div>
-            </div>
-            <div className="mt-5">
-              {campaign.rtp_cycle_id === null ? (
-                <p className="text-sm text-muted-foreground">
-                  This campaign is not attached to an RTP cycle. If its comments belong to a plan,
-                  attach one under Campaign metadata below.
-                </p>
-              ) : rtpCycleUnreadable ? (
-                <StateBlock
-                  tone="danger"
-                  title="Linked RTP cycle unavailable"
-                  description="This campaign is attached to an RTP cycle, but that record could not be loaded. The attachment is still in place. This is a failed read, not a missing attachment."
-                  compact
-                />
-              ) : !rtpCycle ? (
-                <StateBlock
-                  tone="warning"
-                  title="Linked RTP cycle not found"
-                  description="This campaign records an attachment to an RTP cycle, but no such cycle came back. It may have been deleted; the attachment can be cleared or repointed under Campaign metadata below."
-                  compact
-                />
-              ) : (
-                <div className="module-record-row">
-                  <div className="module-record-head">
-                    <div className="module-record-main">
-                      <div className="module-record-kicker">
-                        <StatusBadge tone="info">{titleizeEngagementValue(rtpCycle.status)}</StatusBadge>
-                        <span className="text-sm font-semibold text-foreground">{rtpCycle.title}</span>
-                      </div>
-                      <p className="module-record-summary">
-                        {campaign.rtp_cycle_chapter_id === null
-                          ? "Comments land on the whole plan. No specific chapter is targeted."
-                          : rtpChapterUnreadable
-                            ? "A specific chapter is targeted, but its record could not be read."
-                            : rtpChapter
-                              ? `Targeted chapter: ${rtpChapter.title}`
-                              : "A specific chapter is targeted, but it could not be found. It may have been deleted."}
-                      </p>
-                    </div>
-                  </div>
-                  <MetaList>
-                    <MetaItem>
-                      <Link
-                        href={`/rtp/${rtpCycle.id}`}
-                        className="underline underline-offset-2 transition hover:text-foreground"
-                      >
-                        Open the RTP cycle
-                      </Link>
-                    </MetaItem>
-                  </MetaList>
-                </div>
-              )}
-            </div>
-          </article>
+          <CampaignRtpAttachment
+            attached={campaign.rtp_cycle_id !== null}
+            chapterTargeted={campaign.rtp_cycle_chapter_id !== null}
+            cycle={rtpCycle}
+            chapter={rtpChapter}
+            cycleUnreadable={rtpCycleUnreadable}
+            chapterUnreadable={rtpChapterUnreadable}
+          />
 
           <EngagementSetupReuse campaignId={campaign.id} configurationVersionId={campaign.configuration_version_id} canWrite={canManageContextLayers} />
           {canManageContextLayers ? (
@@ -963,8 +908,8 @@ export default async function EngagementCampaignDetailPage({
               campaign={{ ...campaign, public_slug: publicSlug }}
               projects={(projects ?? []) as Array<{ id: string; name: string }>}
               categories={builderCategories}
-              timeZone={workspaceCalendar.timeZone}
-              calendar={{ timeZone: workspaceCalendar.timeZone, source: workspaceCalendar.source }}
+              timeZone={loadedCalendar.timeZone}
+              calendar={workspaceCalendar}
             />
           ) : null}
         </SetupAdvancedGroup>
@@ -973,7 +918,7 @@ export default async function EngagementCampaignDetailPage({
 
       <PageTabPanel tabKey="responses" active={activeTab === "responses"}>
         <CampaignModerationSummary
-          calendar={recordCalendar}
+          calendar={workspaceCalendar}
           projectName={project?.name ?? null}
           projectUnreadable={projectUnreadable}
           itemsUnreadable={itemsUnreadable}
@@ -984,7 +929,7 @@ export default async function EngagementCampaignDetailPage({
           reportCount={reportRecords.length}
           updatedAt={campaign.updated_at}
         />
-        {canManageContextLayers ? <SurveyReviewQueue campaignId={campaign.id} calendar={{ timeZone: workspaceCalendar.timeZone, source: workspaceCalendar.source }} /> : null}
+        {canManageContextLayers ? <SurveyReviewQueue campaignId={campaign.id} calendar={workspaceCalendar} /> : null}
         <div className="mt-6 min-w-0 space-y-6">
         {/* Refresh Activity each time its tab opens. */}
         {activeTab === "responses" && <EngagementNotificationsInbox campaignId={campaign.id} initialNotifications={notifications} />}
@@ -1056,10 +1001,24 @@ export default async function EngagementCampaignDetailPage({
           </article>
         ) : null}
 
+        {/*
+          ONLY THE FIELDS EACH LIST DECLARES CROSS TO THE BROWSER. The saved rows
+          also carry metadata_json, which holds each resident's connection code
+          and browser string for the flood checks. Staff have no use for either.
+        */}
         {canManageContextLayers && (items?.length ?? 0) > 0 && (
           <EngagementBulkModeration
             campaignId={campaign.id}
-            items={(items ?? []) as BulkItem[]}
+            items={((items ?? []) as BulkItem[]).map((item) => ({
+              id: item.id,
+              campaign_id: item.campaign_id,
+              category_id: item.category_id,
+              title: item.title,
+              body: item.body,
+              status: item.status,
+              source_type: item.source_type,
+              updated_at: item.updated_at,
+            }))}
             categories={((categories ?? []) as Array<{ id: string; label: string }>).map((c) => ({
               id: c.id,
               label: c.label,
@@ -1071,14 +1030,29 @@ export default async function EngagementCampaignDetailPage({
           <EngagementItemRegistry
             canWrite={canManageContextLayers}
             items={((items ?? []) as ItemRecord[]).map((item) => ({
-              ...item,
+              id: item.id,
+              campaign_id: item.campaign_id,
+              category_id: item.category_id,
+              title: item.title,
+              body: item.body,
+              submitted_by: item.submitted_by,
+              status: item.status,
+              source_type: item.source_type,
+              moderation_notes: item.moderation_notes,
+              latitude: item.latitude,
+              longitude: item.longitude,
+              geometry: item.geometry,
+              votes_count: item.votes_count,
+              parent_item_id: item.parent_item_id,
               photo_url: photoUrlByItemId.get(item.id) ?? null,
+              updated_at: item.updated_at,
             }))}
             categories={((categories ?? []) as Array<{ id: string; label: string }>).map((category) => ({
               id: category.id,
               label: category.label,
             }))}
             counts={counts}
+            calendar={workspaceCalendar}
           />
         ) : (
           <article className="module-section-surface">
@@ -1229,7 +1203,7 @@ export default async function EngagementCampaignDetailPage({
                       <MetaItem>{source.categorizedCount} categorized</MetaItem>
                       <MetaItem>{source.nonGeolocatedCount} non-geolocated</MetaItem>
                       <MetaItem>{source.flaggedCount} flagged</MetaItem>
-                      <MetaItem>Last activity {formatWorkspaceRecordTime(source.lastActivityAt, recordCalendar)}</MetaItem>
+                      <MetaItem>Last activity {formatWorkspaceRecordTime(source.lastActivityAt, workspaceCalendar)}</MetaItem>
                     </MetaList>
                   </div>
                 ))}
@@ -1355,7 +1329,7 @@ export default async function EngagementCampaignDetailPage({
         <EngagementReviewFiles
           campaignId={campaign.id}
           categories={categories ?? []}
-          calendar={{ timeZone: workspaceCalendar.timeZone, source: workspaceCalendar.source }}
+          calendar={workspaceCalendar}
         />
         <div className="mt-6 min-w-0 space-y-6">
         <CampaignHandoffReadinessSection

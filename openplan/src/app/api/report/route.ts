@@ -545,7 +545,7 @@ ${title6Flags.map((f: string) => `<div class="flag">${esc(f)}</div>`).join("\n")
 
 ${federalJ40?.status === "disadvantaged" ? `
 <div class="flag green">
-  This corridor includes tract(s) designated disadvantaged in the Climate and
+  This corridor includes at least one tract designated disadvantaged in the Climate and
   Economic Justice Screening Tool (${esc(federalJ40.datasetLabel ?? "CEJST v1.0")}).
   <strong>Important:</strong> ${esc(PROGRAM_DISCONTINUED_CAVEAT)}
   Verify any program eligibility (e.g. RAISE, SS4A, Reconnecting Communities)

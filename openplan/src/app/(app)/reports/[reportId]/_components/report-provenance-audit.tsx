@@ -1,9 +1,10 @@
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { inWords } from "@/lib/text/words";
 import Link from "next/link";
 import { Link2, ShieldCheck } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/state-block";
 import {
-  formatDateTime,
   parseStoredScenarioSpineSummary,
   titleize,
   type ReportComparisonSnapshotDigest,
@@ -30,6 +31,7 @@ type EvidenceChainSummary = ReturnType<typeof buildEvidenceChainSummary>;
 type StoredScenarioSpineSummary = ReturnType<typeof parseStoredScenarioSpineSummary>;
 
 type Props = {
+  calendar: WorkspaceCalendar | null;
   runAudit: RunAuditEntry[];
   citationLinksUnreadable?: boolean;
   runs: LinkedRunRow[];
@@ -58,6 +60,7 @@ type Props = {
 };
 
 export function ReportProvenanceAudit({
+  calendar,
   runAudit,
   citationLinksUnreadable = false,
   runs,
@@ -280,10 +283,11 @@ export function ReportProvenanceAudit({
                 Source snapshot
               </p>
               <p className="mt-1 text-sm font-semibold text-foreground">
-                {formatDateTime(
+                {formatWorkspaceRecordTime(
                   typeof sourceContext?.projectUpdatedAt === "string"
                     ? sourceContext.projectUpdatedAt
-                    : projectUpdatedAt
+                    : projectUpdatedAt,
+                  calendar
                 )}
               </p>
             </div>
@@ -324,7 +328,7 @@ export function ReportProvenanceAudit({
                     engagementSnapshotTotalItems !== null ? (
                       <p className="mt-2 text-xs text-muted-foreground">
                         {engagementSnapshotCapturedAt
-                          ? `Snapshot captured ${formatDateTime(engagementSnapshotCapturedAt)}`
+                          ? `Snapshot captured ${formatWorkspaceRecordTime(engagementSnapshotCapturedAt, calendar)}`
                           : "Snapshot timing unavailable"}
                         {engagementSnapshotReadyForHandoff !== null
                           ? ` · ${engagementSnapshotReadyForHandoff} ready for handoff`
@@ -337,7 +341,7 @@ export function ReportProvenanceAudit({
                   </div>
                 ) : null}
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Updated {formatDateTime(engagementCampaign.updated_at)} ·{" "}
+                  Updated {formatWorkspaceRecordTime(engagementCampaign.updated_at, calendar)} ·{" "}
                   {engagementPublicHref ? "Public page available" : "Public page unavailable"}
                   {engagementCampaign.allow_public_submissions
                     ? engagementCampaign.submissions_closed_at
@@ -434,7 +438,7 @@ export function ReportProvenanceAudit({
                         {item.label}
                       </p>
                       <StatusBadge tone={driftTone(item.status)}>
-                        {item.status}
+                        {inWords(item.status)}
                       </StatusBadge>
                     </div>
                     <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -590,7 +594,7 @@ export function ReportProvenanceAudit({
                   {item.value.latestTitle
                     ? `Latest: ${item.value.latestTitle}${
                         item.value.latestAt
-                          ? ` · ${formatDateTime(item.value.latestAt)}`
+                          ? ` · ${formatWorkspaceRecordTime(item.value.latestAt, calendar)}`
                           : ""
                       }`
                     : "None attached when this file was generated."}
@@ -675,16 +679,16 @@ export function ReportProvenanceAudit({
                 {link.scenarioSetUpdatedAt || link.latestMatchedEntryUpdatedAt ? (
                   <p className="mt-2 text-xs text-muted-foreground">
                     {link.scenarioSetUpdatedAt
-                      ? `Scenario set updated ${formatDateTime(link.scenarioSetUpdatedAt)}`
+                      ? `Scenario set updated ${formatWorkspaceRecordTime(link.scenarioSetUpdatedAt, calendar)}`
                       : "Scenario set timing unavailable"}
                     {link.latestMatchedEntryUpdatedAt
-                      ? ` · Matched entries updated ${formatDateTime(link.latestMatchedEntryUpdatedAt)}`
+                      ? ` · Matched entries updated ${formatWorkspaceRecordTime(link.latestMatchedEntryUpdatedAt, calendar)}`
                       : ""}
                     {link.sharedSpine?.latestIndicatorSnapshotAt
-                      ? ` · Indicators updated ${formatDateTime(link.sharedSpine.latestIndicatorSnapshotAt)}`
+                      ? ` · Indicators updated ${formatWorkspaceRecordTime(link.sharedSpine.latestIndicatorSnapshotAt, calendar)}`
                       : ""}
                     {link.sharedSpine?.latestComparisonSnapshotUpdatedAt
-                      ? ` · Comparisons updated ${formatDateTime(link.sharedSpine.latestComparisonSnapshotUpdatedAt)}`
+                      ? ` · Comparisons updated ${formatWorkspaceRecordTime(link.sharedSpine.latestComparisonSnapshotUpdatedAt, calendar)}`
                       : ""}
                   </p>
                 ) : null}
@@ -716,7 +720,7 @@ export function ReportProvenanceAudit({
                             ? `${snapshot.candidateEntryLabel} vs ${link.baselineLabel ?? "Baseline"}`
                             : "Saved comparison snapshot"}
                           {snapshot.updatedAt
-                            ? ` · Updated ${formatDateTime(snapshot.updatedAt)}`
+                            ? ` · Updated ${formatWorkspaceRecordTime(snapshot.updatedAt, calendar)}`
                             : ""}
                           {` · ${snapshot.indicatorDeltaCount} indicator delta${snapshot.indicatorDeltaCount === 1 ? "" : "s"}`}
                         </p>
@@ -760,7 +764,7 @@ export function ReportProvenanceAudit({
                           ? ` · ${entry.attachedRunTitle}`
                           : " · Run unavailable"}
                         {entry.runCreatedAt
-                          ? ` · Run ${formatDateTime(entry.runCreatedAt)}`
+                          ? ` · Run ${formatWorkspaceRecordTime(entry.runCreatedAt, calendar)}`
                           : ""}
                       </p>
                     </div>

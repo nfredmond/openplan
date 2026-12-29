@@ -5,6 +5,7 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { counted } from "@/lib/text/words";
 import { loadSynthesisApprovalState } from "./synthesis-approval-server";
 import { synthesisReviewListSchema } from "./synthesis-review-records";
 import { synthesisSourceListSchema } from "./synthesis-sources";
@@ -104,7 +105,7 @@ export async function loadApprovedStaffReview(
   if (unverified > 0) {
     return {
       status: "unreadable",
-      reason: `${unverified} saved staff review(s) could not be verified, so whether an approved review exists is unknown.`,
+      reason: `${counted(unverified, "saved staff review")} could not be verified, so whether an approved review exists is unknown.`,
     };
   }
   return { status: "none", checkedReviewCount: checked, limitReached };

@@ -291,6 +291,46 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     });
   });
 
+  it("keeps plan periods readable beside the money columns in print and on a phone", async () => {
+    const html = await (await callExport()).text();
+    expect(html).toContain('<meta name="viewport"');
+    expect(html).toContain('<div class="financial-table-wrap"');
+    expect(html).toContain('<table class="financial-table">');
+    expect(html).toMatch(/\.financial-table-wrap\s*\{[^}]*overflow-x: auto/);
+    expect(html).toMatch(/\.financial-table td:first-child\s*\{[^}]*min-width: 8\.5em/);
+    expect(html).toMatch(/@media print[\s\S]*\.financial-table-wrap\s*\{[^}]*overflow: visible/);
+  });
+
+  it("prints the chapter text or its absence and keeps editorial notes private", async () => {
+    const chapter = rows.rtp_cycle_chapters[0];
+    Object.assign(chapter, { guidance: "Private editing instructions", content_markdown: "   ", summary: null });
+    const html = await (await callExport()).text();
+    expect(html).toContain("This chapter has not been written yet.");
+    expect(html).not.toContain("Private editing instructions");
+    expect(selects.rtp_cycle_chapters.join()).not.toContain("guidance");
+    chapter.content_markdown = "Revised chapter text.";
+    const revised = await (await callExport()).text();
+    expect(revised).toContain("Revised chapter text.");
+    expect(revised).not.toContain("This chapter has not been written yet.");
+  });
+
+  it("lists periods chronologically even when links arrive out of order", async () => {
+    const first = rows.rtp_horizon_bands[0];
+    rows.rtp_horizon_bands.push(
+      { ...first, id: "late", label: "Long term", start_year: 2041, end_year: 2050 },
+      { ...first, id: "middle", label: "Middle term", start_year: 2036, end_year: 2040 }
+    );
+    const link = rows.project_rtp_cycle_links[0];
+    rows.project_rtp_cycle_links = [null, "late", "band-1", "middle"].map((horizon_band_id, index) => ({
+      ...link, id: `link-${index}`, horizon_band_id,
+    }));
+    const html = await (await callExport()).text();
+    const headings = [...html.matchAll(/<h3>([^<]+)<\/h3>/g)].map(match => match[1].split(" · ")[0]);
+    expect(headings.filter(title => /term \(|No period/.test(title))).toEqual([
+      "Near term (2027–2035)", "Middle term (2036–2040)", "Long term (2041–2050)", "No period assigned",
+    ]);
+  });
+
   it("carries the funding basis the board packet carries", async () => {
     const response = await callExport();
     expect(response.status).toBe(200);

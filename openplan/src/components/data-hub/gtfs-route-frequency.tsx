@@ -5,10 +5,14 @@ import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import { downloadText } from "@/lib/export/download";
 import {
   ROUTE_FREQUENCY_DATES_LABEL,
-  ROUTE_FREQUENCY_NO_DIRECTION,
+  routeFrequencyDirection,
+  routeFrequencyDirections,
+  missingTripCount,
   ROUTE_FREQUENCY_NO_SERVICE,
   routeFrequencyDatesCounted,
   routeFrequencyMissingDays,
+  routeFrequencyUncountedDays,
+  ROUTE_FREQUENCY_NO_COUNT,
   routeFrequencyPeakHours,
   routeFrequencyRouteLabel,
   type RouteFrequencyDayGroup,
@@ -49,9 +53,10 @@ function count(value: number): string {
 
 function DayGroupCell({ group }: { group: RouteFrequencyDayGroup | undefined }) {
   if (!group || group.tripsPerDay === null) {
-    return <span className="text-muted-foreground">{ROUTE_FREQUENCY_NO_SERVICE}</span>;
+    return <span className="text-muted-foreground">{group ? missingTripCount(group) : "Count unavailable"}</span>;
   }
   const missing = routeFrequencyMissingDays(group);
+  const uncounted = routeFrequencyUncountedDays(group);
   const peakHours = routeFrequencyPeakHours(group);
   // Several stored days make every figure a median, and the cell says so.
   const median = group.daysCounted > 1;
@@ -69,6 +74,11 @@ function DayGroupCell({ group }: { group: RouteFrequencyDayGroup | undefined }) 
       {missing && (
         <span className="block text-muted-foreground">
           {missing}: {ROUTE_FREQUENCY_NO_SERVICE.toLowerCase()}
+        </span>
+      )}
+      {uncounted && (
+        <span className="block text-muted-foreground">
+          {uncounted}: {ROUTE_FREQUENCY_NO_COUNT}
         </span>
       )}
       {group.peakHeadwayMinutes !== null && (
@@ -196,11 +206,11 @@ export function GtfsRouteFrequency({
               );
             },
           },
-          {
+          ...(routeFrequencyDirections(state.table.lines) ? [{
             id: "direction",
             header: "Direction",
-            cell: (line) => line.directionId ?? ROUTE_FREQUENCY_NO_DIRECTION,
-          },
+            cell: routeFrequencyDirection,
+          }] : []),
           ...state.table.groups.map(
             (group, index): DataTableColumn<RouteFrequencyLine> => ({
               id: group.key,

@@ -36,7 +36,7 @@ import { renderHtmlToPdf } from "@/lib/reports/pdf";
 import { findPdfPhrase } from "../../scripts/lib/pdf-text-match.mjs";
 import { safetyReportData } from "./fixtures/grants/safety-exports";
 
-const APPENDIX = "Appendix: OpenPlan records behind this report";
+const APPENDIX = "How this file was made";
 
 /** The report with the project's own sections switched on, as a generated packet has them. */
 function data(withPlan = true): ReportGenerationData {
@@ -69,8 +69,8 @@ describe("a report with a saved safety action plan", () => {
     const appendix = order.indexOf(APPENDIX);
     expect(appendix).toBeGreaterThan(order.indexOf("Project overview"));
     expect(appendix).toBeGreaterThan(order.indexOf("Current status"));
-    for (const record of ["Evidence chain summary", "Project jurisdiction context", "Jurisdiction readiness", "Governance and stage-gate provenance", "Project records provenance"]) {
-      expect(order.indexOf(record), record).toBeGreaterThan(appendix);
+    for (const record of ["Project jurisdiction", "OpenPlan support for", "Project review", "Project records"]) {
+      expect(buildReportHtml(data()).split(APPENDIX)[1]).toContain(`<h3>${record}`);
     }
   });
 
@@ -82,7 +82,7 @@ describe("a report with a saved safety action plan", () => {
 });
 
 describe("every other project report", () => {
-  const RECORDS = ["Evidence chain summary", "Project jurisdiction context", "Jurisdiction readiness", "Governance and stage-gate provenance", "Project records provenance"];
+  const RECORDS = ["Project jurisdiction", "OpenPlan support for", "Project review", "Project records"];
 
   function report(reportType: ReportType, overrides: Partial<ReportGenerationData> = {}): ReportGenerationData {
     const base = data(false);
@@ -102,7 +102,9 @@ describe("every other project report", () => {
     const own = input.sections.map((section) => section.title);
     expect(order.slice(0, own.length)).toEqual(own);
     expect(order[own.length]).toBe(APPENDIX);
-    for (const record of [APPENDIX, ...RECORDS]) expect(order.filter((heading) => heading === record), record).toHaveLength(1);
+    expect(order.filter(heading => heading === APPENDIX)).toHaveLength(1);
+    const appendix = buildReportHtml(input).split(APPENDIX)[1];
+    for (const record of RECORDS) expect(appendix.split(`<h3>${record}`), record).toHaveLength(2);
   });
 
   it("keeps the map ahead of the sections when an older report has no map section", () => {
@@ -165,7 +167,7 @@ describe.runIf(PDF_TOOLS)("the report as a PDF, read back with pdftotext", () =>
     for (const safety of ["High-injury network", "Countermeasures", "Benefit-cost summary", "Action plan components not yet covered"]) {
       expect(firstPage(safety), safety).toBeLessThan(appendix);
     }
-    for (const record of ["Evidence chain summary", "Jurisdiction readiness", "Governance and stage-gate provenance"]) {
+    for (const record of ["OpenPlan support for", "Project review", "Project records"]) {
       expect(firstPage(record), record).toBeGreaterThanOrEqual(appendix);
     }
   }, 120_000);

@@ -422,6 +422,14 @@ describe("POST /api/gtfs/feeds/upload/complete", () => {
     expect(mocks.runGtfsIngest).toHaveBeenCalledTimes(1);
   });
 
+  it("removes a non-ZIP before creating any feed or version", async () => {
+    const response = await complete(post("complete", completeBody()));
+    expect(response.status).toBe(422);
+    expect((await response.json()).error).toContain("GTFS ZIP");
+    expect(mocks.remove).toHaveBeenCalledWith([STAGED_PATH]);
+    expect(mocks.runGtfsIngest).not.toHaveBeenCalled();
+  });
+
   it("passes an ingest refusal through with its status", async () => {
     mocks.runGtfsIngest.mockResolvedValue({
       ok: false,
@@ -432,7 +440,7 @@ describe("POST /api/gtfs/feeds/upload/complete", () => {
       versionId: null,
       createdFeed: false,
     });
-    const response = await complete(post("complete", completeBody()));
+    const response = await complete(post("complete", completeBody({ feedId: OWN_FEED_ID })));
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({ code: "not_a_zip" });
   });

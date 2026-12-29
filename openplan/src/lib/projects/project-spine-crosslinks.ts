@@ -1,4 +1,5 @@
 import { reportReviewCountLabel, reportReviewScope, reportReviewSuffix } from "@/lib/projects/report-review-scope";
+import { counted } from "@/lib/text/words";
 import {
   DRAWN_PLACE_SOURCE,
   UPLOADED_PLACE_SOURCE,
@@ -205,10 +206,6 @@ export function geographyLaneInput(
  */
 function laneHrefForProject(path: string, projectId: string, paramName = "projectId") {
   return `${path}?${new URLSearchParams({ [paramName]: projectId }).toString()}`;
-}
-
-function pluralize(value: number, singular: string, plural = `${singular}s`) {
-  return `${value} ${value === 1 ? singular : plural}`;
 }
 
 /** Crosslink board copy rounds to the dollar; a non-positive figure reads "$0". */
@@ -530,9 +527,9 @@ export function buildProjectSpineCrosslinkSummary(
             : "Not linked yet",
       headline:
         (input.unassessedReportCount ?? 0) > 0
-          ? `${reportScope}${pluralize(input.unassessedReportCount ?? 0, "report")} ${input.unassessedReportCount === 1 ? "has" : "have"} unassessed evidence. Review it before deciding whether to regenerate or reuse packets.`
+          ? `${reportScope}${counted(input.unassessedReportCount ?? 0, "report")} ${input.unassessedReportCount === 1 ? "has" : "have"} unassessed evidence. Review it before deciding whether to regenerate or reuse packets.`
           : input.reportAttentionCount > 0
-          ? `${reportScope}${pluralize(input.reportAttentionCount, "packet")} ${input.reportAttentionCount === 1 ? "needs" : "need"} refresh, generation, or governance review before reuse.`
+          ? `${reportScope}${counted(input.reportAttentionCount, "packet")} ${input.reportAttentionCount === 1 ? "needs" : "need"} refresh, generation, or governance review before reuse.`
           : missedReview
             ? "Review the linked reports before relying on their packets."
             : input.reportRecordCount > 0
@@ -540,14 +537,14 @@ export function buildProjectSpineCrosslinkSummary(
             : input.linkedRtpCycleCount > 0
               ? "RTP placement exists, but no project-linked report packet is visible yet."
               : "Create or link the first RTP cycle and packet before board-ready reuse.",
-      detail: `${pluralize(input.linkedRtpCycleCount, "RTP cycle")} · ${pluralize(input.reportRecordCount, "project report")}${input.reviewedReportCount === undefined ? "" : ` linked; ${reportReviewCountLabel(input.reviewedReportCount)}`} · roles ${input.rtpLinks.constrainedCount} constrained / ${input.rtpLinks.illustrativeCount} illustrative / ${input.rtpLinks.candidateCount} candidate`,
+      detail: `${counted(input.linkedRtpCycleCount, "RTP cycle")} · ${counted(input.reportRecordCount, "project report")}${input.reviewedReportCount === undefined ? "" : ` linked; ${reportReviewCountLabel(input.reviewedReportCount)}`} · roles ${input.rtpLinks.constrainedCount} constrained / ${input.rtpLinks.illustrativeCount} illustrative / ${input.rtpLinks.candidateCount} candidate`,
       evidence:
         input.reviewedReportCount === 0
           ? "No recent reports were checked for sources or comparisons."
           : input.comparisonBackedReportCount > 0
-          ? `${reportScope}${pluralize(input.comparisonBackedReportCount, "comparison-backed report")} can inform packet review.`
+          ? `${reportScope}${counted(input.comparisonBackedReportCount, "comparison-backed report")} can inform packet review.`
           : input.evidenceBackedReportCount > 0
-            ? `${reportScope}${pluralize(input.evidenceBackedReportCount, "evidence-backed packet")} ${input.evidenceBackedReportCount === 1 ? "carries" : "carry"} source context, but no saved scenario comparison is visible yet.`
+            ? `${reportScope}${counted(input.evidenceBackedReportCount, "evidence-backed packet")} ${input.evidenceBackedReportCount === 1 ? "carries" : "carry"} source context, but no saved scenario comparison is visible yet.`
             : `${reportScope}no evidence-backed or comparison-backed report packet is visible yet.`,
       nextAction:
         (input.unassessedReportCount ?? 0) > 0
@@ -579,10 +576,10 @@ export function buildProjectSpineCrosslinkSummary(
           : scenarioReadiness === "attention"
             ? "Scenario sets exist, but the baseline/ready-alternative comparison basis is still thin."
             : "Project-linked scenario sets include baseline and ready alternative evidence.",
-      detail: `${pluralize(input.scenarios.scenarioSetCount, "scenario set")} · ${pluralize(input.scenarios.activeScenarioSetCount, "active")} · ${pluralize(input.scenarios.baselineCount, "baseline")} · ${pluralize(input.scenarios.readyAlternativeCount, "ready alternative")}`,
+      detail: `${counted(input.scenarios.scenarioSetCount, "scenario set")} · ${counted(input.scenarios.activeScenarioSetCount, "active")} · ${counted(input.scenarios.baselineCount, "baseline")} · ${counted(input.scenarios.readyAlternativeCount, "ready alternative")}`,
       evidence:
         input.scenarios.attachedRunCount > 0
-          ? `${pluralize(input.scenarios.attachedRunCount, "attached run")} keep scenario evidence traceable into reports.`
+          ? `${counted(input.scenarios.attachedRunCount, "attached run")} keep scenario evidence traceable into reports.`
           : "No attached model runs are visible on scenario entries yet.",
       nextAction:
         input.scenarios.scenarioSetCount === 0
@@ -607,10 +604,10 @@ export function buildProjectSpineCrosslinkSummary(
       headline: input.funding.hasTargetNeed
         ? input.funding.reason
         : "Add a funding need before treating the project as grant-ready.",
-      detail: `${pluralize(input.funding.awardCount, "award")} · ${pluralize(input.funding.opportunityCount, "opportunity", "opportunities")} · ${pluralize(input.funding.reimbursementPacketCount, "reimbursement packet")}`,
+      detail: `${counted(input.funding.awardCount, "award")} · ${counted(input.funding.opportunityCount, "opportunity", "opportunities")} · ${counted(input.funding.reimbursementPacketCount, "reimbursement packet")}`,
       evidence:
         fundingReadiness === "attention"
-          ? `${formatBoardMoney(input.funding.unfundedAfterLikelyAmount)} remains after likely funding, with ${pluralize(input.funding.awardRiskCount, "award risk")}.`
+          ? `${formatBoardMoney(input.funding.unfundedAfterLikelyAmount)} remains after likely funding, with ${counted(input.funding.awardRiskCount, "award risk")}.`
           : "Funding information still requires staff review and does not establish the likelihood of an award.",
       nextAction:
         !input.funding.hasTargetNeed
@@ -673,8 +670,8 @@ export function buildProjectSpineCrosslinkSummary(
             ? "Runs exist, but no comparison-backed packet is visible yet."
             : "Add a model run or scenario comparison before citing analysis outputs.",
       detail: input.reviewedReportCount === 0
-        ? `${pluralize(input.analysis.recentRunCount, "recent run")} · ${missedReview ? "no reports checked for comparisons" : "no linked reports"}`
-        : `${pluralize(input.analysis.recentRunCount, "recent run")} · ${pluralize(input.analysis.comparisonBackedReportCount, "comparison-backed packet")}${reportReviewSuffix(input.reviewedReportCount)}`,
+        ? `${counted(input.analysis.recentRunCount, "recent run")} · ${missedReview ? "no reports checked for comparisons" : "no linked reports"}`
+        : `${counted(input.analysis.recentRunCount, "recent run")} · ${counted(input.analysis.comparisonBackedReportCount, "comparison-backed packet")}${reportReviewSuffix(input.reviewedReportCount)}`,
       evidence: "Screening and source context only. No validated behavioral forecast or autonomous model decision is implied.",
       nextAction:
         analysisReadiness === "missing"
@@ -711,8 +708,8 @@ export function buildProjectSpineCrosslinkSummary(
             ? "The latest linked acquisition returned no crash records. Check its coverage state before reading that as zero crashes."
             : "No crash acquisition is linked to this project yet."),
       detail: input.safety.latestIssue
-        ? pluralize(input.safety.ingestCount, "crash data request")
-        : `${pluralize(input.safety.ingestCount, "acquisition")}${
+        ? counted(input.safety.ingestCount, "crash data request")
+        : `${counted(input.safety.ingestCount, "acquisition")}${
         input.safety.sourceLabel ? ` · ${input.safety.sourceLabel}` : ""
       } · latest: ${input.safety.crashCount.toLocaleString("en-US")} ingested / ${input.safety.geocodedCount.toLocaleString("en-US")} geocoded`,
       evidence: input.safety.latestIssue ? "This request cannot establish how many crashes occurred." :
@@ -743,9 +740,9 @@ export function buildProjectSpineCrosslinkSummary(
             : "No aerial evidence",
       headline:
         input.aerial.missionCount > 0
-          ? `${pluralize(input.aerial.missionCount, "mission")} tied to this project; ${pluralize(input.aerial.readyPackageCount, "package")} ready/shared.`
+          ? `${counted(input.aerial.missionCount, "mission")} tied to this project; ${counted(input.aerial.readyPackageCount, "package")} ready/shared.`
           : "No aerial mission or package is attached to this project yet.",
-      detail: `${pluralize(input.aerial.activeMissionCount, "active mission")} · verification ${input.aerial.verificationReadiness}`,
+      detail: `${counted(input.aerial.activeMissionCount, "active mission")} · verification ${input.aerial.verificationReadiness}`,
       evidence: "Aerial outputs require staff assistance. Attach source context and human review before grant, report, or public use.",
       nextAction:
         aerialReadiness === "missing"

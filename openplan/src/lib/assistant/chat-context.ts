@@ -1,9 +1,10 @@
 import { queueDepth } from "@/lib/assistant/workspace-queue";
-import type {
-  AssistantContext,
-  ProjectAssistantContext,
-  ProgramAssistantContext,
-  WorkspaceAssistantContext,
+import {
+  PROJECT_RECENT_RUN_LIMIT,
+  type AssistantContext,
+  type ProjectAssistantContext,
+  type ProgramAssistantContext,
+  type WorkspaceAssistantContext,
 } from "@/lib/assistant/context";
 import { excerptPageLabel, type KnowledgeBaseExcerpt } from "@/lib/knowledge-base/retrieval";
 import { KB_OCR_PROVENANCE_NOTICE } from "@/lib/knowledge-base/ocr-availability";
@@ -423,7 +424,7 @@ export function buildAssistantChatContextLines(
         );
       }
       lines.push(
-        `Project counts: ${context.counts.deliverables} deliverables · ${context.counts.risks} risks · ${context.counts.issues} issues · ${context.counts.decisions} decisions · ${context.counts.meetings} meetings · ${context.counts.linkedDatasets} linked datasets (${context.counts.overlayReadyDatasets} overlay-ready) · ${context.counts.recentRuns} recent runs`
+        `Project counts: ${context.counts.deliverables} deliverables · ${context.counts.risks} risks · ${context.counts.issues} issues · ${context.counts.decisions} decisions · ${context.counts.meetings} meetings · ${context.counts.linkedDatasets} linked datasets (${context.counts.overlayReadyDatasets} overlay-ready) · ${context.counts.recentRuns >= PROJECT_RECENT_RUN_LIMIT ? "at least " : ""}${context.counts.recentRuns} recent runs`
       );
       lines.push(...fundingSummaryLines(context, day));
       if (context.recentRuns.length) {

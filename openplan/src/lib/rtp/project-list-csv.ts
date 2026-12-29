@@ -13,7 +13,7 @@
  */
 import { csvCellForValue, escapeCsvField } from "@/lib/export/csv";
 import { parseOptionalAmount } from "@/lib/money/optional-amount";
-import { formatRtpPortfolioRoleLabel, titleizeRtpValue } from "@/lib/rtp/catalog";
+import { formatRtpPortfolioRoleLabel, projectListPeriodOrder, projectListRoleRank, titleizeRtpValue } from "@/lib/rtp/catalog";
 import type { RtpExportDocumentInput } from "@/lib/rtp/export";
 import { exportProvenanceLine } from "@/lib/rtp/extraction/display";
 import { todayIn, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
@@ -33,9 +33,6 @@ export const RTP_PROJECT_LIST_CSV_COLUMNS = [
 /** Printed in every priced row when the page citations could not be read. A blank would mean "typed by hand". */
 export const RTP_PROJECT_LIST_CSV_SOURCE_UNREAD = "Source could not be read";
 
-/** Lists in the order a plan presents them. Candidate last: it is not in the plan yet. */
-const LIST_ORDER = ["constrained", "illustrative", "candidate"];
-
 /** So Excel reads accented names as UTF-8. */
 const UTF8_BOM = "\uFEFF";
 
@@ -46,11 +43,7 @@ type ProjectListDocument = Pick<RtpExportDocumentInput, "cycle" | "linkedProject
 export function buildRtpProjectListCsv(document: ProjectListDocument): string {
   const bands = document.options.horizonBands ?? [];
   const transcriptions = document.options.transcriptions;
-  const bandById = new Map(bands.map((band, index) => [band.id, { band, index }]));
-  const listRank = (role: string) => {
-    const rank = LIST_ORDER.indexOf(role);
-    return rank === -1 ? LIST_ORDER.length : rank;
-  };
+  const bandById = projectListPeriodOrder(bands);
 
   const rows = document.linkedProjects
     .map((link) => {
@@ -59,7 +52,7 @@ export function buildRtpProjectListCsv(document: ProjectListDocument): string {
       const transcription = transcriptions?.[link.id] ?? null;
       return {
         periodRank: period?.index ?? Number.MAX_SAFE_INTEGER,
-        listRank: listRank(link.portfolio_role),
+        listRank: projectListRoleRank(link.portfolio_role),
         name: link.project?.name ?? "Linked project",
         cells: [
           period?.band.label ?? "No period assigned",

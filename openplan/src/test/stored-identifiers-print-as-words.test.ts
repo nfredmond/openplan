@@ -133,8 +133,8 @@ describe("the fixture reaches every block the proof job printed codes in", () =>
       expect(text).toContain("Engine");
       expect(text).toContain(": recorded fatalities");
     }
-    expect(report).toContain("Governance and stage-gate provenance");
-    expect(report).toContain("Payload schema: openplan.project-jurisdiction-readiness-export.v4.");
+    expect(report).toContain("Project review US Federal-Aid Delivery Floor");
+    expect(report).toContain("Payload schema: openplan.project-jurisdiction-readiness-export.v4. Scope: external handoff. Registry version:");
     expect(HYPHENATED_CODES).toEqual(expect.arrayContaining(["ccrs-ca", "fars-national", "annual-ledger-1", "review-required", "programming-eligibility"]));
   });
 });

@@ -124,7 +124,12 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     function onKeyDown(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        onOpenChange(true);
+        if (inputRef.current) {
+          inputRef.current.focus();
+          inputRef.current.select();
+        } else {
+          onOpenChange(true);
+        }
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -295,7 +300,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       <h2 id={titleId} className="sr-only">
         Search
       </h2>
-      <div className="flex items-center gap-2 border-b border-border px-3">
+      <div className="flex items-center gap-2 border-b border-border px-3 py-2">
         <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         {/* 16px on a phone: a smaller field makes iOS zoom the page on focus. */}
         <input
@@ -319,7 +324,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           autoCapitalize="off"
           spellCheck={false}
           enterKeyHint="go"
-          className="w-full bg-transparent py-3 text-base outline-none placeholder:text-muted-foreground sm:text-sm"
+          className="min-w-0 w-full bg-transparent py-3 text-base placeholder:text-muted-foreground sm:text-sm"
         />
         <button
           type="button"

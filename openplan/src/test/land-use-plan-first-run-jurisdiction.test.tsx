@@ -23,10 +23,10 @@ beforeEach(() => {
 });
 describe("plan-owned first-run rule selection", () => {
   it.each([
-    { working: "older", adopted: "middle", expected: "Version 1 · working" },
-    { working: null, adopted: "middle", expected: "Version 2 · adopted" },
-    { working: null, adopted: null, expected: "Version 3 · public review" },
-    { working: "absent", adopted: "absent", expected: "Version 3 · public review" },
+    { working: "older", adopted: "middle", expected: "Version 1 · Working" },
+    { working: null, adopted: "middle", expected: "Version 2 · Adopted" },
+    { working: null, adopted: null, expected: "Version 3 · Public review" },
+    { working: "absent", adopted: "absent", expected: "Version 3 · Public review" },
   ])("shows the same default edition as the workbench: $expected", async ({ working, adopted, expected }) => {
     const versions = [{ id: "older", version_number: 1, state: "working" },
       { id: "latest", version_number: 3, state: "public_review" }, { id: "middle", version_number: 2, state: "adopted" }];

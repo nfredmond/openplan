@@ -1044,7 +1044,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             <StateBlock
               tone="danger"
               title="Chapters unavailable"
-              description="The chapters of this cycle could not be loaded, so none are shown. This is not the same as the cycle having no chapters. Nothing here should be read as evidence that the shell is missing or that work was lost."
+              description="The chapters could not be loaded, so none are shown. Reload the page to try again."
             />
           ) : chapters.length === 0 ? (
             <EmptyState
@@ -1069,10 +1069,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                         <p className="mt-1 text-label text-muted-foreground">{chapter.required ? "Required" : "Optional"} · {chapterCampaigns.length} campaign{chapterCampaigns.length === 1 ? "" : "s"}</p>
                         <p className="mt-1 text-sm text-muted-foreground">{chapter.guidance?.trim() || "No guidance yet."}</p>
                       </div>
-                      <div className="text-right text-xs text-muted-foreground">
-                        <div>Updated {formatWorkspaceTime(chapter.updated_at, calendar)}</div>
-                        <div>Key {chapter.chapter_key}</div>
-                      </div>
+                      <div className="text-right text-xs text-muted-foreground">Updated {formatWorkspaceTime(chapter.updated_at, calendar)}</div>
                     </div>
 
                     <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-3">

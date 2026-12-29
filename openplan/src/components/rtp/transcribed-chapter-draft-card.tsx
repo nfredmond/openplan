@@ -20,6 +20,7 @@
  * nobody wrote it.
  */
 
+import { inWords } from "@/lib/text/words";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ClipboardCopy, FileText, Loader2, X } from "lucide-react";
@@ -123,7 +124,7 @@ export function TranscribedChapterDraftCard({
             )}
           </span>
         ) : null}
-        <span className="text-label text-muted-foreground">{status}</span>
+        <span className="text-label text-muted-foreground">{inWords(status)}</span>
       </div>
 
       {described ? <p className="text-xs text-muted-foreground">{described.detail}</p> : null}

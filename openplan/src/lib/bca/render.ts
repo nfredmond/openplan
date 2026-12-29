@@ -9,6 +9,7 @@
  */
 
 import type { FactBlock } from "@/lib/planner-pack/types";
+import { counted } from "@/lib/text/words";
 
 import type { BcaMonteCarloResult } from "./monte-carlo";
 import {
@@ -103,7 +104,7 @@ ${paybackLine}
 - NPV p10–p90: **${formatUsd(monteCarlo.npv.percentiles.p10)}** to **${formatUsd(monteCarlo.npv.percentiles.p90)}** (median ${formatUsd(monteCarlo.npv.median)}).
 `;
     if (monteCarlo.bcrNullCount > 0) {
-      out += `- ${monteCarlo.bcrNullCount} iteration(s) had zero present-value costs and were excluded from BCR statistics.\n`;
+      out += `- ${counted(monteCarlo.bcrNullCount, "iteration")} had zero present-value costs and were excluded from BCR statistics.\n`;
     }
   }
 

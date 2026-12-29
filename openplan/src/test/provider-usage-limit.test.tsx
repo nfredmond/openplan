@@ -77,7 +77,7 @@ it("panel discloses reported reset and separate unreported tokens and cost witho
   const fetcher = vi.fn(async (url: string, _init?: RequestInit) => Response.json(url.includes("connections") ? { connections: [] } : { turns: [limited()] }));
   vi.stubGlobal("fetch", fetcher);
   render(<ProjectProviderPanel workspaceId={uid(2)} projectId={uid(3)} busy={false} onReview={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "Project task · choose provider" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask about this project with your own AI" }));
   await screen.findByText("Status: limited");
   expect(screen.getByText("Provider-reported reset: 2027-01-15T08:00:00.000Z")).toBeInTheDocument();
   expect(screen.getByText("Tokens not reported. Cost not reported.")).toBeInTheDocument();
@@ -89,7 +89,7 @@ it("panel discloses reported reset and separate unreported tokens and cost witho
 it("panel keeps unreported reset distinct and weak failure codes stay failed", async () => {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.includes("connections") ? { connections: [] } : { turns: [limited(null), { ...row(), id: uid(8), state: "failed", failure_code: "native_usage_limit" }] })));
   render(<ProjectProviderPanel workspaceId={uid(2)} projectId={uid(3)} busy={false} onReview={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "Project task · choose provider" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask about this project with your own AI" }));
   await screen.findByText("Reset not reported");
   expect(screen.getByText("Status: limited")).toBeInTheDocument();
   expect(screen.getByText("Status: failed")).toBeInTheDocument();

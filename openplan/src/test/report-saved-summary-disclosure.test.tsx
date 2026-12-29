@@ -5,7 +5,7 @@ import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 
 describe("saved report summary disclosure", () => {
   it("withholds contradictory prose in the reachable evidence component without clipping the warning", () => {
-    render(<ReportCompositionAudit reportId="report-1" sectionList={[]} enabledSectionsCount={0} artifactList={[]} runs={[{
+    render(<ReportCompositionAudit calendar={null} reportId="report-1" sectionList={[]} enabledSectionsCount={0} artifactList={[]} runs={[{
       id: "run-1", title: "Older analysis", created_at: "2026-08-19T00:00:00Z",
       summary_text: "No crash figures were estimated. Overall: 32/100.",
       metrics: { dataQuality: { crashDataAvailable: false } },
