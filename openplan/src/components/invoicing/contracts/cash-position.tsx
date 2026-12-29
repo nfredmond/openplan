@@ -35,7 +35,7 @@ export async function ContractCashPosition({workspaceId,clientId,details=false}:
     {uncounted>0&&<p>{uncounted===1?"1 invoice is":`${uncounted} invoices are`} not included: no currency is stated, or the invoice changed while this page loaded. Reload to check again.</p>}
    </>:null}
    {incomplete&&<p>{explain?"A complete balance is unavailable.":totals.size?"Balance incomplete.":"Balance unavailable."}</p>}
-   {warnings>0&&<p>{details?`${warnings} unresolved financial comparisons need review in invoice settlement.`:"Some invoices need review."}</p>}
+   {warnings>0&&<p>{details?`${warnings} unresolved financial ${warnings===1?"comparison needs":"comparisons need"} review in invoice settlement.`:"Some invoices need review."}</p>}
   </>}
  </section>;
 }

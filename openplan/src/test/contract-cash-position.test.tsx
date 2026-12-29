@@ -44,7 +44,8 @@ describe("documented invoice summary",()=>{
   const summary=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic"}));
   expect(summary).toContain("$40.00 open balance");expect(summary).toContain("<p>Some invoices need review.</p>");expect(summary).not.toContain("financial comparisons");
   const register=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details:true}));
-  expect(register).toContain("1 unresolved financial comparisons need review in invoice settlement.");expect(register).not.toContain("Some invoices need review");
+  expect(register).toContain("1 unresolved financial comparison needs review in invoice settlement.");expect(register).not.toContain("Some invoices need review");
+  position.warnings=["Synthetic first warning","Synthetic second warning"];expect(renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details:true}))).toContain("2 unresolved financial comparisons need review in invoice settlement.");
   position.warnings=[];expect(renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic"}))).not.toContain("need review");
  });
  // A sent invoice with no engagement once read "1 invoices have unassessed currency or settlement" though it was saved in USD.

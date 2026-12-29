@@ -378,6 +378,9 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(screen.getByRole("button", { name: "Save metadata" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^(Re)?generate (HTML|PDF) packet$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Save.*section/i })).toBeInTheDocument();
+    // The button and the card beside it name the same thing.
+    expect(screen.getByRole("button", { name: "Reset to preset" })).toBeInTheDocument();
+    expect(screen.getByText("Current preset")).toBeInTheDocument();
     expect(screen.getAllByRole("checkbox")).toHaveLength(2);
   });
 
