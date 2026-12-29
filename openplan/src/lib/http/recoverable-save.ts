@@ -18,20 +18,33 @@ export function mayHaveSaved(status: number, retry: boolean): boolean {
   return status === 408 || status >= 500 || (retry && (status === 401 || status === 429));
 }
 
+/** The save kept under `key`. Null when there is none, or its text cannot be read, which cannot be sent again. */
+function keptSave<T extends Command>(key: string): T | null {
+  try { return JSON.parse(localStorage.getItem(key) ?? "null") as T | null; } catch { return null; }
+}
+
+/**
+ * Lets go of the copy of `command`. Another tab may have kept a different save since. That one stays, and is
+ * returned so this tab can offer it.
+ */
+export function dropKeptSave<T extends Command>(key: string, command: T): T | null {
+  const kept = keptSave<T>(key);
+  if (kept && kept.requestId !== command.requestId) return kept;
+  localStorage.removeItem(key);
+  return null;
+}
+
 /**
  * Sends a save, keeping a copy in this browser under `key` until its outcome is known. `retry` is the save
  * whose outcome is unknown; sending it again uses the same request identifier, so it is never saved twice.
  */
 export async function sendRecoverableSave<T extends Command>(url: string, key: string, command: T, retry: T | null): Promise<SaveOutcome<T>> {
   const again = retry?.requestId === command.requestId;
-  if (!again) {
-    let kept = retry;
-    // Another tab may have left one. Text that cannot be read cannot be sent again.
-    try { kept ??= JSON.parse(localStorage.getItem(key) ?? "null") as T | null; } catch { /* Replaced below. */ }
-    if (kept) return { outcome: "held", command: kept };
-    try { localStorage.setItem(key, JSON.stringify(command)); } catch {
-      return { outcome: "refused", body: { error: "This browser has no room to keep a copy of this save, so nothing was sent. Clear some site data, then try again." } };
-    }
+  // Another tab may have settled this tab's save and be waiting on a newer one, so what is kept now comes first.
+  const kept = keptSave<T>(key) ?? retry;
+  if (kept && kept.requestId !== command.requestId) return { outcome: "held", command: kept };
+  try { localStorage.setItem(key, JSON.stringify(command)); } catch {
+    if (!again) return { outcome: "refused", body: { error: "This browser has no room to keep a copy of this save, so nothing was sent. Clear some site data, then try again." } };
   }
   let response: Response;
   try {
@@ -39,7 +52,7 @@ export async function sendRecoverableSave<T extends Command>(url: string, key: s
   } catch { return { outcome: "unknown" }; }
   const body = await response.json().catch(() => null);
   if (response.ok ? body === null : mayHaveSaved(response.status, again)) return { outcome: "unknown" };
-  localStorage.removeItem(key);
+  dropKeptSave(key, command);
   return response.ok ? { outcome: "saved", body } : { outcome: "refused", body: again ? { error: `The retry was refused: ${body?.error ?? "no reason was given."} Check below whether the first try was saved.` } : body ?? {} };
 }
 export const HELD_SAVE = "An earlier save may have gone through. Retry it at the top of the page first.";

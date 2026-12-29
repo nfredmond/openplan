@@ -171,10 +171,6 @@ export const MANAGED_RUN_MODE_DEFINITIONS: ManagedRunModeDefinition[] = [
   },
 ];
 
-export function isManagedRunModeKey(value: string | null | undefined): value is ManagedRunModeKey {
-  return MANAGED_RUN_MODE_KEYS.includes(value as ManagedRunModeKey);
-}
-
 export function getManagedRunModeDefinition(runModeKey: string | null | undefined): ManagedRunModeDefinition {
   return (
     MANAGED_RUN_MODE_DEFINITIONS.find((definition) => definition.key === runModeKey) ?? {

@@ -17,6 +17,7 @@ import type {
   WorkspaceAssistantContext,
 } from "@/lib/assistant/context";
 import {
+  unknownPacket,
   resolveRtpPacketWorkPostureFromCounts,
   resolveRtpPacketWorkPostureFromFreshnessLabel,
 } from "@/lib/assistant/rtp-packet-posture";
@@ -28,7 +29,6 @@ import {
   buildRtpReleaseReviewSummary,
   parseStoredRtpPublicReviewSummary,
 } from "@/lib/rtp/catalog";
-import { getReportPacketFreshness } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { formatMoney } from "@/lib/money/format";
 
@@ -128,7 +128,7 @@ function describeWorkspaceNextCommandLink(context: {
     return {
       label: "Open overdue grant decisions",
       statusLabel: `${overdueCount} overdue decision${overdueCount === 1 ? "" : "s"}`,
-      reason: `A grant still open is past its decision date.${leadOpportunityTitle ? ` ${leadOpportunityTitle} comes first.` : ""}`,
+      reason: `A grant is past its decision date.${leadOpportunityTitle ? ` ${leadOpportunityTitle} comes first.` : ""}`,
     };
   }
 
@@ -1071,10 +1071,7 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
 
 function buildRtpRegistryOperations(context: RtpRegistryAssistantContext): AssistantQuickLink[] {
   const nextCommandLink = describeWorkspaceNextCommandLink(context);
-  const registryPosture = resolveRtpPacketWorkPostureFromCounts({
-    noPacketCount: context.counts.noPacketCount,
-    refreshRecommendedCount: context.counts.refreshRecommendedCount,
-  });
+  const registryPosture = resolveRtpPacketWorkPostureFromCounts(context.counts);
   const primaryRegistryWorkflow =
     registryPosture === "generate"
       ? {
@@ -1122,7 +1119,7 @@ function buildRtpRegistryOperations(context: RtpRegistryAssistantContext): Assis
           },
         })
       : null,
-    quickLink("rtp-registry-brief-agent", primaryRegistryWorkflow.label, "/rtp", {
+    registryPosture === "check" || !context.recommendedCycle ? null : quickLink("rtp-registry-brief-agent", primaryRegistryWorkflow.label, "/rtp", {
       targetKind: "rtp_registry",
       actionClass: "review_controls",
       executionMode: "future_agent_action",
@@ -1175,11 +1172,7 @@ function buildRtpRegistryOperations(context: RtpRegistryAssistantContext): Assis
 
 function buildRtpOperations(context: RtpAssistantContext): AssistantQuickLink[] {
   const nextCommandLink = describeWorkspaceNextCommandLink(context);
-  const cyclePosture = resolveRtpPacketWorkPostureFromCounts({
-    linkedReportCount: context.packetSummary.linkedReportCount,
-    noPacketCount: context.packetSummary.noPacketCount,
-    refreshRecommendedCount: context.packetSummary.refreshRecommendedCount,
-  });
+  const cyclePosture = resolveRtpPacketWorkPostureFromCounts(context.packetSummary);
   const primaryCycleWorkflow =
     cyclePosture === "generate"
       ? {
@@ -1276,7 +1269,7 @@ function buildRtpOperations(context: RtpAssistantContext): AssistantQuickLink[] 
           },
         })
       : null,
-    quickLink("rtp-brief-agent", primaryCycleWorkflow.label, `/rtp/${context.rtpCycle.id}`, {
+    cyclePosture === "check" ? null : quickLink("rtp-brief-agent", primaryCycleWorkflow.label, `/rtp/${context.rtpCycle.id}`, {
       targetKind: "rtp_cycle",
       actionClass: "review_controls",
       executionMode: "future_agent_action",
@@ -1833,18 +1826,14 @@ function buildModelOperations(context: ModelAssistantContext): AssistantQuickLin
 
 function buildReportOperations(context: ReportAssistantContext): AssistantQuickLink[] {
   const reportTargetKind: AssistantQuickLink["targetKind"] = context.kind === "rtp_packet_report" ? "rtp_packet_report" : "report";
-  const packetFreshness = getReportPacketFreshness({
-    latestArtifactKind: context.report.latestArtifactKind,
-    generatedAt: context.report.generatedAt,
-    updatedAt: context.report.updatedAt,
-  });
+  const packetFreshness = context.report.packetFreshness ?? unknownPacket;
   const packetPosture = resolveRtpPacketWorkPostureFromFreshnessLabel(packetFreshness.label);
   const storedRtpPublicReviewSummary =
     context.kind === "rtp_packet_report"
       ? parseStoredRtpPublicReviewSummary({ sourceContext: context.sourceContext })
       : null;
   const rtpReleaseReviewSummary =
-    context.kind === "rtp_packet_report" && storedRtpPublicReviewSummary
+    context.kind === "rtp_packet_report" && packetPosture !== "check" && storedRtpPublicReviewSummary
       ? buildRtpReleaseReviewSummary({
           packetFreshnessLabel: packetFreshness.label,
           publicReviewSummary: storedRtpPublicReviewSummary,
@@ -1899,7 +1888,7 @@ function buildReportOperations(context: ReportAssistantContext): AssistantQuickL
           promptLabel: "Run release check",
         };
   return compactQuickLinks([
-    context.kind === "rtp_packet_report" && packetPosture !== "release"
+    context.kind === "rtp_packet_report" && (packetPosture === "generate" || packetPosture === "refresh")
       ? quickLink(
           packetPosture === "generate" ? "report-generate-artifact" : "report-refresh-artifact",
           packetPosture === "generate" ? "Create RTP packet file" : "Update RTP packet file",
@@ -1930,7 +1919,7 @@ function buildReportOperations(context: ReportAssistantContext): AssistantQuickL
           }
         )
       : null,
-    quickLink("report-release-agent", primaryPacketWorkflow.label, `/reports/${context.report.id}`, {
+    packetPosture === "check" ? null : quickLink("report-release-agent", primaryPacketWorkflow.label, `/reports/${context.report.id}`, {
       targetKind: reportTargetKind,
       actionClass: "review_packet",
       executionMode: "future_agent_action",

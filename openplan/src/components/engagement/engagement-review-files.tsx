@@ -5,13 +5,14 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { calendarDayOf, instantFromWallClock, timeZoneInputLabel, UTC_TIME_ZONE, type WorkspaceCalendar } from '@/lib/time/workspace-calendar';
 type Job={id:string;report_id:string;scope:string;snapshot_format:number|null;filters_json:Record<string,unknown>;snapshot_sha256:string;status:string;phase:string;failure_detail:string|null;created_at:string;artifacts_json:Array<{format:string;checksum:string;byteLength:number}>};
-/** `calendar` is the workspace calendar; the received-date filters are whole days on it. Absent means UTC, said so. */
-export function EngagementReviewFiles({campaignId,reportId,readOnly=false,categories=[],calendar}:{campaignId:string;reportId?:string;readOnly?:boolean;categories?:Array<{id:string;label:string}>;calendar?:WorkspaceCalendar|null}) {
+/** `userId` is the signed-in person, whose unconfirmed request is kept for a retry. The page of one saved report prepares nothing and passes none.
+ * `calendar` is the workspace calendar; the received-date filters are whole days on it. Absent means UTC, said so. */
+export function EngagementReviewFiles({userId,campaignId,reportId,readOnly=false,categories=[],calendar}:{userId?:string;campaignId:string;reportId?:string;readOnly?:boolean;categories?:Array<{id:string;label:string}>;calendar?:WorkspaceCalendar|null}) {
  const timeZone=calendar?.timeZone??UTC_TIME_ZONE,zoneLabel=timeZoneInputLabel(calendar);
  const [jobs,setJobs]=useState<Job[]>([]),[scope,setScope]=useState('internal'),[status,setStatus]=useState('all'),[error,setError]=useState<string|null>(null),[busy,setBusy]=useState(false);
  const [canEditCampaign,setCanEditCampaign]=useState(false),[categoryId,setCategoryId]=useState('');
  const canWrite=canEditCampaign && !readOnly;
- const storageKey=`openplan-engagement-export-request:${campaignId}`;
+ const storageKey=`openplan-engagement-export-request:${userId}:${campaignId}`;
  const [from,setFrom]=useState(''),[to,setTo]=useState('');
  const [request,setRequest]=useState<{id:string;payload:string}|null>(null);
  useEffect(()=>{
@@ -28,7 +29,7 @@ export function EngagementReviewFiles({campaignId,reportId,readOnly=false,catego
    const selection=JSON.stringify({scope,filters:{...(categoryId?{categoryIds:[categoryId]}:{}),...(status==='all'?{}:{status}),...(from?{from:startOfDay(from)}:{}),...(to?{to:startOfDay(to)}:{})}});
    const id=request?.payload===selection?request.id:crypto.randomUUID();setRequest({id,payload:selection});try{localStorage.setItem(storageKey,JSON.stringify({id,payload:selection}));}catch{throw Error("Browser storage could not preserve this retry identifier. Existing jobs remain below; enable storage before preparing a new selection.");}
    const response=await fetch(`/api/engagement/campaigns/${campaignId}/reports`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({requestId:id,...JSON.parse(selection)})});
-   const payload=await response.json();if(!response.ok)throw new Error(payload.error||'Could not queue review files');setRequest(null);try{localStorage.removeItem(storageKey);}catch{/* Acceptance is already retained by the server. */}
+   const payload=await response.json();if(!response.ok)throw new Error(payload.error||'Could not queue review files');setRequest(null);try{if(JSON.parse(localStorage.getItem(storageKey)??'null')?.id===id)localStorage.removeItem(storageKey);}catch{/* Acceptance is already retained by the server. */}
    const refreshed=await fetch(`/api/engagement/campaigns/${campaignId}/reports`);if(refreshed.ok)setJobs((await refreshed.json()).jobs);
   } catch(cause){setError(cause instanceof Error?cause.message:'Could not queue review files');}finally{setBusy(false);}
  }

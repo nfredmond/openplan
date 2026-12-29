@@ -1,3 +1,4 @@
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { RoadClassAccuracy } from "@/lib/models/charts/accuracy-by-class";
 import type { AccuracyPoint } from "@/lib/models/charts/accuracy-scatter";
@@ -874,10 +875,12 @@ export async function loadCountyRunModelingEvidence({
   supabase,
   countyRunId,
   track = "assignment",
+  forPacket = false,
 }: {
   supabase: ModelingEvidenceSupabaseLike;
   countyRunId: string;
   track?: ModelingEvidenceTrack;
+  forPacket?: boolean;
 }): Promise<{
   evidence: ModelingEvidenceSnapshot | null;
   error: { message: string; code?: string | null; missingSchema?: boolean } | null;
@@ -893,26 +896,31 @@ export async function loadCountyRunModelingEvidence({
     return { evidence: null, error: evidenceLoadError(claimResult.error) };
   }
 
-  const sourcesResult = await supabase
-    .from("modeling_source_manifests")
-    .select(
-      "id, source_key, source_kind, source_label, source_url, source_vintage, geography_id, geography_label, license_note, citation_text"
-    )
+  // Keep each projection visible to the schema guard. Packets print every row.
+  const counts = forPacket ? { count: "exact" as const } : {};
+  const sources = () => supabase.from("modeling_source_manifests")
+    .select("id, source_key, source_kind, source_label, source_url, source_vintage, geography_id, geography_label, license_note, citation_text", counts)
     .eq("county_run_id", countyRunId)
     .order("created_at", { ascending: true });
-
+  const sourcesResult = forPacket
+    ? await readEveryPageAsResult<unknown, { message: string; code?: string | null }>(
+        (from, to) => sources().order("id", { ascending: true }).range(from, to),
+        "The modeling sources could not be read in full.", { exactCount: true })
+    : await sources();
   if (sourcesResult.error) {
     return { evidence: null, error: evidenceLoadError(sourcesResult.error) };
   }
 
-  const validationsResult = await supabase
-    .from("modeling_validation_results")
-    .select(
-      "id, track, metric_key, metric_label, observed_value, threshold_value, threshold_max_value, threshold_comparator, status, blocks_claim_grade, detail, source_manifest_id, evaluated_at"
-    )
+  const validations = () => supabase.from("modeling_validation_results")
+    .select("id, track, metric_key, metric_label, observed_value, threshold_value, threshold_max_value, threshold_comparator, status, blocks_claim_grade, detail, source_manifest_id, evaluated_at", counts)
     .eq("county_run_id", countyRunId)
     .eq("track", track)
     .order("created_at", { ascending: true });
+  const validationsResult = forPacket
+    ? await readEveryPageAsResult<unknown, { message: string; code?: string | null }>(
+        (from, to) => validations().order("id", { ascending: true }).range(from, to),
+        "The model validation results could not be read in full.", { exactCount: true })
+    : await validations();
 
   if (validationsResult.error) {
     return { evidence: null, error: evidenceLoadError(validationsResult.error) };

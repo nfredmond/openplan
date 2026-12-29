@@ -45,6 +45,7 @@ const notFoundMock = vi.fn(() => {
 
 vi.mock("next/navigation", () => ({
   notFound: () => notFoundMock(),
+  useRouter: () => ({ refresh: () => {} }),
 }));
 
 // ---------------------------------------------------------------------------
@@ -150,10 +151,14 @@ import PublicRtpDocumentPage, {
   generateMetadata,
 } from "@/app/(published)/plan/[shareToken]/document/page";
 import {
+  loadRtpFinancialElement,
   RTP_FINANCIAL_ASSUMPTION_COLUMNS,
   RTP_HORIZON_BAND_COLUMNS,
   RTP_PERFORMANCE_MEASURE_COLUMNS,
 } from "@/lib/rtp/financial-element-queries";
+
+import { RtpFinancialElementSection } from "@/app/(app)/rtp/[rtpCycleId]/_components/rtp-financial-element-section";
+import { buildRtpCycleExportInput, renderRtpExportDocumentHtml } from "@/lib/rtp/export-input";
 
 const SHARE_TOKEN = "public-share-token-1";
 /** The id every child read must be scoped to — shared with the fixture below. */
@@ -187,7 +192,7 @@ function seed() {
       status: "public_review",
       geography_label: "Example Region",
       horizon_start_year: 2026,
-      horizon_end_year: 2050,
+      horizon_end_year: 2035,
       summary: "A draft plan published for public review.",
       public_review_open_at: LAST_MONTH,
       public_review_close_at: NEXT_MONTH,
@@ -1220,6 +1225,46 @@ describe("public RTP document page — the fiscal verdict is never computed from
     // The engine's own sentence, which carries the basis with the number.
     expect(screen.getByText(/in constant 2026 dollars/)).toBeTruthy();
     expect(screen.getByText(/not year-of-expenditure figures/)).toBeTruthy();
+  });
+
+  /*
+    The public page alone left the plan's horizon out of the check, so residents
+    read "covers total costs" for a plan whose staff page and packet said "Not
+    determined". One plan, every surface.
+  */
+  it("gives the staff page, the export, the board packet and the public page one answer when years have no period", async () => {
+    const cycle = tableData.rtp_cycles as Parameters<typeof buildRtpCycleExportInput>[0]["cycle"];
+    cycle.horizon_end_year = 2050;
+    cycle.updated_at = LAST_MONTH;
+    const supabase = { from: fromMock } as unknown as Parameters<typeof buildRtpCycleExportInput>[0]["supabase"];
+
+    const pages = [(await renderPage()).container.textContent];
+    const { bands, lines } = await loadRtpFinancialElement(
+      supabase as unknown as Parameters<typeof loadRtpFinancialElement>[0], PLAN_ID);
+    pages.push(render(
+      <RtpFinancialElementSection rtpCycleId={PLAN_ID} plan={cycle} bands={bands} lines={lines} measures={[]}
+        projects={[{ linkId: "link-1", projectId: "p1", projectName: "Main Street", portfolioRole: "constrained",
+          horizonBandId: "band-1", estimatedCost: "400000", costBasisYear: 2026 }]}
+        readFailed={false} measuresReadFailed={false} canWrite={false} lineTranscriptions={{}} measureTranscriptions={{}} />
+    ).container.textContent);
+    for (const composition of [
+      { kind: "whole_plan" as const },
+      { kind: "report_sections" as const, sectionKeys: ["financial_element"] },
+    ]) {
+      const built = await buildRtpCycleExportInput({
+        supabase, cycle, audit: { warn: () => undefined }, packetRecords: { examined: false },
+        presentation: { documentTitle: null, composition },
+      });
+      if (!built.ok) throw new Error(built.refusal.message);
+      pages.push(renderRtpExportDocumentHtml(built.document));
+    }
+
+    expect(pages).toHaveLength(4);
+    for (const page of pages) {
+      expect(page).toContain("Not determined");
+      expect(page).toContain("2036–2050");
+      expect(page).not.toContain("Recorded revenue covers total costs");
+    }
   });
 
   it("computes NOTHING when the project links failed — the verdict would be a lie", async () => {

@@ -67,7 +67,8 @@ describe("Land Use Plans review and reporting completion", () => {
 
   it("shows every public-draft blocker beside the freeze control", () => {
     expect(buildPublicDraftBlockers({
-      descriptor: { requirements: [] },
+      descriptor: { requirements: [{ key: "circulation", label: "Getting around", applicability: "conditional", sourceUrls: [] }],
+        processSteps: [{ key: "environmental_review", label: "Study the effects", required: true, sourceUrls: [] }] },
       applicableRequirementKeys: ["land_use", "circulation"],
       completedRequirementKeys: ["land_use"],
       hasDesignation: false,
@@ -77,15 +78,15 @@ describe("Land Use Plans review and reporting completion", () => {
       requiresConsultation: true,
       consultationStatus: "in_progress",
     })).toEqual([
-      "Complete applicable sections: circulation",
+      "Complete applicable sections: Getting around",
       "Attach a versioned mapped-designation layer",
       "Add at least one implementation action",
-      "Complete review prerequisites: environmental_review",
+      "Complete review prerequisites: Study the effects",
       "Complete or mark the private tribal-consultation record not applicable",
     ]);
 
     expect(buildPublicDraftBlockers({
-      descriptor: { requirements: [] },
+      descriptor: { requirements: [], processSteps: [] },
       applicableRequirementKeys: ["land_use"],
       completedRequirementKeys: ["land_use"],
       hasDesignation: true,
@@ -114,9 +115,9 @@ describe("Land Use Plans review and reporting completion", () => {
     const ready = { descriptor, applicableRequirementKeys: ["prior_rule"], completedRequirementKeys: ["prior_rule"],
       hasDesignation: true, hasImplementationAction: true, requiredReviewPrerequisiteKeys: [],
       completedProcessKeys: [], requiresConsultation: false, consultationStatus: null };
-    expect(buildPublicDraftBlockers(ready)).toEqual(["Complete applicable sections: required_part"]);
+    expect(buildPublicDraftBlockers(ready)).toEqual(["Complete applicable sections: Required part"]);
     expect(buildPublicDraftBlockers({ ...ready, completedRequirementKeys: ["required_part"] }))
-      .toEqual(["Complete applicable sections: prior_rule"]);
+      .toEqual(["Complete applicable sections: Prior rule"]);
     expect(buildPublicDraftBlockers({ ...ready, completedRequirementKeys: ["prior_rule", "required_part"] })).toEqual([]);
     const steps = buildLandUsePlanWorkflow({ ...workflowInput(), applicableRequirementKeys: ["prior_rule"], completedRequirementKeys: ["prior_rule"] });
     expect(steps.find(step => step.key === "applicable_content")?.complete).toBe(false);

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PrintButton } from "@/components/ui/print-button";
 import type { FrozenPlanIdentity } from "@/lib/land-use-plans/frozen-identity";
 import type { ImplementationSnapshot as Snapshot } from "@/lib/land-use-plans/implementation-report-snapshot";
-import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatRecordStamp, formatWorkspaceRecordTime, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 const REASONS = {
   same: "Choose two different reports.",
@@ -64,7 +64,7 @@ export function ImplementationComparison({ reports, plan, calendar }: {
     </article>] : [];
   });
   const named = (label: string, side: Side) => <p>{label} · <Link className="underline" href={`/reports/${side.id}`}>
-    {side.snapshot.reportingPeriodStart} through {side.snapshot.reportingPeriodEnd}</Link>, statuses as of {formatWorkspaceRecordTime(side.generatedAt, calendar)}</p>;
+    {formatRecordStamp(side.snapshot.reportingPeriodStart, UTC_TIME_ZONE)} through {formatRecordStamp(side.snapshot.reportingPeriodEnd, UTC_TIME_ZONE)}</Link>, statuses as of {formatWorkspaceRecordTime(side.generatedAt, calendar)}</p>;
   return <div className="mx-auto w-full min-w-0 max-w-4xl space-y-4 p-5 [overflow-wrap:anywhere] md:p-10 print:max-w-none print:p-0">
     <header className="space-y-2">
       <h1 className="text-3xl font-semibold">Implementation changes</h1>

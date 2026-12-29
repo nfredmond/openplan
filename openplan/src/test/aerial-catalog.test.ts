@@ -136,7 +136,7 @@ describe("aerial catalog attachment readiness", () => {
     expect(summary.blockers).toEqual([
       "Link the mission to a project before using aerial evidence for project, grant, report, or public-response support.",
       "At least one package must be ready/shared and verification-ready before it can support downstream materials.",
-      "Draw or attach an AOI before using the package as a map exhibit.",
+      "Draw or attach an area before using the package as a map exhibit.",
     ]);
   });
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { InlineFormError } from "@/components/ui/form";
 import { useMemo, useState } from "react";
 import { inWords } from "@/lib/text/words";
 import { useRouter } from "next/navigation";
@@ -22,16 +23,6 @@ type ScenarioEntryComposerProps = {
   hasBaseline: boolean;
   runs: RunOption[];
 };
-
-function FormError({ error }: { error: string | null }) {
-  if (!error) return null;
-
-  return (
-    <p role="alert" className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
-      {error}
-    </p>
-  );
-}
 
 export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: ScenarioEntryComposerProps) {
   const router = useRouter();
@@ -192,7 +183,7 @@ export function ScenarioEntryComposer({ scenarioSetId, hasBaseline, runs }: Scen
 
         <ScenarioAssumptionFields idPrefix="scenario-entry-assumptions" draft={assumptions} onChange={(draft) => { setError(null); setSaved(false); setAssumptions(draft); }} />
 
-        <FormError error={error} />
+        <InlineFormError role="alert" error={error} />
         {saved ? <p role="status" className="text-sm text-muted-foreground">Saved.</p> : null}
 
         <Button type="submit" size="lg" disabled={isSubmitting}>

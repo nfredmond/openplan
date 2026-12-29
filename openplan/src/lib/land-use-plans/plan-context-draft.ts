@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { joinList } from "@/lib/text/words";
 import { placeKindSchema, type PlaceBoundaryResponse } from "@/lib/api/place-geographies";
 import { studyAreaCaptureSchema } from "@/lib/geographies/study-area-capture";
 import { TIGERWEB_GEOGRAPHY_SOURCE } from "@/lib/workspaces/home-geography";
@@ -37,6 +38,22 @@ export function planContextDraft(context: SavedPlanContext | null, labels: { aut
   };
 }
 
+/** Refuse a draft with a required box still empty, naming each box as the form labels it. */
+export function requirePlanBoxes(draft: PlanContextDraft, own: Array<[string, string]> = []) {
+  const { place, authorities, applicability } = draft, assessed = applicability.status === "staff_assessed";
+  const boxes: Array<[string, string]> = [...own, ...(place.mode === "retained" ? [] : [["Plan area label", place.label] as [string, string]]),
+    ...authorities.flatMap((authority, index): Array<[string, string]> => {
+      const body = authorities.length > 1 ? ` for responsible body ${index + 1}` : "";
+      return [[`Body name${body}`, authority.label], [`Role in this plan${body}`, authority.role], [`Type of body${body}`, authority.kind],
+        [`Country code${body}`, authority.jurisdictionUnknown ? "-" : authority.country]];
+    }),
+    ["Assessment reasons and unresolved questions", applicability.explanation],
+    ["Bodies covered by this checklist assessment", assessed ? applicability.authorityIds.join() : "-"],
+    ["Applicability sources", assessed ? applicability.sourceText : "-"]];
+  const empty = boxes.filter(([, value]) => !value.trim()).map(([label]) => label);
+  if (empty.length) throw new Error(`Fill in ${joinList(empty)}.`);
+}
+
 export function assessmentFromDraft(draft: PlanContextDraft) {
   return planAuthorityAssessmentSchema.parse({ authorities: draft.authorities.map(authority => ({ id: authority.id, label: authority.label,
     role: authority.role, kind: authority.kind, jurisdiction: authority.jurisdictionUnknown ? null : { country: authority.country.trim().toUpperCase(), subdivision: authority.subdivision.trim().toUpperCase() || null },
@@ -46,6 +63,7 @@ export function assessmentFromDraft(draft: PlanContextDraft) {
 }
 
 export function contextCommandFromDraft(draft: PlanContextDraft, preconditions: Pick<PlanContextSave, "commandId" | "versionId" | "expectedContextHash" | "descriptorId" | "planKindKey">): PlanContextSave {
+  requirePlanBoxes(draft);
   const place = draft.place.mode === "retained" ? { mode: "retained" as const }
     : draft.place.mode === "place" ? studyAreaCaptureSchema.parse({ mode: "place", kind: draft.place.kind, geoid: draft.place.geoid, label: draft.place.label })
       : studyAreaCaptureSchema.parse({ mode: draft.place.mode, geometry: JSON.parse(draft.place.geometryText), label: draft.place.label });

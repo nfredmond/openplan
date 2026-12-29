@@ -29,7 +29,7 @@ export function RecordHubHeader({
 }) {
   return (
     <header className="space-y-3">
-      <nav aria-label="Breadcrumb" className="module-breadcrumb">
+      <nav aria-label="Breadcrumb" className="module-breadcrumb print:hidden">
         <Link href={parentHref} className="transition hover:text-foreground">
           {parentLabel}
         </Link>

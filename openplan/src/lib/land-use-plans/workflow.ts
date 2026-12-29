@@ -1,3 +1,4 @@
+import { inWords } from "@/lib/text/words";
 import type { JurisdictionPlanDescriptor } from "./contracts";
 
 export type LandUsePlanWorkflowInput = {
@@ -23,7 +24,7 @@ export type LandUsePlanWorkflowStep = {
 };
 
 export type PublicDraftReadinessInput = {
-  descriptor: Pick<JurisdictionPlanDescriptor, "requirements">;
+  descriptor: Pick<JurisdictionPlanDescriptor, "requirements" | "processSteps">;
   applicableRequirementKeys: readonly string[];
   completedRequirementKeys: readonly string[];
   hasDesignation: boolean;
@@ -80,14 +81,18 @@ export function buildPublicDraftBlockers(input: PublicDraftReadinessInput): stri
     (key) => !completedProcesses.has(key),
   );
 
+  // A rule since dropped from the checklist has no label left, so its key is read as words.
+  const labels = (keys: string[], items: ReadonlyArray<{ key: string; label: string }>) =>
+    keys.map((key) => items.find((item) => item.key === key)?.label ?? inWords(key)).join(", ");
+
   return [
     ...(missingRequirements.length
-      ? [`Complete applicable sections: ${missingRequirements.join(", ")}`]
+      ? [`Complete applicable sections: ${labels(missingRequirements, input.descriptor.requirements)}`]
       : []),
     ...(!input.hasDesignation ? ["Attach a versioned mapped-designation layer"] : []),
     ...(!input.hasImplementationAction ? ["Add at least one implementation action"] : []),
     ...(missingReviewSteps.length
-      ? [`Complete review prerequisites: ${missingReviewSteps.join(", ")}`]
+      ? [`Complete review prerequisites: ${labels(missingReviewSteps, input.descriptor.processSteps)}`]
       : []),
     ...(input.requiresConsultation
       && !["complete", "not_applicable"].includes(input.consultationStatus ?? "")

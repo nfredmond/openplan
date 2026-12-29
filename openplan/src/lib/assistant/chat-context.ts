@@ -11,6 +11,8 @@ import {
 import { excerptPageLabel, type KnowledgeBaseExcerpt } from "@/lib/knowledge-base/retrieval";
 import { KB_OCR_PROVENANCE_NOTICE } from "@/lib/knowledge-base/ocr-availability";
 import { describeFundingDeadlines, fundingClosing } from "@/lib/operations/funding-decision-status";
+import { formatCurrencyTotals } from "@/lib/grants/award-currency";
+import { awardsLeftOutText } from "@/lib/grants/award-handoff";
 import { formatMoney } from "@/lib/money/format";
 import { GAP_LEAVES_OUT, fundingGapText } from "@/lib/projects/funding";
 import { validTimeZone } from "@/lib/work/deadlines";
@@ -177,9 +179,10 @@ function moduleLaneLines(context: WorkspaceAssistantContext, day: DayFormatter):
       if (lane.awards === null) {
         lines.push(laneUnreadableLine("Funding awards"));
       } else {
-        const awardTotal = fmtCurrency(lane.awards.awardedAmount);
+        const { awarded, leftOut } = lane.awards;
+        const money = [...(awarded.length ? [`${formatCurrencyTotals(awarded)} awarded`] : []), ...leftOut.map(awardsLeftOutText)];
         lines.push(
-          `Funding awards: ${lane.awards.total} recorded${awardTotal ? ` (${awardTotal} awarded)` : ""} · ${lane.awards.activeSpending} actively spending · ${lane.awards.riskFlagged} risk-flagged`
+          `Funding awards: ${lane.awards.total} recorded${money.length ? ` (${money.join("; ")})` : ""} · ${lane.awards.activeSpending} actively spending · ${lane.awards.riskFlagged} risk-flagged`
         );
       }
       break;
@@ -478,7 +481,7 @@ export function buildAssistantChatContextLines(
         `RTP registry: ${context.counts.cycles} cycles (${context.counts.draftCycles} draft, ${context.counts.publicReviewCycles} in public review, ${context.counts.adoptedCycles} adopted, ${context.counts.archivedCycles} archived)`
       );
       lines.push(
-        `RTP packet posture: ${context.counts.packetReports} packet reports · ${context.counts.noPacketCount} cycles without packets · ${context.counts.refreshRecommendedCount} refresh recommended`
+        `RTP packet posture: ${context.counts.packetReports} packet reports · ${context.counts.noPacketCount} cycles without packets · ${context.counts.refreshRecommendedCount} refresh recommended · ${context.counts.unassessedCount ?? 0} unverified`
       );
       if (context.recommendedCycle) {
         lines.push(
@@ -501,7 +504,7 @@ export function buildAssistantChatContextLines(
         `Cycle counts: ${context.counts.chapters} chapters (${context.counts.readyForReviewChapters} ready for review, ${context.counts.completeChapters} complete) · ${context.counts.linkedProjects} linked projects · ${context.counts.engagementCampaigns} engagement campaigns · ${context.counts.packetReports} packet reports`
       );
       lines.push(
-        `Packet posture: ${context.packetSummary.linkedReportCount} linked reports · ${context.packetSummary.noPacketCount} without packets · ${context.packetSummary.refreshRecommendedCount} refresh recommended`
+        `Packet posture: ${context.packetSummary.linkedReportCount} linked reports · ${context.packetSummary.noPacketCount} without packets · ${context.packetSummary.refreshRecommendedCount} refresh recommended · ${context.packetSummary.unassessedCount ?? 0} unverified`
       );
       lines.push(...operationsSummaryLines(context.operationsSummary));
       break;
@@ -578,6 +581,7 @@ export function buildAssistantChatContextLines(
       lines.push(
         `Report: "${context.report.title}", status ${context.report.status}, type ${context.report.reportType}, ${context.enabledSections}/${context.sectionCount} sections enabled, ${context.artifactCount} artifacts${context.latestArtifact ? `, latest artifact ${context.latestArtifact.artifactKind} generated ${day(context.latestArtifact.generatedAt)}` : ", no artifact generated yet"}`
       );
+      lines.push(`Packet check: ${context.report.packetFreshness?.label ?? "Unverified"}. ${context.report.packetFreshness?.detail ?? "Check the sources before release."}`);
       if (context.report.summary) lines.push(`Report summary: ${context.report.summary}`);
       if (context.project) lines.push(`Linked project: "${context.project.name}"`);
       if (context.rtpCycle) lines.push(`Linked RTP cycle: "${context.rtpCycle.title}" (status ${context.rtpCycle.status})`);

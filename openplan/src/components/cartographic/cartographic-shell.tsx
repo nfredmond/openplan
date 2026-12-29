@@ -9,10 +9,8 @@ import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
 import { ReaderWorkspacesProvider } from "@/components/workspaces/record-workspace-gate";
 import { workspaceRoleLabel } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
-import {
-  loadWorkspaceContext,
-  resolveWorkspaceShellState,
-} from "@/lib/workspaces/current";
+import { getRenderWorkspace } from "@/lib/workspaces/render";
+import { resolveWorkspaceShellState } from "@/lib/workspaces/current";
 import { resolveWorkspaceTimeZone } from "@/lib/time/workspace-calendar";
 import { WorkspaceTimeZoneProvider } from "@/components/workspaces/workspace-time-zone-context";
 import {
@@ -88,7 +86,7 @@ export async function CartographicShell({
   user: User | null;
 }) {
   const { membership, workspace, options: workspaceOptions } = user
-    ? await loadWorkspaceContext(supabase, user.id)
+    ? await getRenderWorkspace(supabase, user.id)
     : { membership: undefined, workspace: null, options: [] };
 
   const shellState = resolveWorkspaceShellState({
@@ -210,6 +208,8 @@ export async function CartographicShell({
             <CartographicLayersPanel workspaceId={membership?.workspace_id ?? null} />
 
             <CartographicMapLegend />
+
+            <CartographicZoomControls />
           </div>
 
           {/*
@@ -223,24 +223,9 @@ export async function CartographicShell({
 
         <CartographicInspectorDockConnected />
 
-        {/*
-          Zoom belongs to the same rule as the layers panel and the legend above,
-          and was simply left behind when they moved: it sat outside
-          `MapSurfaceOnly`, so every records page — projects, grants, reports,
-          invoicing — carried a pair of ＋/− buttons in the bottom-right corner
-          for a map being used as wallpaper. Zooming background decoration is not
-          a thing a planner came to the page to do.
-
-          It used to render on `/explore` and be hidden again by CSS. `/explore`
-          is no longer a map surface at all — it draws its own map and ships its
-          own NavigationControl — so this simply does not mount there now.
-        */}
-        <MapSurfaceOnly>
-          <CartographicZoomControls />
-        </MapSurfaceOnly>
-
         <div className="op-cart-copilot-slot">
           <AppCopilot
+            userId={user?.id ?? null}
             workspaceId={membership?.workspace_id ?? null}
             workspaceName={shellState.workspaceName}
           />

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
+import { errorText } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SynthesisExecutionPanel } from "./synthesis-execution-panel";
@@ -17,7 +18,7 @@ import {
 type Props = SynthesisPreparationClientScope & { actorId: string; cancelled: boolean; onAccessLost: () => void };
 const statusLabels = { queued: "Waiting to prepare analysis", running: "Preparing for analysis", failed: "Preparation failed", cancelled: "Preparation cancelled", prepared: "Preparation complete" };
 const failureLabels = { access_unavailable: "The worker could not confirm access.", input_unavailable: "The saved material was unavailable.", preparation_failed: "The worker could not finish preparation." };
-const message = (cause: unknown) => cause instanceof Error ? cause.message : "Preparation could not be confirmed. Keep the saved command and refresh its status.";
+const message = (cause: unknown) => errorText(cause, "Preparation could not be confirmed. Keep the saved command and refresh its status.");
 
 /** A history entry identifies the request. A fresh native read establishes its
  * preparation state; neither record grants permission to contact a provider.

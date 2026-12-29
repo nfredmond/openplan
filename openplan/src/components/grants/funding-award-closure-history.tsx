@@ -13,7 +13,7 @@ import {
 
 const eventLabels: Record<AwardClosureReceipt["event"], string> = {
   earned_coverage: "Closed on recorded paid coverage",
-  recorded_on_import: "Closure recorded on import",
+  recorded_on_import: "Recorded as already closed",
   reopen: "Reopened",
 };
 const destinationLabels = { not_started: "Not started", active: "Active", delayed: "Delayed" };

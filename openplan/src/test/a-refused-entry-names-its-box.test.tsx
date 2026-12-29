@@ -48,7 +48,7 @@ describe("a refused contract entry", () => {
   it("names the box, says what is wrong there, moves focus to it and keeps what was typed", async () => {
     const state = contract();
     server(state);
-    render(<ContractManagement initial={state} />);
+    render(<ContractManagement userId="planner" initial={state} />);
     const form = settlement();
     fireEvent.submit(form);
     const alert = await within(form).findByRole("alert");
@@ -69,7 +69,7 @@ describe("a refused contract entry", () => {
   it("says a refusal about no box by the button that was pressed, not at the top of the page", async () => {
     const state = contract();
     server(state, () => Response.json(plainRefusal("Contract delivery authority required"), { status: 403 }));
-    render(<ContractManagement initial={state} />);
+    render(<ContractManagement userId="planner" initial={state} />);
     const form = settlement();
     type(form, { amount: "50" });
     const button = form.querySelector<HTMLButtonElement>("button:not([type=button])")!;
@@ -82,7 +82,7 @@ describe("a refused contract entry", () => {
   it("finds the invoice a payment is for", async () => {
     const state = contract();
     server(state, () => Response.json(plainRefusal("An approved received invoice or issued outgoing invoice is required"), { status: 400 }));
-    render(<ContractManagement initial={state} />);
+    render(<ContractManagement userId="planner" initial={state} />);
     const form = settlement();
     type(form, { amount: "50" });
     fireEvent.submit(form);
@@ -93,7 +93,7 @@ describe("a refused contract entry", () => {
   it("finds the box in the row it belongs to", async () => {
     const state = contract();
     server(state);
-    render(<ContractManagement initial={state} />);
+    render(<ContractManagement userId="planner" initial={state} />);
     tab("Baselines");
     const form = document.querySelector<HTMLFormElement>("form")!;
     type(form, { "tasks.0.staff.0.hours": "ten" });
@@ -105,7 +105,7 @@ describe("a refused contract entry", () => {
   it("opens the closed section that holds the box", async () => {
     const state = contract();
     server(state, () => Response.json(plainRefusal("Time source mismatch or already mapped"), { status: 400 }));
-    render(<ContractManagement initial={state} />);
+    render(<ContractManagement userId="planner" initial={state} />);
     tab("Actuals");
     const form = box(document.body, "sourceKey").closest("form")!, time = box(form, "timeEntryId");
     expect(time.closest("details")).not.toHaveAttribute("open");
@@ -118,7 +118,7 @@ describe("a refused contract entry", () => {
   it("finds the right cost of a received invoice when an earlier one was left blank", async () => {
     const state = contract();
     server(state);
-    render(<ContractManagement initial={state} />);
+    render(<ContractManagement userId="planner" initial={state} />);
     tab("Received invoices");
     const form = document.querySelector<HTMLFormElement>("form")!;
     type(form, { number: "S-1", date: "2026-09-02", currency: "USD", indirect: "20", indirectDescription: "Overhead" });

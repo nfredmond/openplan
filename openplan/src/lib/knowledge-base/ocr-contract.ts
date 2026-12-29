@@ -23,7 +23,10 @@
  */
 
 import { z } from "zod";
+import { normalizePageText } from "./normalize-page-text";
 import type { ExtractedPage } from "./types";
+
+export { normalizePageText as normalizeOcrPageText };
 
 export const OCR_CONTRACT_SCHEMA_VERSION = "openplan-ocr-extraction.v1" as const;
 export const OCR_CONTRACT_SCHEMA_VERSIONS = [OCR_CONTRACT_SCHEMA_VERSION] as const;
@@ -220,48 +223,6 @@ export function buildOcrRequest(input: BuildOcrRequestInput): Record<string, unk
 }
 
 /**
- * Drop C0 control characters except tab / newline / carriage-return. NUL in
- * particular MUST go — Postgres text columns reject it and would fail the chunk
- * insert. Done by char code (no control-char regex) so it stays lint-clean.
- */
-function stripControlChars(input: string): string {
-  let out = "";
-  for (const ch of input) {
-    const code = ch.charCodeAt(0);
-    if (code >= 32 || code === 9 || code === 10 || code === 13) {
-      out += ch;
-    }
-  }
-  return out;
-}
-
-/**
- * Normalize one page of recognised text EXACTLY as the text-layer path does.
- *
- * THIS IS A SECOND COPY OF `normalizeWhitespace` FROM extract.ts, and that is a
- * problem stated rather than hidden. It is duplicated because extract.ts keeps
- * the function private and this lane may not modify that file; the honest fix
- * is to export it from one place and have both callers import it, which is a
- * one-line change for whoever next owns extract.ts.
- *
- * Until then the duplication is held by a MECHANISM, not a comment:
- * `kb-ocr-normalization-matches-the-text-layer.test.ts` runs both
- * implementations over the same fixtures — the other one through its exported
- * `extractedFromText` — and fails if they ever disagree. Two chunkers producing
- * different text for the same input would break the property the RTP extraction
- * lane's verifier depends on, which is that a quote is a substring of the chunk
- * that carries it.
- */
-export function normalizeOcrPageText(input: string): string {
-  return stripControlChars(input)
-    .replace(/\r\n?/g, "\n")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .replace(/[ \t]{2,}/g, " ")
-    .trim();
-}
-
-/**
  * Turn a succeeded callback's pages into the `ExtractedPage[]` the shared
  * chunker takes.
  *
@@ -274,6 +235,6 @@ export function ocrPagesToExtractedPages(
   pages: ReadonlyArray<{ page: number; text: string }>
 ): ExtractedPage[] {
   return pages
-    .map((page) => ({ page: page.page, text: normalizeOcrPageText(page.text) }))
+    .map((page) => ({ page: page.page, text: normalizePageText(page.text) }))
     .filter((page) => page.text.length > 0);
 }

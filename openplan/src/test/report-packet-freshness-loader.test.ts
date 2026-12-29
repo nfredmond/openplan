@@ -78,7 +78,7 @@ describe("loadReportPacketFreshness", () => {
     // Each column a rule reads. Dropping one would silently change a verdict.
     for (const column of [
       "metadata_json", "updated_at", "generated_at", "latest_artifact_kind", "report_type", "engagement_campaign_id",
-      "rtp_basis_stale", "rtp_basis_stale_reason", "rtp_cycles(id, workspace_id, updated_at)",
+      "rtp_basis_stale", "rtp_basis_stale_reason", "rtp_cycles(id, workspace_id, updated_at, title, status", "workspaces(time_zone", "home_subdivision_code",
       "report_artifacts!report_id(id, generated_at, ", "jurisdiction_context", "place_subdivision_code",
     ]) {
       expect(selects.reports, column).toContain(column);
@@ -361,7 +361,8 @@ describe("loadReportPacketFreshness", () => {
       if (mode === "wrong-id") source.rtpCycleId = "another-cycle";
       if (mode === "other-origin") source.reportOrigin = "project_packet";
       if (mode === "missing-receipt") delete artifact.generationWriteback;
-      if (mode === "unmatched-revision") db.rtp_cycles[0].updated_at = "2026-10-20T11:59:59.000Z";
+      // The plan's date is before the one the file saved, so they are not two states of one plan.
+      if (mode === "unmatched-revision") db.rtp_cycles[0].updated_at = "2026-01-01T00:00:00.000Z";
       if (mode === "missing-timestamp") source.rtpCycleUpdatedAt = "";
       if (mode === "invalid-clock") source.rtpCycleUpdatedAt = db.rtp_cycles[0].updated_at = "corrupt";
       const row = (await load(db)).byId.get("r-current")!;
@@ -382,12 +383,14 @@ describe("loadReportPacketFreshness", () => {
 
   it("detects a linked cycle edit without changing unrelated packets", async () => {
     const db = buildFreshnessDb();
-    trackRtpCycle(db);
-    expect((await load(db)).byId.get("r-current")?.standing.state).toBe("current");
+    // The appendix prints the date the plan was last saved.
+    Object.assign(trackRtpCycle(db), { enabledSectionKeys: ["appendix_references"] });
+    db.report_sections = [{ id: "s", report_id: "r-current", section_key: "appendix_references", title: "Appendix", enabled: true, sort_order: 0 }];
+    expect((await load(db)).byId.get("r-current")?.standing.state).toBe("unassessed");
     db.rtp_cycles[0].updated_at = LATER;
     const result = await load(db);
     expect(result.byId.get("r-current")?.standing.state).toBe("stale");
-    expect(result.byId.get("r-current")?.evaluation.sourceReviewDriftSummary.labels).toEqual(["Plan details"]);
+    expect(result.byId.get("r-current")?.evaluation.sourceReviewDriftSummary.labels).toEqual(["Plan update date"]);
     expect(result.byId.get(FRESH_CRASH_REPORT)?.freshness.detail).toContain("Selected crash records");
     db.rtp_cycles = [];
     expect((await load(db)).byId.get("r-current")?.standing.state).toBe("unassessed");

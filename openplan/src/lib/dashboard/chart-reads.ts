@@ -20,6 +20,7 @@
  * there is no service-role client in this module.
  */
 
+import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { readEveryPage } from "@/lib/supabase/paged-read";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 
@@ -160,7 +161,7 @@ export async function loadDashboardChartRows(
       (from, toInclusive) =>
         supabase
           .from("funding_awards")
-          .select("id, title, awarded_amount, currency_code, current_handoff_revision_id, latest_handoff_revision_id")
+          .select(`id, title, awarded_amount, currency_code, current_handoff_revision_id, latest_handoff_revision_id, ${CURRENT_TERMS_SELECT}`)
           .eq("workspace_id", workspaceId)
           .order("id", { ascending: true })
           .range(from, toInclusive),

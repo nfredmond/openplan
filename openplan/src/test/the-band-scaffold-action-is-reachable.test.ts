@@ -22,6 +22,8 @@
 import { pagingFake } from "./helpers/paging-fake";
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("server-only", () => ({}));
+
 // The workspace operations summary is another module's surface with its own
 // tests; the offer under test keys on `rtpCycle` and `fiscal`, both of which
 // stay REAL below. Same mock the assistant-context-load harness uses.
@@ -89,7 +91,6 @@ function createRtpCycleSupabaseStub(overrides: StubOverrides = {}) {
     },
   });
 
-  const eqArray = async (data: unknown[]) => ({ data, error: null });
   const paged = (data: unknown[]) => pagingFake(() => ({ data, error: null }), { serverCap: 1000 }).chain;
   const packetReports = paged([
     {
@@ -133,15 +134,7 @@ function createRtpCycleSupabaseStub(overrides: StubOverrides = {}) {
       }
 
       if (table === "rtp_cycle_chapters") {
-        return {
-          select() {
-            return {
-              eq() {
-                return eqArray([{ id: "chapter-1", status: "ready_for_review" }]);
-              },
-            };
-          },
-        };
+        return paged([{ id: "chapter-1", status: "ready_for_review" }]);
       }
 
       if (table === "project_rtp_cycle_links") {

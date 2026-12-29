@@ -109,6 +109,7 @@ export async function readEveryPage<Row, Err = { message: string }>(
 
   const rows: Row[] = [];
   let from = 0;
+  let total: number | undefined;
 
   for (let page = 0; page < maxPages; page += 1) {
     const { data, error, count } = await fetchPage(from, from + pageSize - 1);
@@ -123,6 +124,13 @@ export async function readEveryPage<Row, Err = { message: string }>(
     const batch = Array.isArray(data) ? data : [];
     rows.push(...batch);
 
+    if (options.exactCount && typeof count === "number") {
+      if (total !== undefined && total !== count) return { rows: [], complete: false, error: null };
+      total = count;
+    }
+    if (batch.length === 0 && total !== undefined && rows.length < total) {
+      return { rows: [], complete: false, error: null };
+    }
     // Rule 1. Only an empty page, or holding exactly the server's own total, proves exhaustion.
     if (batch.length === 0 || (options.exactCount && rows.length === count)) return { rows, complete: true, error: null };
 
@@ -184,13 +192,15 @@ export function inBatches<Value>(
 export async function readEveryPageByIds<Row, Err extends { message: string } = { message: string; code?: string | null }>(
   ids: readonly string[],
   read: (batch: string[], from: number, toInclusive: number) => PromiseLike<unknown>,
-  incompleteMessage: string
+  incompleteMessage: string,
+  options: PagedReadOptions = {}
 ): Promise<{ data: Row[] | null; error: Err | IncompletePagedRead | null }> {
   const results = await Promise.all(
     inBatches([...new Set(ids)]).map((batch) =>
       readEveryPageAsResult<Row, Err>(
         (from, to) => read(batch, from, to) as PromiseLike<PagedReadPage<Row, Err>>,
-        incompleteMessage
+        incompleteMessage,
+        options
       )
     )
   );

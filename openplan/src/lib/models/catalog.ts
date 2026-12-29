@@ -92,10 +92,6 @@ export function formatModelStatusLabel(value: string | null | undefined): string
   return MODEL_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
-export function formatModelLinkTypeLabel(value: string | null | undefined): string {
-  return MODEL_LINK_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
-}
-
 export function modelStatusTone(
   status: string | null | undefined
 ): "info" | "success" | "warning" | "danger" | "neutral" {

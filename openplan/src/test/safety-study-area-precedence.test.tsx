@@ -49,7 +49,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 vi.mock("@/lib/workspaces/current", () => ({
-  loadCurrentWorkspaceMembership: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
+  loadWorkspaceContext: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
 }));
 
 // Mapbox-backed; this suite is about which boundary was chosen, not how it draws.
@@ -259,7 +259,11 @@ function mountSupabase({
       };
       if (table === "reports") return { select: (projection: string) => {
         reportProjections.push(projection);
-        const builder = respondWith({ data: reports.map((row) => Object.fromEntries(projection.split(",").map((column) => [column.trim(), row[column.trim()]]))), error: null });
+        const builder = respondWith({ data: reports.map((row) => Object.fromEntries(projection.split(",").map((column) =>
+          column.trim() === "safety_plan:metadata_json->safetyActionPlan"
+            ? ["safety_plan", (row.metadata_json as Record<string, unknown> | undefined)?.safetyActionPlan]
+            : [column.trim(), row[column.trim()]]
+        ))), error: null });
         builder.eq = (column: string, value: unknown) => { reportFilters.push([column, value]); return builder; };
         return builder;
       } };
@@ -331,7 +335,7 @@ describe("Safety opens on the right study area", () => {
     mountSupabase({ projectPlace: { data: projectPlaceRow(), error: null },
       projectOptions: [{ id: PROJECT_ID, name: "SR-49 corridor improvements", status: "active" }],
       ingests: [retainedAcquisition({ severity_completeness: "kabco_full" })], reports: [
-      { id: "analysis", title: "Analysis", report_type: "analysis_summary", land_use_plan_id: null },
+      { id: "analysis", title: "Analysis", report_type: "analysis_summary", land_use_plan_id: null, metadata_json: { safetyActionPlan: { ingestId: "other", attachments: [] }, privateNotes: "unused" } },
       { id: "standard", title: "Project status", report_type: "project_status", land_use_plan_id: null },
       { id: "plan", title: "Plan report", report_type: "project_status", land_use_plan_id: "plan-id" },
       { id: "unknown", title: "Unknown type" },
@@ -339,8 +343,11 @@ describe("Safety opens on the right study area", () => {
     const page = await SafetyPage({ searchParams: Promise.resolve({ projectId: PROJECT_ID }) });
     // Loader contract only. The panel suite exercises the resulting link; this
     // assertion does not claim a browser or database query executed.
-    expect(reportProjections).toEqual(["id, title, report_type, land_use_plan_id, metadata_json"]);
+    expect(reportProjections).toEqual(["id, title, report_type, land_use_plan_id, safety_plan:metadata_json->safetyActionPlan"]);
     expect(reportFilters).toEqual([["workspace_id", WORKSPACE_ID], ["project_id", PROJECT_ID]]);
+    expect(findWorkspace(page)?.props.projectReports?.map((row) => row.safetyActionPlan)).toEqual([
+      { ingestId: "other", attachments: [] }, null, null, null,
+    ]);
     expect(findWorkspace(page)?.props.projectReports?.map(({ id, supportsSafetyComparison }) => ({ id, supportsSafetyComparison }))).toEqual([
       { id: "analysis", supportsSafetyComparison: false }, { id: "standard", supportsSafetyComparison: true },
       { id: "plan", supportsSafetyComparison: false }, { id: "unknown", supportsSafetyComparison: false },

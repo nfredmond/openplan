@@ -640,7 +640,7 @@ vi.mock("@/lib/stage-gates/project-runs", async (importOriginal) => ({
 }));
 
 vi.mock("@/lib/workspaces/current", () => ({
-  loadCurrentWorkspaceMembership: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
+  loadWorkspaceContext: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
 }));
 
 vi.mock("@/components/workspaces/workspace-membership-required", () => ({
@@ -1800,7 +1800,7 @@ describe("ProjectDetailPage", () => {
     const packet = screen.getAllByText("Downtown Safety Packet").map((node) => node.closest("a"))
       .find((node) => node?.textContent?.includes(label));
     expect(packet).toBeTruthy();
-    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("rtp_cycles(id, workspace_id, updated_at)"), expect.objectContaining({ workspaceId: "workspace-1", projectId: "70000000-0000-4000-8000-000000000001", reportIds: expect.arrayContaining(["report-1", "report-2"]) }));
+    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("rtp_cycles(id, workspace_id, updated_at, title, status"), expect.objectContaining({ workspaceId: "workspace-1", projectId: "70000000-0000-4000-8000-000000000001", reportIds: expect.arrayContaining(["report-1", "report-2"]) }));
     if (change === "failed") expect(screen.getAllByText(/could not be checked/i).length).toBeGreaterThan(0);
   });
 
@@ -2644,7 +2644,7 @@ describe("ProjectDetailPage", () => {
 
     // The same vocabulary the /grants close-out control uses — one language for
     // one fact, sourced from the programs catalog by both surfaces.
-    expect(screen.getByText("Recorded as closed on import")).toBeInTheDocument();
+    expect(screen.getByText("Recorded as already closed")).toBeInTheDocument();
     expect(screen.getByText(/No invoice coverage was checked/i)).toBeInTheDocument();
     expect(
       screen.getByText(/Closed in the agency ledger years before this workspace existed\./i)

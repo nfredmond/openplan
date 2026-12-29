@@ -1,3 +1,4 @@
+import { buildRtpPacketPlanRecord } from "@/lib/reports/rtp-packet-plan";
 /**
  * ONE place that decides what an exported RTP document contains.
  *
@@ -37,7 +38,7 @@ import { setupPendingSentence } from "@/lib/ui/setup-pending";
 import { loadCountyRunModelingEvidence } from "@/lib/models/evidence-backbone";
 import type { ReportModelingEvidence } from "@/lib/reports/modeling-evidence";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
-import { readEveryPage } from "@/lib/supabase/paged-read";
+import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   buildPortfolioFundingSnapshot,
@@ -55,6 +56,7 @@ import {
   buildRtpExportHtml,
   DEFAULT_RTP_EXPORT_SECTION_KEYS,
   normalizeRtpLinkedProjects,
+  resolveEnabledSectionKeys,
   type RtpExportCampaign,
   type RtpExportChapter,
   type RtpExportCycle,
@@ -66,7 +68,7 @@ import {
 } from "@/lib/rtp/export";
 import { groupByProject, readPlanCampaigns, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
 import {
-  buildRtpFiscalConstraint,
+  buildRtpPlanFiscalConstraint,
   type RtpFinancialLineInput,
   type RtpHorizonBandInput,
 } from "@/lib/rtp/fiscal-constraint";
@@ -110,10 +112,13 @@ export const RTP_EXPORT_CYCLE_COLUMNS =
   "id, workspace_id, title, status, geography_label, horizon_start_year, horizon_end_year, adoption_target_date, public_review_open_at, public_review_close_at, summary, financial_basis_year, annual_inflation_rate, updated_at";
 
 export const RTP_EXPORT_CHAPTER_COLUMNS =
-  "id, title, section_type, status, summary, content_markdown, sort_order";
+  "id, title, section_type, status, summary, content_markdown, sort_order, updated_at";
 
 export const RTP_EXPORT_LINKED_PROJECT_COLUMNS =
   "id, project_id, portfolio_role, priority_rationale, priority_scores, horizon_band_id, estimated_cost, cost_basis_year, projects(id, name, status, delivery_phase, summary, updated_at)";
+// Include the one-to-one profile inside the project relation for the workspace comparison.
+export const RTP_EXPORT_PORTFOLIO_COLUMNS = RTP_EXPORT_LINKED_PROJECT_COLUMNS.slice(0, -1) +
+  ", project_funding_profiles(project_id, funding_need_amount, local_match_need_amount, updated_at))";
 
 export const RTP_EXPORT_CAMPAIGN_COLUMNS =
   "id, title, status, engagement_type, summary, rtp_cycle_chapter_id";
@@ -135,13 +140,10 @@ type RtpExportEngagementItemRow = {
   updated_at: string | null;
 };
 
-type RtpExportEngagementReadError = { message: string; code?: string | null };
+type RtpExportReadError = { message: string; code?: string | null };
 
-/** The cycle row both routes read: the exporter's fields plus the fiscal basis. */
-export type RtpExportInputCycleRow = RtpExportCycle & {
-  financial_basis_year?: number | null;
-  annual_inflation_rate?: number | string | null;
-};
+/** The cycle row both routes read. */
+export type RtpExportInputCycleRow = RtpExportCycle;
 
 const FUNDING_SOURCE_CONTEXT_OPERATOR_CAVEAT =
   "Operator review required. This funding/source-context scan supports planning packet review only; it is not legal compliance automation, award prediction, or autonomous approval.";
@@ -264,6 +266,7 @@ export async function loadReportModelingEvidence(input: {
       const evidenceResult = await loadCountyRunModelingEvidence({
         supabase,
         countyRunId: countyRun.id,
+        forPacket: true,
         track: "assignment",
       });
 
@@ -480,6 +483,18 @@ class RtpExportEnvelope {
 
 export type SealedRtpExportDocument = RtpExportEnvelope;
 
+/** The same sealed input the board file receives. Never reconstruct it from a summary. */
+export function packetPlanRecord(envelope: SealedRtpExportDocument, priorityUnreadable: boolean) {
+  const input = RtpExportEnvelope.open(envelope);
+  const { commentResponse, transcriptions, calendar } = input.options;
+  return buildRtpPacketPlanRecord(input, [
+    ...(!calendar ? ["cycle_overview", "adoption_readiness", "appendix_references", "traffic_modeling"] : []),
+    ...(priorityUnreadable ? ["portfolio_posture"] : []),
+    ...(transcriptions === null ? ["financial_element", "project_lists"] : []),
+    ...(!commentResponse?.campaignsReadable || !commentResponse.commentsReadable || !commentResponse.responsesReadable ? ["comment_response"] : []),
+  ]);
+}
+
 /** The one way an exported RTP document becomes HTML. */
 export function renderRtpExportDocumentHtml(document: SealedRtpExportDocument, generatedAt?: string): string {
   return buildRtpExportHtml(RtpExportEnvelope.open(document), generatedAt);
@@ -561,11 +576,13 @@ export async function buildRtpCycleExportInput(input: {
   });
 
   const [chaptersResult, linksResult, campaignsResult] = await Promise.all([
-    supabase
+    readEveryPageAsResult<RtpExportChapter, RtpExportReadError>((from, to) => supabase
       .from("rtp_cycle_chapters")
-      .select(RTP_EXPORT_CHAPTER_COLUMNS)
+      .select(RTP_EXPORT_CHAPTER_COLUMNS, { count: "exact" })
       .eq("rtp_cycle_id", cycle.id)
-      .order("sort_order", { ascending: true }),
+      .order("sort_order", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to), "The chapter list could not be read in full.", { exactCount: true }),
     readPlanProjectLinks<RtpExportLinkedProject>(supabase, [cycle.id], RTP_EXPORT_LINKED_PROJECT_COLUMNS),
     readPlanCampaigns<RtpExportCampaign>(supabase, cycle, RTP_EXPORT_CAMPAIGN_COLUMNS),
   ]);
@@ -667,31 +684,17 @@ export async function buildRtpCycleExportInput(input: {
   // counted a cycle with more than 1,000 comments as 1,000 in the packet, with
   // nothing looking wrong. The `id` tiebreak makes the order total across page
   // requests. An unfinished read is refused below, never published as a count.
-  const engagementItemsRead = campaignIds.length
-    ? await readEveryPage<RtpExportEngagementItemRow, RtpExportEngagementReadError>(
-        (from, toInclusive) =>
-          supabase
-            .from("engagement_items")
-            .select(RTP_EXPORT_ENGAGEMENT_ITEM_COLUMNS)
-            .in("campaign_id", campaignIds)
-            .order("created_at", { ascending: true })
-            .order("id", { ascending: true })
-            .range(from, toInclusive) as PromiseLike<{
-            data: RtpExportEngagementItemRow[] | null;
-            error: RtpExportEngagementReadError | null;
-          }>
-      )
-    : { rows: [] as RtpExportEngagementItemRow[], complete: true, error: null };
-
-  // A failed read carried through as `?? []` tells a board the cycle drew no
-  // comments, a sentence this product has already published twice on the
-  // strength of a query that never ran. A read that stopped part way is the
-  // same falsehood with a smaller number.
-  if (!engagementItemsRead.complete) {
-    const readError = engagementItemsRead.error ?? {
-      message: "the engagement comment read could not be completed, so any count from it would understate public comment",
-      code: null,
-    };
+  const engagementItemsRead = await readEveryPageByIds<RtpExportEngagementItemRow, RtpExportReadError>(
+    campaignIds, (ids, from, to) => supabase
+      .from("engagement_items")
+      .select(RTP_EXPORT_ENGAGEMENT_ITEM_COLUMNS, { count: "exact" })
+      .in("campaign_id", ids)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to), "The public comment list could not be read in full.", { exactCount: true }
+  );
+  if (engagementItemsRead.error) {
+    const readError = engagementItemsRead.error;
     return refusal("rtp_report_engagement_load_failed", {
       status: 500,
       body: { error: "Failed to load RTP packet engagement records" },
@@ -700,7 +703,7 @@ export async function buildRtpCycleExportInput(input: {
     }, readError.code ?? null);
   }
 
-  const engagementCounts = summarizeEngagementItems([], engagementItemsRead.rows);
+  const engagementCounts = summarizeEngagementItems([], engagementItemsRead.data ?? []);
 
   const cycleLevelCampaignCount = campaigns.filter((campaign) => !campaign.rtp_cycle_chapter_id).length;
   const chapterLevelCampaignCount = campaigns.length - cycleLevelCampaignCount;
@@ -782,57 +785,26 @@ export async function buildRtpCycleExportInput(input: {
     return refusal("rtp_report_financial_element_load_failed", financialReadFailure);
   }
 
-  /*
-    WHICH FIGURES IN THIS PACKET WERE COPIED OUT OF A PLAN DOCUMENT.
-
-    NOT a refusal when it fails, unlike the financial reads above, and the
-    difference is worth stating. An unreadable ledger makes the document assert
-    something false about the plan's money; unreadable citations only make it
-    silent about where figures came from. Silence is still a loss on a board
-    document, so it is DISCLOSED: `transcriptions: null` makes the project-list
-    section say the citations could not be read, which an empty map does not.
-  */
-  const transcriptionProvenance = await loadRtpTranscriptionProvenance(
-    supabase as unknown as RtpTranscriptionSupabaseLike,
-    cycle.id
-  );
-  const transcriptionsUnreadable = Boolean(
-    transcriptionProvenance.results.candidates.error || transcriptionProvenance.results.runs.error
-  );
-  if (transcriptionsUnreadable) {
-    audit.warn("rtp_export_transcription_provenance_unreadable", { rtpCycleId: cycle.id });
+  const enabled = resolveEnabledSectionKeys(sectionKeys);
+  const [provenance, commentResponseLoad] = await Promise.all([
+    enabled.includes("project_lists") || enabled.includes("financial_element")
+      ? loadRtpTranscriptionProvenance(supabase as unknown as RtpTranscriptionSupabaseLike, cycle.id) : null,
+    enabled.includes("comment_response")
+      ? loadRtpCommentResponseRecord(supabase as unknown as RtpCommentResponseSupabaseLike, cycle.id) : null,
+  ]);
+  const citationError = provenance?.results.candidates.error ?? provenance?.results.runs.error;
+  const responseError = commentResponseLoad?.results.campaigns.error ?? commentResponseLoad?.results.comments.error ??
+    commentResponseLoad?.results.responses.error;
+  if (citationError || responseError) {
+    const reason = citationError ? "The sources of the project costs" : "The public comments and responses";
+    return refusal("rtp_report_generation_load_failed", {
+      status: 500, pending: false, body: { error: reason + " could not be read in full." },
+      message: (citationError ?? responseError)?.message ?? reason + " could not be read in full.",
+    });
   }
-
-  const commentResponseLoad = await loadRtpCommentResponseRecord(
-    supabase as unknown as RtpCommentResponseSupabaseLike,
-    cycle.id
-  );
-
-  /*
-    Row id -> the citation that row carries, or NULL when the citations could
-    not be read. `indexTranscriptions` compares each accepted transcription
-    against the row it became, so a figure the agency revised after copying it
-    is printed as revised rather than citing a page that no longer matches.
-  */
-  const transcriptions = transcriptionsUnreadable
-    ? null
-    : Object.fromEntries(
-        indexTranscriptions(transcriptionProvenance.transcriptions, {
-          lines: financialElement.lines,
-          measures: financialElement.measures,
-          bands: financialElement.bands,
-          programmedProjects: linkedProjects.map((link) => ({
-            id: link.id,
-            projectId: link.project_id,
-            projectName: link.project?.name ?? null,
-            horizonBandId: link.horizon_band_id ?? null,
-            portfolioRole: link.portfolio_role,
-            estimatedCost: link.estimated_cost ?? null,
-            costBasisYear: link.cost_basis_year ?? null,
-          })),
-          cycle: { id: cycle.id, financialBasisYear: cycle.financial_basis_year ?? null },
-        })
-      );
+  const transcriptions = provenance ? packetCitations(
+    provenance.transcriptions, cycle, linkedProjects, financialElement.bands, financialElement.lines, financialElement.measures
+  ) : null;
 
   // The calendar the document's dates are read on. Not a refusal when it
   // fails: the document prints UTC and says the workspace calendar was
@@ -845,23 +817,7 @@ export async function buildRtpCycleExportInput(input: {
     ? null
     : { timeZone: workspaceCalendar.timeZone, source: workspaceCalendar.source };
 
-  const fiscalConstraint = buildRtpFiscalConstraint({
-    cycleHorizonStartYear: cycle.horizon_start_year,
-    cycleHorizonEndYear: cycle.horizon_end_year,
-    cycleFinancialBasisYear: cycle.financial_basis_year ?? null,
-    annualInflationRate: cycle.annual_inflation_rate ?? null,
-    bands: financialElement.bands,
-    lines: financialElement.lines,
-    projects: linkedProjects.map((link) => ({
-      linkId: link.id,
-      projectId: link.project_id,
-      projectName: link.project?.name ?? null,
-      portfolioRole: link.portfolio_role,
-      horizonBandId: link.horizon_band_id ?? null,
-      estimatedCost: link.estimated_cost ?? null,
-      costBasisYear: link.cost_basis_year ?? null,
-    })),
-  });
+  const fiscalConstraint = packetFiscalConstraint(cycle, linkedProjects, financialElement.bands, financialElement.lines);
 
   return {
     ok: true,
@@ -893,12 +849,12 @@ export async function buildRtpCycleExportInput(input: {
         horizonBands: financialElement.bands,
         transcriptions,
         calendar,
-        commentResponse: buildRtpCommentResponseRecord({
+        commentResponse: commentResponseLoad ? buildRtpCommentResponseRecord({
           campaigns: commentResponseLoad.campaigns,
           comments: commentResponseLoad.comments,
           responses: commentResponseLoad.responses,
           unreadable: rtpCommentResponseUnreadableFrom(commentResponseLoad.results),
-        }),
+        }) : null,
       },
     }),
     context: {
@@ -923,4 +879,40 @@ export async function buildRtpCycleExportInput(input: {
       priorityFrameworkReadFailed: priorityFramework.readFailed,
     },
   };
+}
+
+export function packetCitations(
+  records: Parameters<typeof indexTranscriptions>[0], cycle: RtpExportInputCycleRow,
+  linkedProjects: RtpExportNormalizedLinkedProject[], bands: RtpHorizonBandInput[], lines: RtpFinancialLineInput[],
+  measures: Awaited<ReturnType<typeof loadRtpFinancialElement>>["measures"] = []
+) {
+  return Object.fromEntries(
+    indexTranscriptions(records, {
+      lines,
+      measures,
+      bands,
+      programmedProjects: linkedProjects.map((link) => ({
+        id: link.id,
+        projectId: link.project_id,
+        projectName: link.project?.name ?? null,
+        horizonBandId: link.horizon_band_id ?? null,
+        portfolioRole: link.portfolio_role,
+        estimatedCost: link.estimated_cost ?? null,
+        costBasisYear: link.cost_basis_year ?? null,
+      })),
+      cycle: { id: cycle.id, financialBasisYear: cycle.financial_basis_year ?? null },
+    })
+  );
+}
+
+export function packetFiscalConstraint(cycle: RtpExportInputCycleRow, linkedProjects: RtpExportNormalizedLinkedProject[], bands: RtpHorizonBandInput[], lines: RtpFinancialLineInput[]) {
+  return buildRtpPlanFiscalConstraint(cycle, { bands, lines }, linkedProjects.map((link) => ({
+    linkId: link.id,
+    projectId: link.project_id,
+    projectName: link.project?.name ?? null,
+    portfolioRole: link.portfolio_role,
+    horizonBandId: link.horizon_band_id ?? null,
+    estimatedCost: link.estimated_cost ?? null,
+    costBasisYear: link.cost_basis_year ?? null,
+  })));
 }

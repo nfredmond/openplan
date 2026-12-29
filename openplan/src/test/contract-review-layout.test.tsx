@@ -19,33 +19,33 @@ it("keeps failed work and retry visible while completed processing history start
  await screen.findByText("Completed calculations (1)");expect(screen.getByText("Completed calculations (1)").closest("details")).not.toHaveAttribute("open");expect(screen.getByText("Closeout: needs attention")).toBeVisible();expect(screen.getByText("Synthetic worker interruption")).toBeVisible();fireEvent.click(screen.getByRole("button",{name:"Try again"}));await waitFor(()=>expect(fetcher).toHaveBeenCalledWith('/api/invoicing/engagements/synthetic/management/jobs',expect.objectContaining({method:"POST",body:JSON.stringify({kind:"retry_calculation",jobId:"failed"})})));expect(completed).toHaveBeenCalledOnce();
 });
 it("mobile section selectors retain PM permission boundaries and reach the remaining-work form",async()=>{
- const f=deliveryFixture();f.state.delivery=f.delivery;vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>[]}));render(<ContractManagement initial={f.state}/>);
+ const f=deliveryFixture();f.state.delivery=f.delivery;vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>[]}));render(<ContractManagement userId="planner" initial={f.state}/>);
  const section=screen.getByLabelText("Contract section");for(const name of ["Rates","Billing","Master terms","Access"])expect(section.querySelector(`option[value="${name}"]`)).toBeNull();fireEvent.change(section,{target:{value:"Remaining work"}});fireEvent.change(screen.getByLabelText("Remaining work section"),{target:{value:"Forecasts"}});expect(screen.getByRole("button",{name:"Calculate forecast"})).toBeInTheDocument();
 });
 
 it("does not show a zero cash position when financial source reconciliation fails",()=>{
  const f=deliveryFixture();f.state.invoices=[{id:"synthetic-invoice",invoice_number:"SYNTHETIC",status:"sent",subtotal_amount:"25.00",retention_amount:"0.00",currency_code:"USD",invoice_date:"2026-09-08",sent_date:"2026-09-08",updated_at:"2026-09-08T00:00:00Z"}];
  f.state.closeout={settlements:[{id:"synthetic-event",version:1,created_at:"2026-09-08T00:00:00Z",content:{eventId:"synthetic-event",sourceKey:"SYNTHETIC",direction:"outgoing",invoiceId:"synthetic-invoice",invoiceVersion:"2026-09-08T00:00:00Z",date:"2026-09-08",kind:"payment",amount:"5.00",currency:"CAD",state:"recorded",documentId:"synthetic-source",sourceReference:"Synthetic mismatched currency",correctionEvidence:"",legacyActualId:null},source_receipt:{id:"synthetic-source",checksum:"a".repeat(64),storageRef:"synthetic",bytes:1}}],deliverableEvents:[],versions:[],inputHash:"b".repeat(64)};
- vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>[]}));render(<ContractManagement initial={f.state}/>);expect(screen.getByRole("alert")).toHaveTextContent("Settlement currency differs");expect(screen.queryByText("Open invoice balances")).toBeNull();expect(screen.queryByText("Internal cost to date")).toBeNull();
+ vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>[]}));render(<ContractManagement userId="planner" initial={f.state}/>);expect(screen.getByRole("alert")).toHaveTextContent("Settlement currency differs");expect(screen.queryByText("Open invoice balances")).toBeNull();expect(screen.queryByText("Internal cost to date")).toBeNull();
 });
 
 it("keeps imported drafts read-only to staff and orders dated sources without mutating history",()=>{
  const f=deliveryFixture();f.state.role="member";
  f.state.actuals=[{id:"later",entry_id:"later",version:1,created_at:"2026-09-08T00:00:00Z",command:{...emptyActual(f.staff),sourceKey:"SYNTHETIC-LATER",entryDate:"2026-09-08",description:"Time recorded by finance",sourceReference:"Ask finance",hours:"2.00"},amount:null,hours:"2.00",allocations:[],time_entry_id:null,spend_entry_id:null,member_can_correct:false},{id:"earlier",entry_id:"earlier",version:1,created_at:"2026-09-08T00:00:00Z",command:{...emptyActual(f.staff),sourceKey:"SYNTHETIC-EARLIER",entryDate:"2026-09-01",description:"Own draft",sourceReference:"Own timesheet",hours:"1.00"},amount:null,hours:"1.00",allocations:[],time_entry_id:null,spend_entry_id:null,member_can_correct:true}];
- const original=JSON.stringify(f.state.actuals);render(<ContractManagement initial={f.state}/>);fireEvent.click(screen.getByRole("button",{name:"Actuals"}));
+ const original=JSON.stringify(f.state.actuals);render(<ContractManagement userId="planner" initial={f.state}/>);fireEvent.click(screen.getByRole("button",{name:"Actuals"}));
  const name=f.state.staff[0].name,entries=[`${name} · 2026-09-01 · Own draft`,`${name} · 2026-09-08 · Time recorded by finance`];
  const buttons=screen.getAllByRole("button",{name:/^Correct /});expect(buttons.map(b=>b.getAttribute("aria-label"))).toEqual(entries.map(e=>`Correct ${e}`));expect(buttons[0]).toBeEnabled();expect(buttons[1]).toBeDisabled();expect(screen.getByText("Labor · Draft · 2.00 hours")).toBeInTheDocument();expect(JSON.stringify(f.state.actuals)).toBe(original);
 });
 
 it("gives external consultants a My work return path and their invoice submissions",()=>{
- const f=deliveryFixture();f.state.role="consultant";f.state.baselines=[];render(<ContractManagement initial={f.state}/>);expect(screen.getByRole("link",{name:"My work"})).toHaveAttribute("href",`/my-work?workspaceId=${f.state.engagement.workspace_id}`);expect(screen.queryByRole("link",{name:"Project"})).toBeNull();expect(screen.queryByRole("link",{name:"Invoicing register"})).toBeNull();expect(screen.getByRole("button",{name:"Received invoices"})).toBeInTheDocument();expect(screen.queryByRole("button",{name:"Actuals"})).toBeNull();expect(screen.getByText(/Use Received invoices to send an invoice/)).toBeInTheDocument();
+ const f=deliveryFixture();f.state.role="consultant";f.state.baselines=[];render(<ContractManagement userId="planner" initial={f.state}/>);expect(screen.getByRole("link",{name:"My work"})).toHaveAttribute("href",`/my-work?workspaceId=${f.state.engagement.workspace_id}`);expect(screen.queryByRole("link",{name:"Project"})).toBeNull();expect(screen.queryByRole("link",{name:"Invoicing register"})).toBeNull();expect(screen.getByRole("button",{name:"Received invoices"})).toBeInTheDocument();expect(screen.queryByRole("button",{name:"Actuals"})).toBeNull();expect(screen.getByText(/Use Received invoices to send an invoice/)).toBeInTheDocument();
 });
 it("opens the accounting reconciliation form from its My work destination",()=>{
- const f=deliveryFixture();f.state.role="finance";window.history.replaceState({},"","?tab=accounting");vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>[]}));render(<ContractManagement initial={f.state}/>);expect(screen.getByRole("heading",{name:"Compare with accounting and payroll"})).toBeInTheDocument();window.history.replaceState({},"","/");
+ const f=deliveryFixture();f.state.role="finance";window.history.replaceState({},"","?tab=accounting");vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>[]}));render(<ContractManagement userId="planner" initial={f.state}/>);expect(screen.getByRole("heading",{name:"Compare with accounting and payroll"})).toBeInTheDocument();window.history.replaceState({},"","/");
 });
 
 it("retained forecast warnings link to affected inputs from the full contract page",()=>{
- const f=deliveryFixture();f.delivery.outsideReservations=[{staffId:f.staff,date:"2026-09-08",hours:"5.00"}];const result=forecastDelivery(f.state,f.delivery,f.options);f.delivery.forecasts=[{id:"reviewed",version:1,input_hash:f.delivery.inputHash,content:{inputs:{synthetic:true},result,reviewEvidence:"Synthetic reviewed forecast",coverageEvidence:"Synthetic complete sources"},created_at:"2026-09-08"}];f.state.delivery=f.delivery;vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>[]}));render(<ContractManagement initial={f.state}/>);fireEvent.click(screen.getByRole("button",{name:"Remaining work"}));fireEvent.click(screen.getByRole("button",{name:"Forecasts"}));expect(screen.getAllByRole("link",{name:"Review Draft"}).map(link=>link.getAttribute("href"))).toContain(`/invoicing/engagements/${f.state.engagement.id}?tab=remaining&section=Capacity`);
+ const f=deliveryFixture();f.delivery.outsideReservations=[{staffId:f.staff,date:"2026-09-08",hours:"5.00"}];const result=forecastDelivery(f.state,f.delivery,f.options);f.delivery.forecasts=[{id:"reviewed",version:1,input_hash:f.delivery.inputHash,content:{inputs:{synthetic:true},result,reviewEvidence:"Synthetic reviewed forecast",coverageEvidence:"Synthetic complete sources"},created_at:"2026-09-08"}];f.state.delivery=f.delivery;vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>[]}));render(<ContractManagement userId="planner" initial={f.state}/>);fireEvent.click(screen.getByRole("button",{name:"Remaining work"}));fireEvent.click(screen.getByRole("button",{name:"Forecasts"}));expect(screen.getAllByRole("link",{name:"Review Draft"}).map(link=>link.getAttribute("href"))).toContain(`/invoicing/engagements/${f.state.engagement.id}?tab=remaining&section=Capacity`);
 });
 
 it("keeps closed consultant invoices downloadable while refusing new forms and corrections",()=>{
@@ -92,7 +92,7 @@ it.each(["settlement","baselines","master-terms","accounting","received"])("open
  const {state}=deliveryFixture();
  state.role="member";
  window.history.replaceState({},"","?tab="+tab);
- render(<ContractManagement initial={state}/>);
+ render(<ContractManagement userId="planner" initial={state}/>);
  expect(screen.getByRole("heading",{name:"Contract position"})).toBeVisible();
  expect(screen.getByLabelText("Contract section")).toHaveValue("Position");
  expect(screen.queryByRole("button",{name:"Settlement"})).toBeNull();
