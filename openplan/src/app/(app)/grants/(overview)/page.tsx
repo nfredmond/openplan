@@ -16,7 +16,8 @@ import { GrantsProgramCatalogSection } from "@/components/grants/program-catalog
 import { GrantsQueueCallout } from "@/components/grants/grants-queue-callout";
 import type { FundingOpportunityNarrativeDraftRow } from "@/components/grants/funding-opportunity-narrative-draft-panel";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
-import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import {
   loadWorkspaceOperationsSummaryForWorkspace,
   type WorkspaceOperationsSupabaseLike,
@@ -818,6 +819,8 @@ export default async function GrantsPage({
         }
       />
 
+      {isReadOnlyWorkspaceRole(membership.role) ? <ReadOnlyAccessNote /> : null}
+
       <PageTabNav
         tabs={GRANTS_TABS}
         activeKey={activeTab}
@@ -858,34 +861,36 @@ export default async function GrantsPage({
             workspaceJurisdiction={workspaceJurisdiction}
             focusedProjectId={activeFocusedProjectId}
           />
-          <GrantsGovLiveSection trackedTitles={trackedOpportunityTitles} />
+          <GrantsGovLiveSection trackedTitles={trackedOpportunityTitles} canTrack={canWritePrograms} />
       </PageTabPanel>
 
       <PageTabPanel tabKey="gaps" active={activeTab === "gaps"} className="grid gap-6">
-          {fundingNeedEditorProject ? (
+          {canWritePrograms && fundingNeedEditorProject ? (
             <GrantsFundingNeedEditorSection
               fundingNeedEditorProject={fundingNeedEditorProject}
               fundingNeedAnchorProjectsCount={fundingNeedAnchorProjects.length}
               activeFocusedProjectId={activeFocusedProjectId}
             />
           ) : null}
-          <div
-            id="grants-gap-resolution-lane"
-            className={activeFocusedProjectId === fundingOpportunityCreatorProject?.id ? "scroll-mt-24" : "scroll-mt-24"}
-          >
-            {leadSourcingCommand ? (
-              <GrantsQueueCallout kind="sourcing" command={leadSourcingCommand} className="mb-5" />
-            ) : null}
-            <GrantsOpportunityCreatorSection
-              fundingOpportunityCreatorProject={fundingOpportunityCreatorProject}
-              fundingOpportunityCreatorMode={fundingOpportunityCreatorMode}
-              focusedFundingGapProject={focusedFundingGapProject}
-              focusedFundingSourcingProject={focusedFundingSourcingProject}
-              activeFocusedProjectId={activeFocusedProjectId}
-              programOptions={programOptions}
-              projectOptions={projectOptions}
-            />
-          </div>
+          {canWritePrograms ? (
+            <div
+              id="grants-gap-resolution-lane"
+              className={activeFocusedProjectId === fundingOpportunityCreatorProject?.id ? "scroll-mt-24" : "scroll-mt-24"}
+            >
+              {leadSourcingCommand ? (
+                <GrantsQueueCallout kind="sourcing" command={leadSourcingCommand} className="mb-5" />
+              ) : null}
+              <GrantsOpportunityCreatorSection
+                fundingOpportunityCreatorProject={fundingOpportunityCreatorProject}
+                fundingOpportunityCreatorMode={fundingOpportunityCreatorMode}
+                focusedFundingGapProject={focusedFundingGapProject}
+                focusedFundingSourcingProject={focusedFundingSourcingProject}
+                activeFocusedProjectId={activeFocusedProjectId}
+                programOptions={programOptions}
+                projectOptions={projectOptions}
+              />
+            </div>
+          ) : null}
           {leadModelingCommand || opportunityLinkedModelingProjects.length > 0 ? (
             <GrantsModelingTriageSection
               opportunityLinkedModelingProjects={opportunityLinkedModelingProjects}
@@ -906,7 +911,7 @@ export default async function GrantsPage({
       <PageTabPanel tabKey="awards" active={activeTab === "awards"} className="grid gap-6">
           <GrantsAwardConversionSection
             canRecordClosure={canAccessWorkspaceAction("awards.close", membership.role)}
-            canLinkProject={canWritePrograms}
+            canWriteGrants={canWritePrograms}
             awardedOpportunitiesMissingRecords={awardedOpportunitiesMissingRecords}
             awardConversionOpportunity={awardConversionOpportunity}
             activeFocusedOpportunityId={activeFocusedOpportunityId}

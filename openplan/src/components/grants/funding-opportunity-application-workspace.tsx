@@ -178,6 +178,7 @@ export function FundingOpportunityApplicationWorkspace({
   pursuitKind = "grant",
   linkedProjectId = null,
   trackedCatalogKey = null,
+  canWrite,
 }: {
   opportunityId: string;
   /** Drives the per-kind copy; the server decides seeding independently. */
@@ -186,6 +187,8 @@ export function FundingOpportunityApplicationWorkspace({
   linkedProjectId?: string | null;
   /** The catalog program the opportunity was tracked from, if known. The template picker starts on it. */
   trackedCatalogKey?: string | null;
+  /** May write grants (programs.write). A read-only member reads the saved text and checklist. */
+  canWrite: boolean;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -616,7 +619,15 @@ export function FundingOpportunityApplicationWorkspace({
 
           {actionError ? <p className="text-destructive">{actionError}</p> : null}
 
-          {isEmptyApplication && !schemaPendingMessage ? (
+          {isEmptyApplication && !schemaPendingMessage && !canWrite ? (
+            <p className="text-muted-foreground">
+              {pursuitKind === "proposal"
+                ? "No proposal response is set up yet."
+                : "No application is set up for this opportunity yet."}
+            </p>
+          ) : null}
+
+          {isEmptyApplication && !schemaPendingMessage && canWrite ? (
             <div className="space-y-3" data-testid="application-init">
               {pursuitKind === "proposal" ? (
                 <p className="text-muted-foreground">
@@ -667,7 +678,7 @@ export function FundingOpportunityApplicationWorkspace({
               ) : null}
 
               {showAtpPacket ? <AtpScoringPacketPanel key={linkedProjectId ?? "unlinked"} opportunityId={opportunityId} /> : null}
-              {isSs4aApplication ? (
+              {canWrite && isSs4aApplication ? (
                 <SafetyPlanSeedPanel opportunityId={opportunityId} onApplied={loadApplication} />
               ) : null}
 
@@ -677,7 +688,7 @@ export function FundingOpportunityApplicationWorkspace({
                 </p>
                 {sections.length === 0 ? (
                   <p className="text-muted-foreground">
-                    No sections yet. Add the first one below.
+                    {canWrite ? "No sections yet. Add the first one below." : "No sections yet."}
                   </p>
                 ) : null}
                 {sections.map((section, index) => (
@@ -698,53 +709,56 @@ export function FundingOpportunityApplicationWorkspace({
                       setLatestDrafts((current) => ({ ...current, [section.id]: draft }))
                     }
                     opportunityId={opportunityId}
+                    canWrite={canWrite}
                   />
                 ))}
 
-                <div className="rounded-xl border border-dashed border-border/70 px-3 py-3">
-                  <p className="font-semibold text-foreground">Custom section</p>
-                  <div className="mt-2 space-y-2">
-                    <Input
-                      aria-label="New section title"
-                      placeholder="Section title (as the funder names it)"
-                      value={newSectionTitle}
-                      onChange={(event) => setNewSectionTitle(event.target.value)}
-                    />
-                    <Textarea
-                      aria-label="New section guidance"
-                      rows={2}
-                      placeholder="Optional guidance: what the current call asks this section to contain."
-                      value={newSectionGuidance}
-                      onChange={(event) => setNewSectionGuidance(event.target.value)}
-                    />
-                    <label className="flex items-center gap-2 text-muted-foreground">
-                      <input
-                        type="checkbox"
-                        checked={newSectionAiDrafting}
-                        onChange={(event) => setNewSectionAiDrafting(event.target.checked)}
+                {canWrite ? (
+                  <div className="rounded-xl border border-dashed border-border/70 px-3 py-3">
+                    <p className="font-semibold text-foreground">Custom section</p>
+                    <div className="mt-2 space-y-2">
+                      <Input
+                        aria-label="New section title"
+                        placeholder="Section title (as the funder names it)"
+                        value={newSectionTitle}
+                        onChange={(event) => setNewSectionTitle(event.target.value)}
                       />
-                      Allow AI drafting support (uncheck for budget, fee, or certification content:
-                      those are always drafted by you)
-                    </label>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={isAddingSection || !newSectionTitle.trim()}
-                      onClick={() => void handleAddSection()}
-                    >
-                      {isAddingSection ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-                      Add section
-                    </Button>
+                      <Textarea
+                        aria-label="New section guidance"
+                        rows={2}
+                        placeholder="Optional guidance: what the current call asks this section to contain."
+                        value={newSectionGuidance}
+                        onChange={(event) => setNewSectionGuidance(event.target.value)}
+                      />
+                      <label className="flex items-center gap-2 text-muted-foreground">
+                        <input
+                          type="checkbox"
+                          checked={newSectionAiDrafting}
+                          onChange={(event) => setNewSectionAiDrafting(event.target.checked)}
+                        />
+                        Allow AI drafting support (uncheck for budget, fee, or certification content:
+                        those are always drafted by you)
+                      </label>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={isAddingSection || !newSectionTitle.trim()}
+                        onClick={() => void handleAddSection()}
+                      >
+                        {isAddingSection ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                        Add section
+                      </Button>
+                    </div>
                   </div>
-                </div>
+                ) : null}
               </div>
 
               <div className="space-y-2" data-testid="application-attachments">
                 <p className="text-label font-semibold text-foreground/70">
                   Attachment checklist
                 </p>
-                {attachSourcesDegraded ? (
+                {canWrite && attachSourcesDegraded ? (
                   <p className="text-muted-foreground">
                     Some attachment sources could not be loaded. The pickers below may be missing
                     documents or report artifacts that do exist.
@@ -752,7 +766,7 @@ export function FundingOpportunityApplicationWorkspace({
                 ) : null}
                 {attachments.length === 0 ? (
                   <p className="text-muted-foreground">
-                    No checklist items yet. Add what the current call requires.
+                    {canWrite ? "No checklist items yet. Add what the current call requires." : "No checklist items yet."}
                   </p>
                 ) : null}
                 {attachments.map((attachment) => (
@@ -763,138 +777,143 @@ export function FundingOpportunityApplicationWorkspace({
                     kbOptions={kbOptions}
                     artifactOptions={artifactOptions}
                     onPatch={(body) => void patchAttachment(attachment.id, body)}
+                    canWrite={canWrite}
                   />
                 ))}
 
-                <div className="rounded-xl border border-border/70 bg-background/70 px-3 py-3" data-testid="application-export">
-                  <p className="font-semibold text-foreground">
-                    {pursuitKind === "proposal" ? "Proposal packet export" : "Application packet export"}
-                  </p>
-                  <p className="mt-1 text-muted-foreground">
-                    One PDF: the cover, every section, the attachment checklist, and who
-                    finalized each section and from what. Missing required attachments and
-                    unverified items in final sections stamp it DRAFT.
-                  </p>
-                  {pendingDraftStamps.length > 0 ? (
-                    <div className="mt-2 text-[color:var(--copper)]" data-testid="export-draft-stamps">
-                      <p className="font-semibold">Export stamps</p>
-                      <ul className="list-disc pl-5">
-                        {pendingDraftStamps.map((stamp) => (
-                          <li key={stamp}>{stamp}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-                  {appendixProgram ? (
-                    <fieldset className="mt-2" data-testid="export-appendices">
-                      <legend className="text-xs font-semibold text-foreground/80">Evidence appendices</legend>
-                      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-                        {appendixProgram.keys.map((key) => (
-                          <label key={key} className="flex items-center gap-1.5 text-xs">
-                            <input
-                              type="checkbox"
-                              checked={!deselectedAppendices.has(key)}
-                              onChange={(event) =>
-                                setDeselectedAppendices((current) => {
-                                  const next = new Set(current);
-                                  if (event.target.checked) next.delete(key);
-                                  else next.add(key);
-                                  return next;
-                                })
-                              }
-                            />
-                            {appendixProgram.titles[key]}
-                          </label>
-                        ))}
+                {canWrite ? (
+                  <div className="rounded-xl border border-border/70 bg-background/70 px-3 py-3" data-testid="application-export">
+                    <p className="font-semibold text-foreground">
+                      {pursuitKind === "proposal" ? "Proposal packet export" : "Application packet export"}
+                    </p>
+                    <p className="mt-1 text-muted-foreground">
+                      One PDF: the cover, every section, the attachment checklist, and who
+                      finalized each section and from what. Missing required attachments and
+                      unverified items in final sections stamp it DRAFT.
+                    </p>
+                    {pendingDraftStamps.length > 0 ? (
+                      <div className="mt-2 text-[color:var(--copper)]" data-testid="export-draft-stamps">
+                        <p className="font-semibold">Export stamps</p>
+                        <ul className="list-disc pl-5">
+                          {pendingDraftStamps.map((stamp) => (
+                            <li key={stamp}>{stamp}</li>
+                          ))}
+                        </ul>
                       </div>
-                    </fieldset>
-                  ) : null}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="mt-2 h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
-                    disabled={isExporting}
-                    onClick={() => void handleExport()}
-                  >
-                    {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />}
-                    {pursuitKind === "proposal" ? "Export proposal packet (PDF)" : "Export application packet (PDF)"}
-                  </Button>
-                  {exportError ? (
-                    <div className="mt-2" data-testid="export-refusal">
-                      <p className="text-destructive">{exportError}</p>
-                      {exportOffenders.map((offender, index) => (
-                        <div key={index} className="mt-1.5 text-xs text-muted-foreground">
-                          <p className="font-semibold text-foreground/80">{offender.title}</p>
-                          <ul className="mt-1 space-y-1 border-l-2 border-[color:var(--copper)]/40 pl-3">
-                            {offender.flaggedSentences.map((sentence, sentenceIndex) => (
-                              <li key={sentenceIndex}>
-                                {stripFactCitationTokens(sentence.text)}{" "}
-                                <span className="">
-                                  ({sentence.reason.replace(/_/g, " ")})
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
+                    ) : null}
+                    {appendixProgram ? (
+                      <fieldset className="mt-2" data-testid="export-appendices">
+                        <legend className="text-xs font-semibold text-foreground/80">Evidence appendices</legend>
+                        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                          {appendixProgram.keys.map((key) => (
+                            <label key={key} className="flex items-center gap-1.5 text-xs">
+                              <input
+                                type="checkbox"
+                                checked={!deselectedAppendices.has(key)}
+                                onChange={(event) =>
+                                  setDeselectedAppendices((current) => {
+                                    const next = new Set(current);
+                                    if (event.target.checked) next.delete(key);
+                                    else next.add(key);
+                                    return next;
+                                  })
+                                }
+                              />
+                              {appendixProgram.titles[key]}
+                            </label>
+                          ))}
                         </div>
-                      ))}
-                    </div>
-                  ) : null}
-                  {exportResult ? (
-                    <div className="mt-2 space-y-1" data-testid="export-result">
-                      {exportResult.draftStamps.map((stamp) => (
-                        <p key={stamp} className="font-semibold text-[color:var(--copper)]">
-                          Stamped {stamp}
-                        </p>
-                      ))}
-                      {exportResult.engineDisclosure ? (
-                        <p className="text-muted-foreground">{exportResult.engineDisclosure}</p>
-                      ) : null}
-                      {exportResult.sha256 ? (
-                        <p className="break-all text-xs text-muted-foreground">SHA-256 {exportResult.sha256}</p>
-                      ) : null}
-                      {exportResult.exportId ? (
-                        <a
-                          className="font-semibold text-[color:var(--pine)] underline-offset-2 hover:underline"
-                          href={`/api/funding-opportunities/${opportunityId}/application/export/${exportResult.exportId}/download`}
-                        >
-                          Download PDF
-                        </a>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="rounded-xl border border-dashed border-border/70 px-3 py-3">
-                  <p className="font-semibold text-foreground">New checklist item</p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <Input
-                      aria-label="New attachment title"
-                      className="max-w-xs"
-                      placeholder="Attachment title"
-                      value={newAttachmentTitle}
-                      onChange={(event) => setNewAttachmentTitle(event.target.value)}
-                    />
-                    <label className="flex items-center gap-2 text-muted-foreground">
-                      <input
-                        type="checkbox"
-                        checked={newAttachmentRequired}
-                        onChange={(event) => setNewAttachmentRequired(event.target.checked)}
-                      />
-                      Required
-                    </label>
+                      </fieldset>
+                    ) : null}
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      disabled={isAddingAttachment || !newAttachmentTitle.trim()}
-                      onClick={() => void handleAddAttachment()}
+                      className="mt-2 h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
+                      disabled={isExporting}
+                      onClick={() => void handleExport()}
                     >
-                      {isAddingAttachment ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-                      Add item
+                      {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />}
+                      {pursuitKind === "proposal" ? "Export proposal packet (PDF)" : "Export application packet (PDF)"}
                     </Button>
+                    {exportError ? (
+                      <div className="mt-2" data-testid="export-refusal">
+                        <p className="text-destructive">{exportError}</p>
+                        {exportOffenders.map((offender, index) => (
+                          <div key={index} className="mt-1.5 text-xs text-muted-foreground">
+                            <p className="font-semibold text-foreground/80">{offender.title}</p>
+                            <ul className="mt-1 space-y-1 border-l-2 border-[color:var(--copper)]/40 pl-3">
+                              {offender.flaggedSentences.map((sentence, sentenceIndex) => (
+                                <li key={sentenceIndex}>
+                                  {stripFactCitationTokens(sentence.text)}{" "}
+                                  <span className="">
+                                    ({sentence.reason.replace(/_/g, " ")})
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                    {exportResult ? (
+                      <div className="mt-2 space-y-1" data-testid="export-result">
+                        {exportResult.draftStamps.map((stamp) => (
+                          <p key={stamp} className="font-semibold text-[color:var(--copper)]">
+                            Stamped {stamp}
+                          </p>
+                        ))}
+                        {exportResult.engineDisclosure ? (
+                          <p className="text-muted-foreground">{exportResult.engineDisclosure}</p>
+                        ) : null}
+                        {exportResult.sha256 ? (
+                          <p className="break-all text-xs text-muted-foreground">SHA-256 {exportResult.sha256}</p>
+                        ) : null}
+                        {exportResult.exportId ? (
+                          <a
+                            className="font-semibold text-[color:var(--pine)] underline-offset-2 hover:underline"
+                            href={`/api/funding-opportunities/${opportunityId}/application/export/${exportResult.exportId}/download`}
+                          >
+                            Download PDF
+                          </a>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </div>
-                </div>
+                ) : null}
+
+                {canWrite ? (
+                  <div className="rounded-xl border border-dashed border-border/70 px-3 py-3">
+                    <p className="font-semibold text-foreground">New checklist item</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <Input
+                        aria-label="New attachment title"
+                        className="max-w-xs"
+                        placeholder="Attachment title"
+                        value={newAttachmentTitle}
+                        onChange={(event) => setNewAttachmentTitle(event.target.value)}
+                      />
+                      <label className="flex items-center gap-2 text-muted-foreground">
+                        <input
+                          type="checkbox"
+                          checked={newAttachmentRequired}
+                          onChange={(event) => setNewAttachmentRequired(event.target.checked)}
+                        />
+                        Required
+                      </label>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={isAddingAttachment || !newAttachmentTitle.trim()}
+                        onClick={() => void handleAddAttachment()}
+                      >
+                        {isAddingAttachment ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                        Add item
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
               </div>
             </>
           ) : null}
@@ -916,6 +935,7 @@ function SectionRowView({
   onDelete,
   onDraftStored,
   opportunityId,
+  canWrite,
 }: {
   section: ApplicationSectionRow;
   index: number;
@@ -930,6 +950,7 @@ function SectionRowView({
   onDelete: () => void;
   onDraftStored: (draft: ApplicationSectionDraftView) => void;
   opportunityId: string;
+  canWrite: boolean;
 }) {
   const unverified = section.status === "final" ? countUnverifiedItems(section.final_markdown) : null;
   return (
@@ -960,26 +981,30 @@ function SectionRowView({
           {!section.ai_drafting_enabled ? (
             <StatusBadge tone="warning">Never AI-drafted</StatusBadge>
           ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label={`Move ${section.title} up`}
-            disabled={index === 0}
-            onClick={() => onMove(-1)}
-          >
-            <ArrowUp className="h-4 w-4" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label={`Move ${section.title} down`}
-            disabled={index === sectionCount - 1}
-            onClick={() => onMove(1)}
-          >
-            <ArrowDown className="h-4 w-4" />
-          </Button>
+          {canWrite ? (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={`Move ${section.title} up`}
+                disabled={index === 0}
+                onClick={() => onMove(-1)}
+              >
+                <ArrowUp className="h-4 w-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={`Move ${section.title} down`}
+                disabled={index === sectionCount - 1}
+                onClick={() => onMove(1)}
+              >
+                <ArrowDown className="h-4 w-4" />
+              </Button>
+            </>
+          ) : null}
         </div>
       </div>
       {isExpanded ? (
@@ -990,6 +1015,7 @@ function SectionRowView({
           onDelete={onDelete}
           onDraftStored={onDraftStored}
           opportunityId={opportunityId}
+          canWrite={canWrite}
         />
       ) : null}
     </div>
@@ -1003,6 +1029,7 @@ function SectionDetailView({
   onDelete,
   onDraftStored,
   opportunityId,
+  canWrite,
 }: {
   section: ApplicationSectionRow;
   latestDraft: ApplicationSectionDraftView | null;
@@ -1012,6 +1039,7 @@ function SectionDetailView({
   onDelete: () => void;
   onDraftStored: (draft: ApplicationSectionDraftView) => void;
   opportunityId: string;
+  canWrite: boolean;
 }) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [isAiOffline, setIsAiOffline] = useState(false);
@@ -1198,41 +1226,47 @@ function SectionDetailView({
             </div>
           ) : (
             <p className="text-muted-foreground">
-              {safetySeed ? "Optional AI drafting is separate from the code-built seed. " : "No working draft yet. "}Facts are rebuilt fresh from workspace evidence on every
-              generation, and every draft is validated sentence by sentence.
+              {safetySeed ? "Optional AI drafting is separate from the code-built seed. " : "No working draft yet. "}
+              {canWrite
+                ? "Facts are rebuilt fresh from workspace evidence on every generation, and every draft is validated sentence by sentence."
+                : null}
             </p>
           )}
 
-          <Textarea
-            aria-label={`Revision instructions for ${section.title}`}
-            rows={2}
-            placeholder={
-              latestDraft
-                ? "Revision instructions: tone or emphasis only; revisions can restyle prose but can never add unverified claims."
-                : "Optional drafting instructions: tone or emphasis only."
-            }
-            value={instructions}
-            onChange={(event) => setInstructions(event.target.value)}
-          />
+          {canWrite ? (
+            <>
+              <Textarea
+                aria-label={`Revision instructions for ${section.title}`}
+                rows={2}
+                placeholder={
+                  latestDraft
+                    ? "Revision instructions: tone or emphasis only; revisions can restyle prose but can never add unverified claims."
+                    : "Optional drafting instructions: tone or emphasis only."
+                }
+                value={instructions}
+                onChange={(event) => setInstructions(event.target.value)}
+              />
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={isGenerating}
-              onClick={() => void handleGenerateDraft()}
-            >
-              {isGenerating ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : latestDraft ? (
-                <RefreshCw className="h-4 w-4" />
-              ) : (
-                <PenLine className="h-4 w-4" />
-              )}
-              {latestDraft && !safetySeed ? "Revise draft" : "Draft with AI"}
-            </Button>
-          </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isGenerating}
+                  onClick={() => void handleGenerateDraft()}
+                >
+                  {isGenerating ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : latestDraft ? (
+                    <RefreshCw className="h-4 w-4" />
+                  ) : (
+                    <PenLine className="h-4 w-4" />
+                  )}
+                  {latestDraft && !safetySeed ? "Revise draft" : "Draft with AI"}
+                </Button>
+              </div>
+            </>
+          ) : null}
 
           {isAiOffline ? (
             <div className="flex items-start gap-2 rounded-xl border border-[color:var(--copper)]/40 bg-[color:var(--copper)]/10 px-3 py-2.5 text-[color:var(--copper)]">
@@ -1247,132 +1281,136 @@ function SectionDetailView({
         </div>
       ) : null}
 
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          {section.status !== "final" && section.status !== "operator_review" ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void handleStatusMove("operator_review")}
-            >
-              Send to operator review
-            </Button>
-          ) : null}
-          {section.status === "operator_review" ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void handleStatusMove("drafting")}
-            >
-              Back to drafting
-            </Button>
-          ) : null}
-          {section.status === "final" ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void handleStatusMove("operator_review")}
-            >
-              Reopen for review
-            </Button>
-          ) : null}
+      {canWrite ? (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {section.status !== "final" && section.status !== "operator_review" ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void handleStatusMove("operator_review")}
+              >
+                Send to operator review
+              </Button>
+            ) : null}
+            {section.status === "operator_review" ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void handleStatusMove("drafting")}
+              >
+                Back to drafting
+              </Button>
+            ) : null}
+            {section.status === "final" ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void handleStatusMove("operator_review")}
+              >
+                Reopen for review
+              </Button>
+            ) : null}
+            {section.status !== "final" && latestDraft && (section.ai_drafting_enabled || safetySeed) ? (
+              <Button
+                type="button"
+                size="sm"
+                disabled={isFinalizing}
+                onClick={() => void handleFinalizeUnedited()}
+              >
+                {isFinalizing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />}
+                {safetySeed ? "Finalize Safety seed unedited" : "Finalize AI draft unedited"}
+              </Button>
+            ) : null}
+            {section.status !== "final" ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setShowEditedFinal((current) => !current);
+                  setEditedFinalText(latestDraft?.draft_markdown ?? section.final_markdown ?? "");
+                }}
+              >
+                Finalize edited text
+              </Button>
+            ) : null}
+          </div>
+
           {section.status !== "final" && latestDraft && (section.ai_drafting_enabled || safetySeed) ? (
-            <Button
-              type="button"
-              size="sm"
-              disabled={isFinalizing}
-              onClick={() => void handleFinalizeUnedited()}
-            >
-              {isFinalizing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />}
-              {safetySeed ? "Finalize Safety seed unedited" : "Finalize AI draft unedited"}
-            </Button>
+            <p className="text-xs text-muted-foreground">
+              {safetySeed ? "A Safety seed requires operator review; its source caveats remain in the export. " : "An unedited AI draft can only be finalized"}
+              {!safetySeed ? <> when every sentence is grounded in workspace
+              facts and passed the numeric-faithfulness check; otherwise the flagged sentences come
+              back here for your review.</> : null}
+            </p>
           ) : null}
-          {section.status !== "final" ? (
+
+          {finalizeError ? (
+            <div data-testid="finalize-refusal">
+              <p className="text-destructive">{finalizeError}</p>
+              {finalizeFlagged.length > 0 ? (
+                <ul className="mt-2 space-y-1.5 border-l-2 border-[color:var(--copper)]/40 pl-3 text-xs text-muted-foreground">
+                  {finalizeFlagged.map((sentence, index) => (
+                    <li key={index}>
+                      <span className="text-foreground/80">
+                        {stripFactCitationTokens(sentence.text)}
+                      </span>{" "}
+                      <span className="">({sentence.reason.replace(/_/g, " ")})</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+
+          {showEditedFinal ? (
+            <div className="space-y-2">
+              <Textarea
+                aria-label={`Final text for ${section.title}`}
+                rows={6}
+                value={editedFinalText}
+                onChange={(event) => setEditedFinalText(event.target.value)}
+              />
+              <Button
+                type="button"
+                size="sm"
+                disabled={isFinalizing || !editedFinalText.trim()}
+                onClick={() => void handleFinalizeEdited()}
+              >
+                Save as final
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Edited text is your reviewed work product. You, not a stored validation verdict, are
+                the authority for it.
+              </p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {canWrite ? (
+        <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2">
+          <Button type="button" variant="ghost" size="sm" onClick={() => setIsEditingSection((current) => !current)}>
+            Edit section
+          </Button>
+          {section.source === "custom" ? (
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
-              onClick={() => {
-                setShowEditedFinal((current) => !current);
-                setEditedFinalText(latestDraft?.draft_markdown ?? section.final_markdown ?? "");
-              }}
+              aria-label={`Remove ${section.title}`}
+              onClick={onDelete}
             >
-              Finalize edited text
+              <Trash2 className="h-4 w-4" />
+              Remove section
             </Button>
           ) : null}
         </div>
-
-        {section.status !== "final" && latestDraft && (section.ai_drafting_enabled || safetySeed) ? (
-          <p className="text-xs text-muted-foreground">
-            {safetySeed ? "A Safety seed requires operator review; its source caveats remain in the export. " : "An unedited AI draft can only be finalized"}
-            {!safetySeed ? <> when every sentence is grounded in workspace
-            facts and passed the numeric-faithfulness check; otherwise the flagged sentences come
-            back here for your review.</> : null}
-          </p>
-        ) : null}
-
-        {finalizeError ? (
-          <div data-testid="finalize-refusal">
-            <p className="text-destructive">{finalizeError}</p>
-            {finalizeFlagged.length > 0 ? (
-              <ul className="mt-2 space-y-1.5 border-l-2 border-[color:var(--copper)]/40 pl-3 text-xs text-muted-foreground">
-                {finalizeFlagged.map((sentence, index) => (
-                  <li key={index}>
-                    <span className="text-foreground/80">
-                      {stripFactCitationTokens(sentence.text)}
-                    </span>{" "}
-                    <span className="">({sentence.reason.replace(/_/g, " ")})</span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        ) : null}
-
-        {showEditedFinal ? (
-          <div className="space-y-2">
-            <Textarea
-              aria-label={`Final text for ${section.title}`}
-              rows={6}
-              value={editedFinalText}
-              onChange={(event) => setEditedFinalText(event.target.value)}
-            />
-            <Button
-              type="button"
-              size="sm"
-              disabled={isFinalizing || !editedFinalText.trim()}
-              onClick={() => void handleFinalizeEdited()}
-            >
-              Save as final
-            </Button>
-            <p className="text-xs text-muted-foreground">
-              Edited text is your reviewed work product. You, not a stored validation verdict, are
-              the authority for it.
-            </p>
-          </div>
-        ) : null}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2">
-        <Button type="button" variant="ghost" size="sm" onClick={() => setIsEditingSection((current) => !current)}>
-          Edit section
-        </Button>
-        {section.source === "custom" ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label={`Remove ${section.title}`}
-            onClick={onDelete}
-          >
-            <Trash2 className="h-4 w-4" />
-            Remove section
-          </Button>
-        ) : null}
-      </div>
+      ) : null}
 
       {isEditingSection ? (
         <div className="space-y-2">
@@ -1408,6 +1446,7 @@ function AttachmentRowView({
   kbOptions,
   artifactOptions,
   onPatch,
+  canWrite,
 }: {
   attachment: ApplicationAttachmentRow;
   /** "Required", "Required if applicable" or "Optional". */
@@ -1415,6 +1454,7 @@ function AttachmentRowView({
   kbOptions: KnowledgeBaseAttachOption[];
   artifactOptions: ReportArtifactAttachOption[];
   onPatch: (body: Record<string, unknown>) => void;
+  canWrite: boolean;
 }) {
   const [selectedKbId, setSelectedKbId] = useState("");
   const [selectedArtifactId, setSelectedArtifactId] = useState("");
@@ -1439,96 +1479,102 @@ function AttachmentRowView({
 
       {attachment.guidance ? <p className="mt-1 text-muted-foreground">{attachment.guidance}</p> : null}
 
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <select
-          aria-label={`Status for ${attachment.title}`}
-          className="flex h-9 rounded-xl border border-input bg-background px-3 text-sm"
-          value={attachment.status}
-          onChange={(event) => onPatch({ status: event.target.value })}
-        >
-          {(Object.keys(ATTACHMENT_STATUS_LABELS) as ApplicationAttachmentStatus[]).map((status) => (
-            <option key={status} value={status}>
-              {ATTACHMENT_STATUS_LABELS[status]}
-            </option>
-          ))}
-        </select>
+      {canWrite ? (
+        <>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <select
+              aria-label={`Status for ${attachment.title}`}
+              className="flex h-9 rounded-xl border border-input bg-background px-3 text-sm"
+              value={attachment.status}
+              onChange={(event) => onPatch({ status: event.target.value })}
+            >
+              {(Object.keys(ATTACHMENT_STATUS_LABELS) as ApplicationAttachmentStatus[]).map((status) => (
+                <option key={status} value={status}>
+                  {ATTACHMENT_STATUS_LABELS[status]}
+                </option>
+              ))}
+            </select>
 
-        <Input
-          aria-label={`Note for ${attachment.title}`}
-          className="max-w-xs"
-          placeholder="Note"
-          value={noteText}
-          onChange={(event) => setNoteText(event.target.value)}
-        />
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => onPatch({ note: noteText.trim() || null })}
-        >
-          Save note
-        </Button>
-      </div>
+            <Input
+              aria-label={`Note for ${attachment.title}`}
+              className="max-w-xs"
+              placeholder="Note"
+              value={noteText}
+              onChange={(event) => setNoteText(event.target.value)}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => onPatch({ note: noteText.trim() || null })}
+            >
+              Save note
+            </Button>
+          </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <select
-          aria-label={`Attach Knowledge Base document to ${attachment.title}`}
-          className="flex h-9 max-w-56 rounded-xl border border-input bg-background px-3 text-sm"
-          value={selectedKbId}
-          onChange={(event) => setSelectedKbId(event.target.value)}
-        >
-          <option value="">
-            {kbOptions.length === 0 ? "No Knowledge Base documents" : "Knowledge Base document…"}
-          </option>
-          {kbOptions.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.title}
-            </option>
-          ))}
-        </select>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={!selectedKbId}
-          onClick={() => {
-            onPatch({ kbDocumentId: selectedKbId });
-            setSelectedKbId("");
-          }}
-        >
-          Attach document
-        </Button>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <select
+              aria-label={`Attach Knowledge Base document to ${attachment.title}`}
+              className="flex h-9 max-w-56 rounded-xl border border-input bg-background px-3 text-sm"
+              value={selectedKbId}
+              onChange={(event) => setSelectedKbId(event.target.value)}
+            >
+              <option value="">
+                {kbOptions.length === 0 ? "No Knowledge Base documents" : "Knowledge Base document…"}
+              </option>
+              {kbOptions.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.title}
+                </option>
+              ))}
+            </select>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!selectedKbId}
+              onClick={() => {
+                onPatch({ kbDocumentId: selectedKbId });
+                setSelectedKbId("");
+              }}
+            >
+              Attach document
+            </Button>
 
-        <select
-          aria-label={`Attach report artifact to ${attachment.title}`}
-          className="flex h-9 max-w-56 rounded-xl border border-input bg-background px-3 text-sm"
-          value={selectedArtifactId}
-          onChange={(event) => setSelectedArtifactId(event.target.value)}
-        >
-          <option value="">
-            {artifactOptions.length === 0 ? "No report artifacts" : "Report artifact…"}
-          </option>
-          {artifactOptions.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.reportTitle}
-              {option.artifactKind ? ` · ${option.artifactKind.toUpperCase()}` : ""}
-              {option.generatedAt ? ` (${formatDate(option.generatedAt)})` : ""}
-            </option>
-          ))}
-        </select>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={!selectedArtifactId}
-          onClick={() => {
-            onPatch({ reportArtifactId: selectedArtifactId });
-            setSelectedArtifactId("");
-          }}
-        >
-          Attach report artifact
-        </Button>
-      </div>
+            <select
+              aria-label={`Attach report artifact to ${attachment.title}`}
+              className="flex h-9 max-w-56 rounded-xl border border-input bg-background px-3 text-sm"
+              value={selectedArtifactId}
+              onChange={(event) => setSelectedArtifactId(event.target.value)}
+            >
+              <option value="">
+                {artifactOptions.length === 0 ? "No report artifacts" : "Report artifact…"}
+              </option>
+              {artifactOptions.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.reportTitle}
+                  {option.artifactKind ? ` · ${option.artifactKind.toUpperCase()}` : ""}
+                  {option.generatedAt ? ` (${formatDate(option.generatedAt)})` : ""}
+                </option>
+              ))}
+            </select>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!selectedArtifactId}
+              onClick={() => {
+                onPatch({ reportArtifactId: selectedArtifactId });
+                setSelectedArtifactId("");
+              }}
+            >
+              Attach report artifact
+            </Button>
+          </div>
+        </>
+      ) : attachment.note ? (
+        <p className="mt-2">{attachment.note}</p>
+      ) : null}
 
       {attachment.kb_document_id || attachment.report_artifact_id ? (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -1539,14 +1585,16 @@ function AttachmentRowView({
                 {kbOptions.find((option) => option.id === attachment.kb_document_id)?.title ??
                   attachment.kb_document_id}
               </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => onPatch({ kbDocumentId: null })}
-              >
-                Detach document
-              </Button>
+              {canWrite ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onPatch({ kbDocumentId: null })}
+                >
+                  Detach document
+                </Button>
+              ) : null}
             </>
           ) : null}
           {attachment.report_artifact_id ? (
@@ -1556,14 +1604,16 @@ function AttachmentRowView({
                 {artifactOptions.find((option) => option.id === attachment.report_artifact_id)
                   ?.reportTitle ?? attachment.report_artifact_id}
               </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => onPatch({ reportArtifactId: null })}
-              >
-                Detach artifact
-              </Button>
+              {canWrite ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onPatch({ reportArtifactId: null })}
+                >
+                  Detach artifact
+                </Button>
+              ) : null}
             </>
           ) : null}
         </div>

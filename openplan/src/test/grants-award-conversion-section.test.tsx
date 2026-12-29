@@ -26,7 +26,7 @@ const opportunity = {
   project: { id: "project-1", name: "Main Street crossings" },
 } as unknown as Opportunity;
 
-function renderSection(focusedId: string | null) {
+function renderSection(focusedId: string | null, canWriteGrants = true) {
   creatorProps.mockReset();
   return render(
     <GrantsAwardConversionSection
@@ -34,7 +34,7 @@ function renderSection(focusedId: string | null) {
       awardConversionOpportunity={opportunity}
       activeFocusedOpportunityId={focusedId}
       awardCommandCallout={null}
-      canLinkProject
+      canWriteGrants={canWriteGrants}
     />
   );
 }
@@ -65,6 +65,12 @@ describe("the awarded opportunities list speaks plainly", () => {
       })
     );
     expect((creatorProps.mock.calls[0][0] as { description?: string }).description).toBe("Safe Routes 2026");
+  });
+
+  it("lists the opportunity for a read-only member without the award form", () => {
+    renderSection("opportunity-1", false);
+    expect(screen.getByText("Safe Routes 2026")).toBeInTheDocument();
+    expect(creatorProps).not.toHaveBeenCalled();
   });
 
   it("shows no selection mark when nothing is selected", () => {

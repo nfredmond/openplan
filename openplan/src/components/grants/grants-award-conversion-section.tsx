@@ -22,7 +22,7 @@ export function GrantsAwardConversionSection({
   activeFocusedOpportunityId,
   awardCommandCallout,
   canRecordClosure = false,
-  canLinkProject,
+  canWriteGrants,
 }: {
   awardedOpportunitiesMissingRecords: AwardedOpportunity[];
   awardConversionOpportunity: AwardedOpportunity | null;
@@ -30,8 +30,8 @@ export function GrantsAwardConversionSection({
   awardCommandCallout: ReactNode | null;
   /** Owner or admin (awards.close): may record an award as already closed. */
   canRecordClosure?: boolean;
-  /** May write grants (programs.write). Only then does the opportunity's card have a project link to go to. */
-  canLinkProject: boolean;
+  /** May write grants (programs.write): may record an award here, or link a project on the opportunity's card. */
+  canWriteGrants: boolean;
 }) {
   return (
     <article id="grants-award-conversion-lane" className="module-section-surface">
@@ -48,7 +48,7 @@ export function GrantsAwardConversionSection({
         </StatusBadge>
       </div>
 
-      {awardConversionOpportunity ? (
+      {canWriteGrants && awardConversionOpportunity ? (
         <div
           id="grants-award-conversion-composer"
           className={`mt-5 scroll-mt-24 rounded-3xl ${
@@ -124,7 +124,7 @@ export function GrantsAwardConversionSection({
                       <ArrowRight className="h-4 w-4" />
                     </Link>
                   ) : null}
-                  {!projectHref && canLinkProject ? (
+                  {!projectHref && canWriteGrants ? (
                     <Link
                       href={`/grants?tab=opportunities&focusOpportunityId=${opportunity.id}#${projectLinkAnchorId(opportunity.id)}`}
                       className="underline"

@@ -215,8 +215,12 @@ vi.mock("@/components/grants/program-catalog-section", () => ({
 }));
 
 vi.mock("@/components/grants/grants-gov-live-section", () => ({
-  GrantsGovLiveSection: (props: { trackedTitles: string[] }) => (
-    <div data-testid="grants-gov-live-section" data-tracked-count={props.trackedTitles.length} />
+  GrantsGovLiveSection: (props: { trackedTitles: string[]; canTrack: boolean }) => (
+    <div
+      data-testid="grants-gov-live-section"
+      data-tracked-count={props.trackedTitles.length}
+      data-can-track={String(props.canTrack)}
+    />
   ),
 }));
 
@@ -958,13 +962,29 @@ describe("GrantsPage", () => {
     await renderPage({ tab: "awards", focusOpportunityId: row.id });
 
     expect(screen.getByTestId("grants-program-catalog-section")).toHaveAttribute("data-can-track", String(offered));
+    expect(screen.getByTestId("grants-gov-live-section")).toHaveAttribute("data-can-track", String(offered));
+    expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(offered ? 0 : 1);
+    // The forms a read-only member could fill in and never save.
+    for (const form of ["funding-opportunity-creator", "funding-opportunity-decision-controls"]) {
+      expect(screen.queryAllByTestId(form).length > 0, form).toBe(offered);
+    }
     const awardRow = document.getElementById(`award-opportunity-${row.id}`)!;
     expect(within(awardRow).queryAllByRole("link", { name: "Link a project to record this award", hidden: true })).toHaveLength(offered ? 1 : 0);
     // The focus ring marks the row; no badge repeats it.
     expect(awardRow).toHaveClass("ring-2");
     expect(within(awardRow).queryByText("Selected workspace priority")).toBeNull();
-    const decision = fundingOpportunityDecisionControlsMock.mock.calls.at(-1)![0] as { awardHref: string | null };
-    expect(Boolean(decision.awardHref)).toBe(offered);
+    const decision = fundingOpportunityDecisionControlsMock.mock.calls.at(-1)?.[0] as { awardHref: string | null } | undefined;
+    expect(Boolean(decision?.awardHref)).toBe(offered);
+  });
+
+  it.each([["member", 1], ["viewer", 0]] as const)("offers a %s the funding need form: %s", async (role, forms) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "OpenPlan QA" },
+    });
+    await renderPage({ tab: "gaps" });
+    expect(screen.queryAllByTestId("project-funding-profile-editor")).toHaveLength(forms);
+    expect(screen.getByTestId("grants-bca-screening-section")).toBeInTheDocument();
   });
 
   it("ranks unreadable evidence between changed sources and thin comparisons in the rendered queue", async () => {

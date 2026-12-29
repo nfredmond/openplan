@@ -1,7 +1,7 @@
 import { GRANT_PROGRAM_CATALOG } from "@/lib/grants/program-catalog";
 import { safetySeedFixture, seedId } from "./fixtures/grants/safety-seed";
 import { buildSafetySeedPreview, SS4A_SECTION_KEYS } from "@/lib/grants/ss4a-safety-seed";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FundingOpportunityApplicationWorkspace } from "@/components/grants/funding-opportunity-application-workspace";
@@ -114,7 +114,7 @@ function applicationPayload(overrides: Record<string, unknown> = {}) {
   };
 }
 
-async function openWorkspace(getPayload: Record<string, unknown>, props: { trackedCatalogKey?: string | null } = {}) {
+async function openWorkspace(getPayload: Record<string, unknown>, props: { trackedCatalogKey?: string | null; canWrite?: boolean } = {}) {
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
     if ((init?.method ?? "GET") === "GET") {
       return jsonResponse(200, getPayload);
@@ -122,7 +122,7 @@ async function openWorkspace(getPayload: Record<string, unknown>, props: { track
     throw new Error(`Unexpected fetch: ${init?.method} ${url}`);
   });
 
-  render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} {...props} />);
+  render(<FundingOpportunityApplicationWorkspace canWrite opportunityId={OPPORTUNITY_ID} {...props} />);
   fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());
 }
@@ -148,6 +148,33 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     expect(screen.getByTestId("safety-seed-working-draft")).toHaveTextContent(provenance.caveat);
     expect(screen.getByRole("button", { name: "Finalize Safety seed unedited" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: /Draft with AI/i })).toBeNull();
+  });
+
+  it("reads the application to a read-only member with no control to change it", async () => {
+    await openWorkspace(
+      applicationPayload({
+        sections: [sectionRow({ status: "final", final_markdown: "The approved narrative." }), budgetSectionRow()],
+        attachments: [attachmentRow({ kb_document_id: KB_DOCUMENT_ID, note: "Ask the clerk for the signed copy." })],
+      }),
+      { canWrite: false }
+    );
+    const sections = await screen.findByTestId("application-sections");
+    // One section is open at a time.
+    fireEvent.click(within(sections).getAllByRole("button")[0]);
+    expect(screen.getByText("The approved narrative.")).toBeInTheDocument();
+    expect(screen.getByText("Ask the clerk for the signed copy.")).toBeInTheDocument();
+    expect(screen.getByText(/Adopted active transportation plan/)).toBeInTheDocument();
+
+    // Only the section toggles are left to press, and nothing to fill in.
+    expect(within(sections).getAllByRole("button")).toHaveLength(2);
+    expect(within(screen.getByTestId("application-attachments")).queryAllByRole("button")).toHaveLength(0);
+    for (const role of ["textbox", "combobox", "checkbox"]) expect(screen.queryAllByRole(role), role).toHaveLength(0);
+  });
+
+  it("tells a read-only member an application is not set up, without offering to set it up", async () => {
+    await openWorkspace(applicationPayload({ sections: [], attachments: [] }), { canWrite: false });
+    expect(await screen.findByText("No application is set up for this opportunity yet.")).toBeInTheDocument();
+    expect(screen.queryByTestId("application-init")).toBeNull();
   });
 
   it("offers the init affordance for an empty application and posts the explicit catalog key", async () => {
@@ -252,7 +279,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     });
 
     render(
-      <FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} pursuitKind="proposal" />
+      <FundingOpportunityApplicationWorkspace canWrite opportunityId={OPPORTUNITY_ID} pursuitKind="proposal" />
     );
     fireEvent.click(screen.getByRole("button", { name: /open proposal workspace/i }));
 
@@ -451,7 +478,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
       }
       throw new Error(`Unexpected fetch: ${init?.method} ${url}`);
     });
-    render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} />);
+    render(<FundingOpportunityApplicationWorkspace canWrite opportunityId={OPPORTUNITY_ID} />);
     fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
     await screen.findByRole("button", { name: /export application packet \(pdf\)/i });
   }
@@ -491,7 +518,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
       }
       throw new Error(`Unexpected fetch: ${init?.method} ${url}`);
     });
-    render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} />);
+    render(<FundingOpportunityApplicationWorkspace canWrite opportunityId={OPPORTUNITY_ID} />);
     fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
     fireEvent.click(await screen.findByRole("button", { name: /export application packet \(pdf\)/i }));
     expect(await screen.findByText("Stamped DRAFT: 45 unverified items remain in 6 sections")).toBeInTheDocument();

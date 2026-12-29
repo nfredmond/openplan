@@ -279,7 +279,7 @@ describe("normal-user recorded deadline editor", () => {
       expected_award_amount: null, opens_at: null, closes_at: props.closesAt, decision_due_at: props.decisionDueAt,
       fit_notes: null, readiness_notes: null, decision_rationale: null, decided_at: null, summary: null,
       created_at: "2026-10-18T00:00:00Z", updated_at: "2026-10-18T00:00:00Z", programs: null, projects: null, program: null, project: null,
-    }} activeFocusedOpportunityId={null} projectGrantModelingEvidence={null} />);
+    }} activeFocusedOpportunityId={null} projectGrantModelingEvidence={null} projectLinkOptions={[]} />);
     await open(); expect(screen.getByText(props.closesAt)).toBeTruthy();
     fireEvent.change(screen.getByLabelText(decision), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Save dates" })); await screen.findByText("Recorded dates saved.");
