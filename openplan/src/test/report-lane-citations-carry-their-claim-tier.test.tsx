@@ -89,7 +89,11 @@ function fakeQuery(tableName: string) {
   for (const method of ["eq", "in", "order", "limit", "not", "is", "gte", "lte", "or", "neq"]) {
     q[method] = () => q;
   }
-  q.maybeSingle = async () => resolveResult();
+  // The report page reads the newest file's contents by id, as one row.
+  q.maybeSingle = async () => {
+    const result = resolveResult();
+    return tableName === "report_artifacts" && Array.isArray(result.data) ? { ...result, data: result.data[0] ?? null } : result;
+  };
   q.single = async () => resolveResult();
   q.then = (resolve: (value: FakeResult) => unknown) => Promise.resolve(resolveResult()).then(resolve);
   return q;
