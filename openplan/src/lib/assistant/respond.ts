@@ -234,8 +234,19 @@ function describeReadFailures(context: ContextWithReadFailures): string | null {
 
 // A saved title, warning or score explanation may already end a sentence.
 // Only repair joins at word boundaries, leaving numbers and link targets intact.
+const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
+
 function replyText(text: string): string {
-  return text.replace(/(?<![.?!])([.?!])[.,]+(?=\s|$)/g, "$1");
+  const clean = text.replace(/(?<![.?!])([.?!])[.,]+(?=\s|$)/g, "$1");
+  if (!/[.?!]\s/.test(clean)) return clean;
+  const seen = new Set<string>();
+  let result = "";
+  for (const { segment } of sentences.segment(clean)) {
+    const sentence = segment.trim();
+    if (!seen.has(sentence)) result += segment;
+    seen.add(sentence);
+  }
+  return result.trim();
 }
 
 function replyLines(items: (string | null)[], summary?: string): string[] {
@@ -685,6 +696,18 @@ function projectNextStep(context: ProjectAssistantContext): NextStep {
     : { title: "Open the project", detail: "No holds, funding deadlines, risks or issues are on record.", href: base };
 }
 
+function readinessLines(readiness: ProjectAssistantContext["jurisdictionReadiness"]) {
+  if (!readiness) return [];
+  const jobs = new Map<string, string[]>();
+  for (const { job, statusLabel } of readiness.reports) {
+    const labels = jobs.get(statusLabel) ?? [];
+    labels.push(job.label);
+    jobs.set(statusLabel, labels);
+  }
+  const results = Array.from(jobs, ([status, labels]) => `${status}: ${labels.join(", ")}.`);
+  return [`${readiness.jurisdiction.label}. ${results.join(" ")}`];
+}
+
 function buildProjectPreview(context: ProjectAssistantContext): AssistantPreview {
   const { counts, fundingSummary: funding, stageGateSummary } = context;
   const opportunitiesUnavailable = fundingOpportunitiesUnassessed(context);
@@ -728,9 +751,7 @@ function buildProjectPreview(context: ProjectAssistantContext): AssistantPreview
       recordsFailure
         ? unknownBecauseUnread(recordsFailure, "the project's deliverables, decisions and meetings")
         : records ? `${records} on record.` : "No deliverables, decisions or meetings are on record.",
-      context.jurisdictionReadiness
-        ? `${context.jurisdictionReadiness.jurisdiction.label} readiness: ${context.jurisdictionReadiness.reports.map((report) => `${report.job.label} is ${report.statusLabel.toLowerCase()}`).join("; ")}.`
-        : null,
+      ...readinessLines(context.jurisdictionReadiness),
       datasetsFailure
         ? unknownBecauseUnread(datasetsFailure, "the datasets linked to this project")
         : counts.linkedDatasets > 0 ? `${counted(counts.linkedDatasets, "dataset")} linked.` : null,
@@ -1398,7 +1419,9 @@ function buildWorkspaceResponse(context: WorkspaceAssistantContext, workflowId: 
       label,
       title: `Funding in ${context.workspace.name ?? "this workspace"}`,
       summary: first?.line
-        ?? (fundingGapUnassessed ? gapUnknownLine : reimbursementNotice ?? readNotice ?? "No project shows a funding gap."),
+        ?? (fundingGapUnassessed ? gapUnknownLine
+          : reimbursementNotice ? "Reimbursements need a check."
+          : readNotice ?? "No project shows a funding gap."),
       findings: [
         ...others.map((item) => item.line),
         ...notices,

@@ -1,3 +1,4 @@
+import { buildJurisdictionReadinessPayload } from "@/lib/jurisdiction-readiness/payload";
 import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
 import { crashes } from "./fixtures/complete-crash-snapshot";
 import { describe, expect, it } from "vitest";
@@ -355,6 +356,24 @@ describe("assistant response builders", () => {
     expect(response.title).toBe("What is blocking SR-49 Safety Program");
     expect(response.summary).toContain("Environmental readiness");
     expect(response.findings.join(" ")).toContain("CEQA memo");
+  });
+
+  it("keeps one copy of a repeated sentence and retains different limits and measurements", () => {
+    const context = buildProjectContextWithOverdue(0);
+    context.project.summary = "Service is unverified. Service is unverified. Cost is $2.75. Cost is $3.25.";
+    const reply = buildAssistantResponse(context, "project-brief");
+    expect(reply.findings[0]).toBe("Service is unverified. Cost is $2.75. Cost is $3.25.");
+  });
+
+  it("states each readiness result once, keeping every job and the run title's question mark", () => {
+    const context = buildProjectContextWithOverdue(0);
+    context.jurisdictionReadiness = buildJurisdictionReadinessPayload({ countryCode: null, subdivisionCode: null }, "a".repeat(64));
+    const facts = buildAssistantPreview(context).facts.join(" ");
+    expect(facts.match(/not assessed here/gi)).toHaveLength(1);
+    for (const report of context.jurisdictionReadiness.reports) expect(facts).toContain(report.job.label);
+    context.recentRuns = [{ id: "run", title: "Who can reach transit?", createdAt: "2026-03-20T12:00:00Z", summaryText: null }];
+    const reply = buildAssistantResponse(context, "project-data");
+    expect(reply.findings).toContain("Latest analysis for this project: Who can reach transit?");
   });
 
   it("answers about this project's own analysis runs, not the workspace's", () => {
