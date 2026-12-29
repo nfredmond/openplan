@@ -254,6 +254,7 @@ export function PortalSubmissionForm({
   const [uploadedPhotoName, setUploadedPhotoName] = useState<string | null>(null);
   const photoName = photoFile?.name ?? uploadedPhotoName;
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  const [checkingPhoto, setCheckingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<PortalDisclosureView | null>(null);
   const [website, setWebsite] = useState("");
   const [ageBand, setAgeBand] = useState("");
@@ -504,7 +505,7 @@ export function PortalSubmissionForm({
     if (photoInputRef.current) photoInputRef.current.value = "";
   }
 
-  function handlePhotoChange(file: File | null) {
+  async function handlePhotoChange(file: File | null) {
     setPhotoError(null);
     if (!file) {
       clearPhoto();
@@ -516,12 +517,29 @@ export function PortalSubmissionForm({
       setPhotoError(portalMessageView(translator, "portal.photoWrongType"));
       return;
     }
-    forgetUploadedPhoto();
-    setPhotoFile(file);
-    setPhotoPreviewUrl((previous) => {
-      if (previous) URL.revokeObjectURL(previous);
-      return URL.createObjectURL(file);
-    });
+    const input = photoInputRef.current;
+    const url = URL.createObjectURL(file);
+    setCheckingPhoto(true);
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      if (input !== photoInputRef.current) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      forgetUploadedPhoto();
+      setPhotoFile(file);
+      setPhotoPreviewUrl(url);
+    } catch {
+      URL.revokeObjectURL(url);
+      if (input && input === photoInputRef.current) {
+        input.value = "";
+        setPhotoError(portalMessageView(translator, "portal.photoUnreadable"));
+      }
+    } finally {
+      setCheckingPhoto(false);
+    }
   }
 
   /**
@@ -736,7 +754,11 @@ export function PortalSubmissionForm({
           </p>
         )}
         <Button type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]" onClick={resetForm}>
-          {t("portal.shareAnother")}
+          {draftWarning === "recovery.storageUnavailable" || previewMode ? t("portal.shareAnother") : (
+            <span><PortalRecoveryCopy translator={translator} message="recovery.clearSaved" />
+              {acceptingSubmissions && !closed ? " · " + t("portal.shareAnother") : null}
+            </span>
+          )}
         </Button>
         {emailUpdatesAvailable && !previewMode ? (
           <div className="border-t border-border/60 pt-4 text-start">
@@ -982,7 +1004,7 @@ export function PortalSubmissionForm({
           {draftWarning === "recovery.storageUnavailable" ? null : (
             <button
               type="button"
-              disabled={isSubmitting}
+              disabled={isSubmitting || checkingPhoto}
               onClick={resetForm}
               className="min-h-11 font-medium text-foreground underline underline-offset-2 disabled:opacity-60"
             >
@@ -1012,7 +1034,7 @@ export function PortalSubmissionForm({
           {onCancelReply ? (
             <button
               type="button"
-              disabled={isSubmitting}
+              disabled={isSubmitting || checkingPhoto}
               onClick={() => {
                 onCancelReply();
                 setFocusStepHeading(true);
@@ -1038,7 +1060,7 @@ export function PortalSubmissionForm({
             <li key={id} className="flex-1">
               <button
                 type="button"
-                disabled={isSubmitting}
+                disabled={isSubmitting || checkingPhoto}
                 onClick={() => goToStep(id)}
                 aria-current={id === step ? "step" : undefined}
                 aria-label={`${formatPortalNumber(index + 1, bcp47)}. ${stepTitle[id]}`}
@@ -1184,13 +1206,15 @@ export function PortalSubmissionForm({
               <input
                 id="portal-photo"
                 ref={photoInputRef}
+                disabled={checkingPhoto}
+                aria-busy={checkingPhoto}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 className="block w-full text-sm text-muted-foreground file:me-3 file:rounded-lg file:border file:border-border file:bg-background file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-foreground"
                 onChange={(event) => handlePhotoChange(event.target.files?.[0] ?? null)}
               />
               {photoError ? (
-                <p className="text-xs text-destructive" lang={photoError.lang} dir={photoError.dir}>
+                <p role="alert" className="text-xs text-destructive" lang={photoError.lang} dir={photoError.dir}>
                   {photoError.sentence}
                 </p>
               ) : null}
@@ -1217,6 +1241,7 @@ export function PortalSubmissionForm({
                   <button
                     type="button"
                     className="min-h-11 text-xs font-medium text-destructive hover:underline"
+                    disabled={checkingPhoto}
                     onClick={clearPhoto}
                   >
                     {t("portal.removePhoto")}
@@ -1448,7 +1473,7 @@ export function PortalSubmissionForm({
 
       <div className="flex flex-wrap items-center gap-2">
         {stepIndex > 0 ? (
-          <Button type="button" variant="outline" className="min-h-11" disabled={isSubmitting} onClick={goBack}>
+          <Button type="button" variant="outline" className="min-h-11" disabled={isSubmitting || checkingPhoto} onClick={goBack}>
             {t("portal.back")}
           </Button>
         ) : null}
@@ -1485,8 +1510,9 @@ export function PortalSubmissionForm({
             type="button"
             className="h-auto min-h-11 min-w-0 flex-auto justify-center whitespace-normal [overflow-wrap:anywhere]"
             onClick={goNext}
-            disabled={!canRespond}
+            disabled={!canRespond || checkingPhoto}
           >
+            {checkingPhoto ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
             {t("portal.next")}
           </Button>
         )}

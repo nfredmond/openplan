@@ -2613,12 +2613,17 @@ export function PublicSurveyForm({
         <Button
           type="button"
           variant="outline"
-          className="mt-3"
+          className="mt-3 h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]"
           onClick={() => {
             clearForm(siteDraftUnread);
           }}
         >
-          <Copy of={portalMessageView(translator, "survey.submitAnother")} />
+          <span>
+            {storageUnavailable ? null : <PortalRecoveryCopy translator={translator} message="recovery.clearSaved" />}
+            {acceptingSubmissions && !closed ? (
+              <>{storageUnavailable ? null : " · "}<Copy of={portalMessageView(translator, "survey.submitAnother")} /></>
+            ) : null}
+          </span>
         </Button>
       </div>
     );

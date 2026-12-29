@@ -466,7 +466,7 @@ describe("the copy this browser keeps without being asked", () => {
       version: 1, answers: {}, submittedBy: "", receiptId: "receipt-1",
     }));
     await openSurveyTab({}, ES);
-    expect(await screen.findByRole("button", { name: "Enviar otra respuesta" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Borrar la copia guardada · Enviar otra respuesta" })).toBeVisible();
   });
 
   it("says answers stay in the browser, and says they came back after a reload", async () => {
@@ -501,7 +501,7 @@ describe("the copy this browser keeps without being asked", () => {
     await openSurveyTab();
     expect(await screen.findByText(EN.messages.messages["survey.sharedComputer"])).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Submit another response" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear the saved copy · Submit another response" }));
     await waitFor(() => expect(localCopy()).toMatchObject({ answers: {}, submittedBy: "", receiptId: null }));
     expect(window.localStorage.getItem(LOCAL_KEY)).not.toContain("First resident");
     expect(screen.queryByText(broughtBack)).toBeNull();
@@ -1252,7 +1252,7 @@ describe("a survey kept and sent as the resident gave it", () => {
       await arrive();
       await screen.findByRole("link", { name: "Save receipt" });
       expect(localCopy().answers).toEqual(buses);
-      press("Submit another response");
+      press("Clear the saved copy · Submit another response");
       expect(await screen.findByText(broughtBack)).toBeInTheDocument();
       expect(wishBox()).toHaveValue("Buses");
     });
@@ -1426,7 +1426,7 @@ describe("a survey kept and sent as the resident gave it", () => {
         await screen.findByRole("link", { name: "Save receipt" });
       }
       siteWorks = true;
-      press("Submit another response");
+      press("Clear the saved copy · Submit another response");
       await waitFor(() => expect(screen.getByRole("radio", { name: /Bus/ })).toBeChecked());
       expect(wishBox()).toHaveValue("");
       expect(screen.getByRole("button", { name: "Discard saved answers" })).toBeEnabled();

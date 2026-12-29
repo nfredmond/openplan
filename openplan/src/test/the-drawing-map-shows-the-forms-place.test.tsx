@@ -131,7 +131,7 @@ describe("the drawing map beside the comment form", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ success: true, submissionId: "received-id" }), { status: 201 })));
     for (let step = 0; step < 4; step += 1) press("Next");
     press("Send what I wrote");
-    fireEvent.click(await screen.findByRole("button", { name: "Share another response" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear the saved copy · Share another response" }));
     await mapLibraryLoaded();
     expect(drawnPoints()).toEqual([]);
     vi.unstubAllGlobals();
