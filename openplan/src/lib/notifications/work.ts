@@ -1901,13 +1901,18 @@ type InboxQuery = PromiseLike<PagedReadPage<Record<string, unknown>>> & {
   range(from: number, to: number): InboxQuery;
 };
 
-/** Check the records a page at a time until one more current notice proves there is another page. */
+/**
+ * Check the records a page at a time until one more current notice proves there
+ * is another page. A scan stopped by its page limit keeps what it found and says
+ * there is more.
+ */
 async function currentNotices(supabase: unknown, recipientUserId: string, limit: number, now: Date) {
   const client = supabase as InboxReadClient;
   const shownApplications = new Set<string>();
   const seen = new Set<string>();
   const current = [];
   let from = 0;
+  let total = 0;
   for (let page = 0; page < INBOX_MAX_PAGES; page++) {
     const { data, error, count } = await client
       .from("work_notifications")
@@ -1918,7 +1923,16 @@ async function currentNotices(supabase: unknown, recipientUserId: string, limit:
       .order("id", { ascending: false })
       .range(from, from + ID_FILTER_BATCH_SIZE - 1);
     if (error || !data) throw new Error(error?.message ?? "The reminder read returned no records.");
-    if (!data.length) return current;
+    // Fewer unread than a page ago: later rows moved up past `from`, so start again.
+    if (typeof count === "number" && count < total) {
+      shownApplications.clear();
+      seen.clear();
+      current.length = 0;
+      from = total = 0;
+      continue;
+    }
+    total = count ?? total;
+    if (!data.length) return { current, truncated: false };
     const stored = data.filter(row => !seen.has(String(row.id)));
     const { todayFor, calendarFor } = await loadSweepCalendars(
       supabase as WorkSweepClient,
@@ -1938,11 +1952,12 @@ async function currentNotices(supabase: unknown, recipientUserId: string, limit:
         row, calendar: calendarFor(rowWorkspaceId(row) ?? ""),
         grant: grants.byId.get(subject), award: awards.byId.get(subject), report: awards.reports.get(subject),
       });
-      if (current.length > limit) return current;
+      if (current.length > limit) return { current, truncated: true };
     }
     from += data.length;
-    if (from === count) return current;
+    if (from === count) return { current, truncated: false };
   }
+  if (current.length) return { current, truncated: true };
   throw new Error("The unread reminders could not all be checked.");
 }
 
@@ -1966,7 +1981,7 @@ export async function loadWorkNotifications(
   const limit = options.limit ?? WORK_NOTIFICATION_INBOX_LIMIT;
   try {
     const now = new Date();
-    const current = await currentNotices(supabase, recipientUserId, limit, now);
+    const { current, truncated } = await currentNotices(supabase, recipientUserId, limit, now);
     const listed = current.slice(0, limit);
     const actorName = await loadActorNames(listed.map(item => item.row), recipientUserId, options.loadRoster);
 
@@ -2008,7 +2023,7 @@ export async function loadWorkNotifications(
       return { ...common, kind: reminderKind, dueOn };
     });
 
-    return { ok: true, rows, truncated: current.length > limit };
+    return { ok: true, rows, truncated };
   } catch (error) {
     const message = error instanceof Error ? error.message : "the reminder read threw";
     return { ok: false, pending: looksLikePendingSchema(message), message };

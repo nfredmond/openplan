@@ -301,6 +301,29 @@ describe("the reminder panel", () => {
     expect(await loadWorkNotifications(db, ALICE)).toMatchObject({ ok: false, message: "second page failed" });
   });
 
+  it("starts again when a notice was marked read elsewhere between two pages", async () => {
+    const stored = ["c", "b", "a"].map(id => ({ ...rows()[0], id }));
+    let page = 0;
+    const db = new FakeWorkDb({ maxRows: 1, tables: {
+      get work_notifications() {
+        if (++page === 2) stored[0].is_read = true;
+        return stored;
+      },
+    } });
+    expect(await loadWorkNotifications(db, ALICE)).toMatchObject({ ok: true, truncated: false, rows: [{ id: "b" }, { id: "a" }] });
+  });
+
+  it("keeps the notices it found when the scan reaches its page limit, and fails only with none", async () => {
+    const old = Array.from({ length: 101 }, (_, i) => ({
+      ...rows()[0], id: `a-${i}`, kind: "submittal_due", subject_table: "project_submittals", subject_id: "sent",
+    }));
+    const scan = (work_notifications: Array<Record<string, unknown>>) => loadWorkNotifications(new FakeWorkDb({ maxRows: 1, tables: {
+      work_notifications, active_project_submittals: [{ id: "sent", status: "accepted" }],
+    } }), ALICE);
+    expect(await scan([{ ...rows()[0], id: "z" }, ...old])).toMatchObject({ ok: true, truncated: true, rows: [{ id: "z" }] });
+    expect(await scan(old)).toMatchObject({ ok: false, pending: false });
+  });
+
   it("marks one read through the route, then re-reads the page", async () => {
     await renderPanel(await inboxFrom(rows()));
 
