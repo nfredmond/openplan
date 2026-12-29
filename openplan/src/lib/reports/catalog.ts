@@ -748,41 +748,6 @@ export function defaultTargetedReportTitle(targetTitle: string, reportType: Repo
   return fitReportTitle(targetTitle, label);
 }
 
-export function describeReportSectionKey(sectionKey: string | null | undefined): string {
-  switch (sectionKey) {
-    case "cycle_overview":
-      return "The plan's summary, adoption target, public review window and counts.";
-    case "chapter_digest":
-      return "Each chapter's status, summary and text.";
-    case "financial_element":
-      return "Recorded revenue and costs in each period, and how they compare.";
-    case "project_lists":
-      return "What the plan commits to in each period, with each project's programmed cost.";
-    case "portfolio_posture":
-      return "Each project's list, status and priority, and the funding recorded for the projects.";
-    case "comment_response":
-      return "Approved public comments on the plan and the agency's published responses.";
-    case "engagement_posture":
-      return "The engagement campaigns linked to the plan, and its comment counts.";
-    case "adoption_readiness":
-      return "Plan status, adoption target, public review window and chapter progress.";
-    case "appendix_references":
-      return "When the plan was last updated.";
-    case PROJECT_GEOGRAPHY_SECTION_KEY:
-      return "The project's study area, corridors and map point, drawn from the coordinates on the project record.";
-    case "cover_page":
-      return "High-level packet cover context.";
-    case "executive_summary":
-      return "Condensed leadership-ready summary of the packet.";
-    case "project_records_digest":
-      return "Key project records and controls affecting this packet.";
-    case "analysis_summaries":
-      return "Analysis, modeling, or supporting evidence summaries attached to the packet.";
-    default:
-      return "Packet section configuration for this report record.";
-  }
-}
-
 export function reportStatusTone(
   status: string | null | undefined
 ): ReportStatusTone {

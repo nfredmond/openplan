@@ -1,16 +1,15 @@
 /**
- * An RTP export section has to be declared in five places, and being registered
- * in four of them type-checks perfectly.
+ * An RTP export section has to be declared in four places, and being registered
+ * in three of them type-checks perfectly.
  *
- * The five:
+ * The four:
  *   1. `RtpExportSectionKey` (lib/rtp/export.ts)
  *   2. `RTP_EXPORT_SECTION_ORDER` / `DEFAULT_RTP_EXPORT_SECTION_KEYS` (same file)
  *   3. `RTP_SECTION_TEMPLATES.board_packet` (lib/reports/catalog.ts)
  *   4. the five `enabledKeysByStage` arrays (same file)
- *   5. `describeReportSectionKey` (same file)
  *
  * (1) and (2) are held together by the compiler — `satisfies Record<Key, true>`
- * makes a forgotten key a build error. Nothing held (3), (4) and (5) to them,
+ * makes a forgotten key a build error. Nothing held (3) and (4) to them,
  * which is what this file is for. The failure it prevents is quiet: a section
  * that exists in the exporter but is missing from a packet stage's list simply
  * does not appear in that stage's packet, and the packet still looks complete.
@@ -25,7 +24,6 @@ import { DEFAULT_RTP_EXPORT_SECTION_KEYS } from "@/lib/rtp/export";
 import {
   RTP_PACKET_PRESET_STAGES,
   buildRtpPacketPresetTemplates,
-  describeReportSectionKey,
   RTP_SECTION_TEMPLATES,
 } from "@/lib/reports/catalog";
 
@@ -41,20 +39,6 @@ describe("every RTP export section is offered by the board packet", () => {
     // a section a planner can switch on that produces nothing, and an exporter
     // section absent here can never be switched on at all.
     expect(templateKeys).toEqual(EXPORT_KEYS);
-  });
-
-  it("gives every section a description rather than the generic fallback", () => {
-    // DERIVED, not hardcoded. My first attempt guessed at the fallback's
-    // wording with a regex that never matched it, so deleting a section's
-    // description left this test green — caught by mutation. Asking the
-    // function itself what it says about an unknown key cannot drift.
-    const genericFallback = describeReportSectionKey("__no_such_section__");
-
-    for (const key of EXPORT_KEYS) {
-      const description = describeReportSectionKey(key);
-      expect(description, `${key} has no description`).toBeTruthy();
-      expect(description, `${key} falls through to the generic description`).not.toBe(genericFallback);
-    }
   });
 });
 
