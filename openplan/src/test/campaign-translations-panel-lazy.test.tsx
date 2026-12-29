@@ -14,21 +14,25 @@ const PANEL = "@/components/engagement/campaign-translations-panel";
 /** How many times the panel's code was fetched. */
 let fetches = 0;
 
-/** Stand in for the panel's code: it arrives, or the fetch fails. */
-function panelCode(arrives: boolean) {
-  vi.doMock(PANEL, () => {
-    fetches += 1;
-    if (!arrives) throw new Error("SYNTHETIC chunk load failed");
-    return {
-      CampaignTranslationsPanel: (props: { campaignId: string; canWrite: boolean }) => (
-        <div data-testid="translations-panel">
-          {props.campaignId}:{String(props.canWrite)}
-          <input aria-label="Draft" />
-        </div>
-      ),
-    };
-  });
-}
+/** Whether the panel's code arrives. */
+let arrives = true;
+
+/**
+ * Stand in for the panel's code: it arrives, or the fetch fails. One stand-in
+ * reads `arrives`, because two registered in a row may take effect in either order.
+ */
+vi.doMock(PANEL, () => {
+  fetches += 1;
+  if (!arrives) throw new Error("SYNTHETIC chunk load failed");
+  return {
+    CampaignTranslationsPanel: (props: { campaignId: string; canWrite: boolean }) => (
+      <div data-testid="translations-panel">
+        {props.campaignId}:{String(props.canWrite)}
+        <input aria-label="Draft" />
+      </div>
+    ),
+  };
+});
 
 const props = {
   campaignId: "50000000-0000-4000-8000-000000000001",
@@ -44,7 +48,7 @@ describe("CampaignTranslationsPanelLazy", () => {
   beforeEach(() => {
     vi.resetModules();
     fetches = 0;
-    panelCode(true);
+    arrives = true;
   });
 
   it("fetches the panel only when the closed group that holds it is opened", async () => {
@@ -133,13 +137,13 @@ describe("CampaignTranslationsPanelLazy", () => {
   });
 
   it("says the panel did not load and loads it on a second try", async () => {
-    panelCode(false);
+    arrives = false;
     render(<CampaignTranslationsPanelLazy {...props} />);
 
     expect(await screen.findByText("Translations did not load")).toBeInTheDocument();
     expect(screen.queryByText("Loading translations")).not.toBeInTheDocument();
 
-    panelCode(true);
+    arrives = true;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
     expect(await screen.findByTestId("translations-panel")).toBeInTheDocument();
