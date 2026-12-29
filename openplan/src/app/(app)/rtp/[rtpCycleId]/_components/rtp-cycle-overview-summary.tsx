@@ -138,11 +138,13 @@ export function RtpCycleOverviewSummary({
           </div>
         </div>
         <p className="module-operator-copy">{workflow.detail}</p>
-        <div className="module-operator-list">
-          {workflow.actionItems.map((item) => (
-            <div key={item} className="module-operator-item">{item}</div>
-          ))}
-        </div>
+        {workflow.actionItems.length > 0 ? (
+          <div className="module-operator-list">
+            {workflow.actionItems.map((item) => (
+              <div key={item} className="module-operator-item">{item}</div>
+            ))}
+          </div>
+        ) : null}
         <div className="mt-4 grid gap-3 md:grid-cols-2">
           <div className="module-metric-card">
             <p className="module-metric-label">Geography</p>

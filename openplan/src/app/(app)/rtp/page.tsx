@@ -362,6 +362,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         packetReport && packetFreshness
           ? getReportNavigationHref(packetReport.id, packetFreshness)
           : `/rtp/${cycle.id}`;
+      const campaigns = packet?.livePlan?.campaignCounts;
       const cycleTotals = fundingTotals(cycleLinks);
       const grantsFollowThrough = resolveRtpFundingFollowThrough({
         ...cycleTotals,
@@ -381,7 +382,14 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         packetNavigationHref,
         grantsFollowThrough,
         readiness,
-        workflow: buildRtpCycleWorkflowSummary({ status: cycle.status, readiness }),
+        workflow: buildRtpCycleWorkflowSummary({
+          status: cycle.status,
+          readiness,
+          done: {
+            projects: projectRtpLinksResult.error ? undefined : cycleLinks.length > 0,
+            engagement: campaigns ? campaigns.wholePlan + campaigns.oneChapter > 0 : undefined,
+          },
+        }),
         modelingCountyRunId: defaultModelingCountyRunId,
         comparisonBackedProjectCount: cycleLinks.filter(
           (link) => Boolean(projectGrantModelingEvidenceByProjectId.get(link.project_id))

@@ -92,4 +92,19 @@ describe("the regional plan overview", () => {
     expect(new Set(workflow.actionItems).size).toBe(missing);
     expect(workflow.actionItems).not.toContain(workflow.detail);
   });
+
+  it("lists for a draft only the steps a read found still to do", () => {
+    const readiness = buildRtpCycleReadiness({
+      geographyLabel: "Region", horizonStartYear: 2027, horizonEndYear: 2050, adoptionTargetDate: "2027-03-15",
+      publicReviewOpenAt: "2027-01-01T00:00:00Z", publicReviewCloseAt: "2027-02-01T00:00:00Z",
+    });
+    const steps = (done?: Parameters<typeof buildRtpCycleWorkflowSummary>[0]["done"]) =>
+      buildRtpCycleWorkflowSummary({ status: "draft", readiness, done }).actionItems;
+    expect(steps({ projects: false, chapters: false, engagement: false })).toEqual(["Link projects.", "Start the chapters.", "Set up public engagement."]);
+    expect(steps({ projects: true, chapters: true, engagement: false })).toEqual(["Set up public engagement."]);
+    expect(steps({ projects: true, chapters: true, engagement: true })).toEqual([]);
+    // A fact nobody read is not a step to do.
+    expect(steps({ projects: undefined, chapters: false })).toEqual(["Start the chapters."]);
+    expect(steps()).toEqual([]);
+  });
 });

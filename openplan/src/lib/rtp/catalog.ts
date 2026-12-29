@@ -552,9 +552,12 @@ export function buildRtpAdoptionRecordProofSummary({
 export function buildRtpCycleWorkflowSummary({
   status,
   readiness,
+  done = {},
 }: {
   status: string | null | undefined;
   readiness: RtpCycleReadinessSummary;
+  /** What a draft already has. A step is listed only when the caller read its fact and found nothing. */
+  done?: { projects?: boolean; chapters?: boolean; engagement?: boolean };
 }): RtpCycleWorkflowSummary {
   if (status === "adopted") {
     return {
@@ -588,7 +591,11 @@ export function buildRtpCycleWorkflowSummary({
     label: "Ready to start",
     detail: "The plan area, years and dates are set.",
     tone: "success",
-    actionItems: ["Link projects.", "Start the chapters.", "Set up public engagement."],
+    actionItems: [
+      done.projects === false ? "Link projects." : "",
+      done.chapters === false ? "Start the chapters." : "",
+      done.engagement === false ? "Set up public engagement." : "",
+    ].filter(Boolean),
   };
 }
 
