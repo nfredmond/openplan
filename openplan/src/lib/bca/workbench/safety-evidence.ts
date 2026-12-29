@@ -73,7 +73,8 @@ export function addBcaSafetyStream(
     reference: `/reports/${plan.reportId}`,
     locator: `Safety plan "${plan.reportTitle}", segment ${segment.segmentId}, acquisition ${plan.ingestId}, source ${plan.sourceId ?? "not recorded"}`,
     observedYear: plan.years.at(-1) ?? null,
-    status: "documented" as const,
+    // A count that can still grow is not a documented one.
+    status: plan.crashesNotLookedUp > 0 ? "assumption" as const : "documented" as const,
     method: `${plan.sourceLabel}, years ${plan.years.join(", ")}. Crashes by year: ${yearRows}. ${personsBasis}`,
     limitation: [plan.coverage, BCA_RECORDED_COUNTS_NOTE, ...(seriousInjuryNote ? [seriousInjuryNote] : []), ...plan.caveats].join(" "),
     owner: "",

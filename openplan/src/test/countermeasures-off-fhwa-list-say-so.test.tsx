@@ -199,11 +199,12 @@ describe("the benefit-cost Evidence tab", () => {
       placements: new Map([["c1", SEGMENT.id]]),
       seriousInjuryCounted: false,
       years: [2023, 2024],
+      crashesNotLookedUp: 0,
     });
     expect(segment.countermeasures.map((entry) => entry.listStatus)).toEqual([STATUS, null]);
     const safety: BcaSafetyEvidenceRead = { status: "read", plansNotShown: 0, plans: [{
       status: "ready", reportId: EVIDENCE_IDS.report, reportTitle: "Safety plan", ingestId: EVIDENCE_IDS.ingest, sourceId: "fars-national",
-      sourceLabel: "FARS", coverage: "Fatal crashes only.", years: [2023, 2024], seriousInjury: "not_in_source", caveats: [], segments: [segment],
+      sourceLabel: "FARS", coverage: "Fatal crashes only.", years: [2023, 2024], seriousInjury: "not_in_source", caveats: [], crashesNotLookedUp: 0, segments: [segment],
     }] };
     render(<BcaSafetyEvidencePanel safety={safety} projectId={EVIDENCE_IDS.project} doc={exampleBcaDocument(EVIDENCE_IDS.project)} onChange={vi.fn()} onNotice={vi.fn()} />);
     const items = screen.getAllByRole("listitem").map((item) => item.textContent);

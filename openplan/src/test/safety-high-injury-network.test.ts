@@ -8,7 +8,7 @@
  * device, not a place.
  *
  * Blind category: this proves the arithmetic and labels on synthetic lines. It
- * does not prove that stored road lines cover a study area, or that a crash's
+ * does not prove that looked-up roads cover a study area, or that a crash's
  * reported coordinates sit on the road it happened on.
  */
 import { describe, expect, it } from "vitest";
@@ -162,7 +162,7 @@ describe("ranking by crashes per mile", () => {
     expect(describeHighInjuryNetworkCoverage(network)).toMatch(/1 of 2 fatal or serious-injury crashes/);
     // KI-2026-11-14-212: the sentence read "1 are not on this list".
     expect(describeHighInjuryNetworkCoverage(network)).toContain(
-      "1 of 2 fatal or serious-injury crashes is within 50 m of a stored road line (0.5 road miles stored). 1 is not on this list because no stored road line is near it. The 1 listed piece holds 1 of them on 0.5 miles.",
+      "1 of 2 fatal or serious-injury crashes is within 50 m of a named road (0.5 road miles checked). 1 is not on this list because no named road is near it. The 1 listed piece holds 1 of them on 0.5 miles.",
     );
   });
 
@@ -184,10 +184,10 @@ describe("ranking by crashes per mile", () => {
       roads: [road("a", "A Street", 0, 0, 0.5)],
       years: [2024],
     }));
-    expect(describeHighInjuryNetworkCoverage(one)).toMatch(/^1 of 2 fatal or serious-injury crashes is within 50 m.* 1 is not on this list because no stored road line is near it\. The 1 listed piece holds 1 of them /);
+    expect(describeHighInjuryNetworkCoverage(one)).toMatch(/^1 of 2 fatal or serious-injury crashes is within 50 m.* 1 is not on this list because no named road is near it\. The 1 listed piece holds 1 of them /);
     const text = describeHighInjuryNetworkCoverage(many);
     expect(text).toMatch(/^3 of 5 fatal or serious-injury crashes are within 50 m/);
-    expect(text).toContain(" 2 are not on this list because no stored road line is near them.");
+    expect(text).toContain(" 2 are not on this list because no named road is near them.");
     expect(text).toMatch(/ The 2 listed pieces hold 3 of them on /);
   });
 

@@ -1,6 +1,6 @@
 /**
  * The crash query route ranks the high-injury network from the acquisition's
- * own severity coverage and the project's stored Safety road lines.
+ * own severity coverage and the project's looked-up road cells.
  *
  * A wiring test has to vary the binding: the same request is answered once for
  * a source that separates serious injuries and once for one that does not, and
@@ -10,19 +10,17 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { roadCell } from "@/lib/safety/road-cell-grid";
+import { censusRoadService, roadCellTable } from "./helpers/road-cells";
 
 type Query = { table: string; projection: string; filters: Array<[string, unknown]>; range: [number, number] | null };
 
 const state = vi.hoisted(() => ({
   severityCompleteness: "kabco_full",
-  roadError: false,
-  erroredRoadData: false,
+  table: null as unknown as { from: (name: string) => { select: unknown; upsert: unknown } },
   modelRoadMode: "none" as "none" | "unusable" | "valid",
-  emptyRoads: false,
   sourceId: "ccrs-ca" as string | null,
   concentrations: [] as Record<string, unknown>[],
-  cacheWrite: vi.fn(),
-  loadRoads: vi.fn(),
   queries: [] as Query[],
   severeRows: [] as Array<{ id: string; longitude: number; latitude: number; severity: string }>,
 }));
@@ -39,14 +37,11 @@ vi.mock("@/lib/workspaces/membership", () => ({
   checkWorkspaceMembership: async () => ({ ok: true, role: "owner" }),
 }));
 vi.mock("@/lib/supabase/server", () => ({
-  createServiceRoleClient: () => ({ from: (table: string) => {
-    expect(table).toBe("safety_road_context_features");
-    return { upsert: state.cacheWrite };
-  } }),
+  createServiceRoleClient: () => ({ from: (table: string) => state.table.from(table) }),
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: "member" } } }) },
     rpc: async (name: string) => ({ data: name === "safety_ksi_concentrations_for_ingests" ? state.concentrations : [], error: null }),
-    from: (table: string) => ({
+    from: (table: string) => table === "safety_road_cells" ? state.table.from(table) : ({
       select: (projection: string) => {
         const query: Query = { table, projection, filters: [], range: null };
         state.queries.push(query);
@@ -61,21 +56,6 @@ vi.mock("@/lib/supabase/server", () => ({
               }],
               error: null,
             };
-          }
-          if (table === "safety_road_context_features") {
-            return state.roadError
-              ? { data: state.erroredRoadData ? [{
-                  id: "partial-road", road_name: "Partial failed-cache road", source_id: "us-census-tiger-line-cache",
-                  source_vintage: "2025-01-01", geometry_geojson: { type: "LineString", coordinates: [[-121.061, 39.218], [-121.061, 39.220]] },
-                }] : null, error: { message: "permission denied" } }
-              : {
-                  data: state.emptyRoads ? [] : [{
-                    id: "row-1", road_name: "Main Street", source_id: "us-census-tiger-line-cache",
-                    source_vintage: "2025-01-01", cached_at: "2026-10-01T00:00:00Z",
-                    geometry_geojson: { type: "LineString", coordinates: [[0, 0.5], [0.0072, 0.5]] },
-                  }],
-                  error: null,
-                };
           }
           if (table === "models") return { data: state.modelRoadMode === "none" ? [] : [{ network_package_version_id: "version-1" }], error: null };
           if (table === "network_package_versions") return { data: [{ id: "version-1", manifest_json: {
@@ -109,12 +89,6 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-vi.mock("@/lib/safety/us-road-context-adapter", () => ({
-  loadUsTigerRoadContext: (...args: unknown[]) => state.loadRoads(...args),
-  // The crash-location road lookup has its own route test; here it declines,
-  // so these cases keep exercising the concentration lookup it falls back to.
-  loadUsTigerRoadLinesNearCrashes: async () => ({ status: "too_many_locations", locations: 41 }),
-}));
 import { SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION } from "@/lib/safety/crash-evidence";
 import * as sourceRegistry from "@/lib/safety/sources/registry";
 import { ccrsAdapter } from "@/lib/safety/sources/ccrs";
@@ -131,23 +105,41 @@ function networkQuery() {
   return state.queries.find((query) => query.projection === NETWORK_PROJECTION);
 }
 
-afterEach(() => vi.restoreAllMocks());
+const MAIN_STREET_ID = "road:aaaaaaaaaaaaaaaa:0";
+const CONCENTRATION = { rank: 1, longitude: -121.061, latitude: 39.219, crash_count: 4, fatal_crash_count: 1, serious_injury_crash_count: 3, radius_meters: 150 };
+let cells: ReturnType<typeof roadCellTable>;
+let service: ReturnType<typeof censusRoadService>;
+/** Start from this table: Main Street stored already, or nothing stored. */
+function store(rows: Parameters<typeof roadCellTable>[0]) {
+  cells = roadCellTable(rows);
+  state.table = cells as never;
+}
+/** Two severe crashes on Source Road, where nothing has been looked up. */
+function onSourceRoad() {
+  store([]);
+  state.concentrations = [CONCENTRATION];
+  state.severeRows = [
+    { id: "c1", longitude: -121.061, latitude: 39.219, severity: "fatal" },
+    { id: "c2", longitude: -121.061, latitude: 39.2195, severity: "severe_injury" },
+  ];
+}
+
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 beforeEach(() => {
   state.severityCompleteness = "kabco_full";
-  state.roadError = false;
-  state.erroredRoadData = false;
   state.modelRoadMode = "none";
-  state.emptyRoads = false;
   state.sourceId = "ccrs-ca";
   state.concentrations = [];
-  state.cacheWrite.mockReset().mockResolvedValue({ error: null });
-  state.loadRoads.mockReset().mockResolvedValue({
-    roads: [{ id: "tiger-road", name: "Source Road", sourceId: "us-census-tiger-line-cache",
-      sourceLabel: "U.S. Census TIGER/Line roads", vintage: "2025-01-01",
-      geometry: { type: "LineString", coordinates: [[-121.061, 39.218], [-121.061, 39.220]] } }],
-    coverageLimit: "Nearest named source roads within 150 meters.", sourceVintage: "2025-01-01",
-  });
+  service = censusRoadService({ edition: "January 1, 2025", roads: [
+    { oid: 1, name: "Source Road", line: [[-121.061, 39.218], [-121.061, 39.220]] },
+  ] });
+  vi.stubGlobal("fetch", service.fetch);
+  store([{
+    project_id: PROJECT_ID, source_id: "us-census-tiger-line-cache", source_vintage: "2025-01-01",
+    cell: roadCell({ longitude: 0.002, latitude: 0.5001 })!, confirmed_count: 1,
+    roads: [{ id: MAIN_STREET_ID, name: "Main Street", meters: 800, line: [[0, 0.5], [0.0072, 0.5]] }],
+  }]);
   state.queries = [];
   state.severeRows = [
     { id: "c1", longitude: 0.002, latitude: 0.5001, severity: "fatal" },
@@ -156,51 +148,54 @@ beforeEach(() => {
 });
 
 describe("the crash route's high-injury network", () => {
-  it.each(["saved", "returned_error", "thrown_error"])("loads source roads for an uploaded acquisition without a country hint: %s", async (cacheState) => {
-    if (cacheState === "returned_error") state.cacheWrite.mockResolvedValueOnce({ error: { message: "write failed" } });
-    if (cacheState === "thrown_error") state.cacheWrite.mockRejectedValueOnce(new Error("write failed"));
-    state.emptyRoads = true;
-    state.concentrations = [{ rank: 1, longitude: -121.061, latitude: 39.219,
-      crash_count: 4, fatal_crash_count: 1, serious_injury_crash_count: 3, radius_meters: 150 }];
-    state.severeRows = [
-      { id: "c1", longitude: -121.061, latitude: 39.219, severity: "fatal" },
-      { id: "c2", longitude: -121.061, latitude: 39.2195, severity: "severe_injury" },
-    ];
+  it("looks up roads for an uploaded acquisition without a country hint, and ranks on them", async () => {
+    onSourceRoad();
     const response = await GET(request("", true));
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(state.queries.find(({ table }) => table === "safety_crash_ingests")?.projection).toBe(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION);
-    expect(state.loadRoads).toHaveBeenCalledWith([expect.objectContaining({ longitude: -121.061, latitude: 39.219 })]);
     expect(body.ksiConcentrations[0].roadIdentity.name).toBe("Source Road");
     expect(body.roadContextCoverageLimit).toContain("150 meters");
-    expect(state.cacheWrite).toHaveBeenCalledWith([expect.objectContaining({
-      workspace_id: WORKSPACE_ID, project_id: PROJECT_ID, country_code: "US",
-      source_id: "us-census-tiger-line-cache", source_vintage: "2025-01-01", source_feature_id: "tiger-road",
-    })], { onConflict: "workspace_id,project_id,source_id,source_vintage,source_feature_id" });
+    expect(body.highInjuryNetwork).toMatchObject({ method: "road_segments", crashesNotLookedUp: 0, segments: [{ label: "Source Road" }] });
+    expect(cells.rows()).toEqual([expect.objectContaining({ project_id: PROJECT_ID, source_vintage: "2025-01-01", confirmed_count: 1 })]);
+  });
+
+  it("still names the place when the roads could not be saved, but does not rank on them", async () => {
+    onSourceRoad();
+    cells.writeError = { message: "write failed" };
+    const body = await (await GET(request("", true))).json();
+    expect(body.ksiConcentrations[0].roadIdentity.name).toBe("Source Road");
+    expect(body.highInjuryNetwork).toMatchObject({ method: "grid_cells", crashesNotLookedUp: 2 });
+  });
+
+  it("shows the grid and says names are not available yet before the table is installed", async () => {
+    onSourceRoad();
+    cells.readError = { code: "PGRST205", message: "Could not find the table 'public.safety_road_cells' in the schema cache" };
+    const response = await GET(request("", true));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.highInjuryNetwork).toMatchObject({ status: "computed", method: "grid_cells", crashesNotLookedUp: 2 });
+    expect(service.queries).toEqual([]);
   });
 
   it.each([null, "unknown", "foreign-source"])("ignores a forged US hint for source %s", async (sourceId) => {
+    onSourceRoad();
     state.sourceId = sourceId;
-    state.emptyRoads = true;
-    state.concentrations = [{ rank: 1, longitude: -121.061, latitude: 39.219,
-      crash_count: 4, fatal_crash_count: 1, serious_injury_crash_count: 3, radius_meters: 150 }];
     const response = await GET(request("&roadContextCountry=US", true));
     expect(response.status).toBe(200);
     expect((await response.json()).ksiConcentrations[0].roadIdentity.status).toBe("unavailable");
-    expect(state.loadRoads).not.toHaveBeenCalled();
-    expect(state.cacheWrite).not.toHaveBeenCalled();
+    expect(service.editionReads + service.queries.length).toBe(0);
+    expect(cells.rows()).toEqual([]);
   });
 
   it("does not send another declared provider's source records to TIGER, even with a US hint", async () => {
+    onSourceRoad();
     vi.spyOn(sourceRegistry, "getCrashSourceById").mockReturnValue({ ...ccrsAdapter, roadContextProvider: "other-country-roads" });
-    state.emptyRoads = true;
-    state.concentrations = [{ rank: 1, longitude: -121.061, latitude: 39.219,
-      crash_count: 4, fatal_crash_count: 1, serious_injury_crash_count: 3, radius_meters: 150 }];
     const response = await GET(request("&roadContextCountry=US", true));
     expect(response.status).toBe(200);
     expect((await response.json()).ksiConcentrations[0].roadIdentity.status).toBe("unavailable");
-    expect(state.loadRoads).not.toHaveBeenCalled();
-    expect(state.cacheWrite).not.toHaveBeenCalled();
+    expect(service.editionReads + service.queries.length).toBe(0);
+    expect(cells.rows()).toEqual([]);
   });
 
   it("ranks fatal and serious-injury crashes on a source that separates them", async () => {
@@ -238,15 +233,12 @@ describe("the crash route's high-injury network", () => {
   });
 
   it.each([
-    ["unusable model rows", "unusable", false, null],
-    ["partial failed-cache rows", "unusable", true, null],
-    ["valid independent model roads", "valid", true, "Independent Road"],
-  ] as const)("preserves a failed Safety cache read with %s", async (_label, modelRoadMode, erroredRoadData, expectedName) => {
-    state.roadError = true;
+    ["unusable model rows", "unusable", null],
+    ["valid independent model roads", "valid", "Independent Road"],
+  ] as const)("reports a failed road read as unavailable, not as a grid or an empty list, with %s", async (_label, modelRoadMode, expectedName) => {
+    onSourceRoad();
+    cells.readError = { message: "permission denied" };
     state.modelRoadMode = modelRoadMode;
-    state.erroredRoadData = erroredRoadData;
-    state.concentrations = [{ rank: 1, longitude: -121.061, latitude: 39.219,
-      crash_count: 4, fatal_crash_count: 1, serious_injury_crash_count: 3, radius_meters: 150 }];
     const response = await GET(request("", true));
     expect(response.status).toBe(200);
     const body = await response.json();
@@ -254,19 +246,11 @@ describe("the crash route's high-injury network", () => {
       ? { status: "matched", name: expectedName }
       : { status: "unavailable", reason: "no_registered_road_evidence" });
     expect(body.roadContext?.map((road: { name: string }) => road.name) ?? null).toEqual(expectedName ? [expectedName] : null);
+    if (!expectedName) expect(body.roadContextCoverageLimit).toContain("failed read, not an absence");
     expect(body.highInjuryNetwork).toEqual({ status: "unavailable", reason: "road_read_failed", basis: "ksi" });
-    expect(state.loadRoads).not.toHaveBeenCalled();
-    expect(state.cacheWrite).not.toHaveBeenCalled();
+    expect(service.editionReads + service.queries.length).toBe(0);
+    expect(cells.rows()).toEqual([]);
     expect(state.queries.find(({ table }) => table === "network_package_versions")?.projection).toBe("id, version_name, created_at, manifest_json");
     expect(state.queries.find(({ table }) => table === "network_corridors")?.projection).toBe("id, package_version_id, corridor_name, geometry_geojson");
-  });
-
-  it("reports a failed road read as unavailable, not as a grid or an empty list", async () => {
-    state.roadError = true;
-    state.concentrations = [{ rank: 1, longitude: -121.061, latitude: 39.219, crash_count: 4, fatal_crash_count: 1, serious_injury_crash_count: 3, radius_meters: 150 }];
-    const body = await (await GET(request())).json();
-    expect(body.highInjuryNetwork).toEqual({ status: "unavailable", reason: "road_read_failed", basis: "ksi" });
-    expect(networkQuery()).toBeUndefined();
-    expect(state.loadRoads).not.toHaveBeenCalled();
   });
 });

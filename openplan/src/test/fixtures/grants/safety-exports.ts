@@ -38,7 +38,7 @@ function bcaWithSafetyStream(): BcaDocument {
   const plan: Extract<BcaSafetyPlanOffer, { status: "ready" }> = {
     status: "ready", reportId: EVIDENCE_IDS.report, reportTitle: "Example safety action plan", ingestId: EVIDENCE_IDS.ingest,
     sourceId: "fars-national", sourceLabel: "NHTSA Fatality Analysis Reporting System (FARS)", coverage: "Fatal crashes only.",
-    years: [2023, 2024], seriousInjury: "not_in_source", caveats: [], segments: [counted],
+    years: [2023, 2024], seriousInjury: "not_in_source", caveats: [], crashesNotLookedUp: 0, segments: [counted],
   };
   return addBcaSafetyStream(exampleBcaDocument(EVIDENCE_IDS.project), plan, counted, { outcome: "fatality", persons: null, cmf: 0.84, cmfId: 2438 });
 }

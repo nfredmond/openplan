@@ -1,48 +1,42 @@
+import { createHash } from "node:crypto";
 import { isCorridorLineGeoJson } from "@/lib/cartographic/corridor-line-geojson";
-import type { SafetyRoadContextFeature } from "@/lib/safety/road-context";
+import { cutLineIntoPieces, HIGH_INJURY_NETWORK_PIECE_METERS } from "@/lib/safety/high-injury-network";
+import { lineTouchesRoadCell, roadCellRings, roadCellsMeet } from "@/lib/safety/road-cell-grid";
 
 const TIGERWEB_ROOT =
   "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation_LargeScale/MapServer";
+/** Primary, secondary and local roads. */
 const ROAD_LAYER_IDS = [0, 1, 2] as const;
-const CACHE_SECONDS = 30 * 24 * 60 * 60;
-const POINT_BUFFER_DEGREES = 0.003;
+export const US_ROAD_SOURCE_ID = "us-census-tiger-line-cache";
+
+/** One pass: 12 seconds and this many requests, three at a time. */
+const PASS_MILLISECONDS = 12_000;
+const MAX_REQUESTS = 40;
+const REQUEST_MILLISECONDS = 5_000;
+const GROUP_CELLS = 64;
+/** A group with more roads than this is asked again in halves. */
+const GROUP_ROADS = 4_000;
+const PAGE_ROADS = 1_000;
+/** Cells considered in one pass. More than one pass can answer. */
+const PASS_CELLS = 1_024;
+/** After this many groups in a row fail, the service is left alone. */
+const FAILURES_IN_A_ROW = 4;
 
 type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+type Position = [number, number];
 
-type TigerGeoJsonFeature = {
-  geometry?: unknown;
-  properties?: { NAME?: unknown; OID?: unknown; OBJECTID?: unknown };
+/** A half-mile piece of one named road, as stored. `id` is its segment id. */
+export type UsRoadPiece = { id: string; name: string; meters: number; line: Position[] };
+
+export type UsRoadLookup = {
+  /** The Census edition every cell below was read from, as a date. */
+  vintage: string;
+  /** Cells answered in full. A cell that failed or was cut short is not here. */
+  cells: Map<number, { roads: UsRoadPiece[]; confirmedCount: number }>;
 };
-
-type TigerGeoJsonResponse = {
-  features?: TigerGeoJsonFeature[];
-  error?: { message?: unknown };
-};
-
-export type UsRoadContextLoad = {
-  roads: SafetyRoadContextFeature[];
-  coverageLimit: string;
-  sourceVintage: string | null;
-};
-
-/** A downstream packet may use source roads only after its project cache write succeeds. */
-export function roadContextForFrozenPacket(
-  roads: SafetyRoadContextFeature[],
-  cacheError: unknown,
-): SafetyRoadContextFeature[] {
-  return cacheError ? [] : roads;
-}
-
-function fetchOptions(): RequestInit & { next: { revalidate: number } } {
-  return {
-    signal: AbortSignal.timeout(8_000),
-    next: { revalidate: CACHE_SECONDS },
-  };
-}
 
 function readVintage(metadata: unknown): string | null {
-  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
-  const description = (metadata as { description?: unknown }).description;
+  const description = (metadata as { description?: unknown } | null)?.description;
   if (typeof description !== "string") return null;
   const match = description.match(/([A-Z][a-z]+)\s+(\d{1,2}),\s+(\d{4})/);
   if (!match) return null;
@@ -50,195 +44,158 @@ function readVintage(metadata: unknown): string | null {
   return Number.isNaN(stamp.getTime()) ? null : stamp.toISOString().slice(0, 10);
 }
 
-function roadFeatures(
-  payload: TigerGeoJsonResponse,
-  layerId: number,
-  vintage: string,
-): SafetyRoadContextFeature[] {
-  if (payload.error || !Array.isArray(payload.features)) return [];
-  return payload.features.flatMap((feature, featureIndex) => {
-    const name = typeof feature.properties?.NAME === "string"
-      ? feature.properties.NAME.trim()
-      : "";
-    if (!name) return [];
-    const geometries = feature.geometry && typeof feature.geometry === "object"
-      && (feature.geometry as { type?: unknown }).type === "MultiLineString"
-      && Array.isArray((feature.geometry as { coordinates?: unknown }).coordinates)
-        ? ((feature.geometry as { coordinates: unknown[] }).coordinates).map((coordinates) => ({
-            type: "LineString" as const,
-            coordinates,
-          }))
-        : [feature.geometry];
-    const sourceFeatureId = String(
-      feature.properties?.OID ?? feature.properties?.OBJECTID ?? featureIndex,
-    );
-    return geometries.flatMap((geometry, partIndex) => {
-      if (!isCorridorLineGeoJson(geometry)) return [];
-      return [{
-        id: `tiger-${layerId}-${sourceFeatureId}-${partIndex}`,
-        name,
-        geometry,
-        sourceId: "us-census-tiger-line-cache" as const,
-        sourceLabel: "U.S. Census TIGER/Line roads",
-        vintage,
-      }];
-    });
+/**
+ * One road line as half-mile pieces. The id holds a hash of the edition, the
+ * name and every vertex, so two lines share an id only when they are the same
+ * line. Census feature numbers are not used: an edition can reassign them.
+ */
+function piecesOf(name: string, coordinates: readonly Position[], vintage: string): UsRoadPiece[] {
+  const round = ([longitude, latitude]: Position): Position => [Number(longitude.toFixed(6)), Number(latitude.toFixed(6))];
+  const line = coordinates.map(round);
+  const key = createHash("sha256").update(JSON.stringify([US_ROAD_SOURCE_ID, vintage, name, line])).digest("hex").slice(0, 16);
+  return cutLineIntoPieces(line, HIGH_INJURY_NETWORK_PIECE_METERS).map((piece, index) => ({
+    id: `road:${key}:${index}`,
+    name,
+    meters: Number(piece.lengthMeters.toFixed(2)),
+    line: piece.coordinates.map(round),
+  }));
+}
+
+/** The pieces of one Census feature, none when it has no name, or a throw when its line cannot be read. */
+function featurePieces(feature: { geometry?: unknown; properties?: { NAME?: unknown } | null }, vintage: string): UsRoadPiece[] {
+  const name = typeof feature.properties?.NAME === "string" ? feature.properties.NAME.trim() : "";
+  if (!name) return [];
+  const geometry = feature.geometry as { type?: unknown; coordinates?: unknown } | null | undefined;
+  const parts = geometry?.type === "MultiLineString" && Array.isArray(geometry.coordinates) && geometry.coordinates.length > 0
+    ? geometry.coordinates.map((coordinates: unknown) => ({ type: "LineString", coordinates }))
+    : [geometry];
+  return parts.flatMap((part) => {
+    if (!isCorridorLineGeoJson(part)) throw new Error("A named road came without a usable line");
+    return piecesOf(name, part.coordinates, vintage);
   });
 }
 
-function queryUrl(longitude: number, latitude: number, layerId: number, recordCount = 25): URL {
-  const url = new URL(`${TIGERWEB_ROOT}/${layerId}/query`);
-  const envelope = [
-    longitude - POINT_BUFFER_DEGREES,
-    latitude - POINT_BUFFER_DEGREES,
-    longitude + POINT_BUFFER_DEGREES,
-    latitude + POINT_BUFFER_DEGREES,
-  ];
-  url.search = new URLSearchParams({
-    where: "NAME IS NOT NULL",
-    geometry: envelope.join(","),
-    geometryType: "esriGeometryEnvelope",
-    inSR: "4326",
-    spatialRel: "esriSpatialRelIntersects",
-    outFields: "NAME,OID,OBJECTID",
-    returnGeometry: "true",
-    outSR: "4326",
-    resultRecordCount: String(recordCount),
-    f: "geojson",
-  }).toString();
-  return url;
+/** Take the next cells that can share one request, in order. The rest stay queued. */
+function takeGroup(cells: number[], size: number): number[] {
+  const group: number[] = [];
+  for (let index = 0; index < cells.length && group.length < size;) {
+    if (group.some((other) => roadCellsMeet(other, cells[index]))) index += 1;
+    else group.push(...cells.splice(index, 1));
+  }
+  return group;
 }
 
 /**
- * Load named roads only from the official US Census service, with its published
- * vintage. Next's fetch cache retains each small source response for 30 days;
- * a failed or undated source produces no road identity rather than a guess.
- */
-export async function loadUsTigerRoadContext(
-  points: readonly { longitude: number; latitude: number }[],
-  fetcher: FetchLike = fetch,
-): Promise<UsRoadContextLoad> {
-  const usablePoints = Array.from(new Map(
-    points
-      .filter((point) => Number.isFinite(point.longitude) && Number.isFinite(point.latitude))
-      .map((point) => [`${point.longitude.toFixed(5)},${point.latitude.toFixed(5)}`, point]),
-  ).values()).slice(0, 10);
-  if (usablePoints.length === 0) {
-    return {
-      roads: [],
-      coverageLimit: "No KSI concentration coordinates were available for a road match.",
-      sourceVintage: null,
-    };
-  }
-
-  try {
-    const metadataResponse = await fetcher(`${TIGERWEB_ROOT}/2?f=pjson`, fetchOptions());
-    if (!metadataResponse.ok) throw new Error("TIGERweb metadata did not answer");
-    const vintage = readVintage(await metadataResponse.json());
-    if (!vintage) throw new Error("TIGERweb did not publish a readable vintage");
-
-    const requests = usablePoints.flatMap((point) =>
-      ROAD_LAYER_IDS.map(async (layerId) => {
-        const response = await fetcher(queryUrl(point.longitude, point.latitude, layerId), fetchOptions());
-        if (!response.ok) return [];
-        return roadFeatures(await response.json() as TigerGeoJsonResponse, layerId, vintage);
-      })
-    );
-    const roads = (await Promise.all(requests)).flat();
-    const deduped = Array.from(new Map(roads.map((road) => [road.id, road])).values());
-    return {
-      roads: deduped,
-      coverageLimit: deduped.length > 0
-        ? "Road names are nearest-line matches within 150 meters against cached U.S. Census TIGER/Line road responses. Unnamed roads and roads outside the queried concentration buffers are excluded."
-        : "The U.S. Census TIGER/Line road service answered, but returned no named road geometry near these KSI concentrations. Coordinates remain the source location.",
-      sourceVintage: vintage,
-    };
-  } catch {
-    return {
-      roads: [],
-      coverageLimit: "U.S. Census TIGER/Line road context could not be read. Coordinates remain the source location; no road name was inferred.",
-      sourceVintage: null,
-    };
-  }
-}
-
-/** At most this many distinct crash locations are queried in one pass. */
-export const ROAD_LINE_QUERY_LOCATION_LIMIT = 40;
-/**
- * The project road cache is read back under the PostgREST row cap, so no more
- * lines are stored than one read returns.
- */
-const ROAD_LINE_STORE_LIMIT = 1000;
-/** Per layer and location. A full answer may be cut short, so it fails the load. */
-const ROAD_LINE_QUERY_RECORD_LIMIT = 200;
-const ROAD_LINE_QUERY_CONCURRENCY = 8;
-
-export type UsRoadLinesNearCrashes =
-  | { status: "read"; roads: SafetyRoadContextFeature[]; sourceVintage: string }
-  | { status: "too_many_locations"; locations: number }
-  | { status: "too_many_lines" }
-  | { status: "failed" };
-
-async function inBatches<T, R>(items: readonly T[], size: number, run: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = [];
-  for (let start = 0; start < items.length; start += size) {
-    results.push(...(await Promise.all(items.slice(start, start + size).map(run))));
-  }
-  return results;
-}
-
-/**
- * Named US Census road lines near each crash location, for the high-injury
- * network. Unlike the concentration lookup above, this is all or nothing: one
- * failed or possibly cut-short answer fails the whole load, because a missing
- * line would leave a crash unplaced and the list would blame the road.
+ * Look up the named roads of map cells in the US Census road service.
  *
- * Locations are merged into cells the size of the query buffer, and each cell
- * is queried with that buffer around its center, so every crash sits at least
- * half a buffer inside its query box, farther than the network's snap distance.
+ * `missing` answers which cells are still wanted for an edition, most important
+ * first. Nothing more is asked when that list is empty for the edition the
+ * service published within the last day.
+ *
+ * A cell is returned only when the service counted its roads and every one of
+ * them was read. A group with too many roads is asked again in halves. A group
+ * that fails goes to the back of the line in halves, so one bad cell does not
+ * hold up the others. The edition is read before and after; if it changed in
+ * between, nothing is returned, because the roads could be from either one.
  */
-export async function loadUsTigerRoadLinesNearCrashes(
-  points: readonly { longitude: number; latitude: number }[],
+export async function lookUpUsRoadCells(
+  missing: (vintage: string) => readonly number[],
   fetcher: FetchLike = fetch,
-): Promise<UsRoadLinesNearCrashes> {
-  const cells = Array.from(new Map(
-    points
-      .filter((point) => Number.isFinite(point.longitude) && Number.isFinite(point.latitude))
-      .map((point) => {
-        const column = Math.round(point.longitude / POINT_BUFFER_DEGREES);
-        const row = Math.round(point.latitude / POINT_BUFFER_DEGREES);
-        return [`${column}:${row}`, { longitude: column * POINT_BUFFER_DEGREES, latitude: row * POINT_BUFFER_DEGREES }] as const;
-      }),
-  ).values());
-  if (cells.length === 0) return { status: "failed" };
-  if (cells.length > ROAD_LINE_QUERY_LOCATION_LIMIT) return { status: "too_many_locations", locations: cells.length };
+  passMilliseconds: number = PASS_MILLISECONDS,
+): Promise<UsRoadLookup | null> {
+  const pass = AbortSignal.timeout(passMilliseconds);
+  const signal = () => AbortSignal.any([pass, AbortSignal.timeout(REQUEST_MILLISECONDS)]);
+  const readEdition = async (init: RequestInit & { next?: { revalidate: number } }) => {
+    const response = await fetcher(`${TIGERWEB_ROOT}/2?f=pjson`, { ...init, signal: signal() });
+    return response.ok ? readVintage(await response.json()) : null;
+  };
 
   try {
-    const metadataResponse = await fetcher(`${TIGERWEB_ROOT}/2?f=pjson`, fetchOptions());
-    if (!metadataResponse.ok) return { status: "failed" };
-    const vintage = readVintage(await metadataResponse.json());
-    if (!vintage) return { status: "failed" };
+    const published = await readEdition({ next: { revalidate: 24 * 60 * 60 } });
+    if (!published || missing(published).length === 0) return null;
+    const vintage = await readEdition({ cache: "no-store" });
+    if (!vintage) return null;
 
-    const requests = cells.flatMap((cell) => ROAD_LAYER_IDS.map((layerId) => ({ cell, layerId })));
-    const answers = await inBatches(requests, ROAD_LINE_QUERY_CONCURRENCY, async ({ cell, layerId }) => {
-      const response = await fetcher(
-        queryUrl(cell.longitude, cell.latitude, layerId, ROAD_LINE_QUERY_RECORD_LIMIT),
-        fetchOptions(),
-      );
-      if (!response.ok) return null;
-      const payload = await response.json() as TigerGeoJsonResponse;
-      if (payload.error || !Array.isArray(payload.features)) return null;
-      if (payload.features.length >= ROAD_LINE_QUERY_RECORD_LIMIT) return "cut_short" as const;
-      return roadFeatures(payload, layerId, vintage);
-    });
-    if (answers.some((answer) => answer === null)) return { status: "failed" };
-    if (answers.some((answer) => answer === "cut_short")) return { status: "too_many_lines" };
-    const roads = Array.from(new Map(
-      answers.flatMap((answer) => (Array.isArray(answer) ? answer : [])).map((road) => [road.id, road]),
-    ).values());
-    if (roads.length > ROAD_LINE_STORE_LIMIT) return { status: "too_many_lines" };
-    return { status: "read", roads, sourceVintage: vintage };
+    // Time is kept back for the second edition read.
+    const reading = AbortSignal.timeout(passMilliseconds * 0.85);
+    let requests = 0;
+    const ask = async (layer: number, rings: Position[][], params: Record<string, string>) => {
+      requests += 1;
+      if (requests > MAX_REQUESTS) throw new Error("Request limit reached");
+      const response = await fetcher(`${TIGERWEB_ROOT}/${layer}/query`, {
+        method: "POST",
+        cache: "no-store",
+        signal: AbortSignal.any([reading, signal()]),
+        body: new URLSearchParams({
+          where: "NAME IS NOT NULL",
+          geometry: JSON.stringify({ rings, spatialReference: { wkid: 4326 } }),
+          geometryType: "esriGeometryPolygon",
+          inSR: "4326",
+          spatialRel: "esriSpatialRelIntersects",
+          ...params,
+        }),
+      });
+      if (!response.ok) throw new Error("Road service did not answer");
+      return await response.json() as { count?: unknown; features?: unknown; error?: unknown };
+    };
+
+    const readLayer = async (layer: number, rings: Position[][], count: number) => {
+      const seen = new Set<unknown>();
+      const pieces: UsRoadPiece[] = [];
+      while (seen.size < count) {
+        const { features, error } = await ask(layer, rings, {
+          outFields: "NAME,OID,OBJECTID", returnGeometry: "true", outSR: "4326", orderByFields: "OBJECTID",
+          resultOffset: String(seen.size), resultRecordCount: String(PAGE_ROADS), f: "geojson",
+        });
+        if (error || !Array.isArray(features) || features.length === 0) throw new Error("Road page missing");
+        for (const feature of features) {
+          const id = feature?.properties?.OBJECTID ?? feature?.properties?.OID;
+          if (id == null || seen.has(id)) throw new Error("Road page repeated");
+          seen.add(id);
+          pieces.push(...featurePieces(feature, vintage));
+        }
+      }
+      if (seen.size !== count) throw new Error("Road count does not match");
+      return pieces;
+    };
+
+    const wanted = missing(vintage).slice(0, PASS_CELLS);
+    const next: number[][] = [];
+    const later: number[][] = [];
+    let size = GROUP_CELLS;
+    const cells: UsRoadLookup["cells"] = new Map();
+    let failures = 0;
+    while (failures < FAILURES_IN_A_ROW && requests < MAX_REQUESTS && !reading.aborted) {
+      const group = next.shift() ?? (wanted.length > 0 ? takeGroup(wanted, size) : later.shift());
+      if (!group) break;
+      const halves = group.length > 1 ? [group.slice(0, group.length >> 1), group.slice(group.length >> 1)] : [];
+      const rings = group.flatMap(roadCellRings);
+      try {
+        const counts = await Promise.all(ROAD_LAYER_IDS.map(async (layer) => {
+          const { count } = await ask(layer, rings, { returnCountOnly: "true", f: "json" });
+          if (!Number.isInteger(count) || Number(count) < 0) throw new Error("Road count missing");
+          return Number(count);
+        }));
+        const total = counts.reduce((sum, count) => sum + count, 0);
+        if (total > GROUP_ROADS && halves.length > 0) {
+          next.unshift(...halves);
+          size = halves[1].length;
+          continue;
+        }
+        const layers = await Promise.all(ROAD_LAYER_IDS.map((layer, index) => readLayer(layer, rings, counts[index])));
+        const pieces = [...new Map(layers.flat().map((piece) => [piece.id, piece])).values()];
+        for (const cell of group) {
+          cells.set(cell, { roads: pieces.filter((piece) => lineTouchesRoadCell(piece.line, cell)), confirmedCount: total });
+        }
+        failures = 0;
+      } catch {
+        failures += 1;
+        later.push(...halves);
+      }
+    }
+    if (cells.size === 0 || await readEdition({ cache: "no-store" }) !== vintage) return null;
+    return { vintage, cells };
   } catch {
-    return { status: "failed" };
+    return null;
   }
 }

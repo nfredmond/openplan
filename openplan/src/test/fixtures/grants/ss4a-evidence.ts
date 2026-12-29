@@ -8,7 +8,7 @@ import { buildSafetyActionPlanSection } from "@/lib/reports/safety-action-plan";
 import { buildSafetyPlanSnapshot, type SafetyPlanSnapshot } from "@/lib/reports/safety-plan-snapshot";
 import { buildSafetyCrashEvidence, SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION } from "@/lib/safety/crash-evidence";
 import { computeHighInjuryNetwork, type HighInjuryNetwork, type HighInjuryNetworkCrash } from "@/lib/safety/high-injury-network";
-import { readCachedUsRoadContext } from "@/lib/safety/road-context";
+import { readCachedUsRoadContext, type SafetyRoadContextFeature } from "@/lib/safety/road-context";
 import { seedId } from "./safety-seed";
 
 /**
@@ -47,8 +47,8 @@ export function evidenceRoads() {
   return readCachedUsRoadContext(ROAD_ROWS.map((row) => ({ id: row.id, name: row.road_name, geometry_geojson: row.geometry_geojson, source: row.source_id, vintage: row.source_vintage })));
 }
 
-export function fixtureNetwork(crashes: HighInjuryNetworkCrash[] = CRASH_ROWS) {
-  const network = computeHighInjuryNetwork({ crashes, crashesConsidered: crashes.length, basis: "fatal_only", roads: evidenceRoads(), years: [2023, 2024] });
+export function fixtureNetwork(crashes: HighInjuryNetworkCrash[] = CRASH_ROWS, roads: SafetyRoadContextFeature[] = evidenceRoads()) {
+  const network = computeHighInjuryNetwork({ crashes, crashesConsidered: crashes.length, basis: "fatal_only", roads, years: [2023, 2024] });
   if (network.status !== "computed") throw new Error("fixture network did not compute");
   return network as Extract<HighInjuryNetwork, { status: "computed" }>;
 }
@@ -66,8 +66,8 @@ export function evidenceAcquisition(overrides: Record<string, unknown> = {}) {
 }
 
 /** The frozen v1 snapshot a Safety report generation would have stored. */
-export function evidenceSnapshot(acquisitionOverrides: Record<string, unknown> = {}, countermeasureIds: string[] = ["walkways"]): SafetyPlanSnapshot {
-  const network = fixtureNetwork();
+export function evidenceSnapshot(acquisitionOverrides: Record<string, unknown> = {}, countermeasureIds: string[] = ["walkways"], roads?: SafetyRoadContextFeature[]): SafetyPlanSnapshot {
+  const network = fixtureNetwork(CRASH_ROWS, roads);
   const acquisition = evidenceAcquisition(acquisitionOverrides);
   const plan = { ingestId: EVIDENCE_IDS.ingest, attachments: [{ segmentId: network.segments[0].id, segmentLabel: network.segments[0].label, countermeasureIds }] };
   const completeness = typeof acquisition.severity_completeness === "string" ? acquisition.severity_completeness : "";

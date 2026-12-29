@@ -3,8 +3,8 @@
  *
  * A saved safety plan is a report whose metadata holds a `safetyActionPlan`
  * (an acquisition id and the segments a planner treated with countermeasures).
- * For each plan this reads the acquisition, the project's stored road lines and
- * the severe crashes the high-injury network counts, places the crashes on
+ * For each plan this reads the acquisition, the severe crashes the high-injury
+ * network counts and the stored roads near them, places the crashes on
  * segments by the network's own rule, and counts the treated segments by
  * severity and year. Reads only. Every failure is an unavailable plan with its
  * reason, never zero crashes.
@@ -12,6 +12,7 @@
 
 import { readEveryPage } from "@/lib/supabase/paged-read";
 import { readReportSafetyActionPlan } from "@/lib/reports/safety-action-plan";
+import { counted } from "@/lib/text/words";
 import {
   SAFETY_ACQUISITION_CUSTODY_UNAVAILABLE,
   SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION,
@@ -25,7 +26,8 @@ import {
   placeHighInjuryNetworkCrashes,
 } from "./high-injury-network";
 import { HIGH_INJURY_NETWORK_MAX_CRASHES } from "./high-injury-network-loader";
-import { readCachedUsRoadContext, type SafetyRoadContextFeature } from "./road-context";
+import { loadRoadView } from "./road-cells";
+import { retainedCrashRoadProvider } from "./road-provider";
 import { seriousInjuryAvailabilityForRecord } from "./serious-injury-availability";
 import { isCrashSeverity } from "./vocabulary";
 import {
@@ -36,12 +38,9 @@ import {
 } from "./bca-evidence";
 
 export const BCA_SAFETY_REPORT_PROJECTION = "id, title, metadata_json";
-export const BCA_SAFETY_ROAD_PROJECTION = "id, road_name, geometry_geojson, source_id, source_vintage";
 export const BCA_SEGMENT_CRASH_PROJECTION = "id, longitude, latitude, severity, collision_year, killed_count";
 /** Newest saved plans offered. Every report is read first, so a report with no plan cannot push a plan out. */
 export const BCA_SAFETY_PLAN_LIMIT = 20;
-/** Same cap as the report packet's road read, so the same lines are cut into the same segments. */
-const ROAD_LIMIT = 2000;
 
 type Result = { data: unknown; error: unknown; count?: number | null };
 /** The query chain this loader uses. Narrow so tests can type their fakes. */
@@ -132,22 +131,10 @@ export async function loadBcaSafetyPlanOffers(
     const plansNotShown = everySaved.length - saved.length;
 
     const ingestIds = Array.from(new Set(saved.map((item) => item.plan.ingestId)));
-    const [ingests, roadsRead] = await Promise.all([
-      supabase.from("safety_crash_ingests").select(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION)
-        .eq("workspace_id", input.workspaceId)
-        .eq("project_id", input.projectId)
-        .in("id", ingestIds),
-      supabase.from("safety_road_context_features").select(BCA_SAFETY_ROAD_PROJECTION)
-        .eq("workspace_id", input.workspaceId)
-        .eq("project_id", input.projectId)
-        .limit(ROAD_LIMIT),
-    ]);
-    const roads: SafetyRoadContextFeature[] | null = roadsRead.error || !Array.isArray(roadsRead.data)
-      ? null
-      : readCachedUsRoadContext(roadsRead.data.map((row) => {
-          const r = record(row) ?? {};
-          return { id: r.id, name: r.road_name, geometry_geojson: r.geometry_geojson, source: r.source_id, vintage: r.source_vintage };
-        }));
+    const ingests = await supabase.from("safety_crash_ingests").select(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION)
+      .eq("workspace_id", input.workspaceId)
+      .eq("project_id", input.projectId)
+      .in("id", ingestIds);
     const ingestRows = ingests.error || !Array.isArray(ingests.data) ? null : ingests.data;
 
     const plans: BcaSafetyPlanOffer[] = [];
@@ -162,7 +149,6 @@ export async function loadBcaSafetyPlanOffers(
       const basis = highInjuryNetworkBasis(ingest.severityCompleteness);
       if (!basis) { unavailable(describeHighInjuryNetworkUnavailable("severity_coverage_unknown")); continue; }
       if (!ingest.scopeBounds) { unavailable("This acquisition has no usable bounds, so its crashes cannot be placed."); continue; }
-      if (roads === null) { unavailable(describeHighInjuryNetworkUnavailable("road_read_failed")); continue; }
       const years = Array.from(new Set(ingest.yearsRequested)).filter((year) => Number.isInteger(year) && year >= 1900 && year <= 2100).sort((a, b) => a - b);
       if (years.length === 0) { unavailable(describeHighInjuryNetworkUnavailable("year_scope_unavailable")); continue; }
 
@@ -177,12 +163,19 @@ export async function loadBcaSafetyPlanOffers(
       if (read.status === "failed") { unavailable(describeHighInjuryNetworkUnavailable("crash_read_failed")); continue; }
       if (read.status === "too_many") { unavailable(describeHighInjuryNetworkUnavailable("too_many_crashes")); continue; }
 
-      const placements = placeHighInjuryNetworkCrashes({ crashes: read.crashes, basis, roads });
-      if (!placements) { unavailable(describeHighInjuryNetworkUnavailable("road_read_failed")); continue; }
+      // The same roads the Safety page ranks on. Nothing is looked up here.
+      const usesUsRoads = retainedCrashRoadProvider([ingest], [ingest.id]) === "us-census-tiger-line";
+      const view = usesUsRoads ? await loadRoadView(supabase, input.projectId, { crashes: read.crashes }) : { roads: [], isPending: undefined };
+      const placements = placeHighInjuryNetworkCrashes({ crashes: read.crashes, basis, roads: view?.roads ?? null, isPending: view?.isPending });
+      if (!view || !placements) { unavailable(describeHighInjuryNetworkUnavailable("road_read_failed")); continue; }
+      const crashesNotLookedUp = view.isPending ? read.crashes.filter(view.isPending).length : 0;
       const availability = seriousInjuryAvailabilityForRecord({ sourceId: ingest.sourceId, severityCompleteness: ingest.severityCompleteness });
       const caveats: string[] = [];
       if (ingest.truncated) caveats.push("Retrieval stopped at the record cap, so these counts are a floor.");
-      if (roads.length === 0) caveats.push("No road lines are stored for this project, so crashes are grouped by half-mile square, as on the Safety page.");
+      if (crashesNotLookedUp > 0) {
+        caveats.push(`The roads near ${crashesNotLookedUp.toLocaleString("en-US")} of ${counted(read.crashes.length, "crash", "crashes")} are not looked up yet, so these counts are not final. Open Safety to look up more.`);
+      }
+      if (view.roads.length === 0) caveats.push("No named road is available near these crashes, so they are grouped by half-mile square, as on the Safety page.");
       plans.push({
         status: "ready",
         ...base,
@@ -195,8 +188,9 @@ export async function loadBcaSafetyPlanOffers(
         // Those are different statements about the source.
         seriousInjury: basis === "ksi" ? "counted" : ingest.severityCompleteness === "fatal_only" ? "not_in_source" : "not_separated",
         caveats,
+        crashesNotLookedUp,
         segments: summarizeBcaTreatedSegments({
-          attachments: plan.attachments, crashes: read.crashes, placements, seriousInjuryCounted: basis === "ksi", years,
+          attachments: plan.attachments, crashes: read.crashes, placements, seriousInjuryCounted: basis === "ksi", years, crashesNotLookedUp,
         }),
       });
     }

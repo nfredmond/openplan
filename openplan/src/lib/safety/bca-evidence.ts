@@ -181,7 +181,7 @@ export type BcaCountedSegment = BcaTreatedSegmentBase & {
  * A treated segment that no stored crash lands on under the current road lines.
  * A segment enters a plan from the ranking, so it held at least one counted
  * crash when it was saved. None now means the segments were cut differently
- * (grid squares before road lines were stored, or road lines stored again),
+ * (grid squares before roads were looked up, or a different Census edition),
  * not that the road had no crashes. No count is offered.
  */
 export type BcaUnresolvedSegment = BcaTreatedSegmentBase & { status: "unresolved"; reason: string };
@@ -189,7 +189,11 @@ export type BcaUnresolvedSegment = BcaTreatedSegmentBase & { status: "unresolved
 export type BcaTreatedSegment = BcaCountedSegment | BcaUnresolvedSegment;
 
 export const BCA_UNRESOLVED_SEGMENT_REASON =
-  "This segment no longer matches the road lines stored for the project, so its crashes cannot be counted here. That is not zero crashes. Open Safety and save the countermeasures again.";
+  "This segment no longer matches the roads OpenPlan ranks on, so its crashes cannot be counted here. That is not zero crashes. Open Safety and save the countermeasures again.";
+
+/** The same, while some crashes still wait for their roads: the segment may only be waiting too. */
+export const BCA_SEGMENT_WAITING_REASON =
+  "The roads near some of these crashes are not looked up yet, so this segment's crashes cannot be counted here. That is not zero crashes. Open Safety to look up more.";
 
 /**
  * What the source says about serious injuries. `not_in_source`: it records
@@ -212,6 +216,8 @@ export type BcaSafetyPlanOffer =
       years: number[];
       seriousInjury: BcaSeriousInjuryCoverage;
       caveats: string[];
+      /** Crashes whose roads were not looked up yet. Above 0, no count here is final. */
+      crashesNotLookedUp: number;
       segments: BcaTreatedSegment[];
     }
   | { status: "unavailable"; reportId: string; reportTitle: string; ingestId: string; reason: string };
@@ -234,6 +240,7 @@ export function summarizeBcaTreatedSegments(input: {
   placements: ReadonlyMap<string, string>;
   seriousInjuryCounted: boolean;
   years: readonly number[];
+  crashesNotLookedUp: number;
 }): BcaTreatedSegment[] {
   const years = Array.from(new Set(input.years)).sort((a, b) => a - b);
   const requested = new Set(years);
@@ -256,7 +263,7 @@ export function summarizeBcaTreatedSegments(input: {
       }),
     };
     if (!segmentsWithCrashes.has(attachment.segmentId)) {
-      return { ...base, status: "unresolved", reason: BCA_UNRESOLVED_SEGMENT_REASON };
+      return { ...base, status: "unresolved", reason: input.crashesNotLookedUp > 0 ? BCA_SEGMENT_WAITING_REASON : BCA_UNRESOLVED_SEGMENT_REASON };
     }
     const byYear = new Map(years.map((year) => [year, { fatal: 0, serious: 0 }]));
     let fatalities = 0;

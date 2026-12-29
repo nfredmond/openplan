@@ -7,6 +7,7 @@ import {
   type HighInjuryNetwork,
   type HighInjuryNetworkCrash,
 } from "./high-injury-network";
+import type { RoadView } from "./road-cells";
 import type { SafetyRoadContextFeature } from "./road-context";
 
 /** The PostgREST row cap. A page can never be larger than this. */
@@ -141,11 +142,9 @@ export async function loadHighInjuryNetworkCrashes(
  * Load and rank in one step for a route. Every failure becomes an explicit
  * unavailable state with its reason; none becomes an empty list.
  *
- * ROAD LINES FOR THE CRASHES THEMSELVES. When no road lines are stored,
- * `loadRoads` may fetch and store lines near the crashes being ranked, so a
- * place ranks on named roads whatever its severity coverage. It is asked once,
- * only when there are crashes to place. An empty answer, or a throw, keeps
- * the grid; it never becomes a failed read.
+ * `roads` is usually asked for the crashes being ranked, so a place ranks on
+ * named roads whatever its severity coverage. Null from it is a failed read. A
+ * plain list is used as given.
  */
 export async function buildHighInjuryNetworkForIngest(
   supabase: HighInjuryNetworkSupabaseLike,
@@ -158,15 +157,14 @@ export async function buildHighInjuryNetworkForIngest(
     years: readonly number[];
     yearFrom?: number;
     yearTo?: number;
-    roads: readonly SafetyRoadContextFeature[] | null;
-    loadRoads?: (crashes: readonly HighInjuryNetworkCrash[]) => Promise<readonly SafetyRoadContextFeature[]>;
+    roads: readonly SafetyRoadContextFeature[]
+      | ((crashes: readonly HighInjuryNetworkCrash[]) => Promise<Pick<RoadView, "roads" | "isPending"> | null>);
     /** Known roads that may name grid squares. They never rank. */
     namingRoads?: readonly SafetyRoadContextFeature[];
   },
 ): Promise<HighInjuryNetwork> {
   const basis = highInjuryNetworkBasis(input.severityCompleteness);
   if (!basis) return { status: "unavailable", reason: "severity_coverage_unknown", basis: null };
-  if (input.roads === null) return { status: "unavailable", reason: "road_read_failed", basis };
   const years = selectedYears(input.years, input.yearFrom, input.yearTo);
   if (years === null) return { status: "unavailable", reason: "year_scope_unavailable", basis };
 
@@ -182,20 +180,16 @@ export async function buildHighInjuryNetworkForIngest(
   if (read.status === "failed") return { status: "unavailable", reason: "crash_read_failed", basis };
   if (read.status === "too_many") return { status: "unavailable", reason: "too_many_crashes", basis };
 
-  let roads: readonly SafetyRoadContextFeature[] = input.roads;
-  if (roads.length === 0 && input.loadRoads && read.crashes.length > 0) {
-    try {
-      roads = await input.loadRoads(read.crashes);
-    } catch {
-      roads = [];
-    }
-  }
+  const view = typeof input.roads === "function"
+    ? await input.roads(read.crashes)
+    : { roads: input.roads, isPending: undefined };
 
   return computeHighInjuryNetwork({
     crashes: read.crashes,
     crashesConsidered: read.count,
     basis,
-    roads,
+    roads: view?.roads ?? null,
+    isPending: view?.isPending,
     years,
     namingRoads: input.namingRoads,
   });

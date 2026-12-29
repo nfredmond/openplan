@@ -4,16 +4,17 @@
  *
  * METHOD, stated once so the screen, the packet and the tests share it:
  *
- *   - Road lines come from the road context this project already stores
- *     (cached TIGER/Line or OpenStreetMap lines, plus model network corridors).
- *     No new road source is fetched here.
+ *   - Roads come from `road-cells.ts`: named Census roads near each crash.
+ *     No road is fetched here. A crash whose surroundings were not looked up
+ *     yet is counted and said, and never put on a road, because the nearest
+ *     road may be one that is not stored.
  *   - Each road line is cut into pieces of about half a mile. A leftover piece
  *     shorter than a quarter mile joins the piece before it.
  *   - Each crash goes to the nearest piece within 50 meters. A crash farther
- *     than that from any stored line is counted as not placed, never dropped.
+ *     than that from any road is counted as not placed, never dropped.
  *   - Crashes per mile divide by the piece length, with a quarter-mile floor so
  *     one crash on a short stub cannot top the list.
- *   - With no stored road lines at all, crashes are grouped into half-mile grid
+ *   - With no named road near any crash, crashes are grouped into half-mile grid
  *     squares instead, ranked by crash count, and no per-mile figure is given.
  *     A square is named by the nearest known road within 150 meters of its
  *     crashes, or says the name is unavailable. It is never called a road.
@@ -28,7 +29,13 @@
 
 import type { CrashSeverity } from "./sources/types";
 import { isCrashSeverityCompleteness, separatesSeriousInjuries } from "./serious-injury-availability";
-import { matchSafetyRoadIdentity, roadDisplayName, type SafetyRoadContextFeature } from "./road-context";
+import {
+  matchSafetyRoadIdentity,
+  pointToSegmentMeters,
+  roadDisplayName,
+  wrapLongitude,
+  type SafetyRoadContextFeature,
+} from "./road-context";
 
 export type HighInjuryNetworkBasis = "ksi" | "fatal_only";
 export type HighInjuryNetworkMethod = "road_segments" | "grid_cells";
@@ -44,7 +51,7 @@ type LineGeometry = { type: "LineString"; coordinates: [number, number][] };
 type PolygonGeometry = { type: "Polygon"; coordinates: [number, number][][] };
 
 export type HighInjuryNetworkSegment = {
-  /** Stable for the same road line or grid square: `road:<line key>:<piece>` or `grid:<col>:<row>`. */
+  /** The same for the same road line of one road edition, or the same square: `road:<line key>:<piece>` or `grid:<col>:<row>`. */
   id: string;
   rank: number;
   /** True when another listed segment shares this rank. */
@@ -89,9 +96,14 @@ export type HighInjuryNetwork =
       crashesConsidered: number;
       /** Of those, how many landed on a road piece or grid square. */
       crashesPlaced: number;
+      /**
+       * Crashes whose surroundings were not looked up for named roads yet.
+       * Absent when no road lookup applies to this ranking.
+       */
+      crashesNotLookedUp?: number;
       /** Pieces or squares holding at least one crash, before the list limit. */
       segmentsWithCrashes: number;
-      /** Total stored road length reviewed. Null for the grid method. */
+      /** Length of the named roads near the ranked crashes. Null for the grid method. */
       roadMilesReviewed: number | null;
       /** Length of the listed pieces. Null for the grid method. */
       listedMiles: number | null;
@@ -118,6 +130,8 @@ export const HIGH_INJURY_NETWORK_PARAMETERS: HighInjuryNetworkParameters = {
 };
 
 const METERS_PER_MILE = 1609.344;
+/** Stored road pieces are cut to this length, so changing it needs the stored pieces emptied. */
+export const HIGH_INJURY_NETWORK_PIECE_METERS = HIGH_INJURY_NETWORK_PARAMETERS.segmentLengthMiles * METERS_PER_MILE;
 const EARTH_RADIUS_METERS = 6_371_008.8;
 const METERS_PER_DEGREE_LATITUDE = (EARTH_RADIUS_METERS * Math.PI) / 180;
 const TIE_TOLERANCE = 1e-9;
@@ -167,9 +181,9 @@ export function describeHighInjuryNetworkMethod(
   parameters: HighInjuryNetworkParameters = HIGH_INJURY_NETWORK_PARAMETERS,
 ): string {
   if (method === "grid_cells") {
-    return `No road lines are stored for this project, so crashes are grouped into ${parameters.gridSizeMiles}-mile grid squares and ranked by count. This is a grid, not a road network, and gives no per-mile figure.`;
+    return `No named road is available near these crashes, so they are grouped into ${parameters.gridSizeMiles}-mile grid squares and ranked by count. This is a grid, not a road network, and gives no per-mile figure.`;
   }
-  return `Stored road lines are cut into pieces of about ${parameters.segmentLengthMiles} mile. Each crash goes to the nearest piece within ${parameters.snapMeters} meters. Pieces shorter than ${parameters.minimumRateLengthMiles} mile are measured as ${parameters.minimumRateLengthMiles} mile.`;
+  return `Road lines are cut into pieces of about ${parameters.segmentLengthMiles} mile. Each crash goes to the nearest piece within ${parameters.snapMeters} meters. Pieces shorter than ${parameters.minimumRateLengthMiles} mile are measured as ${parameters.minimumRateLengthMiles} mile.`;
 }
 
 /** Why no network was ranked, in plain words. */
@@ -182,7 +196,7 @@ export function describeHighInjuryNetworkUnavailable(reason: HighInjuryNetworkUn
     case "too_many_crashes":
       return "This area holds more severe crashes than OpenPlan ranks in one pass. Pick a smaller study area. No ranking is shown rather than a partial one.";
     case "road_read_failed":
-      return "Stored road lines could not be read, so no high-injury network is ranked. That is a failed read, not an absence of roads.";
+      return "Stored road names could not be read, so no high-injury network is ranked. That is a failed read, not an absence of roads.";
     case "year_scope_unavailable":
       return "Requested crash years are missing, invalid, or outside the selected range, so no high-injury network is ranked. This does not establish zero crashes or complete observation coverage.";
     case "custody_unavailable":
@@ -205,7 +219,7 @@ export function haversineMeters(a: [number, number], b: [number, number]): numbe
 }
 
 function interpolate(a: [number, number], b: [number, number], ratio: number): [number, number] {
-  return [a[0] + (b[0] - a[0]) * ratio, a[1] + (b[1] - a[1]) * ratio];
+  return [wrapLongitude(a[0] + wrapLongitude(b[0] - a[0]) * ratio), a[1] + (b[1] - a[1]) * ratio];
 }
 
 /** FNV-1a, 32-bit, as 8 hex characters. Enough to tell road lines apart in one project. */
@@ -219,10 +233,9 @@ function shortHash(text: string): string {
 }
 
 /**
- * A road line's key from what it IS, not from the row that stores it. The same
- * line read live from the source and read back from the project cache carries
- * different row ids; this key is the same for both, so a countermeasure saved
- * against a segment still finds it in the report.
+ * The key of a whole road line, from what it is and not from the row that
+ * stores it. Only maps frozen before road pieces were stored are redrawn with
+ * it. A stored piece carries its own id.
  */
 export function roadLineKey(road: Pick<SafetyRoadContextFeature, "sourceId" | "vintage" | "name" | "geometry">): string {
   const coordinates = road.geometry.coordinates;
@@ -288,34 +301,14 @@ export function cutLineIntoPieces(
   return pieces;
 }
 
-function pointToSegmentMeters(
-  point: [number, number],
-  start: [number, number],
-  end: [number, number],
-): number {
-  const referenceLatitude = toRadians(point[1]);
-  const project = ([lon, lat]: [number, number]) => ({
-    x: toRadians(lon) * EARTH_RADIUS_METERS * Math.cos(referenceLatitude),
-    y: toRadians(lat) * EARTH_RADIUS_METERS,
-  });
-  const p = project(point);
-  const a = project(start);
-  const b = project(end);
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const denominator = dx * dx + dy * dy;
-  const ratio = denominator === 0
-    ? 0
-    : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / denominator));
-  return Math.hypot(p.x - (a.x + ratio * dx), p.y - (a.y + ratio * dy));
-}
-
 const INDEX_CELL_DEGREES = 0.01;
+const INDEX_COLUMNS = 36_000;
 
 type IndexedSegment = { pieceIndex: number; start: [number, number]; end: [number, number] };
 
+/** Columns run on across 180 degrees. */
 function bucketKey(column: number, row: number): string {
-  return `${column}:${row}`;
+  return `${((column % INDEX_COLUMNS) + INDEX_COLUMNS) % INDEX_COLUMNS}:${row}`;
 }
 
 /** A coarse bucket index so each crash checks only nearby road pieces. */
@@ -328,8 +321,9 @@ function buildSegmentIndex(pieces: readonly RoadPiece[], snapMeters: number): Ma
       const maxAbsLatitude = Math.min(89, Math.max(Math.abs(start[1]), Math.abs(end[1])));
       const latMargin = snapMeters / METERS_PER_DEGREE_LATITUDE;
       const lonMargin = latMargin / Math.max(0.01, Math.cos(toRadians(maxAbsLatitude)));
-      const minColumn = Math.floor((Math.min(start[0], end[0]) - lonMargin) / INDEX_CELL_DEGREES);
-      const maxColumn = Math.floor((Math.max(start[0], end[0]) + lonMargin) / INDEX_CELL_DEGREES);
+      const across = wrapLongitude(end[0] - start[0]);
+      const minColumn = Math.floor((start[0] + Math.min(0, across) - lonMargin) / INDEX_CELL_DEGREES);
+      const maxColumn = Math.floor((start[0] + Math.max(0, across) + lonMargin) / INDEX_CELL_DEGREES);
       const minRow = Math.floor((Math.min(start[1], end[1]) - latMargin) / INDEX_CELL_DEGREES);
       const maxRow = Math.floor((Math.max(start[1], end[1]) + latMargin) / INDEX_CELL_DEGREES);
       for (let column = minColumn; column <= maxColumn; column += 1) {
@@ -414,12 +408,16 @@ function roadCandidates(
   const pieces: RoadPiece[] = [];
   const keyed = new Map<string, SafetyRoadContextFeature>();
   for (const road of roads) {
-    // The same line stored twice (two cache rows, or cache plus live) counts once.
-    const key = roadLineKey(road);
+    // The same line or piece given twice counts once.
+    const key = road.pieceMeters === undefined ? roadLineKey(road) : road.id;
     if (!keyed.has(key)) keyed.set(key, road);
   }
   for (const [key, road] of [...keyed.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     const roadSource = `${road.sourceLabel} ${road.vintage}`;
+    if (road.pieceMeters !== undefined) {
+      pieces.push({ id: road.id, roadName: road.name, roadSource, coordinates: road.geometry.coordinates, lengthMeters: road.pieceMeters });
+      continue;
+    }
     cutLineIntoPieces(road.geometry.coordinates, parameters.segmentLengthMiles * METERS_PER_MILE).forEach(
       (piece, pieceNumber) => {
         pieces.push({
@@ -571,6 +569,13 @@ function gridCandidates(
   return { candidates, placed: crashes.length, placements };
 }
 
+function withoutPending(
+  crashes: HighInjuryNetworkCrash[],
+  isPending: ((crash: HighInjuryNetworkCrash) => boolean) | undefined,
+): HighInjuryNetworkCrash[] {
+  return isPending ? crashes.filter((crash) => !isPending(crash)) : crashes;
+}
+
 /**
  * Rank the high-injury network.
  *
@@ -579,8 +584,10 @@ function gridCandidates(
  * placed, so the gap stays visible.
  *
  * `roads` null means the road read failed: no ranking, never a silent switch
- * to the grid. An empty array means no road lines are stored: grid method.
- * `namingRoads` only names grid squares; it never ranks.
+ * to the grid. An empty array means no named road is near these crashes: grid
+ * method. `isPending` says a crash's surroundings were not looked up yet; such
+ * a crash is counted and left off the roads. `namingRoads` only names grid
+ * squares; it never ranks.
  */
 export function computeHighInjuryNetwork(input: {
   crashes: readonly HighInjuryNetworkCrash[];
@@ -588,6 +595,7 @@ export function computeHighInjuryNetwork(input: {
   basis: HighInjuryNetworkBasis;
   roads: readonly SafetyRoadContextFeature[] | null;
   years: readonly number[];
+  isPending?: (crash: HighInjuryNetworkCrash) => boolean;
   parameters?: HighInjuryNetworkParameters;
   namingRoads?: readonly SafetyRoadContextFeature[];
 }): HighInjuryNetwork {
@@ -597,10 +605,11 @@ export function computeHighInjuryNetwork(input: {
   }
   const severities = highInjuryNetworkSeverities(input.basis);
   const crashes = input.crashes.filter((crash) => usableCrash(crash, severities));
+  const pending = input.isPending ? crashes.filter(input.isPending) : null;
   const method: HighInjuryNetworkMethod = input.roads.length > 0 ? "road_segments" : "grid_cells";
 
   const built = method === "road_segments"
-    ? roadCandidates(crashes, input.roads, input.basis, parameters)
+    ? roadCandidates(withoutPending(crashes, input.isPending), input.roads, input.basis, parameters)
     : {
         ...gridCandidates(crashes, input.basis, parameters, input.namingRoads),
         roadMilesReviewed: null,
@@ -631,6 +640,7 @@ export function computeHighInjuryNetwork(input: {
     segments,
     crashesConsidered: Math.max(input.crashesConsidered, input.crashes.length),
     crashesPlaced: built.placed,
+    ...(pending ? { crashesNotLookedUp: pending.length } : {}),
     segmentsWithCrashes: ranked.length,
     roadMilesReviewed: built.roadMilesReviewed,
     listedMiles: method === "road_segments"
@@ -645,20 +655,21 @@ export function computeHighInjuryNetwork(input: {
 /**
  * Which segment each crash lands on, by the same rule the ranking uses: nearest
  * road piece within the snap distance, or the half-mile grid square when no
- * road lines are stored. A crash missing from the map was not placed. Null
+ * named road is near. A crash missing from the map was not placed. Null
  * when the road read failed, as in `computeHighInjuryNetwork`.
  */
 export function placeHighInjuryNetworkCrashes(input: {
   crashes: readonly HighInjuryNetworkCrash[];
   basis: HighInjuryNetworkBasis;
   roads: readonly SafetyRoadContextFeature[] | null;
+  isPending?: (crash: HighInjuryNetworkCrash) => boolean;
   parameters?: HighInjuryNetworkParameters;
 }): Map<string, string> | null {
   if (input.roads === null) return null;
   const parameters = input.parameters ?? HIGH_INJURY_NETWORK_PARAMETERS;
   const crashes = input.crashes.filter((crash) => usableCrash(crash, highInjuryNetworkSeverities(input.basis)));
   return input.roads.length > 0
-    ? roadCandidates(crashes, input.roads, input.basis, parameters).placements
+    ? roadCandidates(withoutPending(crashes, input.isPending), input.roads, input.basis, parameters).placements
     : gridCandidates(crashes, input.basis, parameters).placements;
 }
 
@@ -674,17 +685,25 @@ export function describeHighInjuryNetworkCoverage(network: Extract<HighInjuryNet
   if (network.crashesConsidered === 0) {
     return `No ${crashWord} are recorded here for these years. That is not a finding that the roads are safe.${periodCaveat}`;
   }
-  const notPlaced = network.crashesConsidered - network.crashesPlaced;
+  const pending = network.crashesNotLookedUp ?? 0;
+  const notPlaced = network.crashesConsidered - network.crashesPlaced - (network.method === "road_segments" ? pending : 0);
   // The verb agrees with the leading count: "1 is", "2 are".
   const be = (n: number) => (n === 1 ? "is" : "are");
   const placedSentence = network.method === "road_segments"
-    ? `${network.crashesPlaced.toLocaleString("en-US")} of ${network.crashesConsidered.toLocaleString("en-US")} ${crashWord} ${be(network.crashesPlaced)} within ${network.parameters.snapMeters} m of a stored road line (${(network.roadMilesReviewed ?? 0).toFixed(1)} road miles stored).`
+    ? `${network.crashesPlaced.toLocaleString("en-US")} of ${network.crashesConsidered.toLocaleString("en-US")} ${crashWord} ${be(network.crashesPlaced)} within ${network.parameters.snapMeters} m of a named road (${(network.roadMilesReviewed ?? 0).toFixed(1)} road miles checked).`
     : `${network.crashesPlaced.toLocaleString("en-US")} of ${network.crashesConsidered.toLocaleString("en-US")} ${crashWord} ${be(network.crashesPlaced)} placed in a grid square.`;
   const notPlacedSentence = notPlaced <= 0
     ? ""
     : network.method === "road_segments"
-      ? ` ${notPlaced.toLocaleString("en-US")} ${be(notPlaced)} not on this list because no stored road line is near ${notPlaced === 1 ? "it" : "them"}.`
+      ? ` ${notPlaced.toLocaleString("en-US")} ${be(notPlaced)} not on this list because no named road is near ${notPlaced === 1 ? "it" : "them"}.`
       : ` ${notPlaced.toLocaleString("en-US")} ${be(notPlaced)} not on this list because ${notPlaced === 1 ? "its coordinates" : "their coordinates"} could not be used.`;
+  const pendingSentence = pending > 0
+    ? network.method === "road_segments"
+      ? ` ${pending.toLocaleString("en-US")} more ${pending === 1 ? "crash is" : "crashes are"} not on this list yet because the roads near ${pending === 1 ? "it" : "them"} are not looked up. Open Safety to look up more.`
+      : ` Road names are not available yet for ${pending.toLocaleString("en-US")} of these crashes, so this list can change.`
+    : network.method === "grid_cells" && network.crashesNotLookedUp === 0
+      ? " Census road files show no named road near these crashes."
+      : "";
   const listed = network.segments.length;
   const listedNoun = network.method === "road_segments"
     ? (listed === 1 ? "piece holds" : "pieces hold")
@@ -692,7 +711,7 @@ export function describeHighInjuryNetworkCoverage(network: Extract<HighInjuryNet
   const listedSentence = listed > 0
     ? ` The ${listed} listed ${listedNoun} ${network.listedCrashes.toLocaleString("en-US")} of them${network.listedMiles === null ? "" : ` on ${network.listedMiles.toFixed(1)} miles`}.`
     : "";
-  return placedSentence + notPlacedSentence + listedSentence + periodCaveat;
+  return placedSentence + notPlacedSentence + listedSentence + pendingSentence + periodCaveat;
 }
 
 /**
@@ -759,6 +778,16 @@ export type HighInjuryNetworkFeatureCollection = {
   }>;
 };
 
+/** One road piece as an unbroken line, so a piece across 180 degrees is not drawn around the world. */
+function unbroken(geometry: LineGeometry | PolygonGeometry): LineGeometry | PolygonGeometry {
+  if (geometry.type !== "LineString") return geometry;
+  const first = geometry.coordinates[0]?.[0] ?? 0;
+  return {
+    type: "LineString",
+    coordinates: geometry.coordinates.map(([lon, lat]) => [lon - first > 180 ? lon - 360 : lon - first < -180 ? lon + 360 : lon, lat]),
+  };
+}
+
 /** The map layer's data: the listed segments only, or nothing. */
 export function highInjuryNetworkFeatureCollection(
   network: HighInjuryNetwork | null | undefined,
@@ -769,7 +798,7 @@ export function highInjuryNetworkFeatureCollection(
     features: network.segments.map((segment, index) => ({
       type: "Feature",
       id: index + 1,
-      geometry: segment.geometry,
+      geometry: unbroken(segment.geometry),
       properties: {
         segmentId: segment.id,
         rank: segment.rank,

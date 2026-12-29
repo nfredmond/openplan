@@ -14,6 +14,8 @@ import {
   STUDY_AREA,
 } from "./fixtures/grants/ss4a-evidence";
 import { seedId } from "./fixtures/grants/safety-seed";
+import { roadCellTable } from "./helpers/road-cells";
+import { roadCell } from "@/lib/safety/road-cell-grid";
 
 /**
  * The SS4A application export, end to end through the route with a fake
@@ -106,6 +108,7 @@ const sections = SS4A_SECTION_KEYS.map((key, index) => ({
 type Tables = Record<string, () => Result>;
 let calls: Call[];
 let tables: Tables;
+let cells = roadCellTable();
 
 function completeTables(): Tables {
   return {
@@ -129,6 +132,7 @@ function install() {
   createClientMock.mockResolvedValue({
     auth: { getUser: async () => ({ data: { user: { id: USER_ID } } }) },
     from: (table: string) => {
+      if (table === "safety_road_cells") return cells.from(table);
       const handler = tables[table];
       if (!handler) throw new Error(`Unexpected table: ${table}`);
       return chain(table, calls, handler);
@@ -235,6 +239,38 @@ describe("SS4A application export with evidence appendices", () => {
     expect(html).toContain("<dt>Community-input finding source:</dt> <dd>Keyword-based synthesis saved Oct 21, 2026</dd>");
     expect(html).toContain("<dt>Comments received:</dt> <dd>4, received on Oct 19, 2026</dd>");
     expect(html).toContain("The dashed green line is the project&#39;s current study-area boundary.");
+  });
+
+  // A plan saved since road pieces are stored. A newer Census edition with the
+  // same roads is stored too, and must not be used to redraw the older list.
+  it.each([
+    ["draws the map from the pieces and edition the frozen list was ranked on", "2025-01-01", true],
+    ["leaves the map out, and says so, when that edition is no longer stored", "2024-01-01", false],
+  ])("%s", async (_name, storedEdition, drawn) => {
+    const piecesOf = (vintage: string, mark: string) => ROAD_ROWS.map((road, index) => ({
+      id: `road:${mark.repeat(15)}${index}:0`, name: road.road_name, meters: 800, line: road.geometry_geojson.coordinates as [number, number][], vintage,
+    }));
+    const frozen = evidenceSnapshot({}, ["walkways"], piecesOf("2025-01-01", "a").map(({ line, meters, vintage, ...piece }) => ({
+      ...piece, vintage, pieceMeters: meters, geometry: { type: "LineString", coordinates: line },
+      sourceId: "us-census-tiger-line-cache", sourceLabel: "U.S. Census TIGER/Line roads",
+    })));
+    const provenanceOf = { ...seedDraft, grounding_json: seedProvenance(frozen) };
+    tables.funding_opportunity_section_drafts = () => ({ data: [provenanceOf], error: null, count: 1 });
+    tables.report_artifacts = () => ({ data: [{ id: EVIDENCE_IDS.artifact, report_id: EVIDENCE_IDS.report, generated_at: EVIDENCE_DATE, metadata_json: { safetyPlanSnapshotV1: frozen } }], error: null });
+    const cellsNeeded = [...new Set(CRASH_ROWS.map((row) => roadCell(row)!))];
+    cells = roadCellTable([[storedEdition, "a"], ["2026-01-01", "b"]].flatMap(([vintage, mark]) => cellsNeeded.map((cell) => ({
+      project_id: EVIDENCE_IDS.project, source_id: "us-census-tiger-line-cache", source_vintage: vintage, cell,
+      roads: piecesOf(vintage, mark).map(({ id, name, meters, line }) => ({ id, name, meters, line })), confirmed_count: 2,
+    }))));
+
+    const response = await exportApplication(post({ appendices: ["hin_map"] }), context);
+    expect(response.status).toBe(201);
+    const html = renderReportPdfMock.mock.calls[0][0] as string;
+    expect(html.includes('aria-label="Ranked high-injury network segments, numbered by table row"')).toBe(drawn);
+    expect(html.includes("Map not drawn.")).toBe(!drawn);
+    // The frozen rows print either way.
+    expect(html).toContain("Test Road A");
+    expect(callsFor("safety_road_context_features", "select")).toEqual([]);
   });
 
   it("lists missing evidence as missing when the project has none of it", async () => {

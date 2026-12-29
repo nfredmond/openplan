@@ -26,16 +26,9 @@ import {
 } from "@/lib/safety/ksi-concentrations";
 import { CRASH_KSI_SEVERITIES } from "@/lib/safety/vocabulary";
 import { ACS_YEAR } from "@/lib/data-sources/census";
-import {
-  matchSafetyRoadIdentity,
-  readCachedUsRoadContext,
-  type SafetyRoadContextFeature,
-} from "@/lib/safety/road-context";
+import { matchSafetyRoadIdentity, readCachedUsRoadContext } from "@/lib/safety/road-context";
 import { retainedCrashRoadProvider } from "@/lib/safety/road-provider";
-import {
-  loadUsTigerRoadContext,
-  loadUsTigerRoadLinesNearCrashes,
-} from "@/lib/safety/us-road-context-adapter";
+import { describeRoadNames, loadRoadView, type RoadView } from "@/lib/safety/road-cells";
 import {
   hasCompleteCrashCustody,
   readSafetyCrashEvidenceIngest,
@@ -46,7 +39,6 @@ import {
   buildHighInjuryNetworkForIngest,
   type HighInjuryNetworkSupabaseLike,
 } from "@/lib/safety/high-injury-network-loader";
-import type { HighInjuryNetworkCrash } from "@/lib/safety/high-injury-network";
 
 /**
  * Crash query for the Safety map and list.
@@ -322,14 +314,6 @@ export async function GET(request: NextRequest) {
         band
       );
 
-    const roadContextResult = query.projectId
-      ? await supabase
-          .from("safety_road_context_features")
-          .select("id, road_name, geometry_geojson, source_id, source_vintage, cached_at")
-          .eq("workspace_id", query.workspaceId)
-          .eq("project_id", query.projectId)
-          .limit(2000)
-      : { data: [], error: null };
     let networkRoadRows: Array<{
       id: string;
       name: string | null;
@@ -401,46 +385,8 @@ export async function GET(request: NextRequest) {
         // blocks crash evidence; the response below discloses the missing road identity.
       }
     }
-    const usableRoadContext = readCachedUsRoadContext([
-      ...(roadContextResult.error ? [] : roadContextResult.data ?? []).map((row) => ({
-        id: row.id,
-        name: row.road_name,
-        geometry_geojson: row.geometry_geojson,
-        source: row.source_id,
-        vintage: row.source_vintage,
-        cached_at: row.cached_at,
-      })),
-      ...networkRoadRows,
-    ]);
-    let roadContext = roadContextResult.error && usableRoadContext.length === 0
-      ? null
-      : usableRoadContext;
-    // The network ranks only the project's frozen Safety road lines, the same
-    // ones a report reads back, so a segment saved here is found there. Model
-    // network corridors stay road-name context only.
-    let networkRoads: SafetyRoadContextFeature[] | null = roadContextResult.error
-      ? null
-      : readCachedUsRoadContext(
-          (roadContextResult.data ?? []).map((row) => ({
-            id: row.id,
-            name: row.road_name,
-            geometry_geojson: row.geometry_geojson,
-            source: row.source_id,
-            vintage: row.source_vintage,
-            cached_at: row.cached_at,
-          }))
-        );
-    let roadContextCoverageLimit = roadContext === null
-      ? "Cached road evidence could not be read. Road identity is unavailable, not absent."
-      : roadContext.length === 0
-        ? "No cached named TIGER/Line or OpenStreetMap road geometry is attached to this project. Coordinates remain the source location."
-        : "Road names are nearest-line matches within 150 meters against cached named roads only. Unnamed and uncached roads are outside this context.";
-    if (roadContextResult.error) {
-      audit.warn("safety_road_context_unavailable", {
-        workspaceId: query.workspaceId,
-        error: roadContextResult.error.message,
-      });
-    }
+    // Model corridors name places only. They never rank.
+    const modelRoads = readCachedUsRoadContext(networkRoadRows);
 
     // Built once and awaited by whichever branch below runs. A PostgREST
     // request is lazy, so building it here sends nothing on its own.
@@ -458,92 +404,49 @@ export async function GET(request: NextRequest) {
       p_ingest_ids: [activeIngestId],
     });
 
-    const fetchesUsRoads = retainedCrashRoadProvider([acquisition], [activeIngestId]) === "us-census-tiger-line";
-
-    /** Freeze fetched road lines in the project cache. False when the write failed. */
-    const storeRoadLines = async (roads: readonly SafetyRoadContextFeature[]): Promise<boolean> => {
-      if (!query.projectId || roads.length === 0) return false;
-      try {
-        const serviceSupabase = createServiceRoleClient();
-        const { error: cacheError } = await serviceSupabase
-          .from("safety_road_context_features")
-          .upsert(
-            roads.map((road) => ({
-              workspace_id: query.workspaceId,
-              project_id: query.projectId,
-              country_code: "US",
-              source_id: road.sourceId,
-              source_label: road.sourceLabel,
-              source_vintage: road.vintage,
-              source_feature_id: road.id,
-              road_name: road.name,
-              geometry_geojson: road.geometry,
-            })),
-            { onConflict: "workspace_id,project_id,source_id,source_vintage,source_feature_id" },
-          );
-        if (cacheError) throw cacheError;
-        return true;
-      } catch (cacheError) {
-        audit.warn("safety_road_context_cache_write_failed", {
-          workspaceId: query.workspaceId,
-          projectId: query.projectId,
-          error: cacheError instanceof Error ? cacheError.message : "unknown",
-        });
-        return false;
-      }
-    };
+    const usesUsRoads = retainedCrashRoadProvider([acquisition], [activeIngestId]) === "us-census-tiger-line";
 
     /**
-     * US TIGER/Line roads near the ranked concentration points, read at most
-     * once per request when the project has no cached road lines, and cached.
+     * The named roads this request uses, read once: for the ranked crashes and
+     * the concentrations together, or for the concentrations alone. Undefined
+     * until then, null when the stored roads could not be read.
      */
-    let roadLinesRequested = false;
-    const fetchConcentrationRoads = async (
-      concentrations: ReturnType<typeof readSafetyKsiConcentrations> | null
+    let roadView: RoadView | null | undefined;
+    const readRoads = async (
+      crashes: ReadonlyArray<{ longitude: number; latitude: number }>,
+      places: ReadonlyArray<{ longitude: number; latitude: number }>,
     ) => {
-      if (
-        roadLinesRequested
-        || !fetchesUsRoads
-        || !concentrations
-        || concentrations.length === 0
-        || roadContext === null
-        || roadContext.length > 0
-      ) return;
-      roadLinesRequested = true;
-      const tigerContext = await loadUsTigerRoadContext(concentrations);
-      roadContext = tigerContext.roads;
-      roadContextCoverageLimit = tigerContext.coverageLimit;
-      if (networkRoads !== null && networkRoads.length === 0) networkRoads = tigerContext.roads;
-      await storeRoadLines(tigerContext.roads);
+      roadView = await loadRoadView(supabase, query.projectId ?? null, { crashes, places }, {
+        lookUp: { service: createServiceRoleClient, warn: (event, details) => audit.warn(event, details) },
+      });
+      if (!roadView) audit.warn("safety_road_cells_unavailable", { workspaceId: query.workspaceId });
+      return roadView;
     };
 
-    /**
-     * The ranking with each concentration's nearest named road. When the
-     * project has no cached road lines, US TIGER/Line roads are read for the
-     * ranked points and cached. Null when the ranking itself could not be read.
-     */
-    const rankConcentrations = async (
-      concentrationResult: Awaited<typeof concentrationRequest>
-    ) => {
-      const parsedKsiConcentrations = concentrationResult.error
-        ? null
-        : readSafetyKsiConcentrations(concentrationResult.data);
-      await fetchConcentrationRoads(parsedKsiConcentrations);
-      if (concentrationResult.error) {
-        audit.warn("safety_ksi_concentrations_unavailable", {
-          workspaceId: query.workspaceId,
-          part: query.part ?? "all",
-          error: concentrationResult.error.message,
-        });
-      }
-      return parsedKsiConcentrations?.map((concentration) => ({
-        ...concentration,
-        roadIdentity: matchSafetyRoadIdentity(
-          concentration.longitude,
-          concentration.latitude,
-          roadContext ?? []
-        ),
-      })) ?? null;
+    const parseConcentrations = (result: Awaited<typeof concentrationRequest>) => {
+      if (!result.error) return readSafetyKsiConcentrations(result.data);
+      audit.warn("safety_ksi_concentrations_unavailable", {
+        workspaceId: query.workspaceId,
+        part: query.part ?? "all",
+        error: result.error.message,
+      });
+      return null;
+    };
+
+    /** The concentrations with each one's nearest named road, and the roads drawn beside them. */
+    const nameConcentrations = async (concentrations: ReturnType<typeof parseConcentrations>) => {
+      if (usesUsRoads && roadView === undefined) await readRoads([], concentrations ?? []);
+      const view = roadView;
+      return {
+        ksiConcentrations: concentrations?.map((concentration) => ({
+          ...concentration,
+          roadIdentity: view
+            ? view.nameNear(concentration, modelRoads)
+            : matchSafetyRoadIdentity(concentration.longitude, concentration.latitude, modelRoads),
+        })) ?? null,
+        roadContext: view === null && modelRoads.length === 0 ? null : [...(view?.placeRoads ?? []), ...modelRoads],
+        roadContextCoverageLimit: describeRoadNames(view, modelRoads.length),
+      };
     };
 
     // THE RANKING ALONE. No rows, totals, tract burden or high-injury network
@@ -551,7 +454,7 @@ export async function GET(request: NextRequest) {
     // already on the page. A failure is an error status, never an empty list:
     // an empty ranking means no two severe crashes were close together.
     if (query.part === "ksi_concentrations") {
-      const ksiConcentrations = await rankConcentrations(await concentrationRequest);
+      const { ksiConcentrations, ...roadNames } = await nameConcentrations(parseConcentrations(await concentrationRequest));
       if (ksiConcentrations === null) {
         return NextResponse.json(
           { error: "The crash-location ranking could not be read.", ksiConcentrations: null },
@@ -565,7 +468,7 @@ export async function GET(request: NextRequest) {
         durationMs: Date.now() - startedAt,
       });
       return NextResponse.json(
-        { part: query.part, ksiConcentrations, roadContext, roadContextCoverageLimit },
+        { part: query.part, ksiConcentrations, ...roadNames },
         { status: 200 }
       );
     }
@@ -671,41 +574,10 @@ export async function GET(request: NextRequest) {
       (query.yearFrom === undefined || year >= query.yearFrom) &&
       (query.yearTo === undefined || year <= query.yearTo)
     );
-    /**
-     * ROAD LINES NEAR THE RANKED CRASHES, NOT ONLY NEAR CONCENTRATIONS. A
-     * fatal-only source, or a rural place whose severe crashes never pair up,
-     * has no concentration to fetch roads for, and its network fell back to
-     * coordinate squares (D20). With no stored lines, US TIGER/Line roads are
-     * read near every ranked crash and frozen; only frozen lines rank, so a
-     * saved segment is found again in the report. Too many locations falls
-     * back to the concentration points, as before. A failed read keeps the
-     * grid and is not retried through the concentration lookup.
-     */
-    const loadNetworkRoads = fetchesUsRoads
-      && query.projectId
-      && networkRoads !== null
-      && networkRoads.length === 0
-      && roadContext !== null
-      ? async (crashes: readonly HighInjuryNetworkCrash[]): Promise<SafetyRoadContextFeature[]> => {
-          const load = await loadUsTigerRoadLinesNearCrashes(crashes);
-          if (load.status === "too_many_locations" || load.status === "too_many_lines") {
-            await fetchConcentrationRoads(
-              concentrationResult.error ? null : readSafetyKsiConcentrations(concentrationResult.data)
-            );
-            return networkRoads ?? [];
-          }
-          roadLinesRequested = true;
-          if (load.status !== "read" || load.roads.length === 0) {
-            audit.warn("safety_road_lines_unavailable", { workspaceId: query.workspaceId, status: load.status });
-            return [];
-          }
-          roadContext = [...(roadContext ?? []), ...load.roads];
-          roadContextCoverageLimit = "Road names are nearest-line matches within 150 meters against cached U.S. Census TIGER/Line road responses. Unnamed roads and roads outside the queried crash buffers are excluded.";
-          if (!(await storeRoadLines(load.roads))) return [];
-          networkRoads = load.roads;
-          return load.roads;
-        }
-      : undefined;
+    // Every ranked crash gets its roads looked up, not only the concentrations:
+    // a fatal-only source, or a rural place whose severe crashes never pair up,
+    // has no concentration at all (D20).
+    const concentrations = parseConcentrations(concentrationResult);
     const highInjuryNetwork = await buildHighInjuryNetworkForIngest(
       supabase as unknown as HighInjuryNetworkSupabaseLike,
       {
@@ -716,12 +588,12 @@ export async function GET(request: NextRequest) {
         years: networkYears,
         yearFrom: query.yearFrom,
         yearTo: query.yearTo,
-        roads: networkRoads,
-        loadRoads: loadNetworkRoads,
-        namingRoads: roadContext ?? [],
+        // Without a project there is nowhere to keep road cells, so nothing ranks on them.
+        roads: usesUsRoads && query.projectId ? (crashes) => readRoads(crashes, concentrations ?? []) : [],
+        namingRoads: modelRoads,
       }
     );
-    const ksiConcentrations = await rankConcentrations(concentrationResult);
+    const { ksiConcentrations, roadContext, roadContextCoverageLimit } = await nameConcentrations(concentrations);
     if (highInjuryNetwork.status === "unavailable") {
       audit.warn("safety_high_injury_network_unavailable", {
         workspaceId: query.workspaceId,

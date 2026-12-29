@@ -1,17 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   BCA_SAFETY_REPORT_PROJECTION,
-  BCA_SAFETY_ROAD_PROJECTION,
   BCA_SEGMENT_CRASH_PROJECTION,
   loadBcaSafetyPlanOffers,
   type BcaSafetySupabaseLike,
 } from "@/lib/safety/bca-evidence-loader";
 import { SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION } from "@/lib/safety/crash-evidence";
-import { roadLineKey } from "@/lib/safety/high-injury-network";
-import { readCachedUsRoadContext } from "@/lib/safety/road-context";
+import { roadCell } from "@/lib/safety/road-cell-grid";
 import { SAFETY_COUNTERMEASURES } from "@/lib/safety/countermeasures";
 import { addBcaSafetyStream } from "@/lib/bca/workbench/safety-evidence";
 import {
+  BCA_SEGMENT_WAITING_REASON,
   summarizeBcaTreatedSegments,
   type BcaCountedSegment,
   type BcaSegmentCrash,
@@ -26,15 +25,14 @@ const INGEST = "44444444-4444-4444-8444-444444444444";
 const ROW_CAP = 1000;
 
 // Two short parallel roads about 220 m apart, beyond the 50 m snap distance.
-const roadRows = [
-  { id: "r-a", road_name: "Treated Road", source_id: "U.S. Census TIGER/Line", source_vintage: "2024",
-    geometry_geojson: { type: "LineString", coordinates: [[-120.5, 39.5], [-120.495, 39.5]] } },
-  { id: "r-b", road_name: "Other Road", source_id: "U.S. Census TIGER/Line", source_vintage: "2024",
-    geometry_geojson: { type: "LineString", coordinates: [[-120.5, 39.502], [-120.495, 39.502]] } },
-];
-const roads = readCachedUsRoadContext(roadRows.map((r) => ({ id: r.id, name: r.road_name, geometry_geojson: r.geometry_geojson, source: r.source_id, vintage: r.source_vintage })));
-const segmentA = `road:${roadLineKey(roads.find((r) => r.name === "Treated Road")!)}:0`;
-const segmentB = `road:${roadLineKey(roads.find((r) => r.name === "Other Road")!)}:0`;
+const piece = (id: string, name: string, latitude: number) => ({ id, name, meters: 429, line: [[-120.5, latitude], [-120.495, latitude]] });
+const segmentA = "road:aaaaaaaaaaaaaaaa:0";
+const segmentB = "road:bbbbbbbbbbbbbbbb:0";
+/** The looked-up cells these crashes fall in. The far cell has no road. */
+const roadCells = [[39.5, piece(segmentA, "Treated Road", 39.5), piece(segmentB, "Other Road", 39.502)], [39.6]].map(([latitude, ...roads]) => ({
+  project_id: PROJECT, source_id: "us-census-tiger-line-cache", source_vintage: "2026-01-01",
+  cell: roadCell({ longitude: -120.4975, latitude: latitude as number })!, roads, confirmed_count: roads.length,
+}));
 
 type Crash = { id: string; longitude: number; latitude: number; severity: string; collision_year: number | null; killed_count: number | null };
 let n = 0;
@@ -82,7 +80,7 @@ function fakeClient(tables: Record<string, Array<Record<string, unknown>>>, fail
           let limit: number | null = null;
           const builder = {
             eq(c: string, v: unknown) { call.filters.push(["eq", c, v]); rows = rows.filter((r) => r[c] === v); return builder; },
-            in(c: string, vs: readonly unknown[]) { call.filters.push(["in", c, vs]); rows = rows.filter((r) => vs.includes(r[c])); return builder; },
+            in(c: string, vs: readonly unknown[]) { call.filters.push(["in", c, vs]); rows = rows.filter((r) => vs.map(String).includes(String(r[c]))); return builder; },
             gte(c: string, v: unknown) { call.filters.push(["gte", c, v]); rows = rows.filter((r) => (r[c] as number) >= (v as number)); return builder; },
             lte(c: string, v: unknown) { call.filters.push(["lte", c, v]); rows = rows.filter((r) => (r[c] as number) <= (v as number)); return builder; },
             order(c: string, o: { ascending: boolean }) { call.filters.push(["order", c, o]); orders.push([c, o.ascending]); return builder; },
@@ -124,7 +122,7 @@ function tablesFor(crashes: Crash[], severityCompleteness: string, sourceId: str
       source_label: `${sourceId} test extract`, severity_completeness: severityCompleteness,
       min_lon: -121, min_lat: 39, max_lon: -120, max_lat: 40, years_requested: [2021, 2022, 2023],
       crash_count: crashes.length, geocoded_count: crashes.length, stored_count: crashes.length, truncated: false }],
-    safety_road_context_features: roadRows.map((r) => ({ ...r, workspace_id: WS, project_id: PROJECT })),
+    safety_road_cells: roadCells as Array<Record<string, unknown>>,
     safety_crashes: crashes.map((c) => ({ ...c, workspace_id: WS, ingest_id: INGEST })),
   };
 }
@@ -146,13 +144,13 @@ function counted(segment: BcaTreatedSegment): BcaCountedSegment {
 
 describe("crashes offered on a saved safety plan's treated segments", () => {
   it("equal the stored counts by severity and year for a CCRS acquisition read past the row cap", async () => {
-    const { plan, calls } = await load(ccrsCrashes(), "kabco_full", "ccrs");
+    const { plan, calls } = await load(ccrsCrashes(), "kabco_full", "ccrs-ca");
     // The fixture holds two distinct road segments; only the treated one is offered.
     expect(segmentB).not.toBe(segmentA);
     expect(plan.segments.map((s) => s.segmentId)).toEqual([segmentA]);
     expect(plan.seriousInjury).toBe("counted");
     expect(plan.years).toEqual([2021, 2022, 2023]);
-    expect(plan.sourceId).toBe("ccrs");
+    expect(plan.sourceId).toBe("ccrs-ca");
     const a = counted(plan.segments[0]);
     expect(a.years).toEqual([
       { year: 2021, fatalCrashes: 2, seriousInjuryCrashes: 1 },
@@ -175,11 +173,13 @@ describe("crashes offered on a saved safety plan's treated segments", () => {
     }
     expect(calls.find((c) => c.table === "reports")?.columns).toBe(BCA_SAFETY_REPORT_PROJECTION);
     expect(calls.find((c) => c.table === "safety_crash_ingests")?.columns).toBe(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION);
-    expect(calls.find((c) => c.table === "safety_road_context_features")?.columns).toBe(BCA_SAFETY_ROAD_PROJECTION);
+    const cellReads = calls.filter((c) => c.table === "safety_road_cells");
+    expect([...new Set(cellReads.map((c) => c.columns))]).toEqual(["cell, source_vintage", "cell, roads"]);
+    for (const read of cellReads) expect(read.filters).toContainEqual(["eq", "project_id", PROJECT]);
   });
 
   it("keeps injury crashes unavailable, not zero, for a fatal-only FARS acquisition", async () => {
-    const { plan } = await load(farsCrashes(), "fatal_only", "fars");
+    const { plan } = await load(farsCrashes(), "fatal_only", "fars-national");
     expect(plan.seriousInjury).toBe("not_in_source");
     const a = counted(plan.segments[0]);
     expect(a.years).toEqual([
@@ -195,7 +195,7 @@ describe("crashes offered on a saved safety plan's treated segments", () => {
 
   it("says a failed crash read failed instead of offering fewer crashes", async () => {
     // The third page of crash rows errors.
-    const fake = fakeClient(tablesFor(ccrsCrashes(), "kabco_full", "ccrs"), 2000);
+    const fake = fakeClient(tablesFor(ccrsCrashes(), "kabco_full", "ccrs-ca"), 2000);
     const read = await loadBcaSafetyPlanOffers(fake.client, { workspaceId: WS, projectId: PROJECT });
     expect(read).toMatchObject({ status: "read", plans: [{ status: "unavailable" }] });
   });
@@ -203,7 +203,7 @@ describe("crashes offered on a saved safety plan's treated segments", () => {
   // An acquisition that records injury crashes without separating the serious
   // ones ranks on fatal crashes too. That is not a fatal-only source.
   it("says serious injuries are not separated, not absent, for a fatal-and-injury acquisition", async () => {
-    const { plan } = await load(farsCrashes(), "fatal_injury_only", "ccrs");
+    const { plan } = await load(farsCrashes(), "fatal_injury_only", "ccrs-ca");
     expect(plan.seriousInjury).toBe("not_separated");
     const a = counted(plan.segments[0]);
     expect(a.seriousInjuryCrashes).toBeNull();
@@ -214,7 +214,7 @@ describe("crashes offered on a saved safety plan's treated segments", () => {
   // A plan saved against grid squares, or against road lines that were stored
   // again, names a segment the current road lines do not produce.
   it("offers no count for a treated segment the stored road lines no longer produce", async () => {
-    const tables = tablesFor(ccrsCrashes(), "kabco_full", "ccrs");
+    const tables = tablesFor(ccrsCrashes(), "kabco_full", "ccrs-ca");
     const attachments = (tables.reports[0].metadata_json.safetyActionPlan.attachments as Array<Record<string, unknown>>);
     attachments.push({ segmentId: "grid:-14972:6143", segmentLabel: "Half-mile square near Treated Road", countermeasureIds: [SAFETY_COUNTERMEASURES[0].id] });
     const fake = fakeClient(tables);
@@ -230,9 +230,34 @@ describe("crashes offered on a saved safety plan's treated segments", () => {
       .toThrow("not counted");
   });
 
+  // The L45 review's case: a death beside a road that has not been looked up.
+  // An earlier version gave this count to the workbench as documented.
+  it("calls a count an assumption while the roads near a crash are not looked up", async () => {
+    const crashes = [...ccrsCrashes(), { ...crash(39.501, "fatal", 2022, 1), longitude: -120.4925 }];
+    const { plan } = await load(crashes, "kabco_full", "ccrs-ca");
+    expect(plan.crashesNotLookedUp).toBe(1);
+    expect(plan.caveats).toContainEqual(expect.stringMatching(/^The roads near 1 of 2,510 crashes are not looked up yet, so these counts are not final\./));
+    const waiting = addBcaSafetyStream(newBcaDocument(PROJECT), plan, counted(plan.segments[0]), { outcome: "fatality", persons: null, cmf: 0.8, cmfId: 123 });
+    expect(waiting.evidence[0].status).toBe("assumption");
+
+    // The same plan with every place looked up.
+    const { plan: whole } = await load(ccrsCrashes(), "kabco_full", "ccrs-ca");
+    expect(whole.crashesNotLookedUp).toBe(0);
+    const done = addBcaSafetyStream(newBcaDocument(PROJECT), whole, counted(whole.segments[0]), { outcome: "fatality", persons: null, cmf: 0.8, cmfId: 123 });
+    expect(done.evidence[0].status).toBe("documented");
+  });
+
+  it("says a treated segment is waiting, not gone, when nothing has been looked up", async () => {
+    const tables = tablesFor(ccrsCrashes(), "kabco_full", "ccrs-ca");
+    tables.safety_road_cells = [];
+    const read = await loadBcaSafetyPlanOffers(fakeClient(tables).client, { workspaceId: WS, projectId: PROJECT });
+    if (read.status !== "read" || read.plans[0].status !== "ready") throw new Error("plan not ready");
+    expect(read.plans[0].segments[0]).toMatchObject({ status: "unresolved", reason: BCA_SEGMENT_WAITING_REASON });
+  });
+
   // Twenty-five newer reports carry no safety plan. The plan must still be found.
   it("finds a saved plan behind more than twenty newer reports that have none", async () => {
-    const tables = tablesFor(ccrsCrashes(), "kabco_full", "ccrs");
+    const tables = tablesFor(ccrsCrashes(), "kabco_full", "ccrs-ca");
     for (let i = 0; i < 25; i += 1) {
       tables.reports.push({ id: `99999999-9999-4999-8999-${String(i).padStart(12, "0")}`, title: `Status report ${i}`,
         workspace_id: WS, project_id: PROJECT, updated_at: `2026-06-${String(i + 1).padStart(2, "0")}T00:00:00Z`, metadata_json: {} as never });
@@ -248,7 +273,7 @@ describe("crashes offered on a saved safety plan's treated segments", () => {
   });
 
   it("says how many older plans it leaves out", async () => {
-    const tables = tablesFor(farsCrashes(), "fatal_only", "fars");
+    const tables = tablesFor(farsCrashes(), "fatal_only", "fars-national");
     const first = tables.reports[0];
     for (let i = 0; i < 22; i += 1) {
       tables.reports.push({ ...first, id: `88888888-8888-4888-8888-${String(i).padStart(12, "0")}`, title: `Plan ${i}`,
@@ -274,7 +299,7 @@ describe("treated-segment counting", () => {
     const placements = new Map(crashes.map((c) => [c.id, c.id === "fb" ? "road:other:0" : "road:treated:0"]));
     const [first] = summarizeBcaTreatedSegments({
       attachments: [{ segmentId: "road:treated:0", segmentLabel: "Treated", countermeasureIds: [] }],
-      crashes, placements, seriousInjuryCounted: true, years: [2021],
+      crashes, placements, seriousInjuryCounted: true, years: [2021], crashesNotLookedUp: 0,
     });
     const segment = counted(first);
     expect(segment.years).toEqual([{ year: 2021, fatalCrashes: 1, seriousInjuryCrashes: 1 }]);
@@ -284,7 +309,7 @@ describe("treated-segment counting", () => {
 
 describe("a safety stream enters the analysis only when the planner adds it", () => {
   it("adds recorded fatalities with the planner's CMF and refuses a blank factor or ID", async () => {
-    const { plan } = await load(ccrsCrashes(), "kabco_full", "ccrs");
+    const { plan } = await load(ccrsCrashes(), "kabco_full", "ccrs-ca");
     const a = counted(plan.segments[0]);
     const doc = newBcaDocument(PROJECT);
     expect(() => addBcaSafetyStream(doc, plan, a, { outcome: "fatality", persons: null, cmf: null, cmfId: 123 })).toThrow("blank is not zero");

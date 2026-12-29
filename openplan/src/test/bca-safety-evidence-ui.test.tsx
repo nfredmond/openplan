@@ -10,7 +10,7 @@ const key = `openplan:bca:${user}:${project}`;
 const safety: BcaSafetyEvidenceRead = { status: "read", plansNotShown: 0, plans: [{
   status: "ready", reportId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", reportTitle: "Local Road Safety Plan",
   ingestId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", sourceId: "fars", sourceLabel: "FARS test extract",
-  coverage: "Fatal crashes only.", years: [2021, 2022], seriousInjury: "not_in_source", caveats: [],
+  coverage: "Fatal crashes only.", years: [2021, 2022], seriousInjury: "not_in_source", caveats: [], crashesNotLookedUp: 0,
   segments: [{ status: "counted", segmentId: "road:abcdef12:0", segmentLabel: "Main Street", countermeasures: [],
     years: [{ year: 2021, fatalCrashes: 1, seriousInjuryCrashes: null }, { year: 2022, fatalCrashes: 2, seriousInjuryCrashes: null }],
     fatalCrashes: 3, seriousInjuryCrashes: null, fatalities: 4, fatalCrashesWithoutPersonCount: 0 }],
