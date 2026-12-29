@@ -8,6 +8,9 @@ import { PageTabPanel } from "@/components/ui/page-tab-panel";
 import { buildProjectTabs } from "@/app/(app)/projects/[projectId]/_components/_tabs";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/link", () => ({
+  default: ({ scroll, ...props }: React.ComponentProps<"a"> & { scroll?: boolean }) => <a {...props} data-scroll={String(scroll)} />,
+}));
 
 /**
  * The tab strip as it is actually rendered, against the project page's real tab
@@ -46,6 +49,13 @@ describe("the tab strip links every tab by URL", () => {
     expect(hrefFor("Overview")).toBe("/projects/p-1?tab=overview");
     expect(hrefFor("Funding")).toBe("/projects/p-1?tab=funding");
     expect(hrefFor("Record")).toBe("/projects/p-1?tab=record");
+  });
+
+  it("leaves the page where it is, so the strip stays under the reader", () => {
+    render(
+      <PageTabNav tabs={buildProjectTabs(NO_FAILURES)} activeKey="overview" basePath="/projects/p-1" ariaLabel="Project sections" />
+    );
+    for (const link of screen.getAllByRole("link")) expect(link).toHaveAttribute("data-scroll", "false");
   });
 
   it("carries the reader's other query parameters across a tab change", () => {

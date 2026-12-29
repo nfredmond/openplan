@@ -82,6 +82,8 @@ export function PageTabNav<Key extends string>({
             <Link
               key={tab.key}
               href={pageTabHref(basePath, tab.key, searchParams)}
+              // The strip can sit well down a page. Going back to the top would hide the tab just opened.
+              scroll={false}
               data-state={isActive ? "active" : "inactive"}
               data-page-tab={tab.key}
               aria-current={isActive ? "page" : undefined}
