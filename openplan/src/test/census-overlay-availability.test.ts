@@ -132,6 +132,18 @@ describe("ACS source availability survives into map paint", () => {
     expect(censusReportedFigures(summarizeCensusTracts([withheld, reported, noUniverse]))[share]).toBe(20);
   });
 
+  it("counts unknown flags separately from known positives and missing score inputs", async () => {
+    const missing = (await readOverlay({ B17001_002E: "-666666666" })).tract;
+    const flagged = (await readOverlay({ B17001_002E: "-666666666", B08301_010E: "22" })).tract;
+    const clear = (await readOverlay()).tract;
+    expect(screenEquity(summarizeCensusTracts([missing, flagged, clear]))).toMatchObject({
+      disadvantagedTracts: 1, unjudgedTracts: 1, scoreUnjudgedTracts: 2, proxyDisadvantagedFlag: true,
+    });
+    expect(screenEquity(summarizeCensusTracts([clear]))).toMatchObject({
+      disadvantagedTracts: 0, unjudgedTracts: 0, scoreUnjudgedTracts: 0, equityScore: 0,
+    });
+  });
+
   it("keeps a reported zero, and a burden that was read still flags the tract", async () => {
     const zero = await readOverlay();
     expect(zero.properties).toMatchObject({ pctMinority: 0, pctBelowPoverty: 0, isDisadvantaged: 0 });

@@ -137,6 +137,35 @@ describe("POST /api/report", () => {
     decisionInsertMock.mockResolvedValue({ error: null });
   });
 
+  it("qualifies both proxy counts, omits the incomplete share", async () => {
+    const { data } = await runsSingleMock();
+    runsSingleMock.mockResolvedValue({ data: { ...data, summary_text: "Commute Mode Share: 0% bike.",
+      ai_interpretation: "The corridor recorded 3 fatal crashes.", metrics: {
+        ...data.metrics, tractCount: 5, disadvantagedTracts: 0, burdenedLowIncomeTracts: 0, proxyUnjudgedTracts: 1,
+        pctDisadvantaged: 0, pctBike: 0, censusMeasuredUniverses: { tracts: true, bikeCommute: false },
+        sourceSnapshots: { ...data.metrics.sourceSnapshots, crashes: { ...data.metrics.sourceSnapshots.crashes, source: "state", truncated: true } },
+      } }, error: null });
+    const html = await (await postReport(jsonRequest({ runId, format: "html" }))).text();
+    expect(html).toContain("0 of 5, 1 could not be judged");
+    expect(html).not.toContain("A count of zero means no tract met those fixed lines.");
+    expect(html).toContain("Burdened Low-Income Tracts</td><td>0, 1 could not be judged");
+    expect(html).not.toMatch(/0 of 5 \(0%\)/);
+  });
+
+  it("exports a run with a documented withheld composite without printing its raw value", async () => {
+    const { data } = await runsSingleMock();
+    runsSingleMock.mockResolvedValue({ data: { ...data, metrics: {
+      ...data.metrics, overallScore: null, rawScores: { overallScore: 89 }, proxyUnjudgedTracts: 1,
+      scorePresentation: { overall: { eligible: false, value: null, withheldReason: "Some tracts could not be judged." } },
+    } }, error: null });
+    const response = await postReport(jsonRequest({ runId, format: "html" }));
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("Overall composite withheld");
+    expect(html).toContain("Some tracts could not be judged.");
+    expect(html).not.toMatch(/89\/100|>74<\/div>/);
+  });
+
   it("returns 400 for invalid format", async () => {
     const response = await postReport(jsonRequest({ runId, format: "docx" }));
 

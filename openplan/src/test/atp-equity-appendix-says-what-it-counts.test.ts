@@ -227,6 +227,11 @@ describe("Appendix E prints each proxy count with its total and its rule", () =>
     );
   });
 
+  it("prints unknown proxy flags with the count even when every tract has an income", () => {
+    const records = recordsFor({ ...retrieved(5, 0, 1), tractsWithoutReportedMedian: 0, proxyUnjudgedTracts: 1 });
+    expect(fact(equityOf(records), FLAGGED_LABEL)).toContain("0 of 5 tracts, 1 could not be judged.");
+  });
+
   it("writes 1 tract and 2 tracts", () => {
     const one = documentText(recordsFor(retrieved(1, 1, 1, 40)));
     expect(appendixE(one)).toContain("Demographic source: ACS 5-Year 2023, 1 tract, clipped to the corridor");

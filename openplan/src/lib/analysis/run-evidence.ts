@@ -7,14 +7,22 @@
  * arithmetic used as a placeholder. The rule is applied when a run is saved
  * and again when a saved run is read, because runs saved earlier hold zeros.
  */
-import { resolveCensusScoreInputCoverage } from "./census-score-inputs";
+import { resolveCensusScoreInputCoverage, unjudgedProxyTracts } from "./census-score-inputs";
 import { scoreValueForPresentation } from "./score-presentation";
+import type { CensusMeasuredUniverses } from "@/lib/data-sources/census";
 import { proxyFlagIsKnown } from "@/lib/data-sources/equity";
 import { crashEvidenceState, JOBS_NOT_ESTIMATED_NOTE, jobsEvidenceState, transitEvidenceState } from "./estimated-source";
 
 type Metrics = Record<string, unknown>;
 
-const PROXY_TABLES = ["income", "poverty", "race", "vehicleAccess", "commuteMode", "transitCommute"];
+/** The five census tables the income and burden proxy reads. */
+const PROXY_TABLES = ["income", "poverty", "race", "vehicleAccess", "commuteMode", "transitCommute"] as const;
+
+/** Whether the proxy's tract counts may be shown: every table it reads gave figures somewhere in the corridor. */
+export function proxyCountsMeasured(tables: CensusMeasuredUniverses): boolean {
+  return PROXY_TABLES.every((table) => tables[table] !== false);
+}
+
 const WALK_BIKE_TABLES = ["commuteMode", "walkCommute", "bikeCommute", "vehicleAccess"];
 
 /** The census tables each figure needs. Without one of them the figure was not measured. */
@@ -107,6 +115,8 @@ export function unmeasuredCensusFigures(metrics: Metrics): string[] {
 export function withMeasuredFigures<T extends Metrics>(metrics: T): T {
   const unmeasured = unmeasuredCensusFigures(metrics);
   const censusMissing = unmeasured.includes("tractCount");
+  const unknown = unjudgedProxyTracts(metrics);
+  if (unknown > 0) unmeasured.push("pctDisadvantaged");
 
   const crashes = crashEvidenceState(metrics);
   if (crashes === "unavailable" || crashes === "withheld") unmeasured.push(...CRASH_FIGURES);
@@ -118,6 +128,7 @@ export function withMeasuredFigures<T extends Metrics>(metrics: T): T {
   if (jobsMissing) unmeasured.push("totalJobs", "jobsPerResident");
 
   const measured: Metrics = { ...metrics, ...nulled(metrics, unmeasured) };
+  if (unknown > 0) measured.proxyUnjudgedTracts = unknown;
   const snapshots = asRecord(metrics.sourceSnapshots);
   if (snapshots) {
     const shown = { ...snapshots };

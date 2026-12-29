@@ -1,4 +1,5 @@
 import type { CorridorScores } from "@/lib/data-sources/scoring";
+import { unjudgedProxyTracts } from "./census-score-inputs";
 import { crashEvidenceState } from "./estimated-source";
 
 export type PresentedScore = {
@@ -28,13 +29,16 @@ function withheld(reason: string): PresentedScore {
  * Numeric formulas remain untouched; this function decides only what may leave
  * storage as planner-facing evidence.
  */
-export function resolveScorePresentation(scores: CorridorScores): ScorePresentation {
+export function resolveScorePresentation(
+  scores: CorridorScores,
+  inputs?: { unjudgedEquityTracts: number; accessibilityMeasured: boolean }
+): ScorePresentation {
   const censusAvailable = scores.dataQuality.censusAvailable;
   const transitAvailable = scores.dataQuality.transitDataAvailable;
   const crashAvailable = scores.dataQuality.crashDataAvailable;
   const crashComplete = scores.dataQuality.crashDataComplete;
 
-  const accessibility = !censusAvailable
+  const accessibility = !censusAvailable || inputs?.accessibilityMeasured === false
     ? withheld("Accessibility is withheld because required Census inputs are unavailable.")
     : !transitAvailable
       ? withheld("Accessibility is withheld because transit inputs are unavailable.")
@@ -46,7 +50,9 @@ export function resolveScorePresentation(scores: CorridorScores): ScorePresentat
       : shown(scores.safetyScore);
   const equity = !censusAvailable
     ? withheld("Equity is withheld because required demographic inputs are unavailable.")
-    : shown(scores.equityScore);
+    : inputs && inputs.unjudgedEquityTracts > 0
+      ? withheld("Equity is withheld because some tracts lack figures used in the score.")
+      : shown(scores.equityScore);
   const missing = [accessibility, safety, equity].filter((score) => !score.eligible);
   const overall = missing.length > 0
     ? withheld(`The composite is withheld because ${missing.map((score) => score.withheldReason).join(" ")}`)
@@ -81,6 +87,10 @@ export function scoreValueForPresentation(
   key: HeadlineScoreKey
 ): number | null {
   if (!metrics) return null;
+  if (key === "equityScore" || key === "overallScore") {
+    const unknown = metrics.equityScoreUnjudgedTracts ?? unjudgedProxyTracts(metrics);
+    if (typeof unknown === "number" && unknown > 0) return null;
+  }
   // The safety score and the composite read the crash counts, so they go where
   // the counts go, whatever an older run stored beside a cut-off or missing read.
   const crashRead = crashEvidenceState(metrics);

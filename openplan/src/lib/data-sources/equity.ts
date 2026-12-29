@@ -22,6 +22,14 @@ export type { Justice40Determination, Justice40Status } from "./equity-designati
 export interface EquityScreening {
   totalTracts: number;
   disadvantagedTracts: number;
+  /**
+   * Tracts whose proxy flag is unknown: no median income, or a low one beside
+   * a burden count the ACS withheld. They are not in `disadvantagedTracts`, and
+   * nothing says they would not be.
+   */
+  unjudgedTracts: number;
+  /** Tracts with the flag or a burden line the score counts unknown. The score counts them as under it. */
+  scoreUnjudgedTracts: number;
   pctDisadvantaged: number;
   lowIncomeTracts: number;
   tractsWithoutReportedMedian: number;
@@ -278,16 +286,17 @@ export function screenEquity(
   }));
 
   const disadvantagedTracts = tractFlags.filter((t) => t.disadvantaged).length;
+  const unjudgedTracts = tractFlags.filter((t) => t.disadvantaged === null).length;
+  const scoreUnjudgedTracts = tractFlags.filter((t) =>
+    [t.disadvantaged, t.highPoverty, t.lowVehicleAccess, t.transitDependency].includes(null)
+  ).length;
   const lowIncomeTracts = tractFlags.filter((t) => t.lowIncome).length;
   const highPovertyTracts = tractFlags.filter((t) => t.highPoverty).length;
   const highMinorityTracts = tractFlags.filter((t) => t.highMinority).length;
   const lowVehicleAccessTracts = tractFlags.filter((t) => t.lowVehicleAccess).length;
   const highTransitDependencyTracts = tractFlags.filter((t) => t.transitDependency).length;
-  const burdenedLowIncomeTracts = tractFlags.filter(
-    (t) =>
-      t.lowIncome &&
-      (t.highPoverty || t.highMinority || t.lowVehicleAccess || t.transitDependency)
-  ).length;
+  // The report also lists this same count under its original name.
+  const burdenedLowIncomeTracts = disadvantagedTracts;
 
   const pctDisadvantaged = pct(disadvantagedTracts, tracts.length);
 
@@ -321,8 +330,7 @@ export function screenEquity(
   // Honest name: "did any tract trip the income+burden proxy", NOT a Justice40
   // designation. The real determination lives in `federalJustice40`.
   // "No tract tripped it" is a finding only when every tract's flag is known.
-  const proxyDisadvantagedFlag =
-    disadvantagedTracts > 0 ? true : tractFlags.some((t) => t.disadvantaged === null) ? null : false;
+  const proxyDisadvantagedFlag = disadvantagedTracts > 0 ? true : unjudgedTracts > 0 ? null : false;
 
   const equityScore = Math.min(
     100,
@@ -337,6 +345,8 @@ export function screenEquity(
   return {
     totalTracts: tracts.length,
     disadvantagedTracts,
+    unjudgedTracts,
+    scoreUnjudgedTracts,
     pctDisadvantaged,
     lowIncomeTracts,
     tractsWithoutReportedMedian: tracts.filter((tract) => tract.medianIncome === null).length,

@@ -557,6 +557,59 @@ describe("/api/analysis records the transit measurement on the run", () => {
     return (runsInsertMock.mock.calls[0][0] as { metrics: Record<string, unknown> }).metrics;
   }
 
+  it("keeps the summary for a measured zero exactly as written", async () => {
+    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, tracts: [{}],
+      pctTransit: 0, pctWalk: 0, pctBike: 0, pctWfh: 0,
+    });
+    await persistedMetrics(TRANSIT_FIXTURE);
+    expect(runsInsertMock.mock.calls[0][0].summary_text).toContain("Commute Mode Share: 0% transit, 0% walk, 0% bike, 0% remote.");
+  });
+
+  it("saves only the commute shares read and never infers a walk/bike tier from a missing mode", async () => {
+    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, tracts: [{}], pctBike: 0,
+      measured: { ...CENSUS_FIXTURE.measured, transitCommute: false, walkCommute: false, bikeCommute: true, wfhCommute: false },
+    });
+    const metrics = await persistedMetrics(TRANSIT_FIXTURE);
+    expect(metrics).toMatchObject({ pctTransit: null, pctWalk: null, pctBike: 0, pctWfh: null, walkBikeAccessTier: null, highTransitDependencyTracts: null });
+    expect(classifyWalkBikeAccessMock).not.toHaveBeenCalled();
+    expect(runsInsertMock.mock.calls[0][0].summary_text).toContain("transit not measured, walk not measured, 0% bike, remote not measured.");
+  });
+
+  it.each([false, true])("uses a zero bike share for accessibility only when reported (%s)", async (bikeCommute) => {
+    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, tracts: [{}], pctBike: 0,
+      measured: { ...CENSUS_FIXTURE.measured, bikeCommute },
+    });
+    computeCorridorScoresMock.mockReturnValue({ ...SCORES_FIXTURE, dataQuality: {
+      censusAvailable: true, transitDataAvailable: true, crashDataAvailable: true, crashDataComplete: true,
+    } });
+    expect(await persistedMetrics(TRANSIT_FIXTURE)).toMatchObject({
+      accessibilityScore: bikeCommute ? SCORES_FIXTURE.accessibilityScore : null,
+      overallScore: bikeCommute ? SCORES_FIXTURE.overallScore : null,
+      equityScore: SCORES_FIXTURE.equityScore,
+    });
+  });
+
+  it("saves unknown flags with the count and withholds the affected percentage and scores", async () => {
+    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, tracts: [{}, {}] });
+    screenEquityMock.mockReturnValue({ ...EQUITY_FIXTURE, unjudgedTracts: 1, scoreUnjudgedTracts: 1 });
+    computeCorridorScoresMock.mockReturnValue({ ...SCORES_FIXTURE, dataQuality: {
+      censusAvailable: true, transitDataAvailable: true, crashDataAvailable: true, crashDataComplete: true,
+    } });
+    expect(await persistedMetrics(TRANSIT_FIXTURE)).toMatchObject({
+      disadvantagedTracts: 1, proxyUnjudgedTracts: 1, pctDisadvantaged: null, equityScore: null, overallScore: null,
+    });
+    const summary = runsInsertMock.mock.calls[0][0].summary_text;
+    expect(summary).toContain("1 of 2 tracts flagged, 1 could not be judged");
+    expect(summary).toContain("Equity: withheld");
+  });
+
+  it("does not claim zero flags when a required table was missing", async () => {
+    fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, tracts: [{}], measured: { ...CENSUS_FIXTURE.measured, race: false } });
+    screenEquityMock.mockReturnValue({ ...EQUITY_FIXTURE, totalTracts: 1, disadvantagedTracts: 0, unjudgedTracts: 1 });
+    expect((await persistedMetrics(TRANSIT_FIXTURE)).disadvantagedTracts).toBeNull();
+    expect(runsInsertMock.mock.calls[0][0].summary_text).toContain("Equity (proxy screening): Not measured.");
+  });
+
   it("saves the missing median count alongside the low-income count", async () => {
     screenEquityMock.mockReturnValue({ ...EQUITY_FIXTURE, tractsWithoutReportedMedian: 2 });
     fetchCensusForCorridorMock.mockResolvedValue({ ...CENSUS_FIXTURE, tracts: [{}, {}, {}] });

@@ -95,6 +95,9 @@ const NON_CITABLE_METRIC_KEYS: ReadonlySet<string> = new Set([
   "federalJustice40CrosswalkInferredTracts",
   "proxyDisadvantagedFlag",
   "disadvantagedTracts",
+  "burdenedLowIncomeTracts",
+  "proxyUnjudgedTracts",
+  "equityScoreUnjudgedTracts",
   "pctDisadvantaged",
 ]);
 
