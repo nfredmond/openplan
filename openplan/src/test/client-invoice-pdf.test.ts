@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { COUNTED_INVOICE_COLUMNS, countedInvoicesQuery, type CountedInvoiceFixture } from "./helpers/counted-invoices-fake";
 import { NextRequest } from "next/server";
+import { currencyMix } from "@/lib/money/currency-mix";
 import { buildClientInvoiceHtml } from "@/lib/invoicing/invoice-pdf";
 
 const createClientMock = vi.fn();
@@ -187,35 +188,28 @@ describe("buildClientInvoiceHtml", () => {
         notToExceed: 50000,
         remaining: 32000,
         isOverNte: false,
+        source: { state: "complete" },
+        currencies: currencyMix(["USD", "USD"]),
       },
     });
 
     expect(html).toContain("Contract: On-call modeling (Ref TO-7)");
-    expect(html).toContain("Not-to-exceed 50,000.00");
-    expect(html).toContain("billed to date 18,000.00");
-    expect(html).toContain("remaining 32,000.00");
+    expect(html).toContain("<p>Billed to date $18,000.00 before retention. Contract limit $50,000.00. Remaining $32,000.00.</p>");
   });
 
   it.each([
-    ["EUR", "€5,000.00", "€3,000.00"],
-    ["JPY", "¥5,000", "¥3,000"],
-  ])("keeps %s invoice amounts separate from exact unassessed PDF context", (currencyCode, invoiceTotal, lineAmount) => {
+    ["EUR", "€5,000.00", "€3,000.00", "€90,999,999,999,999.09", "€50,000.01", "-€90,999,999,949,999.08"],
+    ["CAD", "CA$5,000.00", "CA$3,000.00", "CA$90,999,999,999,999.09", "CA$50,000.01", "-CA$90,999,999,949,999.08"],
+  ])("prints exact contract figures in %s and nothing about drafts or for staff", (currencyCode, invoiceTotal, lineAmount, billed, limit, remaining) => {
     const html = buildClientInvoiceHtml({
       ...baseHtmlData,
       invoice: { ...baseHtmlData.invoice, currency_code: currencyCode },
       engagement: { title: "Legacy context", not_to_exceed_amount: "50000.01" },
-      engagementBilled: { billedToDate: "90999999999999.09", draftedUnbilled: "91999999999999.08", notToExceed: "50000.01", remaining: "-90999999949999.08", isOverNte: true },
+      engagementBilled: { billedToDate: "90999999999999.09", draftedUnbilled: "91999999999999.08", notToExceed: "50000.01", remaining: "-90999999949999.08", isOverNte: true, source: { state: "complete" }, currencies: currencyMix([currencyCode]) },
     });
     const context = html.match(/<div class="engagement-context">([\s\S]*?)<\/div>/)![1];
-    expect(context).toContain("Not-to-exceed 50,000.01");
-    expect(context).toContain("billed to date 90,999,999,999,999.09 gross before retention");
-    expect(context).toContain("remaining -90,999,999,949,999.08");
-    expect(context).toContain("gross draft 91,999,999,999,999.08");
-    expect(context).toContain("These figures state no currency, and invoices on the contract may state different ones.");
-    expect(context.match(/no currency/g)).toHaveLength(1);
-    expect(context).not.toMatch(/unassessed|legacy ceiling/i);
-    expect(context).toContain("They compare the numbers only, not the terms of the agreement.");
-    expect(context).not.toMatch(/[€¥$]/);
+    expect(context).toContain(`<p>Billed to date ${billed} before retention. Contract limit ${limit}. Remaining ${remaining}.</p>`);
+    expect(context).not.toMatch(/draft|91,999|no currency|compare the numbers/i);
     expect(html).toContain(invoiceTotal);
     expect(html).toContain(lineAmount);
   });
@@ -287,7 +281,7 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
         retention_percent: 0,
         retention_amount: 0,
         total_amount: 5000,
-        currency_code: null,
+        currency_code: "USD",
       },
       error: null,
     });
@@ -323,6 +317,23 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
       from: fromMock,
       rpc: summaryRpcMock,
     });
+  });
+
+  /** The contract's name and nothing else: no figure, no draft, no note meant for staff. */
+  const onlyTheContract = (html: string, name: string) =>
+    expect(html.match(/<div class="engagement-context">([\s\S]*?)<\/div>/)![1].replace(/<[^>]+>/g, "").trim()).toBe(`Contract: ${name}`);
+
+  it("never prints an unsent draft on the client's copy", async () => {
+    engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, title: "On-call modeling", reference_code: null, not_to_exceed_amount: "10000" }, error: null });
+    summaryRpcMock.mockResolvedValueOnce(summarySnapshot("10000", "5000", "1234.56"));
+    countedInvoices = [
+      { id: "a", engagement_id: ENGAGEMENT, status: "sent", currency_code: "USD", subtotal_amount: "5000.00" },
+      { id: "b", engagement_id: ENGAGEMENT, status: "draft", currency_code: "USD", subtotal_amount: "1234.56" },
+    ];
+    await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`), context);
+    const html = renderReportPdfMock.mock.calls[0][0] as string;
+    expect(html).toContain("Billed to date $5,000.00 before retention. Contract limit $10,000.00. Remaining $5,000.00.");
+    expect(html).not.toMatch(/draft|1,234\.56/i);
   });
 
   it("returns 401 when unauthenticated", async () => {
@@ -376,14 +387,13 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
     const response = await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`), context);
     expect(response.status).toBe(200);
     const html = renderReportPdfMock.mock.calls[0][0] as string;
-    expect(html).toContain("billed to date 44,999,999,999,999.55 gross before retention");
-    expect(html).toContain("remaining -43,999,999,999,999.56");
+    expect(html).toContain("Billed to date $44,999,999,999,999.55 before retention. Contract limit $999,999,999,999.99. Remaining -$43,999,999,999,999.56.");
     expect(summaryRpcMock).toHaveBeenCalledWith("engagement_billed_summaries_v1", { p_workspace_id: WORKSPACE, p_engagement_id: ENGAGEMENT, p_exclude_invoice_id: null });
     expect(invoiceSelectMock).not.toHaveBeenCalledWith("id, status, engagement_id, subtotal_amount, retention_percent, retention_amount, total_amount");
     expect(engagementSelectMock).toHaveBeenCalledWith("id, title, reference_code, not_to_exceed_amount");
   });
 
-  it.each([[null], ["USD"]])("prints billed, remaining and draft figures when older invoices state no currency (other states %s)", async (currency_code) => {
+  it.each([[null], ["USD"]])("names the contract alone when an older invoice states no currency (other states %s)", async (currency_code) => {
     engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, title: "Older invoices", not_to_exceed_amount: "10000" }, error: null });
     summaryRpcMock.mockResolvedValueOnce(summarySnapshot("10000", "8000", "30"));
     countedInvoices = [
@@ -393,11 +403,10 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
     ];
     await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`), context);
     const html = renderReportPdfMock.mock.calls[0][0] as string;
-    for (const text of ["Not-to-exceed 10,000.00.", "8,000.00", "remaining 2,000.00", "30.00", "These figures state no currency"]) expect(html).toContain(text);
-    expect(html).not.toContain("unavailable");
+    onlyTheContract(html, "Older invoices");
   });
 
-  it("prints a subtotal for each currency and no total or remaining amount", async () => {
+  it("names the contract alone when its invoices state two currencies", async () => {
     engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, title: "Two currencies", not_to_exceed_amount: "500" }, error: null });
     summaryRpcMock.mockResolvedValueOnce(summarySnapshot("500", "200", "30"));
     countedInvoices = [
@@ -408,10 +417,7 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
     const response = await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`), context);
     expect(response.status).toBe(200);
     const html = renderReportPdfMock.mock.calls[0][0] as string;
-    expect(html).toContain("<p>Not-to-exceed 500.00 (no currency stated).</p><p>Billed to date CA$100.00 and $100.00 gross before retention; gross draft $30.00. Different currencies are not added, so there is no total or remaining amount.</p>");
-    // The subtotals name their currencies, so the note that the figures name none is left out.
-    expect(html).not.toContain("These figures state no currency");
-    expect(html).not.toMatch(/200\.00|remaining 3|230/);
+    onlyTheContract(html, "Two currencies");
   });
 
   it("keeps an invoice artifact usable with an unavailable billed bucket", async () => {
@@ -421,21 +427,17 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
     const response = await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`), context);
     expect(response.status).toBe(200);
     const html = renderReportPdfMock.mock.calls[0][0] as string;
-    expect(html).toContain("Gross billed calculation unavailable (missing amount)");
-    expect(html).toContain("The not-to-exceed on record is not a valid amount.");
-    expect(html).toContain("gross draft 2.00");
+    onlyTheContract(html, "Missing fixture");
   });
 
-  it.each(["pending", "unavailable"])("ESComplete discloses %s snapshot without suppressing the invoice PDF", async (state) => {
+  it.each(["pending", "unavailable"])("ESComplete prints the invoice without contract figures when their snapshot is %s", async (state) => {
     summaryRpcMock.mockResolvedValueOnce({ data: null, error: state === "pending" ? {
       code: "PGRST202", message: "Could not find the function public.engagement_billed_summaries_v1(p_engagement_id, p_exclude_invoice_id, p_workspace_id) in the schema cache",
     } : { code: "42501", message: "permission denied for table client_invoices" } });
     const response = await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`), context);
     expect(response.status).toBe(200);
     const html = renderReportPdfMock.mock.calls[0][0] as string;
-    expect(html).toContain("billing totals could not be read");
-    expect(html).toContain("Gross billed, remaining and draft amounts are unknown.");
-    expect(html).not.toContain("billed to date 0.00");
+    onlyTheContract(html, "On-call modeling (Ref TO-7)");
     expect(summaryRpcMock).toHaveBeenCalledWith("engagement_billed_summaries_v1", { p_workspace_id: WORKSPACE, p_engagement_id: ENGAGEMENT, p_exclude_invoice_id: null });
     expect(engagementEqMock).toHaveBeenCalledWith("id", ENGAGEMENT);
     expect(engagementWorkspaceEqMock).toHaveBeenCalledWith("workspace_id", WORKSPACE);

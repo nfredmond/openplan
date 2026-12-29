@@ -22,7 +22,7 @@
 import { esc } from "@/lib/export/html-escape";
 import { parseCurrencyAmount } from "./invoice-records";
 import type { EngagementBilledSummary } from "./receivables";
-import { ENGAGEMENT_CURRENCY_DISCLOSURE, formatCurrencySubtotals, formatInvoiceFigure, formatInvoiceMoney, NO_CURRENCY_STATED } from "./invoice-currency";
+import { formatInvoiceMoney } from "./invoice-currency";
 
 export type ClientInvoicePdfWorkspace = {
   name?: string | null;
@@ -128,8 +128,8 @@ const DOCUMENT_STYLES = `
  * issuer (the workspace), bill-to (the client), invoice metadata, the line
  * table, subtotal → retention → total (the retention row appears only when a
  * retention percentage is actually withheld), payment terms, notes, and the
- * engagement reference with its not-to-exceed context when the invoice is
- * linked to an engagement.
+ * contract reference with what is billed and left on it when the invoice is
+ * linked to one.
  */
 export function buildClientInvoiceHtml(data: ClientInvoicePdfData): string {
   const currency = data.invoice.currency_code ?? null;
@@ -174,42 +174,22 @@ export function buildClientInvoiceHtml(data: ClientInvoicePdfData): string {
     const reference = data.engagement.reference_code?.trim();
     const referencePart = reference ? ` (Ref ${esc(reference)})` : "";
 
+    // The client reads this. It carries the contract's billing only when every counted invoice states
+    // the invoice's own currency and every figure was read; otherwise the contract's name stands alone.
+    // Drafts not sent and notes to staff belong on the contract's page, never here.
     const billed = data.engagementBilled;
-    const nte = billed?.source?.state === "complete" ? billed.notToExceed : data.engagement.not_to_exceed_amount;
-    let ntePart = "";
-    if (billed?.unavailable?.notToExceed) {
-      ntePart = "<p>The not-to-exceed on record is not a valid amount.</p>";
-    } else if (nte !== null && nte !== undefined) {
-      // Beside subtotals that name their currencies, the ceiling says it names none.
-      ntePart = `<p>Not-to-exceed ${esc(formatInvoiceFigure(billed?.notToExceed ?? nte, billed?.byCurrency ? NO_CURRENCY_STATED : ""))}.</p>`;
-    }
-    if (billed?.source && billed.source.state !== "complete") {
-      ntePart += `<p>This contract's billing totals could not be read. Gross billed, remaining and draft amounts are unknown.</p>`;
-    } else if (billed?.byCurrency) {
-      // More than one currency: a subtotal for each, and no total or remaining amount.
-      const billedPart = formatCurrencySubtotals(billed.byCurrency, "billedToDate");
-      const draftPart = formatCurrencySubtotals(billed.byCurrency, "draftedUnbilled");
-      ntePart += `<p>${esc([
-        billedPart ? `Billed to date ${billedPart} gross before retention` : "Nothing billed to date",
-        ...(draftPart ? [`gross draft ${draftPart}`] : []),
-      ].join("; "))}. Different currencies are not added, so there is no total or remaining amount.</p>`;
-    } else if (billed) {
-      const billedPart = billed.billedToDate === null
-        ? `Gross billed calculation unavailable (${esc(billed.unavailable?.billedToDate ?? "unavailable")} amount)`
-        : `billed to date ${esc(formatInvoiceFigure(billed.billedToDate))} gross before retention`;
-      const remainingPart = billed.remaining === null
-        ? ", remaining unavailable"
-        : `, remaining ${esc(formatInvoiceFigure(billed.remaining))}`;
-      const draftPart = billed.draftedUnbilled === null
-        ? `; draft calculation unavailable (${esc(billed.unavailable?.draftedUnbilled ?? "unavailable")} amount)`
-        : `; gross draft ${esc(formatInvoiceFigure(billed.draftedUnbilled))}`;
-      ntePart += `<p>${billedPart}${remainingPart}${draftPart}.</p>`;
+    const code = billed?.source?.state === "complete" && !billed.unavailable?.notToExceed ? billed.currencies?.currency : null;
+    const figures: string[] = [];
+    if (billed && billed.billedToDate !== null && code && code === currency?.trim().toUpperCase()) {
+      figures.push(`Billed to date ${formatInvoiceMoney(billed.billedToDate, code)} before retention`);
+      if (billed.notToExceed !== null && billed.remaining !== null) {
+        figures.push(`Contract limit ${formatInvoiceMoney(billed.notToExceed, code)}`, `Remaining ${formatInvoiceMoney(billed.remaining, code)}`);
+      }
     }
 
     engagementContext = `<div class="engagement-context">
       <p>Contract: ${esc(title)}${referencePart}</p>
-      ${ntePart}
-      ${billed?.byCurrency ? "" : `<p>${esc(ENGAGEMENT_CURRENCY_DISCLOSURE)}</p>`}
+      ${figures.length ? `<p>${esc(figures.join(". "))}.</p>` : ""}
     </div>`;
   }
 
