@@ -705,6 +705,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               initialGeographyLabel={cycle.geography_label}
               initialHorizonStartYear={cycle.horizon_start_year}
               initialHorizonEndYear={cycle.horizon_end_year}
+              initialFinancialBasisYear={cycle.financial_basis_year}
+              initialAnnualInflationRate={toOptionalNumber(cycle.annual_inflation_rate)}
               initialAdoptionTargetDate={cycle.adoption_target_date}
               initialPublicReviewOpenAt={cycle.public_review_open_at}
               initialPublicReviewCloseAt={cycle.public_review_close_at}

@@ -136,9 +136,14 @@ export function RtpFinancialElementSection({
             </StatusBadge>
             <span className="text-xs text-muted-foreground">
               {constraint.dollarBasis === "year_of_expenditure"
-                ? "Year-of-expenditure dollars"
+                ? `Year-of-expenditure dollars at ${Number(((constraint.inflationRate ?? 0) * 100).toFixed(3))}% a year`
                 : "Constant dollars: no inflation rate recorded"}
             </span>
+            {canWrite ? (
+              <Link href={`/rtp/${rtpCycleId}`} className="module-inline-action w-fit">
+                {constraint.inflationRate === null ? "Set the inflation rate" : "Change the inflation rate"}
+              </Link>
+            ) : null}
           </div>
           <p className="mt-2 text-sm text-muted-foreground">
             {describeRtpFiscalConstraint(constraint)}

@@ -132,7 +132,7 @@ const accessibility = (
 );
 const planDetails = (
   <RtpCycleDetailsEditor
-    rtpCycleId={ID} initialTitle="2050 plan" initialGeographyLabel="Countywide" initialHorizonStartYear={2025} initialHorizonEndYear={2050}
+    rtpCycleId={ID} initialTitle="2050 plan" initialGeographyLabel="Countywide" initialHorizonStartYear={2025} initialHorizonEndYear={2050} initialFinancialBasisYear={null} initialAnnualInflationRate={null}
     initialAdoptionTargetDate="2026-10-01" initialPublicReviewOpenAt="2026-05-01T15:00:37+00:00" initialPublicReviewCloseAt={null}
     initialSummary="Saved summary" initialAnchorLatitude={39.2} initialAnchorLongitude={-121} calendar={null}
   />
@@ -210,7 +210,7 @@ const measure = (
   <RtpPerformanceMeasureEditor
     rtpCycleId={ID} canWrite
     measures={[{
-      id: "measure", measureKey: "fatalities", label: "Traffic deaths", unit: "people", baselineValue: "0.0000", baselineYear: 2024,
+      id: "measure", label: "Traffic deaths", unit: "people", baselineValue: "0.0000", baselineYear: 2024,
       targetValue: "0.0000", targetYear: 2050, dataSource: "State records", notes: null, sortOrder: 0,
     }]}
   />

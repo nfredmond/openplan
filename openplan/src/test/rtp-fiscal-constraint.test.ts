@@ -458,6 +458,29 @@ describe("per-period results", () => {
     expect(summary.bands[0]).toMatchObject({ revenue: 0, totalCost: 0.04, balance: -0.04, verdict: "over_committed" });
   });
 
+  // With a rate, the sentence says year-of-expenditure dollars. An amount with
+  // no base year stays as typed, so the total would mix the two.
+  it("compares nothing when a rate is set and an amount has no base year", () => {
+    const undated = {
+      ...BASE, cycleFinancialBasisYear: null, annualInflationRate: 0.03,
+      lines: [revenue(100, { amountBasisYear: null })], projects: [project(90)],
+    };
+    const summary = buildRtpFiscalConstraint(undated);
+    expect(summary.verdict).toBe("not_determined");
+    expect(summary.bands[0].verdict).toBe("not_determined");
+    expect(rtpPeriodCells(summary.bands[0])[0]).toBe("Not comparable");
+    expect(describeRtpFiscalConstraint(summary)).toContain("1 amount has no base year");
+
+    // The plan's own base year, no rate, or a zero amount leaves nothing to say.
+    for (const settled of [
+      { ...undated, cycleFinancialBasisYear: 2026 },
+      { ...undated, annualInflationRate: null },
+      { ...undated, lines: [revenue(100), revenue(0, { amountBasisYear: null })] },
+    ]) {
+      expect(buildRtpFiscalConstraint(settled).blockers).toEqual([]);
+    }
+  });
+
   it("prints no sum or balance for a period that mixes base years with no inflation rate", () => {
     const mixed = {
       ...BASE,
@@ -578,6 +601,13 @@ describe("the public wording of what is missing", () => {
       lines: [revenue(500, { amountBasisYear: 2020 })],
       projects: [project(100, { costBasisYear: 2026 })],
     }),
+    "an amount with no base year": buildRtpFiscalConstraint({
+      ...BASE,
+      cycleFinancialBasisYear: null,
+      annualInflationRate: 0.03,
+      lines: [revenue(500, { amountBasisYear: null })],
+      projects: [project(100)],
+    }),
     "a horizon its periods do not cover": buildRtpFiscalConstraint({
       ...BASE,
       cycleHorizonStartYear: 2026,
@@ -609,6 +639,7 @@ describe("the public wording of what is missing", () => {
       "no_revenue_recorded",
       "unbanded_constrained_project",
       "unpriced_constrained_project",
+      "unstated_base_year",
     ]);
   });
 
@@ -617,7 +648,7 @@ describe("the public wording of what is missing", () => {
     expect(rtpFinancialElementIsUnpublished(empty)).toBe(true);
     expect(describeRtpFiscalConstraint(empty, { audience: "public" })).toBe(RTP_FINANCIAL_ELEMENT_UNPUBLISHED);
     // Staff still read what to do about it.
-    expect(describeRtpFiscalConstraint(empty)).toMatch(/Add the periods this plan programs money across/);
+    expect(describeRtpFiscalConstraint(empty)).toMatch(/no planning periods.*Add its periods first/);
   });
 
   it("does not call a plan with periods or revenue unpublished", () => {
