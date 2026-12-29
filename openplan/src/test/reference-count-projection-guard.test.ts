@@ -62,10 +62,6 @@ const DYNAMIC_TABLE_PROJECTIONS: Record<string, { tables: string[]; reason: stri
     tables: ["project_milestones", "project_submittals"],
     reason: "The origin read's table conditional has exactly these two literal branches, asserted below.",
   },
-  "src/app/api/land-use-plans/[planId]/versions/route.ts": {
-    tables: ["kb_documents", "projects", "programs"],
-    reason: "inWorkspace(table) is called with exactly these three, immediately below it.",
-  },
   "src/lib/config/run-cap.ts": {
     tables: ["model_runs", "runs"],
     reason: "checkMonthlyRunCap(tableName) — the two run tables its six call sites pass.",

@@ -4,19 +4,28 @@ import { NextRequest } from "next/server";
 
 type Row = Record<string, unknown>;
 const tables: Record<string, Row[]> = {};
-const failing = new Set<string>();
 const ids = Object.fromEntries(
   ["plan", "workspace", "other", "adopted", "node", "mine", "foreign", "project", "foreignProject", "foreignProgram"].map(
     (name, n) => [name, `00000000-0000-4000-8000-${String(n + 1).padStart(12, "0")}`]
   )
 );
 
+/** Where each linked record really belongs, whoever is asking. */
+const homes: Record<string, string> = {
+  [ids.mine]: ids.workspace, [ids.project]: ids.workspace,
+  [ids.foreign]: ids.other, [ids.foreignProject]: ids.other, [ids.foreignProgram]: ids.other,
+};
+let namesLink = true;
+
 /** Just the calls the route makes, kept in memory. */
 function from(table: string) {
   const filters: Array<(row: Row) => boolean> = [];
   let write: (() => Row[]) | null = null;
+  let refusedLink: string | null = null;
   const run = () => {
-    if (failing.has(table)) return { data: null, error: { message: "statement timeout" } };
+    const link = refusedLink;
+    refusedLink = null;
+    if (link !== null) return { data: null, error: { code: "23503", message: LINKED_RECORD_NOT_FOUND, details: link } };
     return { data: write ? write() : (tables[table] ?? []).filter((row) => filters.every((keep) => keep(row))), error: null };
   };
   const first = async () => {
@@ -32,6 +41,16 @@ function from(table: string) {
     neq: (column: string, value: unknown) => filter((row) => row[column] !== value),
     in: (column: string, values: unknown[]) => filter((row) => values.includes(row[column])),
     insert: (value: Row | Row[]) => {
+      // As the trigger does: the first link that leaves the workspace refuses every row.
+      const crossed = [value].flat().flatMap((row) =>
+        ["evidence_document_id", "project_id", "program_id"]
+          .filter((column) => row[column] && homes[row[column] as string] !== row.workspace_id)
+          .map((column) => `${column}=${row[column]}`)
+      )[0];
+      if (crossed) {
+        refusedLink = namesLink ? crossed : "";
+        return builder;
+      }
       write = () => {
         const rows = [value].flat().map((row) => ({ id: "created", ...row }));
         (tables[table] ??= []).push(...rows);
@@ -89,6 +108,8 @@ describe("a link the database refuses", () => {
   it("is recognised by the message the migration raises", () => {
     const migration = readFileSync("supabase/migrations/20261229000100_model_links_same_workspace.sql", "utf8");
     expect(migration).toContain(`'${LINKED_RECORD_NOT_FOUND}'`);
+    // The amend route reads the refused link from the detail.
+    expect(migration).toContain("DETAIL = link_column || '=' || (new_row ->> link_column)");
   });
 });
 
@@ -100,7 +121,7 @@ describe("amending a plan whose adopted version links to another workspace", () 
   const copied = (table: string) => tables[table].filter((row) => row.version_id === "created");
 
   beforeEach(() => {
-    failing.clear();
+    namesLink = true;
     for (const table of Object.keys(tables)) delete tables[table];
     const action = { version_id: ids.adopted, content_node_id: null };
     Object.assign(tables, {
@@ -121,20 +142,17 @@ describe("amending a plan whose adopted version links to another workspace", () 
           evidence_document_id: ids.foreign,
         },
       ],
-      kb_documents: [
-        { id: ids.mine, workspace_id: ids.workspace },
-        { id: ids.foreign, workspace_id: ids.other },
-      ],
-      projects: [
-        { id: ids.project, workspace_id: ids.workspace },
-        { id: ids.foreignProject, workspace_id: ids.other },
-      ],
-      programs: [{ id: ids.foreignProgram, workspace_id: ids.other }],
+      // This person can read none of the linked records, as a member cannot read a contract document.
+      kb_documents: [],
+      projects: [],
+      programs: [],
     });
   });
 
-  it("copies everything except the links the database would refuse", async () => {
-    expect((await amend()).status).toBe(201);
+  it("copies every link the database accepts, readable or not, and counts the ones it refuses", async () => {
+    const response = await amend();
+    expect(response.status).toBe(201);
+    expect((await response.json()).linksLeftOut).toBe(4);
     expect(copied("land_use_plan_content_nodes").map((row) => [row.title, row.evidence_document_id])).toEqual([
       ["Kept", ids.mine],
       ["Left out", null],
@@ -153,8 +171,8 @@ describe("amending a plan whose adopted version links to another workspace", () 
     ]);
   });
 
-  it("creates nothing when the linked records cannot be checked", async () => {
-    failing.add("kb_documents");
+  it("creates nothing when a refusal does not say which link", async () => {
+    namesLink = false;
     expect((await amend()).status).toBe(500);
     expect(tables.land_use_plan_versions).toHaveLength(1);
     expect(copied("land_use_plan_content_nodes")).toEqual([]);

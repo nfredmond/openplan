@@ -2,11 +2,10 @@ import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
-import { readLinkedRecords } from "@/lib/api/link-changes";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { loadLandUsePlanAccess } from "@/lib/land-use-plans/api";
 import { createApiAuditLogger } from "@/lib/observability/audit";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { isWriteFailure, LINKED_RECORD_NOT_FOUND, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 
 const paramsSchema = z.object({ planId: z.string().uuid() });
 const payloadSchema = z.object({ baseVersionId: z.string().uuid().optional() }).strict();
@@ -76,29 +75,32 @@ export async function POST(request: NextRequest, context: Context) {
 
   // An older version can hold a link to a record outside this workspace. The
   // database refuses to store one again, so the copy leaves that link out
-  // instead of leaving the plan with no way to be amended.
+  // instead of leaving the plan with no way to be amended. Only the database can
+  // say which: this person may not be allowed to read a document that belongs here.
   const nodes = nodesResult.data ?? [];
   const actions = actionsResult.data ?? [];
-  const inWorkspace = (table: string, ids: Array<string | null>) =>
-    readLinkedRecords<{ id: string }, { message: string }>(ids.filter((id) => id !== null), (batch) =>
-      access.supabase.from(table).select("id").eq("workspace_id", access.plan.workspace_id).in("id", batch));
-  const [documents, projects, programs] = await Promise.all([
-    inWorkspace("kb_documents", [...nodes, ...actions].map((row) => row.evidence_document_id)),
-    inWorkspace("projects", actions.map((action) => action.project_id)),
-    inWorkspace("programs", actions.map((action) => action.program_id)),
-  ]);
-  if (documents.error || projects.error || programs.error) return abandon("Failed to check the records this version links to");
-  const keep = (records: { data: Array<{ id: string }> | null }, id: string | null) =>
-    records.data?.some((record) => record.id === id) ? id : null;
+  let linksLeftOut = 0;
+  async function insertCopies(table: "land_use_plan_content_nodes" | "land_use_plan_implementation_actions", copies: Array<Record<string, unknown>>) {
+    for (;;) {
+      const { error } = await access.supabase.from(table).insert(copies);
+      if (error?.message !== LINKED_RECORD_NOT_FOUND) return error;
+      // The refusal names one link, as 'column=id'. Each round takes one out, so this ends.
+      const [column, id] = (error.details ?? "").split("=");
+      const refused = copies.filter((copy) => id && copy[column] === id);
+      if (!refused.length) return error;
+      for (const copy of refused) copy[column] = null;
+      linksLeftOut += refused.length;
+    }
+  }
 
   const nodeIdMap = new Map<string, string>();
   for (const node of nodes) nodeIdMap.set(node.id, randomUUID());
   if (nodes.length) {
-    const { error } = await access.supabase.from("land_use_plan_content_nodes").insert(nodes.map((node) => ({
+    const error = await insertCopies("land_use_plan_content_nodes", nodes.map((node) => ({
       id: nodeIdMap.get(node.id), workspace_id: access.plan.workspace_id, version_id: versionId,
       parent_node_id: node.parent_node_id ? nodeIdMap.get(node.parent_node_id) ?? null : null,
       node_kind: node.node_kind, requirement_key: node.requirement_key, title: node.title, body: node.body,
-      sort_order: node.sort_order, evidence_document_id: keep(documents, node.evidence_document_id), evidence_url: node.evidence_url,
+      sort_order: node.sort_order, evidence_document_id: node.evidence_document_id, evidence_url: node.evidence_url,
       created_by: access.userId,
     })));
     if (error) return abandon("Failed to copy plan content into the amendment");
@@ -129,11 +131,9 @@ export async function POST(request: NextRequest, context: Context) {
     }
   }
   if (actions.length) {
-    const { error } = await access.supabase.from("land_use_plan_implementation_actions").insert(actions.map((item) => ({
+    const error = await insertCopies("land_use_plan_implementation_actions", actions.map((item) => ({
       ...item, workspace_id: access.plan.workspace_id, version_id: versionId,
       content_node_id: item.content_node_id ? nodeIdMap.get(item.content_node_id) ?? null : null,
-      project_id: keep(projects, item.project_id), program_id: keep(programs, item.program_id),
-      evidence_document_id: keep(documents, item.evidence_document_id),
       status: "not_started", created_by: access.userId,
     })));
     if (error) return abandon("Failed to copy implementation actions into the amendment");
@@ -141,5 +141,5 @@ export async function POST(request: NextRequest, context: Context) {
   const activateResult = await access.supabase.from("land_use_plans").update({ current_working_version_id: versionId }).eq("id", access.plan.id).select("id").maybeSingle();
   if (isWriteFailure(activateResult.error)) return abandon("Failed to activate the amendment");
   if (writeMatchedNoRows(activateResult)) return noRowsMatchedResponse({ subject: "land use plan", targetWasVerified: true });
-  return NextResponse.json({ versionId, versionNumber: nextNumber, versionKind }, { status: 201 });
+  return NextResponse.json({ versionId, versionNumber: nextNumber, versionKind, linksLeftOut }, { status: 201 });
 }
