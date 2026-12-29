@@ -187,6 +187,7 @@ describe("the lapse date is reachable from the project funding lane", () => {
     // The date is still shown — reading it is not a write.
     expect(screen.getByText("2027-06-30")).toBeInTheDocument();
     expect(screen.queryByLabelText("Award lapse date")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Award conditions" })).toBeInTheDocument();
   });
 
   it("links an awarded call to its award form only for a reader with programs.write", () => {

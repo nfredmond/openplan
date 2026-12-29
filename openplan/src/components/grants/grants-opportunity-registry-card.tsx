@@ -320,7 +320,7 @@ export function GrantsOpportunityRegistryCard({
           )
         ) : null}
 
-        {pursuitKind === "grant" && opportunity.project ? <Link className="text-sm font-semibold underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Award conditions</Link> : null}
+        {projectLinkOptions && pursuitKind === "grant" && opportunity.project ? <Link className="text-sm font-semibold underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Award conditions</Link> : null}
         {opportunity.has_source_backed_issuance ? <p className="text-sm">An award notice is on file. It does not change the status or decision above.</p> : null}
         <FundingOpportunityApplicationWorkspace
           opportunityId={opportunity.id}
@@ -413,6 +413,7 @@ export function GrantsOpportunityRegistryCard({
         <FundingOpportunityDeadlineEditor
           opportunityId={opportunity.id}
           workspaceId={opportunity.workspace_id}
+          opensAt={opportunity.opens_at}
           closesAt={opportunity.closes_at}
           decisionDueAt={opportunity.decision_due_at}
           decisionState={opportunity.decision_state}

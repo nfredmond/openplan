@@ -303,6 +303,12 @@ describe("ProjectRtpLinker plan editing access", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("puts the plan's cost control at the address the plan page links to", () => {
+    const { container } = render(<ProjectRtpLinker {...PROPS} canWrite />);
+    const target = container.querySelector<HTMLElement>("#project-rtp-cost-link-1")!;
+    expect(within(target).getByRole("button", { name: "Edit cost" })).toBeInTheDocument();
+  });
+
   it("restores writer controls when a reader receives plan editing access", () => {
     const { rerender } = render(<ProjectRtpLinker {...PROPS} />);
     openScoring();

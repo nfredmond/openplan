@@ -244,7 +244,7 @@ export function RtpProgrammeLists({
                               No cost recorded
                               {addProjects && entry.project?.id ? (
                                 <Link
-                                  href={`/projects/${entry.project.id}#project-rtp-cycle`}
+                                  href={`/projects/${entry.project.id}#project-rtp-cost-${entry.id}`}
                                   aria-label={`Add the plan cost for ${entry.project.name}`}
                                   className="module-inline-action ml-2"
                                 >

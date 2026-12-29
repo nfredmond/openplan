@@ -638,7 +638,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         }
         description={
           cycle.summary?.trim() ||
-          "No cycle summary yet. Add the planning scope, board posture, and intended public-facing narrative for this update."
+          "No cycle summary yet."
         }
       />
 

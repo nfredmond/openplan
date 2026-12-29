@@ -327,6 +327,13 @@ describe("toFundingOpportunityDraft", () => {
     expect(draft.cadenceLabel).toBe("grants.gov posted: verify current timing in the NOFO.");
   });
 
+  it("leaves out an opening after the closing, which a save would refuse", () => {
+    const draft = toFundingOpportunityDraft(opportunity({ openDate: "2026-09-01", closeDate: "2026-08-31" }));
+    expect(draft.opensAt).toBeUndefined();
+    expect(draft.closesAt).toBe("2026-08-31T23:59:59.000Z");
+    expect(toFundingOpportunityDraft(opportunity({ openDate: "2026-08-31", closeDate: "2026-08-31" })).opensAt).toBe("2026-08-31T00:00:00.000Z");
+  });
+
   it("leaves forecasted notices on the route's upcoming default", () => {
     expect(toFundingOpportunityDraft(opportunity({ status: "forecasted" })).status).toBeUndefined();
   });
