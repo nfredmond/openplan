@@ -130,7 +130,9 @@ describe("GtfsRouteFrequency", () => {
     // 1,070 is the median of two days and the trip count of neither, so the cell names it.
     expect(within(main).getByText("Median 1,070 trips")).toBeInTheDocument();
     expect(within(main).getByText("1,040 to 1,100 by day")).toBeInTheDocument();
-    expect(within(main).getByText("Tuesday, Wednesday, Thursday: no trips recorded")).toBeInTheDocument();
+    // No route in this feed has a row for these days, so they were never counted.
+    expect(within(main).getByText("Tuesday, Wednesday, Thursday: no count")).toBeInTheDocument();
+    expect(within(main).queryByText(/: no trips recorded/)).toBeNull();
     expect(within(main).getByText("Median peak headway 15 min")).toBeInTheDocument();
     expect(within(main).getByText("Busiest hour 07:00")).toBeInTheDocument();
     expect(within(main).getByText("Trips in 16 of 18 hours (median)")).toBeInTheDocument();

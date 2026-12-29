@@ -10,6 +10,7 @@ import {
   routeFrequencyCsv,
   routeFrequencyDatesCounted,
   routeFrequencyMissingDays,
+  routeFrequencyUncountedDays,
   routeFrequencyPeakHours,
   type RouteFrequencyLine,
   type RouteServiceDayRow,
@@ -222,12 +223,24 @@ describe("the route frequency table", () => {
   });
 
   it("names a weekday with no stored row instead of averaging past it", () => {
-    const monToThu = WEEKDAYS.slice(0, 4).map((name) => day(ROUTE_10_OUT, name, 40));
-    const weekday = group(buildRouteFrequencyTable(monToThu).lines[0], "weekday");
+    const monToWed = WEEKDAYS.slice(0, 3).map((name) => day(ROUTE_10_OUT, name, 40));
+    // Another route runs on Thursday, so the feed counted that day. No route has a Friday row.
+    const table = buildRouteFrequencyTable([...monToWed, day(ROUTE_10_BACK, "thursday", 12)]);
+    const weekday = group(line(table.lines, "r10", 0), "weekday");
 
     expect(weekday.tripsPerDay).toBe(40);
     expect(weekday.varies).toBe(true);
-    expect(routeFrequencyMissingDays(weekday)).toBe("Friday");
+    expect(routeFrequencyMissingDays(weekday)).toBe("Thursday");
+    expect(routeFrequencyUncountedDays(weekday)).toBe("Friday");
+
+    // The file keeps the two apart as well.
+    const file = routeFrequencyCsv({ feedName: "Feed", serviceWindow: "", caveats: [], table });
+    const rows = file.split("\n");
+    const columns = rows[rows.indexOf("") + 1].split(",");
+    const out = csvDataRows(file)[0].split(",");
+    expect(out[columns.indexOf("Weekday days without recorded trips")]).toBe("Thursday");
+    expect(out[columns.indexOf("Weekday days with no count")]).toBe("Friday");
+    expect(columns).not.toContain("Saturday days with no count");
   });
 
   it("marks a headway as a minimum when the busiest hour held one trip", () => {

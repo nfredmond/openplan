@@ -11,6 +11,8 @@ import {
   ROUTE_FREQUENCY_NO_SERVICE,
   routeFrequencyDatesCounted,
   routeFrequencyMissingDays,
+  routeFrequencyUncountedDays,
+  ROUTE_FREQUENCY_NO_COUNT,
   routeFrequencyPeakHours,
   routeFrequencyRouteLabel,
   type RouteFrequencyDayGroup,
@@ -54,6 +56,7 @@ function DayGroupCell({ group }: { group: RouteFrequencyDayGroup | undefined }) 
     return <span className="text-muted-foreground">{group ? missingTripCount(group) : "Count unavailable"}</span>;
   }
   const missing = routeFrequencyMissingDays(group);
+  const uncounted = routeFrequencyUncountedDays(group);
   const peakHours = routeFrequencyPeakHours(group);
   // Several stored days make every figure a median, and the cell says so.
   const median = group.daysCounted > 1;
@@ -71,6 +74,11 @@ function DayGroupCell({ group }: { group: RouteFrequencyDayGroup | undefined }) 
       {missing && (
         <span className="block text-muted-foreground">
           {missing}: {ROUTE_FREQUENCY_NO_SERVICE.toLowerCase()}
+        </span>
+      )}
+      {uncounted && (
+        <span className="block text-muted-foreground">
+          {uncounted}: {ROUTE_FREQUENCY_NO_COUNT}
         </span>
       )}
       {group.peakHeadwayMinutes !== null && (
