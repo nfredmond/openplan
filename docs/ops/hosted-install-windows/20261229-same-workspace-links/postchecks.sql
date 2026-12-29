@@ -53,10 +53,13 @@ BEGIN
         AND NOT has_table_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')
         AND NOT has_table_privilege('service_role', c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')
     UNION ALL
-    SELECT 'recorded clear insert checks author, budget and role', count(*), 1
+    SELECT 'recorded clear policies as written, and no others', count(*), 2
       FROM pg_catalog.pg_policy p
-      WHERE p.polrelid = to_regclass('public.project_budget_clears') AND p.polcmd = 'a'
-        AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%created_by%budget_amount IS NULL%workspace_member_can_write%'
+      WHERE p.polrelid = to_regclass('public.project_budget_clears')
+        AND (SELECT md5(string_agg(replace(format('%s %s %s %s %s %s', d.polname, d.polcmd, d.polpermissive, d.polroles::regrole[],
+                                                  pg_get_expr(d.polqual, d.polrelid), pg_get_expr(d.polwithcheck, d.polrelid)), 'public.', ''),
+                                   E'\n' ORDER BY d.polname COLLATE "C"))
+               FROM pg_catalog.pg_policy d WHERE d.polrelid = p.polrelid) = '1f6cddf6f3c92c9a37e0a8a3c0bd2ae5'
     UNION ALL
     SELECT 'decision insert still requires a writer', count(*), 1
       FROM pg_catalog.pg_policy p JOIN pg_catalog.pg_class c ON c.oid = p.polrelid

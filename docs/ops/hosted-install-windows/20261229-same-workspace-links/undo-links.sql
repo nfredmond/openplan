@@ -1,12 +1,11 @@
--- Removes 20261229000100 to 20261229000300. Run it in one transaction, at any
--- time, before or after the other undo. It changes no stored row. Links between
--- workspaces can be saved again afterwards. Remove the three matching history
--- entries in the same transaction, only if every step succeeds.
+-- Removes 20261229000100 to 20261229000300. Works at any time, before or after
+-- the other undo. It changes no stored row. Links between workspaces can be
+-- saved again afterwards. Send it to the hosted database as a new migration:
+-- see Undo in the README. The old history rows stay.
 --
 -- Dropping a trigger takes ACCESS EXCLUSIVE on its table until the commit, so
--- reads and writes on 39 tables wait. If a lock takes more than a second,
--- everything rolls back. Run it again then.
-SET LOCAL lock_timeout = '1s';
+-- reads and writes on 39 tables wait. The kit sets a lock timeout of one second.
+-- After a timeout everything rolls back.
 DO $undo$
 DECLARE t record;
 BEGIN

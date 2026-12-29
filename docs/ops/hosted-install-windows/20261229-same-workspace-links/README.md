@@ -1,8 +1,12 @@
 # Workspace links, program edits and budget clears
 
-December 29, 2026. The first three migrations make the database refuse a link from a
-record in one workspace to a record in another, for every writer. They add
-three functions and 49 triggers. They change no table, policy or stored row.
+December 29, 2026. For the links listed in
+[prechecks/10-old-links.sql](prechecks/10-old-links.sql), the first three migrations
+make the database refuse a link from a record in one workspace to a record in
+another, for every writer. They add three functions and 49 triggers. They change
+no table, policy or stored row. Other links are not covered. One is known to
+accept a project in another workspace, before and after these files:
+`aerial_missions.project_id`. It is left for a later migration.
 Code already on `main` works with them installed, except on records whose stored
 links already break the rule. See [Old links](#old-links) before installing.
 
@@ -67,17 +71,40 @@ These are the SHA-256 values of the files tested here.
 | [prechecks/10-old-links.sql](prechecks/10-old-links.sql) | Read only. Lists stored links the rule would refuse today, as counts and ids. A result does not stop the installation, but read [Old links](#old-links) first. |
 | [prechecks/20-program-links.sql](prechecks/20-program-links.sql) | Lists program ids and counts above 500. These do not block installation. |
 | [prechecks/30-budget-history.sql](prechecks/30-budget-history.sql) | Lists ids and counts of approved clears recognized by wording. No backfill or decision review is required to install. |
-| [postchecks.sql](postchecks.sql) | Run in the installation transaction. For the first three files it compares each function's body, settings, owner and grants, and all 49 triggers, with fixed values. A later edit to one of those files needs new values here. For the last two it checks the parts that matter. Any difference stops the installation. |
+| [postchecks.sql](postchecks.sql) | Run in the installation transaction. For the first three files it compares each function's body, settings, owner and grants, and all 49 triggers, with fixed values. A later edit to one of those files needs new values here. For the last two it checks the parts that matter, and that `project_budget_clears` has exactly its two policies as written. Any difference stops the installation. |
 | [undo-links.sql](undo-links.sql) | Removes the first three files. Works at any time, also after a budget clear is recorded. |
 | [undo-program-and-budget.sql](undo-program-and-budget.sql) | Removes the last two files. Refuses once a budget clear is recorded. After that keep the history and repair forward. |
 
-The two undo files do not depend on each other. Run each in its own transaction.
-Dropping a trigger takes ACCESS EXCLUSIVE on its table until the commit, so
-`undo-links.sql` makes reads and writes wait on 39 tables. The other file does
-that to `project_budget_clears` and `project_decisions`. Both set a lock timeout of
-one second, and a timeout rolls everything back. An app built with these
-migrations still expects them, so a comparison with the health route lists the
-removed ones as missing.
+## Undo
+
+The kit has no undo step, and its read and probe modes keep no change. Send an undo
+to the hosted database as a new migration, in a new window.
+
+1. On a branch from the installed commit, copy the undo file unchanged to
+   `openplan/supabase/migrations/<version>_undo_same_workspace_links.sql` or
+   `<version>_undo_program_and_budget_clears.sql`. The version must be later than the
+   newest one in the hosted history. Commit it. The kit reads the file from that commit.
+2. Write a new `plan.json` with that one file, its SHA-256 and `"selfWrapped": false`.
+   Set `history` to the count and newest version read from the hosted database. Leave
+   out `postchecks`, because this folder's checks expect the five migrations.
+3. Follow steps 14 to 20 of the [kit README](../../../../scripts/ops/hosted-install/README.md),
+   with a fresh capture, a rehearsal on the restored copy, a dry run and one installation.
+4. Merge the new file through a pull request. Name it in the changelog and remove the live
+   tests for what it undid. `undo-program-and-budget.sql` drops a table, so it also needs
+   an entry in `openplan/src/test/migrations/no-destructive-migration.test.ts`.
+
+The old history rows stay, and the undo adds its own. Until the pull request is live,
+the deep health check lists the new version as extra, which does not fail it. To bring
+the rule or the functions back later, write another new migration.
+
+The two undo files do not depend on each other and can go in either order. Dropping a
+trigger takes ACCESS EXCLUSIVE on its table until the commit, so `undo-links.sql` makes
+reads and writes wait on 39 tables. The other file does that to `project_budget_clears`
+and `project_decisions`. The kit sets a lock timeout of one second, and a timeout rolls
+everything back. On December 29, 2026, the kit rehearsed and installed both files on a
+private copy, in both orders. They held locks for 286 to 1,657 ms, against the kit's limit
+of 2,000 ms. The longest times came while plain catalog reads on that computer were also
+slow, so rehearse when it is quiet.
 
 ## Old links
 
@@ -90,6 +117,7 @@ that copy. Run [prechecks/10-old-links.sql](prechecks/10-old-links.sql) first.
 | `land_use_plan_content_nodes`, `land_use_plan_implementation_actions` | Amending or revising that plan, on `main` only. It answers "Failed to copy plan content into the amendment" or "Failed to copy implementation actions into the amendment", and the new version is removed. The new app leaves the old link out and says so. |
 | `models.scenario_set_id` | Starting any run of that model, on `main` and in the new app. |
 | `model_runs.model_id`, `.scenario_set_id` or `.scenario_entry_id` | Starting a replacement run from that run's saved population, on `main` and in the new app. |
+| `model_runs.source_analysis_run_id` | Promoting that run to a scenario, on `main` and in the new app. `main` answers "Failed to update scenario entry attachment". The new app answers "A linked record was not found in this workspace." Nothing is saved. |
 | `plan_links`, `model_links` | Changing that plan's or model's links, on `main` only, if a later step of the save fails. That save removes the old links first and puts them all back in one statement. One bad link refuses that statement, and every link on the record is lost. The new app only adds and removes the links that changed. |
 
 If the precheck returns none of these, there is nothing to do. If it returns any,

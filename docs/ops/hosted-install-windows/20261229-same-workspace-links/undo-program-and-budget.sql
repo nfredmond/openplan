@@ -1,12 +1,10 @@
--- Removes 20261229000400 and 20261229000500. Run it in one transaction. It
--- refuses once a budget clear is recorded: keep that history and repair forward.
--- Remove the two matching history entries in the same transaction, only if every
--- step succeeds.
+-- Removes 20261229000400 and 20261229000500. It refuses once a budget clear is
+-- recorded: keep that history and repair forward. Send it to the hosted database
+-- as a new migration: see Undo in the README. The old history rows stay.
 --
 -- Dropping the table takes ACCESS EXCLUSIVE on it and on project_decisions until
--- the commit, so reads and writes on both wait. If a lock takes more than a
--- second, everything rolls back. Run it again then.
-SET LOCAL lock_timeout = '1s';
+-- the commit, so reads and writes on both wait. The kit sets a lock timeout of
+-- one second. After a timeout everything rolls back.
 LOCK TABLE public.project_budget_clears IN SHARE ROW EXCLUSIVE MODE;
 DO $guard$
 BEGIN
