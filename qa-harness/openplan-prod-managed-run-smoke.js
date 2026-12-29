@@ -259,7 +259,7 @@ async function main() {
     summary.notes.push('Scenario entry attachment updated to the launched analysis run.');
 
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByText('Linked to Corridor Analysis.', { exact: true }).first().waitFor({ timeout: 20000 });
+    await page.getByText('Linked to Corridor analysis.', { exact: true }).first().waitFor({ timeout: 20000 });
     await page.locator(`a[href="/explore?runId=${summary.sourceAnalysisRunId}#analysis-run-history"]`).first().waitFor({ timeout: 20000 });
     await screenshot('prod-managed-run-02-model-history');
 

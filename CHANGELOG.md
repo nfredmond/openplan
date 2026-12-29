@@ -51,6 +51,9 @@ Install the database changes before you deploy, in this order. They add tables a
 - Scenario forms confirm when an entry is saved, clear corrected errors and show the range for shares.
 - A small crash or transit stop density prints as less than 0.1, never as 0. Run summaries give each missing-data reason once.
 - Printed reports keep a heading with the text or figures that follow.
+- Trip Generation points to the saved results when a finished run has no headline figures.
+- Results, reports and the Planner Agent say when transit stops were not measured or no crash source answered. Grant packets say the crash source is not recorded instead of printing "Unknown".
+- The travel modeling sequence marks the road network done only once it has been built. Before the first run it points to the AequilibraE run, which builds the network.
 
 **Getting around**
 
@@ -59,6 +62,8 @@ Install the database changes before you deploy, in this order. They add tables a
 - Times are written one way on screens, in notices and in plan documents, such as Dec 28, 2026, 8:39 PM HST.
 - The activity download names the person and the record for each action.
 - The Planner Agent says plainly when nothing needs attention.
+- Create a project links open the form from any page.
+- The mission area editor uses plain words for points and shapes and gives its directions once. Viewers see whether an area has been drawn.
 
 ### Working faster and with fewer dead ends (December 24 to 29, 2026)
 
