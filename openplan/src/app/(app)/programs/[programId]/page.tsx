@@ -1277,6 +1277,7 @@ export default async function ProgramDetailPage({
       {canEdit ? (
         <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
           <ProgramDetailControls
+            calendar={workspaceCalendar}
             // The form keeps its choices between reloads, so choices left empty by a failed read must not survive it.
             key={linksUnreadable ? "links-unreadable" : "links-read"}
             program={program}

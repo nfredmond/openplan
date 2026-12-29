@@ -223,6 +223,11 @@ export function timeZoneInputLabel(calendar: WorkspaceCalendar | null | undefine
   return calendar.timeZone;
 }
 
+/** The same, for a caller whose calendar is missing only when it could not be read. */
+export function workspaceZoneLabel(calendar: WorkspaceCalendar | null | undefined): string {
+  return calendar ? timeZoneInputLabel(calendar) : "UTC, workspace calendar unavailable";
+}
+
 /** Explain a UTC fallback without mistaking a failed read for an unset zone. */
 export function workspaceCalendarNotice(calendar: (WorkspaceCalendar & { readError?: string | null }) | null): string | null {
   if (!calendar || calendar.readError) return "Dates use UTC because the workspace calendar is unavailable.";
@@ -235,8 +240,7 @@ export function formatWorkspaceRecordTime(
   calendar: WorkspaceCalendar | null
 ): string {
   if (!value) return "date not recorded";
-  const label = calendar ? timeZoneInputLabel(calendar) : "UTC, workspace calendar unavailable";
-  return formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE, label) ?? "date unavailable";
+  return formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE, workspaceZoneLabel(calendar)) ?? "date unavailable";
 }
 
 /**

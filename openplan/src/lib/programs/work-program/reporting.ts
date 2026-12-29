@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { addDays } from "@/lib/dashboard/coming-up";
 import { date, workProgramDraftSchema, type WorkProgramDraft } from "./schema";
 import { reconcileStructuredWorkProgram } from "./reconciliation";
 
@@ -32,6 +33,35 @@ export type ActualVersion = { id: string; entry_id: string; version: number; rev
 export type ReportingPeriod = { id: string; name: string; starts_on: string; ends_on: string; baseline_id: string | null; source_cutoff: string; version: number; state: "draft" | "review" | "returned" | "issued" | "correcting"; progress: PeriodProgress[]; note: string; review_snapshot: ReportSnapshot | null };
 export type ReportSnapshot = { reimbursement?: import("./reimbursement").ReimbursementSnapshot; schemaVersion: 1; workingPreview?: true; period: ReportingPeriod; baseline: { id: string; revision: number; content_sha256: string; content_json: WorkProgramDraft; source_ids: string[] }; actuals: ActualVersion[]; valuationHistory: ActualVersion[]; reviewNote: string; issueNote?: string };
 export type PeriodReport = { id: string; period_id: string; version: number; snapshot: ReportSnapshot; snapshot_hash: string; issued_at: string; corrects_report_id: string | null };
+
+/**
+ * An unsaved period. Given the last one, it starts the day after and carries what is still open: the
+ * elements and tasks, their outstanding work and their issues. Completed work and estimates are new
+ * facts, so they start blank. The baseline carries over only while it is still adopted.
+ */
+export function newReportingPeriod(last?: ReportingPeriod, adopted: ReadonlySet<string> = new Set()): ReportingPeriod {
+ return {
+  id: crypto.randomUUID(), name: "", starts_on: last ? addDays(last.ends_on, 1) : "", ends_on: "",
+  baseline_id: last?.baseline_id && adopted.has(last.baseline_id) ? last.baseline_id : null,
+  source_cutoff: new Date().toISOString(), version: 0, state: "draft",
+  progress: (last?.progress ?? []).map(({ elementId, taskId, outstanding, issues }) => ({ elementId, taskId, asOf: "", completed: "", outstanding, issues, remainingHours: null, remainingCost: null, estimateBasis: "" })),
+  note: "", review_snapshot: null,
+ };
+}
+/** Whether a progress row points at an element, and a task if it names one, in this baseline. */
+export function progressInBaseline(row: PeriodProgress, baseline: { content_json: WorkProgramDraft } | undefined): boolean {
+ const element = baseline?.content_json.elements.find(e => e.id === row.elementId);
+ return Boolean(element && (row.taskId === null || element.tasks.some(t => t.id === row.taskId)));
+}
+/** The first progress row that cannot be saved yet, in words, or null. */
+export function progressProblem(progress: readonly PeriodProgress[], baseline: { content_json: WorkProgramDraft } | undefined): string | null {
+ if (progress.length && !baseline) return "Choose an adopted baseline, or remove the progress rows.";
+ for (const [i, row] of progress.entries()) {
+  if (!progressInBaseline(row, baseline)) return `Choose an element for progress row ${i + 1}.`;
+  if (!row.asOf) return `Add an estimate date to progress row ${i + 1}.`;
+ }
+ return null;
+}
 
 /** Fixed decimal arithmetic remains exact beyond JavaScript's safe integer range. */
 export function cents(value: string): bigint {

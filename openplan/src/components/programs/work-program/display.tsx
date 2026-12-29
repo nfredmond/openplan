@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, type ReactNode } from "react";
-import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkspaceRecordTime, UTC_TIME_ZONE, workspaceZoneLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 const WORDS: Record<string, string> = {
   not_prepared: "Not made yet", queued: "Waiting to start", running: "In progress", succeeded: "Finished",
@@ -20,14 +20,20 @@ const EVENT_WORDS: Record<string, string> = {
 export const reimbursementEventWord = (kind: string) => EVENT_WORDS[kind] ?? workProgramWord(kind);
 
 const CalendarContext = createContext<WorkspaceCalendar | null>(null);
-/** Gives every part of the work program the workspace calendar its saved times are shown on. */
-export function WorkProgramCalendar({ calendar, children }: { calendar: WorkspaceCalendar; children: ReactNode }) {
+/** Gives every part of the work program the workspace calendar its times are shown and entered on. Null when it could not be read. */
+export function WorkProgramCalendar({ calendar, children }: { calendar: WorkspaceCalendar | null; children: ReactNode }) {
   return <CalendarContext.Provider value={calendar}>{children}</CalendarContext.Provider>;
 }
 /** Formats a saved time on the workspace calendar, naming its zone. */
 export function useSavedTime(): (value: string) => string {
   const calendar = useContext(CalendarContext);
   return useCallback((value: string) => formatWorkspaceRecordTime(value, calendar), [calendar]);
+}
+
+/** The zone a date or time is entered in here, and how its label names it. UTC when the calendar could not be read. */
+export function useEntryZone(): { timeZone: string; zoneLabel: string } {
+  const calendar = useContext(CalendarContext);
+  return { timeZone: calendar?.timeZone ?? UTC_TIME_ZONE, zoneLabel: workspaceZoneLabel(calendar) };
 }
 
 /** File checksums and record IDs: kept for anyone verifying a file, folded away for everyone else. */

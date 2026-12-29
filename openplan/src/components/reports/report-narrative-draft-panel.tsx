@@ -81,9 +81,8 @@ export function ReportNarrativeDraftPanel({
         <div className="module-section-heading">
           <h2 className="module-section-title">Section narrative drafts</h2>
           <p className="module-section-description">
-            Draft the summary section as grounded prose, review every flagged sentence, then accept
-            or dismiss. Only accepted drafts appear in generated packets, always labeled as
-            AI-assisted; everything else in the packet stays deterministic.
+            Draft the summary with AI, check every flagged sentence, then accept or dismiss it. Only
+            accepted drafts appear in the report, always labeled as AI-assisted.
           </p>
         </div>
         <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-violet-500/12 text-violet-700 dark:text-violet-300">

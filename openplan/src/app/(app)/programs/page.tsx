@@ -684,7 +684,7 @@ export default async function ProgramsPage({
           // The id stays on this wrapper, which the page owns, so links to
           // #create-program still land on the button.
           <div id="create-program" className="scroll-mt-24">
-            <ProgramCreator projects={projectsData ?? []} />
+            <ProgramCreator projects={projectsData ?? []} calendar={workspaceCalendar} />
           </div>
         }
       >

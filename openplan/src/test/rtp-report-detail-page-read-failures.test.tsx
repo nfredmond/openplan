@@ -597,7 +597,8 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     if (role === "owner") {
       expect(screen.getByText("Use the generation control to save the first packet file.")).toBeInTheDocument();
       expect(screen.getByText("Use the generation control to save an HTML packet preview.")).toBeInTheDocument();
-      expect(screen.getByText("Choose and order the sections. Reset returns to the usual set for this stage.")).toBeInTheDocument();
+      const structure = screen.getByRole("heading", { name: "Packet structure" }).closest("article")!;
+      expect(structure.querySelector(".module-section-description")).toBeNull();
       expect(screen.getByRole("button", { name: /^(Re)?generate (HTML|PDF) packet$/i })).toBeInTheDocument();
       expect(screen.queryByText("A workspace editor can generate the first packet file.")).not.toBeInTheDocument();
     } else {
@@ -624,7 +625,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(structure).toHaveTextContent("Saved report sections could not be read. Reload this page to try again.");
     expect(within(structure).queryByText("No sections configured")).not.toBeInTheDocument();
     expect(structure).not.toHaveTextContent("This packet record has no sections yet.");
-    expect(structure).not.toHaveTextContent(/Choose and order the sections|Review the saved section order/);
+    expect(structure).not.toHaveTextContent(/Review the saved section order/);
     expect(screen.getByText("Files: 1")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href",
       "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");

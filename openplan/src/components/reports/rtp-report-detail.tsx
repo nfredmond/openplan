@@ -624,7 +624,6 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Public comments and responses</h2>
-                <p className="module-section-description">Public engagement and comments on this plan now.</p>
               </div>
             </div>
             <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
@@ -783,9 +782,11 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Packet structure</h2>
-                <p className="module-section-description">{currentContext.enabledSectionKeys === null
-                  ? "Section order and inclusion could not be read."
-                  : canWrite ? "Choose and order the sections. Reset returns to the usual set for this stage." : "Review the saved section order and inclusion below."}</p>
+                {currentContext.enabledSectionKeys === null || !canWrite ? (
+                  <p className="module-section-description">{currentContext.enabledSectionKeys === null
+                    ? "Section order and inclusion could not be read."
+                    : "Review the saved section order and inclusion below."}</p>
+                ) : null}
               </div>
             </div>
             {currentContext.enabledSectionKeys === null ? (
@@ -822,7 +823,6 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Generation history</h2>
-                <p className="module-section-description">Files generated for this report.</p>
               </div>
               <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-sky-500/12 text-sky-700 dark:text-sky-300">
                 <FileOutput className="h-5 w-5" />
@@ -900,7 +900,6 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Latest HTML packet</h2>
-                <p className="module-section-description">The newest HTML file.</p>
               </div>
             </div>
             {latestHtml ? (

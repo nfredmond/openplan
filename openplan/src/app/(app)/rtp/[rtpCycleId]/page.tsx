@@ -914,9 +914,6 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           <div className="module-section-header">
             <div className="module-section-heading">
               <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Cycle-linked projects</h2>
-              <p className="module-section-description">
-                The RTP chapter workflow and project portfolio now sit under the same cycle record, with real funding posture pulled from project funding profiles and awards.
-              </p>
             </div>
             <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
               <FolderKanban className="h-5 w-5" />
@@ -1211,9 +1208,6 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           <div className="module-section-header">
             <div className="module-section-heading">
               <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Comment-response records</h2>
-              <p className="module-section-description">
-                Keep the RTP packet, planwide review target, and moderated public input tied to the same cycle before board closeout.
-              </p>
             </div>
             <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-amber-500/12 text-amber-700 dark:text-amber-300">
               <MessageSquare className="h-5 w-5" />

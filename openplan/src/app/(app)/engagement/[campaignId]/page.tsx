@@ -1250,9 +1250,9 @@ export default async function EngagementCampaignDetailPage({
                 <p className="module-section-label">Participation insights</p>
                 <h2 className="module-section-title">Heatmap and spatial hotspots</h2>
                 <p className="module-section-description">
-                  Where residents engaged, the mix of what they said, and a screening-grade test for
-                  statistically elevated clusters of negative sentiment, the spatial signal no pure
-                  comment tool surfaces. Not an inferential or representativeness finding.
+                  Where residents engaged, what they said, and a screening test for clusters of
+                  negative comments. It is a screen, not a statistical finding, and does not show
+                  whether respondents represent the community.
                 </p>
               </div>
             </div>

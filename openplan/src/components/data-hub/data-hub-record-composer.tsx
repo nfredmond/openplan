@@ -49,7 +49,7 @@ import {
 } from "@/lib/data-sources/record-input";
 import {
   instantFromWallClock,
-  timeZoneInputLabel,
+  workspaceZoneLabel,
   UTC_TIME_ZONE,
   type WorkspaceCalendar,
 } from "@/lib/time/workspace-calendar";
@@ -245,7 +245,7 @@ export function DataHubRecordComposer({
   // Run times are typed and shown on the workspace's clock, not the browser's
   // or the server's, so the time a planner enters is the time the page shows.
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
-  const zoneLabel = calendar ? timeZoneInputLabel(calendar) : "UTC, workspace calendar unavailable";
+  const zoneLabel = workspaceZoneLabel(calendar);
   // What to say when a run names neither. A list that could not be read is
   // not an empty one: telling that planner to add a connector invites a
   // duplicate of one they already have.

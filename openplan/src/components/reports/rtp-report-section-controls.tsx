@@ -160,7 +160,7 @@ export function RtpReportSectionControls({
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" variant="outline" size="sm" onClick={resetToPreset} disabled={isSaving}>
           <RotateCcw className="h-4 w-4" />
-          Reset to preset
+          Reset to usual sections
         </Button>
         <Button type="button" size="sm" onClick={handleSave} disabled={isSaving || !hasChanges}>
           {isSaving ? (
