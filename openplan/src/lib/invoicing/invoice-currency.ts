@@ -1,5 +1,5 @@
 import { MONEY_DISPLAY_LOCALE, formatMoney, isSupportedCurrency } from "@/lib/money/format";
-import { compareMoney, moneyCents } from "@/lib/money/optional-amount";
+import { compareMoney, moneyCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import type { EngagementBilledSummary } from "./receivables";
 
 /** Said once beside an engagement's sums, which are written as plain figures. */
@@ -50,5 +50,14 @@ export function formatCurrencySubtotals(
     if (amount === null) return [`an unavailable amount in ${entry.currency ?? "no stated currency"}`];
     return compareMoney(amount, 0) > 0 ? [formatInvoiceMoney(amount, entry.currency)] : [];
   });
+  return joinAmounts(parts);
+}
+
+function joinAmounts(parts: string[]): string {
   return parts.length <= 2 ? parts.join(" and ") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+}
+
+/** One client invoice amount for each currency, never added together: "CA$500.00, $20.00 and 6.00 (no currency stated)". */
+export function formatInvoiceTotals(totals: ReadonlyArray<{ amount: ExactMoneyAmount; currency: string | null }>): string {
+  return joinAmounts(totals.map(({ amount, currency }) => formatInvoiceMoney(amount, currency)));
 }

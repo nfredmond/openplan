@@ -1,8 +1,8 @@
 import { analysisRunHref } from "@/lib/analysis/run-link";
+import { REQUEST_AMOUNT_NOT_KNOWN, requestAmount } from "@/lib/grants/award-currency";
 import { submittalAwardTitle } from "@/lib/projects/submittal-award";
 import {
   withdrawnLabel,
-  fmtCurrency,
   recordCodeLabel,
   toneForDecision,
   toneForDeliverableStatus,
@@ -23,6 +23,12 @@ import type {
   SubmittalRow,
   TimelineItem,
 } from "./_types";
+
+/** "CA$300.00 net", or why the amount is not shown. */
+function requestNet(item: BillingInvoice): string {
+  const net = requestAmount(item, item.fundingAward);
+  return net ? `${net} net` : REQUEST_AMOUNT_NOT_KNOWN;
+}
 
 type StageGateDecisionRow = {
   id: string;
@@ -117,7 +123,7 @@ export function buildProjectTimelineItems({
       id: `invoice-${item.id}`,
       type: "invoice",
       title: item.invoice_number,
-      description: `${fmtCurrency(item.net_amount)} net${item.submitted_to ? ` · ${item.submitted_to}` : ""}`,
+      description: `${requestNet(item)}${item.submitted_to ? ` · ${item.submitted_to}` : ""}`,
       at: item.invoice_date || item.created_at,
       badge: `Invoice · ${recordCodeLabel(item.status)}`,
       tone: toneForInvoiceStatus(item.status),

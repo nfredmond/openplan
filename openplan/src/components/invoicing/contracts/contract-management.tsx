@@ -8,23 +8,24 @@ import { cents, decimalText } from "@/lib/programs/work-program/reporting";
 import { useEffect,useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import type { ActualVersion,ContractCommand,ContractState } from "@/lib/invoicing/contracts/schema";
+import type { ActualVersion,ContractActual,ContractCommand,ContractState } from "@/lib/invoicing/contracts/schema";
 import { currentActuals,reconcileContract,contractMetrics,type Rollup } from "@/lib/invoicing/contracts/reconciliation";
 import { ContractImportForm } from "./import-form";
 import { BaselineForm } from "./baseline-form";
-import { ActualForm } from "./actual-form";
+import { ActualForm,sameEntry } from "./actual-form";
 import { ManagementForm } from "./management-forms";
 import { ContractAccessPanel, ReceivedInvoicePanel } from "./agency-reconciliation";
 import { AccountingReconciliation } from "./accounting-reconciliation";
 import { DeliveryManagement } from "./delivery-management";
 import { SettlementManagement, AcceptanceManagement, CloseoutManagement } from "./settlement-closeout";
 import { CalculationJobs } from "./calculation-jobs";
-import { EntryOwner,Field,RecordedAt,actualName,inputClass,retainedDraftKey } from "./fields";
+import { EntryOwner,Field,RecordedAt,actualName,dropRetainedDraft,inputClass } from "./fields";
 import { TechnicalDetails } from "@/components/programs/work-program/display";
 import { MasterTermsPanel } from "./master-terms";
 import { useEntryRefusal } from "@/components/ui/entry-refusal";
 import { RetrySave,useFocusNotice } from "@/components/ui/retry-save";
 import { HELD_SAVE,dropKeptSave,sendRecoverableSave } from "@/lib/http/recoverable-save";
+import { expectedUserHeader } from "@/lib/http/expected-user";
 import { contractCommandName } from "@/lib/invoicing/contracts/command-name";
 const tabs=["Position","Baselines","Master terms","Actuals","Rates","Remaining work","Billing","Received invoices","Accounting","Access","Settlement","Acceptance","Closeout","Snapshots"] as const;
 const metricNames:Record<typeof contractMetrics[number],string>={incurred:"Cost",commitments:"Committed",payments:"Payments",credits:"Credits",hours:"Hours"};
@@ -32,7 +33,9 @@ const billingDirections:Record<string,string>={outgoing:"Billing: invoices sent 
 /** `userId` is the signed-in person: a save or an unfinished entry kept in this browser is offered to nobody else.
  * `timeZone` is the workspace calendar's zone: every date a form fills in is today on it. Absent means UTC. */
 export function ContractManagement({userId,initial,timeZone}:{userId:string;initial:ContractState;timeZone?:string}) {
- const [state,setState]=useState(initial),[requestedTab,setTab]=useState<typeof tabs[number]>("Position"),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[pending,setPending]=useState<ContractCommand|null>(null),[correcting,setCorrecting]=useState<ActualVersion|undefined>();
+ const [state,setState]=useState(initial),[requestedTab,setTab]=useState<typeof tabs[number]>("Position"),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[pending,setPending]=useState<ContractCommand|null>(null),[correcting,setCorrecting]=useState<ActualVersion|undefined>(),[savedEntry,setSavedEntry]=useState<ContractActual|undefined>();
+ // Set once the kept save is refused because someone else is signed in: "refused" when no try can have been saved, "unsure" when one may have been.
+ const [notOwner,setNotOwner]=useState<"refused"|"unsure"|null>(null);
  const refusal=useEntryRefusal(),{confirm,confirmDialog}=useConfirmDialog();
  const [downloads,setDownloads]=useState<Record<string,{id:string;status:string}>>({});
  const endpoint=`/api/invoicing/engagements/${state.engagement.id}/management`,key=`contract-pending:${userId}:${state.engagement.id}`,unownedKey=`contract-pending:${state.engagement.id}`,admin=["owner","admin","pm","finance"].includes(state.role),finance=["owner","admin","finance"].includes(state.role),owner=["owner","admin"].includes(state.role);
@@ -45,31 +48,34 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  async function send(command:ContractCommand,boxName=(field:string)=>field){
   setMessage("");refusal.clear();
   const over=pending?null:overpaymentFrom(state,command);
-  if(over&&!await confirm({headline:"More than the open balance",prompt:`Invoice ${over.number} has an open balance of ${contractMoney(over.open,over.currency)}.`,consequence:`Saving this leaves it overpaid by ${contractMoney(over.overpaid,over.currency)}.`,confirmLabel:"Save it",cancelLabel:"Go back",tone:"caution"}))return false;
+  if(over&&!await confirm({headline:"More than the open balance",prompt:`Invoice ${over.number} has an open balance of ${contractMoney(over.open,over.currency)}.`,consequence:`Saving this leaves ${[over.overpaid&&`it overpaid by ${contractMoney(over.overpaid,over.currency)}`,over.creditBalance&&`a credit balance of ${contractMoney(over.creditBalance,over.currency)}`].filter(Boolean).join(" and ")}.`,confirmLabel:"Save it",cancelLabel:"Go back",tone:"caution"}))return false;
   setBusy(true);
   try{
-   const result=await sendRecoverableSave(endpoint,key,command,pending);
+   const result=await sendRecoverableSave(endpoint,key,command,pending,userId);
+   if(result.outcome==="unknown"||result.outcome==="held")setNotOwner(was=>was&&"unsure");
    if(result.outcome==="unknown"){setPending(command);notice.focus();return false;}
    if(result.outcome==="held"){setPending(result.command);if(!refusal.refuse({error:HELD_SAVE}))tellAtTop(HELD_SAVE);return false;}
-   const retry=!!pending;setPending(null);
+   // Refused only because someone else is signed in: it waits here for its owner, and what is on the page stays.
+   if(result.outcome==="refused"&&result.kept){setNotOwner(was=>!pending||was==="refused"?"refused":"unsure");setPending(command);tellAtTop(`${result.body.error} The save is kept here for them.`);return false;}
+   const retry=!!pending;setPending(null);setNotOwner(null);
    if(result.outcome==="refused"){
     const {body}=result;
     if(retry)await reload().catch(()=>{});
     if(retry||!refusal.refuse({...body,field:body.field&&boxName(body.field)}))tellAtTop(body.error??"This was not saved. Try again.");
     return false;
    }
-   if(command.kind==="actual"){const version=state.actuals.find(v=>v.entry_id===command.entryId&&v.version===command.expectedVersion);localStorage.removeItem(retainedDraftKey(userId,`contract-actual:${state.engagement.id}:${version?.id??"new"}`));}
+   if(command.kind==="actual"){const version=state.actuals.find(v=>v.entry_id===command.entryId&&v.version===command.expectedVersion);dropRetainedDraft<ContractActual>(userId,`contract-actual:${state.engagement.id}:${version?.id??"new"}`,kept=>sameEntry(kept,command));setSavedEntry(command);}
    const done=result.body.jobId?"The calculation is waiting to start. You can leave this page.":command.kind==="bill"&&result.body.invoiceId?"Draft invoice prepared. Open Invoicing to review and send it.":"Saved.";
    const read=await reload().then(()=>true,()=>false);
    refusal.say(read?done:"Saved. Reload the page to see it.",tellAtTop);
    return true;
   }finally{setBusy(false);}
  }
- async function report(id:string,format:"pdf"|"xlsx",prepare:boolean){setMessage("");refusal.clear();setBusy(true);try{const url=`/api/invoicing/engagements/${state.engagement.id}/management/reports?reportId=${id}&format=${format}`;const response=await fetch(url,{method:prepare?"POST":"GET"});const body=await response.json();if(!response.ok)throw new Error(body.error);if(prepare)refusal.say("Report queued in Documents. Refresh its status when the worker finishes.",tellAtTop);else if(body.document)setDownloads(d=>({...d,[`${id}:${format}`]:body.document}));else refusal.say("Report has not been prepared yet.",tellAtTop);}catch(e){const error=prepare?describeRequestFailure(e,"prepare the report"):describeReadFailure(e,"check the report");if(!refusal.refuse({error}))tellAtTop(error);}finally{setBusy(false);}}
+ async function report(id:string,format:"pdf"|"xlsx",prepare:boolean){setMessage("");refusal.clear();setBusy(true);try{const url=`/api/invoicing/engagements/${state.engagement.id}/management/reports?reportId=${id}&format=${format}`;const response=await fetch(url,{method:prepare?"POST":"GET",headers:expectedUserHeader(userId)});const body=await response.json();if(!response.ok)throw new Error(body.error);if(prepare)refusal.say("Report queued in Documents. Refresh its status when the worker finishes.",tellAtTop);else if(body.document)setDownloads(d=>({...d,[`${id}:${format}`]:body.document}));else refusal.say("Report has not been prepared yet.",tellAtTop);}catch(e){const error=prepare?describeRequestFailure(e,"prepare the report"):describeReadFailure(e,"check the report");if(!refusal.refuse({error}))tellAtTop(error);}finally{setBusy(false);}}
  let position:ReturnType<typeof reconcileContract>|undefined,error="";if(admin)try{position=reconcileContract(state);}catch(e){error=e instanceof Error?e.message:"Contract totals could not be reconciled";}
  let invoices:ReturnType<typeof settlementPosition>=[];if(admin)try{invoices=settlementPosition(state);}catch(e){error=e instanceof Error?e.message:"Invoice balances unavailable";}
  const agreementInvoices=invoices.filter(i=>i.direction===position?.billingDirection);
- const cash=(metric:"payments"|"credits"|"retention"|"open"|"overpaid")=>position?.pendingReceived||!["received","outgoing"].includes(position?.billingDirection??"")||agreementInvoices.some(i=>i.currency!==(position?.currency??"unassessed"))?null:decimalText(agreementInvoices.reduce((sum,i)=>sum+cents(metric==="open"||metric==="overpaid"?splitBalance(i)[metric]??"0":i[metric]),BigInt(0)));
+ const cash=(metric:"payments"|"credits"|"retention"|"open"|"overpaid"|"creditBalance")=>position?.pendingReceived||!["received","outgoing"].includes(position?.billingDirection??"")||agreementInvoices.some(i=>i.currency!==(position?.currency??"unassessed"))?null:decimalText(agreementInvoices.reduce((sum,i)=>sum+cents(metric==="open"||metric==="overpaid"||metric==="creditBalance"?splitBalance(i)[metric]??"0":i[metric]),BigInt(0)));
  const billedUnknown=!position||position.pendingReceived?"":position.undatedInvoices.length?"An invoice was sent without an invoice date or a sent date, so the billed total is not known. Void it and issue a corrected one.":position.currencyMismatch?"Invoices state a different currency, or none, so the billed total is not known.":"";
  const latestForecast=state.delivery?.forecasts.at(-1),currentForecast=latestForecast?.input_hash===state.delivery?.inputHash?latestForecast?.content.result:undefined;
  // Baselines, entries, rates, bills and deliverables belong to a project, and the save refuses them without
@@ -87,7 +93,7 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  {!linked&&state.role!=="consultant"&&<p className="rounded border p-3">This contract has no project. {owner?<><Link className="underline" href={`/invoicing?direction=receivables&workspaceId=${state.engagement.workspace_id}#contract-${state.engagement.id}`}>Choose one in Edit contract</Link> to add a baseline, entries or bills.</>:"A workspace owner or administrator must choose one before anyone can add a baseline, entries or bills."}</p>}
  <div ref={notice.ref} tabIndex={-1} className="space-y-3">
  {message&&<p className="rounded border p-3" role="status">{message}</p>}
- {pending&&<RetrySave what={contractCommandName(pending,currency)} busy={busy} onRetry={()=>void send(pending)} onDismiss={()=>setPending(dropKeptSave(key,pending))}/>}
+ {pending&&<RetrySave what={contractCommandName(pending,currency)} busy={busy} refused={notOwner==="refused"} onRetry={()=>void send(pending)} onDismiss={notOwner?undefined:()=>setPending(dropKeptSave(key,pending))}/>}
  {unowned&&<div role="alert" className="flex flex-wrap items-center gap-3 rounded border p-3"><p className="text-sm">This browser kept an earlier save and we cannot tell whose it is. Check below whether it was saved before you enter it again.</p><Button variant="outline" onClick={()=>{localStorage.removeItem(unownedKey);setUnowned(false);}}>I checked, dismiss it</Button></div>}
  </div>
  {admin&&<CalculationJobs engagementId={state.engagement.id} onCompleted={async()=>{await reload();setMessage("The calculation is done. Its result is below.");}}/>}
@@ -102,7 +108,7 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  {position.pendingReceived&&<p role="alert">A received invoice still needs approval, so the billed and remaining fee are not known yet.</p>}
  {billedUnknown&&<p role="alert">{billedUnknown}</p>}
  {latestForecast&&!currentForecast&&<p role="alert">The saved forecast is out of date. Review the changes under Remaining work before you use its totals.</p>}
- <div className="grid gap-3 sm:grid-cols-3">{[["Internal cost to date",position.total.incurred],[position.billingLabel,position.grossBilled],["Retention",state.closeout?cash("retention"):position.retention],["Payments",state.closeout?cash("payments"):position.total.payments],["Open invoice balances",cash("open")],...(agreementInvoices.some(i=>splitBalance(i).overpaid)?[["Overpaid, to be returned",cash("overpaid")]]:[]),["Fee not billed yet",position.grossFeeRemaining],[latestForecast?"Cost to date plus reviewed forecast":"Cost to date plus earlier estimate",latestForecast?currentForecast?.actualPlusRemaining??null:position.actualPlusRemaining]].map(([label,value])=><div key={label} className="rounded border p-4"><p className="text-sm text-muted-foreground">{label}</p><p className="text-xl tabular-nums">{money(value)}</p></div>)}</div>
+ <div className="grid gap-3 sm:grid-cols-3">{[["Internal cost to date",position.total.incurred],[position.billingLabel,position.grossBilled],["Retention",state.closeout?cash("retention"):position.retention],["Payments",state.closeout?cash("payments"):position.total.payments],["Open invoice balances",cash("open")],...(agreementInvoices.some(i=>splitBalance(i).overpaid)?[["Overpaid, to be returned",cash("overpaid")]]:[]),...(agreementInvoices.some(i=>splitBalance(i).creditBalance)?[["Credit balance, to be reviewed",cash("creditBalance")]]:[]),["Fee not billed yet",position.grossFeeRemaining],[latestForecast?"Cost to date plus reviewed forecast":"Cost to date plus earlier estimate",latestForecast?currentForecast?.actualPlusRemaining??null:position.actualPlusRemaining]].map(([label,value])=><div key={label} className="rounded border p-4"><p className="text-sm text-muted-foreground">{label}</p><p className="text-xl tabular-nums">{money(value)}</p></div>)}</div>
  <p className="text-sm text-muted-foreground">Cost does not show progress or a finish date.</p>
  {position.staffBudgetRemainders.length>0&&<h3 className="font-semibold">Approved task and staff budgets</h3>}{position.staffBudgetRemainders.map(b=><div key={b.task.id} className="rounded border p-3"><p className="font-medium">{b.task.title}: fee {money(b.task.fee,"not set")}; internal cost {money(b.task.cost,"not set")}; hours {b.task.hours??"not set"}</p>{b.task.staff.map(s=><p key={s.staffId}>{state.staff.find(p=>p.id===s.staffId)?.name??"Someone no longer listed"}: cost {money(s.cost,"not set")}; hours {s.hours??"not set"}</p>)}<p>Not given to anyone: cost {money(b.cost,"not set")}; hours {b.hours??"not set"}.{b.unknownCost+b.unknownHours>0&&` Some staff have no cost or hours set.`}</p>{b.task.scope&&<p className="text-sm text-muted-foreground">{b.task.scope}</p>}</div>)}
  {position.byTask.length?<>{table("By task",position.byTask)}{table("By person",position.byStaff)}{table("By deliverable",position.byDeliverable)}</>:<p>No approved work or costs yet.</p>}
@@ -114,7 +120,7 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  {!position.unresolved.length&&!state.unmappedTime.length&&!state.unmappedSpend.length&&!state.unmappedSpendCount&&<p>Nothing to finish.</p>}
  </>}{!admin&&<><p>{state.role==="consultant"?(state.openForWork===false?"This contract is closed. Your invoices are still under Received invoices.":state.openForWork!==true?"We could not tell whether this contract is open. Reload the page before you send an invoice.":"Use Received invoices to send an invoice or correct a returned one."):"Your assigned work and draft time are here. Costs are shown to project managers and finance only."}</p>{state.baselines.filter(b=>b.state==="approved").at(-1)?.content.tasks.map(t=><div key={t.id} className="rounded border p-3"><h3 className="font-semibold [overflow-wrap:anywhere]">{t.title}</h3><p>{t.scope}</p><p>Agreed deadline: {t.deadline??"Not set"}</p></div>)}</>}</section>}
  {tab==="Baselines"&&admin&&<section className="space-y-6"><BaselineForm key={state.baselines.at(-1)?.version??0} state={state} send={send} busy={blocked}/>{finance&&state.baselines.at(-1)?.state==="proposed"&&<ManagementForm kind="approve" state={state} send={send} busy={blocked}/>}<h2 className="font-semibold">Baseline history</h2>{!state.baselines.length&&<p>No baseline yet.</p>}{state.baselines.map(b=><details key={b.id} className="rounded border p-4"><summary>Version {b.version}: {inWords(b.state)} · {b.content.title}</summary><p className="mt-3 whitespace-pre-wrap">{b.content.scope}</p><p>Fee {contractMoney(b.content.fee,b.content.currency,"not set")}; cost {contractMoney(b.content.cost,b.content.currency,"not set")}; hours {b.content.hours??"not set"}</p><p>{b.approval_evidence||"No approval recorded"}</p><TechnicalDetails>Baseline ID: {b.id}. Checksum (SHA-256): {b.content_hash}</TechnicalDetails></details>)}</section>}
- {tab==="Actuals"&&<section className="space-y-6">{linked&&finance&&<ContractImportForm state={state} onSaved={reload} timeZone={timeZone}/>}<ActualForm key={correcting?.id??"new"} state={state} send={send} busy={blocked} timeZone={timeZone} correcting={correcting} onSaved={()=>setCorrecting(undefined)}/>{correcting&&<Button variant="outline" onClick={()=>setCorrecting(undefined)}>Return to new entry</Button>}<h2 className="font-semibold">Entries</h2>{!state.actuals.length&&<p>{state.role==="member"?"You have no entries.":"No entries yet."}</p>}{currentActuals(state.actuals).sort((a,b)=>a.command.entryDate.localeCompare(b.command.entryDate)||a.command.sourceKey.localeCompare(b.command.sourceKey)||a.entry_id.localeCompare(b.entry_id)).map(v=><div key={v.id} className="space-y-2 rounded border p-4"><p className="font-medium [overflow-wrap:anywhere]">{actualName(v,state)}</p><p>{[inWords(v.command.category),inWords(v.command.status),v.hours!==null&&`${v.hours} hours`,admin&&money(v.amount,"No cost yet")].filter(Boolean).join(" · ")}</p><TechnicalDetails>ID: {v.command.sourceKey}. {v.command.sourceReference}. Version {v.version}.</TechnicalDetails><Button variant="outline" disabled={blocked||(!admin&&(v.command.status!=="draft"||v.member_can_correct===false))} onClick={()=>setCorrecting(v)} aria-label={`Correct ${actualName(v,state)}`}>Correct</Button></div>)}</section>}
+ {tab==="Actuals"&&<section className="space-y-6">{linked&&finance&&<ContractImportForm state={state} onSaved={reload} timeZone={timeZone}/>}<ActualForm key={correcting?.id??"new"} state={state} send={send} busy={blocked} timeZone={timeZone} correcting={correcting} saved={savedEntry} onSaved={()=>setCorrecting(undefined)}/>{correcting&&<Button variant="outline" onClick={()=>setCorrecting(undefined)}>Return to new entry</Button>}<h2 className="font-semibold">Entries</h2>{!state.actuals.length&&<p>{state.role==="member"?"You have no entries.":"No entries yet."}</p>}{currentActuals(state.actuals).sort((a,b)=>a.command.entryDate.localeCompare(b.command.entryDate)||a.command.sourceKey.localeCompare(b.command.sourceKey)||a.entry_id.localeCompare(b.entry_id)).map(v=><div key={v.id} className="space-y-2 rounded border p-4"><p className="font-medium [overflow-wrap:anywhere]">{actualName(v,state)}</p><p>{[inWords(v.command.category),inWords(v.command.status),v.hours!==null&&`${v.hours} hours`,admin&&money(v.amount,"No cost yet")].filter(Boolean).join(" · ")}</p><TechnicalDetails>ID: {v.command.sourceKey}. {v.command.sourceReference}. Version {v.version}.</TechnicalDetails><Button variant="outline" disabled={blocked||(!admin&&(v.command.status!=="draft"||v.member_can_correct===false))} onClick={()=>setCorrecting(v)} aria-label={`Correct ${actualName(v,state)}`}>Correct</Button></div>)}</section>}
  {tab==="Master terms"&&admin&&<MasterTermsPanel state={state} send={send} busy={busy}/>}
  {tab==="Access"&&owner&&<ContractAccessPanel state={state} send={send} busy={busy}/>}
  {tab==="Received invoices"&&state.role!=="member"&&<ReceivedInvoicePanel state={state} send={send} busy={busy} timeZone={timeZone}/>}

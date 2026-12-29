@@ -8,9 +8,9 @@ import {
   awardLeftOutReason, awardMoneyCurrency, awardsLeftOutText, countLeftOut, isRescindedAward, managedInvoiceTotals, storageMoney,
   type AwardsLeftOut,
 } from "@/lib/grants/award-handoff";
-import { formatCurrencyTotals } from "@/lib/grants/award-currency";
+import { formatCurrencyTotals, requestCurrency, type RequestAward } from "@/lib/grants/award-currency";
 import { groupByCurrency } from "@/lib/money/currency-mix";
-import { DEFAULT_MONEY_CURRENCY, isSupportedCurrency } from "@/lib/money/format";
+import { DEFAULT_MONEY_CURRENCY } from "@/lib/money/format";
 import { moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 
 export type AwardClosureFacts = {
@@ -163,15 +163,16 @@ function requestCounts(figure: RequestFigure, status: string): boolean {
 }
 
 /**
- * Net request money, added only within one currency. A request with no award
- * terms uses the register's dollars; one made under award terms needs a
- * currency of its own. A request whose money cannot be added is counted with
- * its reason and never blanks the others. A rescinded award's requests stay in:
- * they were still asked for and paid.
+ * Net request money, added only within one currency, by the rule each row uses
+ * (`requestCurrency`). `awards` holds the awards the requests are linked to; a
+ * request whose award is not among them may be under its terms. A request whose
+ * money cannot be added is counted with its reason and never blanks the others.
+ * A rescinded award's requests stay in: they were still asked for and paid.
  */
-export function requestTotals(records: readonly BillingInvoiceRecordLike[], figure: RequestFigure): {
+export function requestTotals(records: readonly BillingInvoiceRecordLike[], figure: RequestFigure, awards: readonly RequestAward[]): {
   totals: Array<{ amount: ExactMoneyAmount; currency: string }>; leftOut: AwardsLeftOut[];
 } {
+  const awardById = new Map(awards.map((award) => [award?.id, award]));
   const skipped: string[] = [];
   const usable: Array<{ currency: string; net: bigint }> = [];
   for (const row of records) {
@@ -180,16 +181,14 @@ export function requestTotals(records: readonly BillingInvoiceRecordLike[], figu
     const counted = requestCounts(figure, status);
     const leaveOut = (reason: string) => { if (counted || !known) skipped.push(reason); };
     if (!known) { leaveOut("status not recognized"); continue; }
-    const ordinary = !row.award_handoff_revision_id && !row.handoff_applicable_revision_id && !row.currency_code;
-    if (!ordinary && (!row.award_handoff_revision_id || !isSupportedCurrency(row.currency_code))) {
-      leaveOut("no award terms or currency to add it under");
-      continue;
-    }
+    const currency = requestCurrency(row, row.funding_award_id ? awardById.get(row.funding_award_id) : null);
+    if (!currency) { leaveOut("no award terms or currency to add it under"); continue; }
+    const ordinary = !row.award_handoff_revision_id;
     try {
       const gross = storageMoney(row.amount!, "invoice");
       const net = ordinary ? computeNetInvoiceAmount(gross, row.retention_amount, row.retention_percent) : storageMoney(row.net_amount!, "invoice");
       if (!ordinary && moneyCents(gross) - moneyCents(storageMoney(row.retention_amount!, "invoice")) !== moneyCents(net)) throw new Error("disagree");
-      usable.push({ currency: ordinary ? DEFAULT_MONEY_CURRENCY : row.currency_code!, net: counted ? moneyCents(net) : BigInt(0) });
+      usable.push({ currency, net: counted ? moneyCents(net) : BigInt(0) });
     } catch { leaveOut("amount missing or not valid"); }
   }
   if (usable.length === 0 && skipped.length === 0) usable.push({ currency: DEFAULT_MONEY_CURRENCY, net: BigInt(0) });
@@ -202,13 +201,13 @@ export function requestTotals(records: readonly BillingInvoiceRecordLike[], figu
 }
 
 /** "$3,000.00 and CA$500.00", or "Unassessed" when no request could be added. */
-export function requestTotalsText(records: readonly BillingInvoiceRecordLike[], figure: RequestFigure): string {
-  return formatCurrencyTotals(requestTotals(records, figure).totals);
+export function requestTotalsText(records: readonly BillingInvoiceRecordLike[], figure: RequestFigure, awards: readonly RequestAward[]): string {
+  return formatCurrencyTotals(requestTotals(records, figure, awards).totals);
 }
 
 /** "1 request left out: amount missing or not valid." for a line that shows these figures, or nothing. */
-export function requestsLeftOutText(records: readonly BillingInvoiceRecordLike[]): string {
-  return requestTotals(records, "requested").leftOut.map((item) => awardsLeftOutText(item, "request")).join(" ");
+export function requestsLeftOutText(records: readonly BillingInvoiceRecordLike[], awards: readonly RequestAward[]): string {
+  return requestTotals(records, "requested", awards).leftOut.map((item) => awardsLeftOutText(item, "request")).join(" ");
 }
 
 type ReimbursementSummary = {

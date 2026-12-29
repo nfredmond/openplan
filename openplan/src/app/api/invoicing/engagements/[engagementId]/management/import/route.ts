@@ -9,7 +9,7 @@ import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-se
 import { createApiAuditLogger } from "@/lib/observability/audit";
 const schema=z.object({requestId:z.string().uuid(),csv:z.string().max(2000000),filename:z.string().min(1).max(240),mapping:z.partialRecord(z.enum(contractImportFields),z.string()),defaults:contractActualSchema.extend({sourceKey:z.string(),description:z.string(),sourceReference:z.string()}),commit:z.boolean()}).strict();
 export async function POST(request:NextRequest,context:{params:Promise<{engagementId:string}>}) {
- const {engagementId}=await context.params,access=await contractAccess(engagementId);
+ const {engagementId}=await context.params,access=await contractAccess(engagementId,request);
  const audit=createApiAuditLogger("invoicing.contract.import",request);
  if(access.response)return access.response;
  if(!["owner","admin","finance"].includes(access.state.role)||readAssistantExecutionSource(request)!=="manual")return NextResponse.json({error:"Management imports require a human owner or administrator"},{status:403});
