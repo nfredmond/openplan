@@ -104,10 +104,9 @@ export async function readCitableProjectRuns(
   if (linkError) return { data: null, error: linkError };
   const runs =
     kind === "modelRunId"
-      ? supabase.from("model_runs").select("id, title:run_title, status, created_at").eq("status", "succeeded")
-      : supabase.from("runs").select("id, title, created_at");
+      ? supabase.from("model_runs").select("id, title:run_title, status, created_at").eq("workspace_id", project.workspace_id).eq("status", "succeeded")
+      : supabase.from("runs").select("id, title, created_at").eq("workspace_id", project.workspace_id);
   const { data, error } = await runs
-    .eq("workspace_id", project.workspace_id)
     .or(filter)
     .order("created_at", { ascending: false })
     .limit(50);
