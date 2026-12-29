@@ -286,12 +286,12 @@ export function ExploreRunComparisonCard({
                       <div className="analysis-comparison-headline-card-head">
                         <div>
                           <p className="analysis-comparison-headline-label">{delta.label}</p>
-                          <p className="analysis-comparison-headline-value">
-                            {delta.incomparable ? "Not comparable" : formatDelta(delta.delta)}
-                            {!delta.incomparable && delta.deltaPct !== null ? (
-                              <span> ({formatDelta(delta.deltaPct)}%)</span>
-                            ) : null}
-                          </p>
+                          {delta.delta !== null ? (
+                            <p className="analysis-comparison-headline-value">
+                              {formatDelta(delta.delta)}
+                              {delta.deltaPct !== null ? <span> ({formatDelta(delta.deltaPct)}%)</span> : null}
+                            </p>
+                          ) : null}
                         </div>
                         {/*
                           "No change" IS THE ONE THING THIS MUST NOT SAY when the
@@ -353,12 +353,12 @@ export function ExploreRunComparisonCard({
                         ) : null}
                       </div>
                       <div className="analysis-comparison-support-value">
-                        <p>
-                          {delta.incomparable ? "Not comparable" : formatDelta(delta.delta)}
-                          {!delta.incomparable && delta.deltaPct !== null
-                            ? ` (${formatDelta(delta.deltaPct)}%)`
-                            : ""}
-                        </p>
+                        {delta.delta !== null ? (
+                          <p>
+                            {formatDelta(delta.delta)}
+                            {delta.deltaPct !== null ? ` (${formatDelta(delta.deltaPct)}%)` : ""}
+                          </p>
+                        ) : null}
                         <StatusBadge tone={delta.incomparable ? "warning" : statusTone}>
                           {delta.incomparable
                             ? "Not comparable"

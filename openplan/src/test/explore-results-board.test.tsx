@@ -295,6 +295,12 @@ describe("ExploreResultsBoard", () => {
     expect(Boolean(screen.queryByText(/^Fetched:/))).toBe(censusAvailable);
   });
 
+  it("states a refusal only once per score or supporting figure", () => {
+    render(<ExploreResultsBoard analysisResult={buildAnalysisResult()} comparisonRun={buildComparisonRun({ metrics: {} })}
+      queryText="Access" currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
+    expect(screen.getAllByText(/^(Not comparable|No comparison)$/)).toHaveLength(8);
+  });
+
   it("renders comparison context and clears the pinned baseline", () => {
     const onClearComparison = vi.fn();
 
