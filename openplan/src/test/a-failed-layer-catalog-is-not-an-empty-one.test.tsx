@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -138,18 +138,21 @@ function layerListing() {
   };
 }
 
+type Catalog = "fails" | "reads" | "recovers";
+
 /**
- * @param catalog `"fails"` for a request that never lands, `"reads"` for a
+ * @param catalog `"recovers"` fails twice, then reads. `"fails"` for a request that never lands, `"reads"` for a
  * catalog that comes back normally.
  */
-function stubbedFetch(catalog: "fails" | "reads") {
+function stubbedFetch(catalog: Catalog) {
+  let failuresLeft = catalog === "recovers" ? 2 : catalog === "fails" ? Infinity : 0;
   return vi.fn((input: unknown) => {
     const url = String(input);
     if (url.startsWith("/api/workspace-gis/layers")) {
       // A connection that drops, rather than a 500: it is the case with no
       // response body at all to fall back on, and the one a planner's flaky
       // office wifi actually produces.
-      if (catalog === "fails") return Promise.reject(new Error("network is unreachable"));
+      if (failuresLeft-- > 0) return Promise.reject(new Error("network is unreachable"));
       return Promise.resolve({
         ok: true,
         status: 200,
@@ -164,7 +167,7 @@ function stubbedFetch(catalog: "fails" | "reads") {
   }) as unknown as typeof fetch;
 }
 
-async function renderShell(catalog: "fails" | "reads") {
+async function renderShell(catalog: Catalog) {
   vi.resetModules();
   process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN = "pk.test-token-for-the-backdrop";
   global.fetch = stubbedFetch(catalog);
@@ -205,10 +208,29 @@ describe("a layer catalog that could not be read is not a workspace with no laye
 
     // It names what happened…
     expect(text).toMatch(/could not load/i);
-    // …and, crucially, refuses the inference the empty list would invite.
-    expect(text).toMatch(/not a statement that there are none/i);
-    // …and tells the planner what to do next.
-    expect(text).toMatch(/reload/i);
+    // …under the agency heading, without saying there are none…
+    expect(screen.getByRole("heading", { name: "Agency map layers" })).toBeInTheDocument();
+    expect(screen.queryByText(/none yet|no layers/i)).toBeNull();
+    // …and offers what to do next.
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+  });
+
+  it("keeps focus on Try again through a second failure, then hands it to the panel", async () => {
+    await renderShell("recovers");
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("Loading map layers…")).toHaveAttribute("role", "status");
+    expect(retry).toHaveAttribute("aria-disabled", "true");
+    expect(retry).toHaveFocus();
+
+    await screen.findByRole("alert");
+    expect(screen.getByRole("button", { name: "Try again" })).toHaveFocus();
+    fireEvent.click(retry);
+    expect(await screen.findByText("Parcels")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.getByRole("complementary", { name: "Map layers" })).toHaveFocus();
   });
 
   it("says nothing of the kind when the catalog reads normally", async () => {

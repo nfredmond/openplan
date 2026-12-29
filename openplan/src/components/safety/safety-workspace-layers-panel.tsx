@@ -148,7 +148,7 @@ export function SafetyWorkspaceLayersPanel({ catalog }: { catalog: LayerCatalog 
       ) : null}
     </section>
     <section className="rounded-lg border p-4 text-sm">
-      <AerialOrthoLayersPanel compact />
+      <AerialOrthoLayersPanel compact mapReady={catalog.mapReady} />
     </section>
     </div>
   );

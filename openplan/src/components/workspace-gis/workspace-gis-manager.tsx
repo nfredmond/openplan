@@ -29,6 +29,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { LayerListRetry } from "@/components/cartographic/workspace-layer-notice";
 import { navLabel } from "@/components/nav/nav-registry";
 import { MAP_SURFACE_ROUTES } from "@/lib/navigation/map-surfaces";
 import {
@@ -110,24 +111,19 @@ export function WorkspaceGisManager({
       )}
 
       {error ? (
-        <p className="op-gis-manager__error" role="alert">
-          {error}
-          <button
-            type="button"
-            className="block min-h-11 underline"
-            disabled={retrying}
-            onClick={async () => {
+        <div className="op-gis-manager__error">
+          <LayerListRetry
+            error={retrying ? null : error}
+            onRetry={async () => {
               setRetrying(true);
               await reload();
               setRetrying(false);
             }}
-          >
-            Try again
-          </button>
-        </p>
+          />
+        </div>
       ) : null}
 
-      {retrying || (listings === null && !error) ? <p role="status">Loading map layers…</p> : null}
+      {listings === null && !error ? <p role="status">Loading map layers…</p> : null}
 
       {listings !== null && listings.length === 0 && !error ? (
         <p className="op-gis-manager__empty">

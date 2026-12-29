@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type mapboxgl from "mapbox-gl";
 import { deploymentMapEngine, labelFontsFor } from "@/lib/maps/map-engine";
 import { whenStyleAccepts } from "@/lib/maps/when-style-accepts";
@@ -123,6 +123,7 @@ export function useWorkspaceGisMapBinding({
     registerWorkspaceLayers,
     registerWorkspaceCatalogError,
     workspaceCatalogError,
+    workspaceCatalogRetry,
     workspaceLayerVisibility,
     workspaceViewOpen,
     registerWorkspaceLayerStatus,
@@ -153,6 +154,10 @@ export function useWorkspaceGisMapBinding({
   // A checked view file can replace a failed read through the same provider.
   const [answeredFor, setAnsweredFor] = useState<string | null>();
   const status = answeredFor !== workspaceId ? "loading" : workspaceCatalogError ? "failed" : "ready";
+  const retry = useCallback(() => {
+    registerWorkspaceCatalogError(null);
+    setAnsweredFor(undefined);
+  }, [registerWorkspaceCatalogError]);
   /** The anchor resolver, read through a ref so an inline lambda is not a dep. */
   const resolveAnchorRef = useRef(resolveAnchorLayerId);
 
@@ -197,17 +202,14 @@ export function useWorkspaceGisMapBinding({
           console.warn("[workspace-gis-binding] workspace GIS catalog fetch failed", error);
         }
         setAnsweredFor(workspaceId);
-        registerWorkspaceCatalogError(
-          "OpenPlan could not load this workspace's map layers, so this list is not a statement that there " +
-            "are none. Reload the page to try again.",
-        );
+        registerWorkspaceCatalogError("Could not load the map layers.", retry);
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [enabled, status, workspaceId, registerWorkspaceLayers, registerWorkspaceCatalogError]);
+  }, [enabled, status, workspaceId, registerWorkspaceLayers, registerWorkspaceCatalogError, retry]);
 
   /**
    * Track the map window, so the workspace layers can be read for it.
@@ -447,7 +449,8 @@ export function useWorkspaceGisMapBinding({
     status,
     mapReady: ready,
     noMap: MAP_ENGINE.kind === "none",
-    retry: () => setAnsweredFor(undefined),
+    error: workspaceCatalogError,
+    retry: workspaceCatalogRetry,
   } as const;
   return { workspaceLayers, workspaceLayerVisibility, collections, catalog };
 }

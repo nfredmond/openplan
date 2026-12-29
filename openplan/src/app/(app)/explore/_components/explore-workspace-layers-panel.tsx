@@ -169,7 +169,7 @@ export function ExploreWorkspaceLayersPanel({
         ) : null}
       </div>
       <div className="mt-4 border-t border-border/60 pt-4">
-        <AerialOrthoLayersPanel compact />
+        <AerialOrthoLayersPanel compact mapReady={catalog.mapReady} />
       </div>
     </section>
   );

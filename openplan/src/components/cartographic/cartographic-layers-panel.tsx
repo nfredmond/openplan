@@ -15,6 +15,7 @@ import { resolvePublicMapboxToken } from "@/lib/mapbox/public-token";
 import type { MapFeatureCounts } from "@/app/api/map-features/counts/route";
 import { useNarrowMapPanel } from "./use-narrow-map-panel";
 import { MapViewFiles } from "./map-view-files";
+import { LayerListRetry } from "./workspace-layer-notice";
 import { AerialOrthoLayersPanel } from "./aerial-ortho-layers-panel";
 
 const HAS_MAPBOX_BASEMAP = Boolean(
@@ -68,6 +69,7 @@ export function CartographicLayersPanel({ workspaceId = null }: { workspaceId?: 
     toggleWorkspaceLayer,
     workspaceLayerStatus,
     workspaceCatalogError,
+    workspaceCatalogRetry,
   } = useWorkspaceMapLayers();
   const { resolvedTheme } = useTheme();
   const [counts, setCounts] = useState<MapFeatureCounts | null>(null);
@@ -184,7 +186,7 @@ export function CartographicLayersPanel({ workspaceId = null }: { workspaceId?: 
           })}
         </ul>
         <AerialOrthoLayersPanel />
-        {workspaceLayers.length > 0 || workspaceCatalogError ? (
+        {workspaceLayers.length > 0 || workspaceCatalogRetry ? (
           /*
             THE AGENCY'S OWN LAYERS, in their own group under their own heading.
 
@@ -209,10 +211,10 @@ export function CartographicLayersPanel({ workspaceId = null }: { workspaceId?: 
               follows it — nothing, or a partial list from an earlier read — has
               to be read in its light.
             */}
-            {workspaceCatalogError ? (
-              <p className="op-cart-layer-item__note" role="alert">
-                {workspaceCatalogError}
-              </p>
+            {workspaceCatalogRetry ? (
+              <div className="px-3.5 text-xs text-muted-foreground">
+                <LayerListRetry error={workspaceCatalogError} onRetry={workspaceCatalogRetry} />
+              </div>
             ) : null}
             <ul className="op-cart-layers__list" role="list">
               {workspaceLayers.map((listing) => {

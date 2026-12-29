@@ -1,26 +1,60 @@
 import Link from "next/link";
+import { useLayoutEffect, useRef } from "react";
 
 import type { useWorkspaceGisMapBinding } from "./use-workspace-gis-map-binding";
 
 export type LayerCatalog = ReturnType<typeof useWorkspaceGisMapBinding>["catalog"];
 
+/** A list that did not load. The button stays while it retries, so it keeps keyboard focus. */
+export function LayerListRetry({ error, onRetry }: { error: string | null; onRetry: () => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const pressed = button.current;
+    return () => {
+      // The list arrived. Focus moves to its panel, not the top of the page.
+      if (!pressed || document.activeElement !== pressed) return;
+      const panel = pressed.closest<HTMLElement>("section, aside");
+      if (!panel) return;
+      panel.tabIndex = -1;
+      panel.focus();
+    };
+  }, []);
+
+  return (
+    <div>
+      {error ? <p role="alert">{error}</p> : <p role="status">Loading map layers…</p>}
+      <button
+        ref={button}
+        type="button"
+        className="block min-h-11 underline aria-disabled:opacity-60"
+        aria-disabled={!error}
+        onClick={() => {
+          if (error) onRetry();
+        }}
+      >
+        Try again
+      </button>
+    </div>
+  );
+}
+
 /** The list can be read even when the site has no map to draw it on. */
 export function WorkspaceLayerNotice({ catalog, empty }: { catalog: LayerCatalog; empty: boolean }) {
-  if (catalog.status === "loading") return <p role="status">Loading map layers…</p>;
-  if (catalog.status === "failed") {
-    return (
-      <div role="alert">
-        Could not load the map layers.
-        <button type="button" className="block min-h-11 underline" onClick={catalog.retry}>
-          Try again
-        </button>
-      </div>
+  if (catalog.status !== "ready") {
+    return catalog.retry ? (
+      <LayerListRetry error={catalog.status === "failed" ? catalog.error : null} onRetry={catalog.retry} />
+    ) : (
+      <p role="status">Loading map layers…</p>
     );
   }
   return (
     <>
       {!catalog.mapReady && (
-        <p>{catalog.noMap ? "Layers appear on a map. This site has no map set up." : "Layer switches work when the map is ready."}</p>
+        <p>
+          {catalog.noMap
+            ? "Layers appear on a map. This site has no map set up."
+            : "Layer switches need the map, which is not showing."}
+        </p>
       )}
       {empty && (
         <p>
