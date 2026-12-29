@@ -1,6 +1,8 @@
 import { FileSpreadsheet } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { requestsLeftOutText, requestTotalsText } from "@/lib/grants/reimbursement-summary";
 import type { BillingInvoiceSummary } from "@/lib/invoicing/invoice-records";
+import { formatMoney } from "@/lib/money/format";
 import { postureLabel } from "@/lib/invoicing/reimbursement-profile-binding";
 import { reimbursementProfileRegistry } from "@/lib/invoicing/reimbursement-profiles";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
@@ -70,7 +72,8 @@ export function ProjectInvoiceRegister({
         <div className="mt-4 flex flex-wrap gap-2">
           <StatusBadge tone={invoiceSummary.overdueCount > 0 ? "danger" : "info"}>{invoiceSummary.overdueCount} overdue</StatusBadge>
           <StatusBadge tone="neutral">{invoiceSummary.submittedCount} in review/payment</StatusBadge>
-          <StatusBadge tone="info">Outstanding {fmtCurrency(invoiceSummary.outstandingNetAmount)}</StatusBadge>
+          <StatusBadge tone="info">Outstanding {requestTotalsText(projectInvoices, "outstanding")}</StatusBadge>
+          <span className="text-sm text-muted-foreground">{requestsLeftOutText(projectInvoices)}</span>
         </div>
       )}
       {projectInvoicesPending ? (
@@ -95,7 +98,7 @@ export function ProjectInvoiceRegister({
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <h3 className="module-record-title">{invoice.invoice_number}</h3>
-                    <p className="module-record-stamp">{fmtCurrency(invoice.net_amount)}</p>
+                    <p className="module-record-stamp">{formatMoney(invoice.net_amount, { precision: "cents", currency: invoice.currency_code })}</p>
                   </div>
                   <p className="module-record-summary">
                     {invoice.notes || `${invoicePostureLabel(invoice)}${invoice.submitted_to ? ` · ${invoice.submitted_to}` : ""}`}

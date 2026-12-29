@@ -113,19 +113,19 @@ describe("one invoice figure, two surfaces", () => {
     const bound = { status: "submitted", amount: "100.01", retention_percent: 0, retention_amount: "0.00", net_amount: "100.01", due_date: "2020-01-01", award_handoff_revision_id: "r1", currency_code: "EUR" };
     createClientMock.mockResolvedValue(supabaseReturning([bound]));
     const exact = render(await InvoicingCashStrip({ workspaceId: "w1" })).container.textContent?.replace(/\u00a0/g, " ");
-    expect(exact).toContain("EUR 100.01");
-    expect(exact).toContain("1 overdue totaling EUR 100.01");
+    expect(exact).toContain("€100.01");
+    expect(exact).toContain("1 overdue totaling €100.01");
     expect(exact).not.toMatch(/\$|Not recorded/);
     createClientMock.mockResolvedValue(supabaseReturning([bound, INVOICE_RECORDS[0]]));
     const mixed = render(await InvoicingCashStrip({ workspaceId: "w1" })).container.textContent?.replace(/\u00a0/g, " ");
-    expect(mixed).toContain("$12,000.34EUR 100.01");
-    expect(mixed).toContain("1 overdue totaling EUR 100.01.");
-    expect(mixed).toContain("Requests under recorded award terms are totaled separately, by currency.");
+    expect(mixed).toContain("€100.01$12,000.34");
+    expect(mixed).toContain("1 overdue totaling €100.01.");
+    expect(mixed).toContain("Totals in different currencies are not added together.");
     expect(mixed).not.toMatch(/Not recorded|[Uu]nassessed/);
     createClientMock.mockResolvedValue(supabaseReturning([{ ...bound, net_amount: "90.00" }, INVOICE_RECORDS[0]]));
     const broken = render(await InvoicingCashStrip({ workspaceId: "w1" })).container.textContent;
-    expect(broken).toContain("$12,000.34Unassessed");
-    expect(broken).toContain("Some requests have an amount, currency or status that cannot be used, so their total is not shown.");
+    expect(broken).toContain("$12,000.342 requests in review");
+    expect(broken).toContain("1 request left out: amount missing or not valid.");
   });
 
   // Walk defect 259: an overdue draft was counted after "1 request in review",

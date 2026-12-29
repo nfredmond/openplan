@@ -1299,6 +1299,7 @@ export default async function ProjectDetailPage({
             projectControlsSummary={projectControlsSummary}
             invoiceSummary={invoiceSummary}
             invoiceTotalsWithheldReason={projectInvoiceTotalsWithheldReason}
+            projectInvoices={projectInvoices}
             recommendedReport={recommendedReport}
             firstBlockedMilestone={firstBlockedMilestone}
             firstOverdueMilestone={firstOverdueMilestone}

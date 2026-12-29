@@ -275,7 +275,7 @@ export function buildProjectControlsSummary(
       ? "attention"
       : openMilestones.length > 0 ||
           pendingSubmittals.length > 0 ||
-          invoiceSummary.outstandingNetAmount > 0 ||
+          invoiceSummary.submittedCount > 0 ||
           comparisonBackedCount > 0
         ? "active"
         : "stable";

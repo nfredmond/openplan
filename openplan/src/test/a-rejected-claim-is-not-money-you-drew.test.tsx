@@ -15,6 +15,7 @@ vi.mock("next/navigation", () => ({
 
 import { ProjectFundingPanel } from "@/app/(app)/projects/[projectId]/_components/project-funding-panel";
 import { ProjectDeliveryBoard } from "@/app/(app)/projects/[projectId]/_components/project-delivery-board";
+import { ProjectInvoiceRegister } from "@/app/(app)/projects/[projectId]/_components/project-invoice-register";
 import type { ProjectRow } from "@/app/(app)/projects/[projectId]/_components/_types";
 import { GrantsAwardsReimbursementSection } from "@/components/grants/grants-awards-reimbursement-section";
 import { buildAwardDrawdownLedger } from "@/lib/invoicing/drawdown-ledger";
@@ -269,7 +270,7 @@ describe("finding B — a rejected claim is excluded from every 'requested' figu
         trackedMatchAmount={0}
         uninvoicedCommittedAmount={uninvoicedCommittedAmount}
         awardWatchCount={0}
-        linkedInvoiceSummary={linkedInvoiceSummary}
+        linkedInvoices={INVOICE_ROWS as Loose}
         reimbursementComposerStack={null}
         reimbursementProfile={null}
         activeFocusedProjectId={null}
@@ -312,6 +313,7 @@ describe("finding B — a rejected claim is excluded from every 'requested' figu
         project={{ id: PROJECT_ID, workspace_id: WORKSPACE_ID, name: "Ridge Corridor", delivery_phase: "delivery" } as ProjectRow}
         projectControlsSummary={controlsSummary}
         invoiceSummary={controlsSummary.invoiceSummary}
+        projectInvoices={INVOICE_ROWS}
         recommendedReport={null}
         firstBlockedMilestone={null}
         firstOverdueMilestone={null}
@@ -324,7 +326,6 @@ describe("finding B — a rejected claim is excluded from every 'requested' figu
         submittals={[]}
         prioritizedSubmittals={[]}
         projectInvoicesPending={false}
-        projectInvoices={[]}
         prioritizedProjectInvoices={[]}
         deliverables={[]}
         budgetSummaryByDeliverableId={new Map()}
@@ -335,6 +336,17 @@ describe("finding B — a rejected claim is excluded from every 'requested' figu
     expect(tile.textContent).toContain("Net requested $130,000.33");
     expect(tile.textContent).not.toContain("$244,000.33");
     expect(tile.textContent).toContain("$64,000.00 rejected, not counted");
+  });
+
+  it("the project's request list totals each currency, so one request under award terms never blanks the rest", () => {
+    const bound = { award_handoff_revision_id: "revision-1", currency_code: "CAD", status: "submitted", retention_amount: "0.00" };
+    const rows = [...INVOICE_ROWS, { ...INVOICE_ROWS[0], ...bound, id: "bound", amount: "40.00", net_amount: "40.00" },
+      { ...INVOICE_ROWS[0], ...bound, id: "bad", amount: "40.00", net_amount: "30.00" }];
+    render(<ProjectInvoiceRegister invoiceSummary={summarizeBillingInvoiceRecords(rows)} projectInvoicesPending={false}
+      projectInvoices={rows as Loose} prioritizedProjectInvoices={rows as Loose} />);
+    expect(screen.getByText(/^Outstanding /)).toHaveTextContent(/^Outstanding CA\$40\.00 and \$[\d,.]+$/);
+    expect(screen.getByText("1 request left out: amount missing or not valid.")).toBeInTheDocument();
+    expect(screen.getByText("CA$40.00", { selector: ".module-record-stamp" })).toBeInTheDocument();
   });
 });
 

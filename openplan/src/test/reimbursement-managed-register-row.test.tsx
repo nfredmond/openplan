@@ -209,71 +209,70 @@ describe("the totals above requests bound to award terms", () => {
 
   it("agrees with the paid row beneath it", async () => {
     const item = await row();
-    expect(tile("Paid")).toHaveTextContent(/^PaidEUR\s100\.01$/);
-    expect(tile("Net requested")).toHaveTextContent(/^Net requestedEUR\s100\.01$/);
-    expect(tile("Outstanding")).toHaveTextContent(/^OutstandingEUR\s0\.00$/);
+    expect(tile("Paid")).toHaveTextContent(/^Paid€100\.01$/);
+    expect(tile("Net requested")).toHaveTextContent(/^Net requested€100\.01$/);
+    expect(tile("Outstanding")).toHaveTextContent(/^Outstanding€0\.00$/);
     expect(item.getByText(/^Net EUR\s100\.01$/)).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/Not recorded\b(?! by)|Version-bound/);
   });
 
-  it("adds paid and outstanding exactly, and names what was refused as gross", async () => {
+  it("adds paid and outstanding exactly, and names what was refused", async () => {
     await lane([
       invoice(),
       invoice({ id: "i2", status: "submitted", amount: "50.00", retention_amount: "5.00", net_amount: "45.00", due_date: "2020-01-01" }),
       invoice({ id: "i3", status: "rejected", amount: "9.00", retention_amount: "1.00", net_amount: "8.00" }),
     ]);
-    expect(tile("Net requested")).toHaveTextContent(/EUR\s145\.01/);
-    expect(tile("Outstanding")).toHaveTextContent(/EUR\s45\.00/);
-    expect(document.body).toHaveTextContent(/1 rejected, holding EUR\s9\.00 gross the funder refused\./);
+    expect(tile("Net requested")).toHaveTextContent(/€145\.01/);
+    expect(tile("Outstanding")).toHaveTextContent(/€45\.00/);
+    expect(document.body).toHaveTextContent(/1 rejected, holding €8\.00 the funder refused\./);
     const queue = within(document.body).getByText("Follow up first: 1").closest("details")!;
-    expect(spaced(queue.textContent!)).toContain("EUR 45.00");
+    expect(spaced(queue.textContent!)).toContain("€45.00");
     expect(queue).not.toHaveTextContent("$");
   });
 
   it("keeps a narrowed register's figures in the same currency", async () => {
     await lane([invoice({ status: "submitted", due_date: "2020-01-01" })], { linkage: "linked" });
-    expect(document.body).toHaveTextContent(/EUR\s100\.01 net requested, EUR\s100\.01 outstanding\./);
+    expect(document.body).toHaveTextContent(/€100\.01 net requested, €100\.01 outstanding\./);
     cleanup();
     await lane([invoice({ status: "submitted", due_date: "2020-01-01" })], { overdue: "overdue" });
-    expect(document.body).toHaveTextContent(/EUR\s100\.01 net overdue\./);
+    expect(document.body).toHaveTextContent(/€100\.01 net overdue\./);
     cleanup();
     await lane([invoice()], { linkage: "unlinked" });
     expect(document.body).toHaveTextContent("No requests match these filters.");
     expect(document.body).not.toHaveTextContent(/net requested,|\$/);
   });
 
-  it("shows exact ordinary dollars beside requests bound in dollars, never one sum", async () => {
+  it("adds ordinary dollars and requests made under award terms in dollars, as the Grants page does", async () => {
     await lane([
       invoice({ currency_code: "USD" }),
       invoice({ id: "i2", currency_code: "USD", status: "rejected" }),
       ordinary({ id: "i3", status: "submitted", amount: "40.25", net_amount: "40.25" }),
       ordinary({ id: "i4", status: "rejected", amount: "7.00", net_amount: "7.00" }),
     ]);
-    expect(tile("Net requested")).toHaveTextContent(/^Net requested\$40\.25USD\s100\.01$/);
-    expect(tile("Outstanding")).toHaveTextContent(/^Outstanding\$40\.25USD\s0\.00$/);
-    expect(tile("Paid")).toHaveTextContent(/^Paid\$0\.00USD\s100\.01$/);
-    expect(document.body).toHaveTextContent(/2 rejected, holding \$7\.00 and USD\s100\.01 gross the funder refused\./);
-    expect(document.body).toHaveTextContent("Requests under recorded award terms are totaled separately, by currency.");
-    expect(document.body).not.toHaveTextContent("140.26");
+    expect(tile("Net requested")).toHaveTextContent(/^Net requested\$140\.26$/);
+    expect(tile("Outstanding")).toHaveTextContent(/^Outstanding\$40\.25$/);
+    expect(tile("Paid")).toHaveTextContent(/^Paid\$100\.01$/);
+    expect(document.body).toHaveTextContent(/2 rejected, holding \$107\.01 the funder refused\./);
   });
 
   it("totals each currency apart", async () => {
     await lane([invoice(), invoice({ id: "i2", currency_code: "USD" }), invoice({ id: "i3", currency_code: "USD" })]);
-    expect(tile("Paid")).toHaveTextContent(/^PaidEUR\s100\.01USD\s200\.02$/);
-    expect(document.body).not.toHaveTextContent("$");
+    expect(tile("Paid")).toHaveTextContent(/^Paid€100\.01\$200\.02$/);
+    expect(document.body).toHaveTextContent("Totals in different currencies are not added together.");
   });
 
-  it("withholds only the group that cannot be added, and says why", async () => {
+  it("leaves out only the request that cannot be added, and says why", async () => {
     await lane([invoice({ net_amount: "90.00" }), invoice({ id: "i2", status: "rejected", net_amount: "90.00" }), ordinary({ id: "i3" })]);
-    expect(tile("Paid")).toHaveTextContent(/^Paid\$100\.01Unassessed$/);
+    expect(tile("Paid")).toHaveTextContent(/^Paid\$100\.01$/);
     expect(document.body).toHaveTextContent("1 rejected.");
     expect(document.body).not.toHaveTextContent("holding");
-    expect(document.body).toHaveTextContent("Some requests have an amount, currency or status that cannot be used, so their total is not shown.");
+    expect(document.body).toHaveTextContent("1 request left out: amount missing or not valid.");
   });
 
   it("never counts a request with a currency but no award terms as dollars", async () => {
     await lane([invoice({ award_handoff_revision_id: null })]);
     expect(tile("Paid")).toHaveTextContent(/^PaidUnassessed$/);
+    expect(document.body).toHaveTextContent("1 request left out: no award terms or currency to add it under.");
   });
 });
 

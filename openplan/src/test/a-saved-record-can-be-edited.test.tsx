@@ -354,6 +354,7 @@ describe("the edit control on the project page's five lists", () => {
     return render(
       <>
         <ProjectDeliveryBoard
+          projectInvoices={[]}
           project={PROJECT}
           projectControlsSummary={summary}
           invoiceSummary={summary.invoiceSummary}

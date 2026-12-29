@@ -31,7 +31,6 @@ import {
   classifyBillingInvoiceAwardSuggestion,
   invoiceAwardOption,
   resolveExactBillingInvoiceAwardMatch,
-  summarizeBillingInvoiceRecords,
   awardBalancesByAward,
 } from "@/lib/invoicing/invoice-records";
 import { resolveReimbursementProfile } from "@/lib/invoicing/reimbursement-profile-binding";
@@ -542,7 +541,6 @@ export default async function GrantsPage({
         opportunitiesByProjectId.get(project.id) ?? [],
         awardLinkedInvoicesByProjectId.get(project.id) ?? []
       );
-      const linkedInvoiceSummary = summarizeBillingInvoiceRecords(awardLinkedInvoicesByProjectId.get(project.id) ?? []);
       const nextObligationAward = fundingAwardsRead.error
         ? null
         : awardForNextObligation(awards, summary.nextObligationAt);
@@ -556,7 +554,6 @@ export default async function GrantsPage({
         awards,
         summary,
         linkedInvoices: awardLinkedInvoicesByProjectId.get(project.id) ?? [],
-        linkedInvoiceSummary,
         nextObligationAward,
         obligationDatesUnavailable: Boolean(fundingAwardsRead.error),
         latestAwardUpdatedAt,
@@ -587,7 +584,6 @@ export default async function GrantsPage({
   const committedAwardAmount = hasManagedAwards ? Number.NaN : fundingAwards.reduce((sum, award) => sum + Number(award.awarded_amount ?? 0), 0);
   const trackedMatchAmount = hasManagedAwards ? Number.NaN : fundingAwards.reduce((sum, award) => sum + Number(award.match_amount ?? 0), 0);
   const awardLinkedInvoices = fundingInvoices.filter((invoice) => Boolean(invoice.funding_award_id));
-  const linkedInvoiceSummary = summarizeBillingInvoiceRecords(awardLinkedInvoices);
   // Per award, never netted across awards (KI-2026-11-16-133): one award's
   // over-claim may not hide another award's unclaimed balance.
   const awardBalances = hasManagedAwards ? null : awardBalancesByAward(fundingAwards, awardLinkedInvoices);
@@ -1018,7 +1014,7 @@ export default async function GrantsPage({
             overClaimedAwardAmount={awardBalances?.overClaimedAmount ?? 0}
             overClaimedAwardCount={awardBalances?.overClaimedAwardCount ?? 0}
             awardWatchCount={awardWatchCount}
-            linkedInvoiceSummary={linkedInvoiceSummary}
+            linkedInvoices={awardLinkedInvoices}
             reimbursementComposerStack={reimbursementComposerStack}
             reimbursementProfile={reimbursementProfile}
             activeFocusedProjectId={activeFocusedProjectId}
