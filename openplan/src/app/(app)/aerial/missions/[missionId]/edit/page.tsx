@@ -7,6 +7,7 @@ import { StateBlock } from "@/components/ui/state-block";
 import { Worksurface, WorksurfaceSection } from "@/components/ui/worksurface";
 import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
+import { offerRecordWorkspaceSwitch } from "@/components/workspaces/linked-record-workspace";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { buildMissionAoiSeedSources, type AoiSeedSource } from "@/lib/aerial/aoi-seed";
 import { isAoiPolygonGeoJson } from "@/lib/aerial/aoi-polygon";
@@ -57,9 +58,8 @@ export default async function EditMissionAoiPage({ params, searchParams }: EditM
     .eq("workspace_id", workspaceId)
     .maybeSingle();
 
-  if (error || !mission) {
-    notFound();
-  }
+  if (error) notFound();
+  if (!mission) return offerRecordWorkspaceSwitch("aerial_missions", missionId, user.id, workspaceId);
 
   const initialPolygon: AoiPolygon | null = isAoiPolygonGeoJson(mission.aoi_geojson)
     ? mission.aoi_geojson

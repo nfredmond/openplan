@@ -7,6 +7,7 @@ const rows: Record<string, unknown> = {
   funding_opportunities: { data: { id: "op-1", workspace_id: "ws-1", project_id: "p-1", program_id: null, title: "Synthetic grant", pursuit_kind: "grant", expected_award_amount: null }, error: null },
   funding_awards: { data: [{ id: "award-1", title: "Synthetic award", funding_opportunity_id: "op-1" }], count: 1, error: null },
 };
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) },
@@ -23,6 +24,7 @@ vi.mock("@/components/grants/award-condition-handoff", () => ({
 }));
 
 import AwardConditionsPage from "@/app/(app)/grants/award-conditions/page";
+import { ReaderWorkspacesProvider } from "@/components/workspaces/record-workspace-gate";
 
 const open = async () => render(await AwardConditionsPage({ searchParams: Promise.resolve({ opportunityId: "op-1" }) }));
 
@@ -43,5 +45,16 @@ describe("award conditions, by role", () => {
     expect(screen.getByText(/could not read your role in this workspace/)).toBeInTheDocument();
     expect(screen.queryByTestId("award-creator")).toBeNull();
     expect(screen.queryByText("Your role has read-only access.")).toBeNull();
+  });
+
+  it("waits behind the switch when the grant is in the reader's other workspace", async () => {
+    state.role = { data: { role: "member" }, error: null };
+    render(
+      <ReaderWorkspacesProvider currentWorkspaceId="ws-2" workspaces={[{ id: "ws-1", name: "County" }, { id: "ws-2", name: "City" }]}>
+        {await AwardConditionsPage({ searchParams: Promise.resolve({ opportunityId: "op-1" }) })}
+      </ReaderWorkspacesProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Open County" })).toBeInTheDocument();
+    expect(screen.queryByTestId("award-creator")).toBeNull();
   });
 });

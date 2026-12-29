@@ -1,3 +1,4 @@
+import { loadScenarioSetRowForRequest } from "./_components/scenario-set-row-for-request";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { SetupPendingNotice } from "@/components/ui/setup-pending-notice";
@@ -156,11 +157,7 @@ export default async function ScenarioSetDetailPage({
   // still looking complete.
   const reads = new ReadFailureLog();
 
-  const scenarioSetResult = await supabase
-    .from("scenario_sets")
-    .select("id, workspace_id, project_id, title, summary, planning_question, status, baseline_entry_id, created_at, updated_at")
-    .eq("id", scenarioSetId)
-    .maybeSingle();
+  const scenarioSetResult = await loadScenarioSetRowForRequest(scenarioSetId); // one read, shared with layout.tsx
 
   // The one load-bearing read on this page, and the one place "could not read
   // it" and "it is not there" must not merge: `notFound()` tells the planner

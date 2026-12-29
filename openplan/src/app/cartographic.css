@@ -185,20 +185,22 @@
      ONE FLUID ROW HEIGHT, NOT FOUR BREAKPOINTS.
 
      `--op-rail-rows` is written by the rail component and counts every row it
-     draws (nav items + the theme control). `--op-rail-chrome` is everything
-     that is NOT a row: the 16px rail insets, the separators between the six
-     groups, the six group titles, and the inner padding — roughly
-     32 + 8 + 6×26 + 5×13 + 2 of border. What is left, divided by the rows, is
-     how tall a row may be — minus the 4px of vertical margin each row
-     carries. Overstating chrome only shortens rows a little; understating it
-     is what buys a scrollbar, so the estimate rounds UP.
+     draws (nav items + the theme control). Everything that is NOT a row is in
+     two parts. `--op-rail-ends` is what sits above and below the rows: insets,
+     inner padding and border (32 + 8 + 2), or the account card's seat where
+     the rail rests open. `--op-rail-headings` is the five separators and six
+     group titles (5×13 + 6×26). Each rule below that changes one of those
+     sizes restates its part. What is left, divided by the rows, is how tall a
+     row may be, minus the 4px of vertical margin each row carries.
+     Understating a part is what buys a scrollbar and hides Help, so
+     `the-menu-fits-the-window.test.ts` adds them up from this file.
 
      Discrete `max-height` breakpoints could not do this. They left bands where
      the nav overflowed by a few pixels and showed a scrollbar (measured: at a
      1000px-tall window the nav wanted 857px and had 850px, because 1000 clears
      the 980px breakpoint). A continuous function has no such band. */
   /* 24px floor (WCAG 2.5.8). Below that the nav scrolls instead of shrinking. */
-  height: clamp(24px, calc((100dvh - var(--op-rail-chrome, 268px)) / var(--op-rail-rows, 20) - 4px), 40px);
+  height: clamp(24px, calc((100dvh - var(--op-rail-ends, 42px) - var(--op-rail-headings, 221px)) / var(--op-rail-rows, 20) - 4px), 40px);
   flex-shrink: 0;
   border-radius: calc(9px * var(--corner-scale));
   border: none;
@@ -293,10 +295,10 @@ html.dark .op-cart-rail__btn.is-active:hover {
   left: 92px;
   right: calc(272px + var(--cp-reserved, 0px));
   z-index: 30;
-  /* Four columns keep the workspace compact and put search beside appearance:
-     workspace identity, flexible breathing room, search, appearance. */
+  /* Workspace, search, appearance. The workspace name takes the room it needs
+     first, at every width, and search takes what is left. */
   display: grid;
-  grid-template-columns: minmax(0, 22rem) minmax(0, 1fr) minmax(200px, 520px) auto;
+  grid-template-columns: fit-content(22rem) minmax(44px, 1fr) auto;
   gap: 12px;
   align-items: center;
   transition: left 0.22s cubic-bezier(0.2, 0.7, 0.3, 1);
@@ -310,9 +312,6 @@ html.dark .op-cart-rail__btn.is-active:hover {
   justify-self: stretch;
   min-width: 0;
   max-width: 22rem;
-}
-.op-cart-hdr__spacer {
-  min-width: 0;
 }
 .op-cart-hdr__actions {
   display: flex;
@@ -359,8 +358,11 @@ html.dark .op-cart-rail__btn.is-active:hover {
 }
 
 .op-cart-search {
-  /* Owns the centre column; the grid decides its width, not flex leftovers. */
+  /* Fills what the workspace name leaves, beside appearance. */
+  container: header-search / inline-size;
+  justify-self: end;
   width: 100%;
+  max-width: 520px;
   min-width: 0;
   padding-right: 6px;
   font: inherit;
@@ -380,6 +382,18 @@ html.dark .op-cart-rail__btn.is-active:hover {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* The shortcut goes before the label is cut, then the label. The icon and the
+   button's name stay. */
+@container header-search (max-width: 259px) {
+  .op-cart-kbd {
+    display: none;
+  }
+}
+@container header-search (max-width: 99px) {
+  .op-cart-search__placeholder {
+    display: none;
+  }
 }
 
 /* ---------- OVERVIEW SURFACE (route content) ---------- */
@@ -1469,34 +1483,10 @@ body[data-surface-wide="true"] .op-cart-legend:focus-within {
   min-width: 0;
 }
 
-/* ---------- HEADER FIT AT NARROWER WIDTHS ----------
-   The top row holds a workspace card, a search pill, appearance controls and
-   the primary action. At a maximised widescreen they all fit; at about half of
-   one the row has ~900px and something has to give. Left alone, the only
-   flexible child was the search pill, so it absorbed every shortfall and its
-   label wrapped inside a pill sized for one line.
-
-   The workspace card is the right thing to shrink: its name already truncates
-   with an ellipsis and the workspace is also named in the switcher. So it is
-   allowed to give way, the search pill keeps a floor, and appearance and the
-   primary action stay fixed. */
-.op-cart-hdr > .op-cart-pill:first-child {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
 @media (max-width: 1180px) {
   /* The timestamp under the workspace name is the least load-bearing thing in
      the row — it is a "last updated" hint, not a control. */
   .op-cart-ws-meta {
-    display: none;
-  }
-}
-
-@media (max-width: 1040px) {
-  /* Below this the search pill is competing with the controls; the ⌘K hint can
-     go, since the shortcut still works and the icon still reads as search. */
-  .op-cart-kbd {
     display: none;
   }
 }
@@ -1512,7 +1502,23 @@ body[data-surface-wide="true"] .op-cart-legend:focus-within {
   }
 }
 
+/* With the headings at full size, a 900px window cut the last rows off. */
+@media (min-width: 721px) and (max-height: 980px) {
+  .op-cart-rail {
+    --op-rail-headings: 171px;
+  }
+  .op-cart-rail__sep {
+    margin: 4px 12px;
+  }
+  .op-cart-rail__group-title {
+    margin: 5px 18px 2px;
+  }
+}
+
 @media (max-height: 880px) {
+  .op-cart-rail {
+    --op-rail-headings: 81px;
+  }
   .op-cart-rail__btn {
     margin-top: 0;
     margin-bottom: 0;
@@ -1585,47 +1591,10 @@ body[data-surface-wide="true"] .op-cart-legend:focus-within {
   color: var(--ink-2);
 }
 
-/* Keep workspace selection reachable as the header narrows. Only its label
-   truncates; hiding the workspace body would also hide the switcher. */
-@media (max-width: 1120px) {
-  .op-cart-hdr {
-    grid-template-columns: minmax(0, 0.7fr) minmax(160px, 1fr) auto;
-  }
-  .op-cart-hdr__spacer {
-    display: none;
-  }
-}
-
 @media (max-width: 960px) {
-  .op-cart-hdr {
-    grid-template-columns: minmax(0, 1fr) minmax(120px, 1fr) auto;
-  }
   .op-cart-hdr > .op-cart-pill:first-child {
-    justify-self: stretch;
     padding-left: 10px;
     padding-right: 10px;
-  }
-}
-
-@media (max-width: 820px) {
-  .op-cart-hdr {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-  }
-  .op-cart-search__placeholder {
-    display: none;
-  }
-  .op-cart-search {
-    max-width: 44px;
-  }
-}
-
-@media (max-width: 480px) {
-  .op-cart-hdr {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .op-cart-hdr > .op-cart-pill:first-child {
-    grid-column: 1 / -1;
-    max-width: none;
   }
 }
 
@@ -2093,6 +2062,7 @@ body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdr
   /* Open rail: the account card sits at its foot. */
   body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdrop)) .op-cart-rail__inner {
     padding-bottom: 84px;
+    --op-rail-ends: 85px;
   }
   body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdrop)) .op-cart-account {
     left: 12px;
@@ -2169,7 +2139,6 @@ body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdr
     background: var(--bg);
     border-bottom: 1px solid var(--line);
   }
-  body .op-cart-shell.op-cart-shell .op-cart-hdr__spacer,
   body .op-cart-shell.op-cart-shell .op-cart-hdr__actions,
   body .op-cart-shell.op-cart-shell .op-cart-ws-meta,
   body .op-cart-shell.op-cart-shell .op-cart-search__placeholder,
@@ -2177,9 +2146,6 @@ body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdr
     display: none;
   }
   body .op-cart-shell.op-cart-shell .op-cart-hdr > .op-cart-pill:first-child {
-    /* An older rule spans this pill across the whole row under 480px, which
-       dropped the search button onto the page below the header. */
-    grid-column: auto;
     max-width: none;
     border: 0;
     background: transparent;

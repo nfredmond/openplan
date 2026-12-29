@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
+import { RecordWorkspaceGate } from "@/components/workspaces/record-workspace-gate";
 import { recordMetadata } from "@/lib/ui/page-title";
+import { requireRecordRow } from "@/lib/routing/record-not-found";
+import { loadModelRowForRequest } from "./_components/model-row-for-request";
 
 /**
  * The browser-tab title for this record.
@@ -24,7 +27,15 @@ export async function generateMetadata({
   });
 }
 
-// Pass-through: this layout exists to name the tab, not to add chrome.
-export default function ModelRecordLayout({ children }: { children: ReactNode }) {
-  return children;
+/** Answers a real HTTP 404 for a model the reader cannot see (see `requireRecordRow`). */
+export default async function ModelRecordLayout({
+  children,
+  params,
+}: {
+  children: ReactNode;
+  params: Promise<{ modelId: string }>;
+}) {
+  const { modelId } = await params;
+  const read = await requireRecordRow(modelId, loadModelRowForRequest);
+  return <RecordWorkspaceGate workspaceId={read?.data?.workspace_id}>{children}</RecordWorkspaceGate>;
 }

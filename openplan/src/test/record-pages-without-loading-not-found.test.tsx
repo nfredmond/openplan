@@ -15,6 +15,8 @@
  * BLIND CATEGORY: no HTTP status here (the lane's before and after tables
  * measure it) and no real row security (RLS Isolation in CI covers it).
  */
+import { render } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const NOT_FOUND = new Error("NEXT_HTTP_ERROR_FALLBACK;404");
@@ -25,6 +27,7 @@ const notFoundMock = vi.fn(() => {
 vi.mock("next/navigation", () => ({
   notFound: () => notFoundMock(),
   redirect: vi.fn(),
+  useRouter: () => ({ refresh: vi.fn() }),
 }));
 
 /** The reader's current workspace. */
@@ -76,6 +79,7 @@ function readerClient() {
           );
           return { data: match ?? null, error: null };
         },
+        order: async () => ({ data: [], error: null }),
       };
       return builder;
     },
@@ -112,7 +116,10 @@ vi.mock("@/lib/time/workspace-calendar", () => ({ loadWorkspaceCalendar: async (
 
 import CountyRunDetailPage from "@/app/(app)/county-runs/[countyRunId]/page";
 import LandUsePlanPage from "@/app/(app)/land-use-plans/[planId]/page";
+import MapPackagePage from "@/app/(app)/maps/[packageId]/page";
+import AwardConditionsPage from "@/app/(app)/grants/award-conditions/page";
 import ContractPage from "@/app/(app)/invoicing/engagements/[engagementId]/page";
+import { ReaderWorkspacesProvider } from "@/components/workspaces/record-workspace-gate";
 
 beforeEach(() => {
   queries = [];
@@ -135,7 +142,8 @@ describe("the county run page", () => {
   // Before KI-2026-11-14-280 this page rendered the client view, which loads
   // the run through `/api/county-runs/[id]` with no workspace filter. Row
   // security decides here too, so a shared link to a run in the reader's other
-  // workspace still opens, with that workspace's indicators.
+  // workspace is found, with that workspace's indicators. `RecordWorkspaceGate`
+  // holds it behind the switch.
   it("renders for a run in another workspace the reader belongs to, which is not current", async () => {
     await expect(render(IN_SECOND)).resolves.toBeTruthy();
     expect(notFoundMock).not.toHaveBeenCalled();
@@ -168,10 +176,10 @@ describe("the land use plan page", () => {
   const render = (planId: string) =>
     LandUsePlanPage({ params: Promise.resolve({ planId }), searchParams: Promise.resolve({}) });
 
-  it("renders the workbench for a plan the reader's client can see, reading only the id", async () => {
+  it("renders the workbench for a plan the reader's client can see, reading only its id and workspace", async () => {
     await expect(render(OWN)).resolves.toBeTruthy();
     expect(notFoundMock).not.toHaveBeenCalled();
-    expect(queries).toEqual([{ table: "land_use_plans", columns: "id", filters: [["id", OWN]] }]);
+    expect(queries).toEqual([{ table: "land_use_plans", columns: "id, workspace_id", filters: [["id", OWN]] }]);
   });
 
   it.each([
@@ -224,5 +232,30 @@ describe("the contract management page", () => {
     expect(rpcCalls).toEqual([
       ["read_contract_management", { p_engagement_id: IN_SECOND, p_actor_id: "reader" }],
     ]);
+  });
+});
+
+describe("a record in the reader's other workspace", () => {
+  const inShell = (page: ReactNode) =>
+    render(
+      <ReaderWorkspacesProvider
+        currentWorkspaceId={READER_WORKSPACE}
+        workspaces={[{ id: READER_WORKSPACE, name: "City" }, { id: SECOND_WORKSPACE, name: "Regional council" }]}
+      >
+        {page}
+      </ReaderWorkspacesProvider>
+    );
+
+  it("is held behind the switch on the county run, land use plan, map package and award conditions pages", async () => {
+    for (const page of [
+      await CountyRunDetailPage({ params: Promise.resolve({ countyRunId: IN_SECOND }) }),
+      await LandUsePlanPage({ params: Promise.resolve({ planId: IN_SECOND }), searchParams: Promise.resolve({}) }),
+      await MapPackagePage({ params: Promise.resolve({ packageId: IN_SECOND }) }),
+      await AwardConditionsPage({ searchParams: Promise.resolve({ awardId: IN_SECOND }) }),
+    ]) {
+      const { container, unmount } = inShell(page);
+      expect(container).toHaveTextContent(/^Switch to open this linkOpen Regional council$/);
+      unmount();
+    }
   });
 });
