@@ -1,3 +1,4 @@
+import { GAP_LEAVES_OUT } from "@/lib/projects/funding";
 import { reportReviewCountLabel, reportReviewScope, reportReviewSuffix } from "@/lib/projects/report-review-scope";
 import { counted } from "@/lib/text/words";
 import {
@@ -210,10 +211,9 @@ function laneHrefForProject(path: string, projectId: string, paramName = "projec
   return `${path}?${new URLSearchParams({ [paramName]: projectId }).toString()}`;
 }
 
-/** Crosslink board copy rounds to the dollar; a non-positive figure reads "$0". */
 function formatBoardMoney(value: number) {
   if (!Number.isFinite(value) || value <= 0) return "$0";
-  return formatMoney(value, { precision: "whole" });
+  return formatMoney(value, { precision: "auto" });
 }
 
 function byPriority(row: ProjectSpineCrosslinkRow): number {
@@ -609,7 +609,7 @@ export function buildProjectSpineCrosslinkSummary(
       detail: `${counted(input.funding.awardCount, "award")} · ${counted(input.funding.opportunityCount, "opportunity", "opportunities")} · ${counted(input.funding.reimbursementPacketCount, "reimbursement packet")}`,
       evidence:
         fundingReadiness === "attention"
-          ? `${input.funding.gapAtMost ? "At most " : ""}${formatBoardMoney(input.funding.unfundedAfterLikelyAmount)} remains after likely funding, with ${counted(input.funding.awardRiskCount, "award risk")}.`
+          ? `${input.funding.gapAtMost ? "At most " : ""}${formatBoardMoney(input.funding.unfundedAfterLikelyAmount)} remains after likely funding, ${GAP_LEAVES_OUT}, with ${counted(input.funding.awardRiskCount, "award risk")}.`
           : "Funding information still requires staff review and does not establish the likelihood of an award.",
       nextAction:
         !input.funding.hasTargetNeed

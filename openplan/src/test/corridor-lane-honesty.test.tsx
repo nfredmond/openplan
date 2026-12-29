@@ -33,6 +33,7 @@ import {
   summarizeCensusTracts,
   type CensusTractData,
 } from "@/lib/data-sources/census";
+import { presentedSummaryText, shortRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { buildInterpretationFacts } from "@/lib/ai/interpret";
 import { describeCrashSafety, type CrashSummary } from "@/lib/data-sources/crashes";
 import { notDeterminedJustice40 } from "@/lib/data-sources/equity-designation/types";
@@ -289,6 +290,7 @@ beforeEach(() => {
     source: "none",
     observed: false,
     unavailableReason: "No transit source answered for this study area.",
+    narrativeLine: "**Transit Access:** Not measured. No transit source answered for this study area.",
   });
   fetchLODESForCorridorMock.mockResolvedValue({
     totalJobs: 0,
@@ -409,6 +411,33 @@ describe("POST /api/analysis with nothing measured", () => {
     expect(summary).not.toContain("0% transit");
     expect(summary).not.toContain("0% minority");
     expect(summary).not.toContain("0% of households have zero vehicles");
+  });
+
+  it("names every figure a partly measured run is missing in its short summary", async () => {
+    fetchCensusForCorridorMock.mockResolvedValue(
+      summarizeCensusTracts([tract({ medianIncome: null, raceUniverse: 0, overlayAvailability: { pctMinority: false, pctBelowPoverty: true, zeroVehiclePct: true, transitCommutePct: false } })])
+    );
+    await postAnalysis(analysisRequest());
+    const { summary_text: summary, metrics } = runsInsertMock.mock.calls[0][0] as PersistedRun;
+    const short = shortRunSummary(presentedSummaryText({ summary_text: summary, metrics }) ?? "");
+
+    // Walk, bike and vehicle figures were read, so the walk/bike tier stands and is not listed.
+    expect(summary).toContain("Walk/Bike Access (baseline): Tier");
+    expect(short.split("\n")).toHaveLength(2);
+    expect(short.split("\n")[1]).toBe(
+      "Not measured: Median household income, Minority share, transit commute share, Transit Access, " +
+        "Crash data, Equity, Federal Justice40 / CEJST determination."
+    );
+  });
+
+  it("names whole missing sections once, and a jobs ratio on its own", async () => {
+    fetchLODESForCorridorMock.mockResolvedValue({ totalJobs: 40, jobsPerResident: 0, source: "lodes" });
+    const { summary_text: summary, metrics } = await runAnalysisWithNoCensusData();
+
+    expect(shortRunSummary(presentedSummaryText({ summary_text: summary, metrics }) ?? "").split("\n")[1]).toBe(
+      "Not measured: Demographics, Commute Mode Share, Vehicle Access, Jobs per resident, Transit Access, " +
+        "Walk/Bike Access, Crash data, Equity, Federal Justice40 / CEJST determination."
+    );
   });
 
   it("never writes the literal word null into the deterministic summary", async () => {

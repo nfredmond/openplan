@@ -43,14 +43,14 @@ describe("buildRtpAdoptionRecordProofSummary", () => {
     });
 
     expect(summary.ready).toBe(true);
-    expect(summary.label).toBe("Record assembly ready");
+    expect(summary.label).toBe("Ready for staff review");
     expect(summary.tone).toBe("success");
     expect(summary.readyCheckCount).toBe(4);
     // Midnight UTC is the evening before in the workspace.
     expect(summary.checks[1].detail).toBe(
       "Review window recorded: April 19, 2026 at 17:00 to May 19, 2026 at 17:00 (America/Los_Angeles)."
     );
-    expect(summary.detail).toContain("Operator review is still required");
+    expect(summary.detail).toContain("Staff must verify");
     expect(summary.detail).not.toMatch(/certif|compliance finding/i);
     expect(summary.checks.map((check) => check.key)).toEqual([
       "adoption_target",
@@ -60,7 +60,7 @@ describe("buildRtpAdoptionRecordProofSummary", () => {
     ]);
   });
 
-  it("keeps incomplete records in supervised proofing language without certifying compliance", () => {
+  it("lists missing items and leaves compliance to the agency", () => {
     const summary = buildRtpAdoptionRecordProofSummary({
       status: "draft",
       adoptionTargetDate: "2026-06-01T00:00:00.000Z",
@@ -75,18 +75,18 @@ describe("buildRtpAdoptionRecordProofSummary", () => {
     });
 
     expect(summary.ready).toBe(false);
-    expect(summary.label).toBe("Record proofing in progress");
+    expect(summary.label).toBe("Incomplete");
     expect(summary.tone).toBe("warning");
     expect(summary.readyCheckCount).toBe(2);
     expect(summary.actionItems).toHaveLength(2);
-    expect(summary.detail).toContain("supervised workbench evidence");
-    expect(summary.detail).toContain("not an automated compliance finding");
+    expect(summary.detail).toContain("Agency staff must verify compliance.");
+    expect(summary.actionItems[0]).toBe("3 of 7 required chapters are complete or ready for review.");
     expect(summary.checks.find((check) => check.key === "board_packet_artifact")?.detail).toContain(
-      "needs a generated artifact"
+      "Generate the board packet"
     );
   });
 
-  it("flags adopted cycles that need proof-field backfill as an operations cue", () => {
+  it("distinguishes an incomplete record from a finding on adoption", () => {
     const summary = buildRtpAdoptionRecordProofSummary({
       status: "adopted",
       adoptionTargetDate: "2026-06-01T00:00:00.000Z",
@@ -101,8 +101,8 @@ describe("buildRtpAdoptionRecordProofSummary", () => {
     });
 
     expect(summary.ready).toBe(false);
-    expect(summary.label).toBe("Adopted record needs backfill");
-    expect(summary.detail).toContain("operations cue");
-    expect(summary.detail).toContain("not a legal certification");
+    expect(summary.label).toBe("Adoption record incomplete");
+    expect(summary.detail).toContain("Agency staff must verify compliance.");
+    expect(summary.detail).not.toMatch(/certified|compliance finding/i);
   });
 });

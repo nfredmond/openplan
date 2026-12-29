@@ -4,6 +4,7 @@ import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
+import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import { buildProjectFundingStackSummary, countPossibleGaps } from "@/lib/projects/funding";
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
 import {
@@ -284,7 +285,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   const fundingTotals = (links: ProjectRtpLinkRow[]) => {
     const summaries = [...new Set(links.map((link) => link.project_id))].flatMap((id) => fundingByProjectId.get(id) ?? []);
     const total = (key: "unfundedAfterLikelyAmount" | "paidReimbursementAmount" | "outstandingReimbursementAmount" | "uninvoicedAwardAmount") =>
-      summaries.reduce((sum, summary) => sum + summary[key], 0);
+      summaries.reduce((sum, summary) => roundCurrencyAmount(sum + summary[key]), 0);
     const { possibleGapProjectCount } = countPossibleGaps(summaries);
     return {
       linkedProjectCount: summaries.length,

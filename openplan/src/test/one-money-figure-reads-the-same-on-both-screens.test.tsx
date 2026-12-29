@@ -168,7 +168,7 @@ describe("one invoice figure, two surfaces", () => {
     expect(naive).not.toContain("$1,234.50");
   });
 
-  it("renders the ledger to the cent and the plan summary rounded, and the plan summary says it rounds", async () => {
+  it("renders the ledger and plan summary to the same cent", async () => {
     const { summarizeBillingInvoiceRecords } = await import("@/lib/invoicing/invoice-records");
     const { InvoicingCashStrip } = await import("@/app/(app)/invoicing/_components/invoicing-cash-strip");
     const { RtpRegistryOverview } = await import("@/app/(app)/rtp/_components/rtp-registry-overview");
@@ -205,16 +205,9 @@ describe("one invoice figure, two surfaces", () => {
 
     // The ledger is exact.
     expect(ledgerText).toContain("$12,345.67");
-    // The plan summary rounds…
-    expect(planText).toContain("$12,346");
-    expect(planText).not.toContain("$12,345.67");
-    // …and therefore must say so, on the screen, beside the figures.
-    expect(planText).toContain(ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER);
-
-    // Stated as the rule rather than as two literals, so a future surface that
-    // switches to exact cents also passes — reconcile OR disclose.
-    const reconciles = ledgerText.includes("$12,345.67") && planText.includes("$12,345.67");
-    expect(reconciles || planText.includes(ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER)).toBe(true);
+    expect(planText).toContain("$12,345.67");
+    expect(planText).not.toContain("$12,346");
+    expect(planText).not.toContain(ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER);
   });
 
   it("writes both figures in the pinned locale even though the browser's is de-DE", async () => {
@@ -248,8 +241,8 @@ describe("one invoice figure, two surfaces", () => {
     // de-DE would render "12.345,67 $" — a different string entirely.
     expect(ledger.textContent).toContain("$12,345.67");
     expect(ledger.textContent).not.toContain("12.345,67");
-    expect(plan.textContent).toContain("$12,346");
-    expect(plan.textContent).not.toContain("12.346");
+    expect(plan.textContent).toContain("$12,345.67");
+    expect(plan.textContent).not.toContain("12.345,67");
   });
 });
 

@@ -76,6 +76,7 @@ import {
   CLOSED_DELIVERABLE_STATUS,
   CLOSED_MILESTONE_STATUS,
   isDeadlinePast,
+  isDraftInvoice,
   submittalDeadline,
 } from "@/lib/work/deadlines";
 
@@ -88,7 +89,7 @@ export type PortfolioProjectFacts = {
   updatedAt: string;
 };
 
-export type PortfolioDeadlineKind = "deliverable" | "milestone" | "submittal";
+export type PortfolioDeadlineKind = "deliverable" | "milestone" | "submittal" | "invoice";
 
 export type PortfolioNextDeadline = {
   kind: PortfolioDeadlineKind;
@@ -175,9 +176,10 @@ function buildDeadlineColumn(
     laneReason(inputs.deliverables.outcome, "This workspace's deliverables"),
     laneReason(inputs.milestones.outcome, "This workspace's milestones"),
     laneReason(inputs.submittals.outcome, "This workspace's submittals"),
+    laneReason(inputs.projectInvoices.outcome, "This workspace's project invoices"),
   ]);
 
-  // ALL THREE OR NONE. A "next deadline" computed from two of three lanes is
+  // ALL OR NONE. A "next deadline" computed from some of the lanes is
   // not a smaller answer, it is a wrong one: the true next item may be the one
   // in the lane that failed, and the cell has no room to say so.
   if (reason) {
@@ -195,10 +197,16 @@ function buildDeadlineColumn(
     candidates.push({ kind: "milestone", title: row.title ?? "(untitled milestone)", dueOn: row.target_date });
   }
   for (const row of inputs.submittals.byProjectId.get(projectId) ?? []) {
-    // A sent packet is with its reviewer, so its due date is no longer this agency's.
-    const dueOn = submittalDeadline(row, calendar.timeZone);
+    // A sent or returned packet has no date this agency owes.
+    const dueOn = submittalDeadline(row);
     if (!dueOn) continue;
     candidates.push({ kind: "submittal", title: row.title ?? "(untitled submittal)", dueOn });
+  }
+
+  for (const row of inputs.projectInvoices.byProjectId.get(projectId) ?? []) {
+    // A draft past its date owes no payment, as on the project's own page.
+    if (!row.due_date || (isDraftInvoice(row.status) && isDeadlinePast(row.due_date, now, calendar))) continue;
+    candidates.push({ kind: "invoice", title: `Invoice ${row.invoice_number ?? "(unnumbered)"}`, dueOn: row.due_date });
   }
 
   const sorted = [...candidates].sort(
@@ -423,6 +431,7 @@ export function describePortfolioDisclosures(
     deliverables: inputs.deliverables.outcome,
     milestones: inputs.milestones.outcome,
     submittals: inputs.submittals.outcome,
+    "project invoices": inputs.projectInvoices.outcome,
     "spend ledgers": inputs.spendEntries.outcome,
     "client invoices": inputs.billedLines.outcome,
   })

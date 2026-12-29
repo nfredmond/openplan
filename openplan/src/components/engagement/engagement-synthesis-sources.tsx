@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,7 @@ export function EngagementSynthesisSources(props: SynthesisClientScope & { categ
 }
 
 function SourcePanel({ userId, workspaceId, campaignId, categories }: SynthesisClientScope & { categories: Array<{ id: string; label: string }> }) {
+  const stamp = useRecordStamp();
   const [selection, setSelection] = useState(initialSelection);
   const [from, setFrom] = useState(""), [to, setTo] = useState("");
   const [pending, setPending] = useState<PendingSynthesisSource | null>(null);
@@ -192,7 +194,7 @@ function SourcePanel({ userId, workspaceId, campaignId, categories }: SynthesisC
     <Button type="button" variant="outline" disabled={listing} onClick={() => void list()}>Refresh saved sources</Button>
     {listing ? <p role="status">Loading saved source history…</p> : null}{listError ? <p role="alert">{listError}</p> : null}
     {entries?.length === 0 ? <p>No saved sources were found.</p> : null}
-    <ul className="space-y-3">{entries?.map(entry => <li key={entry.requestId} className="rounded border p-3 space-y-2"><p>{new Date(entry.createdAt).toLocaleString("en-US")} · {entry.counts.items} comments · {entry.counts.sessions} survey responses · {entry.counts.answers} answers</p><p className="text-xs">Statuses: {entry.selection.statuses.join(", ")}</p><p className="text-sm font-medium">{reviewRecoveryLabel(entry)}</p><Button type="button" variant="outline" onClick={() => void inspect(entry.requestId)}>Open saved source {entry.requestId.slice(0, 8)}</Button></li>)}</ul>
+    <ul className="space-y-3">{entries?.map(entry => <li key={entry.requestId} className="rounded border p-3 space-y-2"><p>{stamp(entry.createdAt)} · {entry.counts.items} comments · {entry.counts.sessions} survey responses · {entry.counts.answers} answers</p><p className="text-xs">Statuses: {entry.selection.statuses.join(", ")}</p><p className="text-sm font-medium">{reviewRecoveryLabel(entry)}</p><Button type="button" variant="outline" onClick={() => void inspect(entry.requestId)}>Open saved source {entry.requestId.slice(0, 8)}</Button></li>)}</ul>
     {cursor ? <Button type="button" variant="outline" disabled={listing} onClick={() => void list(cursor)}>Load older sources</Button> : null}
     {reading ? <p role="status">Opening retained source…</p> : null}{readError ? <div><p role="alert">{readError}</p>{openId ? <Button type="button" variant="outline" onClick={() => void inspect(openId)}>Retry opening saved source</Button> : null}</div> : null}
     {inspection ? <div key={inspection.requestId} className="space-y-4">

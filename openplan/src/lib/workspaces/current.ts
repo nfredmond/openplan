@@ -4,6 +4,8 @@ import { readActiveWorkspaceId } from "./active-workspace";
 export type WorkspaceRecord = {
   name?: string | null;
   created_at?: string | null;
+  time_zone?: string | null;
+  home_country_code?: string | null;
 };
 
 export type WorkspaceMembershipRow = {
@@ -20,7 +22,7 @@ export type WorkspaceShellState = {
 };
 
 export const CURRENT_WORKSPACE_MEMBERSHIP_SELECT =
-  "workspace_id, role, joined_at, workspaces(name, created_at)";
+  "workspace_id, role, joined_at, workspaces(name, created_at, time_zone, home_country_code)";
 
 export function unwrapWorkspaceRecord<T>(value: T | T[] | null | undefined): T | null {
   if (Array.isArray(value)) {

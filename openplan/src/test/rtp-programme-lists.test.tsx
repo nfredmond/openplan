@@ -65,6 +65,20 @@ function groupNamed(bandLabel: string, roleLabel: string) {
 afterEach(() => cleanup());
 
 describe("grouping", () => {
+  it("keeps cents in each project and the period subtotal", () => {
+    render(<RtpProgrammeLists cycleId="cycle" bands={BANDS} readFailed={false}
+      entries={[entry({ id: "a", estimatedCost: 250_000.50 }), entry({ id: "b", estimatedCost: 21_360_000 })]} />);
+    expect(screen.getByText(/\$250,000\.50/)).toBeInTheDocument();
+    expect(screen.getByText(/\$21,610,000\.50 across 2 projects/)).toBeInTheDocument();
+  });
+
+  it("adds stored decimal costs without losing the last cent", () => {
+    render(<RtpProgrammeLists cycleId="cycle" bands={BANDS} readFailed={false}
+      entries={[entry({ id: "a", estimatedCost: "99999999999999.99" }), entry({ id: "b", estimatedCost: "0.02" })]} />);
+    expect(screen.getByText(/\$99,999,999,999,999\.99/)).toBeInTheDocument();
+    expect(screen.getByText(/\$100,000,000,000,000\.01 across 2 projects/)).toBeInTheDocument();
+  });
+
   it("groups by period first and portfolio role second", () => {
     render(
       <RtpProgrammeLists cycleId="cycle-1"

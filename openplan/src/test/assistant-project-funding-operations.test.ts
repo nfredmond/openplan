@@ -219,15 +219,15 @@ describe("project and program funding operations", () => {
         return [answer.summary, ...answer.findings, ...answer.nextSteps, buildAssistantPreview(context).operatorCue?.detail, link?.reason, link?.statusLabel].join("\n");
       };
       const certain = shown();
-      expect(certain).toMatch(/grants being pursued: \$500,000\./);
-      expect(certain).toContain("Close the $500,000 funding gap");
+      expect(certain).toMatch(/grants being pursued, not counting local match: \$500,000\./);
+      expect(certain).toContain("Close the $500,000 funding gap, not counting local match");
       expect(certain).toContain(" do not cover ");
       expect(certain).not.toMatch(/at most|no amount/i);
 
       Object.assign(context.fundingSummary, { gapAtMost: true, pursuedWithoutAmountCount: 1 });
       const possible = shown();
-      expect(possible).toContain("grants being pursued: at most $500,000 (no amount on 1 pursued call).");
-      expect(possible).toContain("Close a funding gap of at most $500,000");
+      expect(possible).toContain("grants being pursued, not counting local match: at most $500,000 (no amount on 1 pursued call).");
+      expect(possible).toContain("Close a funding gap of at most $500,000, not counting local match");
       expect(possible).toContain("after awards and grants being pursued. No amount on 1 pursued call.");
       expect(possible).toContain(" may not cover ");
       expect(possible).toContain("Gap at most $500,000");
@@ -237,9 +237,9 @@ describe("project and program funding operations", () => {
   it("limits the gap in the project overview answer", () => {
     const context = buildProjectContext();
     const findings = () => buildAssistantResponse(context, "project-overview").findings.join("\n");
-    expect(findings()).toContain("linked. $500,000 is still uncovered.");
+    expect(findings()).toContain("linked. $500,000 is still uncovered, not counting local match.");
     context.fundingSummary.gapAtMost = true;
-    expect(findings()).toContain("linked. At most $500,000 is still uncovered.");
+    expect(findings()).toContain("linked. At most $500,000 is still uncovered, not counting local match.");
   });
 
   it("adds a project execute action to mark the lead funding opportunity pursue", () => {

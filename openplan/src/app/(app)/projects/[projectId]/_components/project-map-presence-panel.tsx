@@ -62,7 +62,7 @@ export function ProjectMapPresencePanel({
     <article id="project-map-presence" className="module-section-surface scroll-mt-24">
       <div className="module-section-header">
         <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-[color:var(--pine)]/10 text-[color:var(--pine)]">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[0.5rem] bg-[color:var(--pine)]/10 text-[color:var(--pine)]">
             <MapIcon className="h-5 w-5" />
           </span>
           <div className="module-section-heading">

@@ -8,9 +8,10 @@
  * existed is compared by the counts it saved and by when each row last changed.
  */
 import { comparableFundingText, readComparableFunding } from "@/lib/grants/award-handoff";
+import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import { hashFrozenRecord } from "@/lib/land-use-plans/versioning";
 import { formatMoney } from "@/lib/money/format";
-import { amountsLeftOut, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { amountsLeftOut, GAP_LEAVES_OUT, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { rtpSectionTitle, titleize, type getRtpPacketPresetAlignment } from "@/lib/reports/catalog";
 import {
   currentRtpSavedLabel,
@@ -169,7 +170,7 @@ type Field = {
 };
 
 const same = (value: string) => value;
-const money = (value: string) => formatMoney(Number(value), { precision: "auto" });
+const money = (value: string) => formatMoney(value, { precision: "auto" });
 const DATED: RtpExportSectionKey[] = ["cycle_overview", "adoption_readiness"];
 const COSTED: RtpExportSectionKey[] = ["financial_element", "project_lists"];
 const LISTED: RtpExportSectionKey[] = ["project_lists", "portfolio_posture"];
@@ -302,8 +303,9 @@ function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value : null;
 }
 
+/** Older packets saved totals with floating-point remainders. To the cent they equal today's totals. */
 function savedNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
+  return typeof value === "number" && Number.isFinite(value) ? roundCurrencyAmount(value) : null;
 }
 
 /** A record with a missing group is not one this rule can read, so the packet is compared by date. */
@@ -451,7 +453,7 @@ function compareFunding(saved: PortfolioFundingSnapshot | null, live: PortfolioF
     ["Funded projects", saved.fundedProjectCount, live.fundedProjectCount],
     ["Likely covered", saved.likelyCoveredProjectCount, live.likelyCoveredProjectCount],
     ["Awarded", amount(saved.committedFundingAmount), amount(live.committedFundingAmount)],
-    ["Uncovered", gap(saved), gap(live)],
+    [`Uncovered, ${GAP_LEAVES_OUT}`, gap(saved), gap(live)],
     ["Outstanding reimbursement", amount(saved.outstandingReimbursementAmount), amount(live.outstandingReimbursementAmount)],
     // The packet says in words where reimbursement stands, and these two amounts decide the words.
     ["Reimbursement paid", amount(saved.paidReimbursementAmount), amount(live.paidReimbursementAmount)],

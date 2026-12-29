@@ -43,6 +43,7 @@ import {
   priorityAssessmentLabel,
 } from "@/lib/rtp/priority-scoring";
 import {
+  GAP_LEAVES_OUT,
   portfolioNeedNotSetCount,
   type PortfolioFundingSnapshot,
   type ProjectFundingProfileScan,
@@ -172,10 +173,9 @@ export type RtpExportSectionKey =
  * `satisfies Record<RtpExportSectionKey, true>` is the load-bearing part: a key
  * added to the union above and forgotten here fails the BUILD rather than
  * silently vanishing from every export. That matters because a section key has
- * to be declared in five hand-maintained places (this union, this map,
- * `RTP_SECTION_TEMPLATES.board_packet`, the five `enabledKeysByStage` arrays,
- * and `describeReportSectionKey`), and being registered in four of the five
- * type-checks perfectly while the section quietly disappears from one packet
+ * to be declared in four hand-maintained places (this union, this map,
+ * `RTP_SECTION_TEMPLATES.board_packet` and the five `enabledKeysByStage`
+ * arrays), and being registered in three of the four type-checks perfectly while the section quietly disappears from one packet
  * stage. The compiler covers two of them; `rtp-export-sections-stay-in-step`
  * covers the rest.
  */
@@ -461,9 +461,9 @@ function projectFundingMarkup(fundingSnapshot: PortfolioFundingSnapshot | null):
           ? `<div class="grid">
               <div class="card"><strong>${esc(fundingSnapshot.comparableFunding ? `Recorded match: ${comparableFundingText(fundingSnapshot.comparableFunding, "match")}. Coverage and spending authority are unassessed.` : fundingSnapshot.label)}</strong><br/><span class="muted">${esc(fundingSnapshot.comparableFunding ? COMPARISON_BASIS_NOT_ESTABLISHED : fundingSnapshot.reason)}</span></div>
               <div class="card"><strong>${esc(fundingSnapshot.comparableFunding ? comparableFundingText(fundingSnapshot.comparableFunding) : formatRtpExportCurrency(fundingSnapshot.committedFundingAmount))}</strong><br/><span class="muted">recorded award ceilings captured</span></div>
-              <div class="card"><strong>${fundingSnapshot.gapAtMost ? "At most " : ""}${esc(formatRtpExportCurrency(fundingSnapshot.unfundedAfterLikelyAmount))}</strong><br/><span class="muted">uncovered after likely dollars${
+              <div class="card"><strong>${fundingSnapshot.gapAtMost ? "At most " : ""}${esc(formatRtpExportCurrency(fundingSnapshot.unfundedAfterLikelyAmount))}</strong><br/><span class="muted">uncovered after likely dollars, ${GAP_LEAVES_OUT}${
                 needNotSetCount > 0
-                  ? `, not counting ${needNotSetCount} project${needNotSetCount === 1 ? "" : "s"} with no funding need set`
+                  ? ` or ${needNotSetCount} project${needNotSetCount === 1 ? "" : "s"} with no funding need set`
                   : ""
               }</span></div>
               <div class="card"><strong>${esc(fundingSnapshot.reimbursementLabel)}</strong><br/><span class="muted">${esc(fundingSnapshot.reimbursementReason)}</span></div>

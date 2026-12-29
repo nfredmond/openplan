@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+import { sumAssessedFunding } from "@/lib/grants/award-handoff";
 import { loadReportPacketFreshness } from "@/lib/reports/packet-freshness-loader";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { buildRtpPacketPlanRecord } from "@/lib/reports/rtp-packet-plan";
@@ -167,6 +168,24 @@ describe("a board packet is judged by what it printed", () => {
     expect(packet.label).toBe(PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED);
     expect(packet.changes).toEqual([
       { label: "Project funding", status: "updated", detail: "Reimbursement paid: $0 to $200,000. Awarded and not invoiced: $200,000 to $0." },
+    ]);
+  });
+
+  it("stays current when an older packet saved a total with a floating-point remainder", async () => {
+    const parts = [87436.59, 16882.96, 1528.75, 0.7];
+    const remainder = parts.reduce((sum, part) => sum + part, 0);
+    expect(remainder).not.toBe(105849);
+    expect(sumAssessedFunding(parts)).toBe(105849);
+
+    const award = { id: "award-1", project_id: FRESH_P1, awarded_amount: 105849, match_amount: 0, risk_flag: "none", obligation_due_at: null, updated_at: EARLIER, created_at: EARLIER };
+    db.funding_awards = [award];
+    const saved = buildPortfolioFundingSnapshot({ projects: [{ profile: null, awards: [award], opportunities: [], invoices: [] }], capturedAt: EARLIER });
+    source.rtpFundingSnapshot = { ...saved, committedFundingAmount: remainder };
+    expect(await judge()).toMatchObject({ label: PACKET_FRESHNESS_LABELS.CURRENT, changes: [] });
+
+    source.rtpFundingSnapshot = { ...saved, committedFundingAmount: 105848.99 };
+    expect((await judge()).changes).toEqual([
+      { label: "Project funding", status: "updated", detail: "Awarded: $105,848.99 to $105,849." },
     ]);
   });
 

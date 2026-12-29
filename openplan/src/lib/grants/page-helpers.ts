@@ -95,6 +95,9 @@ export type FundingOpportunityRow = {
 export type ProjectOption = {
   id: string;
   name: string;
+  estimated_cost_amount?: string | null;
+  estimated_cost_currency?: string | null;
+  estimated_cost_basis_year?: number | null;
 };
 
 export type ProgramOption = {

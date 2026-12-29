@@ -1,3 +1,4 @@
+import { RecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import Link from "next/link";
 import { Link2 } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -67,9 +68,8 @@ export function ReportPacketReview({
               "A model run finished after this report was last generated."}
           </p>
           <p className="mt-1 text-xs text-amber-800/90 dark:text-amber-200/90">
-            {report.rtp_basis_stale_marked_at
-              ? `Flagged on ${new Date(report.rtp_basis_stale_marked_at).toLocaleString("en-US")}. Generate the report again so its figures come from the new run.`
-              : "Generate the report again so its figures come from the new run."}
+            {report.rtp_basis_stale_marked_at ? <>Flagged <RecordStamp value={report.rtp_basis_stale_marked_at} />. </> : null}
+            Generate the report again so its figures come from the new run.
           </p>
         </div>
       ) : null}

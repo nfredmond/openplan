@@ -23,7 +23,10 @@ import {
 } from "@/lib/cartographic/project-corridor-record";
 import { ProjectShapeFileInput } from "@/components/projects/project-shape-file-input";
 import { AerialOrthoLayersPanel } from "@/components/cartographic/aerial-ortho-layers-panel";
+import { useRecordDay } from "@/components/workspaces/workspace-time-zone-context";
 import { describeRequestFailure } from "@/lib/http/request-failure";
+import { deploymentMapEngine } from "@/lib/maps/map-engine";
+import { formatMilesFirst } from "@/lib/text/lengths";
 
 /**
  * Putting a project on the map.
@@ -48,6 +51,9 @@ import { describeRequestFailure } from "@/lib/http/request-failure";
  * same fields, and a shape in a file still says nothing about which city or
  * county this project is in.
  */
+
+/** Whether this installation has a map to draw on. Without one the picker's own notice says what to do. */
+const CAN_DRAW = deploymentMapEngine().kind !== "none";
 
 // Staff wording for a map that cannot be drawn, without loading the map before it is needed.
 const GeometryPickerMap = dynamic(
@@ -104,10 +110,10 @@ function round(value: number): number {
  * Example Corridor" are as ambiguous to a screen reader as two identical rows
  * are to an eye.
  */
-function describeCorridorShape(corridor: ProjectCorridor): string {
+function describeCorridorShape(corridor: ProjectCorridor, dayOf: (value: string) => string): string {
   const km = corridorLengthKm(corridor.geometry);
-  const length = km === null ? " · no line recorded" : ` · ≈ ${km < 1 ? km.toFixed(2) : km.toFixed(1)} km`;
-  const added = corridor.createdAt ? ` · added ${corridor.createdAt.slice(0, 10)}` : "";
+  const length = km === null ? " · no line recorded" : ` · ≈ ${formatMilesFirst(km)}`;
+  const added = corridor.createdAt ? ` · added ${dayOf(corridor.createdAt)}` : "";
   return `${length}${added}`;
 }
 
@@ -134,6 +140,7 @@ export function ProjectMapPresence({
   initialZoom?: number;
   canWrite?: boolean;
 }) {
+  const dayOf = useRecordDay();
   const router = useRouter();
 
   const [latitude, setLatitude] = useState(initialLatitude?.toString() ?? "");
@@ -458,7 +465,7 @@ export function ProjectMapPresence({
                   <p className="text-xs text-muted-foreground">
                     {CORRIDOR_TYPE_LABELS[corridor.corridorType as CorridorType] ?? corridor.corridorType}
                     {corridor.losGrade ? ` · LOS ${corridor.losGrade}` : " · no LOS grade"}
-                    {describeCorridorShape(corridor)}
+                    {describeCorridorShape(corridor, dayOf)}
                   </p>
                 </div>
                 {canWrite ? (
@@ -466,7 +473,7 @@ export function ProjectMapPresence({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    aria-label={`Delete corridor ${corridor.name}${describeCorridorShape(corridor)}`}
+                    aria-label={`Delete corridor ${corridor.name}${describeCorridorShape(corridor, dayOf)}`}
                     disabled={deletingId === corridor.id}
                     onClick={() => void handleDeleteCorridor(corridor.id)}
                   >
@@ -523,7 +530,9 @@ export function ProjectMapPresence({
                 ? corridorFileNotes.length > 0
                   ? `${draftVertexCount} points on this line.`
                   : `${draftVertexCount} points drawn.`
-                : "Click along the street or route to draw the corridor, or upload it from a file. At least two points are needed."}
+                : CAN_DRAW
+                  ? "Click along the street or route to draw the corridor, or upload it from a file. At least two points are needed."
+                  : null}
             </p>
 
             {corridorFileNotes.length > 0 ? (

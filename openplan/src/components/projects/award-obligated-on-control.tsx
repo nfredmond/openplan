@@ -1,5 +1,6 @@
 "use client";
 
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
@@ -70,7 +71,7 @@ export function AwardObligatedOnControl({
   return (
     <div className="mt-1.5">
       <p className="text-label text-muted-foreground">
-        {obligatedOn && obligatedOn > today ? "Check future obligation date" : "Obligated on"} <span className="font-semibold text-foreground">{obligatedOn ?? "Not recorded"}</span>
+        {obligatedOn && obligatedOn > today ? "Check future obligation date" : "Obligated on"} <span className="font-semibold text-foreground">{formatWorkDeadlineDate(obligatedOn) ?? "Not recorded"}</span>
       </p>
       {canWrite ? (
         <div className="mt-1.5 flex flex-wrap items-center gap-2">

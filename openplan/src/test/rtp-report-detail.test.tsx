@@ -163,9 +163,9 @@ describe("RtpReportDetail", () => {
       expect(screen.queryByTestId("rtp-report-section-controls")).not.toBeInTheDocument();
       expect(screen.getByLabelText("Read-only report details")).toBeInTheDocument();
       expect(document.getElementById("detail-title")).toHaveTextContent("Nevada County RTP Packet");
-      expect(screen.getByText("Project pipeline", { selector: "span" }).parentElement).toHaveTextContent("Included | Order 1");
+      expect(screen.getByText("Project pipeline", { selector: "span" }).parentElement).toHaveTextContent(/Included$/);
       // A standard section takes the name the document prints, whatever an older report saved.
-      expect(screen.getByText("Appendix", { selector: "span" }).parentElement).toHaveTextContent("Excluded | Order 3");
+      expect(screen.getByText("Appendix", { selector: "span" }).parentElement).toHaveTextContent(/Excluded$/);
       expect(screen.queryByText("Saved appendix")).toBeNull();
     }
     const frame = screen.getByTitle("Latest report preview");
@@ -186,6 +186,12 @@ describe("RtpReportDetail", () => {
     expect(document.body.textContent).not.toMatch(/artifact-1|project_pipeline/);
     expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href", "/api/reports/report-1/artifacts/artifact-1/download");
     expect(screen.getByRole("link", { name: "Download PDF" })).toHaveAttribute("href", "/api/reports/report-1/artifacts/artifact-old/download");
+    for (const label of ["Chapter campaigns", "Outstanding reimbursement"]) {
+      const grid = screen.getByText(label).parentElement?.parentElement;
+      expect(grid).toHaveClass("grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]");
+      expect(grid).toHaveClass("[overflow-wrap:anywhere]");
+    }
+    expect(document.querySelector(".module-section-description")).toBeNull();
     expect(screen.getByText("Public comments and responses")).toBeInTheDocument();
     expect(screen.getAllByText("Approved comments ready").length).toBeGreaterThan(0);
     expect(screen.getByText("Approved and sorted by topic.")).toBeInTheDocument();
@@ -200,7 +206,7 @@ describe("RtpReportDetail", () => {
       comparableFunding: { state: "exact" as const, amountMeaning: "recorded_award_ceiling" as const, currency: "USD", ceiling: amount, match: "0.00", reasons: [], versions: [] },
     } : {};
     const savedFunding = buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains.",
-            ...(changed ? { unfundedAfterLikelyAmount: 3975000 } : {}),
+            ...(changed ? { unfundedAfterLikelyAmount: 3975000.50 } : {}),
             ...(possible ? { gapAtMost: true, possibleGapProjectCount: 1, gapWithoutAmountCount: 1, pursuedWithoutAmountCount: 3 } : {}), ...ceiling("100.00") });
     const liveFunding = buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains.",
             ...(changed ? { unfundedAfterLikelyAmount: 2500000 } : {}), ...ceiling("250.00") });
@@ -306,16 +312,16 @@ describe("RtpReportDetail", () => {
       expect(screen.getByText(/Next step: Refresh packet\./i)).toBeInTheDocument();
       // Changed amounts read as money, and a changed award ceiling is a change.
       expect(document.body).toHaveTextContent(changed
-        ? `Uncovered: ${possible ? "at most " : ""}$3,975,000 to $2,500,000.`
+        ? `Uncovered, not counting local match: ${possible ? "at most " : ""}$3,975,000.50 to $2,500,000.`
         : "Recorded award ceilings: 100.00 USD to 250.00 USD.");
     } else {
       expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
       expect(screen.getAllByText("Comments still under review").length).toBeGreaterThan(0);
       expect(screen.getByText(/Next step: Close pending comment review\./i)).toBeInTheDocument();
     }
-    const gapCard = screen.getByText("Funding gap after likely").parentElement!;
+    const gapCard = screen.getByText("Funding gap after likely, not counting local match").parentElement!;
     if (possible) {
-      expect(gapCard).toHaveTextContent("At most $3,975,000No amount on 1 pursued call.");
+      expect(gapCard).toHaveTextContent("At most $3,975,000.50No amount on 1 pursued call.");
       expect(document.body).toHaveTextContent("Generated as Partially funded with at most 1 gap project. The current source is Partially funded with 1 gap project.");
     } else {
       expect(gapCard).not.toHaveTextContent(/at most|no amount/i);

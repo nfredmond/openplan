@@ -18,7 +18,7 @@ import {
   BOARD_PACKET_FILTERS,
   boardPacketState,
   buildRtpListHref,
-  formatUsdWholeAmount,
+  formatUsdAmount,
   PLAN_STAGE_FILTERS,
 } from "./_helpers";
 import type { BoardPacketFilter, PacketAttention, PlanStageFilter, RtpRegistryCycle } from "./_types";
@@ -299,9 +299,9 @@ export function RtpCycleRegistryTable({
                       Number.isFinite
                     ) ? (
                       <>
-                        {formatUsdWholeAmount(cycle.paidReimbursementAmount)} paid,{" "}
-                        {formatUsdWholeAmount(cycle.outstandingReimbursementAmount)} outstanding,{" "}
-                        {formatUsdWholeAmount(cycle.uninvoicedAwardAmount)} not invoiced
+                        {formatUsdAmount(cycle.paidReimbursementAmount)} paid,{" "}
+                        {formatUsdAmount(cycle.outstandingReimbursementAmount)} outstanding,{" "}
+                        {formatUsdAmount(cycle.uninvoicedAwardAmount)} not invoiced
                       </>
                     ) : (
                       // Amounts in different currencies or terms have no honest total.

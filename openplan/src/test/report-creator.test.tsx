@@ -55,6 +55,19 @@ describe("ReportCreator", () => {
     vi.unstubAllGlobals();
   });
 
+  it("shows a missing project once and clears the message on selection", () => {
+    render(<ReportCreator projects={[{ id: "one", workspace_id: "w", name: "Main Street" }]} runs={[]} />);
+    openFlow();
+    const project = screen.getByLabelText("Project");
+    fireEvent.change(project, { target: { value: "" } });
+    goToStep(2);
+    const problem = "Pick the project this report is about.";
+    expect(screen.getByText(problem)).toBeInTheDocument();
+    expect(project).toHaveAccessibleDescription(problem);
+    fireEvent.change(project, { target: { value: "one" } });
+    expect(screen.queryByText(problem)).toBeNull();
+  });
+
   it("preselects the project carried in planning context", () => {
     render(
       <ReportCreator

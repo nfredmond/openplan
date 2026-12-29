@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SynthesisExecutionPanel } from "./synthesis-execution-panel";
@@ -26,6 +27,7 @@ export function SynthesisPreparationPanel(props: Props) {
 }
 
 function Preparation({ userId, workspaceId, campaignId, sourceId, sourceSha256, requestId, intentSha256, stage, actorId, cancelled, onAccessLost }: Props) {
+  const stamp = useRecordStamp();
   const scope = useMemo(() => ({ userId, workspaceId, campaignId, sourceId, sourceSha256, requestId, intentSha256, stage }),
     [userId, workspaceId, campaignId, sourceId, sourceSha256, requestId, intentSha256, stage]);
   const [state, setState] = useState<SynthesisPreparationState | null>(null);
@@ -101,7 +103,7 @@ function Preparation({ userId, workspaceId, campaignId, sourceId, sourceSha256, 
     {error ? <p role="alert">{error}</p> : null}{notice ? <p role="status">{notice}</p> : null}
     {blocked ? <p className="text-sm">Recovery needs attention before another command can be saved. Preserve the original copy or reopen the consultation to check access.</p> : null}
     {confirmed ? <><p className="font-medium">{state ? statusLabels[state.status] : "Preparation has not been queued"}</p>
-      {state ? <p className="text-sm">Attempt {state.attempts}. Last updated <time dateTime={state.updatedAt}>{new Date(state.updatedAt).toLocaleString("en-US")}</time>.</p> : null}
+      {state ? <p className="text-sm">Attempt {state.attempts}. Last updated <time dateTime={state.updatedAt}>{stamp(state.updatedAt)}</time>.</p> : null}
       {state?.failureCode ? <p>{failureLabels[state.failureCode]}</p> : null}
       {state?.cancelled || cancelled ? <p>Cancellation is saved. Earlier preparation and results remain retained.</p> : null}</> : null}
     {actorId !== userId ? <p className="text-sm">Another staff account created this request. Only that account can queue or retry preparation.</p> : null}

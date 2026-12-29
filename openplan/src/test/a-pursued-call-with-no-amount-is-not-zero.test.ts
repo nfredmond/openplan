@@ -48,7 +48,7 @@ describe("a pursued call with no amount is not $0", () => {
     const snapshot = buildProjectFundingSnapshot({ profile: need, awards: [award], opportunities: [call(100_000), call(0)] });
     expect(snapshot).not.toHaveProperty("pursuedWithoutAmountCount");
     expect(snapshot).not.toHaveProperty("gapAtMost");
-    expect(describeFundingSnapshot(snapshot)?.headline).toBe("1 award · $200,000 committed · $200,000 uncovered");
+    expect(describeFundingSnapshot(snapshot)?.headline).toBe("1 award · $200,000 committed · $200,000 uncovered, not counting local match");
   });
 
   it("does not read calls that failed to load as no calls", () => {
@@ -64,11 +64,11 @@ describe("a pursued call with no amount is not $0", () => {
       detail: "$200,000 committed and at least $100,000 likely against a $500,000 target.",
       nextAction: "No amount on 1 pursued call. Add amounts to confirm the gap.",
       amountLimit: "At most",
-      amountLabel: "still unfunded",
+      amountLabel: "still unfunded, not counting local match",
     });
     expect(lane([null])?.detail).toBe("$200,000 committed, likely amount not recorded, against a $500,000 target.");
     expect(lane([300_000, null])).toMatchObject({ amountLimit: "At least", amountLabel: "committed and likely" });
-    expect(lane([100_000])).toMatchObject({ detail: "$200,000 committed and $100,000 likely against a $500,000 target.", amountLabel: "still unfunded" });
+    expect(lane([100_000])).toMatchObject({ detail: "$200,000 committed and $100,000 likely against a $500,000 target.", amountLabel: "still unfunded, not counting local match" });
     expect(lane([100_000])).not.toHaveProperty("amountLimit");
   });
 
@@ -77,7 +77,7 @@ describe("a pursued call with no amount is not $0", () => {
     const saved = parseStoredFundingSnapshot(JSON.parse(JSON.stringify({ sourceContext: { projectFundingSnapshot: snapshot } })));
     expect(saved).toMatchObject({ likelyFundingAmount: null, pursuedWithoutAmountCount: 1, gapAtMost: true });
     expect(isCompleteFundingSnapshot(saved!)).toBe(true);
-    expect(describeFundingSnapshot(saved)?.headline).toContain("at most $300,000 (no amount on 1 pursued call) uncovered");
+    expect(describeFundingSnapshot(saved)?.headline).toContain("at most $300,000 (no amount on 1 pursued call) uncovered, not counting local match");
   });
 });
 
@@ -133,8 +133,8 @@ describe("other places that print a gap", () => {
       buildProjectFundingSnapshot({ profile: need, awards: [award], opportunities: amounts.map(call) });
     const detail = (before: Array<number | null>, after: Array<number | null>) =>
       buildFundingPostureDriftItem(snapshot(before), snapshot(after), null)?.detail;
-    expect(detail([null], [100_000])).toContain("Uncovered after likely dollars: at most $300,000 -> $200,000.");
-    expect(detail([100_000], [50_000, null])).toContain("Uncovered after likely dollars: $200,000 -> at most $250,000.");
+    expect(detail([null], [100_000])).toContain("Uncovered after likely dollars, not counting local match: at most $300,000 -> $200,000.");
+    expect(detail([100_000], [50_000, null])).toContain("Uncovered after likely dollars, not counting local match: $200,000 -> at most $250,000.");
   });
 
   const queue = (amountsByProject: Array<Array<number | null>>) => {
@@ -153,14 +153,14 @@ describe("other places that print a gap", () => {
   it("says the queue's gap count and largest gap are the most they can be", () => {
     const { summary, item } = queue([[null], [100_000]]);
     expect(summary).toMatchObject({ possibleGapProjectCount: 1, counts: { projectFundingGapProjects: 2 } });
-    expect(item?.detail).toBe("At most 2 project funding stacks still show an uncovered gap after current pursued dollars. Project 0 still carries at most $500,000 (no amount on 1 pursued call) uncovered.");
+    expect(item?.detail).toBe("At most 2 project funding stacks still show an uncovered gap after current pursued dollars. Project 0 still carries at most $500,000 (no amount on 1 pursued call) uncovered, not counting local match.");
     expect(item?.badges).toEqual([{ label: "Gap projects", value: "At most 2" }, { label: "Largest gap", value: "At most $500,000" }]);
   });
 
   it("leaves the queue as it was when every call has an amount", () => {
     const { summary, item } = queue([[100_000]]);
     expect(summary.possibleGapProjectCount).toBe(0);
-    expect(item?.detail).toBe("1 project funding stack still shows an uncovered gap after current pursued dollars. Project 0 still carries $400,000 uncovered.");
+    expect(item?.detail).toBe("1 project funding stack still shows an uncovered gap after current pursued dollars. Project 0 still carries $400,000 uncovered, not counting local match.");
     expect(item?.badges).toEqual([{ label: "Gap projects", value: 1 }, { label: "Largest gap", value: "$400,000" }]);
   });
 });

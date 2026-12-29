@@ -845,8 +845,8 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
     await renderDetail("comments");
 
     // The adoption-record proof block is computed from this read, so it must say
-    // that a "Needs operator" verdict may only mean OpenPlan could not look.
-    expect(screen.getByText(/may\s+only mean OpenPlan could not look/i)).toBeInTheDocument();
+    // that an incomplete check can be the result of missing data.
+    expect(screen.getByText(/Some adoption checks may be incomplete because records could not be read/i)).toBeInTheDocument();
   });
 
   /**
@@ -870,7 +870,7 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
 
     expect(screen.getByText("Pending comments")).toBeInTheDocument();
     expect(
-      screen.getByText(/an empty moderation queue here is not a finding that nothing is waiting/i)
+      screen.getByText(/Pending comments could not be counted. Some may need review/i)
     ).toBeInTheDocument();
     expect(screen.getByText(/Public comments could not be read, so this is not a count of zero/i)).toBeInTheDocument();
   });
@@ -971,16 +971,16 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
       }
 
       if (tab === "comments") {
+        const comments = screen.getByText("Public comments and responses").closest("article");
+        expect(comments?.querySelector(".module-section-description")).toBeNull();
+        expect(document.body).not.toHaveTextContent(/Needs operator|proofing|workbench|chapter posture|rendered packet artifacts|operator review/i);
         expect(screen.getByText("No whole-cycle campaigns yet")).toBeInTheDocument();
         // (c) for the public-review block: the real counts and the real
         // recommendations still render when nothing failed.
         expect(screen.queryByText(/Do not act on a recommendation to create a campaign or a packet/i)).not.toBeInTheDocument();
-        expect(
-          screen.getByText("Current rendered packet artifacts available for review and export.")
-        ).toBeInTheDocument();
-        expect(
-          screen.getByText("Items still waiting for operator review before packet closeout.")
-        ).toBeInTheDocument();
+        expect(screen.getByText("Generated packets").parentElement).toHaveTextContent("Generated packets0/0");
+        expect(screen.getByText("Pending comments").parentElement).toHaveTextContent("Pending comments0");
+        expect(screen.getByText("Adoption record").parentElement).toHaveTextContent("Agency staff must verify compliance.");
       }
 
       cleanup();
@@ -1392,23 +1392,46 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
     expectProjectsFundingUnavailable();
   });
 
+  it("adds reimbursements across projects to the cent, with no stray remainder", async () => {
+    seedProjectsFunding();
+    const perProject = (table: string, change: (row: Record<string, unknown>, id: string, amount: number) => Record<string, unknown>) => {
+      const [row] = tableResults[table].data as Array<Record<string, unknown>>;
+      const data = [87436.59, 16882.96, 1528.75, 0.7].map((amount, index) => change(row, `project-${index + 1}`, amount));
+      tableResults[table] = { data, error: null, count: data.length };
+    };
+    perProject("project_rtp_cycle_links", (row, id) => ({ ...row, id: `link-${id}`, project_id: id, projects: { ...(row.projects as object), id } }));
+    perProject("project_funding_profiles", (row, project_id) => ({ ...row, project_id }));
+    perProject("funding_awards", (row, project_id, awarded_amount) => ({ ...row, id: `award-${project_id}`, project_id, awarded_amount }));
+    perProject("billing_invoice_records", (row, project_id, amount) => ({ ...row, project_id, funding_award_id: `award-${project_id}`, amount, net_amount: amount }));
+
+    await renderDetail("projects");
+
+    expect(screen.getByText("Outstanding requests").parentElement).toHaveTextContent("$105,849Submitted");
+  });
+
   it.each([
-    { state: "complete nonempty", populated: true, badge: "Funded", funding: "Project funding: $10 committed · $0 still to raise", values: ["1", "0", "0", "$0", "$2", "$8"] },
-    { state: "successful exact-zero", populated: false, badge: "Unfunded", funding: "Project funding: $0 committed · $10 still to raise", values: ["0", "0", "1", "$0", "$0", "$0"] },
+    { state: "complete nonempty", populated: true, badge: "Funded", funding: "Project funding: $10 committed · $0 still to raise, not counting local match", values: ["1", "0", "0", "$0", "$2.25", "$7.75"] },
+    { state: "successful exact-zero", populated: false, badge: "Unfunded", funding: "Project funding: $0 committed · $10 still to raise, not counting local match", values: ["0", "0", "1", "$0", "$0", "$0"] },
   ])("retains ordinary Projects funding for $state reads", async ({ populated, badge, funding, values }) => {
     seedProjectsFunding(populated);
+    if (populated) {
+      const invoices = tableResults.billing_invoice_records.data as Array<{ amount: number; net_amount: number }>;
+      invoices[0].amount = invoices[0].net_amount = 2.25;
+    }
 
     await renderDetail("projects");
 
     const { row, summary } = projectsFundingSurfaces();
     expect(within(row).getByText(badge)).toBeInTheDocument();
+    expect(summary).toHaveTextContent("See Projects by planning period for costs.");
     expect(row).toHaveTextContent(funding);
     for (const [index, label] of PROJECTS_FUNDING_METRICS.entries()) {
       const card = within(summary).getByText(label).parentElement;
       if (!card) throw new Error(`The ${label} metric card must render`);
       expect(within(card).getByText(values[index], { exact: true })).toBeInTheDocument();
     }
-    expect(within(summary).getByText(/The invoicing register shows the same invoice records to the cent/)).toBeInTheDocument();
+    expect(within(summary).getByText("Outstanding requests").parentElement?.parentElement).toHaveClass("[overflow-wrap:anywhere]");
+    expect(summary).not.toHaveTextContent(/rounded to the nearest dollar/i);
     expect(screen.queryByText("Project funding unavailable")).not.toBeInTheDocument();
     expect(screen.queryByText("Project funding summary unavailable")).not.toBeInTheDocument();
     expect(screen.queryByText("Partial cycle data unavailable")).not.toBeInTheDocument();

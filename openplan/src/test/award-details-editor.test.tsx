@@ -93,6 +93,8 @@ describe("AwardDetailsEditor", () => {
     type("Award amount", value);
     save();
     expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+    expect(screen.getByLabelText("Award amount")).toHaveFocus();
+    expect(screen.getByLabelText("Award amount")).toHaveAccessibleDescription(new RegExp(reason.slice(0, 20)));
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -123,7 +125,20 @@ describe("AwardDetailsEditor", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
     await waitFor(() => expect(screen.getByLabelText("Award amount")).toBeEnabled());
     expect(screen.getByLabelText("Award amount")).toHaveValue("80000");
+    expect(screen.getByLabelText("Award amount")).toHaveFocus();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("moves the keyboard into the form when it opens, and back to Edit award after a save or Cancel", async () => {
+    openEditor();
+    expect(screen.getByLabelText("Award name")).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText("Edit award")).toHaveFocus();
+    fireEvent.click(screen.getByText("Edit award"));
+    type("Award amount", "110000");
+    save();
+    await screen.findByRole("status");
+    expect(screen.getByText("Edit award")).toHaveFocus();
   });
 
   it("shows what the save could not settle beside the result", async () => {

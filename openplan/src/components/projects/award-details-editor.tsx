@@ -1,8 +1,11 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type RefObject } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { flushSync } from "react-dom";
+import { useFieldRefusal } from "@/components/projects/use-field-refusal";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
@@ -66,11 +69,18 @@ function toDraft(award: EditableAward, calendar: WorkspaceCalendar | null): Draf
   };
 }
 
+/** A refusal that belongs to one box on this form. */
+class FieldError extends Error {
+  constructor(readonly field: keyof Draft, message: string) {
+    super(message);
+  }
+}
+
 /** Only what changed, so an untouched value keeps its exact stored form. */
 function changedFields(initial: Draft, draft: Draft, calendar: WorkspaceCalendar | null): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
   if (draft.title.trim() !== initial.title.trim()) {
-    if (!draft.title.trim()) throw new Error("Enter a name.");
+    if (!draft.title.trim()) throw new FieldError("title", "Enter a name.");
     patch.title = draft.title.trim();
   }
   for (const [name, label] of [
@@ -79,8 +89,8 @@ function changedFields(initial: Draft, draft: Draft, calendar: WorkspaceCalendar
   ] as const) {
     if (draft[name].trim() === initial[name]) continue;
     const amount = readTypedAmount(draft[name], label);
-    if (!amount.ok) throw new Error(amount.message);
-    if (amount.value === null) throw new Error(`Enter the ${label}. Use 0 for none.`);
+    if (!amount.ok) throw new FieldError(name, amount.message);
+    if (amount.value === null) throw new FieldError(name, `Enter the ${label}. Use 0 for none.`);
     if (amount.value !== Number(initial[name])) patch[name] = amount.value;
   }
   for (const name of ["matchPosture", "spendingStatus", "riskFlag"] as const) {
@@ -90,7 +100,7 @@ function changedFields(initial: Draft, draft: Draft, calendar: WorkspaceCalendar
     const instant = draft.obligationDueAt ? instantFromWallClock(draft.obligationDueAt, calendar.timeZone) : null;
     // A clock change skips an hour. Ask, rather than save a time nobody typed.
     if (draft.obligationDueAt && dateTimeInputOf(instant, calendar.timeZone) !== draft.obligationDueAt) {
-      throw new Error("That obligation time does not exist on that day. Choose another time.");
+      throw new FieldError("obligationDueAt", "That obligation time does not exist on that day. Choose another time.");
     }
     patch.obligationDueAt = instant;
   }
@@ -109,11 +119,13 @@ export function AwardDetailsEditor(props: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<{ warning: string | null } | null>(null);
+  const { triggerRef, formRef } = useInlineFormFocus<HTMLElement>(open);
 
   return (
     <>
       <details className="mt-3" open={open}>
         <summary
+          ref={triggerRef}
           className="cursor-pointer text-sm font-semibold text-foreground"
           onClick={(event) => {
             event.preventDefault();
@@ -127,6 +139,7 @@ export function AwardDetailsEditor(props: Props) {
         {open ? (
           <AwardForm
             {...props}
+            formRef={formRef}
             onBusy={setBusy}
             onCancel={() => setOpen(false)}
             onSaved={(warning) => {
@@ -153,10 +166,11 @@ export function AwardDetailsEditor(props: Props) {
 function AwardForm({
   award,
   calendar: pageCalendar,
+  formRef,
   onBusy,
   onCancel,
   onSaved,
-}: Props & { onBusy: (busy: boolean) => void; onCancel: () => void; onSaved: (warning: string | null) => void }) {
+}: Props & { formRef: RefObject<HTMLFormElement | null>; onBusy: (busy: boolean) => void; onCancel: () => void; onSaved: (warning: string | null) => void }) {
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirmDialog();
   // The clock the form opened on, which is the one a typed date is read on.
@@ -171,6 +185,7 @@ function AwardForm({
   const hasConditions = Boolean(award.latest_handoff_revision_id);
   const isClosed = award.spending_status === FUNDING_AWARD_CLOSED_SPENDING_STATUS;
   const fieldId = (name: keyof Draft) => `award-details-${award.id}-${name}`;
+  const refusal = useFieldRefusal(fieldId);
   const unchanged = !dateIncomplete && (Object.keys(draft) as Array<keyof Draft>).every((name) => draft[name] === initial[name]);
 
   // The version whose values this form started from. A change elsewhere on the
@@ -220,8 +235,9 @@ function AwardForm({
     event.preventDefault();
     if (saving) return;
     setError(null);
+    refusal.clear();
     try {
-      if (dateIncomplete) throw new Error("Finish the obligation date and time, or clear both.");
+      if (dateIncomplete) throw new FieldError("obligationDueAt", "Finish the obligation date and time, or clear both.");
       const patch = changedFields(initial, draft, calendar);
       if (Object.keys(patch).length === 0) {
         onCancel();
@@ -230,10 +246,16 @@ function AwardForm({
       setSaving(true);
       onBusy(true);
       const result = await send(patch);
-      if (!result) return;
+      if (!result) {
+        // The amount is the question the person kept. A disabled field cannot take focus.
+        flushSync(() => setSaving(false));
+        document.getElementById(fieldId("awardedAmount"))?.focus();
+        return;
+      }
       router.refresh();
       onSaved(result.warning);
     } catch (cause) {
+      if (cause instanceof FieldError) return refusal.refuse(cause.field, cause.message);
       setError(
         cause instanceof TypeError || !(cause instanceof Error)
           ? "The save could not be confirmed. Your changes are still here. Check your connection and try again."
@@ -281,12 +303,14 @@ function AwardForm({
         value={draft[name]}
         disabled={saving}
         onChange={(event) => update(name, event.target.value)}
+        {...refusal.propsFor(name)}
       />
+      {refusal.noteFor(name)}
     </div>
   );
 
   return (
-    <form className="mt-3 space-y-3 text-sm" onSubmit={(event) => void save(event)}>
+    <form ref={formRef} className="mt-3 space-y-3 text-sm" onSubmit={(event) => void save(event)}>
       {hasConditions ? (
         <p>
           <Link className="underline" href={`/grants/award-conditions?awardId=${award.id}`}>
@@ -314,7 +338,9 @@ function AwardForm({
             maxLength={160}
             disabled={saving}
             onChange={(event) => update("title", event.target.value)}
+            {...refusal.propsFor("title")}
           />
+          {refusal.noteFor("title")}
         </div>
         {hasConditions || isClosed ? null : (
           <>
@@ -344,10 +370,12 @@ function AwardForm({
                   setDateIncomplete(event.target.validity.badInput);
                   update("obligationDueAt", event.target.value);
                 }}
+                {...refusal.propsFor("obligationDueAt")}
               />
             ) : (
               <p className="text-muted-foreground">The workspace time zone could not be read. Reload to edit this date.</p>
             )}
+            {refusal.noteFor("obligationDueAt")}
           </div>
         )}
       </div>
