@@ -40,7 +40,11 @@ describe("report artifact preview sandbox", () => {
       />,
     );
 
-    expect(screen.getByRole("heading", { name: /Latest report preview/i })).toBeInTheDocument();
+    const title = screen.getByRole("heading", { name: /Latest report preview/i });
+    expect(title.parentElement?.parentElement).toHaveClass("flex-col", "sm:flex-row");
+    const actions = screen.getByRole("link", { name: "Download PDF" }).parentElement!;
+    expect(actions).toHaveClass("flex-col", "sm:flex-row");
+    expect(actions.querySelector("[data-slot=badge]")).toHaveClass("whitespace-normal");
     expect(screen.getByRole("link", { name: /Download PDF/i })).toHaveAttribute(
       "href",
       "/api/reports/11111111-1111-4111-8111-111111111111/artifacts/22222222-2222-4222-8222-222222222222/download",
