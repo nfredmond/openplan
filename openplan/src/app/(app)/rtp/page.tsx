@@ -240,10 +240,9 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
       (ids, from, to) => {
         const columns = "id, project_id, title, updated_at, generated_at, latest_artifact_kind";
         const reports = withFiles
-          ? reportsWithNewestComparison(supabase, columns)
-          : supabase.from("reports").select(columns);
-        return reports.in("project_id", ids)
-          .order("updated_at", { ascending: false }).order("id", { ascending: true }).range(from, to);
+          ? reportsWithNewestComparison(supabase, columns, "project_id", ids)
+          : supabase.from("reports").select(columns).in("project_id", ids);
+        return reports.order("updated_at", { ascending: false }).order("id", { ascending: true }).range(from, to);
       },
       "the linked projects have more reports than could be read"
     );

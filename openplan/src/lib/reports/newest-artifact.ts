@@ -14,9 +14,15 @@ export type ReportWithFile = {
 };
 
 /** Both plan pages use only comparison links. Order and limit the child, never the reports. */
-export function reportsWithNewestComparison(supabase: Pick<SupabaseClient, "from">, columns: string) {
+export function reportsWithNewestComparison(
+  supabase: Pick<SupabaseClient, "from">,
+  columns: string,
+  filter: "id" | "project_id",
+  ids: string[]
+) {
   return supabase.from("reports")
     .select(`${columns}, report_artifacts!report_id(generated_at, scenarioSetLinks:metadata_json->sourceContext->scenarioSetLinks)`)
+    .in(filter, ids)
     .order("generated_at", { ascending: false, referencedTable: "report_artifacts" })
     .order("id", { ascending: false, referencedTable: "report_artifacts" })
     .limit(1, { referencedTable: "report_artifacts" });
@@ -42,8 +48,7 @@ export async function loadNewestReportArtifacts(
   const read = await readEveryPageByIds<ReportWithFile>(
     reportIds,
     (batch, from, to) =>
-      reportsWithNewestComparison(supabase, "id")
-        .in("id", batch)
+      reportsWithNewestComparison(supabase, "id", "id", batch)
         .order("id", { ascending: true })
         .range(from, to),
     "The report file read stopped before its last page."
