@@ -212,7 +212,9 @@ describe("project comparison starter route", () => {
     expect(fake.tables.scenario_entries.map((row) => row.assumptions_json)).toEqual([{}, {}]);
     expect(fake.tables.models).toHaveLength(2);
     expect(fake.tables.models.map((row) => row.model_family)).toEqual(["travel_demand", "activity_based_model"]);
-    expect(fake.tables.models.every((row) => row.output_summary === "No modeled output yet.")).toBe(true);
+    // Nothing has been supplied, so no summary field may hold text that reads as an answer.
+    expect(fake.tables.models.every((row) =>
+      [row.assumptions_summary, row.input_summary, row.output_summary].every((value) => value == null))).toBe(true);
     expect(fake.tables.models.every((row) => {
       const config = row.config_json as Record<string, unknown>;
       return (config.networkBasis as Record<string, unknown>).identity === "network_state_digest";
