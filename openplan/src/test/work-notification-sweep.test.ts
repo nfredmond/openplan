@@ -504,6 +504,52 @@ describe("the daily deadline sweep", () => {
     expect(db.outbox).toHaveLength(1);
   });
 
+  it("sends and stores nothing for a workspace whose settings could not be read, then does so next time", async () => {
+    const { db, tables } = makeDbWithFixtures();
+    tables.workspace_reminder_preferences.push(
+      { workspace_id: WORKSPACE_ONE, advance_days: 7, email_digest_enabled: true },
+      { workspace_id: WORKSPACE_TWO, advance_days: 1, email_digest_enabled: false },
+    );
+    const from = db.from.bind(db);
+    let down = true;
+    db.from = ((table: string) => {
+      const opened = from(table);
+      if (table !== "workspace_reminder_preferences") return opened;
+      return { ...opened, select: (columns: string) => {
+        const query = opened.select(columns);
+        const range = query.range.bind(query);
+        // The second page fails, so only the first workspace's settings arrive.
+        query.range = ((start: number, end: number) => down && start > 0
+          ? Promise.resolve({ data: null, error: { message: "connection reset" } })
+          : range(start, end)) as unknown as typeof query.range;
+        return query;
+      } };
+    }) as typeof db.from;
+
+    const first = await run(db, { pageSize: 1 });
+    expect(first.reminderPreferencesUnavailable).toBe(true);
+    expect(db.notifications.filter((row) => row.workspace_id === WORKSPACE_ONE)).toHaveLength(9);
+    expect(db.notifications.filter((row) => row.workspace_id === WORKSPACE_TWO)).toEqual([]);
+    const mailed = db.outbox.length;
+
+    down = false;
+    tables.project_deliverables.find((row) => row.id === "d-other-workspace")!.due_date = "2026-08-10";
+    const second = await run(db, { pageSize: 1 });
+    expect(second.reminderPreferencesUnavailable).toBe(false);
+    // Reminded in OpenPlan, and not by email, as the saved settings say.
+    expect(db.notifications.filter((row) => row.workspace_id === WORKSPACE_TWO).map((row) => row.subject_id)).toEqual(["d-other-workspace"]);
+    expect(db.outbox).toHaveLength(mailed);
+  });
+
+  it("uses the defaults for a workspace with no saved settings only when the settings were read", async () => {
+    const db = new FakeWorkDb({ tables: fixtures(), errors: { workspace_reminder_preferences: { message: "connection reset" } } });
+    db.emails.set(ALICE, "alice@agency.example.gov");
+    const result = await run(db);
+    expect(result).toMatchObject({ reminderPreferencesUnavailable: true, notificationsCreated: 0, digestsComposed: 0 });
+    expect(db.notifications).toEqual([]);
+    expect((await run(makeDb())).notificationsCreated).toBeGreaterThan(0);
+  });
+
   it("refuses a recipient who is not a member of THAT workspace, though they are of another", async () => {
     // THE DECOY, and the binding varied: one fixture, one person, two
     // workspaces, opposite answers. A membership check that asked "is this a

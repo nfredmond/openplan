@@ -352,6 +352,10 @@ export type WorkSweepResult = {
    * nobody established, and this one is reported instead.
    */
   workspaceNamesUnavailable: boolean;
+  /**
+   * The saved settings could not all be read. A workspace whose own settings
+   * were not among them got no reminder and no email: the next sweep sends them.
+   */
   reminderPreferencesUnavailable: boolean;
   /**
    * Each workspace's window ("due in the next N days") and a claim's days
@@ -1591,19 +1595,20 @@ export async function sweepWorkDeadlines(
   const preferences = new Map<string, WorkspaceReminderPreference>();
   if (options.horizonDays === undefined) {
     try {
-      const read = await readEveryPage<Record<string, unknown>>((from, to) =>
-        client
+      const read = await readEveryPage<Record<string, unknown>>(async (from, to) => {
+        const page = (await client
           .from("workspace_reminder_preferences")
           .select("workspace_id, advance_days, email_digest_enabled")
           .order("workspace_id", { ascending: true })
-          .range(from, to) as PromiseLike<PagedReadPage<Record<string, unknown>>>, TO_THE_END);
-      if (!read.complete) preferencesUnavailable = true;
-      else {
-        for (const row of read.rows) {
-          const workspaceId = typeof row.workspace_id === "string" ? row.workspace_id : null;
+          .range(from, to)) as PagedReadPage<Record<string, unknown>>;
+        // Kept as each page arrives: a later page that fails does not unsay these.
+        for (const row of page.data ?? []) {
+          const workspaceId = asString(row.workspace_id);
           if (workspaceId) preferences.set(workspaceId, parseReminderPreference(row, workspaceId));
         }
-      }
+        return page;
+      }, { pageSize: options.pageSize, ...TO_THE_END });
+      preferencesUnavailable = !read.complete;
     } catch {
       preferencesUnavailable = true;
     }
@@ -1675,6 +1680,8 @@ export async function sweepWorkDeadlines(
     const produced = source.toCandidates(rows, now, context, calendars.todayFor, calendars.calendarFor);
     let filtered = produced.filter((candidate) => {
       const preference = preferences.get(candidate.workspace_id);
+      // No saved row means the defaults only once every saved row has been read.
+      if (!preference && preferencesUnavailable) return false;
       if (candidate.isOverdue) return true;
       const advanceDays = options.horizonDays ?? preference?.advanceDays ?? DEFAULT_REMINDER_ADVANCE_DAYS;
       // Calendar dates, so string order is date order.
