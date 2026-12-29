@@ -130,12 +130,13 @@ export async function loadRtpLivePlans(
       }),
       readiness,
       workflow: cycle && readiness && buildRtpCycleWorkflowSummary({ status: cycle.status, readiness }),
-      publicReview: cycle && counts && buildRtpPublicReviewSummary({
+      publicReview: cycle && counts && planCampaigns && buildRtpPublicReviewSummary({
         status: cycle.status,
         publicReviewOpenAt: cycle.public_review_open_at,
         publicReviewCloseAt: cycle.public_review_close_at,
         cycleLevelCampaignCount: wholePlan,
         chapterCampaignCount: oneChapter,
+        campaigns: planCampaigns,
         packets: { examined: true, recordCount: 1, generatedCount: generated ? 1 : 0 },
         pendingCommentCount: counts.pendingCount,
         approvedCommentCount: counts.approvedCount,

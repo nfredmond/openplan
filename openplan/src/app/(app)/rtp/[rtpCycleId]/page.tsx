@@ -209,7 +209,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     readPlanCampaigns<EngagementCampaignRow>(
       supabase,
       cycle,
-      "id, title, summary, status, engagement_type, rtp_cycle_chapter_id, updated_at, projects(id, name)"
+      "id, title, summary, status, submissions_closed_at, engagement_type, rtp_cycle_chapter_id, updated_at, projects(id, name)"
     ),
     readEveryPageAsResult<RtpPacketReportRow>(
       (from, to) =>
@@ -477,6 +477,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     publicReviewCloseAt: cycle.public_review_close_at,
     cycleLevelCampaignCount: cycleLevelCampaigns.length,
     chapterCampaignCount: engagementCampaigns.length - cycleLevelCampaigns.length,
+    campaigns: engagementCampaigns,
     // A failed packet read is NOT "no packets": counting it as zero would have
     // this card tell a cycle that already has a generated packet to create one.
     packets: packetRecordsUnavailable

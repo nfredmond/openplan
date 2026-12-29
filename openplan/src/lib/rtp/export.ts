@@ -114,6 +114,7 @@ export type RtpExportCampaign = {
   id: string;
   title: string;
   status: string;
+  submissions_closed_at?: string | null;
   engagement_type: string;
   summary: string | null;
   rtp_cycle_chapter_id: string | null;

@@ -116,7 +116,7 @@ export const RTP_EXPORT_LINKED_PROJECT_COLUMNS =
   "id, project_id, portfolio_role, priority_rationale, priority_scores, horizon_band_id, estimated_cost, cost_basis_year, projects(id, name, status, delivery_phase, summary, updated_at)";
 
 export const RTP_EXPORT_CAMPAIGN_COLUMNS =
-  "id, title, status, engagement_type, summary, rtp_cycle_chapter_id";
+  "id, title, status, submissions_closed_at, engagement_type, summary, rtp_cycle_chapter_id";
 
 /** The comment columns the public-review counts are computed from. */
 export const RTP_EXPORT_ENGAGEMENT_ITEM_COLUMNS =
@@ -719,6 +719,7 @@ export async function buildRtpCycleExportInput(input: {
     publicReviewCloseAt: cycle.public_review_close_at,
     cycleLevelCampaignCount,
     chapterCampaignCount: chapterLevelCampaignCount,
+    campaigns,
     packets: input.packetRecords,
     pendingCommentCount: engagementCounts.moderationQueue.pendingCount,
     approvedCommentCount: engagementCounts.moderationQueue.approvedCount,

@@ -4,6 +4,7 @@ import {
   buildRtpReleaseReviewSummary,
   currentRtpSavedLabel,
   parseStoredRtpPublicReviewSummary,
+  type RtpCampaignState,
 } from "@/lib/rtp/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 
@@ -109,6 +110,7 @@ describe("buildRtpPublicReviewSummary", () => {
       publicReviewCloseAt: null,
       cycleLevelCampaignCount: 0,
       chapterCampaignCount: 0,
+      campaigns: [],
       packets: { examined: true, recordCount: 0, generatedCount: 0 },
       pendingCommentCount: 0,
       approvedCommentCount: 0,
@@ -120,16 +122,57 @@ describe("buildRtpPublicReviewSummary", () => {
     expect(summary.actionItems).toContain("Create and generate a current RTP packet before board or public review begins.");
   });
 
-  it.each([
-    [0, ["No comments are approved yet."]],
-    [2, ["Resolve 2 pending public comments before finalizing the packet."]],
-  ])("gives one comment task when none are approved and %i are pending", (pendingCommentCount, expected) => {
-    expect(buildRtpPublicReviewSummary({
+  /** A plan in public review with a current packet: the page the board packet's next step is read on. */
+  function reviewWith(campaigns: RtpCampaignState[], comments: { pending?: number; approved?: number; ready?: number } = {}) {
+    const summary = buildRtpPublicReviewSummary({
       status: "public_review", publicReviewOpenAt: "2026-04-01", publicReviewCloseAt: "2026-04-30",
-      cycleLevelCampaignCount: 1, chapterCampaignCount: 0,
+      cycleLevelCampaignCount: campaigns.length, chapterCampaignCount: 0, campaigns,
       packets: { examined: true, recordCount: 1, generatedCount: 1 },
-      pendingCommentCount, approvedCommentCount: 0, readyCommentCount: 0,
-    }).actionItems).toEqual(expected);
+      pendingCommentCount: comments.pending ?? 0, approvedCommentCount: comments.approved ?? 0, readyCommentCount: comments.ready ?? 0,
+    });
+    return { summary, release: buildRtpReleaseReviewSummary({ packetFreshnessLabel: PACKET_FRESHNESS_LABELS.CURRENT, publicReviewSummary: summary }) };
+  }
+
+  it.each([
+    ["draft", [{ status: "draft" }], "Set the campaign to Active"],
+    ["two drafts", [{ status: "draft" }, { status: "draft" }], "Set a campaign to Active"],
+    ["open", [{ status: "draft" }, { status: "active", submissions_closed_at: null }], "Collect and approve comments"],
+    ["closed", [{ status: "closed" }], "Review the packet for release"],
+    ["active with comments closed", [{ status: "active", submissions_closed_at: "2026-04-20T00:00:00Z" }], "Review the packet for release"],
+  ])("gives a next step that fits a campaign that is %s, with no comments", (_state, campaigns, nextStep) => {
+    const { summary, release } = reviewWith(campaigns);
+    expect(summary.actionItems).toEqual([`${nextStep}.`]);
+    expect(release).toMatchObject({
+      label: "No comments ready for the packet",
+      detail: "The packet is current. No comments have been approved yet.",
+      nextActionLabel: nextStep,
+      state: "review-loop-open",
+    });
+  });
+
+  it("asks for a campaign, in whole sentences, when the plan has none", () => {
+    const { release } = reviewWith([]);
+    expect(release.detail).toBe("The packet is current. Public review still needs setup.");
+    expect(release.nextActionLabel).toBe("Create a campaign for comments on the whole plan");
+  });
+
+  it("puts waiting comments, then unsorted ones, ahead of the campaign's own state", () => {
+    const waiting = reviewWith([{ status: "closed" }], { pending: 2 });
+    expect(waiting.summary.actionItems).toEqual(["Resolve 2 pending public comments before finalizing the packet."]);
+    expect(waiting.release).toMatchObject({ label: "Comments still under review", nextActionLabel: "Close pending comment review" });
+
+    const unsorted = reviewWith([{ status: "closed" }], { approved: 1 });
+    expect(unsorted.release.detail).toBe("The packet is current. 1 approved comment is not sorted by topic yet.");
+    expect(unsorted.release.nextActionLabel).toBe("Sort the approved comments by topic");
+  });
+
+  it("does not send a plan to release review before it has a packet", () => {
+    expect(buildRtpPublicReviewSummary({
+      status: "draft", publicReviewOpenAt: "2026-04-01", publicReviewCloseAt: "2026-04-30",
+      cycleLevelCampaignCount: 1, chapterCampaignCount: 0, campaigns: [{ status: "closed" }],
+      packets: { examined: true, recordCount: 1, generatedCount: 0 },
+      pendingCommentCount: 0, approvedCommentCount: 0, readyCommentCount: 0,
+    }).actionItems).toEqual(["Create and generate a current RTP packet before board or public review begins."]);
   });
 
   /**
@@ -149,6 +192,7 @@ describe("buildRtpPublicReviewSummary", () => {
       publicReviewCloseAt: "2026-05-20T17:00:00.000Z",
       cycleLevelCampaignCount: 1,
       chapterCampaignCount: 0,
+      campaigns: [{ status: "active" }],
       pendingCommentCount: 0,
       approvedCommentCount: 2,
       readyCommentCount: 2,
@@ -182,6 +226,7 @@ describe("buildRtpPublicReviewSummary", () => {
       publicReviewCloseAt: "2026-05-20T17:00:00.000Z",
       cycleLevelCampaignCount: 1,
       chapterCampaignCount: 2,
+      campaigns: [{ status: "active" }, { status: "active" }, { status: "active" }],
       packets: { examined: true, recordCount: 1, generatedCount: 1 },
       pendingCommentCount: 3,
       approvedCommentCount: 4,
@@ -200,6 +245,7 @@ describe("buildRtpPublicReviewSummary", () => {
       publicReviewCloseAt: "2026-05-20T17:00:00.000Z",
       cycleLevelCampaignCount: 1,
       chapterCampaignCount: 0,
+      campaigns: [{ status: "active" }],
       packets: { examined: true, recordCount: 2, generatedCount: 1 },
       pendingCommentCount: 0,
       approvedCommentCount: 5,

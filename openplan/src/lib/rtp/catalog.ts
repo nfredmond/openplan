@@ -594,6 +594,11 @@ function lowercaseFirst(text: string) {
   return text.length > 0 ? `${text.charAt(0).toLowerCase()}${text.slice(1)}` : text;
 }
 
+/** The first action item, for a line that adds its own full stop. */
+function firstActionLabel(summary: RtpPublicReviewSummary, fallback: string) {
+  return summary.actionItems[0]?.replace(/\.$/, "") ?? fallback;
+}
+
 export function buildRtpReleaseReviewSummary(input: {
   packetFreshnessLabel: string;
   publicReviewSummary: RtpPublicReviewSummary | null;
@@ -648,6 +653,17 @@ export function buildRtpReleaseReviewSummary(input: {
     };
   }
 
+  // The summary warns only while comments wait for staff.
+  if (summary.label === "Public review active" && summary.tone !== "warning") {
+    return {
+      label: "No comments ready for the packet",
+      detail: `The packet is current. ${summary.detail}`,
+      tone: "info",
+      nextActionLabel: firstActionLabel(summary, "Review public input"),
+      state: "review-loop-open",
+    };
+  }
+
   if (summary.label === "Public review active") {
     return {
       label: "Comments still under review",
@@ -663,16 +679,17 @@ export function buildRtpReleaseReviewSummary(input: {
       label: "Comment responses still to come",
       detail: `The packet is current and ${lowercaseFirst(summary.detail)} Release review can start, but it should not be treated as settled until approved comments are carried into the packet response summary.`,
       tone: "info",
-      nextActionLabel: "Build response summary",
+      nextActionLabel: firstActionLabel(summary, "Review public input"),
       state: "comment-basis-forming",
     };
   }
 
   return {
     label: summary.label,
-    detail: summary.detail,
+    // The summary opens with its first task, which the next step already says.
+    detail: summary.detail === summary.actionItems[0] ? "The packet is current. Public review still needs setup." : summary.detail,
     tone: summary.tone,
-    nextActionLabel: summary.actionItems[0] ?? "Review public input",
+    nextActionLabel: firstActionLabel(summary, "Review public input"),
     // The stored public-review label was none of the three classified above, so
     // its wording is passed straight through and the state says only that: not
     // classified. It must NOT read as "ready" — under the string comparison it
@@ -702,12 +719,28 @@ export type RtpPacketRecordKnowledge =
   | { examined: true; recordCount: number; generatedCount: number }
   | { examined: false };
 
+/** What decides whether a campaign is a draft, open or closed. */
+export type RtpCampaignState = { status: string; submissions_closed_at?: string | null };
+
+/** The next task while no approved comment is ready, or null when there is none for staff to do. */
+function commentTask(campaigns: readonly RtpCampaignState[], approvedCommentCount: number, packetGenerated: boolean) {
+  if (approvedCommentCount > 0) return "Sort the approved comments by topic.";
+  if (campaigns.some((campaign) => campaign.status === "active" && !campaign.submissions_closed_at)) {
+    return "Collect and approve comments.";
+  }
+  if (campaigns.some((campaign) => campaign.status === "draft")) {
+    return `Set ${campaigns.length === 1 ? "the" : "a"} campaign to Active.`;
+  }
+  return campaigns.length > 0 && packetGenerated ? "Review the packet for release." : null;
+}
+
 export function buildRtpPublicReviewSummary({
   status,
   publicReviewOpenAt,
   publicReviewCloseAt,
   cycleLevelCampaignCount,
   chapterCampaignCount,
+  campaigns,
   packets,
   pendingCommentCount,
   approvedCommentCount,
@@ -718,6 +751,8 @@ export function buildRtpPublicReviewSummary({
   publicReviewCloseAt: string | null | undefined;
   cycleLevelCampaignCount: number;
   chapterCampaignCount: number;
+  /** Every campaign counted above, so the next task fits the state they are in. */
+  campaigns: readonly RtpCampaignState[];
   packets: RtpPacketRecordKnowledge;
   pendingCommentCount: number;
   approvedCommentCount: number;
@@ -751,9 +786,10 @@ export function buildRtpPublicReviewSummary({
   if (pendingCommentCount > 0) {
     actionItems.push(`Resolve ${pendingCommentCount} pending public comment${pendingCommentCount === 1 ? "" : "s"} before finalizing the packet.`);
   }
-  if (approvedCommentCount === 0 && pendingCommentCount === 0) {
-    actionItems.push("No comments are approved yet.");
-  }
+  const task = pendingCommentCount === 0 && readyCommentCount === 0
+    ? commentTask(campaigns, approvedCommentCount, hasPacketArtifact)
+    : null;
+  if (task) actionItems.push(task);
 
   if (status === "public_review" && hasReviewWindow && totalCampaignCount > 0 && hasPacketArtifact) {
     if (pendingCommentCount > 0) {
@@ -770,7 +806,9 @@ export function buildRtpPublicReviewSummary({
       detail:
         readyCommentCount > 0
           ? `${readyCommentCount} approved comment${readyCommentCount === 1 ? " is" : "s are"} ready for the packet.`
-          : "The packet is available. No approved comments are ready to include.",
+          : approvedCommentCount > 0
+            ? `${approvedCommentCount} approved comment${approvedCommentCount === 1 ? " is" : "s are"} not sorted by topic yet.`
+            : "No comments have been approved yet.",
       tone: readyCommentCount > 0 ? "success" : "info",
       actionItems:
         readyCommentCount > 0
