@@ -1,6 +1,6 @@
 # OpenPlan known issues
 
-What is open or accepted, one row each: 100 open and 181 accepted. **Open** means a change to OpenPlan
+What is open or accepted, one row each: 106 open and 181 accepted. **Open** means a change to OpenPlan
 would fix it. **Accepted** means it stays, for the reason in the last column.
 Closed rows, each row's dated history and its full earlier wording are in
 [KNOWN_ISSUES_CLOSED.md](KNOWN_ISSUES_CLOSED.md). Work is scheduled only in
@@ -180,6 +180,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-12-29-027 | Low | Open | The not-to-exceed warning compares one new invoice and the sent ones with the limit. Several drafts that each fit but pass the limit together give no warning until some are sent. | Say when drafts and sent invoices together pass the limit. |
 | KI-2026-12-29-035 | Low | Open | Two tabs open on the same contract share one place for an unfinished entry, so only the entry typed in last is kept after a reload. | Keep one unfinished entry for each tab. |
 | KI-2026-12-29-036 | Medium | Open | A project's budget adds client invoices without checking their currency and shows the sum in dollars. Projects billed only in U.S. dollars are not affected. | Read each invoice's currency and leave out what cannot be added. |
+| KI-2026-12-29-050 | Low | Open | After a lost contract settlement correction is saved by Retry, the form stays open and calls the planner's own entry a newer version. Figures typed into a returned consultant invoice are cleared when an earlier try is saved by Retry. | Close the form when the saved version matches it, and keep the newer figures. |
 
 ## Travel modeling, scenarios and model validation
 
@@ -243,6 +244,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-11-14-212 | Low | Accepted | Coverage wording and the countermeasure card layout are fixed in code and not yet seen in a browser. | Stays until a browser look. |
 | KI-2026-11-14-213 | Low | Accepted | Network markers for some places draw as faint rings on the map. | Stays: small visual polish for the next Safety browser look. |
 | KL-2026-12-29-003 | Limit | Accepted | The before-and-after panel gives both crash counts but no difference when the source states no publication cutoff and the after period ended less than six months before the crashes were retrieved. | Stays: late reports would read as a drop. The six months is OpenPlan's own rule. Retrieve again later. |
+| KI-2026-12-29-052 | Low | Open | On a site with no map key, the Safety Layers tab says no agency layers exist, because it reads the list only once a map is drawn. | Read the list without the map, or say the layers need one. |
 
 ## Engagement
 
@@ -269,6 +271,9 @@ Rows are grouped by the module a user meets them in.
 | KL-2026-09-14-001 | Limit | Accepted | Location data is removed from resident photos, and staff have no switch to keep it. | Stays: a switch adds little. |
 | KL-2026-12-29-004 | Limit | Accepted | Editing a published survey question, even its order, starts a new version. A resident part way through is told the survey changed, keeps their answers and must review them. After an option is renamed, earlier answers are reported apart. | Stays: old answers are never counted under new wording. |
 | KI-2026-12-29-037 | Low | Open | The survey builder checks the size of each question's answer, not the whole survey. Several very long required questions, such as two required rankings of 300 options each, can together be too long to send. | Check the whole survey's size before it is published. |
+| KI-2026-12-29-047 | Low | Open | Two browser tabs open on the same public comment or survey share one unfinished draft. If both save the survey to the site, the last save replaces the earlier one. If one tab sends while the other is still saving, the sent answers can come back as an unsent draft. | Have the site check which version a save started from. |
+| KI-2026-12-29-048 | Low | Open | The receipt a resident saves after a survey lists question and answer ids instead of their words, and leaves out the name they gave. | Write the questions, the chosen answers and the name into the file. |
+| KI-2026-12-29-049 | Low | Open | On the public page, pressing Reply or Cancel reply by keyboard drops focus to the top of the page. The same happens to staff after Mark read in My Work, Add section in an application and Add line in a plan. | Move focus to the form, the new row or the next item. |
 
 ## Data hub and Documents
 
@@ -286,6 +291,7 @@ Rows are grouped by the module a user meets them in.
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
 | KI-2026-10-12-026 | Medium | Accepted | Every map can draw without a Mapbox key when the operator sets an open map style address. With neither, maps do not draw (KI-2026-11-16-037). Place search and the background picker still need a key. | Stays: key-free search needs another geocoding service. |
+| KI-2026-12-29-051 | Medium | Open | On a phone or a window narrower than 1,101 px, the map backdrop has no legend and no layer switches, even after Read the map. On a phone, open coverage notes cover the page title until they are closed. | Let Read the map open the legend and the layer switches, and keep the notes inside the map strip. |
 
 ## Aerial imagery
 

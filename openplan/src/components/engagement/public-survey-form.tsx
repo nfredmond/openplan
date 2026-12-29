@@ -1080,7 +1080,7 @@ function formatBudgetAmount(amount: number, unit: "usd" | "points" | "percent", 
     return formatPortalNumber(amount, bcp47, {
       style: "currency",
       currency: "USD",
-      minimumFractionDigits: 0,
+      minimumFractionDigits: Math.round(amount * 100) % 100 === 0 ? 0 : 2,
       maximumFractionDigits: 2,
     });
   }

@@ -2122,9 +2122,9 @@ function buildInvoicingLaneResponse(context: WorkspaceAssistantContext, workflow
     ? laneUnknown(context, "the client invoices", ASSISTANT_READ_SUBJECTS.clientInvoices)
     : receivables.sent === 0
       ? "No client invoice is waiting for payment."
-      : receivables.outstanding !== null
-        ? `${formatInvoiceTotals(receivables.outstanding)} in client invoices is sent and unpaid, on ${counted(receivables.sent, "invoice")}.`
-        : `${counted(receivables.sent, "client invoice")} ${receivables.sent === 1 ? "is" : "are"} sent and unpaid. The total is unknown because an amount could not be read.`;
+      : `${counted(receivables.sent, "client invoice")} ${receivables.sent === 1 ? "is" : "are"} marked sent. ${receivables.sentBilled !== null
+        ? `They bill ${formatInvoiceTotals(receivables.sentBilled)}, before any payment recorded on a contract.`
+        : "The total is unknown because an amount could not be read."}`;
   const reimbursementCounts = reimbursements && reimbursements.invoiceCount > 0
     ? [countLine(reimbursements.invoiceCount, "reimbursement invoice", "reimbursement invoices", [
         [reimbursements.draft, "draft"],

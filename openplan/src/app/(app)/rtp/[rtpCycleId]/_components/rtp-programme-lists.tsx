@@ -65,6 +65,7 @@ export type RtpProgrammeListEntry = {
     /** False when nobody has set what the project needs, so no gap can be worked out. */
     hasTargetNeed: boolean;
     committedFundingAmount: number;
+    likelyFundingAmount?: number | null;
     unfundedAfterLikelyAmount: number;
     pursuedWithoutAmountCount?: number;
     gapAtMost?: boolean;
@@ -276,7 +277,7 @@ export function RtpProgrammeLists({
                               reader who merges them will think the plan is funded.
                             */}
                             <span className="text-label text-muted-foreground">
-                              {entry.funding.comparableFunding ? comparableFundingDisclosure(entry.funding.comparableFunding) : <>Project funding: {formatMoney(entry.funding.committedFundingAmount, { precision: "auto", absent: "Unassessed" })} committed{entry.funding.hasTargetNeed ? <> ·{" "}{fundingGapText(formatMoney(entry.funding.unfundedAfterLikelyAmount, { precision: "auto", absent: "Unassessed" }), entry.funding)} still to raise, {GAP_LEAVES_OUT}</> : null}</>}
+                              {entry.funding.comparableFunding ? comparableFundingDisclosure(entry.funding.comparableFunding) : <>Project funding: {formatMoney(entry.funding.committedFundingAmount, { precision: "auto", absent: "Unassessed" })} committed{entry.funding.hasTargetNeed ? <> ·{" "}{fundingGapText(formatMoney(entry.funding.unfundedAfterLikelyAmount, { precision: "auto", absent: "Unassessed" }), entry.funding)} still to raise{entry.funding.pipelineStatus !== "funded" && (entry.funding.likelyFundingAmount ?? 0) > 0 ? " if the calls being pursued are won" : ""}, {GAP_LEAVES_OUT}</> : null}</>}
                             </span>
                           </>
                         )}

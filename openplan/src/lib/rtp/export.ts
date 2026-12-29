@@ -673,7 +673,7 @@ export function buildRtpExportParts(input: RtpExportHtmlInput, capture?: {
       fiscal.bands.length > 0
         ? `<div class="financial-table-wrap" role="region" aria-label="Revenue and costs by period" tabindex="0"><table class="financial-table"><thead><tr><th>Period</th>${RTP_PERIOD_COLUMNS.map((label) => `<th>${esc(label)}</th>`).join("")}</tr></thead><tbody>${fiscal.bands
             .map((band) => `<tr><td>${esc(band.label)} <span class="period-years">(${band.startYear}–${band.endYear})</span></td>${rtpPeriodCells(band)
-              .map((cell) => `<td>${esc(cell)}</td>`).join("")}</tr>`)
+              .map((cell) => `<td${cell.includes(" ") ? ' class="words"' : ""}>${esc(cell)}</td>`).join("")}</tr>`)
             .join("")}</tbody></table></div>
     ${fiscal.bands.map((band) => {
       const lines = options?.financialLines?.filter((line) => line.horizonBandId === band.bandId);
@@ -909,7 +909,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
     .financial-table { width: 100%; border-collapse: collapse; font: 14px/1.4 ui-sans-serif, system-ui, sans-serif; font-variant-numeric: lining-nums tabular-nums; }
     .financial-table th, .financial-table td { padding: 8px 6px; border-bottom: 1px solid #d8dee4; text-align: right; vertical-align: top; white-space: nowrap; }
     .financial-table th:first-child, .financial-table td:first-child { min-width: 8.5em; text-align: left; white-space: normal; }
-    .financial-table td:last-child { white-space: normal; }
+    .financial-table td.words { white-space: normal; overflow-wrap: break-word; }
     .financial-table .period-years { white-space: nowrap; }
     .financial-table th { background: #f4f1ea; }
     ul { padding-left: 20px; }

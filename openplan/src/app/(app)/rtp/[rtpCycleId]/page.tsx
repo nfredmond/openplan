@@ -834,6 +834,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               pipelineStatus: link.fundingStack.pipelineStatus,
               hasTargetNeed: link.fundingStack.hasTargetNeed,
               committedFundingAmount: link.fundingStack.committedFundingAmount,
+              likelyFundingAmount: link.fundingStack.likelyFundingAmount,
               unfundedAfterLikelyAmount: link.fundingStack.unfundedAfterLikelyAmount,
               ...amountsLeftOut(link.fundingStack),
             },

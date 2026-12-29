@@ -27,9 +27,9 @@ export function changes(saved:unknown,mine:unknown,names:ReadonlyMap<string,stri
 }
 /** What the planner typed beside what is saved now, for an entry begun on an earlier version. Saving replaces the version now saved. */
 export function ChangedSince({draft,saved,mine,state,onDiscard}:{draft:{ahead?:boolean};saved:object;mine:object;state:ContractState;onDiscard:()=>void}){
- const names=new Map([...state.staff.map(s=>[s.id,s.name] as const),...state.baselines.flatMap(b=>b.content.tasks.map(t=>[t.id,t.title] as const)),...[...state.deliverables,...state.documents].map(d=>[d.id,d.title] as const),...state.invoices.map(i=>[i.id,i.invoice_number] as const),...(state.delivery?.scheduleVersions??[]).flatMap(v=>v.content.nodes.map(n=>[n.id,n.title] as const))]);
- return <div role="alert" className="space-y-3 rounded border p-3 text-sm">
-  <p>{draft.ahead?"This page is older than what you typed. Reload it before you save.":"A newer version was saved after you started this. Your figures are still here. Check them, then save or discard them."}</p>
+ const names=new Map([...state.staff.map(s=>[s.id,s.name] as const),...state.baselines.flatMap(b=>b.content.tasks.map(t=>[t.id,t.title] as const)),...[...state.deliverables,...state.documents].map(d=>[d.id,d.title] as const),...state.invoices.map(i=>[i.id,i.invoice_number] as const),...(state.delivery?.scheduleVersions??[]).flatMap(v=>v.content.nodes.map(n=>[n.id,n.title] as const)),...state.rates.map(r=>[r.id,`${r.hourly_rate} an hour from ${r.starts_on}`] as const),...(state.owpSources??[]).map(s=>[s.id,s.description||s.sourceReference] as const),...state.unmappedTime.map(t=>[t.id,`${t.hours} hours on ${t.entry_date}`] as const),...state.unmappedSpend.map(s=>[s.id,s.description||`${s.amount} on ${s.entry_date}`] as const)]);
+ return <div className="space-y-3 rounded border p-3 text-sm">
+  <p role="alert">{draft.ahead?"This page is older than what you typed. Reload it before you save.":"A newer version was saved after you started this. Your figures are still here. Check them, then save or discard them."}</p>
   {!draft.ahead&&<ul className="list-disc space-y-1 pl-5">{changes(saved,mine,names).map(c=><li key={c.label} className="[overflow-wrap:anywhere]"><span className="font-medium">{c.label}</span>: saved {c.saved}, yours {c.mine}</li>)}</ul>}
   <Button type="button" variant="outline" onClick={onDiscard}>Discard mine</Button>
  </div>;

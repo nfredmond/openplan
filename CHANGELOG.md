@@ -172,6 +172,7 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - The Awards tab counts projects whose reimbursement is not assessed, so its counts add up to every project.
 - A project's Local match line says Match not recorded when its awards leave the match blank, instead of No match committed. New project reports say the same.
 - An application for a funder with no outline in OpenPlan opens ready for its first section. Before, choosing no template did nothing.
+- A reimbursement request shows the same net amount in Grants, Invoicing, the project page and reports as the totals beside it.
 
 **Invoicing and local measures**
 
@@ -219,6 +220,8 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - A credit larger than its invoice shows as a credit balance to review, not as money to return.
 - Reimbursement requests show their award's own currency in the Grants follow-up queue and on the project timeline. One whose award terms or currency are missing shows a short reason instead of a dollar amount and is left out of the totals, with a note.
 - The Planner Agent gives a separate total for each currency when it describes unpaid reimbursements and client invoices.
+- An unfinished correction to a contract entry, baseline or schedule stays available after an earlier try is saved, and shows what differs from the saved version so you can save or discard yours.
+- When a correction would overpay an invoice, the question states the invoice's open balance today, with the original entry still counted.
 
 **Regional plans**
 
@@ -265,6 +268,8 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Older board packets no longer ask for a refresh only because ready comments are counted another way.
 - The Still unfunded card says when funding covers every project, or when that could not be assessed.
 - A period with no revenue and no operations costs recorded says its costs are at least the amount shown. The chapter draft warning reads "Plan balance not determined".
+- Plan text says a period's costs are incomplete, or that it has no recorded revenue, instead of stating $0.
+- Large amounts in the table of periods no longer push the Status column out of view.
 
 **Programs**
 
@@ -321,10 +326,13 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Staff see the name a resident gave with a survey response.
 - Budget question messages show cents.
 - The engagement project list and filtered campaign counts include records beyond the first thousand.
-- Comment and survey forms hold still while they send, and the receipt shows exactly what was sent. Cancelling a reply moves its text to a new comment without leaving a second copy.
+- Comment and survey forms hold still while they send, and a comment's receipt shows exactly what was sent. Cancelling a reply moves its text to a new comment without leaving a second copy.
 - When a survey question changes after a resident answered it, the resident is asked to keep or change that answer before sending. If the option they chose was removed, they answer again or, when the question is optional, leave it blank.
 - The survey says a resident can come back only when their browser really kept a way back. Saved answers that could not be opened are tried again on the next visit, and discarded answers no longer come back.
 - The survey builder refuses to publish a question whose full required answer would be too long to send.
+- A survey or comment sent, saved or cancelled in one tab no longer deletes newer words typed in another tab or after the form was reopened.
+- A survey answer erased on purpose stays erased. Open saved answers brings back the older saved version.
+- Survey budgets in dollars and cents show both digits, such as $1,000.50.
 
 **Team and sign-in**
 
@@ -394,6 +402,7 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Built-in answers to common grant and report questions no longer start with an AI key warning. Asking how many grants gives separate counts of funding opportunities and awards.
 - Agent activity names the member who acted and the record when they are available.
 - The Planner Agent gives the same counts of watched and pursued grants as the Grants and project pages.
+- The client invoice brief says what sent invoices bill. It no longer calls the full amount unpaid.
 
 **Corridor analysis and Data hub**
 

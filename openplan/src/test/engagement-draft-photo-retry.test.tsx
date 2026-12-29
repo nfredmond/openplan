@@ -225,8 +225,8 @@ describe("a comment kept in the browser of a shared phone", () => {
     expect(document.querySelector("#portal-body")).toHaveValue("");
   });
 
-  it("says nothing about a draft that holds nothing", async () => {
-    localStorage.setItem(KEY, JSON.stringify({ ...base, body: "" }));
+  it.each([undefined, "an-earlier-version"])("says nothing about a draft that holds nothing, kept under version %s", async (configurationVersionId) => {
+    localStorage.setItem(KEY, JSON.stringify({ ...base, body: "", configurationVersionId }));
     setup();
     await waitFor(() => expect(kept()).toHaveProperty("whereWords", ""));
     expect(screen.queryByRole("status")).toBeNull();

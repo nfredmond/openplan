@@ -344,7 +344,7 @@ export function PortalSubmissionForm({
           // A photo that reached the server before the reload is shown as attached, with a way to remove it.
           const uploaded = !saved.receipt && localStorage.getItem(`openplan-engagement-photo:${shareToken}:${saved.requestId}`);
           setUploadedPhotoName(uploaded ? (typeof saved.photoName === "string" ? saved.photoName : "") : null);
-          if (saved.configurationVersionId && saved.configurationVersionId !== configurationVersionId && !saved.receipt) setDraftWarning("recovery.changed");
+          if (unsent && saved.configurationVersionId && saved.configurationVersionId !== configurationVersionId) setDraftWarning("recovery.changed");
           else if (saved.hadPhoto && !uploaded && !saved.receipt) setDraftWarning("recovery.photoRestored");
           // Somebody else may have written it on a shared phone, so say it came back.
           else if (unsent) setDraftWarning("recovery.restored");

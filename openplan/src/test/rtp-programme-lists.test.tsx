@@ -309,6 +309,7 @@ describe("the project's own funding is labelled as a different question", () => 
         entries={[
           entry({ id: "unset", funding: unset }),
           entry({ id: "covered" }),
+          entry({ id: "pursued", funding: buildProjectFundingStackSummary({ funding_need_amount: 100 }, [], [{ decision_state: "pursue", expected_award_amount: 100 }]) }),
           entry({ id: "unpriced", funding: buildProjectFundingStackSummary({ funding_need_amount: 100 }, [], [{ decision_state: "pursue", expected_award_amount: null }]) }),
         ]}
       />
@@ -320,6 +321,8 @@ describe("the project's own funding is labelled as a different question", () => 
     expect(row("Project unset")).not.toHaveTextContent(/still to raise|unknown/);
     expect(row("Project unpriced")).toHaveTextContent("Possible gap");
     expect(row("Project unpriced")).toHaveTextContent("at most $100 (no amount on 1 pursued call) still to raise");
+    expect(row("Project unpriced")).not.toHaveTextContent("being pursued");
+    expect(row("Project pursued")).toHaveTextContent("$0 still to raise if the calls being pursued are won, not counting local match");
     // A need that is met really does leave $0.
     expect(row("Project covered")).toHaveTextContent("$0 still to raise");
   });

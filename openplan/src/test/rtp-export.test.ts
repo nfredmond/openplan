@@ -683,7 +683,7 @@ describe("the document a board reads", () => {
         amountBasisYear: 2028, horizonBandId: "near" }], projects: [],
     });
     const html = render({ fiscalConstraint });
-    expect(html).toContain("<td>Not determined</td>");
+    expect(html).toContain('<td class="words">Not determined</td>');
     expect(html).toContain("<td>$130,477,318.38</td>");
     expect(html).toMatch(/<div class="financial-table-wrap" role="region" aria-label="[^"]+" tabindex="0"><table class="financial-table">/);
     expect(html).toContain('Near term <span class="period-years">(2027–2030)</span>');

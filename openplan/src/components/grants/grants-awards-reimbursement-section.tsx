@@ -143,13 +143,15 @@ export function GrantsAwardsReimbursementSection({
     ? awards.length !== fundingAwardsCount ? Number.NaN
       : stacks.reduce((sum, stack) => sum + stack.reimbursement.uninvoicedAwardAmount, 0)
     : uninvoicedCommittedAmount;
-  const reimbursementNotStartedCount = stacks.filter((stack) => stack.reimbursement.reimbursementStatus === "not_started").length;
-  const reimbursementActiveCount = stacks.filter((stack) => ["drafting", "in_review", "partially_paid"].includes(stack.reimbursement.reimbursementStatus)).length;
-  const reimbursementPaidCount = stacks.filter((stack) => stack.reimbursement.reimbursementStatus === "paid").length;
+  // Each project is counted once, under the label its own row shows.
+  const running = stacks.filter(({ reimbursement }) => !reimbursement.financiallyClosed && !reimbursement.closureUnassessed);
+  const countOf = (...statuses: string[]) => running.filter((stack) => statuses.includes(stack.reimbursement.reimbursementStatus)).length;
+  const reimbursementNotStartedCount = countOf("not_started");
+  const reimbursementActiveCount = countOf("drafting", "in_review", "partially_paid");
+  const reimbursementPaidCount = countOf("paid");
   const financiallyClosedCount = stacks.filter((stack) => stack.reimbursement.financiallyClosed).length;
   const closureUnassessedCount = stacks.filter((stack) => stack.reimbursement.closureUnassessed).length;
-  const notAssessedCount = stacks.filter(({ reimbursement }) =>
-    reimbursement.reimbursementStatus === "unknown" && !reimbursement.financiallyClosed && !reimbursement.closureUnassessed).length;
+  const notAssessedCount = countOf("unknown");
   const composerStack = reimbursementComposerStack ? (() => {
     const stack = stacks.find((item) => item.project.id === reimbursementComposerStack.project.id);
     if (!stack) return reimbursementComposerStack;
