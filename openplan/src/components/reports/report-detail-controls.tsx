@@ -535,7 +535,7 @@ export function ReportDetailControls({
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
               Cited worker runs appear in the generated packet with their engine,
-              status, and screening-grade caveats. Save metadata to apply the
+              status, and screening-grade caveats. Save details to apply the
               citation change.
             </p>
           </div>

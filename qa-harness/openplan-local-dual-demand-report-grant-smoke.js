@@ -240,7 +240,7 @@ async function main() {
     }
     if (citationChanged) {
       await waitForMutation('PATCH', `/api/reports/${fixture.report.id}`, () =>
-        page.getByRole('button', { name: 'Save metadata' }).click(),
+        page.getByRole('button', { name: 'Save details' }).click(),
       );
     }
     await page.reload({ waitUntil: 'load' });
@@ -257,7 +257,7 @@ async function main() {
       if (checkedBefore !== 0) throw new Error('The smoke fixture unexpectedly had a different saved corridor selection.');
       await corridorCheckboxes.first().click();
       await waitForMutation('PATCH', `/api/reports/${fixture.report.id}`, () =>
-        page.getByRole('button', { name: 'Save metadata' }).click(),
+        page.getByRole('button', { name: 'Save details' }).click(),
       );
     }
     evidence.observations.push('Attached the dual-model run and explicitly selected one named corridor.');
