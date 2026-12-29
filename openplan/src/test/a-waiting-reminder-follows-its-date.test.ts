@@ -87,6 +87,20 @@ describe("an application reminder already waiting", () => {
     expect((await swept([stored], change)).sent).toHaveLength(1);
   });
 
+  // Midday on January 5 in Guam is January 5 in UTC too. A listing's plain January 4 ends on January 5 there.
+  it.each([
+    ["January 4, 2027", "2027-01-04", "2027-01-03", "January 3, 2027"],
+    ["January 5, 2027 at 12:00 (Pacific/Guam)", "2027-01-05", "2027-01-04", "January 4, 2027"],
+    ["January 5, 2027 at 09:59 (Pacific/Guam)", "2027-01-05", "2027-01-03", "January 3, 2027"],
+  ])("is replaced by a new one in Guam once %s became a listing's earlier day", async (before, storedOn, day, after) => {
+    const stored = { ...told, due_on: storedOn, body: says(before) };
+    const change = { closes_at: `${day}T23:59:59Z` };
+    expect(await shown(change, { calendar: "Pacific/Guam" }, stored)).toEqual([]);
+    const { sent, result } = await swept([stored], change, { zone: "Pacific/Guam" });
+    expect(sent).toEqual([[day, says(after)]]);
+    expect(result.digestsComposed).toBe(1);
+  });
+
   it("is shown with the new date when the sweep cannot store another under the same day", async () => {
     // 5 p.m. Pacific on January 3 is January 4 in UTC, the day the older reminder holds.
     const change = { closes_at: "2027-01-04T01:00:00Z" };
@@ -131,6 +145,7 @@ describe("an application reminder already waiting", () => {
     const guam = { ...told, due_on: "2027-01-05", body: says("January 5, 2027 at 09:59 (Pacific/Guam)") };
     for (const stored of [{ ...told, due_on: "2027-01-04", body: says("January 4, 2027") }, guam]) {
       expect(await shown({ closes_at: "2027-01-04T23:59:59Z" }, { calendar: "Pacific/Guam" }, stored)).toEqual([["2027-01-04", says("January 4, 2027")]]);
+      expect((await swept([stored], { closes_at: "2027-01-04T23:59:59Z" }, { zone: "Pacific/Guam" })).result.notificationsCreated).toBe(0);
     }
   });
 

@@ -156,7 +156,9 @@ export function wasPastWhenEntered(deadline: string | null, enteredAt: string | 
  * 2026 it was stored under the workspace's own day at the time, which its text
  * names with the time zone, or before that with the exact time. For a text that
  * names neither, the workspace's current calendar answers, and without one
- * nothing shows that the date moved.
+ * nothing shows that the date moved. A listing that gave only a day keeps that
+ * day in every zone, so another day is another closing, except in an older text
+ * that read this same listing as a moment.
  */
 export function isApplicationReminderFor(row: Row, closesAt: string, calendar: WorkspaceCalendar | null): boolean {
   if (!dateMoved(row, closesAt)) return true;
@@ -167,6 +169,7 @@ export function isApplicationReminderFor(row: Row, closesAt: string, calendar: W
   // Its text names another day than the one it is stored under, so that is a UTC day, and it moved.
   if (told && told[1] !== formatRecordedMoment(text(row.due_on), UTC_TIME_ZONE)) return false;
   const timeZone = told ? validTimeZone(told[2]) : calendar?.timeZone;
+  if (fundingClosing(closesAt) !== closesAt) return Boolean(told && timeZone && told[0] === formatRecordedMoment(closesAt, timeZone, told[2]));
   return !timeZone || calendarDayOf(closesAt, timeZone) === row.due_on;
 }
 
