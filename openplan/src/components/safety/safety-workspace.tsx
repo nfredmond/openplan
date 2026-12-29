@@ -1667,7 +1667,11 @@ export function SafetyWorkspace({
               </button></>}
             </div>
             {editorMustRetrieve && ingest?.status !== "no_coverage" ? (
-              <p data-focus-key="ask-editor" tabIndex={-1} className="mt-2 text-xs text-muted-foreground">Ask an editor to retrieve and save the crashes.</p>
+              <p data-focus-key="ask-editor" tabIndex={-1} className="mt-2 text-xs text-muted-foreground">
+                {ingest?.status === "ready" || (response?.matchedCount ?? 0) > 0
+                  ? "See the saved crash results below."
+                  : "Ask an editor to retrieve and save the crashes."}
+              </p>
             ) : null}
             {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
             {error === PROJECT_HAS_NO_AREA && projectId ? (
