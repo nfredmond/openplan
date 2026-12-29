@@ -85,8 +85,12 @@ const engagementCampaignsNotMock = vi.fn(() => ({ neq: engagementCampaignsNeqMoc
 const engagementCampaignsEqMock = vi.fn(() => ({ not: engagementCampaignsNotMock }));
 const engagementCampaignsSelectMock = vi.fn(() => ({ eq: engagementCampaignsEqMock }));
 
-// Crash-evidence chain: .eq(workspace).eq(status).not(project_id, is, null).order(...)
-const safetyIngestsOrderMock = vi.fn(async () => ({ data: [], error: null }));
+const crashCounts = vi.fn(async () => ({ data: [], error: null }));
+const safetyPage = vi.fn();
+const safetyTie = vi.fn(() => ({ range: safetyPage }));
+const safetyIngestsOrderMock = vi.fn(() => ({
+  order: safetyTie,
+}));
 const safetyIngestsNotMock = vi.fn(() => ({ order: safetyIngestsOrderMock }));
 const safetyIngestsEqStatusMock = vi.fn(() => ({ not: safetyIngestsNotMock }));
 const safetyIngestsEqMock = vi.fn(() => ({ eq: safetyIngestsEqStatusMock }));
@@ -158,8 +162,8 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 vi.mock("@/lib/workspaces/current", () => ({
-  loadCurrentWorkspaceMembership: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
-  loadWorkspaceContext: (...args: unknown[]) => loadWorkspaceContextMock(...args),
+  // The page and the linked-record line read one context: the membership, and the reader's other workspaces.
+  loadWorkspaceContext: async (...args: unknown[]) => ({ ...(await loadCurrentWorkspaceMembershipMock(...args)), ...(await loadWorkspaceContextMock(...args)) }),
 }));
 
 vi.mock("@/lib/operations/workspace-summary", async () => {
@@ -352,6 +356,7 @@ async function seedCalendarCallers() {
 
 describe("GrantsPage", () => {
   beforeEach(() => {
+    safetyPage.mockReset().mockResolvedValue({ data: [], error: null });
     packetEvidencePatch.mockReset();
     vi.clearAllMocks();
     draftResult.mockReset().mockResolvedValue({ data: null, error: null });
@@ -630,12 +635,13 @@ describe("GrantsPage", () => {
     createClientMock.mockResolvedValue({
       auth: { getUser: authGetUserMock },
       from: fromMock,
+      rpc: crashCounts,
     });
   });
 
   it.each([
-    // Status, notice on file, award records, distinct qualifying opportunities.
-    [0, 0, 1, 0], [1, 0, 0, 1], [1, 0, 1, 1], [0, 0, 0, 0],
+    // Status, notice on file, award records, cards that say "Awarded" or "Award linked".
+    [0, 0, 1, 1], [1, 0, 0, 1], [1, 0, 1, 1], [0, 0, 0, 0],
     [0, 1, 1, 1], [1, 1, 1, 1],
   ])("distinguishes award status %i and notice %i from %i recorded awards (%i opportunities)", async (markedAwarded, notice, recordedAwards, expected) => {
     const opportunities = await fundingOpportunitiesOrderMock();
@@ -654,7 +660,7 @@ describe("GrantsPage", () => {
     await renderPage({ tab: "awards" });
     const figures = document.querySelector<HTMLDListElement>('dl[aria-label="Grant figures"]')!;
     expect(figures).not.toBeNull();
-    const figure = within(figures).getByText("Opportunities with award status or notice", { selector: "dt" }).parentElement!;
+    const figure = within(figures).getByText("Awarded or award linked", { selector: "dt" }).parentElement!;
     expect(within(figure).getByText(String(expected), { selector: "dd[data-figure]" })).toBeInTheDocument();
     expect(within(figure).getByText(`${recordedAwards} recorded award${recordedAwards === 1 ? "" : "s"}`, { selector: "dd.figure-row-note" })).toBeInTheDocument();
     const missing = document.getElementById("grants-award-conversion-lane")!;
@@ -690,7 +696,7 @@ describe("GrantsPage", () => {
       ...summary.counts, projectFundingAwardRecordProjects: missingProjects,
     } });
     await renderPage();
-    const figure = screen.getByText("Opportunities with award status or notice", { selector: "dt" }).parentElement!;
+    const figure = screen.getByText("Awarded or award linked", { selector: "dt" }).parentElement!;
     expect(within(figure).getByText("0", { selector: "dd[data-figure]" })).toBeInTheDocument();
     expect(within(figure).getByText(`1 recorded award. ${missingProjects} project${missingProjects === 1 ? "" : "s"} missing an award record`)).toBeInTheDocument();
   });
@@ -727,7 +733,7 @@ describe("GrantsPage", () => {
     query.mockResolvedValue({ data: null, count: null, error: { message: "read denied" } });
     await renderPage({ tab: "awards" });
     expect(screen.getByRole("status")).toHaveTextContent("Complete grant funding details are unavailable. Totals remain unassessed.");
-    expect(screen.queryByText("Opportunities with award status or notice", { selector: "dt" })).toBeNull();
+    expect(screen.queryByText("Awarded or award linked", { selector: "dt" })).toBeNull();
     expect(document.getElementById("grants-awards-reimbursement")).toBeNull();
   });
 
@@ -755,7 +761,7 @@ describe("GrantsPage", () => {
     expect(within(register).getByText("Projects unavailable")).toBeInTheDocument();
     expect(within(register).getByText("Project award summaries unavailable")).toBeInTheDocument();
     expect(within(register).queryByText("No recorded awards yet")).toBeNull();
-    const figure = screen.getByText("Opportunities with award status or notice", { selector: "dt" }).parentElement!;
+    const figure = screen.getByText("Awarded or award linked", { selector: "dt" }).parentElement!;
     expect(within(figure).getByText("1 recorded award")).toBeInTheDocument();
   });
 
@@ -1332,7 +1338,7 @@ describe("GrantsPage", () => {
       expect(awardColumns, `the funding_awards select must name ${column}`).toContain(column);
     }
 
-    expect(screen.getByText("Recorded as closed on import")).toBeInTheDocument();
+    expect(screen.getByText("Recorded as already closed")).toBeInTheDocument();
     expect(screen.getByText(/No invoice coverage was checked/i)).toBeInTheDocument();
     expect(
       screen.getByText(/Closed in the agency ledger years before this workspace existed\./i)
@@ -1612,6 +1618,34 @@ it("sums Uninvoiced award by award and shows an over-claim as its own figure (KI
   expect(card("Claimed above awards").querySelector(".module-summary-value")?.textContent).toBe("$241,300.00");
   expect(card("Claimed above awards").textContent).toContain("on 1 award.");
   expect(screen.getByText("Uninvoiced $95,000.00")).toBeInTheDocument();
+});
+
+it("includes a project beyond 1,000 acquisitions and counts only the newest valid row per project", async () => {
+  const acquisition = { project_id: "p1", status: "ready", created_at: "2026-01-01" };
+  const history = Array.from({ length: 1000 }, (_, i) => ({ ...acquisition, id: String(1000 - i) }));
+  history.push({ ...acquisition, project_id: "p2", id: "earlier", created_at: "2025-01-01" });
+  safetyPage.mockImplementation((from: number, to: number) => Promise.resolve({
+    data: history.slice(from, to + 1), count: history.length, error: null,
+  }));
+  await renderPage({});
+  expect(safetyPage).toHaveBeenCalledTimes(3);
+  expect(crashCounts).toHaveBeenCalledWith("safety_crash_evidence_counts", {
+    p_workspace_id: "workspace-1", p_ingest_ids: ["1000", "earlier"],
+  });
+});
+
+it("pages every ready project crash acquisition and discloses a failed later page", async () => {
+  safetyPage.mockResolvedValueOnce({ data: Array(500).fill({}), count: 1001, error: null })
+    .mockResolvedValueOnce({ data: Array(500).fill({}), count: 1001, error: null })
+    .mockResolvedValueOnce({ data: null, error: { message: "crash history timeout" } });
+  await renderPage({});
+  expect(safetyPage.mock.calls).toEqual([[0, 499], [500, 999], [1000, 1499]]);
+  expect(safetyTie).toHaveBeenCalledWith("id", { ascending: false });
+  expect(safetyIngestsEqMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
+  expect(safetyIngestsEqStatusMock).toHaveBeenCalledWith("status", "ready");
+  expect(safetyIngestsNotMock).toHaveBeenCalledWith("project_id", "is", null);
+  expect(crashCounts).not.toHaveBeenCalled();
+  expect(screen.getByText(/crash history timeout/)).toBeInTheDocument();
 });
 
 it("starts the packet and crash record reads with the main batch, not after it", async () => {

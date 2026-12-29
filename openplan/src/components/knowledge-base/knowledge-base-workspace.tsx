@@ -18,11 +18,11 @@ import { navLabel } from "@/components/nav/nav-registry";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
+import { ScreeningGradeLink } from "@/components/ui/screening-grade-link";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { ScreeningGradeLink } from "@/components/ui/screening-grade-link";
 import type { StatusTone } from "@/lib/ui/status";
 import { calendarDayOf, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { KB_DOC_KINDS, type KbDocKind, type KbDocumentStatus } from "@/lib/knowledge-base/types";
@@ -805,10 +805,8 @@ export function KnowledgeBaseWorkspace({
         <div className="module-section-header">
           <h2 className="module-section-title">Document search</h2>
           <p className="module-section-description">
-            Keyword search across the passages of every document that finished extracting. It matches
-            on any significant word and ranks by relevance (<ScreeningGradeLink />, not semantic)
-            and
-            returns up to {SEARCH_LIMIT} passages.{" "}
+            Finds the words you type in documents that finished extracting. Shows up to {SEARCH_LIMIT}{" "}
+            passages, best match first.{" "}
             {projectId
               ? `Scoped to ${selectedProjectName ?? "the selected project"} plus documents not attached to any project.`
               : "Scoped to every document in this workspace."}

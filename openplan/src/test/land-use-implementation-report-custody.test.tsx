@@ -69,15 +69,17 @@ describe("implementation report retains verified history", () => {
     expect(queries).toEqual([]);
   });
   it.each(["adopted", "superseded", "repealed"])("reads the %s edition and exact saved statuses", async state => {
-    version().state = state; await show();
-    for (const text of ["SYNTHETIC adopted title", "SYNTHETIC adopted authority · SYNTHETIC adopted geography", "SYNTHETIC saved action", "Retained implementation detail", "SYNTHETIC retained summary", "SYNTHETIC responsible team", "2026-09-29T12:34:56+00:00", "2026-01-01 through 2026-09-30", syntheticPlanContext().place.label]) expect(screen.getByText(text)).toBeVisible();
-    expect(screen.getByText(/Status: Completed/)).toHaveTextContent("due 2026-12-01");
+    version().state = state; rows.workspaces = { time_zone: "America/Chicago", home_country_code: "US" }; await show();
+    for (const text of ["SYNTHETIC adopted title", "SYNTHETIC adopted authority · SYNTHETIC adopted geography", "SYNTHETIC saved action", "Retained implementation detail", "SYNTHETIC retained summary", "SYNTHETIC responsible team", "September 29, 2026 at 07:34 (America/Chicago)", "Jan 1, 2026 through Sep 30, 2026", syntheticPlanContext().place.label]) expect(screen.getByText(text)).toBeVisible();
+    expect(screen.getByText(/Status: Completed/)).toHaveTextContent("due Dec 1, 2026");
+    expect(screen.getByText(/^Area source:/)).toHaveTextContent(`Area source: ${syntheticPlanContext().place.source.replaceAll("_", " ")}.`);
+    expect(document.body).not.toHaveTextContent(String(snapshot.adoptedVersionContentHash));
     expect(screen.queryByText(/SYNTHETIC later/)).toBeNull();
     expect(screen.queryByText("OLD frozen action")).toBeNull();
     expect(screen.getByRole("link", { name: "Download source JSON" })).toHaveAttribute("href", `/api/reports/${reportId}/provenance`);
     expect(queries.find(q => q.table === "land_use_plan_implementation_reports")).toEqual({ table: "land_use_plan_implementation_reports", projection: "id, workspace_id, plan_id, adopted_version_id, reporting_period_start, reporting_period_end, summary, action_status_snapshot, content_hash, report_id", filters: [["report_id", reportId], ["plan_id", planId], ["workspace_id", workspaceId]] });
     expect(queries.find(q => q.table === "land_use_plan_versions")).toEqual({ table: "land_use_plan_versions", projection: "id, workspace_id, plan_id, version_number, state, content_hash, frozen_snapshot", filters: [["id", versionId], ["plan_id", planId], ["workspace_id", workspaceId]] });
-    expect(queries.map(q => q.table)).toEqual(["land_use_plans", "report_artifacts", "land_use_plan_implementation_reports", "land_use_plan_versions"]);
+    expect(queries.map(q => q.table)).toEqual(["land_use_plans", "report_artifacts", "land_use_plan_implementation_reports", "land_use_plan_versions", "workspaces"]);
   });
   it("accepts jsonb key reordering without inventing a new historical hash", async () => {
     metadata.snapshot = Object.fromEntries(Object.entries(snapshot).reverse());
@@ -179,10 +181,10 @@ describe("annual implementation comparison", () => {
   it("names both reports and shows status and evidence link changes from the saved lists alone", async () => {
     const first = await compare();
     const output = first.container.textContent!;
-    expect(screen.getByText(/^Earlier report ·/)).toHaveTextContent("Earlier report · 2025-01-01 through 2025-12-31, statuses as of Mar 4, 2026, 7:30 PM MST");
-    expect(screen.getByText(/^Later report ·/)).toHaveTextContent("Later report · 2026-01-01 through 2026-09-30, statuses as of Feb 2, 2027, 11:15 AM MST");
-    expect(screen.getByRole("link", { name: "2025-01-01 through 2025-12-31" })).toHaveAttribute("href", `/reports/${priorId}`);
-    expect(screen.getByRole("link", { name: "2026-01-01 through 2026-09-30" })).toHaveAttribute("href", `/reports/${reportId}`);
+    expect(screen.getByText(/^Earlier report ·/)).toHaveTextContent("Earlier report · Jan 1, 2025 through Dec 31, 2025, statuses as of Mar 4, 2026, 7:30 PM MST");
+    expect(screen.getByText(/^Later report ·/)).toHaveTextContent("Later report · Jan 1, 2026 through Sep 30, 2026, statuses as of Feb 2, 2027, 11:15 AM MST");
+    expect(screen.getByRole("link", { name: "Jan 1, 2025 through Dec 31, 2025" })).toHaveAttribute("href", `/reports/${priorId}`);
+    expect(screen.getByRole("link", { name: "Jan 1, 2026 through Sep 30, 2026" })).toHaveAttribute("href", `/reports/${reportId}`);
     expect(screen.getAllByRole("article").map(row => row.textContent)).toEqual(["Remove the evidenceEvidence link removed",
       "Add the evidenceEvidence link added", "Replace the evidenceEvidence link replaced",
       "SYNTHETIC saved actionStatus changed from in progress to deferred"]);
@@ -208,8 +210,8 @@ describe("annual implementation comparison", () => {
     period("2026-01-01", "2026-09-30", prior.land_use_plan_implementation_reports!, priorSnapshot());
     anchorEarlier();
     const samePeriod = await compare();
-    expect(screen.getByText(/^Earlier report ·/)).toHaveTextContent("2026-01-01 through 2026-09-30, statuses as of Mar 4, 2026, 7:30 PM MST");
-    expect(screen.getByText(/^Later report ·/)).toHaveTextContent("2026-01-01 through 2026-09-30, statuses as of Feb 2, 2027, 11:15 AM MST");
+    expect(screen.getByText(/^Earlier report ·/)).toHaveTextContent("Jan 1, 2026 through Sep 30, 2026, statuses as of Mar 4, 2026, 7:30 PM MST");
+    expect(screen.getByText(/^Later report ·/)).toHaveTextContent("Jan 1, 2026 through Sep 30, 2026, statuses as of Feb 2, 2027, 11:15 AM MST");
     expect(screen.getByText("Status changed from in progress to deferred")).toBeVisible();
     samePeriod.unmount();
     // Opened from the report issued first: the direction of each change stays true.

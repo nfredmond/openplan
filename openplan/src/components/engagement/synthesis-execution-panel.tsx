@@ -1,6 +1,7 @@
 "use client";
 
 import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
+import { errorText } from "@/lib/ui/error-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SynthesisQueuePanel } from "./synthesis-queue-panel";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ import { readPendingSynthesisExecution, retainPendingSynthesisExecution, sendPen
 type Props = SynthesisExecutionScope & { userId: string; onAccessLost: () => void };
 type Preview = ReturnType<typeof verifySynthesisExecutionPreview>;
 type History = Awaited<ReturnType<typeof verifySynthesisExecutionHistory>>;
-const message = (cause: unknown) => cause instanceof Error ? cause.message : "Execution permission could not be confirmed. Preserve the original allowance and retry the read.";
+const message = (cause: unknown) => errorText(cause, "Execution permission could not be confirmed. Preserve the original allowance and retry the read.");
 const inputClass = "mt-1 block w-full min-w-0 rounded border border-border bg-background p-2 text-sm";
 const localExpiry = () => {
   const date = new Date(Date.now() + 2 * 60 * 60 * 1000);

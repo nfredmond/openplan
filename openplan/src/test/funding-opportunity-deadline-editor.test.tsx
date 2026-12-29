@@ -146,7 +146,14 @@ describe("normal-user recorded deadline editor", () => {
     fireEvent.change(screen.getByLabelText(closing), { target: { value: "2026-08-01T09:00" } });
     fireEvent.click(screen.getByRole("button", { name: "Save dates" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Applications close before they open. Check both dates.");
-    expect(screen.getByLabelText(closing)).toHaveValue("2026-08-01T09:00");
+    const box = screen.getByLabelText(closing);
+    expect(box).toHaveValue("2026-08-01T09:00");
+    // Said once, beside the closing date, with that box marked.
+    expect(box).toBeInvalid();
+    expect(box).toHaveFocus();
+    expect(box).toHaveAccessibleDescription("Applications close before they open. Check both dates.");
+    expect(box.parentElement).toContainElement(screen.getByRole("alert"));
+    expect(screen.getByLabelText(decision)).not.toBeInvalid();
     expect(patches()).toEqual([]);
 
     fireEvent.change(screen.getByLabelText(opening), { target: { value: "2026-07-01T09:00" } });

@@ -15,12 +15,13 @@ vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: ComponentPropsWithoutRef<"a"> & { href: string }) => <a href={href} {...props}>{children}</a>,
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: (...args: unknown[]) => createClientMock(...args) }));
-vi.mock("@/lib/workspaces/current", () => ({
-  loadCurrentWorkspaceMembership: async () => ({
+vi.mock("@/lib/workspaces/current", () => {
+  const loadWorkspaceContext = async () => ({
     membership: { workspace_id: "aaaaaaaa-0000-4000-8000-000000000001" },
     workspace: { id: "aaaaaaaa-0000-4000-8000-000000000001", name: "Parity workspace" },
-  }),
-}));
+  });
+  return { loadWorkspaceContext, loadCurrentWorkspaceMembership: loadWorkspaceContext };
+});
 vi.mock("@/components/reports/report-creator", () => ({ ReportCreator: () => <div data-testid="report-creator" /> }));
 
 vi.mock("@/components/cartographic/cartographic-selection-link", () => ({

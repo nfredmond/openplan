@@ -20,7 +20,9 @@ const loadCurrentWorkspaceMembershipMock = vi.fn();
 const authGetUserMock = vi.fn();
 
 const campaignsOrderMock = vi.fn();
-const campaignsEqMock = vi.fn((..._args: unknown[]) => ({ order: campaignsOrderMock }));
+const campaignsEqMock = vi.fn((..._args: unknown[]) => ({
+  order: () => ({ order: () => ({ range: campaignsOrderMock }) }),
+}));
 const campaignSelectMock = vi.fn((..._args: unknown[]) => ({ eq: campaignsEqMock }));
 
 const projectsOrderMock = vi.fn();
@@ -40,7 +42,7 @@ const fromMock = vi.fn((table: string) => {
     return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { time_zone: "America/Los_Angeles" }, error: null }) }) }) };
   }
   if (table === "engagement_categories") {
-    return { select: () => ({ in: () => Promise.resolve({ data: [], error: null }) }) };
+    return { select: () => ({ in: () => ({ order: () => ({ range: async () => ({ data: [], error: null }) }) }) }) };
   }
   throw new Error(`Unexpected table: ${table}`);
 });
@@ -64,7 +66,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 vi.mock("@/lib/workspaces/current", () => ({
-  loadCurrentWorkspaceMembership: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
+  loadWorkspaceContext: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
 }));
 
 vi.mock("@/components/engagement/engagement-campaign-creator", () => ({

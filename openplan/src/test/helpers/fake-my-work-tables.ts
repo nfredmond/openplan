@@ -107,6 +107,11 @@ const CHILD_RELATIONS: Record<string, Record<string, { fk: string }>> = {
   scenario_sets: { scenario_entries: { fk: "scenario_set_id" } },
 };
 
+/** To-one embeds written `alias:table!foreign_key(...)`, keyed by the alias. */
+const ALIASED_PARENTS: Record<string, Record<string, { fk: string; parent: string }>> = {
+  funding_awards: { current_terms: { fk: "current_handoff_revision_id", parent: "funding_award_handoff_revisions" } },
+};
+
 /** PostgREST's `max_rows` on this deployment: a longer answer is cut, with no error. */
 export const FAKE_POSTGREST_MAX_ROWS = 1000;
 
@@ -194,7 +199,9 @@ function projectRow(
         continue;
       }
       const [name, column = name] = node.name.split(":");
-      out[name] = row[column];
+      // `alias:column->key->>key`: NULL when any step is missing.
+      const [first, ...keys] = column.split(/->>?/);
+      out[name] = keys.reduce<unknown>((value, key) => (value as Row | null | undefined)?.[key] ?? null, row[first]);
       continue;
     }
     if (nulledEmbeds.has(node.name)) {
@@ -203,6 +210,12 @@ function projectRow(
     }
     if (node.name.includes(":")) {
       const [alias, childTable] = node.name.split(":");
+      const aliased = ALIASED_PARENTS[table]?.[alias];
+      if (aliased) {
+        const parent = (db[aliased.parent] ?? []).find((candidate) => candidate.id === row[aliased.fk]);
+        out[alias] = parent ? projectRow(db, aliased.parent, parent, node.children, new Set()) : null;
+        continue;
+      }
       const child = CHILD_RELATIONS[table]?.[childTable];
       if (!child) throw new Error(`fake has no child relation ${table} -> ${childTable}`);
       out[alias] = (db[childTable] ?? [])

@@ -42,6 +42,8 @@ import { describeRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import type { WorkspaceCommandQueueItem, WorkspaceOperationsSummary } from "@/lib/operations/workspace-summary";
 import { getReportPacketFreshness } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+import { formatCurrencyTotals } from "@/lib/grants/award-currency";
+import { awardsLeftOutText } from "@/lib/grants/award-handoff";
 import { formatMoney } from "@/lib/money/format";
 import { GAP_LEAVES_OUT, fundingGapText, noAmountNote } from "@/lib/projects/funding";
 import { scoreValueForPresentation } from "@/lib/analysis/score-presentation";
@@ -527,8 +529,8 @@ function fundingStep(context: FundingRecordContext): NextStep | null {
   const uninvoiced = funding.uninvoicedAwardAmount ?? 0;
   if (overdue > 0) {
     return {
-      title: funding.leadOverdueOpportunity ? `Decide on ${funding.leadOverdueOpportunity.title}` : "Decide pursue or skip",
-      detail: `${counted(overdue, "funding decision")} ${overdue === 1 ? "is" : "are"} overdue. Choose pursue or skip.`,
+      title: funding.leadOverdueOpportunity ? `Decide on ${funding.leadOverdueOpportunity.title}` : "Record the overdue decisions",
+      detail: `${counted(overdue, "funding decision")} ${overdue === 1 ? "is" : "are"} overdue. Record the ${overdue === 1 ? "decision" : "decisions"}.`,
       href: opportunities,
     };
   }
@@ -2060,19 +2062,21 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
         [opportunities.skip, "skipped"],
       ])
     : laneUnknown(context, "the funding opportunities", ASSISTANT_READ_SUBJECTS.fundingOpportunities);
+  const countedAwards = awards ? awards.leftOut.reduce((left, item) => left - item.count, awards.total) : 0;
   const awardLine = !awards
     ? laneUnknown(context, "the awards", ASSISTANT_READ_SUBJECTS.fundingAwards)
     : awards.total === 0
       ? "No awards are on record."
-      : awards.awardedAmount !== null
-        ? `${counted(awards.total, "award")} worth ${formatCurrency(awards.awardedAmount)}.`
-        : `${counted(awards.total, "award")}. The total is unknown because an amount could not be read.`;
+      : [
+          ...(countedAwards > 0 ? [`${counted(countedAwards, "award")} worth ${formatCurrencyTotals(awards.awarded)}.`] : []),
+          ...awards.leftOut.map(awardsLeftOutText),
+        ].join(" ");
   const awardDetail = awards && countList([[awards.activeSpending, "being spent"], [awards.riskFlagged, "flagged as at risk"]]);
   const undecided = opportunities ? opportunities.awaitingDecision + opportunities.overdueDecision : 0;
   const nextStep = lead && leadLine
     ? `${isDecision && lead.decisionState === "monitor" ? "Decide pursue or skip on" : "Check"} ${replyLink(lead.title, leadHref)}.`
     : undecided > 0
-      ? `Decide pursue or skip on ${counted(undecided, "opportunity", "opportunities")} in ${replyLink("Grants", "/grants")}.`
+      ? `Record a decision on ${counted(undecided, "opportunity", "opportunities")} in ${replyLink("Grants", "/grants")}.`
       : `Add or review opportunities in ${replyLink("Grants", "/grants")}.`;
   const shared = { workflowId, label, evidence: [], quickLinks: buildAssistantOperations(context) };
 
@@ -2082,7 +2086,7 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
       title: "Decisions and deadlines",
       summary: deadlineLine,
       findings: undecided > 0
-        ? [...upcoming, `${counted(undecided, "opportunity", "opportunities")} still ${undecided === 1 ? "needs" : "need"} a pursue or skip decision.`]
+        ? [...upcoming, `${counted(undecided, "opportunity", "opportunities")} still ${undecided === 1 ? "needs" : "need"} a decision.`]
         : upcoming,
       nextSteps: [nextStep],
     };

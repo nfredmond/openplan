@@ -6,7 +6,7 @@ import { LandUsePlanPublicContext } from "@/components/land-use-plans/land-use-p
 import { loadAdoptedReportSnapshot } from "@/lib/land-use-plans/report-snapshot";
 import { loadImplementationReportSnapshot } from "@/lib/land-use-plans/implementation-report-snapshot";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 
 type Report = {
   id: string;
@@ -60,8 +60,7 @@ export async function LandUsePlanReportPage({ report, compareActions }: { report
       if (!otherArtifact.data?.metadata_json) return unavailable("unverified", row.id);
       const saved = await loadImplementationReportSnapshot(supabase, row, otherArtifact.data.metadata_json);
       if (!saved) return unavailable("unverified", row.id);
-      const calendar = await loadWorkspaceCalendar(supabase, report.workspace_id);
-      return <ImplementationComparison plan={retained.identity} calendar={calendar.readError ? null : calendar} reports={[
+      return <ImplementationComparison plan={retained.identity} calendar={verifiedCalendar(await loadWorkspaceCalendar(supabase, report.workspace_id))} reports={[
         { id: row.id, snapshot: saved.snapshot, generatedAt: otherArtifact.data.generated_at },
         { id: report.id, snapshot: retained.snapshot, generatedAt: artifact.generated_at },
       ]} />;
@@ -69,7 +68,8 @@ export async function LandUsePlanReportPage({ report, compareActions }: { report
     if (!retained) return <div className="mx-auto max-w-3xl p-8"><h1 className="text-3xl font-semibold">Implementation report unverified</h1><p role="alert" className="mt-4">The saved report does not match its implementation history and adopted plan version. OpenPlan withheld the report content. This does not establish whether the agency completed any action.</p></div>;
     return <LandUsePlanReportDetail report={{ ...report, summary: retained.summary }}
       plan={{ id: retained.identity.id, title: retained.identity.title, authority_label: retained.identity.authorityLabel, geography_label: retained.identity.geographyLabel }}
-      artifact={artifact} retainedContext={<LandUsePlanPublicContext snapshot={retained.frozen} />} />;
+      artifact={artifact} calendar={verifiedCalendar(await loadWorkspaceCalendar(supabase, report.workspace_id))}
+      retainedContext={<LandUsePlanPublicContext snapshot={retained.frozen} />} />;
   }
   const snapshot = await loadAdoptedReportSnapshot(supabase, report, metadata);
   if (!snapshot) {
@@ -78,6 +78,7 @@ export async function LandUsePlanReportPage({ report, compareActions }: { report
   const { identity, frozen } = snapshot;
   return <LandUsePlanReportDetail report={report}
     plan={{ id: identity.id, title: identity.title, authority_label: identity.authorityLabel, geography_label: identity.geographyLabel }}
-    artifact={artifact} retainedContext={<LandUsePlanPublicContext snapshot={frozen} />}
+    artifact={artifact} calendar={verifiedCalendar(await loadWorkspaceCalendar(supabase, report.workspace_id))}
+    retainedContext={<LandUsePlanPublicContext snapshot={frozen} />}
     retainedAdoption={await LandUsePlanReportAdoption({ supabase, metadata, planId: identity.id, versionId: snapshot.versionId, contentHash: snapshot.contentHash })} />;
 }

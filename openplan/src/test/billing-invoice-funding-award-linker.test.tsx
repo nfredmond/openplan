@@ -825,26 +825,26 @@ describe("InvoiceFundingAwardLinker", () => {
     fireEvent.click(screen.getByText("Review current award conditions"));
     for (const text of [
       "Current version: revision-1.",
-      "Recorded award ceiling: 1200.35 USD. Required match: 240.07 USD.",
-      "Currency basis: Synthetic notice currency provision. Currency precision: two decimal places.",
+      "Recorded award ceiling: $1,200.35. Required match: $240.07.",
+      "Currency: USD. Basis: Synthetic notice currency provision",
       "Recipient: Synthetic recipient. Funder: Synthetic funder.",
       "Scope: Sidewalk construction", "Differences from the application: Source confirms proposal scope",
       "Commitments: Two source-confirmed reports", "Award applicability: Unresolved, no geographic default",
       "Submission and receipt evidence: External receipt not recorded",
       "Issuance decision: Award corrected. Corrected notice, page 1",
       `Prior issuance version: ${handoffId(21)}.`, "Recipient acceptance: accepted. Evidence: Signed acceptance, page 3",
-      `Acceptance document reference: ${handoffId(9)}.`, "Spending authorization: authorized.",
-      "Independently sourced authorization amount: 950.45 EUR.", "Authorization amount basis and limits: Separate authorization uses EUR",
+      "Acceptance document: Synthetic notice v1, Page 1, conditions.", "Spending authorization: authorized.",
+      "Authorized amount: €950.45.", "Authorization amount basis and limits: Separate authorization uses EUR",
       "Authorizing body or official: City Council. Authorized scope: Design only. Authorization period: 2026-12-01 through 2027-06-30.",
-      "Authorization evidence: Resolution 42, section 2", `Authorization document reference: ${handoffId(9)}.`,
-      "Effective current administrative terms. Synthetic actual notice effective provision",
-      "Schedule coverage and limits: Two dates only; further reports unresolved", `Actual notice document reference: ${handoffId(9)}.`,
-      `Uploaded PDF. Version: Synthetic notice v1. Source date: 2026-10-18. Citation: Page 1, conditions. Document reference: ${handoffId(9)}.`,
-      `Application PDF. Version: Application v2. Source date: 2026-09-01. Citation: Application page 4. Document reference: ${handoffId(22)}.`,
+      "Authorization evidence: Resolution 42, section 2", "Authorization document: Synthetic notice v1, Page 1, conditions.",
+      "In effect. Synthetic actual notice effective provision",
+      "Schedule coverage and limits: Two dates only; further reports unresolved", "Award notice: Synthetic notice v1, Page 1, conditions.",
+      "Uploaded PDF. Version: Synthetic notice v1. Source date: 2026-10-18. Citation: Page 1, conditions.",
+      "Application PDF. Version: Application v2. Source date: 2026-09-01. Citation: Application page 4.",
       "Scheduled time: 2027-01-15T09:30:00-08:00. Source time zone: America/Los_Angeles. Calendar date: 2027-01-15. Calendar date basis: Printed local due date.",
       "Date awaits a trigger: Thirty days after notice to proceed", "Prior fulfillment still applies.",
-      `Existing obligation reference: ${handoffId(40)}.`,
-      `Invoice reference: ${handoffId(23)}. Reason: Applies to the revised design invoice`,
+      `Existing obligation: ${handoffId(40)}.`,
+      `Invoice: ${handoffId(23)}. Reason: Applies to the revised design invoice`,
     ]) expect(screen.getByText(text)).toBeInTheDocument();
     expect(screen.getAllByText("Report: Report actual outputs")).toHaveLength(6);
     expect(screen.getByText("Obligation: Report actual outputs")).toBeInTheDocument();
@@ -853,8 +853,8 @@ describe("InvoiceFundingAwardLinker", () => {
     expect(screen.getAllByText("Prior fulfillment does not carry forward.")).toHaveLength(6);
     for (const [index, choice] of ["Add a new requirement", "Carry the prior requirement forward", "Change the scheduled date", "Replace the prior requirement", "Reopen the prior requirement", "Withdraw the prior requirement", "Bring an existing obligation into the award conditions"].entries()) {
       expect(screen.getByText(`Recorded choice: ${choice}. Reason: New actual requirement`)).toBeInTheDocument();
-      expect(screen.getByText(`Condition reference: report. Scheduled occurrence reference: item-${index}. Distinct source identity: Notice section ${index + 1}.`)).toBeInTheDocument();
-      if (index > 0 && index < 6) expect(screen.getByText(`Prior occurrence reference: ${handoffId(30 + index)}.`)).toBeInTheDocument();
+      expect(screen.getByText(`Requirement code: report. Date code: item-${index}. Set apart in the notice by: Notice section ${index + 1}.`)).toBeInTheDocument();
+      if (index > 0 && index < 6) expect(screen.getByText(`Earlier requirement: ${handoffId(30 + index)}.`)).toBeInTheDocument();
     }
     expect(container.querySelector("pre")).toBeNull();
     expect(container.textContent).not.toMatch(/"(?:effectiveEvidence|currency_code|priorOccurrenceId|invoiceApplicability)"/);

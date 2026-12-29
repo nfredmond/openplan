@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
  * it (`likelyFundingOpportunities` in src/lib/projects/funding.ts). The rule
  * matches the award's `funding_opportunity_id` to the call's `id`, and a select
  * string is not type-checked: a reader that leaves either column out compiles
- * and quietly counts the same grant twice. This walks every reader that hands
+ * and quietly counts the same grant twice, or counts a rescinded one. This walks every reader that hands
  * rows to the funding totals and checks both columns are loaded.
  */
 const SRC = path.resolve(__dirname, "..");
@@ -16,10 +16,13 @@ const BUILDERS = /\b(buildProjectFundingStackSummary|buildProjectFundingSnapshot
 /** The shared read behind every plan page, report, export and chapter draft. */
 const FEEDERS = ["lib/rtp/plan-reads.ts"];
 
+/** Without its current terms, a rescinded award is counted as committed money. */
+const CURRENT_TERMS = "${CURRENT_TERMS_SELECT}";
+
 /** Selects in a reader file that never reach the funding totals. */
 const NOT_FUNDING_TOTALS: Record<string, readonly string[]> = {
-  // The Planner Agent's module lists: awards and calls by title and status, no totals.
-  "lib/assistant/context.ts": ["MODULE_LANE_FUNDING_AWARD_COLUMNS", "MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS"],
+  // The Planner Agent's module list: calls by title and status, no totals.
+  "lib/assistant/context.ts": ["MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS"],
 };
 
 function sourceFiles(dir: string): string[] {
@@ -59,7 +62,7 @@ function selects(text: string, table: string): Array<{ argument: string; columns
 const hasColumn = (columns: string, column: string) =>
   columns.replace(/\([^()]*\)/g, "").split(/[\s,]+/).some((token) => token === column);
 
-describe("every reader of the funding totals loads the award's link to its call", () => {
+describe("every reader of the funding totals loads the award's link to its call and its current terms", () => {
   const readers = sourceFiles(SRC)
     .map((absolute) => ({ file: path.relative(SRC, absolute).split(path.sep).join("/"), text: readFileSync(absolute, "utf8") }))
     .filter(({ file, text }) => BUILDERS.test(text) || FEEDERS.includes(file));
@@ -83,6 +86,7 @@ describe("every reader of the funding totals loads the award's link to its call"
           checked += 1;
           if (select.columns === null) problems.push(`${file}: cannot read the ${table} select ${select.argument}`);
           else if (!hasColumn(select.columns, column)) problems.push(`${file}: the ${table} select leaves out ${column}`);
+          if (table === "funding_awards" && select.columns && hasColumn(select.columns, "awarded_amount") && !select.columns.includes(CURRENT_TERMS)) problems.push(`${file}: the award select leaves out its current terms`);
         }
       }
     }

@@ -2,7 +2,8 @@ import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/r
 import { buildAssistantOperations } from "@/lib/assistant/operations";
 import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
 import type { WorkspaceAssistantContext } from "@/lib/assistant/context";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { opportunityDecisionTiming } from "@/lib/grants/page-helpers";
 import { buildWorkspaceOperationsSummary, buildWorkspaceOperationsSummaryFromSourceRows } from "@/lib/operations/workspace-summary";
 
 describe("workspace operations summary", () => {
@@ -1190,24 +1191,25 @@ describe("workspace invoice award suggestions stay conservative", () => {
   });
 
   it.each([
-    { reason: "closed despite open status", change: { closes_at: "2026-12-15T11:59:59Z" } },
+    // Its decision date is still past, so it is counted overdue, as its card says.
+    { reason: "closed despite open status", change: { closes_at: "2026-12-15T11:59:59Z" }, overdue: 1 },
     { reason: "closed for applications", change: { opportunity_status: "closed" } },
     { reason: "already issued", change: { has_source_backed_issuance: true } },
-    { reason: "issuance unassessed", change: { has_source_backed_issuance: undefined } },
+    { reason: "issuance unassessed", change: { has_source_backed_issuance: undefined }, overdue: 1 },
     { reason: "skipped", change: { decision_state: "skip" } },
     { reason: "denied", change: { decision_state: "denied" } },
-    { reason: "under review", change: { decision_state: "under_review" } },
+    { reason: "under review", change: { decision_state: "under_review" }, overdue: 1 },
     { reason: "awarded", change: { decision_state: "awarded" } },
-  ])("retains a call in the register without recommending action when $reason", ({ change }) => {
+  ])("retains a call in the register without recommending a pursuit when $reason", ({ change, overdue = 0 }) => {
     const summary = decisions([{ ...call, ...change }]);
     expect(summary.counts).toMatchObject({
       fundingOpportunities: 1, projectFundingDecisionProjects: 0,
-      overdueDecisionFundingOpportunities: 0, closingSoonFundingOpportunities: 0,
+      overdueDecisionFundingOpportunities: overdue, closingSoonFundingOpportunities: 0,
     });
     expect(summary.grantModelingSummary?.leadDecisionDetail).toBeNull();
     const keys = summary.fullCommandQueue.map((row) => row.key);
     expect(keys).not.toContain("advance-project-funding-decisions");
-    expect(keys).not.toContain("resolve-overdue-funding-decisions");
+    expect(keys.includes("resolve-overdue-funding-decisions")).toBe(overdue > 0);
     expect(keys).not.toContain("funding-windows-closing");
   });
 
@@ -1221,7 +1223,7 @@ describe("workspace invoice award suggestions stay conservative", () => {
     ]);
     expect(summary.counts).toMatchObject({
       fundingOpportunities: 4, openFundingOpportunities: 4, projectFundingDecisionProjects: 1,
-      overdueDecisionFundingOpportunities: 1, closingSoonFundingOpportunities: 1, projectFundingAwardRecordProjects: 1,
+      overdueDecisionFundingOpportunities: 2, closingSoonFundingOpportunities: 1, projectFundingAwardRecordProjects: 1,
     });
     for (const key of ["advance-project-funding-decisions", "resolve-overdue-funding-decisions", "funding-windows-closing"]) {
       expect(summary.fullCommandQueue.find((row) => row.key === key)).toMatchObject({
@@ -1229,6 +1231,26 @@ describe("workspace invoice award suggestions stay conservative", () => {
       });
     }
     expect(summary.fullCommandQueue.find((row) => row.key === "record-awarded-funding")?.targetOpportunityId).toBe("issued");
+  });
+
+  it("counts every call whose card says the decision is overdue, under review or past its closing", () => {
+    const stale = { ...call, decision_due_at: "2026-12-01T00:00:00Z", closes_at: "2026-12-10T00:00:00Z" };
+    const rows = [
+      { ...stale, id: "review", title: "In review", decision_state: "under_review", opportunity_status: "closed" },
+      { ...stale, id: "watched", title: "Watched", decision_due_at: "2026-12-02T00:00:00Z" },
+      { ...stale, id: "issued", title: "Issued", decision_state: "under_review", has_source_backed_issuance: true },
+      { ...stale, id: "pursued", title: "Pursued", decision_state: "pursue" },
+      { ...stale, id: "ahead", title: "Ahead", decision_state: "under_review", decision_due_at: "2027-01-10T00:00:00Z" },
+    ];
+    const summary = decisions(rows);
+    vi.useFakeTimers({ now: new Date("2026-12-15T12:00:00Z"), toFake: ["Date"] });
+    const badged = rows.filter((row) => opportunityDecisionTiming(row as never) === "overdue");
+    vi.useRealTimers();
+    expect(badged.map((row) => row.id)).toEqual(["review", "watched"]);
+    expect(summary.counts.overdueDecisionFundingOpportunities).toBe(2);
+    const step = summary.fullCommandQueue.find((row) => row.key === "resolve-overdue-funding-decisions");
+    expect(step?.targetOpportunityId).toBe("review");
+    expect(step?.detail).toContain("record the funder's decision");
   });
 
   it("identifies an internal decision without claiming the funder closes that day", () => {
