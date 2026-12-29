@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadCampaignAccess } from "@/lib/engagement/api";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
-import { fetchCensusForCorridor } from "@/lib/data-sources/census";
+import { censusIncompleteNote, fetchCensusForCorridor } from "@/lib/data-sources/census";
 import { fetchTractOverlayFeatures, type CensusTractOverlayMetrics } from "@/lib/data-sources/census-geometry";
 import {
   assignRespondentsToTracts,
@@ -180,7 +180,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
       const census = await fetchCensusForCorridor(corridorPolygon);
       if (census.tracts.length === 0) {
         return NextResponse.json(
-          { error: "census_unavailable", message: "No ACS tract data was available for this area." },
+          {
+            error: "census_unavailable",
+            message: censusIncompleteNote(census.clip) ?? "The census has no tract figures for this area.",
+          },
           { status: 502 }
         );
       }
@@ -201,7 +204,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       const features = await fetchTractOverlayFeatures(bbox, overlayMetrics);
       if (features.length === 0) {
         return NextResponse.json(
-          { error: "tract_geometry_unavailable", message: "No tract geometry was available for this area." },
+          { error: "tract_geometry_unavailable", message: "The tract map could not be read. Try again shortly." },
           { status: 502 }
         );
       }

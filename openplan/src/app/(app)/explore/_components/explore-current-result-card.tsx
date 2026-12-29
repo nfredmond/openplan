@@ -125,7 +125,7 @@ export function ExploreCurrentResultCard({
             <div className="max-w-[16rem]">
               <p className="text-label font-semibold text-[color:var(--accent-2)]">Current run status</p>
               <p className="mt-3 text-4xl font-semibold text-foreground">
-                {typeof analysisResult.metrics.overallScore === "number" ? analysisResult.metrics.overallScore : "—"}
+                {typeof analysisResult.metrics.overallScore === "number" ? analysisResult.metrics.overallScore : "Withheld"}
               </p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {typeof analysisResult.metrics.overallScore === "number"

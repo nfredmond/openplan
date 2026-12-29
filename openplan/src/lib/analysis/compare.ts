@@ -2,13 +2,17 @@ import {
   resolveTransitMethod,
   transitComparabilityRefusal,
 } from "@/lib/data-sources/transit/method";
-import { scoreValueForPresentation, type HeadlineScoreKey } from "@/lib/analysis/score-presentation";
+import { crashEvidenceState } from "@/lib/analysis/estimated-source";
+import { absentFigureLabel, presentRunMetrics } from "@/lib/analysis/run-evidence";
 
 export type MetricDelta = {
   key: string;
   label: string;
   current: number | null;
   baseline: number | null;
+  /** The two values as they read, "Not measured" or "Withheld" where there is no number. */
+  currentLabel: string;
+  baselineLabel: string;
   delta: number | null;
   deltaPct: number | null;
   /**
@@ -16,7 +20,7 @@ export type MetricDelta = {
    * something other than the corridor.
    *
    * A NULL DELTA ALREADY EXISTS AND IS NOT THE SAME THING. A null delta means
-   * one of the two runs has no value ("N/A"); this means BOTH have one and the
+   * one of the two runs has no value; this means BOTH have one and the
    * two were produced by different measurements, so the difference between them
    * is an artefact of the method. Rendering it would be worse than rendering
    * nothing, because a reader has no way to tell the two apart.
@@ -182,9 +186,11 @@ export function compareCrashCoverage(currentMetrics: MetricsRecord, baselineMetr
 }
 
 export function buildMetricDeltas(
-  currentMetrics: MetricsRecord,
-  baselineMetrics: MetricsRecord
+  currentStored: MetricsRecord,
+  baselineStored: MetricsRecord
 ): MetricDelta[] {
+  const currentMetrics = presentRunMetrics(currentStored);
+  const baselineMetrics = presentRunMetrics(baselineStored);
   // Read once per comparison rather than once per metric: both runs record their
   // own transit method, and whether the two agree is a property of the PAIR.
   const transitRefusal = transitComparabilityRefusal(
@@ -192,17 +198,13 @@ export function buildMetricDeltas(
     resolveTransitMethod(baselineMetrics)
   );
   const censusRefusal = censusAreaRefusal(currentMetrics, baselineMetrics);
-
   const crash = compareCrashCoverage(currentMetrics, baselineMetrics);
 
   return COMPARISON_METRICS.map(({ key, label }) => {
-    const headline = ["overallScore", "accessibilityScore", "safetyScore", "equityScore"].includes(key);
-    const current = headline
-      ? scoreValueForPresentation(currentMetrics, key as HeadlineScoreKey)
-      : asNumber(currentMetrics[key]);
-    const baseline = headline
-      ? scoreValueForPresentation(baselineMetrics, key as HeadlineScoreKey)
-      : asNumber(baselineMetrics[key]);
+    const current = asNumber(currentMetrics[key]);
+    const baseline = asNumber(baselineMetrics[key]);
+    const currentLabel = current === null ? absentFigureLabel(currentMetrics, key) : `${current}`;
+    const baselineLabel = baseline === null ? absentFigureLabel(baselineMetrics, key) : `${baseline}`;
     // A score that carries both kinds of figure can be refused for both reasons,
     // and the reader is owed each one.
     const reasons = [
@@ -218,6 +220,8 @@ export function buildMetricDeltas(
         label,
         current,
         baseline,
+        currentLabel,
+        baselineLabel,
         delta: null,
         deltaPct: null,
         incomparable: incomparableReason !== null,
@@ -233,6 +237,8 @@ export function buildMetricDeltas(
       label,
       current,
       baseline,
+      currentLabel,
+      baselineLabel,
       delta,
       deltaPct,
       incomparable: false,
@@ -242,7 +248,7 @@ export function buildMetricDeltas(
 }
 
 export function formatDelta(delta: number | null): string {
-  if (delta === null) return "N/A";
+  if (delta === null) return "No comparison";
   if (delta > 0) return `+${delta}`;
   return `${delta}`;
 }
@@ -250,9 +256,9 @@ export function formatDelta(delta: number | null): string {
 /**
  * How a delta reads on the card.
  *
- * `incomparable` is a FOURTH state and not a flavour of `na`. "N/A" means one of
+ * `incomparable` is a FOURTH state and not a flavour of `na`. That means one of
  * the runs had no number; this means both did and they may not be subtracted, so
- * the card owes the reader a sentence rather than two letters.
+ * the card owes the reader a sentence.
  */
 export function deltaTone(delta: number | null): "up" | "down" | "flat" | "na" {
   if (delta === null) return "na";

@@ -26,6 +26,7 @@
  * Pure: no I/O. `atp-evidence-loader.ts` reads the records.
  */
 
+import { withMeasuredFigures } from "@/lib/analysis/run-evidence";
 import { scoreWithheldReason, type HeadlineScoreKey } from "@/lib/analysis/score-presentation";
 import { equityScoreMeaning, proxyFlagRule, proxyLowIncomeRule, tractCountPhrase } from "@/lib/data-sources/equity";
 import {
@@ -461,7 +462,7 @@ function runTractTotal(metrics: Record<string, unknown> | null): number | null {
  */
 function proxyTractCount(metrics: Record<string, unknown> | null, key: string, rule: string): string {
   const censusAvailable = record(metrics?.dataQuality)?.censusAvailable === true;
-  const value = metrics?.[key];
+  const value = metrics ? withMeasuredFigures(metrics)[key] : null;
   if (!censusAvailable || typeof value !== "number" || !Number.isFinite(value)) return "Not recorded";
   const total = runTractTotal(metrics);
   const line = `${count(value)}${total === null ? "" : ` of ${tractCountPhrase(total)}`}. ${rule}`;

@@ -1,8 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { withPresentedHeadlineScores } from "@/lib/analysis/score-presentation";
-import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
+import { presentRunResult } from "@/lib/analysis/run-summary-presentation";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { describeReadFailure, fetchStoredRun } from "@/components/runs/fetch-stored-run";
 import type { Run } from "@/components/runs/RunHistory";
@@ -78,11 +77,16 @@ export function useExploreRunHistory({
       setComparisonRun((current) => (current?.id === run.id ? null : current));
       setError("");
 
-      // Withheld scores are null here, as they are in reports. The stored run
-      // is not changed; only map view state is ever written back.
-      const runMetrics = withPresentedHeadlineScores(
-        run.metrics as AnalysisResult["metrics"] & Record<string, unknown>,
-      ) as AnalysisResult["metrics"];
+      // Withheld scores and unmeasured figures are null here, as they are in
+      // reports. The stored run is not changed; only map view state is ever
+      // written back.
+      const presented = presentRunResult({
+        metrics: run.metrics as AnalysisResult["metrics"],
+        geojson: run.result_geojson,
+        summary: run.summary_text,
+        aiInterpretation: run.ai_interpretation ? stripFactCitationTokens(run.ai_interpretation) : null,
+      });
+      const runMetrics = presented.metrics;
       const persistedMapViewState = normalizeMapViewState(runMetrics?.mapViewState);
 
       if (persistedMapViewState?.tractMetric) setTractMetric(persistedMapViewState.tractMetric);
@@ -99,18 +103,7 @@ export function useExploreRunHistory({
         projectId: run.project_id ?? null,
         title: run.title,
         createdAt: run.created_at,
-        metrics: runMetrics,
-        geojson: run.result_geojson,
-        // Saved prose that states a score the rule withholds is withheld with
-        // a reason, as it is in reports. Judged on the stored metrics.
-        summary: presentRunSummary(run.summary_text, run.metrics as Record<string, unknown>).text,
-        // Withheld with the summary when it states a score the rule withholds;
-        // the summary's notice says why.
-        aiInterpretation:
-          run.ai_interpretation &&
-          !presentRunSummary(run.ai_interpretation, run.metrics as Record<string, unknown>).withheld
-            ? stripFactCitationTokens(run.ai_interpretation)
-            : undefined,
+        ...presented,
         aiInterpretationSource:
           (typeof runMetrics.aiInterpretationSource === "string" && runMetrics.aiInterpretationSource) ||
           (typeof runMetrics.dataQuality?.aiInterpretationSource === "string" && runMetrics.dataQuality?.aiInterpretationSource) ||
