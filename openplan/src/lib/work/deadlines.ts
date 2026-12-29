@@ -72,6 +72,12 @@ export function latestKnownDate(...values: Array<string | null | undefined>): st
 /** The zone where each calendar day ends last (UTC-12). POSIX `Etc/` names invert the sign. */
 const LAST_TIME_ZONE = "Etc/GMT+12";
 
+/** The earliest due day that has not passed: today on the workspace's calendar, or on the last one with no time zone. */
+export function earliestOpenDay(now: Date, calendar: WorkspaceCalendar | null): string {
+  const known = calendar && calendar.source !== "utc_fallback";
+  return calendarDateInTimeZone(now, known ? calendar.timeZone : LAST_TIME_ZONE);
+}
+
 /**
  * Whether a due date has already passed. Every screen, file and reminder asks
  * this one question, so a record is never overdue on one and due on another:
@@ -96,9 +102,7 @@ export function isDeadlinePast(
   const parsed = new Date(dateInput).getTime();
   if (Number.isNaN(parsed)) return false;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateInput)) return parsed <= now.getTime();
-
-  const known = calendar && calendar.source !== "utc_fallback";
-  return dateInput < calendarDateInTimeZone(now, known ? calendar.timeZone : LAST_TIME_ZONE);
+  return dateInput < earliestOpenDay(now, calendar);
 }
 
 /**
