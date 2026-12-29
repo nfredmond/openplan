@@ -442,7 +442,10 @@ export async function GET(request: NextRequest) {
           ...concentration,
           roadIdentity: view
             ? view.nameNear(concentration, modelRoads)
-            : matchSafetyRoadIdentity(concentration.longitude, concentration.latitude, modelRoads),
+            // A failed read leaves the nearest road unknown, whatever the model holds.
+            : view === null
+              ? { status: "unavailable" as const, reason: "not_looked_up" as const }
+              : matchSafetyRoadIdentity(concentration.longitude, concentration.latitude, modelRoads),
         })) ?? null,
         roadContext: view === null && modelRoads.length === 0 ? null : [...(view?.placeRoads ?? []), ...modelRoads],
         roadContextCoverageLimit: describeRoadNames(view, modelRoads.length),
@@ -591,8 +594,7 @@ export async function GET(request: NextRequest) {
             ["supplied", "partial"].includes(facetAvailability(facet, acquisition.dimensionCoverage).state)),
         yearFrom: query.yearFrom,
         yearTo: query.yearTo,
-        // Without a project there is nowhere to keep road cells, so nothing ranks on them.
-        roads: usesUsRoads && query.projectId ? (crashes) => readRoads(crashes, concentrations ?? []) : [],
+        roads: usesUsRoads ? (crashes) => readRoads(crashes, concentrations ?? []) : [],
         namingRoads: modelRoads,
       }
     );

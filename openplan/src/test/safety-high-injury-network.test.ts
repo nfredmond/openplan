@@ -19,6 +19,7 @@ import {
   highInjuryNetworkBasis,
   highInjuryNetworkFeatureCollection,
   highInjuryNetworkMeasureLabel,
+  highInjuryNetworkSegmentAnchor,
   rankHighInjuryCandidates,
   type HighInjuryNetworkCrash,
 } from "@/lib/safety/high-injury-network";
@@ -162,7 +163,7 @@ describe("ranking by crashes per mile", () => {
     expect(describeHighInjuryNetworkCoverage(network)).toMatch(/1 of 2 fatal or serious-injury crashes/);
     // KI-2026-11-14-212: the sentence read "1 are not on this list".
     expect(describeHighInjuryNetworkCoverage(network)).toContain(
-      "1 of 2 fatal or serious-injury crashes is within 50 m of a named road (0.5 road miles checked). 1 is not on this list because no named road is near it. The 1 listed piece holds 1 of them on 0.5 miles.",
+      "1 of 2 fatal or serious-injury crashes is within 50 m of a named road (0.5 road miles checked). 1 is not on this list because no named road is within 50 m of it. The 1 listed piece holds 1 of them on 0.5 miles.",
     );
   });
 
@@ -184,10 +185,10 @@ describe("ranking by crashes per mile", () => {
       roads: [road("a", "A Street", 0, 0, 0.5)],
       years: [2024],
     }));
-    expect(describeHighInjuryNetworkCoverage(one)).toMatch(/^1 of 2 fatal or serious-injury crashes is within 50 m.* 1 is not on this list because no named road is near it\. The 1 listed piece holds 1 of them /);
+    expect(describeHighInjuryNetworkCoverage(one)).toMatch(/^1 of 2 fatal or serious-injury crashes is within 50 m.* 1 is not on this list because no named road is within 50 m of it\. The 1 listed piece holds 1 of them /);
     const text = describeHighInjuryNetworkCoverage(many);
     expect(text).toMatch(/^3 of 5 fatal or serious-injury crashes are within 50 m/);
-    expect(text).toContain(" 2 are not on this list because no named road is near them.");
+    expect(text).toContain(" 2 are not on this list because no named road is within 50 m of them.");
     expect(text).toMatch(/ The 2 listed pieces hold 3 of them on /);
   });
 
@@ -287,6 +288,41 @@ describe("empty, unavailable and zero stay different", () => {
     expect(network.segments[0].lengthMiles).toBeNull();
     expect(network.segments[0].label).toMatch(/^Half-mile square, road name unavailable \(-?\d+\.\d{5}, -?\d+\.\d{5}\)$/);
     expect(highInjuryNetworkMeasureLabel("ksi", network.method)).toMatch(/per half-mile square/);
+  });
+
+  it("puts places on both sides of 180 degrees in one grid square, drawn in one piece", () => {
+    const at = (id: string, longitude: number): HighInjuryNetworkCrash => ({ id, longitude, latitude: 52, severity: "fatal" });
+    const ranked = (crashes: HighInjuryNetworkCrash[]) => computed(computeHighInjuryNetwork({
+      crashes, crashesConsidered: crashes.length, basis: "fatal_only", roads: [], years: [2024],
+    }));
+    const both = ranked([at("east", 179.9995), at("west", -179.9995), at("line", 180), at("same line", -180)]);
+    expect(both.segments).toHaveLength(1);
+    const [square] = both.segments;
+    expect(square.crashCount).toBe(4);
+    const longitudes = (square.geometry.coordinates[0] as [number, number][]).map(([longitude]) => longitude);
+    expect(longitudes.every((longitude) => Math.abs(longitude) <= 180)).toBe(true);
+    // Its middle is beside the line, not in Greenwich, and the map gets one unbroken square.
+    expect(Math.abs(highInjuryNetworkSegmentAnchor(square.geometry)![0])).toBeGreaterThan(179.98);
+    expect(square.label).toMatch(/-?(179\.99|180\.00)\d{3}\)$/);
+    const [drawn] = highInjuryNetworkFeatureCollection(both).features;
+    const drawnLongitudes = (drawn.geometry.coordinates[0] as [number, number][]).map(([longitude]) => longitude);
+    expect(Math.max(...drawnLongitudes) - Math.min(...drawnLongitudes)).toBeLessThan(0.02);
+    // The next square over ends where this one starts, so the two never overlap.
+    const [, neighbor] = ranked([at("east", 179.9995), at("beyond", -179.985)]).segments;
+    expect(Math.min(...(neighbor.geometry.coordinates[0] as [number, number][]).map(([longitude]) => longitude)))
+      .toBeGreaterThanOrEqual(Math.max(...drawnLongitudes.map((longitude) => (longitude > 0 ? longitude - 360 : longitude))) - 1e-9);
+  });
+
+  it("keeps the squares away from 180 degrees where earlier plans saved them", () => {
+    const latStep = 0.5 * DEGREES_PER_MILE;
+    for (const [longitude, latitude] of [[-120.4975, 39.501], [-71.06, 42.36], [-179.9, 52], [144.79, 13.44], [179.9, 52]]) {
+      const row = Math.floor(latitude / latStep);
+      const lonStep = latStep / Math.cos(((row + 0.5) * latStep * Math.PI) / 180);
+      const network = computed(computeHighInjuryNetwork({
+        crashes: [{ id: "one", longitude, latitude, severity: "fatal" }], crashesConsidered: 1, basis: "fatal_only", roads: [], years: [2024],
+      }));
+      expect(network.segments[0].id).toBe(`grid:${Math.floor(longitude / lonStep)}:${row}`);
+    }
   });
 
   it("draws only the listed segments on the map", () => {

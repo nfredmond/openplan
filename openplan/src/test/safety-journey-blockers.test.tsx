@@ -282,6 +282,19 @@ describe("roads that are still missing can be looked up from the page", () => {
     expect(pick()).toBeChecked();
     expect(fetchMock.mock.calls[1][0]).toBe(fetchMock.mock.calls[0][0]);
   });
+
+  it.each([
+    ["not_installed", "Road names are not set up on this site yet."],
+    ["no_project", "Choose a project to rank named roads."],
+  ])("offers no button that cannot help: %s", async (lookUpBlocked, sentence) => {
+    vi.stubGlobal("fetch", vi.fn(async () => json(crashBody({
+      highInjuryNetwork: { ...network(9, "Half-mile square"), method: "grid_cells", crashesPlaced: 9, lookUpBlocked },
+    }))));
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} studyArea={STUDY_AREA} />);
+    expect(await screen.findByTestId("safety-hin-facts")).toHaveTextContent(sentence);
+    expect(screen.queryByRole("button", { name: "Look up more roads" })).toBeNull();
+    expect(screen.getByTestId("safety-hin-facts")).not.toHaveTextContent("this list can change");
+  });
 });
 
 describe("KI-2026-08-31-015: a retrieval with no project is warned about first", () => {

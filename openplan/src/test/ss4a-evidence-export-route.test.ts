@@ -139,6 +139,7 @@ function install() {
     },
     // No saved source sets: the staff-review read finds none, and says so.
     rpc: async (name: string, args: unknown) => {
+      if (name === "safety_road_cells_near_points") return cells.rpc(name, args as never);
       calls.push({ table: `rpc:${name}`, method: "rpc", args: [args] });
       if (name !== "list_engagement_synthesis_sources") throw new Error(`Unexpected RPC: ${name}`);
       return { data: { campaignId: EVIDENCE_IDS.campaign, workspaceId: EVIDENCE_IDS.workspace, pageSize: 25, entries: [], nextCursor: null }, error: null };

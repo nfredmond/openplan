@@ -13,6 +13,7 @@ import {
   highInjuryNetworkCrashWord,
   highInjuryNetworkMeasureLabel,
   joinCrashYears,
+  unbrokenGeometry,
   type HighInjuryNetwork,
   type HighInjuryNetworkSegment,
 } from "./high-injury-network";
@@ -50,7 +51,7 @@ export function buildHighInjuryNetworkGeoJson(input: HighInjuryNetworkExportInpu
     features: network.segments.map((segment) => ({
       type: "Feature" as const,
       id: segment.id,
-      geometry: segment.geometry,
+      geometry: unbrokenGeometry(segment.geometry),
       properties: {
         rank: segment.rank,
         tied: segment.tied,

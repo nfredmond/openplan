@@ -503,7 +503,7 @@ export function HighInjuryNetworkPanel({
         <dt className="font-medium text-foreground">Coverage</dt>
         <dd>
           {describeHighInjuryNetworkCoverage(network, "")}
-          {network.crashesNotLookedUp && onLookUpMoreRoads ? (
+          {network.crashesNotLookedUp && !network.lookUpBlocked && onLookUpMoreRoads ? (
             <button
               type="button"
               onClick={onLookUpMoreRoads}

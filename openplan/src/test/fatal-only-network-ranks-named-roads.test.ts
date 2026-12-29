@@ -64,7 +64,7 @@ const state = vi.hoisted(() => ({
     crashes: Array<{ id: string; longitude: number; latitude: number; severity: string }>;
     roadName: (crash: { id: string; longitude: number; latitude: number; severity: string }) => string;
   },
-  table: null as unknown as { from: (name: string) => { select: unknown; upsert: unknown } },
+  table: null as unknown as { from: (name: string) => { select: unknown; upsert: unknown }; rpc: (name: string, given: never) => Promise<{ data: unknown; error: unknown }> },
 }));
 
 vi.mock("@/lib/observability/audit", () => ({
@@ -78,7 +78,7 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: "member" } } }) },
     // No two of these crashes are within 150 m, so no concentration exists.
-    rpc: async () => ({ data: [], error: null }),
+    rpc: async (name: string, given: never) => name === "safety_road_cells_near_points" ? state.table.rpc(name, given) : ({ data: [], error: null }),
     from: (table: string) => table === "safety_road_cells" ? state.table.from(table) : ({
       select: (projection: string) => {
         const filters: Array<[string, unknown]> = [];

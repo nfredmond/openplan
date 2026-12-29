@@ -32,8 +32,10 @@ import { isCrashSeverityCompleteness, separatesSeriousInjuries } from "./serious
 import {
   matchSafetyRoadIdentity,
   pointToSegmentMeters,
+  ROAD_NAMES_NOT_SET_UP,
   roadDisplayName,
   wrapLongitude,
+  type RoadLookUpBlock,
   type SafetyRoadContextFeature,
 } from "./road-context";
 
@@ -105,6 +107,8 @@ export type HighInjuryNetwork =
        * Absent when no road lookup applies to this ranking.
        */
       crashesNotLookedUp?: number;
+      /** Why those cannot be looked up, when they cannot. */
+      lookUpBlocked?: RoadLookUpBlock;
       /** Pieces or squares holding at least one crash, before the list limit. */
       segmentsWithCrashes: number;
       /** Length of the named roads near the ranked crashes. Null for the grid method. */
@@ -179,13 +183,13 @@ export function joinCrashYears(years: readonly number[], range: string, list: st
   return consecutive ? `${sorted[0]}${range}${sorted[sorted.length - 1]}` : sorted.join(list);
 }
 
-/** One sentence on how the ranking was built. */
+/** How the ranking was built. Why there are squares and not roads is in the coverage sentence. */
 export function describeHighInjuryNetworkMethod(
   method: HighInjuryNetworkMethod,
   parameters: HighInjuryNetworkParameters = HIGH_INJURY_NETWORK_PARAMETERS,
 ): string {
   if (method === "grid_cells") {
-    return `No named road is available near these crashes, so they are grouped into ${parameters.gridSizeMiles}-mile grid squares and ranked by count. This is a grid, not a road network, and gives no per-mile figure.`;
+    return `Crashes are grouped into ${parameters.gridSizeMiles}-mile grid squares and ranked by count. This is a grid, not a road network, and gives no per-mile figure.`;
   }
   return `Road lines are cut into pieces of about ${parameters.segmentLengthMiles} mile. Each crash goes to the nearest piece within ${parameters.snapMeters} meters. Pieces shorter than ${parameters.minimumRateLengthMiles} mile are measured as ${parameters.minimumRateLengthMiles} mile.`;
 }
@@ -521,6 +525,16 @@ function gridSquareLabel(
     : `Half-mile square, road name unavailable (${coordinates})`;
 }
 
+/**
+ * The column of a square. Squares do not divide 360 degrees evenly, so the last
+ * one before 180 degrees reaches past it. Places on the far side continue that
+ * count and share the square. No other square's column depends on this.
+ */
+function gridColumn(longitude: number, lonStep: number): number {
+  const wrapped = wrapLongitude(longitude);
+  return Math.floor((wrapped < -Math.floor(180 / lonStep) * lonStep ? wrapped + 360 : wrapped) / lonStep);
+}
+
 function gridCandidates(
   crashes: readonly HighInjuryNetworkCrash[],
   basis: HighInjuryNetworkBasis,
@@ -537,7 +551,7 @@ function gridCandidates(
     const row = Math.floor(crash.latitude / latStep);
     const rowCenter = (row + 0.5) * latStep;
     const lonStep = latStep / Math.max(0.01, Math.cos(toRadians(rowCenter)));
-    const column = Math.floor(crash.longitude / lonStep);
+    const column = gridColumn(crash.longitude, lonStep);
     const key = `grid:${column}:${row}`;
     const cell = cells.get(key) ?? { column, row, lonStep, tally: emptyTally(), crashes: [] };
     addToTally(cell.tally, crash.severity);
@@ -548,17 +562,19 @@ function gridCandidates(
 
   const candidates: Candidate[] = [...cells.entries()].map(([id, cell]) => {
     const west = cell.column * cell.lonStep;
-    const east = west + cell.lonStep;
+    // The squares that meet the count from the other side are cut off there.
+    const east = Math.min(west + cell.lonStep, 360 - Math.floor(180 / cell.lonStep) * cell.lonStep);
     const south = cell.row * latStep;
     const north = south + latStep;
     const centerLat = (south + north) / 2;
-    const centerLon = (west + east) / 2;
+    const centerLon = wrapLongitude((west + east) / 2);
     return {
       id,
       label: gridSquareLabel(cell.crashes, namingRoads, { latitude: centerLat, longitude: centerLon }),
       geometry: {
         type: "Polygon",
-        coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
+        coordinates: [([[west, south], [east, south], [east, north], [west, north], [west, south]] as [number, number][])
+          .map(([lon, lat]) => [Math.abs(lon) > 180 ? wrapLongitude(lon) : lon, lat])],
       },
       lengthMiles: null,
       crashCount: cell.tally.crashCount,
@@ -600,6 +616,7 @@ export function computeHighInjuryNetwork(input: {
   roads: readonly SafetyRoadContextFeature[] | null;
   years: readonly number[];
   isPending?: (crash: HighInjuryNetworkCrash) => boolean;
+  lookUpBlocked?: RoadLookUpBlock;
   parameters?: HighInjuryNetworkParameters;
   namingRoads?: readonly SafetyRoadContextFeature[];
 }): HighInjuryNetwork {
@@ -655,6 +672,7 @@ export function computeHighInjuryNetwork(input: {
     crashesConsidered: Math.max(input.crashesConsidered, input.crashes.length),
     crashesPlaced: built.placed,
     ...(pending ? { crashesNotLookedUp: pending.length } : {}),
+    ...(pending?.length && input.lookUpBlocked ? { lookUpBlocked: input.lookUpBlocked } : {}),
     segmentsWithCrashes: ranked.length,
     roadMilesReviewed: built.roadMilesReviewed,
     listedMiles: method === "road_segments"
@@ -716,15 +734,18 @@ export function describeHighInjuryNetworkCoverage(
   const notPlacedSentence = notPlaced <= 0
     ? ""
     : network.method === "road_segments"
-      ? ` ${notPlaced.toLocaleString("en-US")} ${be(notPlaced)} not on this list because no named road is near ${notPlaced === 1 ? "it" : "them"}.`
+      ? ` ${notPlaced.toLocaleString("en-US")} ${be(notPlaced)} not on this list because no named road is within ${network.parameters.snapMeters} m of ${notPlaced === 1 ? "it" : "them"}.`
       : ` ${notPlaced.toLocaleString("en-US")} ${be(notPlaced)} not on this list because ${notPlaced === 1 ? "its coordinates" : "their coordinates"} could not be used.`;
   const pendingSentence = pending > 0
-    ? (network.method === "road_segments"
-      ? ` ${pending.toLocaleString("en-US")} more ${pending === 1 ? "crash is" : "crashes are"} not on this list yet because the roads near ${pending === 1 ? "it" : "them"} are not looked up.`
-      : ` Road names are not available yet for ${pending.toLocaleString("en-US")} of these crashes, so this list can change.`) + howToLookUpMore
-    : network.method === "grid_cells" && network.crashesNotLookedUp === 0
-      ? " Census road files show no named road near these crashes."
-      : "";
+    ? network.lookUpBlocked === "not_installed" ? ` ${ROAD_NAMES_NOT_SET_UP}`
+      : network.lookUpBlocked === "no_project" ? " Choose a project to rank named roads."
+      : (network.method === "road_segments"
+        ? ` ${pending.toLocaleString("en-US")} more ${pending === 1 ? "crash is" : "crashes are"} not on this list yet because the roads near ${pending === 1 ? "it" : "them"} are not looked up.`
+        : ` Road names are not available yet for ${pending.toLocaleString("en-US")} of these crashes, so this list can change.`) + howToLookUpMore
+    : network.method === "road_segments" ? ""
+      : network.crashesNotLookedUp === 0
+        ? " Census road files show no named road near these crashes."
+        : " There are no road lines to rank here.";
   const listed = network.segments.length;
   const listedNoun = network.method === "road_segments"
     ? (listed === 1 ? "piece holds" : "pieces hold")
@@ -756,11 +777,11 @@ export function describeHighInjuryNetworkTie(
  */
 export function highInjuryNetworkSegmentAnchor(geometry: LineGeometry | PolygonGeometry): [number, number] | null {
   if (geometry.type === "Polygon") {
-    const ring = geometry.coordinates[0] ?? [];
+    const ring = unbrokenLine(geometry.coordinates[0] ?? []);
     if (ring.length === 0) return null;
     const lons = ring.map(([lon]) => lon);
     const lats = ring.map(([, lat]) => lat);
-    return [(Math.min(...lons) + Math.max(...lons)) / 2, (Math.min(...lats) + Math.max(...lats)) / 2];
+    return [wrapLongitude((Math.min(...lons) + Math.max(...lons)) / 2), (Math.min(...lats) + Math.max(...lats)) / 2];
   }
   const coordinates = geometry.coordinates;
   if (coordinates.length === 0) return null;
@@ -799,14 +820,16 @@ export type HighInjuryNetworkFeatureCollection = {
   }>;
 };
 
-/** One road piece as an unbroken line, so a piece across 180 degrees is not drawn around the world. */
-function unbroken(geometry: LineGeometry | PolygonGeometry): LineGeometry | PolygonGeometry {
-  if (geometry.type !== "LineString") return geometry;
-  const first = geometry.coordinates[0]?.[0] ?? 0;
-  return {
-    type: "LineString",
-    coordinates: geometry.coordinates.map(([lon, lat]) => [lon - first > 180 ? lon - 360 : lon - first < -180 ? lon + 360 : lon, lat]),
-  };
+function unbrokenLine(line: readonly [number, number][]): [number, number][] {
+  const first = line[0]?.[0] ?? 0;
+  return line.map(([lon, lat]) => [lon - first > 180 ? lon - 360 : lon - first < -180 ? lon + 360 : lon, lat]);
+}
+
+/** A segment as one unbroken shape for a map, so one across 180 degrees is not drawn around the world. */
+export function unbrokenGeometry(geometry: LineGeometry | PolygonGeometry): LineGeometry | PolygonGeometry {
+  return geometry.type === "LineString"
+    ? { type: "LineString", coordinates: unbrokenLine(geometry.coordinates) }
+    : { type: "Polygon", coordinates: geometry.coordinates.map(unbrokenLine) };
 }
 
 /** The map layer's data: the listed segments only, or nothing. */
@@ -819,7 +842,7 @@ export function highInjuryNetworkFeatureCollection(
     features: network.segments.map((segment, index) => ({
       type: "Feature",
       id: index + 1,
-      geometry: unbroken(segment.geometry),
+      geometry: unbrokenGeometry(segment.geometry),
       properties: {
         segmentId: segment.id,
         rank: segment.rank,

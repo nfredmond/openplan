@@ -17,7 +17,7 @@ type Query = { table: string; projection: string; filters: Array<[string, unknow
 
 const state = vi.hoisted(() => ({
   severityCompleteness: "kabco_full",
-  table: null as unknown as { from: (name: string) => { select: unknown; upsert: unknown } },
+  table: null as unknown as { from: (name: string) => { select: unknown; upsert: unknown }; rpc: (name: string, given: never) => Promise<{ data: unknown; error: unknown }> },
   modelRoadMode: "none" as "none" | "unusable" | "valid",
   sourceId: "ccrs-ca" as string | null,
   concentrations: [] as Record<string, unknown>[],
@@ -40,7 +40,7 @@ vi.mock("@/lib/supabase/server", () => ({
   createServiceRoleClient: () => ({ from: (table: string) => state.table.from(table) }),
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: "member" } } }) },
-    rpc: async (name: string) => ({ data: name === "safety_ksi_concentrations_for_ingests" ? state.concentrations : [], error: null }),
+    rpc: async (name: string, given: never) => name === "safety_road_cells_near_points" ? state.table.rpc(name, given) : ({ data: name === "safety_ksi_concentrations_for_ingests" ? state.concentrations : [], error: null }),
     from: (table: string) => table === "safety_road_cells" ? state.table.from(table) : ({
       select: (projection: string) => {
         const query: Query = { table, projection, filters: [], range: null };
@@ -89,7 +89,9 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
+import { describeHighInjuryNetworkCoverage } from "@/lib/safety/high-injury-network";
 import { SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION } from "@/lib/safety/crash-evidence";
+vi.mock("next/cache", async () => (await import("./helpers/road-cells")).serverCache());
 import * as sourceRegistry from "@/lib/safety/sources/registry";
 import { ccrsAdapter } from "@/lib/safety/sources/ccrs";
 import { GET } from "@/app/api/safety/crashes/route";
@@ -168,14 +170,34 @@ describe("the crash route's high-injury network", () => {
     expect(body.highInjuryNetwork).toMatchObject({ method: "grid_cells", crashesNotLookedUp: 2 });
   });
 
-  it("shows the grid and says names are not available yet before the table is installed", async () => {
+  it("shows the grid and says names are not set up before the table is installed", async () => {
     onSourceRoad();
     cells.readError = { code: "PGRST205", message: "Could not find the table 'public.safety_road_cells' in the schema cache" };
     const response = await GET(request("", true));
     expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body.highInjuryNetwork).toMatchObject({ status: "computed", method: "grid_cells", crashesNotLookedUp: 2 });
-    expect(service.queries).toEqual([]);
+    expect(body.highInjuryNetwork).toMatchObject({ status: "computed", method: "grid_cells", crashesNotLookedUp: 2, lookUpBlocked: "not_installed" });
+    expect(body.roadContextCoverageLimit).toBe("Road names are not set up on this site yet.");
+    expect(body.ksiConcentrations[0].roadIdentity).toEqual({ status: "unavailable", reason: "not_looked_up" });
+    expect(service.editionReads + service.queries.length).toBe(0);
+  });
+
+  it("answers from whole cells before the function is installed", async () => {
+    cells.functionInstalled = false;
+    const response = await GET(request("", true));
+    expect(response.status).toBe(200);
+    expect((await response.json()).highInjuryNetwork).toMatchObject({ method: "road_segments", segments: [{ id: MAIN_STREET_ID }] });
+  });
+
+  it("names places without a project, and says a project is what ranking needs", async () => {
+    onSourceRoad();
+    const url = new URL(request("", true).url);
+    url.searchParams.delete("projectId");
+    const body = await (await GET(new NextRequest(url))).json();
+    expect(body.ksiConcentrations[0].roadIdentity.name).toBe("Source Road");
+    expect(body.highInjuryNetwork).toMatchObject({ method: "grid_cells", crashesNotLookedUp: 2, lookUpBlocked: "no_project" });
+    expect(describeHighInjuryNetworkCoverage(body.highInjuryNetwork, "")).toContain("Choose a project to rank named roads.");
+    expect(cells.rows()).toEqual([]);
   });
 
   it.each([null, "unknown", "foreign-source"])("ignores a forged US hint for source %s", async (sourceId) => {
@@ -245,18 +267,17 @@ describe("the crash route's high-injury network", () => {
   it.each([
     ["unusable model rows", "unusable", null],
     ["valid independent model roads", "valid", "Independent Road"],
-  ] as const)("reports a failed road read as unavailable, not as a grid or an empty list, with %s", async (_label, modelRoadMode, expectedName) => {
+  ] as const)("reports a failed road read as unavailable, not as a grid or an empty list, with %s", async (_label, modelRoadMode, modelRoad) => {
     onSourceRoad();
     cells.readError = { message: "permission denied" };
     state.modelRoadMode = modelRoadMode;
     const response = await GET(request("", true));
     expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body.ksiConcentrations[0].roadIdentity).toMatchObject(expectedName
-      ? { status: "matched", name: expectedName }
-      : { status: "unavailable", reason: "no_registered_road_evidence" });
-    expect(body.roadContext?.map((road: { name: string }) => road.name) ?? null).toEqual(expectedName ? [expectedName] : null);
-    if (!expectedName) expect(body.roadContextCoverageLimit).toContain("failed read, not an absence");
+    // A model road is drawn, but it is not called the nearest one: a nearer road could not be read.
+    expect(body.ksiConcentrations[0].roadIdentity).toEqual({ status: "unavailable", reason: "not_looked_up" });
+    expect(body.roadContext?.map((road: { name: string }) => road.name) ?? null).toEqual(modelRoad ? [modelRoad] : null);
+    expect(body.roadContextCoverageLimit).toContain("failed read, not an absence");
     expect(body.highInjuryNetwork).toEqual({ status: "unavailable", reason: "road_read_failed", basis: "ksi" });
     expect(service.editionReads + service.queries.length).toBe(0);
     expect(cells.rows()).toEqual([]);

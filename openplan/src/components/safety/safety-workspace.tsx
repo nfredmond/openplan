@@ -96,7 +96,8 @@ import {
 import { CrashFilterPanel, type CrashFacetCounts } from "./crash-filter-panel";
 import { SafetyPrintableStreetContext } from "./safety-printable-street-context";
 import { HighInjuryNetworkPanel, type HighInjuryNetworkReportTarget } from "./high-injury-network-panel";
-import { HIGH_INJURY_NETWORK_COLOR, highInjuryNetworkFeatureCollection } from "@/lib/safety/high-injury-network";
+import { HIGH_INJURY_NETWORK_COLOR, highInjuryNetworkFeatureCollection, unbrokenGeometry } from "@/lib/safety/high-injury-network";
+import { describeMissingRoadName } from "@/lib/safety/road-context";
 import { fitInstructionFromGeometry } from "@/lib/cartographic/geometry-bbox";
 
 function CutoffProvenanceLink({
@@ -2043,7 +2044,7 @@ export function SafetyWorkspace({
                           </p>
                         ) : (
                           <p className="text-muted-foreground">
-                            Road identity unavailable. The coordinates above remain the source location.
+                            {describeMissingRoadName(concentration.roadIdentity)}
                           </p>
                         )}
                       </div>
@@ -2148,7 +2149,7 @@ export function SafetyWorkspace({
                 showOnMap={showHighInjuryNetwork}
                 onShowOnMapChange={setShowHighInjuryNetwork}
                 onFocusSegment={(segment) => {
-                  const instruction = fitInstructionFromGeometry(segment.geometry);
+                  const instruction = fitInstructionFromGeometry(unbrokenGeometry(segment.geometry));
                   if (!instruction) return;
                   setMapFocus(instruction);
                   // Reveal the map in the existing scroll containers. Nearest

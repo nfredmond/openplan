@@ -170,7 +170,7 @@ export async function buildHighInjuryNetworkForIngest(
     yearFrom?: number;
     yearTo?: number;
     roads: readonly SafetyRoadContextFeature[]
-      | ((crashes: readonly HighInjuryNetworkCrash[]) => Promise<Pick<RoadView, "roads" | "isPending"> | null>);
+      | ((crashes: readonly HighInjuryNetworkCrash[]) => Promise<Pick<RoadView, "roads" | "isPending" | "lookUpBlocked"> | null>);
     /** Known roads that may name grid squares. They never rank. */
     namingRoads?: readonly SafetyRoadContextFeature[];
   },
@@ -195,7 +195,7 @@ export async function buildHighInjuryNetworkForIngest(
 
   const view = typeof input.roads === "function"
     ? await input.roads(read.crashes)
-    : { roads: input.roads, isPending: undefined };
+    : { roads: input.roads, isPending: undefined, lookUpBlocked: undefined };
 
   return computeHighInjuryNetwork({
     crashes: read.crashes,
@@ -203,6 +203,7 @@ export async function buildHighInjuryNetworkForIngest(
     basis,
     roads: view?.roads ?? null,
     isPending: view?.isPending,
+    lookUpBlocked: view?.lookUpBlocked,
     years,
     namingRoads: input.namingRoads,
   });
