@@ -61,22 +61,26 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
    if(result.outcome==="refused"&&result.kept){setNotOwner(was=>!pending||was==="refused"?"refused":"unsure");setPending(command);tellAtTop(`${result.body.error} The save is kept here for them.`);return false;}
    const retry=!!pending;setPending(null);setNotOwner(null);
    if(result.outcome==="refused"){
-    const {body}=result;
+    let {body}=result;
     if(retry)await reload().catch(()=>{});
     else if(result.conflict&&command.kind==="settlement"&&command.expectedVersion>0){
      // Keep the open form mounted. It compares the typed correction to the latest saved event.
      const fresh=await reload().catch(()=>null);
      if(fresh?.closeout?.settlements.some(v=>v.content.eventId===command.content.eventId&&v.version>command.expectedVersion))return false;
     }
+    // The form keeps what was chosen, and its total is worked out from the entries just read.
+    else if(result.conflict&&command.kind==="bill"&&!await reload().catch(()=>null))body={error:`${body.error} The current entries could not be read, so reload the page first.`};
     if(retry||!refusal.refuse({...body,field:body.field&&boxName(body.field)}))tellAtTop(body.error??"This was not saved. Try again.");
     return false;
    }
    const made=savedDraft(command,state.engagement.id);if(made)dropRetainedDraft(userId,made);
    const done=result.body.jobId?"The calculation is waiting to start. You can leave this page.":command.kind==="bill"&&result.body.invoiceId?"Draft invoice prepared. Open Invoicing to review and send it.":"Saved.";
-   const read=await reload().then(()=>true,()=>false);
+   const fresh=await reload().catch(()=>null);
    // After the reload, so a form goes from what was typed to the version that now holds it.
    setLastSaved(made);
-   refusal.say(read?done:"Saved. Reload the page to see it.",tellAtTop);
+   const differs=command.kind==="bill"&&billDiffers(command,result.body.gross,state,fresh?.invoices.find(i=>i.id===result.body.invoiceId));
+   if(differs)tellAtTop(differs);
+   else refusal.say(fresh?done:"Saved. Reload the page to see it.",tellAtTop);
    return true;
   }finally{setBusy(false);}
  }
@@ -142,6 +146,14 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  {tab==="Billing"&&admin&&<ManagementForm kind="bill" state={state} send={send} busy={blocked}/>}
  {tab==="Snapshots"&&admin&&<section className="space-y-5"><ManagementForm kind="snapshot" state={state} send={send} busy={blocked}/>{state.snapshots.map(r=><div key={r.id} className="space-y-3 rounded border p-4"><h2 className="font-semibold [overflow-wrap:anywhere]">{r.title}</h2><p><RecordedAt value={r.created_at} timeZone={timeZone}/></p>{(["pdf","xlsx"] as const).map(format=><div className="flex flex-wrap gap-3" key={format}><Button variant="outline" disabled={busy} onClick={()=>void report(r.id,format,true)}>Prepare {format.toUpperCase()}</Button><Button variant="outline" disabled={busy} onClick={()=>void report(r.id,format,false)}>Refresh {format.toUpperCase()} status</Button>{downloads[`${r.id}:${format}`]?.status==="stored"&&<a className="underline" href={`/api/knowledge-base/documents/${downloads[`${r.id}:${format}`].id}/download`}>Download {format.toUpperCase()}</a>}</div>)}</div>)}</section>}
  </div></LastSavedDraft.Provider></EntryOwner.Provider>;
+}
+
+/** The database bills the newest entries, so a draft can differ from the total that was confirmed. Says both, or nothing when they agree. */
+function billDiffers(command:Extract<ContractCommand,{kind:"bill"}>,gross:unknown,state:ContractState,draft?:ContractState["invoices"][number]):string|undefined {
+ if(!command.reviewed||typeof gross!=="string")return;
+ const currency=state.baselines.find(b=>b.id===command.reviewed!.baselineId)?.content.currency;
+ const confirmed=contractMoney(command.reviewed.total,currency),made=contractMoney(gross,draft?draft.currency_code:currency);
+ return made===confirmed?undefined:`The draft invoice is for ${made} before retention, not the ${confirmed} you confirmed. Something changed while it was being saved. Check the draft in Invoicing before you send it.`;
 }
 
 function ContractLimit({state,baselineCurrency}:{state:ContractState;baselineCurrency?:string|null}) {
