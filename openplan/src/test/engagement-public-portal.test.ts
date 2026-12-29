@@ -49,14 +49,14 @@ describe("engagement public portal helpers", () => {
     expect(state.detail).toContain("no comments or campaign details");
     expect(state.detail).toContain("Archived");
     // The draft sentence would be false here: the link does answer.
-    expect(state.detail).not.toContain("only resolves when the campaign status is Active");
+    expect(state.detail).not.toContain("opens when the campaign status is Active");
   });
 
   it("keeps the staged wording for a draft and an archived campaign", () => {
     for (const status of ["draft", "archived"]) {
       expect(
         getPublicPortalState({ status, share_token: "pilotlink123", allow_public_submissions: true, submissions_closed_at: null }).detail
-      ).toBe("A share link is saved, but the public page only resolves when the campaign status is Active.");
+      ).toBe("The public page opens when the campaign status is Active.");
     }
   });
 
@@ -94,7 +94,7 @@ describe("engagement public portal helpers", () => {
       label: "Ready to share",
       completeCount: 5,
       totalChecks: 5,
-      nextAction: "Portal is ready for public outreach and copy/share handoff.",
+      nextAction: "The public page is ready to share.",
     });
   });
 

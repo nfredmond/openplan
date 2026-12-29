@@ -147,7 +147,7 @@ export function getPublicPortalState(
       visibility: "private",
       label: "Private",
       shortLabel: "Private",
-      detail: "No share token is configured yet, so the public engagement page is offline.",
+      detail: "No public link yet.",
       isPubliclyReachable: false,
       isAcceptingSubmissions: false,
     };
@@ -178,7 +178,7 @@ export function getPublicPortalState(
       visibility: "staged",
       label: "Staged link",
       shortLabel: "Staged",
-      detail: "A share link is saved, but the public page only resolves when the campaign status is Active.",
+      detail: "The public page opens when the campaign status is Active.",
       isPubliclyReachable: false,
       isAcceptingSubmissions: false,
     };
@@ -211,7 +211,7 @@ export function getPublicPortalState(
       visibility: "live_closed",
       label: "Live · submissions closed",
       shortLabel: "Live",
-      detail: "The public page is reachable, but new submissions are closed for this campaign.",
+      detail: "The public page is live. New comments are closed.",
       isPubliclyReachable: true,
       isAcceptingSubmissions: false,
     };
@@ -224,7 +224,7 @@ export function getPublicPortalState(
       visibility: "live_open",
       label: "Live · accepting submissions",
       shortLabel: "Live",
-      detail: "The public page is reachable and can receive moderated public input.",
+      detail: "The public page is live. Comments appear after review.",
       isPubliclyReachable: true,
       isAcceptingSubmissions: true,
     };
@@ -236,7 +236,7 @@ export function getPublicPortalState(
     visibility: "live_closed",
     label: "Live · view only",
     shortLabel: "Live",
-    detail: "The public page is reachable, but public submission intake is turned off.",
+    detail: "The public page is live. Comments are turned off.",
     isPubliclyReachable: true,
     isAcceptingSubmissions: false,
   };
@@ -350,6 +350,6 @@ export function getPublicPortalReadiness(
     completeCount,
     totalChecks,
     checks,
-    nextAction: firstFailedCheck?.detail ?? "Portal is ready for public outreach and copy/share handoff.",
+    nextAction: firstFailedCheck?.detail ?? "The public page is ready to share.",
   };
 }

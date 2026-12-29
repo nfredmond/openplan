@@ -510,7 +510,7 @@ export default async function DataHubPage({ searchParams }: {
     // BOTH READS REPORT THEIR OWN FAILURE, because they are two statements
     // against two tables and either can fail alone. This page passed only the
     // first, and collapsed the second with `data ?? []` — so a failed version
-    // read printed "No ingest of this feed has been adopted yet" beside a green
+    // read printed "No version of this feed is in use yet" beside a green
     // "loaded" badge and silently dropped the expired-schedule warning. A
     // question the database did not answer is not an answer of none, and that
     // is as true of the version table as of the feed table.

@@ -56,7 +56,7 @@ describe("retained decision synthesis presentation", () => {
       const url = String(input), body = url.includes("/context?") ? { actorId, packet: packet(context) } : { actorId, snapshot };
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     });
-    render(<DecisionLinksPanel {...address} actorId={actorId} responses={[context.response]} responsesUnavailable={false} revision={0} />);
+    render(<DecisionLinksPanel calendar={null} {...address} actorId={actorId} responses={[context.response]} responsesUnavailable={false} revision={0} />);
     fireEvent.click(screen.getByRole("button", { name: "Connect responses to decisions" }));
     await screen.findByText(/Current preview: unchanged/);
     await waitFor(() => expect(screen.getByLabelText("Staff response")).toBeEnabled());

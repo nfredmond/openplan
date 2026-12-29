@@ -191,14 +191,14 @@ export const multipleChoiceConfigSchema = questionConfig({
   allow_other: z.boolean().optional(),
   randomize: z.boolean().optional(),
 }).refine((c) => c.min_select === undefined || c.max_select === undefined || c.min_select <= c.max_select, {
-  message: "min_select must be <= max_select",
+  message: "The fewest selections cannot be more than the most.",
 });
 export const likertConfigSchema = questionConfig({
   scale: z.union([z.literal(5), z.literal(7)]).default(5),
   labels: z.array(z.string()).optional(),
   reverse: z.boolean().optional(),
 }).refine((c) => !c.labels || c.labels.length === c.scale, {
-  message: "labels length must equal scale",
+  message: "Give one label for each point on the scale, or none.",
 });
 export const ratingConfigSchema = questionConfig({
   max: z.number().int().min(2).max(10).default(5),
@@ -379,6 +379,11 @@ export const SURVEY_QUESTION_TYPES: Record<SurveyQuestionType, SurveyQuestionTyp
   free_text: { type: "free_text", label: "Free text", family: "text", usesOptions: false, configSchema: freeTextConfigSchema, answerSchema: freeTextAnswerSchema },
   file_upload: { type: "file_upload", label: "File upload", family: "file", usesOptions: false, configSchema: fileUploadConfigSchema, answerSchema: fileUploadAnswerSchema },
 };
+
+/** A question that offers choices and has none cannot be answered, so residents are never asked it. */
+export function surveyQuestionLacksOptions(type: SurveyQuestionType, activeOptions: number): boolean {
+  return SURVEY_QUESTION_TYPES[type].usesOptions && activeOptions === 0;
+}
 
 export function isSurveyQuestionType(value: unknown): value is SurveyQuestionType {
   return typeof value === "string" && (SURVEY_QUESTION_TYPES_LIST as readonly string[]).includes(value);
@@ -598,16 +603,40 @@ export function validateSurveyAnswer(
   }
 }
 
-/** Validate operator-supplied config_json on the builder write path. */
+/** What to change, by the setting a refused config names. A planner never reads the schema's own message. */
+const SURVEY_CONFIG_PROBLEMS: Record<string, string> = {
+  total: "Enter a total budget above zero.",
+  min_select: "Enter the fewest selections as a whole number, 0 or more.",
+  max_select: "Enter the most selections as a whole number, 1 or more.",
+  scale: "Choose a 5-point or 7-point scale.",
+  max: "Enter a top rating from 2 to 10.",
+  max_ranked: "Enter how many items to rank as a whole number, 1 or more.",
+  min_length: "Enter the shortest answer as a whole number, 0 or more.",
+  max_length: `Enter the longest answer as a whole number from 1 to ${SURVEY_FREE_TEXT_HARD_MAX.toLocaleString("en-US")}.`,
+  max_files: `Enter a whole number of files from 1 to ${SURVEY_FILE_MAX_FILES_HARD_CAP}.`,
+  visible_when: "Choose the earlier question and the answer this question waits for, or set it to always show.",
+};
+
+/**
+ * Validate operator-supplied config_json on the builder write path.
+ *
+ * The refusal is a sentence a planner can act on. The rules written above
+ * (`refine`) already are, and every other failure is named by its setting.
+ */
 export function validateSurveyConfig(
   type: SurveyQuestionType,
   rawConfig: unknown
 ): { ok: true; config: unknown } | { ok: false; message: string } {
   const def = SURVEY_QUESTION_TYPES[type];
-  if (!def) return { ok: false, message: "Unknown question type" };
+  if (!def) return { ok: false, message: "Choose a question type." };
   const parsed = def.configSchema.safeParse(rawConfig ?? {});
-  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid question configuration" };
-  return { ok: true, config: parsed.data };
+  if (parsed.success) return { ok: true, config: parsed.data };
+  const issue = parsed.error.issues[0];
+  const message =
+    issue?.code === "custom"
+      ? issue.message
+      : SURVEY_CONFIG_PROBLEMS[String(issue?.path[0])] ?? "Check this question's settings, then save again.";
+  return { ok: false, message };
 }
 
 // ── Conditional visibility: evaluation ───────────────────────────────────────

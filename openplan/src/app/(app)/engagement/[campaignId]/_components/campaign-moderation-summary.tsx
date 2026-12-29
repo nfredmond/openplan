@@ -46,11 +46,9 @@ export function CampaignModerationSummary({
           <p className="module-summary-value text-lg">
             {projectUnreadable ? "Unavailable" : projectName ?? "Unlinked"}
           </p>
-          <p className="module-summary-detail">
-            {projectUnreadable
-              ? "This campaign names a project, but that record could not be read. It is not unlinked."
-              : "Project context stays visible so engagement does not float free."}
-          </p>
+          {projectUnreadable ? (
+            <p className="module-summary-detail">The linked project could not be read.</p>
+          ) : null}
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Review queue</p>
@@ -64,7 +62,7 @@ export function CampaignModerationSummary({
                 ? `Comments only: ${counts.statusCounts.pending} pending, ${counts.statusCounts.flagged} flagged. Survey responses could not be counted.`
                 : surveyWaitingCount > 0
                   ? `Comments: ${counts.statusCounts.pending} pending, ${counts.statusCounts.flagged} flagged. Survey responses: ${surveyWaitingCount} waiting.`
-                  : `${counts.statusCounts.pending} pending, ${counts.statusCounts.flagged} flagged for operator review.`}
+                  : `${counts.statusCounts.pending} pending, ${counts.statusCounts.flagged} flagged.`}
           </p>
         </div>
         <div className="module-summary-card">
@@ -87,8 +85,7 @@ export function CampaignModerationSummary({
           </div>
         </div>
         <p className="module-operator-copy">
-          Comments waiting on review, and comments someone flagged. Work through these before
-          generating a report. Anything still pending is left out of it.
+          Pending comments are left out of reports.
         </p>
         <div className="module-operator-list">
           {itemsUnreadable ? (

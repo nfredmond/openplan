@@ -127,7 +127,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     // Type-specific config validation (likert scale, budget total, etc.).
     const configResult = validateSurveyConfig(parsed.data.questionType, parsed.data.config ?? {});
     if (!configResult.ok) {
-      return NextResponse.json({ error: `Invalid question configuration: ${configResult.message}` }, { status: 400 });
+      return NextResponse.json({ error: configResult.message }, { status: 400 });
     }
 
     const supabase = await createClient();
@@ -233,18 +233,18 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
 
     /**
-     * AN AGENT'S QUESTION IS NEVER ASKED OF ANYBODY UNTIL A PERSON SAYS SO.
+     * NO NEW QUESTION IS ASKED OF ANYBODY UNTIL A PERSON PUBLISHES IT.
      *
      * The literal is written here rather than read from anywhere. There is no
      * `status` field on the action, none in the request schema, and none in the
-     * agent's allowed body keys — so this is the only expression in the system
-     * that decides it, and it can only produce 'draft' on the agent path.
+     * agent's allowed body keys, so this is the only expression in the system
+     * that decides it, and it can only produce 'draft'.
      *
-     * A person using the survey builder keeps the behaviour they have always
-     * had: what they write is what the survey asks. They are the ones
-     * accountable for it.
+     * A person's own question starts as a draft too, like a template's. It is
+     * added with its wording only, before its options or settings exist, and
+     * residents were being shown it in that state.
      */
-    const status = agentSourced ? "draft" : "published";
+    const status = "draft";
 
     const insertQuestion = async () =>
       await supabase

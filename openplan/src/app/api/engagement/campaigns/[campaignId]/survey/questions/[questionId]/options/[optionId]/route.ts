@@ -3,7 +3,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadCampaignAccess } from "@/lib/engagement/api";
-import { surveyOptionLabelSchema, typedFieldProblem, validateSurveyConditionGraph } from "@/lib/engagement/survey";
+import { surveyOptionLabelSchema, surveyQuestionLacksOptions, typedFieldProblem, validateSurveyConditionGraph } from "@/lib/engagement/survey";
 import { readSurveyConditionRefs } from "@/lib/engagement/survey-responses";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
@@ -47,7 +47,9 @@ async function authorize(request: NextRequest, campaignId: string) {
  * form no longer offers it, the rule can never match, and residents stop being
  * asked the later question with nothing on screen to say why. So both writes
  * are refused while a live question's rule names the option, and the refusal
- * names that question.
+ * names that question. The same holds for a question's last option, whatever
+ * the rule: with nothing to choose the question is not asked, and every
+ * question waiting on it would go to everyone.
  *
  * Decided by the same check the question routes use, on the survey as it would
  * be without this option, so "names an option" has one definition. Problems
@@ -71,9 +73,13 @@ async function refuseWhileARuleNamesOption(
   const refs = conditionGraph.refs;
   const key = (problem: { code: string; questionId: string }) => `${problem.code}:${problem.questionId}`;
   const already = new Set(validateSurveyConditionGraph(refs).map(key));
-  const without = refs.map((ref) =>
-    ref.id === ids.questionId ? { ...ref, optionIds: (ref.optionIds ?? []).filter((id) => id !== ids.optionId) } : ref
-  );
+  // A question whose last option goes is no longer asked at all, so a rule
+  // that only waits for it to be answered breaks too.
+  const without = refs.flatMap((ref) => {
+    if (ref.id !== ids.questionId) return [ref];
+    const optionIds = (ref.optionIds ?? []).filter((id) => id !== ids.optionId);
+    return surveyQuestionLacksOptions(ref.question_type, optionIds.length) ? [] : [{ ...ref, optionIds }];
+  });
   const broken = validateSurveyConditionGraph(without).filter((problem) => !already.has(key(problem)));
   if (broken.length === 0) return null;
   const dependents = broken.map((problem) => ({
@@ -82,7 +88,7 @@ async function refuseWhileARuleNamesOption(
   }));
   return NextResponse.json(
     {
-      error: `Another question is shown based on this option, so residents would stop being asked it. Change when ${dependents
+      error: `Another question is shown based on this option, so it would no longer go to the right residents. Change when ${dependents
         .map((dependent) => `“${dependent.prompt}”`)
         .join(", ")} applies first, then ${action} the option.`,
       code: "CONDITION_DEPENDENTS",

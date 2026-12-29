@@ -129,7 +129,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
     if (parsed.data.config !== undefined) {
       const configResult = validateSurveyConfig(existing.question_type as SurveyQuestionType, parsed.data.config);
-      if (!configResult.ok) return NextResponse.json({ error: `Invalid question configuration: ${configResult.message}` }, { status: 400 });
+      if (!configResult.ok) return NextResponse.json({ error: configResult.message }, { status: 400 });
       updates.config_json = configResult.config;
     }
 
