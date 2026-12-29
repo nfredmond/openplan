@@ -1,6 +1,7 @@
 "use client";
 
-import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
+import { dateTimeInputOf, typedInstant } from "@/lib/time/workspace-calendar";
+import { useRecordStamp, useWorkspaceInputZone } from "@/components/workspaces/workspace-time-zone-context";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SynthesisQueuePanel } from "./synthesis-queue-panel";
 import { Button } from "@/components/ui/button";
@@ -16,10 +17,6 @@ type Preview = ReturnType<typeof verifySynthesisExecutionPreview>;
 type History = Awaited<ReturnType<typeof verifySynthesisExecutionHistory>>;
 const message = (cause: unknown) => cause instanceof Error ? cause.message : "Execution permission could not be confirmed. Preserve the original allowance and retry the read.";
 const inputClass = "mt-1 block w-full min-w-0 rounded border border-border bg-background p-2 text-sm";
-const localExpiry = () => {
-  const date = new Date(Date.now() + 2 * 60 * 60 * 1000);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
 
 /** Staff reviews the original destination and exact limits before retaining
  * execution authority. Existing workers own dispatch and recovery separately.
@@ -30,6 +27,7 @@ export function SynthesisExecutionPanel(props: Props) {
 
 function Execution({ userId, workspaceId, campaignId, requestId, actorId, sourceId, sourceSha256, requestIntentSha256, stage, onAccessLost }: Props) {
   const stamp = useRecordStamp();
+  const zone = useWorkspaceInputZone();
   const scope = useMemo(() => ({ workspaceId, campaignId, requestId, actorId, sourceId, sourceSha256, requestIntentSha256, stage }),
     [workspaceId, campaignId, requestId, actorId, sourceId, sourceSha256, requestIntentSha256, stage]);
   const [expanded, setExpanded] = useState(false), [ready, setReady] = useState(false), [blocked, setBlocked] = useState(false);
@@ -39,7 +37,7 @@ function Execution({ userId, workspaceId, campaignId, requestId, actorId, source
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null), [notice, setNotice] = useState<string | null>(null);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const [attempts, setAttempts] = useState("1"), [tokens, setTokens] = useState("2048"), [bytes, setBytes] = useState("65536");
-  const [expires, setExpires] = useState(localExpiry), [acknowledged, setAcknowledged] = useState(false);
+  const [expires, setExpires] = useState(() => dateTimeInputOf(new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(), zone)), [acknowledged, setAcknowledged] = useState(false);
   const attemptsInitialized = useRef(false);
   const active = useRef<AbortController | null>(null), writing = useRef(false);
   const endpoint = `/api/engagement/campaigns/${campaignId}/synthesis/execution`;
@@ -119,7 +117,7 @@ function Execution({ userId, workspaceId, campaignId, requestId, actorId, source
     try {
       const intent = synthesisWorkerAuthorizationIntentSchema.parse({ schemaVersion: 1, headerSha256: preview.headerSha256,
         maxAttempts: Number(attempts), maxOutputTokens: Number(tokens), responseByteLimit: Number(bytes),
-        expiresAt: new Date(expires).toISOString(), chargesAcknowledged: true, retryTaskIndex: null, retryOfAttemptId: null });
+        expiresAt: typedInstant(expires, zone, "the permission expiry"), chargesAcknowledged: true, retryTaskIndex: null, retryOfAttemptId: null });
       if (intent.maxAttempts > preview.taskCount || new Date(intent.expiresAt).getTime() <= Date.now()) throw new Error("Choose a future expiry and no more attempts than prepared tasks.");
       void send({ version: 1, ...scope, command: { authorizationId: crypto.randomUUID(), intentText: JSON.stringify(intent) } });
     } catch { setError("Review the attempt, output-token and response-byte limits and choose a future expiry."); }
@@ -161,7 +159,7 @@ function Execution({ userId, workspaceId, campaignId, requestId, actorId, source
           <label>Maximum attempts<input className={inputClass} type="number" min="1" max={preview?.taskCount} value={attempts} onChange={event => setAttempts(event.target.value)} /></label>
           <label>Output tokens per call<input className={inputClass} type="number" min="1" max="65536" value={tokens} onChange={event => setTokens(event.target.value)} /></label>
           <label>Response bytes per call<input className={inputClass} type="number" min="4096" max="4194304" value={bytes} onChange={event => setBytes(event.target.value)} /></label>
-          <label>Permission expires, local time<input className={inputClass} type="datetime-local" value={expires} onChange={event => setExpires(event.target.value)} /></label>
+          <label>Permission expires ({zone})<input className={inputClass} type="datetime-local" value={expires} onChange={event => setExpires(event.target.value)} /></label>
           <p className="text-sm sm:col-span-2">These resource limits are not a dollar ceiling. Check the provider’s terms and rates. A call already sent may incur charges even if its reply is lost. This form does not authorize retrying a task whose outcome is unknown.</p>
           <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />I authorize sending the saved contributions to this provider under these limits and accept the provider’s charges.</label>
         </fieldset>
