@@ -121,8 +121,8 @@ describe("buildReportRefreshLogNote", () => {
 });
 
 describe("dataset check dates", () => {
-  const check = (cadence: string, last: string | null, today = "2024-02-29", zone: string | null = "America/Los_Angeles") =>
-    datasetCheck({ status: "ready", refresh_cadence: cadence, last_refreshed_at: last }, today, zone);
+  const check = (cadence: string, last: string | null, today = "2024-02-29", zone: string | null = "America/Los_Angeles", completed: string[] | null = []) =>
+    datasetCheck({ status: "ready", refresh_cadence: cadence, last_refreshed_at: last }, completed, today, zone);
 
   it("uses the workspace day and clamps shorter months, including leap years", () => {
     const instant = "2024-02-01T06:00:00Z";
@@ -133,6 +133,18 @@ describe("dataset check dates", () => {
     expect(check("annual", "2024-02-29").day).toBe("2025-02-28");
     expect(check("weekly", "2023-12-31").day).toBe("2024-01-07");
     expect(check("daily", "2023-12-31").day).toBe("2024-01-01");
+  });
+
+  it("counts from the newest completed log entry, and claims no date when the log could not be read", () => {
+    const zone = "America/Los_Angeles";
+    expect(check("monthly", "2023-12-10").state).toBe("due");
+    expect(check("monthly", "2023-12-10", "2024-02-29", zone, ["2024-01-05T12:00:00Z", "2024-02-21T04:00:00Z", "2023-11-01T00:00:00Z"]))
+      .toEqual({ state: "upcoming", day: "2024-03-20" });
+    expect(check("monthly", null, "2024-02-29", zone, ["2024-01-31T20:00:00Z"])).toEqual({ state: "due", day: "2024-02-29" });
+    // An older entry never moves the date back, and one dated ahead never counts.
+    expect(check("monthly", "2024-02-20", "2024-02-29", zone, ["2024-01-01", "2024-06-01"]).day).toBe("2024-03-20");
+    expect(check("monthly", "2024-02-20", "2024-02-29", zone, null)).toEqual({ state: "unknown", day: null });
+    expect(check("manual", null, "2024-02-29", zone, null).state).toBe("unscheduled");
   });
 
   it("never invents a schedule or substitutes a calendar or refresh date", () => {

@@ -232,7 +232,7 @@ describe("DataHubPage", () => {
       projects: { data: [{ id: "p", name: "Main Street" }], error: null },
       data_dataset_project_links: { data: [{ dataset_id: "d", project_id: "p", relationship_type: "evidence" }], error: null },
       data_refresh_jobs: { data: ["failed", "succeeded"].map((status, i) => ({
-        id: String(i), job_name: "Feed", job_type: "refresh", dataset_id: "d", status, refresh_mode: "manual", created_at: `2024-03-0${2-i}T00:00:00Z`,
+        id: String(i), job_name: "Feed", job_type: "refresh", dataset_id: "d", status, refresh_mode: "manual", created_at: `2024-0${2 - i}-10T00:00:00Z`,
       })), error: null },
     };
     render(await DataHubPage({ searchParams: Promise.resolve({ checks: "due" }) }));
@@ -251,6 +251,28 @@ describe("DataHubPage", () => {
       for (const read of reads) expect(read.filters).toContainEqual([table.endsWith("links") ? "data_datasets.workspace_id" : "workspace_id", WORKSPACE_ID]);
     }
     expect(recordedSelects.find(r => r.table === "data_datasets")?.columns).toContain("refresh_cadence, last_refreshed_at");
+  });
+
+  it("takes a dataset off the due list once a succeeded refresh is logged, and only then", async () => {
+    const now = new Date().toISOString();
+    const job = { id: "j", job_name: "Feed", job_type: "refresh", dataset_id: "d", refresh_mode: "manual", completed_at: null, created_at: now };
+    const show = async (jobs: unknown) => {
+      cleanup();
+      tableResults = {
+        workspaces: { data: { time_zone: "America/Chicago" }, error: null },
+        data_datasets: { data: [{ ...DATASET, id: "d", name: "Roads", refresh_cadence: "monthly", last_refreshed_at: "2024-02-01T05:15:00Z" }], error: null },
+        data_refresh_jobs: jobs as { data: unknown[] | null; error: null },
+      };
+      await renderPage();
+    };
+    await show({ data: [{ ...job, status: "failed" }, { ...job, id: "k", status: "succeeded", dataset_id: "other" }], error: null });
+    expect(screen.getByRole("link", { name: "Due to check (1)" })).toBeInTheDocument();
+    await show({ data: [{ ...job, status: "succeeded" }], error: null });
+    expect(screen.getByRole("link", { name: "Due to check (0)" })).toBeInTheDocument();
+    expect(screen.getByText(/^Next check/)).toBeInTheDocument();
+    await show({ data: null, error: { message: "timeout" } });
+    expect(screen.getByText("Check date unknown")).toBeInTheDocument();
+    expect(screen.getByText(/1 with no known check date\. Reload to try again\./)).toBeInTheDocument();
   });
 
   it("reports unreadable jobs and unmatched projects without borrowing another workspace's project", async () => {

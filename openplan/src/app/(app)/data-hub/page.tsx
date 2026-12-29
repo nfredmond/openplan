@@ -443,8 +443,15 @@ export default async function DataHubPage({ searchParams }: {
   const datasetLinksByDataset = new Map<string, Array<{ project: ProjectRow; relationshipType: string }>>();
   const incompleteLinks = new Set<string>();
   const latestRefreshJobByDataset = new Map<string, RefreshJobRow>();
+  const completedByDataset = new Map<string, string[]>();
 
   refreshJobs.forEach((job) => {
+    if (job.dataset_id && job.status === "succeeded") {
+      const moment = job.completed_at ?? job.created_at;
+      const moments = completedByDataset.get(job.dataset_id);
+      if (moments) moments.push(moment);
+      else completedByDataset.set(job.dataset_id, [moment]);
+    }
     if (!job.dataset_id || latestRefreshJobByDataset.has(job.dataset_id)) return;
     latestRefreshJobByDataset.set(job.dataset_id, job);
   });
@@ -491,7 +498,7 @@ export default async function DataHubPage({ searchParams }: {
   const dueOnly = (await searchParams)?.checks === "due";
   const checked = datasets.map(dataset => ({
     dataset,
-    check: datasetCheck(dataset, todayIso, checkCalendar?.timeZone ?? null),
+    check: datasetCheck(dataset, refreshJobsUnread ? null : completedByDataset.get(dataset.id) ?? [], todayIso, checkCalendar?.timeZone ?? null),
   }));
   const due = checked.filter(row => row.check.state === "due");
   const unknownDates = checked.filter(row => row.check.state === "unknown").length;
@@ -772,7 +779,7 @@ export default async function DataHubPage({ searchParams }: {
                 Due to check ({due.length})
               </Link>
               {unknownDates > 0 ? <span className="text-muted-foreground">
-                {unknownDates} with no known check date. {checkCalendar ? "Check the recorded refresh time." : "Reload to check the workspace calendar."}
+                {unknownDates} with no known check date. {!checkCalendar || refreshJobsUnread ? "Reload to try again." : readOnly ? "" : "Log a refresh run that succeeded to set one."}
               </span> : null}
             </nav>
           ) : null}

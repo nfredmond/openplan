@@ -1,12 +1,16 @@
-import { addDays } from "@/lib/dashboard/coming-up";
-import { calendarDayOf, monthsAfter } from "@/lib/time/workspace-calendar";
+import { addDays, calendarDayOf, monthsAfter } from "@/lib/time/workspace-calendar";
 
 type CheckDate = { state: "unscheduled" | "unknown"; day: null } | { state: "due" | "upcoming"; day: string };
 
-/** Only the dataset's recorded refresh starts a new interval. A job entry
- * documents work separately, even when someone marks it successful. */
+/**
+ * The next check counts from the newest day the team is known to have updated
+ * the source: the refresh recorded on the dataset, or a log entry they marked
+ * completed. `completed` holds those entries' times, or null when the log could
+ * not be read, which leaves the date unknown.
+ */
 export function datasetCheck(
   dataset: { status: string; refresh_cadence: string; last_refreshed_at: string | null },
+  completed: string[] | null,
   today: string,
   timeZone: string | null
 ): CheckDate {
@@ -14,8 +18,13 @@ export function datasetCheck(
   if (dataset.status === "archived" || cadence === "manual" || cadence === "ad_hoc") {
     return { state: "unscheduled", day: null };
   }
-  const last = timeZone && calendarDayOf(dataset.last_refreshed_at, timeZone);
-  if (!last || last > today || addDays(last, 0) !== last) return { state: "unknown", day: null };
+  if (!timeZone || !completed) return { state: "unknown", day: null };
+  const last = [dataset.last_refreshed_at, ...completed]
+    .flatMap((moment) => calendarDayOf(moment, timeZone) ?? [])
+    .filter((day) => day <= today && addDays(day, 0) === day)
+    .sort()
+    .at(-1);
+  if (!last) return { state: "unknown", day: null };
   let day: string;
   switch (cadence) {
     case "daily": day = addDays(last, 1); break;

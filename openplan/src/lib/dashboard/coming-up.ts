@@ -1,6 +1,8 @@
 import type { MyWorkItem, MyWorkSourceId } from "@/lib/my-work/types";
 import { calendarDayOf } from "@/lib/time/workspace-calendar";
 
+export { addDays } from "@/lib/time/workspace-calendar";
+
 /**
  * The dashboard's two lists, built from My Work and a few workspace dates.
  *
@@ -96,13 +98,6 @@ const DATED_BLOCKS = new Set(["deadlines", "workspace_deadlines"]);
 /** Whether a calendar date is before today. String order is date order for `YYYY-MM-DD`. */
 export function isCalendarDayPast(dueOn: string, today: string): boolean {
   return dueOn < today;
-}
-
-/** Shift a `YYYY-MM-DD` date by whole days. */
-export function addDays(date: string, days: number): string {
-  const [year, month, day] = date.split("-").map(Number);
-  const shifted = new Date(Date.UTC(year, month - 1, day + days));
-  return shifted.toISOString().slice(0, 10);
 }
 
 /**
