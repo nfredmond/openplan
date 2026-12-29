@@ -450,7 +450,11 @@ export function SurveyReviewQueue({ campaignId, calendar = null }: { campaignId:
 
   const resultRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (outcome && !loading) resultRef.current?.focus();
+    if (!outcome) return;
+    // The decided card or its button is gone, or turned off, and focus with it. A reviewer who
+    // has moved on to another response while the list reloads stays there.
+    const active = document.activeElement;
+    if (!active || active === document.body || active.matches(":disabled")) resultRef.current?.focus({ preventScroll: !loading });
   }, [outcome, loading]);
   const result = outcome ? (
         <div className="space-y-1 text-sm">

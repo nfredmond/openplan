@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -183,6 +183,31 @@ describe("single contribution review reason", () => {
     await waitFor(() => expect(document.activeElement?.id).toBe("contribution-next"));
     expect(updateCalls[0]).toMatchObject({ status: "approved", review_reason: "Checked against the crossing site visit.", moderation_notes: "Checked against the crossing site visit." });
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says approved only when the save approved it, and takes the line away with the comment", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    render(<EngagementItemRegistry items={[{ ...item, status: "approved" }, { ...item, id: "next", title: "Next crossing" }]} categories={[]} counts={counts} />);
+    const choose = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+    choose(/^Save item/);
+    expect(await screen.findByText("Comment saved.")).toHaveFocus();
+    expect(screen.queryByText("Comment approved.")).toBeNull();
+    choose(/^Next crossing/);
+    expect(screen.queryByText("Comment saved.")).toBeNull();
+    choose(/^Approve/);
+    expect(await screen.findByText("Comment approved.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "crossing" } });
+    expect(screen.queryByText("Comment approved.")).toBeNull();
+  });
+
+  it("does not report a slow save above a comment opened since", async () => {
+    let finish!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { finish = resolve; })));
+    render(<EngagementItemRegistry items={[item, { ...item, id: "next", title: "Next crossing" }]} categories={[]} counts={counts} />);
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Next crossing/ }));
+    await act(async () => finish(Response.json({})));
+    expect(screen.queryByText("Comment approved.")).toBeNull();
   });
 
   it("still refuses an approval with no reason and names the same field", async () => {

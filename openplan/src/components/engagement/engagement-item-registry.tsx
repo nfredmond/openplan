@@ -115,7 +115,7 @@ function ItemRow({
   canWrite,
   onSaved,
 }: {
-  onSaved: (status: string) => void;
+  onSaved: (approved: boolean) => void;
   item: ItemRecord;
   categories: CategoryOption[];
   calendar: WorkspaceCalendar | null;
@@ -216,7 +216,7 @@ function ItemRow({
         throw new Error(payload.error || "Failed to update engagement item");
       }
 
-      onSaved(nextStatus ?? status);
+      onSaved((nextStatus ?? status) === "approved" && item.status !== "approved");
       router.refresh();
       return true;
     } catch (submitError) {
@@ -522,15 +522,28 @@ export function EngagementItemRegistry({
   const activePage = Math.min(page, pageCount - 1);
   const pageItems = useMemo(() => filteredItems.slice(activePage * 25, (activePage + 1) * 25), [filteredItems, activePage]);
   const mapItems = useMemo(() => pageItems.map(item => ({...item,latitude:item.latitude ?? null,longitude:item.longitude ?? null})), [pageItems]);
-  const [result, setResult] = useState<{ id: string; status: string } | null>(null);
+  // What the last save did. It goes when staff turn to another comment.
+  const [result, setResult] = useState<{ id: string; approved: boolean } | null>(null);
   const resultRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (result) resultRef.current?.focus();
   }, [result]);
+  function select(id: string | null) {
+    setSelectedId(id);
+    setResult(null);
+  }
+  function filterBy(set: (value: string) => void, value: string) {
+    set(value);
+    setResult(null);
+  }
   const nextWaiting = result && filteredItems.find((item) =>
     item.id !== result.id && (item.status === "pending" || item.status === "flagged")
   );
   const selected = pageItems.find((item) => item.id === selectedId) ?? pageItems[0];
+  const onScreen = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    onScreen.current = selected?.id;
+  }, [selected?.id]);
 
   return (
     <article className="module-section-surface">
@@ -576,7 +589,7 @@ export function EngagementItemRegistry({
           <span className="text-compact font-semibold">Search</span>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input className="pl-9" placeholder="Title, body, submitter, source" value={query} onChange={(event) => setQuery(event.target.value)} />
+            <Input className="pl-9" placeholder="Title, body, submitter, source" value={query} onChange={(event) => filterBy(setQuery, event.target.value)} />
           </div>
         </label>
 
@@ -585,7 +598,7 @@ export function EngagementItemRegistry({
           <select
             className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
             value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
+            onChange={(event) => filterBy(setStatusFilter, event.target.value)}
           >
             <option value="all">All statuses</option>
             {ENGAGEMENT_ITEM_STATUSES.map((value) => (
@@ -601,7 +614,7 @@ export function EngagementItemRegistry({
           <select
             className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
             value={sourceFilter}
-            onChange={(event) => setSourceFilter(event.target.value)}
+            onChange={(event) => filterBy(setSourceFilter, event.target.value)}
           >
             <option value="all">All sources</option>
             {ENGAGEMENT_ITEM_SOURCE_TYPES.map((value) => (
@@ -617,7 +630,7 @@ export function EngagementItemRegistry({
           <select
             className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
             value={categoryFilter}
-            onChange={(event) => setCategoryFilter(event.target.value)}
+            onChange={(event) => filterBy(setCategoryFilter, event.target.value)}
           >
             <option value="all">All categories</option>
             <option value="uncategorized">Uncategorized</option>
@@ -634,7 +647,7 @@ export function EngagementItemRegistry({
           <select
             className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
             value={reviewFilter}
-            onChange={(event) => setReviewFilter(event.target.value)}
+            onChange={(event) => filterBy(setReviewFilter, event.target.value)}
           >
             <option value="all">Everything</option>
             <option value="needs_review">Pending + flagged</option>
@@ -657,34 +670,36 @@ export function EngagementItemRegistry({
 
       <div className="mt-5 space-y-4">
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" variant="outline" disabled={activePage === 0} onClick={() => { setPage(activePage - 1); setSelectedId(null); }}>Previous page</Button>
+          <Button type="button" variant="outline" disabled={activePage === 0} onClick={() => { setPage(activePage - 1); select(null); }}>Previous page</Button>
           <span>Page {activePage + 1} of {pageCount}. {filteredItems.length} matching contributions.</span>
-          <Button type="button" variant="outline" disabled={activePage + 1 >= pageCount} onClick={() => { setPage(activePage + 1); setSelectedId(null); }}>Next page</Button>
+          <Button type="button" variant="outline" disabled={activePage + 1 >= pageCount} onClick={() => { setPage(activePage + 1); select(null); }}>Next page</Button>
         </div>
         <p className="text-sm text-muted-foreground">Select a list entry or an available map marker to {canWrite ? "review" : "read"} a contribution.</p>
-        <LocationDisplayMap items={mapItems} onSelectItem={setSelectedId}/>
+        <LocationDisplayMap items={mapItems} onSelectItem={select}/>
         {result && (
           <div className="space-y-2">
             <p role="status" ref={resultRef} tabIndex={-1} className="scroll-mt-24 text-sm">
-              {result.status === "approved" ? "Comment approved." : "Comment saved."}
+              {result.approved ? "Comment approved." : "Comment saved."}
             </p>
             {nextWaiting && <Button type="button" variant="outline" onClick={() => {
               setPage(Math.floor(filteredItems.indexOf(nextWaiting) / 25));
-              setSelectedId(nextWaiting.id);
-              setResult(null);
+              select(nextWaiting.id);
               requestAnimationFrame(() => document.getElementById(`contribution-${nextWaiting.id}`)?.focus());
             }}>Review next waiting comment</Button>}
           </div>
         )}
         <div className="grid gap-4 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,3fr)]">
-          <nav aria-label="Contributions on this page" className="space-y-2">{pageItems.map((item) => <button type="button" key={item.id} onClick={() => setSelectedId(item.id)} aria-current={selected?.id === item.id ? "true" : undefined} className={`block w-full rounded border p-3 text-left text-sm ${selected?.id === item.id ? "border-primary bg-secondary" : ""}`}>
+          <nav aria-label="Contributions on this page" className="space-y-2">{pageItems.map((item) => <button type="button" key={item.id} onClick={() => select(item.id)} aria-current={selected?.id === item.id ? "true" : undefined} className={`block w-full rounded border p-3 text-left text-sm ${selected?.id === item.id ? "border-primary bg-secondary" : ""}`}>
             <span className="block font-medium">{item.title || item.body.slice(0,90)}</span><span>{titleizeEngagementValue(item.status)} · {item.parent_item_id ? "Reply" : "Contribution"}</span>
           </button>)}</nav>
           {selected ? <div className="min-w-0 space-y-3">
             {!hasEngagementLocation(selected) ? <p>This contribution describes its location in words or has no mapped location.</p> : null}
-            <ItemRow onSaved={(status) => setResult({ id: selected.id, status })} key={`${selected.id}:${selected.updated_at}`} item={selected} categories={categories} calendar={calendar} canWrite={canWrite} />
+            <ItemRow onSaved={(approved) => {
+              // A save can finish after staff have turned to another comment.
+              if (onScreen.current === selected.id) setResult({ id: selected.id, approved });
+            }} key={`${selected.id}:${selected.updated_at}`} item={selected} categories={categories} calendar={calendar} canWrite={canWrite} />
             <Button type="button" variant="outline" disabled={filteredItems.indexOf(selected) === filteredItems.length - 1} onClick={() => {
-              const next = filteredItems.indexOf(selected) + 1; setPage(Math.floor(next / 25)); setSelectedId(filteredItems[next]?.id ?? null);
+              const next = filteredItems.indexOf(selected) + 1; setPage(Math.floor(next / 25)); select(filteredItems[next]?.id ?? null);
             }}>{canWrite ? "Review next contribution" : "Next contribution"}</Button>
           </div> : null}
         </div>

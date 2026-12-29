@@ -127,6 +127,31 @@ describe("survey response review", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves a reviewer in the next response when the list reloads slowly", async () => {
+    show();
+    await screen.findByRole("heading", { name: /3 waiting/ });
+    let release!: () => void;
+    const slow = new Promise<void>((resolve) => { release = resolve; });
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (!init?.method) await slow;
+      return route(url, init);
+    }));
+    const first = within(card(11));
+    fireEvent.click(first.getByRole("button", { name: "Review this response" }));
+    fireEvent.change(first.getByLabelText("Review reason"), { target: { value: "Read in full" } });
+    fireEvent.click(first.getByRole("button", { name: "Approve" }));
+    // Said at once, not when the list comes back.
+    expect(await screen.findByText("Response approved.")).toHaveFocus();
+    fireEvent.click(within(card(13)).getByRole("button", { name: "Review this response" }));
+    const reason = within(card(13)).getByLabelText("Review reason");
+    reason.focus();
+    fireEvent.change(reason, { target: { value: "Half a sen" } });
+    release();
+    await screen.findByRole("heading", { name: /2 waiting/ });
+    expect(reason).toHaveFocus();
+    expect(reason).toHaveValue("Half a sen");
+  });
+
   it("keeps the typed reason when a review is refused", async () => {
     refuse = () => "Survey response changed; reload before review";
     show();
