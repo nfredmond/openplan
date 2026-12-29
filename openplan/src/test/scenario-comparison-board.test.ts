@@ -391,6 +391,53 @@ describe("buildScenarioComparisonBoard", () => {
     expect(card.sourceContext.caveatSummary).toContain("Safety score not compared. Both runs: 6 crashes have no severity.");
   });
 
+  it("REFUSES a corridor's census figures against a whole county's, direct or through a model summary", () => {
+    const run = (equityScore: number, clipStatus?: string) => ({
+      equityScore,
+      sourceSnapshots: { crashes, transit: osmTransit(), ...(clipStatus ? { census: { clipStatus } } : {}) },
+    });
+    const summary = (metrics: Record<string, unknown>) => buildModelRunResultSummary({ runId: "run", metrics });
+    const equity = (card: ReturnType<typeof boardFor>) => card.headlineMetrics.find((metric) => metric.key === "equityScore");
+    const corridor = run(60, "clipped");
+    const county = run(30, "unclipped_county_fallback");
+
+    for (const card of [
+      boardFor(county, { runMetrics: corridor }),
+      boardFor(county, { modelRunSummary: summary(corridor) }),
+      boardFor(summary(county), { modelRunSummary: summary(corridor) }, { asModelRun: true }),
+    ]) {
+      expect(equity(card)).toMatchObject({ current: 60, baseline: 30, delta: null, deltaLabel: "Not comparable" });
+      expect(equity(card)?.incomparableReason).toMatch(/^Different census areas: /);
+    }
+
+    // The same area still compares.
+    expect(equity(boardFor(summary(run(30, "clipped")), { modelRunSummary: summary(corridor) }, { asModelRun: true }))?.delta).toBe(30);
+    // A summary saved before the area was kept says so beside one that kept it, and two such summaries compare as before.
+    expect(equity(boardFor(summary(run(30)), { modelRunSummary: summary(corridor) }, { asModelRun: true }))?.incomparableReason)
+      .toMatch(/^Census area not recorded: the baseline /);
+    expect(equity(boardFor(summary(run(30)), { modelRunSummary: summary(run(60)) }, { asModelRun: true }))?.delta).toBe(30);
+  });
+
+  it("says how many tracts each accessibility score leaves out, for either kind of run", () => {
+    const run = (tracts: Record<string, number>) => ({ accessibilityScore: 45, sourceSnapshots: { crashes, transit: osmTransit() }, ...tracts });
+    const summary = (metrics: Record<string, unknown>) => buildModelRunResultSummary({ runId: "run", metrics });
+    const some = run({ accessibilityTractsLeftOut: 2, tractCount: 12 });
+    const other = run({ accessibilityTractsLeftOut: 1, tractCount: 12 });
+    const every = run({ tractCount: 12 });
+    const notes = (card: ReturnType<typeof boardFor>) => card.sourceContext.caveats.filter((caveat) => caveat.includes("left out of"));
+
+    const both = [
+      "Alternative: 2 of 12 census tracts have a withheld commute count and are left out of the accessibility score.",
+      "Baseline: 1 of 12 census tracts has a withheld commute count and is left out of the accessibility score.",
+    ];
+    expect(notes(boardFor(other, { runMetrics: some }))).toEqual(both);
+    expect(notes(boardFor(summary(other), { modelRunSummary: summary(some) }, { asModelRun: true }))).toEqual(both);
+    expect(notes(boardFor(summary(every), { modelRunSummary: summary(some) }, { asModelRun: true }))).toEqual(both.slice(0, 1));
+    // A run that leaves none out saves the summary it always did.
+    expect(notes(boardFor(every, { modelRunSummary: summary(every) }))).toEqual([]);
+    expect(Object.keys(summary(every))).not.toEqual(expect.arrayContaining(["tractCount"]));
+  });
+
   const accessibility = (card: { headlineMetrics: Array<{ key: string }> }) =>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (card.headlineMetrics as any[]).find((metric) => metric.key === "accessibilityScore");

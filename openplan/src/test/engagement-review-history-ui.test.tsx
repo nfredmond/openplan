@@ -32,10 +32,10 @@ describe("decision-history scope at report preparation and retrieval",()=>{
   const kept=JSON.stringify({id:"first",payload:JSON.stringify({scope:"public",filters:{status:"approved"}})});
   localStorage.setItem(key,kept);
   const view=render(<EngagementReviewFiles userId="colleague" campaignId="synthetic-consultation"/>);
-  expect(await screen.findByLabelText("Disclosure scope")).toHaveValue("internal");
+  expect(await screen.findByLabelText("Who it is for")).toHaveValue("internal");
   view.unmount();
   render(<EngagementReviewFiles userId="planner" campaignId="synthetic-consultation"/>);
-  await waitFor(()=>expect(screen.getByLabelText("Disclosure scope")).toHaveValue("public"));
+  await waitFor(()=>expect(screen.getByLabelText("Who it is for")).toHaveValue("public"));
   // Another tab asks for other files while this one waits for its answer.
   const other=JSON.stringify({id:"second",payload:kept});
   vi.stubGlobal("fetch",vi.fn(async(_url:string,init?:RequestInit)=>{if(init?.method==="POST")localStorage.setItem(key,other);return {ok:true,json:async()=>({jobs:[],canWrite:true})};}));

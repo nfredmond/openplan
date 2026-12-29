@@ -59,6 +59,7 @@ import {
 } from "@/lib/reports/engagement";
 import { DEMOGRAPHIC_DIMENSIONS } from "@/lib/engagement/demographics";
 import { JOINT_READING_LABELS } from "@/lib/engagement/joint-representativeness";
+import { TRACT_AVERAGE_LABELS } from "@/lib/engagement/representativeness";
 import type { ReportTraceDecision, ReportTraceResponse, ReportTraceSource } from "@/lib/reports/engagement-trace";
 import {
   buildEvidenceChainSummary,
@@ -104,6 +105,7 @@ import {
 // runtime (narrative-drafts imports compactModelRunKpiLine from here).
 import type { AcceptedSectionNarrative } from "@/lib/reports/narrative-drafts";
 import { formatMoney } from "@/lib/money/format";
+import { accessibilityLeftOutNote } from "@/lib/analysis/census-score-inputs";
 import { scoreValueForPresentation, scoreWithheldReason, type HeadlineScoreKey } from "@/lib/analysis/score-presentation";
 import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { normalizeMapViewState, summarizeMapViewState } from "@/lib/analysis/map-view-state";
@@ -657,6 +659,8 @@ export function compactModelRunKpiLine(resultSummary: Record<string, unknown> | 
   if (scorecardEntries.length > 0) {
     return scorecardEntries.join(" • ");
   }
+  // A scorecard with no score has no KPI line. Its tract counts are not results.
+  if (resultSummary.scorePresentation) return null;
 
   const numericEntries: string[] = [];
   for (const [key, value] of Object.entries(resultSummary)) {
@@ -702,6 +706,7 @@ function attemptInstrumentMarkup(run: ReportCitedModelRun): string {
 function citedModelRunMarkup(run: ReportCitedModelRun): string {
   const runMode = getManagedRunModeDefinition(run.engine_key);
   const kpiLine = compactModelRunKpiLine(run.result_summary_json);
+  const leftOut = accessibilityLeftOutNote(run.result_summary_json);
   // Engine and status are already on this card; the claim tier is the third
   // thing a reader needs before trusting the figures, and the packet is the
   // artifact an agency hands a funder. The public plan page has disclosed all
@@ -747,6 +752,7 @@ function citedModelRunMarkup(run: ReportCitedModelRun): string {
       <span class="pill ${run.status === "succeeded" ? "pill-pass" : "pill-hold"}">${esc(titleize(run.status))}</span>
     </div>
     ${kpiLine ? `<p>${esc(kpiLine)}</p>` : `<p class="empty">No KPI summary is recorded for this run.</p>`}
+    ${leftOut ? `<p class="meta">${esc(leftOut)}</p>` : ""}
     ${claimTierLine ? `<p class="meta">${esc(claimTierLine)}</p>` : ""}
     <p class="meta">${esc(assessmentLine)}</p>
     <p class="meta">${esc(diagnosisLine)}</p>
@@ -898,7 +904,7 @@ function engagementRepresentativenessMarkup(data: EngagementMarkupContext): stri
         const respondent = metric.respondentPct !== null ? `${metric.respondentPct}%` : "—";
         return `<li>
           <strong>${esc(metric.label)}</strong>
-          <span class="meta">respondents ${respondent} vs area ${metric.baselinePct}%${esc(ratio)} • ${esc(metric.status)}</span>
+          <span class="meta">respondents ${respondent} vs ${TRACT_AVERAGE_LABELS[metric.key]} ${metric.baselinePct}%${esc(ratio)} • ${esc(metric.status)}</span>
         </li>`;
       })
       .join("")}</ul>
@@ -2076,6 +2082,7 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
               ["Safety", scoreValueForPresentation(metrics, "safetyScore") === null ? "Withheld" : `${scoreValueForPresentation(metrics, "safetyScore")}/100`],
               ["Equity", scoreValueForPresentation(metrics, "equityScore") === null ? "Withheld" : `${scoreValueForPresentation(metrics, "equityScore")}/100`],
             ];
+            const leftOut = accessibilityLeftOutNote(metrics);
 
             return `<article class="metric-card">
               <h3>${esc(run.title)}</h3>
@@ -2086,6 +2093,7 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
                   )
                   .join("")}
               </dl>
+              ${leftOut ? `<p class="meta">${esc(leftOut)}</p>` : ""}
             </article>`;
           })
           .join("")}</div>`
@@ -2520,10 +2528,12 @@ function campaignSectionMarkup(sectionKey: string, data: CampaignReportGeneratio
     const kpiCards = citedModelRuns
       .map((run) => {
         const kpiLine = compactModelRunKpiLine(run.result_summary_json);
+        const leftOut = accessibilityLeftOutNote(run.result_summary_json);
         return kpiLine
           ? `<article class="metric-card">
               <h3>${esc(run.run_title)}</h3>
               <p>${esc(kpiLine)}</p>
+              ${leftOut ? `<p class="meta">${esc(leftOut)}</p>` : ""}
             </article>`
           : null;
       })
