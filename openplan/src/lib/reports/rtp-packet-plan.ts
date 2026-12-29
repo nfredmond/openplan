@@ -338,8 +338,9 @@ function compareFunding(stored: Record<string, unknown> | null, plan: RtpLivePla
       if (before === after) continue;
       const from = formatCurrencyTotals(comparableFundingTotals(saved.comparableFunding, field), "auto");
       const to = formatCurrencyTotals(comparableFundingTotals(live.comparableFunding, field), "auto");
-      const label = field === "ceiling" ? "Recorded award ceilings" : "Recorded match";
-      changes.push(from === to ? `${label} changed in scope.` : `${label}: ${from} to ${to}.`);
+      const release = field === "ceiling" ? releasedAtCloseoutAside(live.comparableFunding) : "";
+      const label = release ? "Committed" : field === "ceiling" ? "Recorded award ceilings" : "Recorded match";
+      changes.push((from === to ? `${label} changed in scope` : `${label}: ${from} to ${to}`) + release + ".");
     }
   }
   const reimbursement = text(stored.reimbursementLabel);

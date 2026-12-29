@@ -200,7 +200,8 @@ function drawdownInputs(awards: readonly FundingAwardRow[], invoices: readonly A
     const left = moneyCents(award.awarded_amount) - released;
     return left > BigInt(0) ? { ...award, awarded_amount: moneyFromCents(left) } : [];
   });
-  const releasedText = releasedAtCloseoutText({ released: releasedByCurrency(issued) });
+  const releases = releasedByCurrency(issued);
+  const releasedText = releasedAtCloseoutText({ released: releases });
   const priced = standing.filter((award) => (toAmount(award.awarded_amount) ?? 0) > 0);
   const byId = new Map(priced.map((award) => [award.id, award]));
   const codes = priced.map((award) => (awardIssuance(award) === "unread" ? null : awardMoneyCurrency(award)));
@@ -228,7 +229,7 @@ function drawdownInputs(awards: readonly FundingAwardRow[], invoices: readonly A
       : codes.some((code) => !code)
         ? { kind: "terms", reason: "An invoice does not state the currency of its award" }
         : null;
-  return { standing, rescindedCount, releasedText, priced, drawn, currencies, problem, missingTerms, unmatchedCount, unattributedCount };
+  return { standing, rescindedCount, releases, releasedText, priced, drawn, currencies, problem, missingTerms, unmatchedCount, unattributedCount };
 }
 
 function rescindedNote(count: number): string {
@@ -370,7 +371,7 @@ export function awardDrawdownTotals(
   const inputs = drawdownInputs(awards.rows, invoices.rows);
   if (!inputs.priced.length) {
     if (inputs.standing.length || !inputs.releasedText) return null;
-    const releases = releasedByCurrency(awards.rows.filter((award) => !isRescindedAward(award)));
+    const { releases } = inputs;
     return {
       authorised: 0, drawn: null, percent: null, currency: releases[0].currency, disclosure: inputs.releasedText,
       ...(releases.length > 1 ? { byCurrency: releases.map(({ currency }) => ({ currency, authorised: 0 })) } : {}),

@@ -589,6 +589,21 @@ describe("a packet made before plan records were kept", () => {
     expect((await judge()).changes).toEqual(["Project funding"]);
   });
 
+  it("explains the release when the currency totals differ from a saved plan", async () => {
+    const revision = "20000000-0000-4000-8000-000000000001";
+    db.funding_award_handoff_revisions = [{ id: revision, terms: { issuanceDisposition: { state: "issued" } } }];
+    db.funding_awards = [
+      { id: "10000000-0000-4000-8000-000000000001", project_id: FRESH_P1, awarded_amount: 200, match_amount: 0,
+        currency_code: "USD", latest_handoff_revision_id: revision, current_handoff_revision_id: revision },
+      { id: "award", project_id: FRESH_P1, awarded_amount: 100, match_amount: 0, spending_status: "active" },
+    ];
+    const load = async () => (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries[0];
+    source.rtpFundingSnapshot = (await load()).livePlan!.funding!;
+    Object.assign(db.funding_awards[1], CLOSED, { closure_basis: "reconciled_with_balance", closure_released_amount: 50 });
+    expect((await load()).evaluation.planComparison?.items.find((item) => item.label === "Project funding")?.detail)
+      .toContain("$300 to $250 ($50.00 released at closeout)");
+  });
+
   it("compares the reimbursement status it printed, including closed awards and exceptions", async () => {
     paidAward();
     const saved = (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries[0].livePlan!.funding!;
