@@ -727,6 +727,24 @@ import { ProjectMapPresencePanel } from "@/app/(app)/projects/[projectId]/_compo
 import { ProjectDocumentsPanel } from "@/app/(app)/projects/[projectId]/_components/project-documents-panel";
 import { ProjectRiskAndDecisionLog } from "@/app/(app)/projects/[projectId]/_components/project-risk-decision-log";
 import { StateBlock } from "@/components/ui/state-block";
+import { ProjectEvidenceAndActivity } from "@/app/(app)/projects/[projectId]/_components/project-evidence-activity";
+import { ProjectRecordComposer } from "@/components/projects/project-record-composer";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
+
+/** How many of a component the server page composed, including inactive tabs. */
+function pageCountOf(node: ReactNode, component: unknown): number {
+  let count = 0;
+  function visit(child: ReactNode) {
+    if (Array.isArray(child)) {
+      child.forEach(visit);
+    } else if (isValidElement<{ children?: ReactNode }>(child)) {
+      if (child.type === component) count += 1;
+      visit(child.props.children);
+    }
+  }
+  visit(node);
+  return count;
+}
 
 /** Inspect the actual server page's composed props, including inactive tabs. */
 function pagePropsFor(node: ReactNode, component: unknown): Record<string, unknown> {
@@ -1280,9 +1298,17 @@ describe("ProjectDetailPage", () => {
         map: pagePropsFor(page, ProjectMapPresencePanel).canWrite,
         documents: pagePropsFor(page, ProjectDocumentsPanel).canGenerateEvidenceBundle,
         record: pagePropsFor(page, ProjectRiskAndDecisionLog).canWrite,
+        evidence: pagePropsFor(page, ProjectEvidenceAndActivity).canWrite,
+        composers: pageCountOf(page, ProjectRecordComposer),
+        readOnlyNote: pageCountOf(page, ReadOnlyAccessNote),
       }, "project workspace permission props").toEqual({
         posture: writable, stageGate: writable, identity: writable, delivery: writable,
         cost: writable, budget: writable, funding: writable, map: writable, documents: writable, record: writable,
+        evidence: writable,
+        // Milestones in Delivery, risks in Record: both composers or neither.
+        composers: writable ? 2 : 0,
+        // Said only of a known viewer, never of a role that could not be read.
+        readOnlyNote: projectRole === "viewer" && !readError ? 1 : 0,
       });
       expect(projectMembershipSelectMock, "membership role projection").toHaveBeenCalledExactlyOnceWith("role");
       expect(projectMembershipWorkspaceEqMock, "project workspace filter").toHaveBeenCalledExactlyOnceWith("workspace_id", "workspace-1");

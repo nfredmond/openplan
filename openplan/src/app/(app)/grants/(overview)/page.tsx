@@ -19,7 +19,8 @@ import { GrantsSavedNotice } from "@/components/grants/grants-saved-notice";
 import { GrantsQueueCallout } from "@/components/grants/grants-queue-callout";
 import type { FundingOpportunityNarrativeDraftRow } from "@/components/grants/funding-opportunity-narrative-draft-panel";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
-import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import {
   loadWorkspaceOperationsSummaryForWorkspace,
   type WorkspaceOperationsSupabaseLike,
@@ -824,10 +825,12 @@ export default async function GrantsPage({
         operationsSummary={operationsSummary}
         workspaceCommandCallout={
           leadGrantsCommand ? (
-            <GrantsQueueCallout kind="workspace" command={leadGrantsCommand} className="" />
+            <GrantsQueueCallout canAct={canWritePrograms} kind="workspace" command={leadGrantsCommand} className="" />
           ) : null
         }
       />
+
+      {isReadOnlyWorkspaceRole(membership.role) ? <ReadOnlyAccessNote /> : null}
 
       <PageTabNav
         tabs={GRANTS_TABS}
@@ -861,7 +864,7 @@ export default async function GrantsPage({
             viewerId={user.id}
             decisionCommandCallout={
               leadDecisionCommand ? (
-                <GrantsQueueCallout kind="decision" command={leadDecisionCommand} />
+                <GrantsQueueCallout canAct={canWritePrograms} kind="decision" command={leadDecisionCommand} />
               ) : null
             }
           />
@@ -872,7 +875,7 @@ export default async function GrantsPage({
             workspaceJurisdiction={workspaceJurisdiction}
             focusedProjectId={activeFocusedProjectId}
           />
-          <GrantsGovLiveSection trackedTitles={trackedOpportunityTitles} />
+          <GrantsGovLiveSection trackedTitles={trackedOpportunityTitles} canTrack={canWritePrograms} />
       </PageTabPanel>
 
       <PageTabPanel tabKey="gaps" active={activeTab === "gaps"} className="grid gap-6">
@@ -886,7 +889,7 @@ export default async function GrantsPage({
               linkLabel="Open project funding"
             />
           ) : null}
-          {fundingNeedEditorProject ? (
+          {canWritePrograms && fundingNeedEditorProject ? (
             <GrantsFundingNeedEditorSection
               fundingNeedEditorProject={fundingNeedEditorProject}
               fundingNeedAnchorProjectsCount={fundingNeedAnchorProjects.length}
@@ -898,7 +901,7 @@ export default async function GrantsPage({
             className={activeFocusedProjectId === fundingOpportunityCreatorProject?.id ? "scroll-mt-24" : "scroll-mt-24"}
           >
             {leadSourcingCommand ? (
-              <GrantsQueueCallout kind="sourcing" command={leadSourcingCommand} className="mb-5" />
+              <GrantsQueueCallout canAct={canWritePrograms} kind="sourcing" command={leadSourcingCommand} className="mb-5" />
             ) : null}
             {canWritePrograms ? (
               <GrantsOpportunityCreatorSection
@@ -953,13 +956,13 @@ export default async function GrantsPage({
           <GrantsAwardConversionSection
             workspaceCalendar={workspaceCalendar}
             canRecordClosure={canAccessWorkspaceAction("awards.close", membership.role)}
-            canLinkProject={canWritePrograms}
+            canWriteGrants={canWritePrograms}
             awardedOpportunitiesMissingRecords={awardedOpportunitiesMissingRecords}
             awardConversionOpportunity={awardConversionOpportunity}
             activeFocusedOpportunityId={activeFocusedOpportunityId}
             awardCommandCallout={
               leadAwardCommand ? (
-                <GrantsQueueCallout kind="award" command={leadAwardCommand} className="mb-5" />
+                <GrantsQueueCallout canAct={canWritePrograms} kind="award" command={leadAwardCommand} className="mb-5" />
               ) : null
             }
           />
@@ -1006,7 +1009,7 @@ export default async function GrantsPage({
             canWriteInvoices={canWriteInvoices}
             reimbursementCommandCallout={
               leadReimbursementCommand ? (
-                <GrantsQueueCallout kind="reimbursement" command={leadReimbursementCommand} />
+                <GrantsQueueCallout canAct={canWritePrograms} kind="reimbursement" command={leadReimbursementCommand} />
               ) : null
             }
           />

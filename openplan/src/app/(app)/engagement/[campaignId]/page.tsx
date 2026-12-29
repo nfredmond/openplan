@@ -5,6 +5,8 @@ import { EngagementReviewFiles } from "@/components/engagement/engagement-review
 import { readEveryPage } from "@/lib/supabase/paged-read";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
 import { MapPinned } from "lucide-react";
 import { EngagementOperatorActions } from "@/components/engagement/engagement-operator-actions";
@@ -464,6 +466,7 @@ export default async function EngagementCampaignDetailPage({
     }),
     loadWorkspaceCalendar(supabase, campaign.workspace_id),
   ]);
+  reads.check("your role in this workspace", layerAccess);
   const canManageContextLayers = "allowed" in layerAccess && Boolean(layerAccess.allowed);
 
   // Participation insights (E3): the heatmap, the intake trend, and the
@@ -651,6 +654,8 @@ export default async function EngagementCampaignDetailPage({
         }
       />
 
+      {isReadOnlyWorkspaceRole(layerAccess.membership?.role) ? <ReadOnlyAccessNote /> : null}
+
       <ReadFailureNotice
         reads={reads}
         title="Partial campaign data unavailable"
@@ -679,7 +684,7 @@ export default async function EngagementCampaignDetailPage({
 
       {/* Above the tab strip on purpose: whether residents can reach this
           campaign, and the link they use, matters on every tab. */}
-      <EngagementPublicLinkCompact campaign={campaign} publicSlug={publicSlug} timeZone={workspaceCalendar.timeZone} />
+      <EngagementPublicLinkCompact campaign={campaign} publicSlug={publicSlug} timeZone={workspaceCalendar.timeZone} canManage={canManageContextLayers} />
 
       <PageTabNav
         tabs={campaignTabs}
@@ -705,12 +710,14 @@ export default async function EngagementCampaignDetailPage({
           <h2 id="setup-before-publishing" className="text-xl font-semibold tracking-tight text-foreground">
             {portalStateNow.isPubliclyReachable ? "Public page setup" : "Publication setup"}
           </h2>
-          <CampaignPublishFlow
-            campaign={campaign}
-            campaignArea={publishChecklistMapArea(portalPlaceCandidates)}
-            projectArea={portalPlaceCandidates.projectReference ?? null}
-            timeZone={workspaceCalendar.timeZone}
-          />
+          {canManageContextLayers ? (
+            <CampaignPublishFlow
+              campaign={campaign}
+              campaignArea={publishChecklistMapArea(portalPlaceCandidates)}
+              projectArea={portalPlaceCandidates.projectReference ?? null}
+              timeZone={workspaceCalendar.timeZone}
+            />
+          ) : null}
 
           <article className="module-section-surface">
             <div className="module-section-header">
@@ -829,6 +836,8 @@ export default async function EngagementCampaignDetailPage({
             canWrite={canManageContextLayers}
           />
 
+          {canManageContextLayers ? (
+          <>
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
@@ -872,6 +881,8 @@ export default async function EngagementCampaignDetailPage({
               />
             </div>
           </article>
+          </>
+          ) : null}
 
           {/*
             THE RTP ATTACHMENT, VISIBLE FROM THE CAMPAIGN SIDE. These two columns
@@ -947,13 +958,15 @@ export default async function EngagementCampaignDetailPage({
           </article>
 
           <EngagementSetupReuse campaignId={campaign.id} configurationVersionId={campaign.configuration_version_id} canWrite={canManageContextLayers} />
-          <EngagementOperatorActions
-            campaign={{ ...campaign, public_slug: publicSlug }}
-            projects={(projects ?? []) as Array<{ id: string; name: string }>}
-            categories={builderCategories}
-            timeZone={workspaceCalendar.timeZone}
-            calendar={{ timeZone: workspaceCalendar.timeZone, source: workspaceCalendar.source }}
-          />
+          {canManageContextLayers ? (
+            <EngagementOperatorActions
+              campaign={{ ...campaign, public_slug: publicSlug }}
+              projects={(projects ?? []) as Array<{ id: string; name: string }>}
+              categories={builderCategories}
+              timeZone={workspaceCalendar.timeZone}
+              calendar={{ timeZone: workspaceCalendar.timeZone, source: workspaceCalendar.source }}
+            />
+          ) : null}
         </SetupAdvancedGroup>
         </div>
       </PageTabPanel>
@@ -1024,7 +1037,7 @@ export default async function EngagementCampaignDetailPage({
           </article>
         ) : null}
 
-        {moderationQueue.queueItemCount > 0 ? (
+        {canManageContextLayers && moderationQueue.queueItemCount > 0 ? (
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
@@ -1156,6 +1169,7 @@ export default async function EngagementCampaignDetailPage({
           initialEntries={closeLoopEntries.rows}
           initialReadError={Boolean(closeLoopEntries.error)}
           sourceItems={(items ?? []).filter(item => item.status === "approved").map(item => ({id:item.id,title:item.title || item.body.slice(0,120)}))}
+          canWrite={canManageContextLayers}
         />
         </div>
       </PageTabPanel>
@@ -1330,7 +1344,7 @@ export default async function EngagementCampaignDetailPage({
               </div>
             </div>
             <div className="mt-5">
-              <RepresentativenessPanel campaignId={campaign.id} initialResult={campaign.representativeness_json} />
+              <RepresentativenessPanel campaignId={campaign.id} initialResult={campaign.representativeness_json} canWrite={canManageContextLayers} />
             </div>
           </article>
         ) : null}
@@ -1362,6 +1376,7 @@ export default async function EngagementCampaignDetailPage({
           linkedReportCount={campaignLinkedReports.length}
           packetAttentionCount={packetAttentionCount}
           recommendedReport={recommendedCampaignReport}
+          canCreateReport={canAccessWorkspaceAction("reports.write", layerAccess.membership?.role)}
         />
 
         <CampaignLinkedReportsSection

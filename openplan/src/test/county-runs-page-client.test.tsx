@@ -109,7 +109,7 @@ describe("CountyRunsPageClient", () => {
   });
 
   it("renders the model validation run list", () => {
-    render(<CountyRunsPageClient workspaceId="123e4567-e89b-12d3-a456-426614174000" />);
+    render(<CountyRunsPageClient canWrite workspaceId="123e4567-e89b-12d3-a456-426614174000" />);
 
     expect(screen.getByRole("heading", { name: "Model validation" })).toBeInTheDocument();
     expect(screen.getByText("Screening-model validation")).toBeInTheDocument();
@@ -119,8 +119,17 @@ describe("CountyRunsPageClient", () => {
     expect(screen.getByText("Open detail")).toBeInTheDocument();
   });
 
+  it("lists the runs for a read-only member and offers no launch form", () => {
+    render(<CountyRunsPageClient canWrite={false} workspaceId="123e4567-e89b-12d3-a456-426614174000" />);
+
+    expect(screen.getByText("nevada-run")).toBeInTheDocument();
+    expect(screen.getByText("Your role has read-only access.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /launch county/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
   it("creates a county run from a resolved county, deriving the FIPS", async () => {
-    render(<CountyRunsPageClient workspaceId="123e4567-e89b-12d3-a456-426614174000" />);
+    render(<CountyRunsPageClient canWrite workspaceId="123e4567-e89b-12d3-a456-426614174000" />);
 
     fireEvent.click(screen.getByRole("button", { name: /resolve county/i }));
 
@@ -158,7 +167,7 @@ describe("CountyRunsPageClient", () => {
     // accepted. Most planning work is sub-county, and a smaller area also gets
     // far finer zones relative to its size, which is this model's measured weak
     // point.
-    render(<CountyRunsPageClient workspaceId="123e4567-e89b-12d3-a456-426614174000" />);
+    render(<CountyRunsPageClient canWrite workspaceId="123e4567-e89b-12d3-a456-426614174000" />);
 
     fireEvent.click(screen.getByRole("button", { name: /resolve city/i }));
 
@@ -177,12 +186,12 @@ describe("CountyRunsPageClient", () => {
   });
 
   it("cannot launch before a place is resolved", () => {
-    render(<CountyRunsPageClient workspaceId="123e4567-e89b-12d3-a456-426614174000" />);
+    render(<CountyRunsPageClient canWrite workspaceId="123e4567-e89b-12d3-a456-426614174000" />);
     expect(screen.getByRole("button", { name: /launch county/i })).toHaveProperty("disabled", true);
   });
 
   it("names the run after the county when none is typed", async () => {
-    render(<CountyRunsPageClient workspaceId="123e4567-e89b-12d3-a456-426614174000" />);
+    render(<CountyRunsPageClient canWrite workspaceId="123e4567-e89b-12d3-a456-426614174000" />);
 
     fireEvent.click(screen.getByRole("button", { name: /resolve county/i }));
     fireEvent.click(screen.getByRole("button", { name: /launch county/i }));
@@ -202,7 +211,7 @@ describe("CountyRunsPageClient", () => {
       refresh: vi.fn(),
     });
 
-    render(<CountyRunsPageClient workspaceId="123e4567-e89b-12d3-a456-426614174000" />);
+    render(<CountyRunsPageClient canWrite workspaceId="123e4567-e89b-12d3-a456-426614174000" />);
 
     expect(screen.getByText(/no county runs yet/i)).toBeInTheDocument();
   });

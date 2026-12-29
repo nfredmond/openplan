@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
+import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { CountyRunsPageClient } from "@/components/county-runs/county-runs-page-client";
 import { PlanningContextStrip } from "@/components/projects/planning-context-strip";
@@ -86,6 +87,8 @@ export default async function CountyRunsPage({
   }
 
   const workspaceId = membership.workspace_id;
+  // As requireWorkspaceWriteAccess decides in the county run routes.
+  const canWrite = !isReadOnlyWorkspaceRole(membership.role);
   const requestedProjectId = singleParam((await searchParams)?.projectId);
 
   // Both reads are registered, because an area that failed to load must not
@@ -230,6 +233,7 @@ export default async function CountyRunsPage({
 
       <CountyRunsPageClient
         workspaceId={workspaceId}
+        canWrite={canWrite}
         initialStudyArea={{
           corridorText: studyArea.corridorText,
           place: studyArea.place,
@@ -243,6 +247,7 @@ export default async function CountyRunsPage({
         countyOnrampWorkerConfigured={countyOnrampWorkerConfigured}
       >
         <AnalysisSequenceStrip
+          canWrite={canWrite}
           facts={sequenceFacts}
           currentStepId="check"
           projectId={planningContext.status === "active" ? planningContext.project.id : null}

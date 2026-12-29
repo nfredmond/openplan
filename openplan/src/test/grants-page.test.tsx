@@ -215,8 +215,12 @@ vi.mock("@/components/grants/program-catalog-section", () => ({
 }));
 
 vi.mock("@/components/grants/grants-gov-live-section", () => ({
-  GrantsGovLiveSection: (props: { trackedTitles: string[] }) => (
-    <div data-testid="grants-gov-live-section" data-tracked-count={props.trackedTitles.length} />
+  GrantsGovLiveSection: (props: { trackedTitles: string[]; canTrack: boolean }) => (
+    <div
+      data-testid="grants-gov-live-section"
+      data-tracked-count={props.trackedTitles.length}
+      data-can-track={String(props.canTrack)}
+    />
   ),
 }));
 
@@ -1003,13 +1007,48 @@ describe("GrantsPage", () => {
     await renderPage({ tab: "awards", focusOpportunityId: row.id });
 
     expect(screen.getByTestId("grants-program-catalog-section")).toHaveAttribute("data-can-track", String(offered));
+    expect(screen.getByTestId("grants-gov-live-section")).toHaveAttribute("data-can-track", String(offered));
+    expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(offered ? 0 : 1);
+    // The forms a read-only member could fill in and never save.
+    for (const form of ["funding-opportunity-creator", "funding-opportunity-decision-controls"]) {
+      expect(screen.queryAllByTestId(form).length > 0, form).toBe(offered);
+    }
     const awardRow = document.getElementById(`award-opportunity-${row.id}`)!;
     expect(within(awardRow).queryAllByRole("link", { name: "Link a project to record this award", hidden: true })).toHaveLength(offered ? 1 : 0);
     // The row a link pointed at is marked the same way as every other list on this page.
     expect(awardRow).toHaveClass("ring-2");
     expect(within(awardRow).getByText("Selected")).toBeInTheDocument();
-    const decision = fundingOpportunityDecisionControlsMock.mock.calls.at(-1)![0] as { awardHref: string | null };
-    expect(Boolean(decision.awardHref)).toBe(offered);
+    const decision = fundingOpportunityDecisionControlsMock.mock.calls.at(-1)?.[0] as { awardHref: string | null } | undefined;
+    expect(Boolean(decision?.awardHref)).toBe(offered);
+  });
+
+  it.each([["member", true], ["viewer", false]] as const)("tells a %s the next steps, with links to act on them: %s", async (role, offered) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "OpenPlan QA" },
+    });
+    const step = (key: string, detail: string) => ({ key, moduleKey: "grants", title: key, detail, href: "/grants", targetProjectId: "project-1", targetOpportunityId: "opp-1", tone: "warning", priority: 1, badges: [] });
+    const summary = await loadWorkspaceOperationsSummaryForWorkspaceMock();
+    loadWorkspaceOperationsSummaryForWorkspaceMock.mockResolvedValue({
+      ...summary,
+      fullCommandQueue: [step("anchor-project-funding-needs", "Set a funding need."), step("record-awarded-funding", "Record the award.")],
+    });
+    await renderPage({ tab: "awards" });
+
+    expect(screen.getByText("Set a funding need.")).toBeInTheDocument();
+    expect(screen.getByText("Record the award.")).toBeInTheDocument();
+    expect(screen.queryAllByRole("link", { name: "Open the next step" })).toHaveLength(offered ? 1 : 0);
+    expect(screen.queryAllByRole("link", { name: "Record the award" })).toHaveLength(offered ? 1 : 0);
+  });
+
+  it.each([["member", 1], ["viewer", 0]] as const)("offers a %s the funding need form: %s", async (role, forms) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "OpenPlan QA" },
+    });
+    await renderPage({ tab: "gaps" });
+    expect(screen.queryAllByTestId("project-funding-profile-editor")).toHaveLength(forms);
+    expect(screen.getByTestId("grants-bca-screening-section")).toBeInTheDocument();
   });
 
   // The form posts to a route that refuses a viewer, who used to fill it in first.
