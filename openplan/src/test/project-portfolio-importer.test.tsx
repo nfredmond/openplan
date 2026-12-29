@@ -176,11 +176,54 @@ describe("ProjectPortfolioImporter", () => {
     expect(screen.getByText(/Concept study/)).toBeInTheDocument();
     expect(screen.getByLabelText("Decision for North row 2")).toBeDisabled();
     expect(screen.getByLabelText("Phase for South row 2")).toBeDisabled();
-    expect(screen.getByRole("link", { name: "Open existing project" })).toHaveAttribute("href", "/projects/s-1");
+    // A new tab, so comparing the two records does not discard this review.
+    const existing = screen.getByRole("link", { name: "Open existing project in a new tab" });
+    expect(existing).toHaveAttribute("href", "/projects/s-1");
+    expect(existing).toHaveAttribute("target", "_blank");
     fireEvent.change(phase, { target: { value: "programming" } });
     fireEvent.click(screen.getByRole("button", { name: "Review selections" }));
     await waitFor(() => expect(screen.getByLabelText("Decision for North row 2")).toBeEnabled());
     expect(screen.queryByText(/Concept study/)).toBeNull();
+  });
+
+  it("lets staff correct an unsupported status to Draft, the first option", async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    vi.stubGlobal("fetch", stagedUploadFetch({
+      complete: () => jsonAnswer({ document: { id: SOURCE_ID, title: "list.xlsx" } }, 201),
+      other: async (_input, init) => {
+        const body = JSON.parse(String(init?.body));
+        if (body.mode === "inspect") return jsonResponse({ source: { id: SOURCE_ID, format: "xlsx" }, inspection });
+        sent.push(body.rowReviews[0] ?? {});
+        const review = reviewed(body.rowReviews);
+        if (body.rowReviews[0]?.status !== "draft") {
+          Object.assign(review.rows[0], {
+            state: "blocked", status: "Shelved", canCreate: false,
+            errors: [{ code: "invalid_status", message: "Choose a supported OpenPlan project status." }],
+          });
+        }
+        return jsonResponse({ review });
+      },
+    }).fetch);
+    render(<ProjectPortfolioImporter workspaceId={WORKSPACE_ID} recentImports={[]} historyReadFailed={false} />);
+    fireEvent.change(screen.getByLabelText(/Project list, up to/i), {
+      target: { files: [new File(["bytes"], "list.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Store source and inspect worksheets/i }));
+    fireEvent.click(await screen.findByLabelText("Select worksheet North"));
+    fireEvent.change(screen.getByLabelText("Project name for North"), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Preview selected worksheets" }));
+    const status = await screen.findByLabelText("Status for North row 2");
+    expect(status).toBeEnabled();
+    // Not "Draft": nothing is chosen yet, and the source's own word is shown.
+    expect(status).toHaveDisplayValue("Choose a status");
+    expect(screen.getByText("Source status: Shelved")).toBeInTheDocument();
+    expect(screen.getByLabelText("Phase for North row 2")).toHaveDisplayValue("Programming");
+    fireEvent.change(status, { target: { value: "draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Review selections" }));
+    await waitFor(() => expect(screen.getByLabelText("Decision for North row 2")).toBeEnabled());
+    expect(sent.at(-1)).toMatchObject({ status: "draft" });
+    expect(screen.getByLabelText("Status for North row 2")).toHaveDisplayValue("Draft");
+    expect(screen.queryByText(/Shelved/)).toBeNull();
   });
 
   it("lets a planner inspect every worksheet row before selecting it", async () => {
