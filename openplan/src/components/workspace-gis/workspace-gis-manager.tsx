@@ -64,6 +64,7 @@ export function WorkspaceGisManager({
 }) {
   const [listings, setListings] = useState<WorkspaceGisLayerListing[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
   const [openLayerId, setOpenLayerId] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
@@ -111,10 +112,22 @@ export function WorkspaceGisManager({
       {error ? (
         <p className="op-gis-manager__error" role="alert">
           {error}
+          <button
+            type="button"
+            className="block min-h-11 underline"
+            disabled={retrying}
+            onClick={async () => {
+              setRetrying(true);
+              await reload();
+              setRetrying(false);
+            }}
+          >
+            Try again
+          </button>
         </p>
       ) : null}
 
-      {listings === null && !error ? <p role="status">Loading map layers…</p> : null}
+      {retrying || (listings === null && !error) ? <p role="status">Loading map layers…</p> : null}
 
       {listings !== null && listings.length === 0 && !error ? (
         <p className="op-gis-manager__empty">
