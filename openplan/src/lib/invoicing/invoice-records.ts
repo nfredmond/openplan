@@ -1,4 +1,4 @@
-import { managedInvoiceTotals, type ManagedInvoice, type ManagedInvoiceTotals } from "@/lib/grants/award-handoff";
+import type { ManagedInvoice } from "@/lib/grants/award-handoff";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 
 export const BILLING_BASIS_OPTIONS = [
@@ -66,7 +66,6 @@ export type BillingInvoiceLinkageFilter = "all" | "linked" | "unlinked";
 export type BillingInvoiceOverdueFilter = "all" | "overdue";
 
 export type BillingInvoiceSummary = {
-  managed?: ManagedInvoiceTotals;
   totalCount: number;
   draftCount: number;
   submittedCount: number;
@@ -122,13 +121,10 @@ export type BillingInvoiceLinkageSummary = {
   unlinkedNetAmount: number;
   /**
    * Σ net over CLAIMED, per side of the linkage split. Any sentence that says
-   * "requested" or "claimed" must read these; `linkedNetAmount` above counts
+   * "requested" or "claimed" must read this; `unlinkedNetAmount` above counts
    * money the funder refused and is a census figure only.
    */
-  linkedClaimedNetAmount: number;
   unlinkedClaimedNetAmount: number;
-  linkedOutstandingNetAmount: number;
-  unlinkedOutstandingNetAmount: number;
   linkedPaidNetAmount: number;
   unlinkedPaidNetAmount: number;
   linkedOverdueCount: number;
@@ -174,10 +170,23 @@ export type FundingAwardSubstantiationSubmittalLike = {
   submitted_at?: string | null;
 };
 
+/** One current condition of a managed award, with what fulfilled it. */
+export type ManagedAwardOccurrence = {
+  award_id: string;
+  revision_id: string;
+  submittal_status: string | null;
+  submitted_at: string | null;
+  fulfillment_evidence: string | null;
+  milestone_status?: string | null;
+  actual_date?: string | null;
+};
+
 export type FundingAwardSubstantiationSummary = {
   obligationMilestoneStatus: string | null;
   milestoneCount: number;
   submittalCount: number;
+  /** Submittals on the award's project that name no award while the project has several. Present only when there are some. */
+  unlinkedSubmittalCount?: number;
   latestSubmittalAt: string | null;
   readiness: FundingAwardSubstantiationReadiness;
 };
@@ -402,7 +411,7 @@ export function summarizeBillingInvoiceRecords(
   const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
 
   if (records?.some((r) => r.award_handoff_revision_id)) {
-    return { managed:managedInvoiceTotals(records),totalCount:records.length,draftCount:records.filter((r) => r.status==='draft').length,submittedCount:records.filter((r) => isOutstandingStatus(r.status ?? '')).length,paidCount:records.filter((r) => r.status==='paid').length,overdueCount:records.filter((r) => isOverdue(r.status ?? '',r.due_date,now)).length,rejectedCount:records.filter((r) => r.status==='rejected').length,
+    return { totalCount:records.length,draftCount:records.filter((r) => r.status==='draft').length,submittedCount:records.filter((r) => isOutstandingStatus(r.status ?? '')).length,paidCount:records.filter((r) => r.status==='paid').length,overdueCount:records.filter((r) => isOverdue(r.status ?? '',r.due_date,now)).length,rejectedCount:records.filter((r) => r.status==='rejected').length,
       overdueNetAmount:Number.NaN,totalNetAmount:Number.NaN,claimedNetAmount:Number.NaN,claimedGrossAmount:Number.NaN,outstandingNetAmount:Number.NaN,paidNetAmount:Number.NaN,draftNetAmount:Number.NaN,rejectedNetAmount:Number.NaN };
   }
   return (records ?? []).reduce<BillingInvoiceSummary>(
@@ -554,10 +563,7 @@ export function summarizeBillingInvoiceLinkage(
     unlinkedCount: unlinkedSummary.totalCount,
     linkedNetAmount: linkedSummary.totalNetAmount,
     unlinkedNetAmount: unlinkedSummary.totalNetAmount,
-    linkedClaimedNetAmount: linkedSummary.claimedNetAmount,
     unlinkedClaimedNetAmount: unlinkedSummary.claimedNetAmount,
-    linkedOutstandingNetAmount: linkedSummary.outstandingNetAmount,
-    unlinkedOutstandingNetAmount: unlinkedSummary.outstandingNetAmount,
     linkedPaidNetAmount: linkedSummary.paidNetAmount,
     unlinkedPaidNetAmount: unlinkedSummary.paidNetAmount,
     linkedOverdueCount: linkedSummary.overdueCount,
@@ -567,10 +573,13 @@ export function summarizeBillingInvoiceLinkage(
   };
 }
 
-// project_submittals carries no funding_award_id column in the schema, so submittal
-// substantiation is attributed through the award's project; an explicit funding_award_id
-// on a submittal record (if a future schema adds the direct link) is authoritative and
-// excludes that record from project-level attribution.
+/**
+ * What backs each award. A submittal that names an award backs that award only.
+ * One that names none backs its project's award when the project has exactly
+ * one; with several, nothing says which award it belongs to, so it is counted
+ * apart and never supports a badge. `awards` must therefore be every award on
+ * those projects, and `submittals` must carry `funding_award_id`.
+ */
 export function summarizeAwardSubstantiation({
   awards,
   milestones,
@@ -578,13 +587,17 @@ export function summarizeAwardSubstantiation({
   managedOccurrences,
 }: {
   awards: FundingAwardSubstantiationAwardLike[] | null | undefined;
-  managedOccurrences?: Array<{award_id:string;revision_id:string;submittal_status:string|null;submitted_at:string|null;fulfillment_evidence:string|null;milestone_status?:string|null;actual_date?:string|null}>;
+  managedOccurrences?: ManagedAwardOccurrence[];
   milestones?: FundingAwardSubstantiationMilestoneLike[] | null;
   submittals?: FundingAwardSubstantiationSubmittalLike[] | null;
 }): Map<string, FundingAwardSubstantiationSummary> {
   const summaries = new Map<string, FundingAwardSubstantiationSummary>();
   const milestoneRecords = milestones ?? [];
   const submittalRecords = submittals ?? [];
+  const awardCountByProject = new Map<string, number>();
+  for (const { project_id: projectId } of awards ?? []) {
+    if (projectId) awardCountByProject.set(projectId, (awardCountByProject.get(projectId) ?? 0) + 1);
+  }
 
   for (const award of awards ?? []) {
     if (!award.id) {
@@ -599,11 +612,13 @@ export function summarizeAwardSubstantiation({
       continue;
     }
     const awardMilestones = milestoneRecords.filter((milestone) => milestone.funding_award_id === award.id);
-    const awardSubmittals = submittalRecords.filter((submittal) =>
-      award.latest_handoff_revision_id ? false : submittal.funding_award_id
-        ? submittal.funding_award_id === award.id
-        : Boolean(award.project_id) && submittal.project_id === award.project_id
+    const unlinkedSubmittals = submittalRecords.filter(
+      (submittal) => !submittal.funding_award_id && Boolean(award.project_id) && submittal.project_id === award.project_id
     );
+    const onlyAwardOnProject = awardCountByProject.get(award.project_id ?? "") === 1;
+    const awardSubmittals = submittalRecords
+      .filter((submittal) => submittal.funding_award_id === award.id)
+      .concat(onlyAwardOnProject ? unlinkedSubmittals : []);
 
     const obligationMilestone = awardMilestones.find((milestone) => milestone.milestone_type === "obligation") ?? null;
 
@@ -624,7 +639,7 @@ export function summarizeAwardSubstantiation({
     const milestoneCount = awardMilestones.length;
     const submittalCount = awardSubmittals.length;
     const readiness: FundingAwardSubstantiationReadiness =
-      !award.latest_handoff_revision_id && milestoneCount > 0 && submittalCount > 0
+      milestoneCount > 0 && submittalCount > 0
         ? "substantiated"
         : milestoneCount > 0 || submittalCount > 0
           ? "partial"
@@ -634,6 +649,7 @@ export function summarizeAwardSubstantiation({
       obligationMilestoneStatus: typeof obligationMilestone?.status === "string" ? obligationMilestone.status : null,
       milestoneCount,
       submittalCount,
+      ...(!onlyAwardOnProject && unlinkedSubmittals.length > 0 ? { unlinkedSubmittalCount: unlinkedSubmittals.length } : {}),
       latestSubmittalAt,
       readiness,
     });

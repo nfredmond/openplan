@@ -9,7 +9,7 @@ import type { PacketGeographyCorridor } from "@/lib/reports/geography-figure";
 import { renderReportPdf } from "@/lib/reports/pdf";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, verifiedCalendar, todayIn } from "@/lib/time/workspace-calendar";
 
 export const runtime = "nodejs";
 
@@ -218,7 +218,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pro
       upcomingCount: milestones.length + deliverableRead.count,
       generatedAt: generatedAt.toISOString(),
       // A calendar that could not be read prints its times as UTC and says so.
-      calendar: calendar.readError ? null : calendar,
+      calendar: verifiedCalendar(calendar),
     });
 
     const common = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };

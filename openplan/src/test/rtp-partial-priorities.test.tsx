@@ -1,3 +1,4 @@
+import { pagingFake } from "./helpers/paging-fake";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RTP_PRIORITY_CRITERIA } from "@/lib/rtp/priority-criteria";
@@ -36,7 +37,7 @@ function query(table: string) {
   for (const method of ["in", "not", "is", "order", "limit", "gte", "lte", "neq", "or"]) q[method] = () => q;
   q.maybeSingle = async () => result();
   q.single = async () => result();
-  q.range = async () => result();
+  q.range = pagingFake(result, { serverCap: 1000 }).range;
   q.then = (resolve: (value: ReturnType<typeof result>) => unknown) => Promise.resolve(result()).then(resolve);
   return q;
 }

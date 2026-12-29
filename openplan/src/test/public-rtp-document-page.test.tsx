@@ -1,3 +1,4 @@
+import { pagingFake } from "./helpers/paging-fake";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -98,6 +99,7 @@ function fakeQuery(tableName: string, columns: string, record: RecordedRead) {
     in: (column: string, values: unknown) => typeof q;
     order: () => typeof q;
     limit: () => typeof q;
+    range: (from: number, toInclusive: number) => Promise<unknown>;
     maybeSingle: () => Promise<FakeResult>;
     then: (resolve: (value: FakeResult) => unknown) => Promise<unknown>;
   } = {
@@ -111,6 +113,7 @@ function fakeQuery(tableName: string, columns: string, record: RecordedRead) {
     },
     order: () => q,
     limit: () => q,
+    range: pagingFake(() => resolveResult(), { serverCap: 1000 }).range,
     maybeSingle: async () => resolveResult(),
     then: (resolve) => Promise.resolve(resolveResult()).then(resolve),
   };
@@ -321,6 +324,21 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 // Projections
 // ---------------------------------------------------------------------------
+
+describe("public RTP document page: a plan with more projects than one database response holds", () => {
+  it("publishes all 1,001 projects and the last one's cost", async () => {
+    const [first] = tableData.project_rtp_cycle_links as Array<Record<string, unknown>>;
+    tableData.project_rtp_cycle_links = Array.from({ length: 1001 }, (_, index) => ({
+      ...first,
+      id: `link-${index + 1}`,
+      estimated_cost: index === 1000 ? "7654321" : "0",
+      projects: { id: `p${index + 1}`, workspace_id: WORKSPACE_ID, name: `Project ${index + 1}`, summary: null },
+    }));
+    const { container } = await renderPage();
+    expect(container.textContent).toContain("Project 1001");
+    expect(container.textContent).toContain("$7,654,321");
+  });
+});
 
 describe("public RTP document page — it asks the database for the columns it renders", () => {
   it("selects every cycle column the header, the review window, and the money need", async () => {

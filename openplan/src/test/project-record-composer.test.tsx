@@ -153,6 +153,51 @@ describe("ProjectRecordComposer — deliverable budget fields", () => {
     expect("assigneeUserId" in payload).toBe(false);
   });
 
+  // A browser accepts a five-digit year. The meeting was then saved with no time.
+  it("refuses a meeting time it cannot read and keeps what was typed", async () => {
+    render(
+      <ProjectRecordComposer
+        projectId={PROJECT_ID}
+        workspaceId={WORKSPACE_ID}
+        calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }}
+      />
+    );
+    fireEvent.click(screen.getByTestId("project-record-open-meeting"));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Design review" } });
+    fireEvent.change(screen.getByLabelText("Meeting date and time (America/Chicago)"), {
+      target: { value: "20277-12-10T08:00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add the meeting" }));
+
+    expect(await screen.findByText("Enter a date and time for the meeting.")).toBeInTheDocument();
+    expect(recordCalls(fetchMock)).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Add the meeting" })).toBeInTheDocument();
+  });
+
+  // The times were read on the browser's clock, while the lists and the edit
+  // form show the workspace's.
+  it("reads a meeting time on the workspace's clock and names it beside the field", async () => {
+    render(
+      <ProjectRecordComposer
+        projectId={PROJECT_ID}
+        workspaceId={WORKSPACE_ID}
+        calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }}
+      />
+    );
+    fireEvent.click(screen.getByTestId("project-record-open-meeting"));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Design review" } });
+    fireEvent.change(screen.getByLabelText("Meeting date and time (America/Chicago)"), {
+      target: { value: "2026-12-10T08:00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add the meeting" }));
+
+    await waitFor(() => expect(recordCalls(fetchMock)).toHaveLength(1));
+    const payload = JSON.parse(String(recordCalls(fetchMock)[0][1].body)) as Record<string, unknown>;
+    expect(payload.meetingAt).toBe("2026-12-10T14:00:00.000Z");
+  });
+
   it("omits the fields entirely when left blank — never sends 0", async () => {
     render(<ProjectRecordComposer projectId={PROJECT_ID} workspaceId={WORKSPACE_ID} calendar={CALENDAR} />);
     openDeliverableFlow();
@@ -193,13 +238,25 @@ describe("ProjectRecordComposer — dates of things that have happened", () => {
 
   it("stops a submission date at the end of today", () => {
     openDates("submittal", { Name: "Packet" });
-    expect(screen.getByLabelText("Submission date")).toHaveAttribute("max", "2026-12-24T23:59");
+    expect(screen.getByLabelText("Submission date (America/Los_Angeles)")).toHaveAttribute("max", "2026-12-24T23:59");
   });
 
   it("stops a decision date at today only once the decision has an outcome", () => {
     openDates("decision", { "Decision title": "Build the north side", Rationale: "More students walk there." });
-    expect(screen.getByLabelText("Decision date")).not.toHaveAttribute("max");
+    expect(screen.getByLabelText("Decision date (America/Los_Angeles)")).not.toHaveAttribute("max");
     fireEvent.change(screen.getByLabelText("Decision status"), { target: { value: "approved" } });
-    expect(screen.getByLabelText("Decision date")).toHaveAttribute("max", "2026-12-24T23:59");
+    expect(screen.getByLabelText("Decision date (America/Los_Angeles)")).toHaveAttribute("max", "2026-12-24T23:59");
   });
+});
+
+it("stops a time at the end of the UTC day when that is the clock it is typed on", () => {
+  // December 24 at 6 p.m. in Los Angeles. The field says UTC, where it is already December 25.
+  vi.useFakeTimers({ now: new Date("2026-12-25T02:00:00Z"), toFake: ["Date"] });
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ members: [] }) })));
+  render(<ProjectRecordComposer projectId={PROJECT_ID} workspaceId={WORKSPACE_ID} calendar={null} />);
+  fireEvent.click(screen.getByTestId("project-record-open-submittal"));
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Packet" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+  expect(screen.getByLabelText("Submission date (UTC, workspace calendar unavailable)")).toHaveAttribute("max", "2026-12-25T23:59");
+  vi.useRealTimers();
 });

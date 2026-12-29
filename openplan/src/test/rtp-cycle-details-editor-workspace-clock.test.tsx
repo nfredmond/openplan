@@ -21,14 +21,13 @@ describe("the review times in the plan details form", () => {
         rtpCycleId="rtp-1" initialTitle="Plan" initialGeographyLabel={null} initialHorizonStartYear={null}
         initialHorizonEndYear={null} initialAdoptionTargetDate="2026-10-01"
         initialPublicReviewOpenAt="2026-05-01T15:00:00+00:00" initialPublicReviewCloseAt={null}
-        initialSummary={null} initialAnchorLatitude={null} initialAnchorLongitude={null} timeZone="America/Denver"
+        initialSummary={null} initialAnchorLatitude={null} initialAnchorLongitude={null} calendar={{ timeZone: "America/Denver", source: "workspace_setting" }}
       />
     );
     fireEvent.click(screen.getByRole("button", { name: "Edit plan details" }));
-    expect(screen.getByText("Review times use America/Denver.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Public review opens")).toHaveValue("2026-05-01T09:00");
+    expect(screen.getByLabelText("Public review opens (America/Denver)")).toHaveValue("2026-05-01T09:00");
 
-    fireEvent.change(screen.getByLabelText("Public review closes"), { target: { value: "2026-06-15T23:00" } });
+    fireEvent.change(screen.getByLabelText("Public review closes (America/Denver)"), { target: { value: "2026-06-15T23:00" } });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toMatchObject({

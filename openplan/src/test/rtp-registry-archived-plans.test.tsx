@@ -84,7 +84,6 @@ function renderTable(overrides: Partial<Parameters<typeof RtpCycleRegistryTable>
       calendar={null}
       canSetTimeZone={false}
       transcriptionCountsUnavailable={false}
-      transcriptionCountsTruncated={false}
       {...overrides}
     />
   );
@@ -165,7 +164,6 @@ describe("money that cannot be compared is never totaled", () => {
         calendar={null}
       canSetTimeZone={false}
         transcriptionCountsUnavailable={false}
-        transcriptionCountsTruncated={false}
       />
     );
     rerender(row(Number.NaN));
@@ -205,14 +203,6 @@ describe("a cycle read out of a document says so", () => {
     expect(screen.queryByText(/Read from a document/i)).toBeNull();
   });
 
-  it("marks the counts as a floor when the scan hit its ceiling", () => {
-    renderTable({
-      transcriptionCountsTruncated: true,
-      typedCycles: [cycle({ ...CURRENT, transcription: { acceptedCount: 900, waitingCount: 100 } })],
-    });
-    expect(screen.getByText(/\(at least\)/)).toBeInTheDocument();
-  });
-
   it("shows no score, percentage or certainty anywhere on the row", () => {
     const { container } = renderTable({
       typedCycles: [cycle({ ...CURRENT, transcription: { acceptedCount: 18, waitingCount: 6 } })],
@@ -234,8 +224,6 @@ describe("a cycle read out of a document says so", () => {
   3. `transcriptionCountsUnavailable` short-circuited to `false`, so a failed
      read renders as no label at all →
      FAILED "says the counts are UNKNOWN when the read failed — never zero" (1).
-  4. The "(at least)" truncation marker removed →
-     FAILED "marks the counts as a floor when the scan hit its ceiling" (1).
-  5. The toggle hardcoded to `archived: true`, making it a one-way door →
+  4. The toggle hardcoded to `archived: true`, making it a one-way door →
      FAILED "offers the way back, and says so, once they are shown" (1).
 */

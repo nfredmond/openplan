@@ -1,4 +1,3 @@
-import { assertCompleteFundingRead } from "@/lib/grants/award-handoff";
 import { completeReportSourceReviewSummary, reportUncomparedSourceLabel, unassessedSourceLabels } from "@/lib/reports/source-review-posture";
 import { reportJurisdictionState } from "@/lib/reports/jurisdiction-freshness";
 import { objectRecord, type GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
@@ -10,10 +9,11 @@ import { isUuid } from "@/lib/uuid";
 import { ReportReadFailureDisclosure, ReportUnreadableShell } from "@/components/reports/report-read-failure-notice";
 import { RtpReportDetail } from "@/components/reports/rtp-report-detail";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
-import { buildPortfolioFundingSnapshot, buildProjectFundingSnapshot, type FundingAwardLike, type FundingInvoiceLike } from "@/lib/projects/funding";
+import { buildPortfolioFundingSnapshot, buildProjectFundingSnapshot } from "@/lib/projects/funding";
 import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, buildRtpPublicReviewSummary, currentRtpPublicReviewLabel } from "@/lib/rtp/catalog";
+import { groupByProject, readPlanCampaigns, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
   describeComparisonSnapshotAggregate,
@@ -195,17 +195,14 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
           .eq("rtp_cycle_id", report.rtp_cycle_id)
       : Promise.resolve({ data: [], error: null }),
     report.rtp_cycle_id
-      ? supabase
-          .from("project_rtp_cycle_links")
-          .select("id, project_id")
-          .eq("rtp_cycle_id", report.rtp_cycle_id)
+      ? readPlanProjectLinks<{ id: string; project_id: string }>(supabase, [report.rtp_cycle_id], "id, project_id")
       : Promise.resolve({ data: [], error: null }),
     report.rtp_cycle_id
-      ? supabase
-          .from("engagement_campaigns")
-          .select("id, rtp_cycle_chapter_id")
-          .eq("workspace_id", report.workspace_id)
-          .eq("rtp_cycle_id", report.rtp_cycle_id)
+      ? readPlanCampaigns<{ id: string; rtp_cycle_chapter_id: string | null }>(
+          supabase,
+          { id: report.rtp_cycle_id, workspace_id: report.workspace_id },
+          "id, rtp_cycle_chapter_id"
+        )
       : Promise.resolve({ data: [], error: null }),
   ]);
 
@@ -298,39 +295,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     ? ((rtpProjectLinks ?? []) as Array<{ project_id: string | null }>).map((link) => link.project_id).filter((value): value is string => Boolean(value))
     : [];
 
-  const [rtpFundingProfilesResult, rtpFundingAwardsResult, rtpFundingOpportunitiesResult, rtpBillingInvoicesResult] =
-    report.rtp_cycle_id && rtpLinkedProjectIds.length > 0
-      ? await Promise.all([
-          supabase
-            .from("project_funding_profiles")
-            .select("project_id, funding_need_amount, local_match_need_amount, updated_at")
-            .in("project_id", rtpLinkedProjectIds),
-          supabase
-            .from("funding_awards")
-            .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",{count:"exact"})
-            .in("project_id", rtpLinkedProjectIds),
-          supabase
-            .from("funding_opportunities")
-            .select("project_id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance",{count:"exact"})
-            .in("project_id", rtpLinkedProjectIds),
-          supabase
-            .from("billing_invoice_records")
-            .select("project_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",{count:"exact"})
-            .in("project_id", rtpLinkedProjectIds),
-        ])
-      : [
-          { data: [], error: null },
-          { data: [], error: null },
-          { data: [], error: null },
-          { data: [], error: null },
-        ];
-
-  const rtpFundingUnreadable = checkRtpFundingReads(reads, {
-    profiles: rtpFundingProfilesResult,
-    awards: rtpFundingAwardsResult,
-    opportunities: rtpFundingOpportunitiesResult,
-    invoices: rtpBillingInvoicesResult,
-  });
+  const rtpFunding = await readPlanFunding(supabase, rtpLinkedProjectIds);
+  const rtpFundingUnreadable = checkRtpFundingReads(reads, rtpFunding);
 
   const citationLinksUnreadable = reads.check("this report's saved run citations", {
     error: reportRunCitationLinks.error ? { message: "Saved run citations could not be read." } : null,
@@ -526,28 +492,11 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       : null;
     const storedRtpFundingSnapshot = asPortfolioFundingSnapshot(sourceContext?.rtpFundingSnapshot);
     const rtpFundingProfileByProjectId = new Map(
-      ((rtpFundingProfilesResult.data ?? []) as Array<{ project_id: string; funding_need_amount: number | null; local_match_need_amount: number | null; updated_at: string | null }>).map((profile) => [profile.project_id, profile])
+      (rtpFunding.profiles.data ?? []).map((profile) => [profile.project_id, profile])
     );
-    const rtpFundingAwardsByProjectId = new Map<string, Array<FundingAwardLike & { awarded_amount: number | string | null; match_amount: number | string | null; risk_flag: string | null; obligation_due_at: string | null; updated_at: string | null; created_at: string | null }>>();
-    const rtpFundingOpportunitiesByProjectId = new Map<string, Array<{ expected_award_amount: number | string | null; decision_state: string | null; opportunity_status: string | null; closes_at: string | null; updated_at: string | null; created_at: string | null }>>();
-    const rtpFundingInvoicesByProjectId = new Map<string, Array<FundingInvoiceLike & { status: string | null; amount: number | string | null; retention_percent: number | string | null; retention_amount: number | string | null; net_amount: number | string | null; due_date: string | null; invoice_date: string | null; created_at: string | null }>>();
-    for (const award of (rtpFundingAwardsResult.data ?? []) as Array<FundingAwardLike & { project_id: string; awarded_amount: number | string | null; match_amount: number | string | null; risk_flag: string | null; obligation_due_at: string | null; updated_at: string | null; created_at: string | null }>) {
-      const current = rtpFundingAwardsByProjectId.get(award.project_id) ?? [];
-      current.push(award);
-      rtpFundingAwardsByProjectId.set(award.project_id, current);
-    }
-    for (const opportunity of (rtpFundingOpportunitiesResult.data ?? []) as Array<{ project_id: string; expected_award_amount: number | string | null; decision_state: string | null; opportunity_status: string | null; closes_at: string | null; updated_at: string | null; created_at: string | null }>) {
-      const current = rtpFundingOpportunitiesByProjectId.get(opportunity.project_id) ?? [];
-      current.push(opportunity);
-      rtpFundingOpportunitiesByProjectId.set(opportunity.project_id, current);
-    }
-    for (const invoice of (rtpBillingInvoicesResult.data ?? []) as Array<FundingInvoiceLike & { project_id: string; status: string | null; amount: number | string | null; retention_percent: number | string | null; retention_amount: number | string | null; net_amount: number | string | null; due_date: string | null; invoice_date: string | null; created_at: string | null }>) {
-      const current = rtpFundingInvoicesByProjectId.get(invoice.project_id) ?? [];
-      current.push(invoice);
-      rtpFundingInvoicesByProjectId.set(invoice.project_id, current);
-    }
-    // Failed reads keep their named disclosure below; successful partial sets still refuse.
-    if (rtpLinkedProjectIds.length) assertCompleteFundingRead(...[rtpFundingAwardsResult, rtpFundingOpportunitiesResult, rtpBillingInvoicesResult].filter((result) => !result.error));
+    const rtpFundingAwardsByProjectId = groupByProject(rtpFunding.awards.data);
+    const rtpFundingOpportunitiesByProjectId = groupByProject(rtpFunding.opportunities.data);
+    const rtpFundingInvoicesByProjectId = groupByProject(rtpFunding.invoices.data);
     const currentRtpFundingSnapshot = buildPortfolioFundingSnapshot({
       projects: rtpLinkedProjectIds.map((projectId) => ({
         profile: rtpFundingProfileByProjectId.get(projectId) ?? null,
@@ -616,7 +565,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       <ReportReadFailureDisclosure reads={reads} workspaceUnavailable={Boolean(workspaceReadError)} />
       <RtpReportDetail
         {...reportPermissions}
-        calendar={loadedCalendar.readError ? null : loadedCalendar}
+        calendar={verifiedCalendar(loadedCalendar)}
         report={report}
         workspace={workspace}
         cycle={rtpCycle}

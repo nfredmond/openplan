@@ -84,11 +84,16 @@ export function ProgramReadinessCard({
   );
 }
 
-/** Cycle identity and timing, straight from the program row. */
+/**
+ * Cycle identity and timing, straight from the program row. The dates are on
+ * the workspace's clock with the zone named, as the form that takes them says.
+ * Printed on the server's, a deadline saved for 5 p.m. read as midnight the
+ * next day.
+ */
 export function ProgramCycleMetadataCard({
   program,
   linkedProjectCount,
-  workspaceCalendar,
+  calendar,
 }: {
   program: {
     funding_classification: string | null;
@@ -104,7 +109,7 @@ export function ProgramCycleMetadataCard({
   };
   linkedProjectCount: number;
   /** Null when the workspace calendar could not be read. Times then say UTC. */
-  workspaceCalendar: WorkspaceCalendar | null;
+  calendar: WorkspaceCalendar | null;
 }) {
   return (
     <article className="module-section-surface">
@@ -146,17 +151,17 @@ export function ProgramCycleMetadataCard({
         </div>
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
           <p className="text-label font-semibold text-muted-foreground">Nomination due</p>
-          <p className="mt-1 text-sm font-semibold text-foreground">{program.nomination_due_at ? formatWorkspaceRecordTime(program.nomination_due_at, workspaceCalendar) : "Not set"}</p>
+          <p className="mt-1 text-sm font-semibold text-foreground">{program.nomination_due_at ? formatWorkspaceRecordTime(program.nomination_due_at, calendar) : "Not set"}</p>
         </div>
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
           <p className="text-label font-semibold text-muted-foreground">Adoption target</p>
-          <p className="mt-1 text-sm font-semibold text-foreground">{program.adoption_target_at ? formatWorkspaceRecordTime(program.adoption_target_at, workspaceCalendar) : "Not set"}</p>
+          <p className="mt-1 text-sm font-semibold text-foreground">{program.adoption_target_at ? formatWorkspaceRecordTime(program.adoption_target_at, calendar) : "Not set"}</p>
         </div>
       </div>
 
       <div className="module-inline-list mt-5">
-        <span className="module-inline-item">Created {formatWorkspaceRecordTime(program.created_at, workspaceCalendar)}</span>
-        <span className="module-inline-item">Updated {formatWorkspaceRecordTime(program.updated_at, workspaceCalendar)}</span>
+        <span className="module-inline-item">Created {formatWorkspaceRecordTime(program.created_at, calendar)}</span>
+        <span className="module-inline-item">Updated {formatWorkspaceRecordTime(program.updated_at, calendar)}</span>
       </div>
     </article>
   );

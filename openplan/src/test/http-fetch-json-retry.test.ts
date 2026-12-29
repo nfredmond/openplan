@@ -168,6 +168,23 @@ describe("fetchJsonWithRetry", () => {
     expect(__fetchJsonResponseCacheSizeForTests()).toBe(1);
   });
 
+  it("returns the caller's empty answer for a 204, and keeps it only if the caller would", async () => {
+    // A failed request and an answer with no body both came back null, so a
+    // caller could not tell "nothing there" from "ask again".
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204, json: vi.fn() });
+    vi.stubGlobal("fetch", fetchMock as typeof fetch);
+    const options = { cacheTtlMs: 30_000, cacheKey: "cache:empty-answer", retries: 0, emptyBody: [] };
+
+    expect(await fetchJsonWithRetry("https://example.com/rows", undefined, options)).toEqual([]);
+    expect(await fetchJsonWithRetry("https://example.com/rows", undefined, options)).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const refused = { ...options, cacheKey: "cache:empty-refused", cacheWhen: (rows: unknown) => (rows as unknown[]).length > 0 };
+    expect(await fetchJsonWithRetry("https://example.com/rows", undefined, refused)).toEqual([]);
+    expect(await fetchJsonWithRetry("https://example.com/rows", undefined, refused)).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it("treats 204 responses as successful empty payloads and caches them", async () => {
     const jsonMock = vi.fn();
     const fetchMock = vi.fn().mockResolvedValue({

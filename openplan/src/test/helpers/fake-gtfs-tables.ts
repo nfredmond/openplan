@@ -85,13 +85,15 @@ function project(rows: Row[], projection: string | null): Row[] {
 
 /**
  * Answer a recorded query out of a table map, honouring filters, ordering,
- * windowing and the projection.
+ * windowing and the projection. `serverCap` is the most rows one response
+ * holds, whatever was asked for, as a server's own row cap does it: silently.
  */
-export function answerFromTables(tables: Record<string, Row[]>) {
+export function answerFromTables(tables: Record<string, Row[]>, serverCap = Number.POSITIVE_INFINITY) {
   return (query: RecordedQuery): QueryResponse => {
     const rows = tables[query.table];
     if (!rows) return { data: null, error: { message: `no such table: ${query.table}` } };
     const matched = rows.filter((row) => matchesOps(row, query));
-    return { data: project(applyWindow(applyOrder(matched, query), query), query.projection), error: null };
+    const window = applyWindow(applyOrder(matched, query), query).slice(0, serverCap);
+    return { data: project(window, query.projection), error: null };
   };
 }

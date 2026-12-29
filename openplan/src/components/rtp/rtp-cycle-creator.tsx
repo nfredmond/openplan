@@ -13,8 +13,8 @@ import {
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
 import { RTP_CYCLE_STATUS_OPTIONS } from "@/lib/rtp/catalog";
-import { instantFromWallClock, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
+import { UTC_TIME_ZONE, workspaceZoneLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type CreateResponse = {
   rtpCycleId: string;
@@ -74,13 +74,13 @@ const INITIAL_VALUES: RtpCycleValues = {
  * IT STILL DOES NOT NAVIGATE. A cycle is created from the board a planner is
  * working on, so the flow closes and the board refreshes underneath.
  */
-export function RtpCycleCreator({
-  timeZone = UTC_TIME_ZONE,
-}: {
-  /** The workspace's zone. Review times are typed on this clock, the one the plan shows them on. */
-  timeZone?: string;
+export function RtpCycleCreator({ calendar }: {
+  /** The workspace's calendar. The review window is entered on its clock, or on UTC without one. */
+  calendar: WorkspaceCalendar | null;
 }) {
   const router = useRouter();
+  const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
+  const zoneLabel = workspaceZoneLabel(calendar);
   // Drives the StudyAreaPicker only. `rtp_cycles` stores no boundary — the
   // cycle keeps a label and a display pin, not a geometry.
   const [pickerCorridorText, setPickerCorridorText] = useState("");
@@ -249,16 +249,11 @@ export function RtpCycleCreator({
               <Input {...flow.text("adoptionTargetDate")} type="date" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow
-              flow={flow}
-              name="publicReviewOpenAt"
-              label="Public review opens"
-              hint={`Review times use ${timeZone}.`}
-            >
+            <GuidedFlowRow flow={flow} name="publicReviewOpenAt" label={`Public review opens (${zoneLabel})`}>
               <Input {...flow.text("publicReviewOpenAt")} type="datetime-local" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="publicReviewCloseAt" label="Public review closes">
+            <GuidedFlowRow flow={flow} name="publicReviewCloseAt" label={`Public review closes (${zoneLabel})`}>
               <Input {...flow.text("publicReviewCloseAt")} type="datetime-local" />
             </GuidedFlowRow>
 
@@ -272,7 +267,7 @@ export function RtpCycleCreator({
         ),
       },
     ],
-    [pickerCorridorText, timeZone]
+    [pickerCorridorText, zoneLabel]
   );
 
   const flow = useGuidedFlow<RtpCycleValues>({
@@ -282,8 +277,8 @@ export function RtpCycleCreator({
     initialValues: INITIAL_VALUES,
     steps,
     onSubmit: async (values) => {
-      // Unchanged from the inline form, deliberately: same route, same keys,
-      // same "" → undefined, same ISO conversion on the two review timestamps.
+      // Same route, same keys, same "" → undefined as the inline form. The two
+      // review times are read on the workspace's clock, which the labels name.
       const response = await fetch("/api/rtp-cycles", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -294,8 +289,8 @@ export function RtpCycleCreator({
           horizonStartYear: values.horizonStartYear ? Number(values.horizonStartYear) : undefined,
           horizonEndYear: values.horizonEndYear ? Number(values.horizonEndYear) : undefined,
           adoptionTargetDate: values.adoptionTargetDate || undefined,
-          publicReviewOpenAt: instantFromWallClock(values.publicReviewOpenAt, timeZone) ?? undefined,
-          publicReviewCloseAt: instantFromWallClock(values.publicReviewCloseAt, timeZone) ?? undefined,
+          publicReviewOpenAt: typedInstant(values.publicReviewOpenAt, timeZone, "when public review opens") ?? undefined,
+          publicReviewCloseAt: typedInstant(values.publicReviewCloseAt, timeZone, "when public review closes") ?? undefined,
           summary: values.summary || undefined,
           anchorLatitude: values.anchorLatitude.trim() ? Number(values.anchorLatitude) : undefined,
           anchorLongitude: values.anchorLongitude.trim()

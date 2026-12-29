@@ -64,6 +64,7 @@ import {
   type RtpExportLinkedProject,
   type RtpExportNormalizedLinkedProject,
 } from "@/lib/rtp/export";
+import { groupByProject, readPlanCampaigns, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
 import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import { buildRtpProjectListCsv, rtpProjectListCsvFilename } from "@/lib/rtp/project-list-csv";
 import {
@@ -559,17 +560,8 @@ export async function buildRtpCycleExportInput(input: {
       .select(RTP_EXPORT_CHAPTER_COLUMNS)
       .eq("rtp_cycle_id", cycle.id)
       .order("sort_order", { ascending: true }),
-    supabase
-      .from("project_rtp_cycle_links")
-      // The exact count is how a list the server cut short is caught below.
-      .select(RTP_EXPORT_LINKED_PROJECT_COLUMNS, { count: "exact" })
-      .eq("rtp_cycle_id", cycle.id)
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("engagement_campaigns")
-      .select(RTP_EXPORT_CAMPAIGN_COLUMNS)
-      .eq("rtp_cycle_id", cycle.id)
-      .order("updated_at", { ascending: false }),
+    readPlanProjectLinks<RtpExportLinkedProject>(supabase, [cycle.id], RTP_EXPORT_LINKED_PROJECT_COLUMNS),
+    readPlanCampaigns<RtpExportCampaign>(supabase, cycle, RTP_EXPORT_CAMPAIGN_COLUMNS),
   ]);
 
   const sourceError = [chaptersResult.error, linksResult.error, campaignsResult.error].find(Boolean);
@@ -582,28 +574,9 @@ export async function buildRtpCycleExportInput(input: {
     }, sourceError.code ?? null);
   }
 
-  // The server caps one read (1,000 rows by default) and reports no error. A
-  // project list cut short would print as the whole plan, with a total that is
-  // too low, in the document, the PDF and the spreadsheet file alike.
-  const linkTotal = linksResult.count;
-  const linksRead = (linksResult.data ?? []).length;
-  if (typeof linkTotal === "number" && linkTotal > linksRead) {
-    return refusal("rtp_report_generation_project_list_cut_short", {
-      status: 500,
-      body: {
-        error: "This plan's project list could not be read in full",
-        hint: `The plan lists ${linkTotal} projects and ${linksRead} were read, so nothing was exported.`,
-      },
-      pending: false,
-      message: `project_rtp_cycle_links returned ${linksRead} of ${linkTotal} rows`,
-    });
-  }
-
   const chapters = (chaptersResult.data ?? []) as unknown as RtpExportChapter[];
-  const linkedProjects = normalizeRtpLinkedProjects(
-    (linksResult.data ?? []) as unknown as RtpExportLinkedProject[]
-  );
-  const campaigns = (campaignsResult.data ?? []) as unknown as RtpExportCampaign[];
+  const linkedProjects = normalizeRtpLinkedProjects(linksResult.data ?? []);
+  const campaigns = campaignsResult.data ?? [];
 
   const modelingEvidenceRead = await modelingEvidencePromise;
   const modelingEvidenceFailure = classifyModelingEvidenceReadFailure(modelingEvidenceRead);
@@ -616,42 +589,17 @@ export async function buildRtpCycleExportInput(input: {
     .map((link) => link.project?.id ?? null)
     .filter((value): value is string => Boolean(value));
 
-  const [fundingProfilesResult, fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult] =
-    linkedProjectIds.length > 0
-      ? await Promise.all([
-          supabase
-            .from("project_funding_profiles")
-            .select("project_id, funding_need_amount, local_match_need_amount, updated_at")
-            .in("project_id", linkedProjectIds),
-          supabase
-            .from("funding_awards")
-            .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", {count:"exact"})
-            .in("project_id", linkedProjectIds),
-          supabase
-            .from("funding_opportunities")
-            .select("project_id, expected_award_amount, decision_state, opportunity_status, closes_at, updated_at, created_at, has_source_backed_issuance", {count:"exact"})
-            .in("project_id", linkedProjectIds),
-          supabase
-            .from("billing_invoice_records")
-            .select("project_id, status, amount, retention_percent, retention_amount, net_amount, due_date, invoice_date, created_at, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, funding_award_id", {count:"exact"})
-            .in("project_id", linkedProjectIds),
-        ])
-      : [
-          { data: [], error: null },
-          { data: [], error: null },
-          { data: [], error: null },
-          { data: [], error: null },
-        ];
+  const funding = await readPlanFunding(supabase, linkedProjectIds);
 
   // These four reads are TOTALLED into the funding snapshot. A failure read as
   // `?? []` does not leave a gap a reader could notice — it prints $0 committed
   // and a fully unfunded portfolio, under the agency's name, in a document a
   // funder or a board keeps.
   const fundingError = [
-    fundingProfilesResult.error,
-    fundingAwardsResult.error,
-    fundingOpportunitiesResult.error,
-    billingInvoicesResult.error,
+    funding.profiles.error,
+    funding.awards.error,
+    funding.opportunities.error,
+    funding.invoices.error,
   ].find(Boolean);
   if (fundingError) {
     return refusal("rtp_report_funding_load_failed", {
@@ -662,69 +610,12 @@ export async function buildRtpCycleExportInput(input: {
     }, fundingError.code ?? null);
   }
 
-  if(linkedProjectIds.length && [fundingAwardsResult,fundingOpportunitiesResult,billingInvoicesResult].some((r)=>'count' in r && r.count!==r.data?.length))throw new Error("Complete award funding/terms/currency inputs unavailable; no partial RTP funding export accepted");
-
-  type FundingProfileRow = {
-    project_id: string;
-    funding_need_amount: number | null;
-    local_match_need_amount: number | null;
-    updated_at: string | null;
-  };
-  type FundingAwardRow = import("@/lib/projects/funding").FundingAwardLike & {
-    project_id: string;
-    awarded_amount: number | string | null;
-    match_amount: number | string | null;
-    risk_flag: string | null;
-    obligation_due_at: string | null;
-    updated_at: string | null;
-    created_at: string | null;
-  };
-  type FundingOpportunityRow = {
-    has_source_backed_issuance?: boolean;
-    project_id: string;
-    expected_award_amount: number | string | null;
-    decision_state: string | null;
-    opportunity_status: string | null;
-    closes_at: string | null;
-    updated_at: string | null;
-    created_at: string | null;
-  };
-  type FundingInvoiceRow = import("@/lib/grants/award-handoff").ManagedInvoice & {
-    project_id: string;
-    status: string | null;
-    amount: number | string | null;
-    retention_percent: number | string | null;
-    retention_amount: number | string | null;
-    net_amount: number | string | null;
-    due_date: string | null;
-    invoice_date: string | null;
-    created_at: string | null;
-  };
-
   const fundingProfileByProjectId = new Map(
-    ((fundingProfilesResult.data ?? []) as unknown as FundingProfileRow[]).map((profile) => [
-      profile.project_id,
-      profile,
-    ])
+    (funding.profiles.data ?? []).map((profile) => [profile.project_id, profile])
   );
-  const fundingAwardsByProjectId = new Map<string, FundingAwardRow[]>();
-  const fundingOpportunitiesByProjectId = new Map<string, FundingOpportunityRow[]>();
-  const fundingInvoicesByProjectId = new Map<string, FundingInvoiceRow[]>();
-  for (const award of (fundingAwardsResult.data ?? []) as unknown as FundingAwardRow[]) {
-    const current = fundingAwardsByProjectId.get(award.project_id) ?? [];
-    current.push(award);
-    fundingAwardsByProjectId.set(award.project_id, current);
-  }
-  for (const opportunity of (fundingOpportunitiesResult.data ?? []) as unknown as FundingOpportunityRow[]) {
-    const current = fundingOpportunitiesByProjectId.get(opportunity.project_id) ?? [];
-    current.push(opportunity);
-    fundingOpportunitiesByProjectId.set(opportunity.project_id, current);
-  }
-  for (const invoice of (billingInvoicesResult.data ?? []) as unknown as FundingInvoiceRow[]) {
-    const current = fundingInvoicesByProjectId.get(invoice.project_id) ?? [];
-    current.push(invoice);
-    fundingInvoicesByProjectId.set(invoice.project_id, current);
-  }
+  const fundingAwardsByProjectId = groupByProject(funding.awards.data);
+  const fundingOpportunitiesByProjectId = groupByProject(funding.opportunities.data);
+  const fundingInvoicesByProjectId = groupByProject(funding.invoices.data);
 
   const portfolioFundingSnapshot = buildPortfolioFundingSnapshot({
     projects: linkedProjectIds.map((projectId) => ({

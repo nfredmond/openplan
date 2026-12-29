@@ -1,7 +1,33 @@
 import { describe, expect, it } from "vitest";
 import { buildRtpAdoptionRecordProofSummary } from "@/lib/rtp/catalog";
 
+const LOS_ANGELES = { timeZone: "America/Los_Angeles", source: "workspace_setting" } as const;
+
 describe("buildRtpAdoptionRecordProofSummary", () => {
+  // A review closing at 5 p.m. Pacific on July 31 read "through 8/1/2027" on a UTC server.
+  it("states the review window on the workspace clock, with the zone named", () => {
+    const window = (calendar: typeof LOS_ANGELES | null) => buildRtpAdoptionRecordProofSummary({
+      status: "public_review",
+      adoptionTargetDate: "2027-09-15",
+      publicReviewOpenAt: "2027-07-01T16:00:00.000Z",
+      publicReviewCloseAt: "2027-08-01T00:00:00.000Z",
+      requiredChapterCount: 1,
+      requiredChaptersReadyForReviewCount: 0,
+      requiredChaptersCompleteCount: 1,
+      packetRecordCount: 1,
+      generatedPacketCount: 1,
+      calendar,
+    }).checks.find((check) => check.key === "public_review_window")?.detail;
+
+    expect(window(LOS_ANGELES)).toBe(
+      "Review window recorded: July 1, 2027 at 09:00 to July 31, 2027 at 17:00 (America/Los_Angeles)."
+    );
+    // Without a readable calendar the clock is UTC. The page says why, once.
+    expect(window(null)).toBe(
+      "Review window recorded: July 1, 2027 at 16:00 to August 1, 2027 at 00:00 (UTC)."
+    );
+  });
+
   it("marks the adoption record assembled only when the supervised proof checks are present", () => {
     const summary = buildRtpAdoptionRecordProofSummary({
       status: "public_review",
@@ -13,7 +39,7 @@ describe("buildRtpAdoptionRecordProofSummary", () => {
       requiredChaptersCompleteCount: 5,
       packetRecordCount: 1,
       generatedPacketCount: 1,
-      calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" },
+      calendar: LOS_ANGELES,
     });
 
     expect(summary.ready).toBe(true);
@@ -45,7 +71,7 @@ describe("buildRtpAdoptionRecordProofSummary", () => {
       requiredChaptersCompleteCount: 2,
       packetRecordCount: 1,
       generatedPacketCount: 0,
-      calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" },
+      calendar: LOS_ANGELES,
     });
 
     expect(summary.ready).toBe(false);
@@ -71,7 +97,7 @@ describe("buildRtpAdoptionRecordProofSummary", () => {
       requiredChaptersCompleteCount: 7,
       packetRecordCount: 0,
       generatedPacketCount: 0,
-      calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" },
+      calendar: LOS_ANGELES,
     });
 
     expect(summary.ready).toBe(false);

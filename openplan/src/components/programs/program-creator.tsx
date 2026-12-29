@@ -17,7 +17,7 @@ import {
   PROGRAM_STATUS_OPTIONS,
   PROGRAM_TYPE_OPTIONS,
 } from "@/lib/programs/catalog";
-import { instantFromWallClock, workspaceZoneLabel, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, typedInstant, workspaceZoneLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type ProjectOption = {
   id: string;
@@ -56,8 +56,9 @@ type ProgramValues = {
  *
  * WHAT DID NOT CHANGE. Same POST to `/api/programs`, same keys, same
  * `"" → undefined` on the optional text, same `Number()` on the fiscal years,
- * and `toIsoDateTime` still turns a blank OR an unparseable date into absent
- * rather than into an invalid string.
+ * and a blank date still becomes absent. The two dates are read on the
+ * workspace's clock, which the labels name, not the browser's, and a date that
+ * cannot be read is refused.
  *
  * `cycleName` AND `fundingClassification` ARE STILL SENT RAW, like the scenario
  * creator's blanks — the inline form never guarded them and a layout conversion
@@ -75,7 +76,7 @@ export function ProgramCreator({
 }: {
   projects: ProjectOption[];
   /** Dates are entered on the workspace calendar. Null when it could not be read; the dates are then UTC. */
-  calendar?: WorkspaceCalendar | null;
+  calendar: WorkspaceCalendar | null;
 }) {
   const router = useRouter();
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
@@ -315,8 +316,8 @@ export function ProgramCreator({
           cadenceLabel: values.cadenceLabel || undefined,
           fiscalYearStart: values.fiscalYearStart ? Number(values.fiscalYearStart) : undefined,
           fiscalYearEnd: values.fiscalYearEnd ? Number(values.fiscalYearEnd) : undefined,
-          nominationDueAt: instantFromWallClock(values.nominationDueAt, timeZone) ?? undefined,
-          adoptionTargetAt: instantFromWallClock(values.adoptionTargetAt, timeZone) ?? undefined,
+          nominationDueAt: typedInstant(values.nominationDueAt, timeZone, "the nomination deadline") ?? undefined,
+          adoptionTargetAt: typedInstant(values.adoptionTargetAt, timeZone, "the adoption target") ?? undefined,
           summary: values.summary || undefined,
         }),
       });

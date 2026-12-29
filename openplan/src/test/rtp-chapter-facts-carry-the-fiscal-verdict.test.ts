@@ -64,7 +64,7 @@ function factsWith(
   return buildRtpChapterFacts({
     chapter: CHAPTER,
     cycle: CYCLE,
-    calendar: null,
+    calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" },
     readiness,
     workflow: buildRtpCycleWorkflowSummary({ status: CYCLE.status, readiness }),
     linkedProjects: [],
@@ -192,6 +192,22 @@ describe("the dates a chapter draft may cite", () => {
     expect(claims).toContain("The target board adoption date on record is October 1, 2026.");
     expect(claims).toContain(
       "The public review window on record runs May 1, 2026 at 09:00 to June 15, 2026 at 23:00 (America/Denver)."
+    );
+  });
+});
+
+describe("RTP chapter facts state the public review window on the workspace clock", () => {
+  // The drafting model read "through 8/1/2027" for a review closing at 5 p.m. Pacific on July 31.
+  it("gives the closing day and time the planner entered, with the zone named", () => {
+    const claims = factsWith(null, {
+      cycle: {
+        ...CYCLE,
+        public_review_open_at: "2027-07-01T16:00:00.000Z",
+        public_review_close_at: "2027-08-01T00:00:00.000Z",
+      },
+    });
+    expect(claims).toContain(
+      "The public review window on record runs July 1, 2027 at 09:00 to July 31, 2027 at 17:00 (America/Los_Angeles)."
     );
   });
 });

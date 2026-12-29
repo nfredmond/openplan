@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ProgramReadinessCard } from "@/app/(app)/programs/[programId]/_components/program-overview-cards";
-import { buildProgramReadiness, buildProgramWorkflowSummary, formatFiscalWindow } from "@/lib/programs/catalog";
+import { buildProgramReadiness, buildProgramWorkflowSummary, formatFiscalWindow, summarizePursuedDollars } from "@/lib/programs/catalog";
 
 describe("program readiness helpers", () => {
   it("marks a package ready when metadata and linked evidence are present", () => {
@@ -120,5 +120,26 @@ describe("the program readiness card", () => {
     expect(readiness.nextSteps).toHaveLength(3);
     for (const step of readiness.nextSteps) expect(html.split(step)).toHaveLength(2);
     expect(html).toContain("3 of 8 items still missing.");
+  });
+});
+
+// The programs list and a cycle's page both total through this, so one call set gives one figure.
+describe("likely dollars across pursued calls", () => {
+  const call = (amount: number | null, change: Partial<Parameters<typeof summarizePursuedDollars>[0][number]> = {}) => ({
+    decision_state: "pursue", opportunity_status: "open", expected_award_amount: amount, has_source_backed_issuance: false, ...change,
+  });
+
+  it("leaves out a pursued call that already has an award notice on file", () => {
+    expect(summarizePursuedDollars([call(200000), call(300000, { has_source_backed_issuance: true })])).toEqual({
+      amount: 200000, note: "For calls you are pursuing.",
+    });
+    // A harmless difference stays counted: no notice, whatever the status says about opening.
+    expect(summarizePursuedDollars([call(200000), call(300000, { opportunity_status: "upcoming" })]).amount).toBe(500000);
+  });
+
+  it("does not count a call with only a notice as a pursued call missing its amount", () => {
+    expect(summarizePursuedDollars([call(null, { has_source_backed_issuance: true })])).toEqual({
+      amount: 0, note: "No calls are being pursued.",
+    });
   });
 });

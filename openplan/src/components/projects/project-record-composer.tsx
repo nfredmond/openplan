@@ -21,7 +21,7 @@ import {
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
 import { AssigneePicker } from "@/components/workspaces/assignee-picker";
-import { browserToday, todayIn, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { browserToday, todayIn, typedInstant, UTC_TIME_ZONE, workspaceZoneLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * The record types this composer can create, in the order it presents them.
@@ -76,8 +76,11 @@ type ProjectRecordComposerProps = {
    * a member of two workspaces can be looking at either.
    */
   workspaceId: string;
-  /** The workspace's calendar, which says what day it is for a date that has already happened. */
-  calendar: WorkspaceCalendar;
+  /**
+   * The workspace's calendar. Times are entered on its clock, or on UTC without
+   * one, and it says what day it is for a date that has already happened.
+   */
+  calendar: WorkspaceCalendar | null;
   /**
    * Which record types this instance offers. The project page splits its record
    * lanes across two tabs — what is owed in Delivery, what was decided in
@@ -141,10 +144,12 @@ function AssigneeRow({
  *
  * WHAT DID NOT CHANGE. Every field, every option, the same one POST to
  * `/api/projects/[projectId]/records` with byte-identical bodies — including
- * the three date conversions (`new Date(x).toISOString()` for the two
- * datetime-local fields and the submittal's submitted-at), the review cycle's
- * `parseInt(…) || 1`, and the deliverable's two `parseFloat`-or-`undefined`
- * numbers. Blank still means "not answered", not zero.
+ * the review cycle's `parseInt(…) || 1` and the deliverable's two
+ * `parseFloat`-or-`undefined` numbers. Blank still means "not answered", not
+ * zero.
+ *
+ * THE THREE TIMES ARE ON THE WORKSPACE'S CLOCK, AND SAY SO. They were read on
+ * the browser's, while the lists and the edit form show the workspace's.
  *
  * WHAT DID CHANGE, ON PURPOSE. The four titles that carried the browser's
  * `required` attribute are now declared required in the flow's step data. A
@@ -159,8 +164,12 @@ export function ProjectRecordComposer({
   recordTypes = PROJECT_RECORD_COMPOSER_TYPES,
 }: ProjectRecordComposerProps) {
   const router = useRouter();
+  const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
+  const zoneLabel = workspaceZoneLabel(calendar);
   /** The latest day the calendar offers for something that has already happened. */
-  const today = calendar.source === "utc_fallback" ? browserToday() : todayIn(calendar.timeZone);
+  const today = !calendar || calendar.source === "utc_fallback" ? browserToday() : todayIn(timeZone);
+  /** The same for a time, which is typed on the zone its label names. */
+  const latestTime = `${todayIn(timeZone)}T23:59`;
 
   // Presentation order is this component's, not the caller's: two tabs whose
   // lists were written in different orders would otherwise offer the same
@@ -453,8 +462,8 @@ export function ProjectRecordComposer({
             <GuidedFlowRow flow={flow} name="submittalDueDate" label="Due date">
               <Input type="date" {...flow.text("submittalDueDate")} />
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="submittalSubmittedAt" label="Submission date">
-              <Input type="datetime-local" max={`${today}T23:59`} {...flow.text("submittalSubmittedAt")} />
+            <GuidedFlowRow flow={flow} name="submittalSubmittedAt" label={`Submission date (${zoneLabel})`}>
+              <Input type="datetime-local" max={latestTime} {...flow.text("submittalSubmittedAt")} />
             </GuidedFlowRow>
           </div>
           <GuidedFlowRow flow={flow} name="submittalNotes" label="Notes">
@@ -495,9 +504,7 @@ export function ProjectRecordComposer({
         assigneeUserId: values.submittalAssignee ?? undefined,
         referenceNumber: values.submittalReferenceNumber,
         dueDate: values.submittalDueDate,
-        submittedAt: values.submittalSubmittedAt
-          ? new Date(values.submittalSubmittedAt).toISOString()
-          : undefined,
+        submittedAt: typedInstant(values.submittalSubmittedAt, timeZone, "the submittal") ?? undefined,
         reviewCycle: Number.parseInt(values.submittalReviewCycle, 10) || 1,
         notes: values.submittalNotes,
       }),
@@ -917,10 +924,10 @@ export function ProjectRecordComposer({
                 <option value="rejected">Rejected</option>
               </select>
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="decisionAt" label="Decision date">
+            <GuidedFlowRow flow={flow} name="decisionAt" label={`Decision date (${zoneLabel})`}>
               <Input
                 type="datetime-local"
-                max={flow.values.decisionStatus === "proposed" ? undefined : `${today}T23:59`}
+                max={flow.values.decisionStatus === "proposed" ? undefined : latestTime}
                 {...flow.text("decisionAt")}
               />
             </GuidedFlowRow>
@@ -955,7 +962,7 @@ export function ProjectRecordComposer({
         rationale: values.decisionRationale,
         status: values.decisionStatus,
         impactSummary: values.decisionImpact,
-        decidedAt: values.decisionAt ? new Date(values.decisionAt).toISOString() : undefined,
+        decidedAt: typedInstant(values.decisionAt, timeZone, "the decision") ?? undefined,
       }),
   });
 
@@ -987,7 +994,7 @@ export function ProjectRecordComposer({
             <Input {...flow.text("meetingTitle")} placeholder="Weekly project sync" />
           </GuidedFlowRow>
           <div className="grid gap-4 sm:grid-cols-2">
-            <GuidedFlowRow flow={flow} name="meetingAt" label="Meeting date and time">
+            <GuidedFlowRow flow={flow} name="meetingAt" label={`Meeting date and time (${zoneLabel})`}>
               <Input type="datetime-local" {...flow.text("meetingAt")} />
             </GuidedFlowRow>
             <GuidedFlowRow flow={flow} name="meetingAttendees" label="Attendees">
@@ -1029,7 +1036,7 @@ export function ProjectRecordComposer({
         recordType: "meeting",
         title: values.meetingTitle,
         notes: values.meetingNotes,
-        meetingAt: values.meetingAt ? new Date(values.meetingAt).toISOString() : undefined,
+        meetingAt: typedInstant(values.meetingAt, timeZone, "the meeting") ?? undefined,
         attendeesSummary: values.meetingAttendees,
       }),
   });

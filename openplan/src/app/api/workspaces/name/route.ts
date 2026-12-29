@@ -11,6 +11,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { BODY_LIMITS, readJsonWithLimit } from "@/lib/http/body-limit";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
@@ -40,6 +41,14 @@ export async function PATCH(request: NextRequest) {
   const startedAt = Date.now();
 
   try {
+    if (readAssistantExecutionSource(request) !== "manual") {
+      audit.warn("planner_agent_execution_refused");
+      return NextResponse.json(
+        { error: "Renaming a workspace is not a registered Planner Agent action. Rename it in workspace settings." },
+        { status: 403 }
+      );
+    }
+
     const bodyResult = await readJsonWithLimit(request, BODY_LIMITS.smallJson);
     if (!bodyResult.ok) {
       return bodyResult.response;

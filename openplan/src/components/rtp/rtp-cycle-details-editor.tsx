@@ -20,7 +20,7 @@ import { Loader2, PencilLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { dateTimeInputOf, instantFromWallClock } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, dateTimeInputOf, workspaceZoneLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 export type RtpCycleDetailsEditorProps = {
   rtpCycleId: string;
@@ -35,10 +35,11 @@ export type RtpCycleDetailsEditorProps = {
   initialAnchorLatitude: number | null;
   initialAnchorLongitude: number | null;
   /**
-   * The workspace's zone. The review times are read and written on this clock,
-   * the one the plan's pages show them on, not on the browser's.
+   * The workspace's calendar. The review window is shown and entered on its
+   * clock, or on UTC without one. It was the browser's, so opening and saving
+   * the form from another zone moved the window the plan prints.
    */
-  timeZone: string;
+  calendar: WorkspaceCalendar | null;
 };
 
 function toDateInput(value: string | null): string {
@@ -63,17 +64,19 @@ export function RtpCycleDetailsEditor({
   initialSummary,
   initialAnchorLatitude,
   initialAnchorLongitude,
-  timeZone,
+  calendar,
 }: RtpCycleDetailsEditorProps) {
   const router = useRouter();
+  const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
+  const zoneLabel = workspaceZoneLabel(calendar);
   const [isOpen, setIsOpen] = useState(false);
   const [title, setTitle] = useState(initialTitle);
   const [geographyLabel, setGeographyLabel] = useState(initialGeographyLabel ?? "");
   const [horizonStartYear, setHorizonStartYear] = useState(numberToInput(initialHorizonStartYear));
   const [horizonEndYear, setHorizonEndYear] = useState(numberToInput(initialHorizonEndYear));
   const [adoptionTargetDate, setAdoptionTargetDate] = useState(toDateInput(initialAdoptionTargetDate));
-  const [publicReviewOpenAt, setPublicReviewOpenAt] = useState(dateTimeInputOf(initialPublicReviewOpenAt, timeZone));
-  const [publicReviewCloseAt, setPublicReviewCloseAt] = useState(dateTimeInputOf(initialPublicReviewCloseAt, timeZone));
+  const [publicReviewOpenAt, setPublicReviewOpenAt] = useState(() => dateTimeInputOf(initialPublicReviewOpenAt, timeZone));
+  const [publicReviewCloseAt, setPublicReviewCloseAt] = useState(() => dateTimeInputOf(initialPublicReviewCloseAt, timeZone));
   const [summary, setSummary] = useState(initialSummary ?? "");
   const [anchorLatitude, setAnchorLatitude] = useState(numberToInput(initialAnchorLatitude));
   const [anchorLongitude, setAnchorLongitude] = useState(numberToInput(initialAnchorLongitude));
@@ -124,8 +127,8 @@ export function RtpCycleDetailsEditor({
           horizonStartYear: startYear,
           horizonEndYear: endYear,
           adoptionTargetDate: adoptionTargetDate || null,
-          publicReviewOpenAt: instantFromWallClock(publicReviewOpenAt, timeZone),
-          publicReviewCloseAt: instantFromWallClock(publicReviewCloseAt, timeZone),
+          publicReviewOpenAt: typedInstant(publicReviewOpenAt, timeZone, "when public review opens"),
+          publicReviewCloseAt: typedInstant(publicReviewCloseAt, timeZone, "when public review closes"),
           summary: summary.trim() || null,
           anchorLatitude: hasLatitude ? Number(anchorLatitude) : null,
           anchorLongitude: hasLongitude ? Number(anchorLongitude) : null,
@@ -223,7 +226,7 @@ export function RtpCycleDetailsEditor({
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <label htmlFor="rtp-edit-review-open" className="text-xs font-medium text-foreground">
-            Public review opens
+            Public review opens ({zoneLabel})
           </label>
           <Input
             id="rtp-edit-review-open"
@@ -234,7 +237,7 @@ export function RtpCycleDetailsEditor({
         </div>
         <div className="space-y-1">
           <label htmlFor="rtp-edit-review-close" className="text-xs font-medium text-foreground">
-            Public review closes
+            Public review closes ({zoneLabel})
           </label>
           <Input
             id="rtp-edit-review-close"
@@ -243,7 +246,6 @@ export function RtpCycleDetailsEditor({
             onChange={(event) => setPublicReviewCloseAt(event.target.value)}
           />
         </div>
-        <p className="text-label text-muted-foreground sm:col-span-2">Review times use {timeZone}.</p>
       </div>
 
       <div className="space-y-1">

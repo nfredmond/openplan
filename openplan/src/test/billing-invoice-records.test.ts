@@ -184,12 +184,8 @@ describe("billing invoice record helpers", () => {
       unlinkedCount: 2,
       linkedNetAmount: 7700,
       unlinkedNetAmount: 3500,
-      // Both links are claimed statuses, so the claimed side matches the census
-      // here; on the unlinked side the $1,500 draft is not a claim.
-      linkedClaimedNetAmount: 7700,
+      // The $1,500 draft is not a claim.
       unlinkedClaimedNetAmount: 2000,
-      linkedOutstandingNetAmount: 2700,
-      unlinkedOutstandingNetAmount: 2000,
       linkedPaidNetAmount: 5000,
       unlinkedPaidNetAmount: 0,
       linkedOverdueCount: 1,

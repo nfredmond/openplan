@@ -42,8 +42,12 @@ const redirectMock = vi.fn((..._args: unknown[]) => {
 });
 const routerRefreshMock = vi.fn();
 
+/** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
+const paged = (read: (...args: unknown[]) => unknown) => (...args: unknown[]) =>
+  pagingFake(() => read(...args), { serverCap: 1000 }).chain;
+
 const claimStatusInMock = vi.fn();
-const claimStatusSelectMock = vi.fn(() => ({ in: claimStatusInMock }));
+const claimStatusSelectMock = vi.fn(() => ({ in: paged(claimStatusInMock) }));
 const narrativeOrderMock = vi.fn();
 const narrativeEqTargetMock = vi.fn(() => ({ order: narrativeOrderMock }));
 const narrativeEqKindMock = vi.fn(() => ({ eq: narrativeEqTargetMock }));
@@ -83,12 +87,12 @@ const runsSelectMock = vi.fn(() => ({ in: runsInMock }));
 
 // model_runs: cited-run resolution (.in) and the attach-picker's succeeded-run
 // listing (.eq(...).eq(...).order(...).limit(...)).
-const modelRunsInMock = vi.fn(async (): Promise<{ data: unknown[]; error: null }> => ({ data: [], error: null }));
+const modelRunsInMock = vi.fn(async (..._args: unknown[]): Promise<{ data: unknown[]; error: null }> => ({ data: [], error: null }));
 const modelRunsLimitMock = vi.fn(async (): Promise<{ data: unknown[]; error: null }> => ({ data: [], error: null }));
 const modelRunsOrderMock = vi.fn(() => ({ limit: modelRunsLimitMock }));
 const modelRunsEqStatusMock = vi.fn(() => ({ order: modelRunsOrderMock }));
 const modelRunsEqMock = vi.fn(() => ({ eq: modelRunsEqStatusMock }));
-const modelRunsSelectMock = vi.fn(() => ({ eq: modelRunsEqMock, in: modelRunsInMock }));
+const modelRunsSelectMock = vi.fn(() => ({ eq: modelRunsEqMock, in: paged(modelRunsInMock) }));
 
 const countyRunsInMock = vi.fn(async () => ({ data: [], error: null }));
 const countyRunsSelectMock = vi.fn(() => ({ in: countyRunsInMock }));

@@ -1,4 +1,3 @@
-import { assertCompleteFundingRead } from "@/lib/grants/award-handoff";
 import { redirect } from "next/navigation";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
@@ -14,7 +13,7 @@ import {
 import { buildProjectGrantModelingEvidenceByProjectId } from "@/lib/grants/modeling-evidence";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import {
   buildRtpCycleReadiness,
   buildRtpCycleWorkflowSummary,
@@ -36,6 +35,8 @@ import {
 } from "./_components/_helpers";
 import type { PacketAttention, RtpPacketReportRow } from "./_components/_types";
 import { moduleMetadata } from "@/lib/ui/page-title";
+import { countPlanCopiedText, groupByProject, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
+import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 
 export const metadata = moduleMetadata("Regional plan (RTP)");
 
@@ -44,18 +45,6 @@ type RtpPageSearchParams = Promise<{
   packet?: string;
   archived?: string;
 }>;
-
-/**
- * How many staged transcription rows the registry will read across every cycle
- * in the workspace before it stops counting.
- *
- * An agency that transcribes a decade of prior plans can hold thousands of
- * them, and this page is already a heavy read. When the ceiling is reached the
- * counts on the rows are DISCLOSED as partial rather than shown as if they were
- * whole — a truncated count that looks complete is the same defect as a failed
- * read that looks empty.
- */
-const TRANSCRIPTION_COUNT_SCAN_LIMIT = 2000;
 
 type RtpCycleRow = {
   id: string;
@@ -78,38 +67,6 @@ type ProjectRtpLinkRow = {
   project_id: string;
   rtp_cycle_id: string;
   portfolio_role: string;
-};
-
-type ProjectFundingProfileRow = {
-  project_id: string;
-  funding_need_amount: number | null;
-  local_match_need_amount: number | null;
-};
-
-type FundingAwardRow = import("@/lib/projects/funding").FundingAwardLike & {
-  project_id: string;
-  awarded_amount: number | string;
-  match_amount: number | string;
-  risk_flag: string;
-  obligation_due_at: string | null;
-};
-
-type FundingOpportunityRow = {
-  project_id: string;
-  decision_state: string;
-  opportunity_status: string;
-  expected_award_amount: number | string | null;
-};
-
-type BillingInvoiceRow = {
-  project_id: string;
-  funding_award_id: string | null;
-  status: string;
-  amount: number | string | null;
-  retention_percent: number | string | null;
-  retention_amount: number | string | null;
-  net_amount: number | string | null;
-  due_date: string | null;
 };
 
 type ReportSectionRow = {
@@ -237,31 +194,24 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     ? null
     : (((defaultModelingClaimResult.data ?? []) as ModelingClaimDecisionDefaultRow[])[0]?.county_run_id ?? null);
   const rtpCycleIds = ((rtpCyclesData ?? []) as RtpCycleRow[]).map((cycle) => cycle.id);
-  const [projectRtpLinksResult, packetReportsResult, transcriptionCandidatesResult] = await Promise.all([
-    rtpCycleIds.length
-      ? supabase
-          .from("project_rtp_cycle_links")
-          .select("id, project_id, rtp_cycle_id, portfolio_role")
-          .in("rtp_cycle_id", rtpCycleIds)
-      : Promise.resolve({ data: [], error: null }),
-    rtpCycleIds.length
-      ? supabase
+  const [projectRtpLinksResult, packetReportsResult, copiedTextResult] = await Promise.all([
+    readPlanProjectLinks<ProjectRtpLinkRow>(supabase, rtpCycleIds, "id, project_id, rtp_cycle_id, portfolio_role"),
+    readEveryPageByIds<RtpPacketReportRow>(
+      rtpCycleIds,
+      (ids, from, to) =>
+        supabase
           .from("reports")
           .select("id, rtp_cycle_id, title, report_type, status, generated_at, latest_artifact_kind, updated_at")
-          .in("rtp_cycle_id", rtpCycleIds)
+          .in("rtp_cycle_id", ids)
           .eq("report_type", "board_packet")
           .order("updated_at", { ascending: false })
-      : Promise.resolve({ data: [], error: null }),
-    // What has been copied out of a plan DOCUMENT into each cycle. Two columns
-    // and nothing else: the registry says how many and how many are waiting,
-    // never what any of them say.
-    rtpCycleIds.length
-      ? supabase
-          .from("rtp_extraction_candidates")
-          .select("rtp_cycle_id, status")
-          .in("rtp_cycle_id", rtpCycleIds)
-          .limit(TRANSCRIPTION_COUNT_SCAN_LIMIT)
-      : Promise.resolve({ data: [], error: null }),
+          .order("id", { ascending: true })
+          .range(from, to),
+      "these plans have more board packets than could be read"
+    ),
+    // What has been copied out of a plan DOCUMENT into each cycle: how many and
+    // how many are waiting, never what any of them say.
+    countPlanCopiedText(supabase, rtpCycleIds),
   ]);
 
   /*
@@ -271,127 +221,64 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     finding this query is in no position to make.
   */
   const transcriptionReadFailed =
-    classifyRead(reads, "what has been copied out of this workspace's plan documents", transcriptionCandidatesResult) !==
-    "ok";
-  const transcriptionRows = transcriptionReadFailed
-    ? []
-    : ((transcriptionCandidatesResult.data ?? []) as Array<{ rtp_cycle_id: string; status: string }>);
-  const transcriptionCountsTruncated = transcriptionRows.length >= TRANSCRIPTION_COUNT_SCAN_LIMIT;
-  const transcriptionByCycleId = new Map<string, { acceptedCount: number; waitingCount: number }>();
-  for (const row of transcriptionRows) {
-    const current = transcriptionByCycleId.get(row.rtp_cycle_id) ?? { acceptedCount: 0, waitingCount: 0 };
-    if (row.status === "accepted") current.acceptedCount += 1;
-    if (row.status === "pending") current.waitingCount += 1;
-    transcriptionByCycleId.set(row.rtp_cycle_id, current);
-  }
+    classifyRead(reads, "what has been copied out of this workspace's plan documents", copiedTextResult) !== "ok";
 
   classifyRead(reads, "the projects linked to these cycles", projectRtpLinksResult);
-  const projectRtpLinks = projectRtpLinksResult.error
-    ? []
-    : ((projectRtpLinksResult.data ?? []) as ProjectRtpLinkRow[]);
-  const linkedProjectIds = [...new Set(projectRtpLinks.map((link) => link.project_id))];
+  const projectRtpLinks = projectRtpLinksResult.data ?? [];
+  const linkedProjectIds = projectRtpLinks.map((link) => link.project_id);
 
-  const [fundingProfilesResult, fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult, linkedProjectReportsResult] = await Promise.all([
-    linkedProjectIds.length
-      ? supabase
-          .from("project_funding_profiles")
-          .select("project_id, funding_need_amount, local_match_need_amount")
-          .in("project_id", linkedProjectIds)
-      : Promise.resolve({ data: [], error: null }),
-    linkedProjectIds.length
-      ? supabase
-          .from("funding_awards")
-          .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",{count:"exact"})
-          .in("project_id", linkedProjectIds)
-      : Promise.resolve({ data: [], error: null }),
-    linkedProjectIds.length
-      ? supabase
-          .from("funding_opportunities")
-          .select("project_id, decision_state, opportunity_status, expected_award_amount, has_source_backed_issuance",{count:"exact"})
-          .in("project_id", linkedProjectIds)
-      : Promise.resolve({ data: [], error: null }),
-    linkedProjectIds.length
-      ? supabase
-          .from("billing_invoice_records")
-          .select("project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",{count:"exact"})
-          .in("project_id", linkedProjectIds)
-      : Promise.resolve({ data: [], error: null }),
-    linkedProjectIds.length
-      ? supabase
+  const [funding, linkedProjectReportsResult] = await Promise.all([
+    readPlanFunding(supabase, linkedProjectIds),
+    readEveryPageByIds<ProjectReportRow>(
+      linkedProjectIds,
+      (ids, from, to) =>
+        supabase
           .from("reports")
           .select("id, project_id, title, updated_at, generated_at, latest_artifact_kind")
-          .in("project_id", linkedProjectIds)
+          .in("project_id", ids)
           .order("updated_at", { ascending: false })
-      : Promise.resolve({ data: [], error: null }),
+          .order("id", { ascending: true })
+          .range(from, to),
+      "the linked projects have more reports than could be read"
+    ),
   ]);
 
   const fundingStates = [
-    classifyRead(reads, "funding records for the linked projects", fundingProfilesResult),
-    classifyRead(reads, "committed awards for the linked projects", fundingAwardsResult),
-    classifyRead(reads, "pursued funding for the linked projects", fundingOpportunitiesResult),
-    classifyRead(reads, "reimbursement invoices for the linked projects", billingInvoicesResult),
+    classifyRead(reads, "funding records for the linked projects", funding.profiles),
+    classifyRead(reads, "committed awards for the linked projects", funding.awards),
+    classifyRead(reads, "pursued funding for the linked projects", funding.opportunities),
+    classifyRead(reads, "reimbursement invoices for the linked projects", funding.invoices),
   ];
   const fundingSchemaPending = fundingStates.includes("pending_schema");
   classifyRead(reads, "reports for the linked projects", linkedProjectReportsResult);
-  const fundingProfiles = fundingProfilesResult.error
-    ? []
-    : ((fundingProfilesResult.data ?? []) as ProjectFundingProfileRow[]);
-  // Failed reads keep their disclosure; successful reads still require complete source sets.
-  if (linkedProjectIds.length) {
-    assertCompleteFundingRead(
-      ...[fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult].filter((result) => !result.error)
-    );
-  }
-  const fundingAwards = fundingAwardsResult.error
-    ? []
-    : ((fundingAwardsResult.data ?? []) as FundingAwardRow[]);
-  const fundingOpportunities = fundingOpportunitiesResult.error
-    ? []
-    : ((fundingOpportunitiesResult.data ?? []) as FundingOpportunityRow[]);
-  const billingInvoices = billingInvoicesResult.error
-    ? []
-    : ((billingInvoicesResult.data ?? []) as BillingInvoiceRow[]);
 
-  const linkedProjectReports = linkedProjectReportsResult.error
-    ? []
-    : ((linkedProjectReportsResult.data ?? []) as ProjectReportRow[]);
-  const linkedProjectReportIds = linkedProjectReports.map((r) => r.id);
-  const linkedProjectReportArtifactsResult = linkedProjectReportIds.length
-    ? await supabase
+  const linkedProjectReports = linkedProjectReportsResult.data ?? [];
+  const linkedProjectReportArtifactsResult = await readEveryPageByIds<ProjectReportArtifactRow>(
+    linkedProjectReports.map((report) => report.id),
+    (ids, from, to) =>
+      supabase
         .from("report_artifacts")
         .select("report_id, generated_at, metadata_json")
-        .in("report_id", linkedProjectReportIds)
+        .in("report_id", ids)
         .order("generated_at", { ascending: false })
-    : { data: [], error: null };
+        .order("id", { ascending: true })
+        .range(from, to),
+    "the linked projects' reports have more files than could be read"
+  );
   classifyRead(reads, "the generated report artifacts", linkedProjectReportArtifactsResult);
-  const linkedProjectReportArtifacts = linkedProjectReportArtifactsResult.error
-    ? []
-    : ((linkedProjectReportArtifactsResult.data ?? []) as ProjectReportArtifactRow[]);
   const projectGrantModelingEvidenceByProjectId = buildProjectGrantModelingEvidenceByProjectId(
     linkedProjectReports,
-    linkedProjectReportArtifacts
+    linkedProjectReportArtifactsResult.data ?? []
   );
 
-  const fundingProfileByProjectId = new Map(fundingProfiles.map((profile) => [profile.project_id, profile]));
-  const fundingAwardsByProjectId = new Map<string, FundingAwardRow[]>();
-  const fundingOpportunitiesByProjectId = new Map<string, FundingOpportunityRow[]>();
-  const fundingInvoicesByProjectId = new Map<string, BillingInvoiceRow[]>();
-  for (const award of fundingAwards) {
-    const current = fundingAwardsByProjectId.get(award.project_id) ?? [];
-    current.push(award);
-    fundingAwardsByProjectId.set(award.project_id, current);
-  }
-  for (const opportunity of fundingOpportunities) {
-    const current = fundingOpportunitiesByProjectId.get(opportunity.project_id) ?? [];
-    current.push(opportunity);
-    fundingOpportunitiesByProjectId.set(opportunity.project_id, current);
-  }
-  for (const invoice of billingInvoices) {
-    if (!invoice.funding_award_id) continue;
-    const current = fundingInvoicesByProjectId.get(invoice.project_id) ?? [];
-    current.push(invoice);
-    fundingInvoicesByProjectId.set(invoice.project_id, current);
-  }
+  const fundingProfileByProjectId = new Map(
+    (funding.profiles.data ?? []).map((profile) => [profile.project_id, profile])
+  );
+  const fundingAwardsByProjectId = groupByProject(funding.awards.data);
+  const fundingOpportunitiesByProjectId = groupByProject(funding.opportunities.data);
+  const fundingInvoicesByProjectId = groupByProject(
+    (funding.invoices.data ?? []).filter((invoice) => invoice.funding_award_id)
+  );
 
   const linksByCycleId = new Map<string, ProjectRtpLinkRow[]>();
   for (const link of projectRtpLinks) {
@@ -404,9 +291,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   // must not offer to make one: it could be a second copy.
   const packetsUnavailable =
     classifyRead(reads, "the board packet records for these cycles", packetReportsResult) !== "ok";
-  const packetReports = packetReportsResult.error
-    ? []
-    : ((packetReportsResult.data ?? []) as RtpPacketReportRow[]);
+  const packetReports = packetReportsResult.data ?? [];
   const latestPacketReportByCycleId = new Map<string, RtpPacketReportRow>();
   for (const report of packetReports) {
     if (!latestPacketReportByCycleId.has(report.rtp_cycle_id)) {
@@ -415,19 +300,21 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   }
 
   const latestPacketReportIds = [...latestPacketReportByCycleId.values()].map((report) => report.id);
-  const packetSectionsResult = latestPacketReportIds.length
-    ? await supabase
+  const packetSectionsResult = await readEveryPageByIds<ReportSectionRow>(
+    latestPacketReportIds,
+    (ids, from, to) =>
+      supabase
         .from("report_sections")
         .select("id, report_id, section_key, enabled, sort_order")
-        .in("report_id", latestPacketReportIds)
-    : { data: [], error: null };
+        .in("report_id", ids)
+        .order("id", { ascending: true })
+        .range(from, to),
+    "these board packets have more sections than could be read"
+  );
 
   classifyRead(reads, "the section layout of those packets", packetSectionsResult);
-  const packetSections = packetSectionsResult.error
-    ? []
-    : ((packetSectionsResult.data ?? []) as ReportSectionRow[]);
   const packetSectionsByReportId = new Map<string, ReportSectionRow[]>();
-  for (const section of packetSections) {
+  for (const section of packetSectionsResult.data ?? []) {
     const current = packetSectionsByReportId.get(section.report_id) ?? [];
     current.push(section);
     packetSectionsByReportId.set(section.report_id, current);
@@ -546,9 +433,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           const evidence = projectGrantModelingEvidenceByProjectId.get(link.project_id);
           return evidence?.leadComparisonReport.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED;
         }).length,
-        transcription: transcriptionReadFailed
-          ? null
-          : transcriptionByCycleId.get(cycle.id) ?? { acceptedCount: 0, waitingCount: 0 },
+        transcription: copiedTextResult.data?.get(cycle.id) ?? null,
       };
     });
 
@@ -636,7 +521,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         actions={
           canCreatePlans ? (
             <div id="create-rtp-cycle" className="scroll-mt-24">
-              <RtpCycleCreator timeZone={calendar.timeZone} />
+              <RtpCycleCreator calendar={verifiedCalendar(calendar)} />
             </div>
           ) : null
         }
@@ -671,10 +556,9 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           archivedCycleCount={archivedCycleCount}
           packetsUnavailable={packetsUnavailable}
           canMakePackets={canAccessWorkspaceAction("reports.write", membership.role)}
-          calendar={calendar.readError ? null : calendar}
+          calendar={verifiedCalendar(calendar)}
           canSetTimeZone={canAccessWorkspaceAction("workspace.configure", membership.role)}
           transcriptionCountsUnavailable={transcriptionReadFailed}
-          transcriptionCountsTruncated={transcriptionCountsTruncated}
         />
       )}
     </section>

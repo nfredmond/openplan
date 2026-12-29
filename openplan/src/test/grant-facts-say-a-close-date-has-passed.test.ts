@@ -4,7 +4,7 @@ import {
   buildOpportunityFactList,
   type OpportunityEvidenceBundle,
 } from "@/lib/grants/narrative-evidence";
-import { isClosingSoonFundingOpportunity } from "@/lib/operations/funding-decision-status";
+import { isFundingWindowClosingSoon } from "@/lib/operations/funding-decision-status";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 
 /**
@@ -88,7 +88,7 @@ describe("grant facts state whether a recorded deadline has passed", () => {
     // still counts the call as closing soon; the fact must not say "passed".
     const now = "2026-10-01T05:00:00Z";
     expect(isDeadlinePast("2026-09-30", new Date(now))).toBe(false);
-    expect(isClosingSoonFundingOpportunity({ opportunityStatus: "open", closesAt: "2026-09-30" }, new Date(now))).toBe(true);
+    expect(isFundingWindowClosingSoon({ opportunityStatus: "open", decisionState: "monitor", closesAt: "2026-09-30" }, new Date(now))).toBe(true);
     const facts = claims({}, now);
     expect(facts).toContain(
       "The recorded close date for this opportunity is 2026-09-30, the day before today's date (2026-10-01, UTC); that day has not ended everywhere, so the close date may have passed."
