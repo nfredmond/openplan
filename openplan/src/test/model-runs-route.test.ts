@@ -89,7 +89,8 @@ vi.mock("@/lib/observability/audit", () => ({
   createApiAuditLogger: (...args: unknown[]) => createApiAuditLoggerMock(...args),
 }));
 
-vi.mock("@/lib/data-sources/census", () => ({
+vi.mock("@/lib/data-sources/census", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/data-sources/census")>()),
   fetchCensusForCorridor: (...args: unknown[]) => fetchCensusForCorridorMock(...args),
 }));
 
@@ -672,6 +673,32 @@ describe("/api/models/[modelId]/runs", () => {
     expect(mockAudit.error).toHaveBeenCalledWith(
       "sketch_abm_model_run_failed",
       expect.objectContaining({ modelId: MODEL_ID, message: "census upstream unavailable" })
+    );
+  });
+
+  it("gives the real cause when census figures were withheld, and the old one when there were none", async () => {
+    const launch = async (clip: Record<string, unknown>) => {
+      fetchCensusForCorridorMock.mockResolvedValue({ tracts: [], totalPopulation: 0, totalCommuters: 0, clip });
+      const response = await postModelRun(launchRequest({ engineKey: "sketch_abm" }), {
+        params: Promise.resolve({ modelId: MODEL_ID }),
+      });
+      expect(response.status).toBe(500);
+      return ((await response.json()) as { error: string }).error;
+    };
+    const none = { status: "empty", corridorTracts: 0, countyTracts: 0, counties: 0 };
+
+    expect(await launch({ ...none, counties: 2, countiesNotRead: 1 })).toBe(
+      "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Run the analysis again."
+    );
+    expect(modelRunUpdateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "failed",
+        error_message:
+          "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Run the analysis again.",
+      })
+    );
+    expect(await launch(none)).toBe(
+      "Census returned no census tracts in the study-area counties; the sketch activity model has no zones to run."
     );
   });
 
