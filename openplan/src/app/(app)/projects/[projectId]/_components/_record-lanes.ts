@@ -1,6 +1,6 @@
 import { milestoneObligationMetOn, withAwardObligation } from "@/lib/projects/award-obligation";
 import type { ReadFailureLog } from "@/lib/ui/read-failures";
-import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
+import { looksLikePendingSchema, readPendingSchemaMissingColumn } from "@/lib/supabase/pending-schema";
 import type {
   DecisionRow,
   IssueRow,
@@ -110,13 +110,18 @@ function boundRows<Row>(rows: Row[] | null): { rows: Row[]; truncated: boolean }
 
 type Lane = (typeof LANES)[keyof typeof LANES];
 
-function readLane(supabase: ProjectRecordLaneSupabaseLike, projectId: string, lane: Lane) {
-  return supabase
+async function readLane(supabase: ProjectRecordLaneSupabaseLike, projectId: string, lane: Lane) {
+  const read = (columns: string) => supabase
     .from(lane.table)
-    .select(lane.columns)
+    .select(columns)
     .eq("project_id", projectId)
     .order("updated_at", { ascending: false })
     .limit(PROJECT_LANE_READ_BOUND + 1);
+  if (lane !== LANES.decisions) return read(lane.columns);
+  const result = await read(`${lane.columns}, decision_kind`);
+  return readPendingSchemaMissingColumn(result.error?.message, lane.table) === "decision_kind"
+    ? read(lane.columns)
+    : result;
 }
 
 function checkLane(

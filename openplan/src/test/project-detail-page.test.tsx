@@ -3617,8 +3617,24 @@ describe("ProjectDetailPage", () => {
       expect(Boolean(screen.queryByTestId("project-funding-award-creator"))).toBe(role === "owner");
     });
 
+    it.each([
+      ["budget_clear", "Retitled", true],
+      ["other", "Project budget of $0.00 cleared", false],
+    ] as const)("uses the decision kind before the wording on Funding: %s", async (kind, title, needsApproval) => {
+      decisionsLimitMock.mockResolvedValueOnce({
+        data: [{ id: "clear", status: "approved", decision_kind: kind, title,
+          impact_summary: "No project budget is entered. Approved December 1, 2026.", decided_at: "2026-12-01T20:00:00Z" }],
+        error: null,
+      });
+      await renderPage("funding");
+      expect(decisionsSelectMock).toHaveBeenCalledWith(expect.stringContaining("decision_kind"));
+      expect(Boolean(screen.queryByLabelText("Reason for the change"))).toBe(needsApproval);
+    });
+
     it("recognizes a cleared budget on the Funding tab", async () => {
       decisionsLimitMock.mockResolvedValueOnce({
+        data: null, error: { code: "42703", message: "column project_decisions.decision_kind does not exist" },
+      }).mockResolvedValueOnce({
         data: [{ id: "clear", status: "approved", title: "Project budget of $0.00 cleared",
           impact_summary: "No project budget is entered. Approved December 1, 2026.", decided_at: "2026-12-01T20:00:00Z" }],
         error: null,
@@ -3633,7 +3649,7 @@ describe("ProjectDetailPage", () => {
       decisionsLimitMock.mockResolvedValueOnce(denied);
       // The page's list read, then the history lookup behind it.
       const lookup: Record<string, unknown> = { maybeSingle: () => Promise.resolve(denied) };
-      for (const verb of ["eq", "like", "limit"]) lookup[verb] = () => lookup;
+      for (const verb of ["eq", "or", "like", "limit"]) lookup[verb] = () => lookup;
       decisionsEqMock.mockReturnValueOnce({ order: decisionsOrderMock }).mockReturnValueOnce(lookup as never);
       await renderPage("funding");
       const notice = screen.getByText("Budget history could not be read. Reload before entering a budget.");

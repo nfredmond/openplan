@@ -29,9 +29,27 @@ BEGIN
       WHERE oid = to_regprocedure('public.change_program_links(uuid,jsonb,jsonb)')
         AND prosrc LIKE '%FOR UPDATE%' AND prosrc LIKE '%final_count > 500 AND final_count > prior_count%'
     UNION ALL
-    SELECT 'authenticated caller functions', count(*), 1
+    SELECT 'nullable decision kind without a default', count(*), 1
+      FROM pg_catalog.pg_attribute
+      WHERE attrelid = 'public.project_decisions'::regclass AND attname = 'decision_kind'
+        AND atttypid = 'text'::regtype AND NOT attnotnull AND NOT atthasdef AND NOT attisdropped
+    UNION ALL
+    SELECT 'decision insert still requires a writer', count(*), 1
+      FROM pg_catalog.pg_policy p JOIN pg_catalog.pg_class c ON c.oid = p.polrelid
+      WHERE c.oid = 'public.project_decisions'::regclass AND c.relrowsecurity
+        AND p.polname = 'project_decisions_writer_only_insert' AND NOT p.polpermissive AND p.polcmd = 'a'
+        AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%workspace_member_can_write%'
+    UNION ALL
+    SELECT 'clear checks amount and writes a typed decision', count(*), 1
       FROM pg_catalog.pg_proc
-      WHERE oid IN (to_regprocedure('public.change_program_links(uuid,jsonb,jsonb)'))
+      WHERE oid = to_regprocedure('public.clear_project_budget(uuid,uuid,numeric,jsonb)')
+        AND prosrc LIKE '%budget_amount = p_from%' AND prosrc LIKE '%INSERT INTO public.project_decisions%'
+        AND prosrc LIKE '%auth.uid(), ''budget_clear''%'
+    UNION ALL
+    SELECT 'authenticated caller functions', count(*), 2
+      FROM pg_catalog.pg_proc
+      WHERE oid IN (to_regprocedure('public.change_program_links(uuid,jsonb,jsonb)'),
+                    to_regprocedure('public.clear_project_budget(uuid,uuid,numeric,jsonb)'))
         AND NOT prosecdef AND proconfig = ARRAY['search_path=""'] AND provolatile = 'v'
         AND has_function_privilege('authenticated', oid, 'EXECUTE')
         AND NOT has_function_privilege('anon', oid, 'EXECUTE')

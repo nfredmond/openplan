@@ -2,11 +2,13 @@ import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readBudgetClear } from "@/lib/projects/budget-history";
+import { missingWriteRpc } from "@/lib/supabase/pending-schema";
 import { executeSql, queryCatalog, resolveLocalDbContainer } from "./helpers/live-catalog";
 import { getLocalSupabaseEnv, LIVE_RLS, liveClient } from "./local-supabase-env";
 
 /**
- * Migrations 20261229000100 to 20261229000300 through the real Data API.
+ * Migrations 20261229000100 to 20261229000500 through the real Data API.
  *
  * One person can edit in two workspaces, so row access alone lets them pair one
  * workspace's record with the other's. Each link is tried four ways: to the
@@ -431,6 +433,59 @@ live("links between records stay inside one workspace", () => {
       expect((await removeAccount(other)).error).toBeNull();
     }
   }, 60_000);
+
+  it("reads an approved budget clear written by the old app", async () => {
+    const project = await add(service, "projects", { workspace_id: a.workspace, name: "Legacy" });
+    expect(await readBudgetClear(person, project)).toBe(false);
+    const id = await add(person, "project_decisions", {
+      project_id: project, title: "Project budget of $0.00 cleared", status: "approved",
+      rationale: "Synthetic", impact_summary: "No project budget is entered. Approved December 1, 2026.",
+    });
+    expect(await readBudgetClear(person, project)).toBe(true);
+    expect((await service.from("project_decisions").select("decision_kind").eq("id", id).single()).data)
+      .toEqual({ decision_kind: null });
+  });
+
+  it("clears the exact budget only if its approved decision also saves", async () => {
+    const workspace = await add(service, "workspaces", { name: "Synthetic", slug: `budget-${randomUUID()}` });
+    workspaces.push(workspace);
+    const project = await add(service, "projects", { workspace_id: workspace, name: "Synthetic", budget_amount: "100.01" });
+    const program = await add(service, "programs", programRow({ workspace }));
+    const decision = { id: randomUUID(), title: "Approved removal", rationale: "Synthetic reason",
+      impact_summary: "Synthetic", decided_at: "2026-12-01T20:00:00Z", created_by: randomUUID(), project_id: b.project, status: "rejected" };
+    const clear = (from = "100.01", id = decision.id) => person.rpc("clear_project_budget", {
+      p_project_id: project, p_workspace_id: workspace, p_from: from, p_decision: { ...decision, id },
+    });
+    const budget = () => queryCatalog(container, `SELECT coalesce(budget_amount::text,'cleared') FROM public.projects WHERE id = '${project}'`);
+    const outside = await clear();
+    expect(missingWriteRpc(outside.error, "clear_project_budget")).toBe(false);
+    expect(outside).toMatchObject({ error: null, data: null });
+    const member = await service.from("workspace_members").insert({ workspace_id: workspace, user_id: personId, role: "viewer" });
+    expect(member.error).toBeNull();
+    expect(await clear()).toMatchObject({ error: null, data: null });
+    expect((await person.rpc("change_program_links", { p_program_id: program, p_add: [], p_remove: [] })).error)
+      .toMatchObject({ code: "P0002" });
+    expect(budget()).toEqual(["100.01"]);
+    expect((await service.from("workspace_members").update({ role: "member" }).eq("workspace_id", workspace)).error).toBeNull();
+    expect(await clear("100.02")).toMatchObject({ data: null, error: null });
+    const duplicate = await add(person, "project_decisions", { project_id: project, title: "Unrelated", rationale: "Synthetic" });
+    expect((await clear("100.01", duplicate)).error).toMatchObject({ code: "23505" });
+    expect(budget()).toEqual(["100.01"]);
+    expect(await readBudgetClear(person, project)).toBe(false);
+
+    const saved = await clear();
+    expect(saved.error).toBeNull();
+    expect(saved.data).toMatchObject({ id: project, budget_amount: null, updated_at: expect.any(String) });
+    expect(budget()).toEqual(["cleared"]);
+    expect((await person.from("project_decisions").select("project_id, created_by, status, decision_kind, rationale")
+      .eq("id", decision.id).single()).data).toEqual({
+      project_id: project, created_by: personId, status: "approved", decision_kind: "budget_clear", rationale: decision.rationale,
+    });
+    expect((await person.from("project_decisions").update({ title: "Edited" }).eq("id", decision.id).select("id")).data).toHaveLength(1);
+    expect(await readBudgetClear(person, project)).toBe(true);
+    expect(await clear()).toMatchObject({ data: null, error: null });
+    expect((await service.from("workspaces").delete().eq("id", workspace).select("id")).data).toHaveLength(1);
+  }, 30_000);
 
   it("leaves an old crossing row editable and lets its parents be deleted", async () => {
     const otherSet = await add(service, "scenario_sets", { workspace_id: b.workspace, project_id: b.project, title: "Synthetic" });
