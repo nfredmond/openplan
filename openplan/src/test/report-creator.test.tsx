@@ -241,7 +241,7 @@ describe("ReportCreator", () => {
     expect(screen.getByText(/1 packet is current\./i)).toBeInTheDocument();
   });
 
-  it("defaults to the latest workspace county run with structured claim evidence and submits it", async () => {
+  it("defaults to the project's latest county run with structured claim evidence and submits it", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ reportId: "report-123" }), {
         status: 201,
@@ -258,6 +258,7 @@ describe("ReportCreator", () => {
           {
             id: "county-run-latest-no-claim",
             workspace_id: "workspace-1",
+            project_id: "project-1",
             runName: "Latest raw county run",
             geographyLabel: "Nevada County",
             stage: "manifest-imported",
@@ -270,6 +271,7 @@ describe("ReportCreator", () => {
           {
             id: "county-run-screening",
             workspace_id: "workspace-1",
+            project_id: "project-1",
             runName: "Nevada County assignment screening",
             geographyLabel: "Nevada County, CA",
             stage: "validated-screening",
@@ -324,6 +326,7 @@ describe("ReportCreator", () => {
           {
             id: "county-run-claim-grade",
             workspace_id: "workspace-1",
+            project_id: "project-1",
             runName: "Claim-grade assignment run",
             geographyLabel: "Nevada County, CA",
             stage: "validated-screening",
