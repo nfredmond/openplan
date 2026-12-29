@@ -56,6 +56,8 @@ import {
   DEFAULT_PAGED_READ_SIZE,
   readEveryPage,
 } from "@/lib/supabase/paged-read";
+import { BILLING_INVOICE_STATUSES } from "@/lib/invoicing/invoice-records";
+import { SETTLED_INVOICE_STATUSES } from "@/lib/work/deadlines";
 import { withAwardObligation } from "@/lib/projects/award-obligation";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -79,6 +81,7 @@ export const PORTFOLIO_LANE_IDS = [
   "deliverables",
   "milestones",
   "submittals",
+  "project_invoices",
   "spend_entries",
   "billed_lines",
 ] as const;
@@ -126,6 +129,14 @@ export type PortfolioSubmittalRow = {
   status: string | null;
   due_date: string | null;
 };
+/** A reimbursement request on the project, the Delivery tab's "Invoices". Not a client invoice. */
+export type PortfolioInvoiceRow = {
+  id: string;
+  project_id: string;
+  invoice_number: string | null;
+  status: string | null;
+  due_date: string | null;
+};
 export type PortfolioSpendRow = {
   project_id: string;
   deliverable_id: string | null;
@@ -147,6 +158,7 @@ export type ProjectPortfolioInputs = {
   deliverables: PortfolioLane<PortfolioDeliverableRow>;
   milestones: PortfolioLane<PortfolioMilestoneRow>;
   submittals: PortfolioLane<PortfolioSubmittalRow>;
+  projectInvoices: PortfolioLane<PortfolioInvoiceRow>;
   spendEntries: PortfolioLane<PortfolioSpendRow>;
   billedLines: PortfolioLane<PortfolioBilledLineRow>;
   /**
@@ -191,7 +203,7 @@ type LaneSpec = {
   workspaceFilterColumn: string;
   /** Column the rows are grouped by. `projects` groups by its own id. */
   groupColumn: string;
-  /** Restrict to a value set (client invoices: billed statuses only). */
+  /** Restrict to a value set (client invoices: billed statuses only; project invoices: open ones). */
   inFilter?: { column: string; values: readonly string[] };
 };
 
@@ -201,6 +213,8 @@ type LaneSpec = {
  * avoids dragging void and draft invoices across the wire.
  */
 const BILLED_INVOICE_STATUSES = ["sent", "paid"] as const;
+
+const OPEN_PROJECT_INVOICE_STATUSES = BILLING_INVOICE_STATUSES.filter((status) => !SETTLED_INVOICE_STATUSES.includes(status));
 
 const PROJECT_EMBED = "projects!inner(id, workspace_id)";
 
@@ -235,6 +249,14 @@ const LANE_SPECS: readonly LaneSpec[] = [
     select: `id, project_id, title, status, due_date, ${PROJECT_EMBED}`,
     workspaceFilterColumn: "projects.workspace_id",
     groupColumn: "project_id",
+  },
+  {
+    id: "project_invoices",
+    table: "billing_invoice_records",
+    select: "id, project_id, invoice_number, status, due_date",
+    workspaceFilterColumn: "workspace_id",
+    groupColumn: "project_id",
+    inFilter: { column: "status", values: OPEN_PROJECT_INVOICE_STATUSES },
   },
   {
     id: "spend_entries",
@@ -319,7 +341,7 @@ function emptyLane<TRow>(outcome: PortfolioLaneOutcome): PortfolioLane<TRow> {
   return { byProjectId: new Map<string, TRow[]>(), outcome };
 }
 
-/** Read the six lanes in parallel and group each by project. */
+/** Read the seven lanes in parallel and group each by project. */
 export async function loadProjectPortfolioInputs(
   supabase: unknown,
   options: LoadProjectPortfolioOptions
@@ -335,6 +357,7 @@ export async function loadProjectPortfolioInputs(
     deliverables: "project deliverables",
     milestones: "project milestones",
     submittals: "project submittals",
+    project_invoices: "project invoices",
     spend_entries: "project spend ledgers",
     billed_lines: "client invoices billed to these projects",
   };
@@ -348,6 +371,7 @@ export async function loadProjectPortfolioInputs(
       deliverables: emptyLane(idle),
       milestones: emptyLane(idle),
       submittals: emptyLane(idle),
+      projectInvoices: emptyLane(idle),
       spendEntries: emptyLane(idle),
       billedLines: emptyLane(idle),
       deliverableBudgetColumnsPending: false,
@@ -440,6 +464,7 @@ export async function loadProjectPortfolioInputs(
     deliverables: lane<PortfolioDeliverableRow>("deliverables"),
     milestones: lane<PortfolioMilestoneRow>("milestones"),
     submittals: lane<PortfolioSubmittalRow>("submittals"),
+    projectInvoices: lane<PortfolioInvoiceRow>("project_invoices"),
     spendEntries: lane<PortfolioSpendRow>("spend_entries"),
     billedLines: { byProjectId: billedByProject, outcome: invoiceLane.outcome },
     deliverableBudgetColumnsPending,

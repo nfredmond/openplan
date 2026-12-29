@@ -38,7 +38,7 @@ type Row = Record<string, unknown>;
 type Db = Record<string, Row[]>;
 
 /**
- * The embeds these six lanes use. Deliberately local to this file rather than
+ * The embeds these lanes use. Deliberately local to this file rather than
  * shared with `helpers/fake-my-work-tables.ts`: that fake models eight OTHER
  * tables and two of these relations (spend entries, invoice line items) are not
  * in it. Its select-parsing rules are the same ones, restated for the three
@@ -289,6 +289,10 @@ function buildDb(): Db {
     active_project_submittals: [
       { id: "s1", project_id: P2, title: "Authorization packet", status: "draft", due_date: "2026-08-18" },
     ],
+    billing_invoice_records: [
+      { id: "bi-paid", workspace_id: WS_A, project_id: P1, invoice_number: "R-1", status: "paid", due_date: "2026-07-01" },
+      { id: "bi-other", workspace_id: WS_B, project_id: P_OTHER, invoice_number: "R-1", status: "submitted", due_date: "2026-07-01" },
+    ],
     project_spend_entries: [
       { id: "sp1", project_id: P1, deliverable_id: "d1", amount: "15000.00", entry_date: "2026-07-01" },
       { id: "sp-other", project_id: P_OTHER, deliverable_id: null, amount: "500.00", entry_date: "2026-07-01" },
@@ -337,6 +341,7 @@ describe("the portfolio loader asks for the columns the table renders", () => {
     expect(fake.selects.project_deliverables).toContain("due_date");
     expect(fake.selects.active_project_milestones).toContain("target_date");
     expect(fake.selects.active_project_submittals).toContain("due_date");
+    expect(fake.selects.billing_invoice_records).toContain("due_date");
     expect(fake.selects.projects).toContain("budget_amount");
     expect(fake.selects.client_invoices).toContain("client_invoice_line_items(deliverable_id, amount)");
   });
@@ -354,6 +359,7 @@ describe("the portfolio loader asks for the columns the table renders", () => {
     // burn assertions below survive this filter being widened) — this asserts
     // the row cap is not spent on invoices that can never count.
     expect(fake.filtersSeen.client_invoices).toContain("in:status");
+    expect(fake.filtersSeen.billing_invoice_records).toEqual(expect.arrayContaining(["eq:workspace_id", "in:status"]));
   });
 
   it("scopes every join-scoped lane through a load-bearing !inner embed", () => {
@@ -384,7 +390,7 @@ describe("the portfolio loader asks for the columns the table renders", () => {
 });
 
 describe("the next-deadline column", () => {
-  it("names the soonest open dated record across all three kinds, and counts what is overdue", async () => {
+  it("names the soonest open dated record across every kind, and counts what is overdue", async () => {
     const { summary } = await summarize();
     const p1 = summary.rows.find((row) => row.id === P1);
     expect(p1?.deadlines.available).toBe(true);
@@ -402,6 +408,31 @@ describe("the next-deadline column", () => {
     // The submittal on 08-18 beats both of P2's deliverables.
     expect(p2?.deadlines.next).toMatchObject({ kind: "submittal", dueOn: "2026-08-18", isOverdue: false });
     expect(p2?.deadlines.overdueCount).toBe(0);
+  });
+
+  it("counts an unpaid project invoice past its date, and no draft, paid or rejected one", async () => {
+    const p2 = async (status: string, due_date = "2026-03-05") => {
+      const db = buildDb();
+      db.billing_invoice_records.push({ id: "bi-1", workspace_id: WS_A, project_id: P2, invoice_number: "R-7", status, due_date });
+      return (await summarize(db)).summary.rows.find((row) => row.id === P2)!.deadlines;
+    };
+    const base = (await summarize()).summary.rows.find((row) => row.id === P2)!.deadlines;
+    for (const status of ["internal_review", "submitted", "approved_for_payment"]) {
+      expect(await p2(status), status).toMatchObject({
+        next: { kind: "invoice", title: "Invoice R-7", dueOn: "2026-03-05", isOverdue: true },
+        overdueCount: 1, openDatedCount: base.openDatedCount + 1,
+      });
+    }
+    for (const status of ["draft", "paid", "rejected"]) expect(await p2(status), status).toEqual(base);
+    // A draft whose date is still ahead is listed, as on the project's own page.
+    expect(await p2("draft", "2026-08-17")).toMatchObject({ next: { kind: "invoice", isOverdue: false }, overdueCount: 0 });
+  });
+
+  it("withholds the dates when project invoices could not be read", async () => {
+    const { summary } = await summarize(buildDb(), { billing_invoice_records: "permission denied for table" });
+    expect(summary.rows[0].deadlines).toMatchObject({ available: false, next: null });
+    expect(summary.rows[0].deadlines.unavailableReason).toContain("project invoices");
+    expect(summary.rows[0].burn.available).toBe(true);
   });
 
   it.each(["submitted", "revise_and_resubmit"])("does not count a %s submittal as next due or overdue", async (status) => {
@@ -714,7 +745,7 @@ describe("the loader reads with the caller's client only", () => {
       path.join(process.cwd(), "src/lib/projects/portfolio-queries.ts"),
       "utf8"
     );
-    // Four of these six lanes have no workspace_id of their own. A service-role
+    // Four of these lanes have no workspace_id of their own. A service-role
     // read of them would be a cross-tenant leak with nothing left to stop it.
     expect(source).not.toContain("createServiceRoleClient");
     expect(source).not.toContain("SERVICE_ROLE");
