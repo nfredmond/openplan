@@ -738,7 +738,7 @@ export async function ReimbursementLane({
                       Supporting documents: {invoice.supporting_docs_status ? titleCase(invoice.supporting_docs_status).toLowerCase() : "unavailable"}
                     </StatusBadge>
                     {invoice.funding_award_id ? <StatusBadge tone="neutral" className="max-w-full whitespace-normal [overflow-wrap:anywhere]">Award {invoice.fundingAward?.title ?? "name unavailable"}</StatusBadge> : null}
-                    {isFocusedRow ? <StatusBadge tone="info">Focused from triage</StatusBadge> : null}
+                    {isFocusedRow ? <StatusBadge tone="info">Selected</StatusBadge> : null}
                     {isJustRelinkedRow ? <StatusBadge tone="success">Relink just saved</StatusBadge> : null}
                     {exactMatchFundingAward ? <StatusBadge tone="info">Possible award link</StatusBadge> : null}
                     {riskState.title ? <StatusBadge tone={riskState.tone ?? "neutral"}>{riskState.title}</StatusBadge> : null}

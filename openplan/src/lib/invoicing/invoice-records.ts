@@ -711,7 +711,7 @@ function priorityReasonForTier(tier: number): string {
     case 3:
       return "Unlinked invoice still needs award attachment.";
     case 4:
-      return "Award-linked but already overdue, operator follow-up is needed.";
+      return "Award-linked but already overdue. Follow up on payment.";
     case 5:
       return "Award-linked and still outstanding in the payment flow.";
     default:
