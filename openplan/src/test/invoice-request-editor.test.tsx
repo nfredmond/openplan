@@ -1,0 +1,149 @@
+import React from "react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const refreshMock = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshMock }) }));
+
+import { InvoiceRequestEditor, type EditableInvoiceRequest } from "@/components/invoicing/invoice-request-editor";
+
+const openedAt = "2026-12-20T18:00:00.123456+00:00";
+const request: EditableInvoiceRequest = {
+  id: "99999999-9999-4999-8999-999999999999", status: "draft", updated_at: openedAt, invoice_number: "INV-1",
+  consultant_name: null, billing_basis: "lump_sum", amount: 10500, retention_percent: 5,
+  period_start: "2026-10-01", period_end: "2026-10-31", invoice_date: "2026-11-02", due_date: null,
+  submitted_to: "Funder office", notes: null, supporting_docs_status: "pending", currency_code: null,
+};
+
+let fetchMock: ReturnType<typeof vi.fn>;
+function answer(body: unknown, ok = true) {
+  fetchMock.mockResolvedValueOnce({ ok, json: async () => body });
+}
+function sent() {
+  return JSON.parse((fetchMock.mock.calls.at(-1) as [string, RequestInit])[1].body as string) as Record<string, unknown>;
+}
+function show(overrides: Partial<EditableInvoiceRequest> = {}, canWrite = true) {
+  return render(<InvoiceRequestEditor workspaceId="w1" request={{ ...request, ...overrides }} canWrite={canWrite} />);
+}
+const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const openForm = () => fireEvent.click(screen.getByRole("button", { name: "Edit INV-1" }));
+const saveButton = () => screen.getByRole("button", { name: "Save changes" });
+
+beforeEach(() => {
+  fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("correcting a saved reimbursement request", () => {
+  it("opens on the saved values and sends only the corrected amount", async () => {
+    show();
+    openForm();
+    expect(screen.getByLabelText("Request number")).toHaveFocus();
+    expect(screen.getByLabelText("Period start")).toHaveValue("2026-10-01");
+    expect(saveButton()).toBeDisabled();
+
+    type("Gross amount", "1050.00");
+    expect(screen.getByText("Retention $52.50 · Net $997.50")).toBeInTheDocument();
+    answer({ warnings: [{ message: "Check the obligation date." }] });
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls[0][0]).toBe(`/api/invoicing/invoices/${request.id}`);
+    expect(sent()).toEqual({ workspaceId: "w1", edit: { amount: "1050.00" }, editedFrom: openedAt });
+    expect(await screen.findByRole("status")).toHaveTextContent("Changes saved. Check the obligation date.");
+    expect(screen.queryByLabelText("Gross amount")).toBeNull();
+  });
+
+  it("keeps keyboard focus on the request when a form closes", async () => {
+    show();
+    openForm();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("group", { name: "Actions for INV-1" })).toHaveFocus();
+
+    fireEvent.click(screen.getByRole("button", { name: "Update document status" }));
+    expect(screen.getByLabelText("Supporting documents")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Supporting documents"), { target: { value: "complete" } });
+    answer({});
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("group", { name: "Actions for INV-1" })).toHaveFocus());
+  });
+
+  it("does not count the same amount written another way as a change", () => {
+    show();
+    openForm();
+    type("Gross amount", "10500.00");
+    type("Retention %", "5.0");
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it("keeps what was typed when the save is refused", async () => {
+    show();
+    openForm();
+    type("Gross amount", "1050");
+    type("Notes", "Typed again");
+    answer({ error: "This request changed. Reload and try again." }, false);
+    fireEvent.click(saveButton());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Reload and try again.");
+    expect(screen.getByLabelText("Gross amount")).toHaveValue("1050");
+    expect(screen.getByLabelText("Notes")).toHaveValue("Typed again");
+    expect(refreshMock).not.toHaveBeenCalled();
+  });
+
+  it("compares with the request as it was opened, even after the page refreshes", async () => {
+    const view = show();
+    openForm();
+    type("Notes", "Mine");
+    view.rerender(
+      <InvoiceRequestEditor workspaceId="w1" canWrite request={{ ...request, amount: 700, updated_at: "2026-12-20T19:00:00+00:00" }} />
+    );
+    answer({ error: "This request changed. Reload and try again." }, false);
+    fireEvent.click(saveButton());
+    await screen.findByRole("alert");
+    // The untouched amount is not sent back over the newer one.
+    expect(sent()).toEqual({ workspaceId: "w1", edit: { notes: "Mine" }, editedFrom: openedAt });
+  });
+
+  it.each([
+    ["Gross amount", "0", "Enter a gross amount above zero."],
+    ["Gross amount", "1,050", "Enter the gross amount as a plain number, such as 1050.00, and retention from 0 to 100."],
+    ["Request number", " ", "Enter the request number."],
+    ["Period end", "2026-09-01", "The period cannot end before it starts."],
+  ])("asks for a correction when %s is %j", (label, value, problem) => {
+    show();
+    openForm();
+    type(label, value);
+    expect(screen.getByText(problem)).toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it("shows the currency of a request bound to award terms", () => {
+    show({ currency_code: "EUR" });
+    openForm();
+    expect(screen.getByText(/Retention EUR\s525\.00 · Net EUR\s9,975\.00/)).toBeInTheDocument();
+  });
+
+  it("offers no amount once the request leaves draft, but still takes the document status", async () => {
+    const view = show();
+    openForm();
+    view.rerender(<InvoiceRequestEditor workspaceId="w1" canWrite request={{ ...request, status: "submitted" }} />);
+    expect(screen.queryByLabelText("Gross amount")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit INV-1" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Update document status" }));
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    type("Supporting documents", "complete");
+    answer({});
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Document status saved.");
+    expect(sent()).toEqual({ workspaceId: "w1", supportingDocsStatus: "complete" });
+  });
+
+  it.each([["paid", true], ["rejected", true], ["draft", false]] as const)("offers nothing on a %s request when canWrite is %s", (status, canWrite) => {
+    expect(show({ status }, canWrite).container).toBeEmptyDOMElement();
+  });
+});

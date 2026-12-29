@@ -7,6 +7,13 @@ vi.mock("@/lib/data-sources/http", () => ({
 }));
 
 import { fetchTransitAccessForBbox } from "@/lib/data-sources/transit";
+import { bboxAreaSquareMiles } from "@/lib/data-sources/transit/bbox";
+import {
+  gtfsServiceLevelMethod,
+  resolveTransitMethod,
+  transitFrequencyHalfNote,
+} from "@/lib/data-sources/transit/method";
+import { buildMetricDeltas } from "@/lib/analysis/compare";
 import {
   GROUPABLE_SERVICE_LEVEL_FIELDS,
   GTFS_CORRIDOR_STOP_COLUMNS,
@@ -144,11 +151,61 @@ function twoOperatorWorkspace() {
   };
 }
 
-function fetchWith(tables: Record<string, Row[]>) {
-  const recorder = createRecordingSupabase(answerFromTables(tables));
+function fetchWith(tables: Record<string, Row[]>, boundary?: unknown, serverCap?: number) {
+  const recorder = createRecordingSupabase(answerFromTables(tables, serverCap));
   return {
     recorder,
-    run: () => fetchTransitAccessForBbox(BBOX, { workspaceId: WORKSPACE_ID, client: recorder.client }),
+    run: () =>
+      fetchTransitAccessForBbox(BBOX, {
+        workspaceId: WORKSPACE_ID,
+        client: recorder.client,
+        ...(boundary === undefined ? {} : { boundary }),
+      }),
+  };
+}
+
+/**
+ * A band along the rectangle's diagonal, one hundredth of a degree to each
+ * side. Its bounding rectangle is BBOX exactly, and it covers 19% of it: the
+ * rectangle less two right triangles with 0.09 degree legs.
+ */
+const DIAGONAL_CORRIDOR = {
+  type: "Polygon",
+  coordinates: [
+    [
+      [-121.8, 38.5],
+      [-121.79, 38.5],
+      [-121.7, 38.59],
+      [-121.7, 38.6],
+      [-121.71, 38.6],
+      [-121.8, 38.51],
+      [-121.8, 38.5],
+    ],
+  ],
+};
+
+/** Three stops on the diagonal, and three in the rectangle's empty corners. */
+const DIAGONAL_STOPS = [
+  { id: "in-1", lat: 38.53, lon: -121.77 },
+  { id: "in-2", lat: 38.55, lon: -121.75 },
+  { id: "in-3", lat: 38.58, lon: -121.72 },
+  { id: "corner-1", lat: 38.52, lon: -121.72 },
+  { id: "corner-2", lat: 38.58, lon: -121.78 },
+  { id: "corner-3", lat: 38.51, lon: -121.71 },
+];
+
+/** One feed whose extent spans the rectangle, with the six stops above inside it. */
+function diagonalWorkspace() {
+  return {
+    gtfs_feeds: [feedRow("feed-wide", "Regional Transit")],
+    gtfs_feed_versions: [versionRow("ver-wide", "feed-wide")],
+    gtfs_stop_service_levels: [
+      ...stopRows({ versionId: "ver-wide", stopId: "outside-w", lat: 38.3, lon: -122.0, peakHeadwaySeconds: 3600 }),
+      ...stopRows({ versionId: "ver-wide", stopId: "outside-e", lat: 38.8, lon: -121.5, peakHeadwaySeconds: 3600 }),
+      ...DIAGONAL_STOPS.map((stop) =>
+        stopRows({ versionId: "ver-wide", stopId: stop.id, lat: stop.lat, lon: stop.lon, peakHeadwaySeconds: 720 })
+      ).flat(),
+    ],
   };
 }
 
@@ -211,6 +268,221 @@ describe("a corridor read over the workspace's ingested feeds", () => {
     // whole GTFS module is shaped to avoid.
     expect(summary.caveats).toContain(GTFS_NOT_A_TIMETABLE_CAVEAT);
     expect(summary.sourceSnapshot.caveats).toEqual(summary.caveats);
+  });
+});
+
+describe("a corridor's own outline, not the rectangle around it", () => {
+  it("counts the stops inside the outline and divides by its area", async () => {
+    const summary = await fetchWith(diagonalWorkspace(), DIAGONAL_CORRIDOR).run();
+
+    expect(summary.totalStops).toBe(3);
+    // About 7.1 square miles of outline, against 37.2 of rectangle.
+    expect(bboxAreaSquareMiles(BBOX)).toBeCloseTo(37.2, 1);
+    expect(summary.stopsPerSqMile).toBe(0.4);
+    expect(summary.method.areaBasis).toBe("corridor");
+    expect(summary.method.detail).toContain(
+      "Stops are counted inside the corridor's outline, and density divides by its area."
+    );
+    expect((summary.sourceSnapshot.method as { areaBasis?: string }).areaBasis).toBe("corridor");
+    // The frequency share is taken over the stops counted, so it follows the outline too.
+    expect(summary.frequentServiceStops).toBe(3);
+  });
+
+  it("still counts the rectangle when no outline is given", async () => {
+    const summary = await fetchWith(diagonalWorkspace()).run();
+
+    expect(summary.totalStops).toBe(6);
+    expect(summary.stopsPerSqMile).toBe(0.2);
+    expect(summary.method).toEqual(gtfsServiceLevelMethod(true));
+    expect(summary.method.areaBasis).toBeUndefined();
+  });
+
+  it("keeps the rectangle, and says so, when the outline cannot be read", async () => {
+    const summary = await fetchWith(diagonalWorkspace(), { type: "Point", coordinates: [-121.75, 38.55] }).run();
+
+    expect(summary.totalStops).toBe(6);
+    expect(summary.stopsPerSqMile).toBe(0.2);
+    expect(summary.method.areaBasis).toBe("rectangle");
+    expect(summary.method.detail).toContain(
+      "The corridor's outline could not be read, so stops are counted in the rectangle around it."
+    );
+  });
+
+  it("does not subtract a run counted in the outline from one counted in the rectangle", async () => {
+    const inside = await fetchWith(diagonalWorkspace(), DIAGONAL_CORRIDOR).run();
+    const rectangle = await fetchWith(diagonalWorkspace()).run();
+    const run = (summary: typeof inside) => ({
+      overallScore: 70,
+      accessibilityScore: 60,
+      safetyScore: 50,
+      totalTransitStops: summary.totalStops,
+      sourceSnapshots: { transit: summary.sourceSnapshot },
+    });
+
+    const deltas = buildMetricDeltas(run(inside), run(rectangle));
+    const stops = deltas.find((delta) => delta.key === "totalTransitStops")!;
+    expect(stops.incomparable).toBe(true);
+    expect(stops.delta).toBeNull();
+    expect(stops.incomparableReason).toBe(
+      "Counted over different areas: this run counted stops inside the corridor's outline, the baseline counted " +
+        "stops in the rectangle around it. A difference between them is a change in the area counted, not a " +
+        "change in the corridor, so no delta is shown."
+    );
+    expect(deltas.find((delta) => delta.key === "accessibilityScore")!.incomparable).toBe(true);
+    expect(deltas.find((delta) => delta.key === "safetyScore")!.incomparable).toBe(false);
+
+    // Two runs counted the same way still subtract.
+    const same = buildMetricDeltas(run(inside), run(inside));
+    expect(same.find((delta) => delta.key === "totalTransitStops")!.delta).toBe(0);
+
+    // The sentence names the right run when the order is the other way round.
+    const reversed = buildMetricDeltas(run(rectangle), run(inside));
+    expect(reversed.find((delta) => delta.key === "totalTransitStops")!.incomparableReason).toMatch(
+      /^Counted over different areas: the baseline counted stops inside the corridor's outline, this run counted stops in the rectangle around it\./
+    );
+  });
+
+  /** The diagonal workspace with its three on-corridor stops changed or removed. */
+  function diagonalWorkspaceWith(onCorridor: "removed" | "no-headway") {
+    const tables = diagonalWorkspace();
+    tables.gtfs_stop_service_levels = tables.gtfs_stop_service_levels
+      .filter((row) => onCorridor !== "removed" || !String(row.stop_id).startsWith("in-"))
+      .map((row) => (String(row.stop_id).startsWith("in-") ? { ...row, peak_headway_seconds: null } : row));
+    return tables;
+  }
+
+  /** Every place a planner reads why a run has no frequent-service share. */
+  function withheldSentences(summary: Awaited<ReturnType<ReturnType<typeof fetchWith>["run"]>>) {
+    // The results tile reads the method back off the stored run.
+    const stored = resolveTransitMethod({ sourceSnapshots: { transit: summary.sourceSnapshot } });
+    expect(stored).toEqual(summary.method);
+    return {
+      narrative: summary.narrativeLine,
+      detail: summary.method.detail,
+      sourceCard: String(summary.sourceSnapshot.note),
+      tile: transitFrequencyHalfNote(stored),
+    };
+  }
+
+  it("does not blame the feed's reach when the outline holds no stop", async () => {
+    const tables = diagonalWorkspaceWith("removed");
+    const summary = await fetchWith(tables, DIAGONAL_CORRIDOR).run();
+
+    expect(summary.totalStops).toBe(0);
+    expect(summary.frequentServiceShare).toBeNull();
+    expect(summary.method.frequencyTermApplied).toBe(false);
+    expect(summary.method.frequencyWithheld).toBe("no-peak-headway");
+    // The same feed over the rectangle reports a share, so it does span the area.
+    const rectangle = await fetchWith(tables).run();
+    expect(rectangle.totalStops).toBe(3);
+    expect(rectangle.frequentServiceShare).toBe(1);
+
+    const sentences = withheldSentences(summary);
+    for (const sentence of Object.values(sentences)) {
+      expect(sentence).not.toMatch(/No (single ingested )?feed's stops/);
+      expect(sentence).not.toMatch(/ten points|different scale/);
+    }
+    expect(sentences.narrative).toContain(
+      "A frequent-service share is not reported for this study area. No stops were counted, so there is no " +
+        "share to state. The frequency half of the accessibility score's transit term is scored as zero, " +
+        "which is what a share of zero scores."
+    );
+    expect(sentences.detail).toContain(
+      "A feed spans the study area, but no stop counted has a peak headway on a representative service day, " +
+        "so no frequency share is reported."
+    );
+    expect(sentences.detail).toContain("Stops are counted inside the corridor's outline");
+    expect(sentences.sourceCard).toBe(sentences.detail);
+    expect(sentences.tile).toBe(
+      "No stop counted has a peak headway on a representative service day, so no frequency share is reported. " +
+        "The frequency half of the accessibility score's transit term is scored as zero, which is what a share " +
+        "of zero scores."
+    );
+  });
+
+  it("says the stops inside have no peak headway when that is why there is no share", async () => {
+    const summary = await fetchWith(diagonalWorkspaceWith("no-headway"), DIAGONAL_CORRIDOR).run();
+
+    expect(summary.totalStops).toBe(3);
+    expect(summary.frequentServiceShare).toBeNull();
+    expect(summary.method.frequencyWithheld).toBe("no-peak-headway");
+    const sentences = withheldSentences(summary);
+    expect(sentences.narrative).toContain(
+      "None of those stops has a peak headway on a representative service day, so there is no share to state."
+    );
+    expect(sentences.narrative).not.toMatch(/No single ingested feed's stops/);
+  });
+
+  it("still says the feed does not span the area when it does not", async () => {
+    const tables = diagonalWorkspace();
+    // Without its two far anchors the feed's stops stop short of the rectangle's corners.
+    tables.gtfs_stop_service_levels = tables.gtfs_stop_service_levels.filter(
+      (row) => !String(row.stop_id).startsWith("outside-")
+    );
+    const summary = await fetchWith(tables, DIAGONAL_CORRIDOR).run();
+
+    expect(summary.totalStops).toBe(3);
+    expect(summary.method.frequencyWithheld).toBe("feed-does-not-span");
+    const sentences = withheldSentences(summary);
+    expect(sentences.narrative).toContain("No single ingested feed's stops span it");
+    expect(sentences.detail).toContain("No feed's stops reach across the whole study area");
+    expect(sentences.tile).toMatch(/^No single ingested feed's stops span this study area/);
+  });
+
+  it("subtracts a run with no stop inside from a run with stops inside, over the same feed and outline", async () => {
+    const none = await fetchWith(diagonalWorkspaceWith("removed"), DIAGONAL_CORRIDOR).run();
+    const three = await fetchWith(diagonalWorkspace(), DIAGONAL_CORRIDOR).run();
+    const run = (summary: typeof none, accessibilityScore: number) => ({
+      accessibilityScore,
+      totalTransitStops: summary.totalStops,
+      sourceSnapshots: { transit: summary.sourceSnapshot },
+    });
+
+    // Nothing about how transit was measured differs, so there is nothing to refuse.
+    const deltas = buildMetricDeltas(run(none, 40), run(three, 52));
+    const stops = deltas.find((delta) => delta.key === "totalTransitStops")!;
+    expect(stops.incomparable).toBe(false);
+    expect(stops.incomparableReason).toBeNull();
+    expect(stops.delta).toBe(-3);
+    expect(deltas.find((delta) => delta.key === "accessibilityScore")!.delta).toBe(-12);
+  });
+
+  it("names the rectangle, not the corridor, when the read of the rectangle hits its limit", async () => {
+    const tables = diagonalWorkspace();
+    // 6,200 stops x 5 weekdays = 31,000 rows in one corner of the rectangle, off the corridor.
+    for (let index = 0; index < 6_200; index += 1) {
+      tables.gtfs_stop_service_levels.push(
+        ...stopRows({
+          versionId: "ver-wide",
+          stopId: `cap-${String(index).padStart(5, "0")}`,
+          lat: 38.52,
+          lon: -121.72,
+          peakHeadwaySeconds: 600,
+        })
+      );
+    }
+
+    const summary = await fetchWith(tables, DIAGONAL_CORRIDOR).run();
+
+    expect(summary.truncated).toBe(true);
+    expect(summary.method.areaBasis).toBe("corridor");
+    expect(summary.totalStops).toBeLessThanOrEqual(3);
+    expect(summary.narrativeLine).toContain(
+      "More stops fall in the rectangle around this corridor than one screening run reads, so the count " +
+        "inside the corridor is a floor and the density may understate it."
+    );
+    expect(summary.narrativeLine).not.toContain("More stops fall inside this study area");
+    // A feed spans the area here, so the withheld share is not put down to its reach either.
+    expect(summary.method.frequencyWithheld).toBe("incomplete-read");
+    const sentences = withheldSentences(summary);
+    for (const sentence of Object.values(sentences)) {
+      expect(sentence).not.toMatch(/No (single ingested )?feed's stops/);
+    }
+    expect(sentences.detail).toContain(
+      "A feed spans the study area, but this run read only part of the stops around it, so the count is a " +
+        "floor and no frequency share is reported."
+    );
+    expect(sentences.tile).toMatch(/^This run read only part of the stops around its study area/);
   });
 });
 
@@ -342,7 +614,9 @@ describe("what a projection has to ask for", () => {
     // renders `undefined` at runtime with the suite green. Asserting on the
     // string itself is the only thing that catches it.
     expect(pageRead?.projection).toBe(GTFS_CORRIDOR_STOP_COLUMNS);
-    for (const column of ["stop_id", "service_day", "peak_headway_seconds"]) {
+    // `latitude` and `longitude` place a stop inside or outside the corridor's
+    // outline. Without them every outline is unreadable and the rectangle is counted.
+    for (const column of ["stop_id", "service_day", "peak_headway_seconds", "latitude", "longitude"]) {
       expect(GTFS_CORRIDOR_STOP_COLUMNS).toContain(column);
     }
     // `geom` would be hex EWKB, which nothing in this repository parses.
@@ -370,6 +644,50 @@ describe("what a projection has to ask for", () => {
     // all 260 — a stop count that silently stopped counting, divided into a
     // density that lands in a grant application.
     expect(summary.totalStops).toBe(265);
+    expect(summary.truncated).toBe(false);
+  });
+
+  it("counts every stop when the server returns fewer rows than a page asks for", async () => {
+    const tables = twoOperatorWorkspace();
+    // 260 stops × 5 weekdays = 1,300 rows, from a server that hands back 500 at
+    // a time. A read that took the first short page for the last would count
+    // 100 of these stops and report it as the corridor's.
+    for (let index = 0; index < 260; index += 1) {
+      tables.gtfs_stop_service_levels.push(
+        ...stopRows({
+          versionId: "ver-wide",
+          stopId: `bulk-${String(index).padStart(4, "0")}`,
+          lat: 38.51 + index * 0.0001,
+          lon: -121.79,
+          peakHeadwaySeconds: 3600,
+        })
+      );
+    }
+
+    const summary = await fetchWith(tables, undefined, 500).run();
+
+    expect(summary.totalStops).toBe(265);
+    expect(summary.truncated).toBe(false);
+  });
+
+  it("does not call a read that ends on the last page inside the limit incomplete", async () => {
+    const tables = twoOperatorWorkspace();
+    // 5,950 stops × 5 weekdays = 29,750 rows: the thirtieth page is the last
+    // one with rows on it, and every row was read.
+    for (let index = 0; index < 5_950; index += 1) {
+      tables.gtfs_stop_service_levels.push(
+        ...stopRows({
+          versionId: "ver-wide",
+          stopId: `near-${String(index).padStart(5, "0")}`,
+          lat: 38.51,
+          lon: -121.79,
+          peakHeadwaySeconds: 600,
+        })
+      );
+    }
+
+    const summary = await fetchWith(tables).run();
+
     expect(summary.truncated).toBe(false);
   });
 

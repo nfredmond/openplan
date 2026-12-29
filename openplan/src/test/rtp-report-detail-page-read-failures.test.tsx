@@ -1,4 +1,3 @@
-import { exactCountResult } from "./helpers/exact-count-result";
 import { pagingFake } from "./helpers/paging-fake";
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -166,13 +165,17 @@ const artifactsSelectMock = vi.fn(() => ({ eq: artifactsEqMock }));
 const rtpChaptersEqMock = vi.fn();
 const rtpChaptersSelectMock = vi.fn(() => ({ eq: rtpChaptersEqMock }));
 
-// project_rtp_cycle_links: .select(...).eq("rtp_cycle_id", ...)
-const rtpProjectLinksEqMock = vi.fn();
-const rtpProjectLinksSelectMock = vi.fn(() => ({ eq: rtpProjectLinksEqMock }));
+/** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
+const paged = (read: (...args: unknown[]) => unknown) => (...args: unknown[]) =>
+  pagingFake(() => read(...args), { serverCap: 1000 }).chain;
+
+// project_rtp_cycle_links: .select(...).in("rtp_cycle_id", [...]), paged
+const rtpProjectLinksInMock = vi.fn();
+const rtpProjectLinksSelectMock = vi.fn(() => ({ in: paged(rtpProjectLinksInMock) }));
 
 // engagement_campaigns: .select(...).eq("workspace_id", ...).eq("rtp_cycle_id", ...)
 const rtpCampaignsEqCycleMock = vi.fn();
-const rtpCampaignsEqWorkspaceMock = vi.fn(() => ({ eq: rtpCampaignsEqCycleMock }));
+const rtpCampaignsEqWorkspaceMock = vi.fn(() => ({ eq: paged(rtpCampaignsEqCycleMock) }));
 const campaignSelectMock = vi.fn(() => ({ eq: rtpCampaignsEqWorkspaceMock }));
 
 // engagement_items: .select(...).in("campaign_id", [...]), paged. The fake
@@ -186,16 +189,16 @@ const engagementItemsSelectMock = vi.fn((...args: unknown[]) => {
 
 // The four RTP funding reads, all `.select(...).in("project_id", [...])`.
 const rtpFundingProfilesInMock = vi.fn();
-const rtpFundingProfilesSelectMock = vi.fn(() => ({ in: rtpFundingProfilesInMock }));
+const rtpFundingProfilesSelectMock = vi.fn(() => ({ in: paged(rtpFundingProfilesInMock) }));
 
 const rtpFundingAwardsInMock = vi.fn();
-const rtpFundingAwardsSelectMock = vi.fn(() => ({ in: (...args: unknown[]) => rtpFundingAwardsInMock(...args).then(exactCountResult) }));
+const rtpFundingAwardsSelectMock = vi.fn(() => ({ in: paged(rtpFundingAwardsInMock) }));
 
 const rtpFundingOpportunitiesInMock = vi.fn();
-const rtpFundingOpportunitiesSelectMock = vi.fn(() => ({ in: (...args: unknown[]) => rtpFundingOpportunitiesInMock(...args).then(exactCountResult) }));
+const rtpFundingOpportunitiesSelectMock = vi.fn(() => ({ in: paged(rtpFundingOpportunitiesInMock) }));
 
 const rtpBillingInvoicesInMock = vi.fn();
-const rtpBillingInvoicesSelectMock = vi.fn(() => ({ in: (...args: unknown[]) => rtpBillingInvoicesInMock(...args).then(exactCountResult) }));
+const rtpBillingInvoicesSelectMock = vi.fn(() => ({ in: paged(rtpBillingInvoicesInMock) }));
 
 const fromMock = vi.fn((table: string) => {
   if (table === "workspace_members") return { select: membershipSelectMock };
@@ -328,7 +331,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       })),
       error: null,
     });
-    rtpProjectLinksEqMock.mockResolvedValue({
+    rtpProjectLinksInMock.mockResolvedValue({
       data: Array.from({ length: 42 }, (_unused, index) => ({
         id: `link-${index}`,
         project_id: `project-${index}`,
@@ -484,7 +487,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
   });
 
   it("withholds the linked-project count drift instead of reporting 42 projects as 0", async () => {
-    rtpProjectLinksEqMock.mockResolvedValueOnce({
+    rtpProjectLinksInMock.mockResolvedValueOnce({
       data: null,
       error: { message: 'permission denied for table "project_rtp_cycle_links"' },
     });

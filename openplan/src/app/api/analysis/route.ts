@@ -10,10 +10,12 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import {
   fetchCensusForCorridor,
   censusReportedFigures,
+  censusIncompleteNote,
   censusUniverseUnavailableNote,
   bboxFromGeojson,
   ACS_YEAR,
   ACS_RETRIEVAL_URL,
+  CENSUS_TOUCHING_TRACTS_NOTE,
 } from "@/lib/data-sources/census";
 import { CORRIDOR_DECISION_USE_STATUS } from "@/lib/analysis/decision-use";
 import { resolveJustice40ForTracts } from "@/lib/data-sources/equity-designation/registry";
@@ -165,10 +167,13 @@ function generateSummary(
           : reported.totalPopulation.toLocaleString("en-US")
       })`
   );
-  // The corridor centroid-clip can be unavailable (a TIGERweb hiccup) or match no
-  // tract (a corridor smaller than any tract centroid). When it does, the figures
-  // below cover the whole overlapping county set — never let that read as
-  // study-area scale.
+  // A corridor too narrow to hold a block group center point is measured by the
+  // tracts it touches, counted whole. Say so: it is more people than live inside.
+  if (census.clip.status === "touching_tracts") {
+    lines.push(`> ${CENSUS_TOUCHING_TRACTS_NOTE}`);
+  }
+  // Both lookups can fail or be refused. When they do, the figures below cover
+  // the whole overlapping county set — never let that read as study-area scale.
   if (census.clip.status === "unclipped_county_fallback") {
     const countyWord = census.clip.counties === 1 ? "county" : "counties";
     lines.push(
@@ -519,7 +524,12 @@ export async function POST(request: NextRequest) {
         // a `let` declared for the catch block and is therefore `string |
         // undefined` inside this closure, and a workspace filter that could be
         // undefined is the one thing this argument must never be.
-        fetchTransitAccessForBbox(bbox, { workspaceId: parsedWorkspaceId, client: supabase }),
+        // The corridor polygon bounds the stops too, not its rectangle.
+        fetchTransitAccessForBbox(bbox, {
+          workspaceId: parsedWorkspaceId,
+          client: supabase,
+          boundary: corridorGeojson,
+        }),
         // The corridor polygon bounds the crashes, not its rectangle.
         fetchCrashesForStudyArea({
           bbox,
@@ -730,7 +740,12 @@ export async function POST(request: NextRequest) {
             // Corridor vs whole-county provenance travels with the snapshot so a
             // report can never present county-scale demographics as study-area scale.
             clipStatus: census.clip.status,
-            clipScale: census.clip.status === "clipped" ? "corridor" : "county",
+            clipScale:
+              census.clip.status === "clipped"
+                ? "corridor"
+                : census.clip.status === "touching_tracts"
+                  ? "touching_tracts"
+                  : "county",
             corridorTracts: census.clip.corridorTracts,
             countyTracts: census.clip.countyTracts,
             overlappingCounties: census.clip.counties,
@@ -738,8 +753,11 @@ export async function POST(request: NextRequest) {
               census.clip.status === "unclipped_county_fallback"
                 ? `Corridor centroid-clip unavailable; figures cover the whole overlapping county set (${census.clip.countyTracts} tracts across ${census.clip.counties} ${census.clip.counties === 1 ? "county" : "counties"}), not just the drawn corridor.`
                 : census.clip.status === "empty"
-                  ? "No resolvable study-area geography or ACS data; demographic figures are empty."
-                  : "Figures are clipped to tracts whose centroid falls inside the drawn corridor.",
+                  ? (censusIncompleteNote(census.clip) ??
+                    "No resolvable study-area geography or ACS data; demographic figures are empty.")
+                  : census.clip.status === "touching_tracts"
+                    ? CENSUS_TOUCHING_TRACTS_NOTE
+                    : "Figures are clipped to tracts whose centroid falls inside the drawn corridor.",
             retrievalUrl: ACS_RETRIEVAL_URL,
             fetchedAt: analysisGeneratedAt,
           },

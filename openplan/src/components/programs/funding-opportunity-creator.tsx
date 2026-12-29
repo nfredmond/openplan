@@ -13,7 +13,9 @@ import {
   useGuidedFlow,
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
+import { readTypedAmount } from "@/lib/money/typed-amount";
 import { FUNDING_OPPORTUNITY_STATUS_OPTIONS } from "@/lib/programs/catalog";
+import { UTC_TIME_ZONE, timeZoneInputLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type ProgramOption = {
   id: string;
@@ -26,18 +28,6 @@ type ProjectOption = {
 };
 
 const selectClassName = "module-select";
-
-function toIsoDateTime(value: string): string | undefined {
-  if (!value) return undefined;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
-}
-
-function toOptionalNumber(value: string): number | undefined {
-  if (!value.trim()) return undefined;
-  const parsed = Number.parseFloat(value);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
-}
 
 type OpportunityValues = {
   opportunityTitle: string;
@@ -74,22 +64,28 @@ type OpportunityValues = {
  * opening the flow already picks up today's defaults. An effect that copies a
  * prop into state is exactly what a flow that seeds at open time does not need.
  *
- * AN AMOUNT THAT IS NOT A NUMBER NOW SAYS SO. `toOptionalNumber` returns
- * `undefined` for anything unparseable or negative, which is correct for the
- * payload and was silent on the screen: a planner typing "1,000,000" got a
- * saved opportunity with NO expected award and nothing telling them why. The
- * step checks it before submitting; the payload helper is unchanged.
+ * AN AMOUNT THAT IS NOT A NUMBER SAYS SO. The step reads the box with
+ * `readTypedAmount` and refuses a wrong entry before submitting. Read loosely,
+ * "1,000,000" was once saved with no expected award and later as 1, with
+ * nothing telling the planner. The payload carries the same reading.
+ *
+ * THE DATES ARE ON THE WORKSPACE'S CLOCK, AND SAY SO. They were read on the
+ * browser's, so a 5 p.m. deadline typed two zones west of the workspace was
+ * saved, and then shown, as 7 p.m.
  */
 export function FundingOpportunityCreator({
   programs,
   projects,
   defaultProgramId,
   defaultProjectId,
+  calendar,
   title = "New funding opportunity",
   description = "Record active and upcoming grant or formula opportunities and their linked projects and programs.",
 }: {
   programs: ProgramOption[];
   projects: ProjectOption[];
+  /** The workspace's calendar. The three dates are entered on its clock, or on UTC without one. */
+  calendar?: WorkspaceCalendar | null;
   defaultProgramId?: string | null;
   defaultProjectId?: string | null;
   title?: string;
@@ -97,6 +93,8 @@ export function FundingOpportunityCreator({
 }) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
+  const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
+  const zoneLabel = timeZoneInputLabel(calendar);
 
   const steps = useMemo<GuidedFlowStep<OpportunityValues>[]>(
     () => [
@@ -216,19 +214,9 @@ export function FundingOpportunityCreator({
           { name: "summary", label: "a summary" },
         ],
         check: (values) => {
-          const raw = values.expectedAwardAmount.trim();
-          if (!raw) return null;
-          // The payload helper drops anything unparseable or negative, which is
-          // right for the body and was SILENT on screen: "1,000,000" saved an
-          // opportunity with no expected award and said nothing.
-          const parsed = Number.parseFloat(raw);
-          if (!Number.isFinite(parsed) || parsed < 0) {
-            return {
-              field: "expectedAwardAmount",
-              message: "Give the expected award as a plain number, with no commas or currency sign.",
-            };
-          }
-          return null;
+          // Read strictly: `parseFloat` took "1,000,000" as 1 and saved it.
+          const amount = readTypedAmount(values.expectedAwardAmount, "expected award");
+          return amount.ok ? null : { field: "expectedAwardAmount", message: amount.message };
         },
         render: (flow) => (
           <>
@@ -245,15 +233,15 @@ export function FundingOpportunityCreator({
               <Input {...flow.text("cadenceLabel")} placeholder="Annual notice of funding" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="opensAt" label="Opens">
+            <GuidedFlowRow flow={flow} name="opensAt" label={`Opens (${zoneLabel})`}>
               <Input {...flow.text("opensAt")} type="datetime-local" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="closesAt" label="Closes">
+            <GuidedFlowRow flow={flow} name="closesAt" label={`Closes (${zoneLabel})`}>
               <Input {...flow.text("closesAt")} type="datetime-local" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="decisionDueAt" label="Decision expected">
+            <GuidedFlowRow flow={flow} name="decisionDueAt" label={`Decision expected (${zoneLabel})`}>
               <Input {...flow.text("decisionDueAt")} type="datetime-local" />
             </GuidedFlowRow>
 
@@ -267,7 +255,7 @@ export function FundingOpportunityCreator({
         ),
       },
     ],
-    [programs, projects]
+    [programs, projects, zoneLabel]
   );
 
   const flow = useGuidedFlow<OpportunityValues>({
@@ -296,6 +284,9 @@ export function FundingOpportunityCreator({
     onSubmit: async (values) => {
       // Unchanged from the inline form, deliberately: same route, same keys,
       // and the solicitation number still travels only for a proposal, trimmed.
+      // The step's check has already refused a wrong amount. This keeps one from leaving as blank.
+      const expectedAward = readTypedAmount(values.expectedAwardAmount, "expected award");
+      if (!expectedAward.ok) throw new Error(expectedAward.message);
       const response = await fetch("/api/funding-opportunities", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -312,10 +303,10 @@ export function FundingOpportunityCreator({
           agencyName: values.agencyName || undefined,
           ownerLabel: values.ownerLabel || undefined,
           cadenceLabel: values.cadenceLabel || undefined,
-          expectedAwardAmount: toOptionalNumber(values.expectedAwardAmount),
-          opensAt: toIsoDateTime(values.opensAt),
-          closesAt: toIsoDateTime(values.closesAt),
-          decisionDueAt: toIsoDateTime(values.decisionDueAt),
+          expectedAwardAmount: expectedAward.value ?? undefined,
+          opensAt: typedInstant(values.opensAt, timeZone, "when it opens") ?? undefined,
+          closesAt: typedInstant(values.closesAt, timeZone, "when it closes") ?? undefined,
+          decisionDueAt: typedInstant(values.decisionDueAt, timeZone, "the expected decision") ?? undefined,
           summary: values.summary || undefined,
         }),
       });

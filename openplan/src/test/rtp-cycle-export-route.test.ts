@@ -25,6 +25,8 @@ type TableError = { message: string; code?: string | null } | null;
 let rows: Record<string, Row[]>;
 let errors: Record<string, TableError>;
 let selects: Record<string, string[]>;
+/** Tables whose read fails from this row on: a later page that breaks. */
+let failFromRow: Record<string, number>;
 
 function baseRows(): Record<string, Row[]> {
   return {
@@ -161,13 +163,16 @@ function chainable(table: string) {
     return node;
   };
   for (const method of ["eq", "in", "order", "limit", "not", "is"]) node[method] = self;
-  const result = () => ({ data: rows[table] ?? [], error: errors[table] ?? null });
+  const result = () => ({
+    data: (rows[table] ?? []).slice(0, 1000),
+    error: errors[table] ?? null,
+  });
   node.maybeSingle = async () => ({ data: (rows[table] ?? [])[0] ?? null, error: errors[table] ?? null });
   // The engagement comment read pages. A range answers its slice, held to the
   // server's 1,000-row cap, so an empty slice past the end ends the read.
   node.range = async (from: number, toInclusive: number) =>
-    errors[table]
-      ? { data: null, error: errors[table] }
+    errors[table] || from >= (failFromRow[table] ?? Number.POSITIVE_INFINITY)
+      ? { data: null, error: errors[table] ?? { message: "connection lost" } }
       : { data: (rows[table] ?? []).slice(from, Math.min(toInclusive + 1, from + 1000)), error: null };
   node.then = (resolve: (value: unknown) => unknown) => Promise.resolve(result()).then(resolve);
   return node;
@@ -194,8 +199,8 @@ vi.mock("@/lib/reports/pdf", () => ({
 
 import { GET } from "@/app/api/rtp-cycles/[rtpCycleId]/export/route";
 
-async function callExport() {
-  return GET(new NextRequest("http://localhost/api/rtp-cycles/x/export?format=html"), {
+async function callExport(format = "html") {
+  return GET(new NextRequest(`http://localhost/api/rtp-cycles/x/export?format=${format}`), {
     params: Promise.resolve({ rtpCycleId: CYCLE_ID }),
   });
 }
@@ -205,7 +210,85 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     rows = baseRows();
     errors = {};
     selects = {};
+    failFromRow = {};
     vi.clearAllMocks();
+  });
+
+  describe("the project list as a spreadsheet file", () => {
+    it("downloads one row per project, with the plan and the day in the file name", async () => {
+      const response = await callExport("csv");
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+      expect(response.headers.get("content-disposition")).toMatch(
+        /^attachment; filename="2027-regional-transportation-plan-project-list-\d{4}-\d{2}-\d{2}\.csv"$/
+      );
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+
+      const lines = (await response.text()).trimEnd().split("\r\n");
+      expect(lines).toHaveLength(2);
+      expect(lines[1]).toBe("Near term,2027-2035,Constrained,North Corridor Complete Street,Active,12000000,2026,,Closes a network gap.");
+    });
+
+    it("lists the same projects the document does", async () => {
+      rows.project_rtp_cycle_links.push({
+        ...rows.project_rtp_cycle_links[0],
+        id: "link-2",
+        horizon_band_id: null,
+        estimated_cost: null,
+        projects: { id: "p2", name: "River Trail extension", status: "planned", delivery_phase: null, summary: null },
+      });
+      const csv = await (await callExport("csv")).text();
+      const html = await (await callExport()).text();
+      for (const name of ["North Corridor Complete Street", "River Trail extension"]) {
+        expect(csv).toContain(name);
+        expect(html).toContain(name);
+      }
+      expect(csv).toContain("No period assigned,,Constrained,River Trail extension,Planned,,,,");
+    });
+
+    it("refuses a member of another workspace", async () => {
+      rows.workspace_members = [];
+      const response = await callExport("csv");
+      expect(response.status).toBe(403);
+      expect(response.headers.get("content-type")).not.toContain("text/csv");
+    });
+
+    it("answers with an error, not a short file, when a read fails", async () => {
+      errors.project_rtp_cycle_links = { message: "permission denied", code: "42501" };
+      const failed = await callExport("csv");
+      expect(failed.status).toBe(500);
+      expect(failed.headers.get("content-type")).not.toContain("text/csv");
+
+      errors = { rtp_horizon_bands: { message: "permission denied", code: "42501" } };
+      const noPeriods = await callExport("csv");
+      expect(noPeriods.status).toBe(500);
+      expect(noPeriods.headers.get("content-type")).not.toContain("text/csv");
+    });
+
+    it("exports all 1,001 projects of a plan past the server's row cap, and refuses when a later page fails", async () => {
+      const [first] = rows.project_rtp_cycle_links;
+      rows.project_rtp_cycle_links = Array.from({ length: 1001 }, (_, index) => ({
+        ...first,
+        id: `link-${index + 1}`,
+        project_id: `p${index + 1}`,
+        estimated_cost: index === 1000 ? "7654321" : "0",
+        projects: { id: `p${index + 1}`, name: `Project ${index + 1}`, status: "active", delivery_phase: null, summary: null },
+      }));
+      const lines = (await (await callExport("csv")).text()).trimEnd().split("\r\n");
+      expect(lines).toHaveLength(1002);
+      expect(lines.filter((line) => line.includes(",Project 1001,") && line.includes(",7654321,"))).toHaveLength(1);
+      const html = await (await callExport()).text();
+      expect(html).toContain("Project 1001");
+      // Every other project costs nothing, so this is the plan's whole programme cost.
+      expect(html).toContain("$7,654,321");
+
+      failFromRow.project_rtp_cycle_links = 1000;
+      for (const format of ["csv", "html", "pdf"]) {
+        const response = await callExport(format);
+        expect(response.status, format).toBe(500);
+        expect(response.headers.get("content-type"), format).toContain("application/json");
+      }
+    });
   });
 
   it("carries the funding basis the board packet carries", async () => {
@@ -218,7 +301,7 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     expect(html).toContain("Funding source context");
     expect(html).toContain("recorded award ceilings captured");
     // And the public-review posture card, which was also packet-only.
-    expect(html).toContain("cycle targets");
+    expect(html).toMatch(/\d+ for the whole plan · \d+ for one chapter · \d+ ready comments/);
   });
 
   /**
@@ -273,6 +356,29 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     // The other polarity: this document has no report behind it, so it must not
     // claim a report's section selection composed it.
     expect(html).not.toContain("own section selection");
+  });
+
+  it("prints the review window and the cover time on the workspace's own calendar", async () => {
+    // 11:59 pm Pacific on October 14, stored as an instant.
+    rows.rtp_cycles[0].public_review_open_at = "2026-09-01T15:00:00.000Z";
+    rows.rtp_cycles[0].public_review_close_at = "2026-10-15T06:59:00.000Z";
+    rows.workspaces = [{ id: WORKSPACE_ID, time_zone: "America/Los_Angeles", home_country_code: "US" }];
+
+    const html = await (await callExport()).text();
+    expect(html).toContain("September 1, 2026 at 08:00 to October 14, 2026 at 23:59 (America/Los_Angeles)");
+    expect(html).toMatch(/OpenPlan RTP Export · Generated [A-Z][a-z]+ \d{1,2}, \d{4} at \d{2}:\d{2} \(America\/Los_Angeles\)/);
+    expect(html).toContain("<strong>Adoption target</strong><br/>June 1, 2027");
+  });
+
+  it("says UTC when the workspace has no time zone, and that the calendar was unavailable when its read fails", async () => {
+    rows.rtp_cycles[0].public_review_close_at = "2026-10-15T06:59:00.000Z";
+    expect(await (await callExport()).text()).toContain("October 15, 2026 at 06:59 (UTC, no workspace time zone set)");
+
+    errors.workspaces = { message: "permission denied for table workspaces", code: "42501" };
+    const response = await callExport();
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("October 15, 2026 at 06:59 (UTC, workspace calendar unavailable)");
+    expect(auditMock.warn).toHaveBeenCalledWith("rtp_export_workspace_calendar_unreadable", { rtpCycleId: CYCLE_ID });
   });
 
   it("asks the database for the columns the exported plan renders", async () => {

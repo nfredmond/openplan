@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -21,6 +21,7 @@ vi.mock("@/components/programs/funding-opportunity-decision-controls", () => ({
 import { GrantsOpportunityRegistryCard } from "@/components/grants/grants-opportunity-registry-card";
 import type { ProjectGrantModelingEvidence } from "@/lib/grants/modeling-evidence";
 import type { FundingOpportunityRow } from "@/lib/grants/page-helpers";
+import { GRANT_PROGRAM_CATALOG, grantProgramTrackedAs } from "@/lib/grants/program-catalog";
 
 type Opportunity = Parameters<typeof GrantsOpportunityRegistryCard>[0]["opportunity"];
 
@@ -91,7 +92,10 @@ describe("GrantsOpportunityRegistryCard", () => {
       screen.getByRole("heading", { name: "Bridge Replacement HBP" })
     ).toBeInTheDocument();
     expect(screen.getByText(/Agency Caltrans/)).toBeInTheDocument();
-    expect(screen.getByText(/Owner Program lead/)).toBeInTheDocument();
+    // The same names the forms use for these two boxes.
+    expect(screen.getByText("Lead contact Program lead")).toBeInTheDocument();
+    expect(screen.getByText("Application frequency Annual")).toBeInTheDocument();
+    expect(screen.queryByText(/^(Owner|Cadence) /)).toBeNull();
     expect(screen.getByText(/Project Main St Bridge/)).toBeInTheDocument();
     expect(screen.getByTestId("decision-controls")).toHaveAttribute(
       "data-opportunity-id",
@@ -99,6 +103,98 @@ describe("GrantsOpportunityRegistryCard", () => {
     );
     expect(screen.queryByText("Selected workspace priority")).not.toBeInTheDocument();
     expect(screen.queryByText("Modeling-backed")).not.toBeInTheDocument();
+  });
+
+  it("shows entered dates on the workspace clock, with the zone named", () => {
+    render(
+      <GrantsOpportunityRegistryCard
+        opportunity={{
+          ...baseOpportunity,
+          opens_at: "2027-02-01T15:00:00+00:00",
+          closes_at: "2027-03-04T23:00:00+00:00",
+          decision_due_at: "2027-02-20T02:00:00+00:00",
+          updated_at: "2027-01-10T03:30:00+00:00",
+        }}
+        activeFocusedOpportunityId={null}
+        projectGrantModelingEvidence={null}
+        calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }}
+      />
+    );
+
+    expect(screen.getByText("Opens February 1, 2027 at 09:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Closes March 4, 2027 at 17:00 (America/Chicago)")).toBeInTheDocument();
+    // 02:00 UTC on the 20th is still the 19th in Chicago, and so is the stamp's evening.
+    // The decision date carries its time and zone like the other two, so a
+    // workspace with no saved zone reads "(UTC)" instead of an unexplained day.
+    expect(screen.getByText("Decision due February 19, 2027 at 20:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Updated Jan 9, 2027")).toBeInTheDocument();
+  });
+
+  it("tells the details form which catalog program the title names, by the catalog's own rule", () => {
+    const program = GRANT_PROGRAM_CATALOG[0];
+    // The catalog matches the title alone, in any case, whatever the agency says.
+    expect(grantProgramTrackedAs(` ${program.name.toUpperCase()} `)).toBe(program);
+    expect(grantProgramTrackedAs(`${program.name} 2027`)).toBeNull();
+    expect(grantProgramTrackedAs(null)).toBeNull();
+
+    render(
+      <GrantsOpportunityRegistryCard
+        opportunity={{ ...baseOpportunity, title: program.name.toUpperCase(), agency_name: "Another agency" }}
+        activeFocusedOpportunityId={null}
+        projectGrantModelingEvidence={null}
+        projectLinkOptions={[]}
+      />
+    );
+    fireEvent.click(screen.getByText("Edit details"));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Truck route update" } });
+    expect(
+      screen.getByText(`With a new title, the catalog will no longer count this opportunity as ${program.name}.`)
+    ).toBeInTheDocument();
+  });
+
+  it("tells the dates form the saved decision, so only a pursue-or-skip date is warned about", () => {
+    const note = "The decision deadline is after applications close.";
+    const dated = { ...baseOpportunity, closes_at: "2027-01-04T17:00:00+00:00", decision_due_at: "2027-01-20T17:00:00+00:00" };
+    const monitored = render(
+      <GrantsOpportunityRegistryCard
+        opportunity={{ ...dated, decision_state: "monitor" }}
+        activeFocusedOpportunityId={null}
+        projectGrantModelingEvidence={null}
+      />
+    );
+    fireEvent.click(screen.getByText("Edit recorded dates"));
+    expect(screen.getByText(note)).toBeInTheDocument();
+    monitored.unmount();
+
+    render(
+      <GrantsOpportunityRegistryCard
+        opportunity={{ ...dated, decision_state: "under_review" }}
+        activeFocusedOpportunityId={null}
+        projectGrantModelingEvidence={null}
+      />
+    );
+    fireEvent.click(screen.getByText("Edit recorded dates"));
+    // The form is open, so a missing note is the decision state and not a closed form.
+    expect(screen.getByLabelText("Grant decision deadline (UTC, no workspace time zone set)")).toBeInTheDocument();
+    expect(screen.queryByText(note)).toBeNull();
+  });
+
+  // The form said "Lead contact" and "Application frequency". The card showed
+  // the same two values as "Owner" and "Cadence".
+  it("names the lead contact and application frequency as its own form does", () => {
+    render(
+      <GrantsOpportunityRegistryCard
+        opportunity={baseOpportunity}
+        activeFocusedOpportunityId={null}
+        projectGrantModelingEvidence={null}
+        projectLinkOptions={[]}
+      />
+    );
+    fireEvent.click(screen.getByText("Edit details"));
+    for (const [label, value] of [["Lead contact", "Program lead"], ["Application frequency", "Annual"]]) {
+      expect(screen.getByLabelText(label)).toHaveValue(value);
+      expect(screen.getByText(`${label} ${value}`)).toBeInTheDocument();
+    }
   });
 
   it("labels a grant pursuit as a grant application (rows without pursuit_kind included)", () => {

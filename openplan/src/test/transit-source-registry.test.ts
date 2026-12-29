@@ -299,6 +299,57 @@ describe("fetchTransitAccessForBbox when no source answers", () => {
     expect(summary.method.frequencyTermApplied).toBe(false);
   });
 
+  it("counts the OpenStreetMap stops inside a corridor's outline, not its rectangle", async () => {
+    // A band along the rectangle's diagonal. Three stops sit on it and three in
+    // the rectangle's empty corners.
+    const corridor = {
+      type: "Polygon",
+      coordinates: [
+        [
+          [-121.8, 38.5],
+          [-121.79, 38.5],
+          [-121.7, 38.59],
+          [-121.7, 38.6],
+          [-121.71, 38.6],
+          [-121.8, 38.51],
+          [-121.8, 38.5],
+        ],
+      ],
+    };
+    const elements = [
+      { id: 1, lat: 38.53, lon: -121.77, tags: { highway: "bus_stop" } },
+      { id: 2, lat: 38.55, lon: -121.75, tags: { highway: "bus_stop" } },
+      { id: 3, lat: 38.58, lon: -121.72, tags: { railway: "station" } },
+      { id: 4, lat: 38.52, lon: -121.72, tags: { highway: "bus_stop" } },
+      { id: 5, lat: 38.58, lon: -121.78, tags: { highway: "bus_stop" } },
+      { id: 6, lat: 38.51, lon: -121.71, tags: { amenity: "ferry_terminal" } },
+    ];
+    fetchJsonWithRetryMock.mockResolvedValue({ elements });
+    const { client } = noFeedsClient();
+
+    const inside = await fetchTransitAccessForBbox(BBOX, { workspaceId: WORKSPACE_ID, client, boundary: corridor });
+    expect(inside.totalStops).toBe(3);
+    expect(inside.busStops).toBe(2);
+    expect(inside.railStations).toBe(1);
+    expect(inside.ferryStops).toBe(0);
+    expect(inside.stopsPerSqMile).toBe(0.4);
+    expect(inside.method.areaBasis).toBe("corridor");
+    expect(inside.method.detail).toContain("Stops are counted inside the corridor's outline");
+
+    const rectangle = await fetchWithNoFeeds();
+    expect(rectangle.totalStops).toBe(6);
+    expect(rectangle.stopsPerSqMile).toBe(0.2);
+    expect(rectangle.method.areaBasis).toBeUndefined();
+
+    // A stop with no position cannot be placed against the outline, so the
+    // whole count stays on the rectangle and the method says so.
+    fetchJsonWithRetryMock.mockResolvedValue({ elements: [...elements, { id: 7, tags: { highway: "bus_stop" } }] });
+    const unplaced = await fetchTransitAccessForBbox(BBOX, { workspaceId: WORKSPACE_ID, client, boundary: corridor });
+    expect(unplaced.totalStops).toBe(7);
+    expect(unplaced.method.areaBasis).toBe("rectangle");
+    expect(unplaced.method.detail).toContain("The corridor's outline could not be read");
+  });
+
   it("falls through to the second endpoint when the first does not answer", async () => {
     fetchJsonWithRetryMock
       .mockResolvedValueOnce(null)

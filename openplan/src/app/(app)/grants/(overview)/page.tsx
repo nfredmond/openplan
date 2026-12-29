@@ -84,7 +84,7 @@ import {
   compareFundingOpportunitiesForGrantsQueue,
   compareGrantModelingTriageProjects,
   getReimbursementPriority,
-  isClosingSoon,
+  isOpportunityClosingSoon,
   isInvoiceOverdue,
   normalizeDecisionFilter,
   normalizeFocusedInvoiceId,
@@ -698,7 +698,7 @@ export default async function GrantsPage({
   const openCount = opportunities.filter((opportunity) => opportunity.opportunity_status === "open").length;
   const pursueCount = opportunities.filter((opportunity) => opportunity.decision_state === "pursue").length;
   const monitorCount = opportunities.filter((opportunity) => opportunity.decision_state === "monitor").length;
-  const closingSoonCount = opportunities.filter((opportunity) => isClosingSoon(opportunity.closes_at)).length;
+  const closingSoonCount = opportunities.filter((opportunity) => isOpportunityClosingSoon(opportunity)).length;
   const awardedOpportunities = opportunities.filter((opportunity) =>
     isAwardedFundingOpportunity({
       opportunityStatus: opportunity.opportunity_status,
@@ -843,8 +843,8 @@ export default async function GrantsPage({
             focusedOpportunityNarrativeDraft={focusedOpportunityNarrativeDraft}
             focusedDraftUnavailable={focusedDraftUnavailable}
             projectLinkOptions={canWritePrograms ? projectOptions : null}
+            calendar={calendar}
             recordedAwardOpportunityIds={fundingAwardOpportunityIds}
-            timeZone={calendar.timeZone}
             decisionCommandCallout={
               leadDecisionCommand ? (
                 <GrantsQueueCallout kind="decision" command={leadDecisionCommand} />
@@ -876,15 +876,23 @@ export default async function GrantsPage({
             {leadSourcingCommand ? (
               <GrantsQueueCallout kind="sourcing" command={leadSourcingCommand} className="mb-5" />
             ) : null}
-            <GrantsOpportunityCreatorSection
-              fundingOpportunityCreatorProject={fundingOpportunityCreatorProject}
-              fundingOpportunityCreatorMode={fundingOpportunityCreatorMode}
-              focusedFundingGapProject={focusedFundingGapProject}
-              focusedFundingSourcingProject={focusedFundingSourcingProject}
-              activeFocusedProjectId={activeFocusedProjectId}
-              programOptions={programOptions}
-              projectOptions={projectOptions}
-            />
+            {canWritePrograms ? (
+              <GrantsOpportunityCreatorSection
+                fundingOpportunityCreatorProject={fundingOpportunityCreatorProject}
+                fundingOpportunityCreatorMode={fundingOpportunityCreatorMode}
+                focusedFundingGapProject={focusedFundingGapProject}
+                focusedFundingSourcingProject={focusedFundingSourcingProject}
+                activeFocusedProjectId={activeFocusedProjectId}
+                programOptions={programOptions}
+                projectOptions={projectOptions}
+                calendar={calendar}
+              />
+            ) : (
+              // Links from the dashboard, the assistant and a plan still land here.
+              <p id="grants-opportunity-creator" className="scroll-mt-24 text-sm text-muted-foreground">
+                Your current access does not allow adding funding opportunities.
+              </p>
+            )}
           </div>
           {leadModelingCommand || opportunityLinkedModelingProjects.length > 0 ? (
             <GrantsModelingTriageSection
@@ -907,6 +915,7 @@ export default async function GrantsPage({
           <GrantsAwardConversionSection
             canRecordClosure={canAccessWorkspaceAction("awards.close", membership.role)}
             canLinkProject={canWritePrograms}
+            calendar={calendar}
             awardedOpportunitiesMissingRecords={awardedOpportunitiesMissingRecords}
             awardConversionOpportunity={awardConversionOpportunity}
             activeFocusedOpportunityId={activeFocusedOpportunityId}

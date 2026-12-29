@@ -13,6 +13,9 @@ import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { createClient } from "@/lib/supabase/server";
+import { formatDeadline } from "@/lib/grants/page-helpers";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import {
   formatFundingOpportunityDecisionLabel,
@@ -27,6 +30,7 @@ import {
   fundingOpportunityDecisionTone,
   fundingOpportunityStatusTone,
   programStatusTone,
+  summarizePursuedDollars,
 } from "@/lib/programs/catalog";
 import {
   getReportNavigationHref,
@@ -36,13 +40,9 @@ import {
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { formatMoney, ROUNDED_MONEY_NOTE } from "@/lib/money/format";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 
 export const metadata = moduleMetadata("Programming cycles");
-
-/** Programming-cycle totals round to the dollar; the page discloses that once. */
-function formatCurrency(value: number | string | null | undefined) {
-  return formatMoney(value, { precision: "whole", absent: formatMoney(0, { precision: "whole" }) });
-}
 
 type ProgramsPageSearchParams = Promise<{
   projectId?: string;
@@ -111,6 +111,7 @@ type FundingOpportunityRow = {
   title: string;
   opportunity_status: string;
   decision_state: string;
+  has_source_backed_issuance: boolean;
   agency_name: string | null;
   owner_label: string | null;
   cadence_label: string | null;
@@ -174,9 +175,11 @@ export default async function ProgramsPage({
 
   // A failed query must not appear as an empty list of programming cycles
   // or funding opportunities. Record the outcome of each read.
+  // The creation forms are hidden from a role the server would refuse.
+  const canWrite = canAccessWorkspaceAction("programs.write", membership.role);
   const reads = new ReadFailureLog();
 
-  const [programsResult, projectsResult, fundingOpportunitiesResult] = await Promise.all([
+  const [programsResult, projectsResult, fundingOpportunitiesResult, calendar] = await Promise.all([
     // Scoped to the active workspace — RLS grants ALL memberships, so without
     // the filter a multi-workspace member saw every workspace's programs,
     // opportunities, and projects mixed (2026-08-03 review).
@@ -192,13 +195,22 @@ export default async function ProgramsPage({
       .select("id, workspace_id, name, status, delivery_phase, updated_at")
       .eq("workspace_id", membership.workspace_id)
       .order("updated_at", { ascending: false }),
-    supabase
-      .from("funding_opportunities")
-      .select(
-        "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, summary, created_at, updated_at, programs(id, title, funding_classification), projects(id, name)"
-      )
-      .eq("workspace_id", membership.workspace_id)
-      .order("updated_at", { ascending: false }),
+    // Paged: a single read stops at PostgREST's 1,000-row cap with no error.
+    readEveryPageAsResult<FundingOpportunityRow>(
+      (from, to) =>
+        supabase
+          .from("funding_opportunities")
+          .select(
+            "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, has_source_backed_issuance, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, summary, created_at, updated_at, programs(id, title, funding_classification), projects(id, name)"
+          )
+          .eq("workspace_id", membership.workspace_id)
+          .order("updated_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to),
+      "The funding call read stopped before its last page."
+    ),
+    // An opportunity's dates are shown on the workspace's clock, as on Grants.
+    loadWorkspaceCalendar(supabase, membership.workspace_id),
   ]);
 
   const programsUnreadable = reads.check("the programming-cycle catalog", programsResult);
@@ -210,7 +222,7 @@ export default async function ProgramsPage({
   const fundingOpportunitiesData = fundingOpportunitiesResult.data;
 
   const programs = (programsData ?? []) as ProgramRow[];
-  const fundingOpportunities = ((fundingOpportunitiesData ?? []) as FundingOpportunityRow[])
+  const fundingOpportunities = (fundingOpportunitiesData ?? [])
     .map((opportunity) => ({
       ...opportunity,
       program: Array.isArray(opportunity.programs) ? (opportunity.programs[0] ?? null) : opportunity.programs ?? null,
@@ -239,7 +251,17 @@ export default async function ProgramsPage({
 
   const [linksResult, plansResult, projectReportsResult, campaignsResult, workProgramsResult, workProgramAdoptionResult] = await Promise.all([
     programIds.length
-      ? supabase.from("program_links").select("program_id, link_type, linked_id").in("program_id", programIds)
+      ? // Paged: a single read stops at PostgREST's 1,000-row cap with no error.
+        readEveryPageAsResult<{ program_id: string; link_type: string; linked_id: string }>(
+          (from, to) =>
+            supabase
+              .from("program_links")
+              .select("program_id, link_type, linked_id")
+              .in("program_id", programIds)
+              .order("id", { ascending: true })
+              .range(from, to),
+          "The program link read stopped before its last page."
+        )
       : Promise.resolve({ data: [], error: null }),
     projectIds.length ? supabase.from("plans").select("id, project_id").in("project_id", projectIds) : Promise.resolve({ data: [], error: null }),
     projectIds.length
@@ -447,7 +469,7 @@ export default async function ProgramsPage({
       const explicitPlanCount = links.filter((link) => link.link_type === "plan").length;
       const explicitReportCount = links.filter((link) => link.link_type === "report").length;
       const explicitCampaignCount = links.filter((link) => link.link_type === "engagement_campaign").length;
-      const explicitProjectCount = links.filter((link) => link.link_type === "project_record").length;
+      const explicitProjectCount = links.filter((link) => link.link_type === "project_record" && link.linked_id !== program.project_id).length;
       const planCount = explicitPlanCount + (program.project_id ? planCountsByProject.get(program.project_id) ?? 0 : 0);
       const reportCount = explicitReportCount + (program.project_id ? reportCountsByProject.get(program.project_id) ?? 0 : 0);
       const engagementCampaignCount =
@@ -555,7 +577,9 @@ export default async function ProgramsPage({
     ? `The workspace has ${allTypedPrograms.length} programming ${
         allTypedPrograms.length === 1 ? "cycle" : "cycles"
       }, but none match ${activeFilterLabels.join(" + ")}. Clear or change the filters to review the full catalog.`
-    : "Create an agency work program or an RTIP / STIP package. Keep its cycle, responsible agency and linked work together.";
+    : canWrite
+      ? "Create an agency work program or an RTIP / STIP package. Keep its cycle, responsible agency and linked work together."
+      : undefined;
 
   const packetQueuePrograms = typedPrograms
     .filter(
@@ -642,12 +666,7 @@ export default async function ProgramsPage({
     });
   const openOpportunityCount = fundingOpportunities.filter((opportunity) => opportunity.opportunity_status === "open").length;
   const upcomingOpportunityCount = fundingOpportunities.filter((opportunity) => opportunity.opportunity_status === "upcoming").length;
-  const likelyOpportunityAmount = fundingOpportunities.reduce((sum, opportunity) => {
-    if (opportunity.decision_state !== "pursue" || opportunity.opportunity_status === "awarded" || opportunity.opportunity_status === "archived") {
-      return sum;
-    }
-    return sum + Number(opportunity.expected_award_amount ?? 0);
-  }, 0);
+  const pursuedDollars = summarizePursuedDollars(fundingOpportunities);
 
   return (
     <section className="module-page">
@@ -665,11 +684,13 @@ export default async function ProgramsPage({
         title={navLabel("/programs")}
         description="Prepare agency work programs and track funding cycles, submissions and linked projects."
         actions={
-          // The id stays on this wrapper, which the page owns, so links to
-          // #create-program still land on the button.
-          <div id="create-program" className="scroll-mt-24">
-            <ProgramCreator projects={projectsData ?? []} />
-          </div>
+          canWrite ? (
+            // The id stays on this wrapper, which the page owns, so links to
+            // #create-program still land on the button.
+            <div id="create-program" className="scroll-mt-24">
+              <ProgramCreator projects={projectsData ?? []} calendar={calendar} />
+            </div>
+          ) : undefined
         }
       >
         <FigureRow
@@ -856,8 +877,8 @@ export default async function ProgramsPage({
                   </span>
                   <span className="module-record-chip">Window {formatFiscalWindow(program.fiscal_year_start, program.fiscal_year_end)}</span>
                   <span className="module-record-chip">Project {program.project?.name ?? "No primary project"}</span>
-                  <span className="module-record-chip">Owner {program.owner_label ?? "Unassigned"}</span>
-                  <span className="module-record-chip">Cadence {program.cadence_label ?? "Not set"}</span>
+                  <span className="module-record-chip">Program lead {program.owner_label ?? "Not set"}</span>
+                  <span className="module-record-chip">Program frequency {program.cadence_label ?? "Not set"}</span>
                   {rowBasisUnreadable ? (
                     <span className="module-record-chip">Linkage counts unavailable</span>
                   ) : (
@@ -904,13 +925,16 @@ export default async function ProgramsPage({
         )}
       </article>
 
-      <div className="grid gap-6 xl:grid-cols-[0.92fr_1.08fr]">
-        <FundingOpportunityCreator
-          programs={typedPrograms.map((program) => ({ id: program.id, title: program.title }))}
-          projects={(projectsData ?? []).map((project) => ({ id: project.id, name: project.name }))}
-          title="New funding opportunity"
-          description="Keep open and upcoming calls visible, even before you have set up the grant itself."
-        />
+      <div className={canWrite ? "grid gap-6 xl:grid-cols-[0.92fr_1.08fr]" : undefined}>
+        {canWrite ? (
+          <FundingOpportunityCreator
+            programs={typedPrograms.map((program) => ({ id: program.id, title: program.title }))}
+            projects={(projectsData ?? []).map((project) => ({ id: project.id, name: project.name }))}
+            calendar={calendar}
+            title="New funding opportunity"
+            description="Keep open and upcoming calls visible, even before you have set up the grant itself."
+          />
+        ) : null}
 
         <article className="module-section-surface">
           <div className="module-section-header">
@@ -943,10 +967,12 @@ export default async function ProgramsPage({
                 {
                   // A failed read used to print $0 here, which reads as a finding.
                   label: "Likely dollars",
-                  value: fundingOpportunitiesUnreadable ? "—" : formatCurrency(likelyOpportunityAmount),
+                  value: fundingOpportunitiesUnreadable
+                    ? "—"
+                    : formatMoney(pursuedDollars.amount, { precision: "whole", absent: "Not set" }),
                   note: fundingOpportunitiesUnreadable
                     ? "Unavailable while funding calls cannot be read."
-                    : `For calls you are pursuing. ${ROUNDED_MONEY_NOTE}`,
+                    : `${pursuedDollars.note} ${ROUNDED_MONEY_NOTE}`,
                 },
                 {
                   label: "Missing a report",
@@ -972,7 +998,7 @@ export default async function ProgramsPage({
             <div className="mt-5">
               <EmptyState
                 title="No recorded funding opportunities"
-                description="Log the first one, so open calls and upcoming cycles sit beside your programs."
+                description={canWrite ? "Log the first one, so open calls and upcoming cycles sit beside your programs." : undefined}
               />
             </div>
           ) : (
@@ -1018,12 +1044,12 @@ export default async function ProgramsPage({
 
                   <div className="module-record-meta">
                     <span className="module-record-chip">Agency {opportunity.agency_name ?? "Not set"}</span>
-                    <span className="module-record-chip">Owner {opportunity.owner_label ?? "Unassigned"}</span>
-                    <span className="module-record-chip">How often {opportunity.cadence_label ?? "Not set"}</span>
+                    <span className="module-record-chip">Lead contact {opportunity.owner_label ?? "Not set"}</span>
+                    <span className="module-record-chip">Application frequency {opportunity.cadence_label ?? "Not set"}</span>
                     <span className="module-record-chip">Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</span>
-                    <span className="module-record-chip">Opens {formatProgramDateTime(opportunity.opens_at)}</span>
-                    <span className="module-record-chip">Closes {formatProgramDateTime(opportunity.closes_at)}</span>
-                    <span className="module-record-chip">Decision {formatProgramDateTime(opportunity.decision_due_at)}</span>
+                    <span className="module-record-chip">Opens {formatDeadline(opportunity.opens_at, "opens", calendar.timeZone)}</span>
+                    <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes", calendar.timeZone)}</span>
+                    <span className="module-record-chip">Decision due {formatDeadline(opportunity.decision_due_at, "decision", calendar.timeZone)}</span>
                     <span className="module-record-chip">Project {opportunity.project?.name ?? "None"}</span>
                     {opportunity.program_id && packetSummaryByProgramId.get(opportunity.program_id)?.attentionCount ? (
                       <span className="module-record-chip">

@@ -3,12 +3,17 @@ vi.mock("server-only", () => ({}));
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
+import { pagingFake } from "./helpers/paging-fake";
 import { projectBudgetSnapshotFixture, type BudgetAnswer } from "./helpers/project-budget-snapshot";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { isValidElement, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REPORT_EVIDENCE_CASES } from "./helpers/report-evidence-cases";
 import { stubBrowserTimeZone } from "./helpers/browser-time-zone";
+
+/** Answer a filter with a chain that pages the fixture, held to the server's 1,000-row cap. */
+const paged = (read: (...args: unknown[]) => unknown) => (...args: unknown[]) =>
+  pagingFake(() => read(...args), { serverCap: 1000 }).chain;
 
 const packetEvidencePatch = vi.fn<(db: Db) => Record<string, string> | void>();
 const packetProjectionMock = vi.fn();
@@ -119,16 +124,16 @@ const modelRunsProjectLimitMock = vi.fn<() => Promise<ProjectReadResult>>(() =>
 const modelRunsWsEqMock = vi.fn(() => ({ eq: modelRunsStatusEqMock, limit: modelRunsProjectLimitMock }));
 // The evidence-disclosure loader resolves cited runs not in the picker window
 // via select→in("id", …).
-const modelRunsByIdInMock = vi.fn(() =>
+const modelRunsByIdInMock = vi.fn((..._args: unknown[]) =>
   Promise.resolve({
     data: [{ id: "run-9", run_title: "Cited run", engine_key: "aequilibrae", status: "succeeded" }],
     error: null,
   })
 );
 // Takes the projection string so tests can assert on the columns asked for.
-const modelRunsSelectMock = vi.fn((_columns: string) => ({ eq: modelRunsWsEqMock, in: modelRunsByIdInMock }));
-const claimDecisionsInMock = vi.fn(() => Promise.resolve({ data: [], error: null }));
-const claimDecisionsSelectMock = vi.fn(() => ({ in: claimDecisionsInMock }));
+const modelRunsSelectMock = vi.fn((_columns: string) => ({ eq: modelRunsWsEqMock, in: paged(modelRunsByIdInMock) }));
+const claimDecisionsInMock = vi.fn((..._args: unknown[]) => Promise.resolve({ data: [], error: null }));
+const claimDecisionsSelectMock = vi.fn(() => ({ in: paged(claimDecisionsInMock) }));
 const modelRunKpisInKpiMock = vi.fn(() => Promise.resolve({ data: [], error: null }));
 const modelRunKpisInRunMock = vi.fn(() => ({ in: modelRunKpisInKpiMock }));
 const modelRunKpisSelectMock = vi.fn((_columns: string) => ({ in: modelRunKpisInRunMock }));
@@ -2413,6 +2418,15 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/1 of 2 deliverables budgeted\./i)).toBeInTheDocument();
     expect(screen.getByText(/Budget and actual spending/i)).toBeInTheDocument();
     expect(screen.getByTestId("project-spend-entry-form")).toBeInTheDocument();
+    // The entry behind the spending figure is listed, with its controls.
+    expect(screen.getByRole("button", { name: "Edit Traffic counts subconsultant" })).toBeInTheDocument();
+
+    // A member may read the ledger and not change it.
+    projectMembershipMaybeSingleMock.mockResolvedValue({ data: { role: "member" }, error: null });
+    await rerenderOnTab("funding");
+    expect(screen.getByRole("heading", { name: "Traffic counts subconsultant" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit Traffic counts subconsultant" })).toBeNull();
+    expect(screen.queryByTestId("project-spend-entry-form")).toBeNull();
   });
 
   /**
@@ -4069,6 +4083,30 @@ describe("ProjectDetailPage", () => {
     await renderPage("delivery");
 
     expect(document.getElementById("project-submittal-submittal-sent")).toHaveTextContent(label);
+  });
+
+  // Every tab prints its recorded times on the clock the page was handed. A
+  // meeting at 22:00 UTC is 2 p.m. in Los Angeles and 7 a.m. the next day in
+  // Tokyo, and a server running in either place must not change the answer.
+  it.each([
+    ["America/Los_Angeles", "Dec 10, 2026, 2:00 PM PST", "Dec 10, 2026"],
+    ["Asia/Tokyo", "Dec 11, 2026, 7:00 AM GMT+9", "Dec 11, 2026"],
+  ])("prints meetings, decisions and activity on the workspace's %s clock", async (zone, meetingTime, decisionDay) => {
+    workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: zone, home_country_code: null }, error: null });
+    meetingsLimitMock.mockResolvedValue({
+      data: [{ id: "meeting-1", title: "Design sync", notes: null, meeting_at: "2026-12-10T22:00:00+00:00", attendees_summary: null, created_at: "2026-12-01T00:00:00+00:00" }],
+      error: null,
+    });
+    decisionsLimitMock.mockResolvedValue({
+      data: [{ id: "decision-1", title: "Preferred alternative", rationale: "Lowest cost", status: "approved", impact_summary: null, decided_at: "2026-12-10T20:00:00+00:00", created_at: "2026-12-01T00:00:00+00:00" }],
+      error: null,
+    });
+
+    await renderPage("record");
+
+    // Once in its own list and once in the activity feed. A decision is a day in both.
+    expect(screen.getAllByText(meetingTime)).toHaveLength(2);
+    expect(screen.getAllByText(decisionDay)).toHaveLength(2);
   });
 
   // A US workspace has several zones, so until someone saves one its calendar

@@ -65,7 +65,7 @@ afterEach(() => cleanup());
 describe("grouping", () => {
   it("groups by period first and portfolio role second", () => {
     render(
-      <RtpProgrammeLists
+      <RtpProgrammeLists cycleId="cycle-1"
         bands={BANDS}
         readFailed={false}
         entries={[
@@ -85,7 +85,7 @@ describe("grouping", () => {
 
   it("shows a project assigned to no period rather than dropping it", () => {
     render(
-      <RtpProgrammeLists
+      <RtpProgrammeLists cycleId="cycle-1"
         bands={BANDS}
         readFailed={false}
         entries={[entry({ id: "orphan", horizonBandId: null })]}
@@ -100,7 +100,7 @@ describe("grouping", () => {
 describe("subtotals never treat an unpriced project as zero", () => {
   it("reports a whole-group total when every project is priced", () => {
     render(
-      <RtpProgrammeLists
+      <RtpProgrammeLists cycleId="cycle-1"
         bands={BANDS}
         readFailed={false}
         entries={[entry({ id: "a", estimatedCost: 10_000_000 }), entry({ id: "b", estimatedCost: 15_000_000 })]}
@@ -112,7 +112,7 @@ describe("subtotals never treat an unpriced project as zero", () => {
 
   it("says the total is PARTIAL when one project has no cost", () => {
     render(
-      <RtpProgrammeLists
+      <RtpProgrammeLists cycleId="cycle-1"
         bands={BANDS}
         readFailed={false}
         entries={[entry({ id: "a", estimatedCost: 10_000_000 }), entry({ id: "b", estimatedCost: null })]}
@@ -127,7 +127,7 @@ describe("subtotals never treat an unpriced project as zero", () => {
 
   it("never renders $0 for a group where nothing is priced", () => {
     render(
-      <RtpProgrammeLists
+      <RtpProgrammeLists cycleId="cycle-1"
         bands={BANDS}
         readFailed={false}
         entries={[entry({ id: "a", estimatedCost: null }), entry({ id: "b", estimatedCost: null })]}
@@ -140,17 +140,29 @@ describe("subtotals never treat an unpriced project as zero", () => {
 
   it("shows a per-project row as 'No cost recorded' rather than a zero", () => {
     render(
-      <RtpProgrammeLists bands={BANDS} readFailed={false} entries={[entry({ id: "a", estimatedCost: null })]} />
+      <RtpProgrammeLists cycleId="cycle-1" bands={BANDS} readFailed={false} entries={[entry({ id: "a", estimatedCost: null })]} />
     );
 
     expect(screen.getByText("No cost recorded")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Add the plan cost/ })).toBeNull();
+  });
+
+  it("takes a person who may change the plan to where the cost is entered", () => {
+    render(
+      <RtpProgrammeLists cycleId="cycle-1" bands={BANDS} readFailed={false} entries={[entry({ id: "a", estimatedCost: null })]} addProjects={<button>Add projects</button>} />
+    );
+
+    expect(screen.getByRole("link", { name: /Add the plan cost for/ })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/projects\/[^/]+#project-rtp-cycle$/)
+    );
   });
 });
 
 describe("the illustrative list is kept apart from the constrained programme", () => {
   it("never sums an illustrative project into the constrained subtotal", () => {
     render(
-      <RtpProgrammeLists
+      <RtpProgrammeLists cycleId="cycle-1"
         bands={BANDS}
         readFailed={false}
         entries={[
@@ -169,15 +181,31 @@ describe("the illustrative list is kept apart from the constrained programme", (
 });
 
 describe("read failures and empties are distinguished", () => {
+  it("offers the project list as a spreadsheet file only when there is a list to download", () => {
+    const { rerender } = render(
+      <RtpProgrammeLists cycleId="cycle-1" entries={[entry({ id: "a" })]} bands={BANDS} readFailed={false} />
+    );
+    const link = screen.getByRole("link", { name: "Download project list (CSV)" });
+    expect(link.getAttribute("href")).toBe("/api/rtp-cycles/cycle-1/export?format=csv");
+    expect(link.hasAttribute("download")).toBe(true);
+
+    rerender(<RtpProgrammeLists cycleId="cycle-1" entries={[]} bands={BANDS} readFailed={false} />);
+    expect(screen.queryByRole("link", { name: "Download project list (CSV)" })).toBeNull();
+
+    // A failed read has no list. A file from it would be a second, separate answer.
+    rerender(<RtpProgrammeLists cycleId="cycle-1" entries={[entry({ id: "a" })]} bands={BANDS} readFailed />);
+    expect(screen.queryByRole("link", { name: "Download project list (CSV)" })).toBeNull();
+  });
+
   it("says the lists could not be read, not that the plan has no projects", () => {
-    render(<RtpProgrammeLists bands={BANDS} readFailed entries={[]} />);
+    render(<RtpProgrammeLists cycleId="cycle-1" bands={BANDS} readFailed entries={[]} />);
 
     expect(screen.getByText("Project lists unavailable")).toBeInTheDocument();
     expect(screen.queryByText("No projects linked")).toBeNull();
   });
 
   it("shows the ordinary empty state when the read SUCCEEDED and there is nothing", () => {
-    render(<RtpProgrammeLists bands={BANDS} readFailed={false} entries={[]} />);
+    render(<RtpProgrammeLists cycleId="cycle-1" bands={BANDS} readFailed={false} entries={[]} />);
 
     expect(screen.getByText("No projects linked")).toBeInTheDocument();
   });
@@ -186,7 +214,7 @@ describe("read failures and empties are distinguished", () => {
 describe("the project's own funding is labelled as a different question", () => {
   it("does not present funding figures as the plan's programmed cost", () => {
     render(
-      <RtpProgrammeLists
+      <RtpProgrammeLists cycleId="cycle-1"
         bands={BANDS}
         readFailed={false}
         entries={[
@@ -216,7 +244,7 @@ describe("assessment coverage stays beside each programme entry", () => {
   it("shows partial and unrated entries without a lower-priority badge while retaining complete tiers", () => {
     const criteria = resolveRtpPriorityCriteria(null);
     const full = Object.fromEntries(RTP_PRIORITY_CRITERIA.map((criterion) => [criterion.key, 3]));
-    render(<RtpProgrammeLists bands={BANDS} readFailed={false} entries={[
+    render(<RtpProgrammeLists cycleId="cycle-1" bands={BANDS} readFailed={false} entries={[
       entry({ id: "partial", priority: buildRtpPriorityRationale({ safety: 2 }, criteria) }),
       entry({ id: "unrated", priorityRationale: "Saved planner rationale" }),
       entry({ id: "complete", priority: buildRtpPriorityRationale(full, criteria) }),

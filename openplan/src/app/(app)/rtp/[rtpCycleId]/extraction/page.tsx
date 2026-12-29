@@ -34,6 +34,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, BookOpenCheck, ScrollText } from "lucide-react";
 
+import { readPlanProjectLinks } from "@/lib/rtp/plan-reads";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
@@ -266,18 +268,22 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
       .eq("workspace_id", membership.workspace_id)
       .eq("status", "pending")
       .eq("target_kind", "chapter_block"),
-    supabase
-      .from("project_rtp_cycle_links")
-      .select(
-        "id, project_id, horizon_band_id, portfolio_role, estimated_cost, cost_basis_year, projects(id, name)"
-      )
-      .eq("rtp_cycle_id", cycle.id),
-    supabase
-      .from("projects")
-      .select("id, name")
-      .eq("workspace_id", membership.workspace_id)
-      .order("name", { ascending: true })
-      .limit(500),
+    readPlanProjectLinks<LinkRow>(
+      supabase,
+      [cycle.id],
+      "id, project_id, horizon_band_id, portfolio_role, estimated_cost, cost_basis_year, projects(id, name)"
+    ),
+    readEveryPageAsResult<{ id: string; name: string }>(
+      (from, to) =>
+        supabase
+          .from("projects")
+          .select("id, name")
+          .eq("workspace_id", membership.workspace_id)
+          .order("name", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      "this workspace has more projects than could be read"
+    ),
     supabase
       .from("kb_documents")
       .select(DOCUMENT_COLUMNS)
@@ -317,7 +323,7 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
   reads.check("the revenue and cost lines of this plan", financial.results.lines);
   reads.check("the performance measures of this plan", financial.results.measures);
 
-  const links = (linksResult.data ?? []) as unknown as LinkRow[];
+  const links = linksResult.data ?? [];
 
   // WHAT THIS PLAN ALREADY RECORDS. Reconciliation compares against this and
   // nothing else — no model call, no similarity, no guess.
@@ -411,7 +417,7 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
     startYear: band.startYear,
     endYear: band.endYear,
   }));
-  const projectOptions = ((projectsResult.data ?? []) as Array<{ id: string; name: string }>).map(
+  const projectOptions = (projectsResult.data ?? []).map(
     (project) => ({ id: project.id, name: project.name })
   );
 

@@ -39,6 +39,8 @@ import {
   loadRtpFinancialElement,
   type RtpFinancialElementSupabaseLike,
 } from "@/lib/rtp/financial-element-queries";
+import { readPlanCampaigns, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
+import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { compareRtpPacketPostureForCycle } from "@/lib/assistant/rtp-packet-posture";
 import {
   describeComparisonSnapshotAggregate,
@@ -72,7 +74,9 @@ import {
 } from "@/lib/operations/workspace-summary";
 import {
   isAwardedFundingOpportunity,
-  isClosingSoonFundingOpportunity,
+  isFundingDecisionDueSoon,
+  isFundingWindowClosingSoon,
+  nearestFundingDeadline,
   isCurrentFundingCall,
   isOverdueFundingDecision,
   isPendingFundingDecision,
@@ -330,7 +334,7 @@ export type GrantsAssistantLaneSummary = {
     pursue: number;
     skip: number;
     closingSoon: number;
-    decisionOnlySoon?: number;
+    decisionSoon?: number;
     overdueDecision: number;
     lead: {
       id: string; title: string; status: string | null; decisionState: string | null;
@@ -621,6 +625,8 @@ export type ProjectAssistantContext = {
     opportunityCount: number | null;
     openCount: number | null;
     closingSoonCount: number | null;
+    /** Pursue-or-skip decisions due inside the same window. Ours, so never part of the closing count. */
+    decisionSoonCount?: number | null;
     overdueDecisionCount: number | null;
     pursueCount: number | null;
     activePursueCount: number | null;
@@ -884,6 +890,8 @@ export type ProgramAssistantContext = {
     opportunityCount: number | null;
     openCount: number | null;
     closingSoonCount: number | null;
+    /** Pursue-or-skip decisions due inside the same window. Ours, so never part of the closing count. */
+    decisionSoonCount?: number | null;
     overdueDecisionCount: number | null;
     pursueCount: number | null;
     activePursueCount: number | null;
@@ -1158,6 +1166,10 @@ function fundingDeadlineFacts(row: {
     closesAt: row.closes_at ?? null,
     decisionDueAt: row.decision_due_at ?? null,
   };
+}
+
+function fundingDecisionSoonCount(calls: Parameters<typeof fundingDeadlineFacts>[0][], now: Date): number {
+  return calls.filter((row) => isFundingDecisionDueSoon(fundingDeadlineFacts(row), now)).length;
 }
 
 type AssistantFundingOpportunity = {
@@ -1648,13 +1660,12 @@ async function loadGrantsLaneSummary(
 
   const now = new Date();
   const currentCalls = currentFundingCalls(opportunityRows, now);
-  const closing = currentCalls
-    .filter((row) => isClosingSoonFundingOpportunity(fundingDeadlineFacts(row), now))
-    .sort((left, right) => Date.parse(left.closes_at ?? left.decision_due_at!) - Date.parse(right.closes_at ?? right.decision_due_at!));
+  const closing = currentCalls.filter((row) => isFundingWindowClosingSoon(fundingDeadlineFacts(row), now));
   const overdue = currentCalls
     .filter((row) => isOverdueFundingDecision(fundingDeadlineFacts(row), now))
     .sort((left, right) => Date.parse(left.decision_due_at!) - Date.parse(right.decision_due_at!));
-  const lead = closing[0] ?? overdue[0];
+  const nearest = nearestFundingDeadline(currentCalls, fundingDeadlineFacts, now);
+  const lead = nearest?.call ?? overdue[0];
 
   const awardedAmounts = awardRows
     .map((row) => row.awarded_amount)
@@ -1676,7 +1687,7 @@ async function loadGrantsLaneSummary(
           pursue: opportunityRows.filter((row) => row.decision_state === "pursue").length,
           skip: opportunityRows.filter((row) => row.decision_state === "skip").length,
           closingSoon: closing.length,
-          decisionOnlySoon: closing.filter((row) => !row.closes_at).length,
+          decisionSoon: fundingDecisionSoonCount(currentCalls, now),
           overdueDecision: overdue.length,
           lead: lead
             ? {
@@ -1686,7 +1697,7 @@ async function loadGrantsLaneSummary(
                 decisionState: lead.decision_state,
                 closesAt: lead.closes_at,
                 decisionDueAt: lead.decision_due_at,
-                deadlineKind: closing.length && lead.closes_at ? "close" : "decision",
+                deadlineKind: nearest?.kind ?? "decision",
               }
             : null,
         },
@@ -2442,7 +2453,7 @@ async function loadProjectContext(
     return new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime();
   })[0] ?? null;
   const closingSoonFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>
-    isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), nowForDecisions)
+    isFundingWindowClosingSoon(fundingDeadlineFacts(opportunity), nowForDecisions)
   );
   const leadClosingFundingOpportunity = [...closingSoonFundingOpportunities].sort((left, right) => {
     const leftDueRaw = left.closes_at ?? left.decision_due_at;
@@ -2615,6 +2626,7 @@ async function loadProjectContext(
       opportunitiesUnavailable: !opportunitiesAvailable,
       openCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => ["open", "upcoming"].includes(opportunity.opportunity_status ?? "")).length : null,
       closingSoonCount: opportunitiesAvailable ? closingSoonFundingOpportunities.length : null,
+      decisionSoonCount: opportunitiesAvailable ? fundingDecisionSoonCount(actionableFundingOpportunities, nowForDecisions) : null,
       overdueDecisionCount: opportunitiesAvailable ? overdueMonitoredFundingOpportunities.length : null,
       activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === "pursue").length : null,
       pursueCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => opportunity.decision_state === "pursue").length : null,
@@ -3002,6 +3014,14 @@ type RtpAssistantProjectLinkRow = {
   projects?: { id: string; name: string } | Array<{ id: string; name: string }> | null;
 };
 
+type RtpAssistantPacketRow = {
+  id: string;
+  title: string | null;
+  generated_at: string | null;
+  latest_artifact_kind: string | null;
+  updated_at: string;
+};
+
 async function loadRtpContext(
   supabase: SupabaseLike,
   userId: string,
@@ -3037,20 +3057,21 @@ async function loadRtpContext(
       .from("rtp_cycle_chapters")
       .select("id, status")
       .eq("rtp_cycle_id", cycle.id),
-    supabase
-      .from("project_rtp_cycle_links")
-      .select(RTP_CYCLE_LINK_ASSISTANT_COLUMNS)
-      .eq("rtp_cycle_id", cycle.id),
-    supabase
-      .from("engagement_campaigns")
-      .select("id")
-      .eq("rtp_cycle_id", cycle.id),
-    supabase
-      .from("reports")
-      .select("id, title, generated_at, latest_artifact_kind, updated_at")
-      .eq("rtp_cycle_id", cycle.id)
-      .eq("report_type", "board_packet")
-      .order("updated_at", { ascending: false }),
+    // The page's own readers, so the assistant counts and prices the same rows.
+    readPlanProjectLinks<RtpAssistantProjectLinkRow>(supabase, [cycle.id], RTP_CYCLE_LINK_ASSISTANT_COLUMNS),
+    readPlanCampaigns<{ id: string }>(supabase, cycle, "id"),
+    readEveryPageAsResult<RtpAssistantPacketRow>(
+      (from, to) =>
+        supabase
+          .from("reports")
+          .select("id, title, generated_at, latest_artifact_kind, updated_at")
+          .eq("rtp_cycle_id", cycle.id)
+          .eq("report_type", "board_packet")
+          .order("updated_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to),
+      "this plan has more board packets than could be read"
+    ),
     // THE SHARED LOADER, NOT THREE HAND-WRITTEN READS. The cycle page, the
     // export route and the report-generate route all go through this one
     // function, and its own header says why: the mapping is where the traps are
@@ -3078,19 +3099,13 @@ async function loadRtpContext(
   );
   const linkedProjects = linkedProjectsPending
     ? []
-    : ((projectLinksResult.data ?? []) as RtpAssistantProjectLinkRow[]);
+    : (projectLinksResult.data ?? []);
   const campaigns = collectUnlessPending(reads, ASSISTANT_READ_SUBJECTS.engagementCampaigns, campaignsResult)
     ? []
-    : ((campaignsResult.data ?? []) as Array<{ id: string }>);
+    : (campaignsResult.data ?? []);
   const packetReports = collectUnlessPending(reads, ASSISTANT_READ_SUBJECTS.packetReports, packetReportsResult)
     ? []
-    : ((packetReportsResult.data ?? []) as Array<{
-        id: string;
-        title: string | null;
-        generated_at: string | null;
-        latest_artifact_kind: string | null;
-        updated_at: string;
-      }>);
+    : (packetReportsResult.data ?? []);
   // THE FINANCIAL ELEMENT, CLASSIFIED THE SAME WAY EVERYTHING ELSE HERE IS. A
   // deployment that has not run migration 20260805000003 truthfully holds no
   // horizon bands — the table cannot hold one — so that case is silent and
@@ -3150,18 +3165,20 @@ async function loadRtpContext(
         }),
       });
 
-  const packetArtifactsResult = packetReports.length
-    ? await supabase
+  const packetArtifactsResult = await readEveryPageByIds<{ report_id: string; generated_at: string | null }>(
+    packetReports.map((report) => report.id),
+    (ids, from, to) =>
+      supabase
         .from("report_artifacts")
         .select("report_id, generated_at")
-        .in(
-          "report_id",
-          packetReports.map((report) => report.id)
-        )
-    : { data: [], error: null };
+        .in("report_id", ids)
+        .order("id", { ascending: true })
+        .range(from, to),
+    "this plan's board packets have more files than could be read"
+  );
   reads.check(ASSISTANT_READ_SUBJECTS.reportArtifacts, packetArtifactsResult);
   const latestArtifactGeneratedAtByReportId = buildLatestArtifactGeneratedAtByReportId(
-    (packetArtifactsResult.data ?? []) as Array<{ report_id: string; generated_at: string | null }>
+    packetArtifactsResult.data ?? []
   );
 
   const packetSummaries = packetReports
@@ -3365,7 +3382,7 @@ async function loadProgramContext(
   const explicitPlanCount = links.filter((link) => link.link_type === "plan").length;
   const explicitReportCount = links.filter((link) => link.link_type === "report").length;
   const explicitCampaignCount = links.filter((link) => link.link_type === "engagement_campaign").length;
-  const explicitProjectCount = links.filter((link) => link.link_type === "project_record").length;
+  const explicitProjectCount = links.filter((link) => link.link_type === "project_record" && link.linked_id !== program.project_id).length;
   const planCount = explicitPlanCount + (plansResult.data?.length ?? 0);
   const engagementCampaignCount = explicitCampaignCount + (campaignsResult.data?.length ?? 0);
   const fundingOpportunities = (fundingOpportunitiesResult.data ?? []) as AssistantFundingOpportunity[];
@@ -3411,7 +3428,7 @@ async function loadProgramContext(
   const nowForDecisions = new Date();
   const actionableFundingOpportunities = currentFundingCalls(fundingOpportunities, nowForDecisions);
   const closingSoonFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>
-    isClosingSoonFundingOpportunity(fundingDeadlineFacts(opportunity), nowForDecisions)
+    isFundingWindowClosingSoon(fundingDeadlineFacts(opportunity), nowForDecisions)
   );
   const fundingClosingSoonCount = closingSoonFundingOpportunities.length;
   const leadClosingFundingOpportunity = [...closingSoonFundingOpportunities].sort((left, right) => {
@@ -3576,6 +3593,7 @@ async function loadProgramContext(
       opportunitiesUnavailable: !opportunitiesAvailable,
       openCount: opportunitiesAvailable ? fundingOpenCount : null,
       closingSoonCount: opportunitiesAvailable ? fundingClosingSoonCount : null,
+      decisionSoonCount: opportunitiesAvailable ? fundingDecisionSoonCount(actionableFundingOpportunities, nowForDecisions) : null,
       overdueDecisionCount: opportunitiesAvailable ? fundingOverdueDecisionCount : null,
       activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === "pursue").length : null,
       pursueCount: opportunitiesAvailable ? fundingPursueCount : null,

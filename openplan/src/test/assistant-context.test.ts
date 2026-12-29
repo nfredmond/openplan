@@ -1,3 +1,4 @@
+import { pagingFake } from "./helpers/paging-fake";
 import { describe, expect, it, vi } from "vitest";
 import { REPORT_EVIDENCE_CASES } from "./helpers/report-evidence-cases";
 
@@ -147,11 +148,13 @@ function createSupabase(
 ) {
   const asked: string[] = [];
   const selects: Array<{ table: string; columns: string }> = [];
+  const filters: Array<{ table: string; column: string; value: unknown }> = [];
   const projected = new Set(options.projectFixtureColumns ?? []);
 
   return {
     asked,
     selects,
+    filters,
     client: {
       from(table: string) {
         asked.push(table);
@@ -167,14 +170,19 @@ function createSupabase(
             if (projected.has(table)) answer = projectResult(result, projection);
             return node;
           },
-          eq: () => node,
+          eq: (column: string, value: unknown) => {
+            filters.push({ table, column, value });
+            return node;
+          },
           in: () => node,
           not: () => node,
           order: () => node,
           limit: () => node,
+          range: (from: number, toInclusive: number) => pagingFake(() => answer, { serverCap: 1000 }).range(from, toInclusive),
           maybeSingle: async () => answer,
+          // The server holds an unranged response to 1,000 rows too, and says nothing.
           then: (resolve: (value: TableResult) => unknown, reject: (reason: unknown) => unknown) =>
-            Promise.resolve(answer).then(resolve, reject),
+            Promise.resolve(Array.isArray(answer.data) ? { ...answer, data: answer.data.slice(0, 1000) } : answer).then(resolve, reject),
         };
         return node;
       },
@@ -485,9 +493,10 @@ describe("the RTP cycle copilot reads the financial element", () => {
     expect(supabase.selects.filter((entry) => entry.table === "rtp_cycles").map((entry) => entry.columns)).toEqual([
       RTP_CYCLE_ASSISTANT_COLUMNS,
     ]);
+    // The link read pages until a page comes back empty, so every page must ask for the same columns.
     expect(
-      supabase.selects.filter((entry) => entry.table === "project_rtp_cycle_links").map((entry) => entry.columns)
-    ).toEqual([RTP_CYCLE_LINK_ASSISTANT_COLUMNS]);
+      new Set(supabase.selects.filter((entry) => entry.table === "project_rtp_cycle_links").map((entry) => entry.columns))
+    ).toEqual(new Set([RTP_CYCLE_LINK_ASSISTANT_COLUMNS]));
 
     expect(supabase.asked).toContain("rtp_horizon_bands");
     expect(supabase.asked).toContain("rtp_financial_assumptions");
@@ -543,6 +552,30 @@ describe("the RTP cycle copilot reads the financial element", () => {
     expect(sentence).toContain("constant 2026 dollars");
     expect(buildAssistantPreview(context).facts).toContain(sentence);
     expect(buildAssistantResponse(context, "rtp-brief").findings).toContain(sentence);
+  });
+
+  /**
+   * The server stops a response at 1,000 rows. The one project that breaks this
+   * plan's budget is the last of 1,001, so a capped read answers `constrained`.
+   */
+  it("counts and prices every project, campaign and board packet past the server's 1,000-row cap", async () => {
+    const [priced] = constrainedLink("600000000").data as Array<Record<string, unknown>>;
+    const rows = (prefix: string, row: Record<string, unknown> = {}) =>
+      Array.from({ length: 1001 }, (_, index) => ({ ...row, id: `${prefix}-${index}` }));
+    const links = rows("link", { ...priced, estimated_cost: "0" });
+    links[1000] = { ...links[1000], ...priced, id: "link-1000" };
+    const supabase = financialWorkspace({
+      project_rtp_cycle_links: { data: links, error: null },
+      engagement_campaigns: { data: rows("campaign"), error: null },
+      reports: { data: rows("packet", { title: "Packet", updated_at: "2026-03-28T17:35:00.000Z" }), error: null },
+    });
+    const context = await loadAssistantContext(supabase.client, "user-1", RTP_TARGET);
+    if (!context || context.kind !== "rtp_cycle") throw new Error("Expected an RTP cycle context");
+
+    expect(context.counts).toMatchObject({ linkedProjects: 1001, engagementCampaigns: 1001, packetReports: 1001 });
+    expect(context.fiscal?.summary?.verdict).toBe("over_committed");
+    // Another workspace's campaign cannot be counted into this plan.
+    expect(supabase.filters).toContainEqual({ table: "engagement_campaigns", column: "workspace_id", value: "workspace-1" });
   });
 
   /**

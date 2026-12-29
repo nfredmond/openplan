@@ -47,19 +47,24 @@ const CHAPTER = {
   guidance: null,
 };
 
-function factsWith(fiscalConstraint: Parameters<typeof buildRtpChapterFacts>[0]["fiscalConstraint"]) {
+function factsWith(
+  fiscalConstraint: Parameters<typeof buildRtpChapterFacts>[0]["fiscalConstraint"],
+  reviewWindow: { public_review_open_at: string | null; public_review_close_at: string | null } = CYCLE
+) {
+  const cycle = { ...CYCLE, ...reviewWindow };
   const readiness = buildRtpCycleReadiness({
-    geographyLabel: CYCLE.geography_label,
-    horizonStartYear: CYCLE.horizon_start_year,
-    horizonEndYear: CYCLE.horizon_end_year,
-    adoptionTargetDate: CYCLE.adoption_target_date,
-    publicReviewOpenAt: CYCLE.public_review_open_at,
-    publicReviewCloseAt: CYCLE.public_review_close_at,
+    geographyLabel: cycle.geography_label,
+    horizonStartYear: cycle.horizon_start_year,
+    horizonEndYear: cycle.horizon_end_year,
+    adoptionTargetDate: cycle.adoption_target_date,
+    publicReviewOpenAt: cycle.public_review_open_at,
+    publicReviewCloseAt: cycle.public_review_close_at,
   });
 
   return buildRtpChapterFacts({
     chapter: CHAPTER,
-    cycle: CYCLE,
+    cycle,
+    calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" },
     readiness,
     workflow: buildRtpCycleWorkflowSummary({ status: CYCLE.status, readiness }),
     linkedProjects: [],
@@ -129,5 +134,18 @@ describe("RTP chapter facts carry the cycle's fiscal verdict", () => {
 
     expect(fiscal).toBeDefined();
     expect(fiscal).not.toMatch(/Do not state or imply/);
+  });
+});
+
+describe("RTP chapter facts state the public review window on the workspace clock", () => {
+  // The drafting model read "through 8/1/2027" for a review closing at 5 p.m. Pacific on July 31.
+  it("gives the closing day and time the planner entered, with the zone named", () => {
+    const claims = factsWith(null, {
+      public_review_open_at: "2027-07-01T16:00:00.000Z",
+      public_review_close_at: "2027-08-01T00:00:00.000Z",
+    });
+    expect(claims).toContain(
+      "The public review window on record runs July 1, 2027 at 09:00 to July 31, 2027 at 17:00 (America/Los_Angeles)."
+    );
   });
 });

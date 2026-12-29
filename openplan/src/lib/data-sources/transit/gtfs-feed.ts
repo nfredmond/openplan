@@ -79,6 +79,7 @@ import {
   gtfsCaveatContextFromVersionRow,
 } from "@/lib/gtfs/route-projections";
 import { filterToCurrentReadyVersion } from "@/lib/gtfs/persist";
+import { readEveryPage, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { selectGtfsCaveats } from "@/lib/gtfs/caveats";
 import {
   DEFAULT_SERVICE_DAY_GROUPING_PROFILE,
@@ -89,8 +90,8 @@ import {
 import { FREQUENT_SERVICE_HEADWAY_MINUTES } from "@/lib/gtfs/service-levels";
 import type { GtfsServiceDayName, GtfsServiceLevel } from "@/lib/gtfs/types";
 import type { StudyAreaBbox } from "@/lib/models/study-area";
-import { bboxAreaSquareMiles, bboxContains, bboxesIntersect } from "./bbox";
-import { gtfsServiceLevelMethod } from "./method";
+import { bboxContains, bboxesIntersect, clipStopsToStudyArea } from "./bbox";
+import { gtfsServiceLevelMethod, withTransitAreaBasis } from "./method";
 import {
   classifyTransitAccessTier,
   type TransitAccessCore,
@@ -119,11 +120,14 @@ import {
  * in this repository parses it. A surface that needs stop geometry reads the
  * `gtfs_stops_map` view, which converts it in the database. A corridor score
  * needs no geometry at all — the bbox predicate is on the plain
- * latitude/longitude columns the geometry is generated FROM.
+ * latitude/longitude columns the geometry is generated FROM. Those two columns
+ * are read so a stop can be placed inside or outside the corridor's outline.
  */
 export const GTFS_CORRIDOR_STOP_COLUMNS = [
   "stop_id",
   "service_day",
+  "latitude",
+  "longitude",
   "trips_per_day",
   "first_departure_seconds",
   "last_departure_seconds",
@@ -135,7 +139,7 @@ export const GTFS_CORRIDOR_STOP_COLUMNS = [
 /* Bounds                                                                       */
 /* -------------------------------------------------------------------------- */
 
-/** Rows per PostgREST page. Supabase caps a single response near this anyway. */
+/** Rows asked for per page. A server may return fewer, so the read never assumes it got them. */
 const STOP_ROW_PAGE_SIZE = 1000;
 
 /**
@@ -180,6 +184,8 @@ type VersionRow = {
 type StopDayRow = {
   stop_id: string;
   service_day: string;
+  latitude: number;
+  longitude: number;
   trips_per_day: number | null;
   first_departure_seconds: number | null;
   last_departure_seconds: number | null;
@@ -367,34 +373,33 @@ async function readStopDaysInBbox(
   context: TransitFetchContext,
   versionId: string
 ): Promise<{ rows: StopDayRow[]; truncated: boolean }> {
-  const rows: StopDayRow[] = [];
-  let truncated = false;
+  // Only an empty page ends the read. A page shorter than the one asked for is
+  // what a server with a lower row cap returns, not the end of the stops. The
+  // page ceiling is the row cap and one page more, so a read that ends inside
+  // the cap is seen to end; reaching the ceiling with rows still coming is the
+  // incomplete read the summary discloses.
+  const read = await readEveryPage<StopDayRow>(
+    (from, to) =>
+      context.client
+        .from("gtfs_stop_service_levels")
+        .select(GTFS_CORRIDOR_STOP_COLUMNS)
+        .eq("workspace_id", context.workspaceId)
+        .eq("feed_version_id", versionId)
+        .gte("latitude", context.bbox.minLat)
+        .lte("latitude", context.bbox.maxLat)
+        .gte("longitude", context.bbox.minLon)
+        .lte("longitude", context.bbox.maxLon)
+        // A stable order is what makes paging correct rather than merely usual:
+        // without it PostgREST may return the same row on two pages and omit
+        // another, which would move a stop count that nobody could reproduce.
+        .order("stop_id", { ascending: true })
+        .order("service_day", { ascending: true })
+        .range(from, to) as unknown as PromiseLike<PagedReadPage<StopDayRow>>,
+    { pageSize: STOP_ROW_PAGE_SIZE, maxPages: STOP_ROW_CAP / STOP_ROW_PAGE_SIZE + 1 }
+  );
 
-  for (let offset = 0; offset < STOP_ROW_CAP; offset += STOP_ROW_PAGE_SIZE) {
-    const { data, error } = await context.client
-      .from("gtfs_stop_service_levels")
-      .select(GTFS_CORRIDOR_STOP_COLUMNS)
-      .eq("workspace_id", context.workspaceId)
-      .eq("feed_version_id", versionId)
-      .gte("latitude", context.bbox.minLat)
-      .lte("latitude", context.bbox.maxLat)
-      .gte("longitude", context.bbox.minLon)
-      .lte("longitude", context.bbox.maxLon)
-      // A stable order is what makes paging correct rather than merely usual:
-      // without it PostgREST may return the same row on two pages and omit
-      // another, which would move a stop count that nobody could reproduce.
-      .order("stop_id", { ascending: true })
-      .order("service_day", { ascending: true })
-      .range(offset, offset + STOP_ROW_PAGE_SIZE - 1);
-
-    if (error) throw new Error(error.message);
-    const page = (data ?? []) as unknown as StopDayRow[];
-    rows.push(...page);
-    if (page.length < STOP_ROW_PAGE_SIZE) return { rows, truncated };
-    if (rows.length >= STOP_ROW_CAP) truncated = true;
-  }
-
-  return { rows, truncated };
+  if (read.error) throw new Error(read.error.message);
+  return { rows: read.rows, truncated: !read.complete };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -482,7 +487,7 @@ export const gtfsFeedAdapter: TransitSourceAdapter = {
       };
     }
 
-    return { kind: "answered", core: summarizeContributions(context.bbox, contributions) };
+    return { kind: "answered", core: summarizeContributions(context.bbox, contributions, context.boundary) };
   },
 };
 
@@ -500,23 +505,35 @@ export const gtfsFeedAdapter: TransitSourceAdapter = {
  */
 export function summarizeContributions(
   bbox: StudyAreaBbox,
-  contributions: VersionContribution[]
+  contributions: VersionContribution[],
+  boundary?: unknown
 ): TransitAccessCore {
-  const area = bboxAreaSquareMiles(bbox);
+  // The rectangle was the database filter. The corridor's outline, when one was
+  // given, decides which of those stops count and what area divides them.
+  const studyArea = clipStopsToStudyArea(
+    contributions.flatMap((contribution) =>
+      contribution.rows.map((row) => ({
+        feedId: contribution.version.feed_id,
+        row,
+        latitude: row.latitude,
+        longitude: row.longitude,
+      }))
+    ),
+    bbox,
+    boundary
+  );
 
   const byStop = new Map<string, GroupableStopServiceDay[]>();
-  for (const contribution of contributions) {
-    for (const row of contribution.rows) {
-      const key = `${contribution.version.feed_id}:${row.stop_id}`;
-      const existing = byStop.get(key);
-      const level = toGroupableServiceDay(row);
-      if (existing) existing.push(level);
-      else byStop.set(key, [level]);
-    }
+  for (const { feedId, row } of studyArea.stops) {
+    const key = `${feedId}:${row.stop_id}`;
+    const existing = byStop.get(key);
+    const level = toGroupableServiceDay(row);
+    if (existing) existing.push(level);
+    else byStop.set(key, [level]);
   }
 
   const totalStops = byStop.size;
-  const stopsPerSqMile = Math.round((totalStops / area) * 10) / 10;
+  const stopsPerSqMile = Math.round((totalStops / studyArea.areaSquareMiles) * 10) / 10;
   const truncated = contributions.some((contribution) => contribution.truncated);
 
   // FULL means one feed's own stops span the whole study area. A union of
@@ -530,9 +547,18 @@ export function summarizeContributions(
   const { frequentStops, stopsWithHeadway } = countFrequentStops(byStop);
 
   // Three conditions, each of which alone makes a frequency share a claim about
-  // something other than this study area: partial coverage, no derivable headway
-  // anywhere, and a truncated read.
-  const frequencyKnown = covered && stopsWithHeadway > 0 && !truncated;
+  // something other than this study area: partial coverage, a truncated read,
+  // and no derivable headway anywhere. They are three different facts, so the
+  // run records which one it was. Only the first is about the feed's reach, and
+  // a corridor's outline that holds no stop is the last, not the first.
+  const frequencyWithheld = !covered
+    ? ("feed-does-not-span" as const)
+    : truncated
+      ? ("incomplete-read" as const)
+      : stopsWithHeadway === 0
+        ? ("no-peak-headway" as const)
+        : null;
+  const frequencyKnown = frequencyWithheld === null;
   // THE DENOMINATOR IS EVERY STOP COUNTED, not the stops a headway could be
   // derived for. The narrative, the report table and the results-board tile all
   // present this as a share of the corridor's stops, and it used to be a share of
@@ -543,6 +569,9 @@ export function summarizeContributions(
   // makes the share MONOTONE: measuring one more stop can raise it and can never
   // lower it.
   const frequentServiceShare = frequencyKnown ? frequentStops / totalStops : null;
+
+  const serviceLevelMethod =
+    frequencyWithheld === null ? gtfsServiceLevelMethod(true) : gtfsServiceLevelMethod(false, frequencyWithheld);
 
   const contributingSources: TransitContributingSource[] = contributions.map((contribution) => ({
     id: contribution.feed.id,
@@ -584,7 +613,9 @@ export function summarizeContributions(
     frequentServiceStops: frequencyKnown ? frequentStops : null,
     frequentServiceHeadwayMinutes: frequencyKnown ? FREQUENT_SERVICE_HEADWAY_MINUTES : null,
     truncated,
-    method: gtfsServiceLevelMethod(frequencyKnown),
+    method: studyArea.areaBasis
+      ? withTransitAreaBasis(serviceLevelMethod, studyArea.areaBasis)
+      : serviceLevelMethod,
     contributingSources,
     caveats,
   };

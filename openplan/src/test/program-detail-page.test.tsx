@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -31,10 +31,12 @@ const programSelectMock = vi.fn(() => ({ eq: programEqMock }));
 
 const projectsMaybeSingleMock = vi.fn();
 const projectsOrderMock = vi.fn();
+// Paged, through a fake that slices like PostgREST and holds its 1,000-row cap.
+const projectChoicesPaging = pagingFake(() => projectsOrderMock(), { serverCap: 1000 });
 const projectsInMock = vi.fn();
 const projectsEqMock = vi.fn((column: string) => {
   if (column === "workspace_id") {
-    return { order: projectsOrderMock };
+    return projectChoicesPaging.chain;
   }
 
   if (column === "id") {
@@ -50,6 +52,7 @@ const programLinksSelectMock = vi.fn(() => ({ eq: programLinksEqMock }));
 
 const plansProjectOrderMock = vi.fn();
 const plansWorkspaceOrderMock = vi.fn();
+const plansChoicesPaging = pagingFake(() => plansWorkspaceOrderMock(), { serverCap: 1000 });
 const plansInMock = vi.fn();
 const plansEqMock = vi.fn((column: string) => {
   if (column === "project_id") {
@@ -57,7 +60,7 @@ const plansEqMock = vi.fn((column: string) => {
   }
 
   if (column === "workspace_id") {
-    return { order: plansWorkspaceOrderMock };
+    return plansChoicesPaging.chain;
   }
 
   throw new Error(`Unexpected plans eq column: ${column}`);
@@ -66,6 +69,7 @@ const plansSelectMock = vi.fn(() => ({ eq: plansEqMock, in: plansInMock }));
 
 const reportsProjectOrderMock = vi.fn();
 const reportsWorkspaceOrderMock = vi.fn();
+const reportsChoicesPaging = pagingFake(() => reportsWorkspaceOrderMock(), { serverCap: 1000 });
 const reportsInMock = vi.fn();
 const reportsEqMock = vi.fn((column: string) => {
   if (column === "project_id") {
@@ -73,7 +77,7 @@ const reportsEqMock = vi.fn((column: string) => {
   }
 
   if (column === "workspace_id") {
-    return { order: reportsWorkspaceOrderMock };
+    return reportsChoicesPaging.chain;
   }
 
   throw new Error(`Unexpected reports eq column: ${column}`);
@@ -82,6 +86,7 @@ const reportsSelectMock = vi.fn(() => ({ eq: reportsEqMock, in: reportsInMock })
 
 const campaignsProjectOrderMock = vi.fn();
 const campaignsWorkspaceOrderMock = vi.fn();
+const campaignsChoicesPaging = pagingFake(() => campaignsWorkspaceOrderMock(), { serverCap: 1000 });
 const campaignsInMock = vi.fn();
 const campaignsEqMock = vi.fn((column: string) => {
   if (column === "project_id") {
@@ -89,7 +94,7 @@ const campaignsEqMock = vi.fn((column: string) => {
   }
 
   if (column === "workspace_id") {
-    return { order: campaignsWorkspaceOrderMock };
+    return campaignsChoicesPaging.chain;
   }
 
   throw new Error(`Unexpected engagement_campaigns eq column: ${column}`);
@@ -106,9 +111,11 @@ const engagementItemsSelectMock = vi.fn((...args: unknown[]) => {
 
 const fundingOpportunitiesProgramOrderMock = vi.fn();
 const fundingOpportunitiesWorkspaceOrderMock = vi.fn();
+// Paged, through a fake that slices like PostgREST and holds its 1,000-row cap.
+const fundingOpportunitiesPaging = pagingFake(() => fundingOpportunitiesProgramOrderMock(), { serverCap: 1000 });
 const fundingOpportunitiesEqMock = vi.fn((column: string) => {
   if (column === "program_id") {
-    return { order: fundingOpportunitiesProgramOrderMock };
+    return fundingOpportunitiesPaging.chain;
   }
 
   if (column === "workspace_id") {
@@ -118,6 +125,7 @@ const fundingOpportunitiesEqMock = vi.fn((column: string) => {
   throw new Error(`Unexpected funding_opportunities eq column: ${column}`);
 });
 const fundingOpportunitiesSelectMock = vi.fn(() => ({ eq: fundingOpportunitiesEqMock }));
+const workspaceCalendarMock = vi.fn();
 
 const workspaceProgramsOrderMock = vi.fn();
 const projectFundingProfilesEqMock = vi.fn();
@@ -175,7 +183,15 @@ const workProgramRecordSelectMock = vi.fn((table: WorkProgramRecordTable, column
   return { eq: (column: string, value: string) => workProgramRecordEqMock(table, column, value) };
 });
 
+const membershipMaybeSingleMock = vi.fn();
+const membershipSelectMock = vi.fn(() => ({
+  eq: () => ({ eq: () => ({ maybeSingle: membershipMaybeSingleMock }) }),
+}));
+
 const fromMock = vi.fn((table: string) => {
+  if (table === "workspace_members") {
+    return { select: membershipSelectMock };
+  }
   if (table in workProgramRecordLimitMocks) {
     const recordTable = table as WorkProgramRecordTable;
     return { select: (columns: string) => workProgramRecordSelectMock(recordTable, columns) };
@@ -200,6 +216,9 @@ const fromMock = vi.fn((table: string) => {
   }
   if (table === "funding_opportunities") {
     return { select: fundingOpportunitiesSelectMock };
+  }
+  if (table === "workspaces") {
+    return { select: () => ({ eq: () => ({ maybeSingle: workspaceCalendarMock }) }) };
   }
   if (table === "project_funding_profiles") {
     return { select: projectFundingProfilesSelectMock };
@@ -252,8 +271,18 @@ vi.mock("@/lib/operations/workspace-summary", async () => {
   };
 });
 
+const readProgramProjectRowsMock = vi.fn();
+vi.mock("@/lib/programs/project-list-read", () => ({
+  readProgramProjectRows: (...args: unknown[]) => readProgramProjectRowsMock(...args),
+}));
+
 vi.mock("@/components/programs/program-detail-controls", () => ({
-  ProgramDetailControls: () => <div data-testid="program-detail-controls" />,
+  ProgramDetailControls: ({ projects, plans, reports, engagementCampaigns, linksUnreadable }: Record<"projects" | "plans" | "reports" | "engagementCampaigns", unknown[]> & { linksUnreadable: boolean }) => (
+    <div data-testid="program-detail-controls" data-links-unreadable={linksUnreadable}
+      data-choices={[plans, reports, engagementCampaigns].map((list) => list.length).join(",")}>
+      {projects.length} project choices
+    </div>
+  ),
 }));
 
 vi.mock("@/components/programs/funding-opportunity-creator", () => ({
@@ -264,6 +293,7 @@ vi.mock("@/components/operations/workspace-runtime-cue", () => ({
   WorkspaceRuntimeCue: () => <div data-testid="workspace-runtime-cue" />,
 }));
 
+import { buildProgramProjectRows } from "@/lib/programs/project-list";
 import ProgramDetailPage from "@/app/(app)/programs/[programId]/page";
 
 /**
@@ -289,7 +319,14 @@ describe("ProgramDetailPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     engagementItemsPaging.reset();
+    projectChoicesPaging.reset();
+    plansChoicesPaging.reset();
+    reportsChoicesPaging.reset();
+    campaignsChoicesPaging.reset();
+    fundingOpportunitiesPaging.reset();
+    readProgramProjectRowsMock.mockResolvedValue({ data: [], error: null });
     engagementItemsFixtureMock.mockResolvedValue({ data: [], error: null });
+    membershipMaybeSingleMock.mockResolvedValue({ data: { role: "member" }, error: null });
 
     authGetUserMock.mockResolvedValue({
       data: {
@@ -369,6 +406,7 @@ describe("ProgramDetailPage", () => {
     campaignsWorkspaceOrderMock.mockResolvedValue({ data: [], error: null });
 
     fundingOpportunitiesProgramOrderMock.mockResolvedValue({ data: [], error: null });
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: null, home_country_code: null }, error: null });
     fundingOpportunitiesWorkspaceOrderMock.mockResolvedValue({ data: [], error: null });
 
     workspaceProgramsOrderMock.mockResolvedValue({ data: [], error: null });
@@ -442,6 +480,71 @@ describe("ProgramDetailPage", () => {
     expect(engagementItemsPaging.calls).toContainEqual(["in", "campaign_id", ["campaign-1"]]);
   });
 
+  const pursuedCall = (id: string, amount: number | null, updatedAt = "2026-12-01T18:00:00.000Z") => ({
+    id, workspace_id: "workspace-1", program_id: "program-1", project_id: null, title: `Call ${id}`,
+    opportunity_status: "open", decision_state: "pursue", agency_name: null, owner_label: null, cadence_label: null,
+    expected_award_amount: amount, opens_at: null, closes_at: null, decision_due_at: null, summary: null,
+    created_at: updatedAt, updated_at: updatedAt, projects: null,
+  });
+
+  it("offers the opportunity form to a person who can save one", async () => {
+    await renderPage("funding");
+    expect(screen.getByTestId("funding-opportunity-creator")).toBeInTheDocument();
+    expect(screen.getByText(/Add the first open or upcoming opportunity/)).toBeInTheDocument();
+  });
+
+  it("counts and totals every opportunity on a cycle past the 1,000-row cap", async () => {
+    fundingOpportunitiesProgramOrderMock.mockResolvedValue({
+      data: [
+        ...Array.from({ length: 1000 }, (_, index) => pursuedCall(`new-${index}`, 1000)),
+        pursuedCall("oldest", 5000, "2025-01-01T18:00:00.000Z"),
+      ],
+      error: null,
+    });
+
+    await renderPage("funding");
+
+    const total = screen.getByText("Likely dollars").parentElement;
+    expect(total).toHaveTextContent("$1,005,000");
+    expect(screen.getByText("Tracked opportunities").parentElement).toHaveTextContent("1001");
+    // A stable total order, so a row cannot be read twice or skipped between pages.
+    expect(fundingOpportunitiesPaging.calls.filter(([method]) => method === "order").slice(0, 2)).toEqual([
+      ["order", "updated_at", { ascending: false }],
+      ["order", "id", { ascending: true }],
+    ]);
+  });
+
+  it("withholds the cycle's count and dollars when a later page of opportunities fails", async () => {
+    fundingOpportunitiesProgramOrderMock.mockResolvedValue({
+      data: Array.from({ length: 1001 }, (_, index) => pursuedCall(`call-${index}`, 1000)),
+      error: null,
+    });
+    fundingOpportunitiesPaging.failPage(2, { message: "statement timeout" });
+
+    await renderPage("funding");
+
+    expect(within(screen.getByText("Likely dollars").parentElement!).getByText("—")).toBeInTheDocument();
+    expect(screen.getByText("Tracked opportunities").parentElement).toHaveTextContent("—");
+    expect(screen.getByText("Funding opportunities unavailable")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["no pursued call has an amount", [null, null], "Not set", "0 of 2 pursued calls have an amount."],
+    ["some pursued calls have an amount", [250000, null], "$250,000", "1 of 2 pursued calls have an amount."],
+    ["every pursued call has an amount", [250000, 0], "$250,000", "For calls you are pursuing."],
+  ])("does not call a missing amount $0 when %s", async (_name, amounts, value, note) => {
+    fundingOpportunitiesProgramOrderMock.mockResolvedValue({
+      data: amounts.map((amount, index) => pursuedCall(`call-${index}`, amount)),
+      error: null,
+    });
+
+    await renderPage("funding");
+
+    const total = screen.getByText("Likely dollars").parentElement;
+    expect(within(total!).getByText(value)).toBeInTheDocument();
+    expect(within(total!).getByText(note)).toBeInTheDocument();
+  });
+
   it("counts every linked report in the queue, not only the four it shows", async () => {
     reportsProjectOrderMock.mockResolvedValue({
       data: Array.from({ length: 6 }, (_, index) => ({
@@ -454,6 +557,44 @@ describe("ProgramDetailPage", () => {
 
     expect(screen.getByText("Queued").parentElement).toHaveTextContent("Queued6");
     expect(screen.getByText("Showing the first 4")).toBeInTheDocument();
+  });
+
+  // These dates printed on the server's clock with no zone named, so a 5 p.m.
+  // Central deadline read "11:00 PM" on a server that keeps UTC.
+  it("shows a linked opportunity's dates on the workspace's clock and names the zone", async () => {
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Chicago", home_country_code: "US" }, error: null });
+    fundingOpportunitiesProgramOrderMock.mockResolvedValue({
+      data: [
+        {
+          id: "opportunity-1",
+          workspace_id: "workspace-1",
+          program_id: "program-1",
+          project_id: null,
+          title: "Safe streets call",
+          opportunity_status: "open",
+          decision_state: "monitor",
+          agency_name: null,
+          owner_label: null,
+          cadence_label: null,
+          expected_award_amount: null,
+          opens_at: "2027-02-01T15:00:00.000Z",
+          closes_at: "2027-03-04T23:00:00.000Z",
+          decision_due_at: "2027-02-20T06:30:00.000Z",
+          summary: null,
+          created_at: "2026-12-01T18:00:00.000Z",
+          updated_at: "2026-12-01T18:00:00.000Z",
+          programs: null,
+          projects: null,
+        },
+      ],
+      error: null,
+    });
+
+    await renderPage("funding");
+
+    expect(screen.getByText("Opens February 1, 2027 at 09:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Closes March 4, 2027 at 17:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Decision due February 20, 2027 at 00:30 (America/Chicago)")).toBeInTheDocument();
   });
 
   it("keeps artifact-backed linked reports in refresh posture when report generated_at is null", async () => {
@@ -547,6 +688,11 @@ describe("ProgramDetailPage", () => {
         data: null,
         error: { message: "relation program_links does not exist" },
       });
+      // The project list reads the same table, so it fails too.
+      readProgramProjectRowsMock.mockResolvedValue({
+        data: null,
+        error: { message: "relation program_links does not exist" },
+      });
 
       // The readiness verdict lives on the "overview" tab.
       await renderPage("overview");
@@ -636,6 +782,104 @@ describe("ProgramDetailPage", () => {
       expect(screen.queryByText(/linkage counts unavailable/)).not.toBeInTheDocument();
       expect(screen.queryByText(/No readiness verdict is shown for this model/)).not.toBeInTheDocument();
     });
+  });
+
+  it("lists the program's projects with a file and a way to change them", async () => {
+    readProgramProjectRowsMock.mockResolvedValue({
+      data: buildProgramProjectRows({
+        projectIds: ["project-1"],
+        projects: [
+          {
+            id: "project-1", name: "Downtown Mobility Plan", status: "active", delivery_phase: "analysis",
+            estimated_cost_amount: null, estimated_cost_currency: null, estimated_cost_basis_year: null,
+          },
+        ],
+        planLinks: [],
+      }),
+      error: null,
+    });
+
+    await renderPage("linked");
+
+    const table = screen.getByRole("table", { name: "Projects in this program" });
+    expect(within(table).getByRole("link", { name: "Downtown Mobility Plan" })).toHaveAttribute("href", "/projects/project-1");
+    expect(within(table).getByText("Not recorded")).toBeInTheDocument();
+    expect(within(table).getByText("Not found in a plan here")).toBeInTheDocument();
+    const program = "/programs/73000000-0000-4000-8000-000000000001";
+    expect(screen.getByRole("link", { name: "Download CSV" })).toHaveAttribute("href", `/api${program}/projects.csv`);
+    expect(screen.getByRole("link", { name: "Add or remove projects" })).toHaveAttribute(
+      "href",
+      `${program}?tab=edit#program-projects`
+    );
+  });
+
+  it("offers no file and claims no empty list when the project list could not be read", async () => {
+    readProgramProjectRowsMock.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+
+    await renderPage("linked");
+
+    expect(screen.getByText("Project list unavailable")).toBeInTheDocument();
+    expect(screen.getByText(/the project list: statement timeout/)).toBeInTheDocument();
+    expect(screen.queryByText("No linked projects")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Download CSV" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["a viewer", { data: { role: "viewer" }, error: null }],
+    ["a person whose role could not be read", { data: null, error: { message: "statement timeout" } }],
+  ])("hides the edit tab, the add link and the opportunity form from %s", async (_name, membership) => {
+    membershipMaybeSingleMock.mockResolvedValue(membership);
+
+    await renderPage("funding");
+    expect(screen.getByText("No linked funding opportunities")).toBeInTheDocument();
+    expect(screen.queryByTestId("funding-opportunity-creator")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Add the first open or upcoming opportunity/)).not.toBeInTheDocument();
+
+    cleanup();
+    await renderPage("linked");
+    expect(screen.getByText("No linked projects")).toBeInTheDocument();
+    expect(screen.queryByText("Add or remove projects")).not.toBeInTheDocument();
+    expect(screen.queryByText("Edit program")).not.toBeInTheDocument();
+    expect(screen.queryAllByText(/your role in this workspace: statement timeout/)).toHaveLength(membership.error ? 1 : 0);
+
+    // A saved link to the tab opens the overview instead.
+    cleanup();
+    await renderPage("edit");
+    expect(screen.queryByTestId("program-detail-controls")).not.toBeInTheDocument();
+  });
+
+  it("offers every project in the workspace past the 1,000-row cap", async () => {
+    projectsOrderMock.mockResolvedValue({
+      data: Array.from({ length: 1234 }, (_, index) => ({ id: `project-${index}`, name: `Project ${index}` })),
+      error: null,
+    });
+
+    await renderPage("edit");
+
+    expect(screen.getByText("1234 project choices")).toBeInTheDocument();
+    expect(screen.getByTestId("program-detail-controls")).toHaveAttribute("data-links-unreadable", "false");
+  });
+
+  it("offers every plan, report and campaign past the 1,000-row cap", async () => {
+    const choices = (count: number) => ({
+      data: Array.from({ length: count }, (_, index) => ({ id: `choice-${index}`, title: `Choice ${index}` })),
+      error: null,
+    });
+    plansWorkspaceOrderMock.mockResolvedValue(choices(1001));
+    reportsWorkspaceOrderMock.mockResolvedValue(choices(1234));
+    campaignsWorkspaceOrderMock.mockResolvedValue(choices(1002));
+
+    await renderPage("edit");
+
+    expect(screen.getByTestId("program-detail-controls")).toHaveAttribute("data-choices", "1001,1234,1002");
+  });
+
+  it("tells the edit form when the program's links could not be read", async () => {
+    programLinksEqMock.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+
+    await renderPage("edit");
+
+    expect(screen.getByTestId("program-detail-controls")).toHaveAttribute("data-links-unreadable", "true");
   });
 
   /**

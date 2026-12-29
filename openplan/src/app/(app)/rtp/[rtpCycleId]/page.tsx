@@ -1,4 +1,3 @@
-import { assertCompleteFundingRead } from "@/lib/grants/award-handoff";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
@@ -9,14 +8,14 @@ import { RtpFinancialElementSection } from "./_components/rtp-financial-element-
 import { RtpCycleProjectMap } from "@/components/rtp/rtp-cycle-project-map";
 import { RtpCommentResponseSection } from "./_components/rtp-comment-response-section";
 import { RtpProgrammeLists } from "./_components/rtp-programme-lists";
+import { RtpAddProjects } from "@/components/rtp/rtp-add-projects";
+import { loadRtpAddableProjects } from "@/lib/rtp/addable-projects";
+import { groupByProject, readPlanCampaigns, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
+import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
 import type {
-  BillingInvoiceRow,
   EngagementCampaignRow,
   EngagementItemSummaryRow,
-  FundingAwardRow,
-  FundingOpportunityRow,
   ModelingClaimDecisionDefaultRow,
-  ProjectFundingProfileRow,
   ProjectRtpLinkRow,
   ReportArtifactRow,
   RtpCycleChapterRow,
@@ -85,6 +84,7 @@ import {
 } from "@/lib/rtp/comment-response";
 import { formatMoney, ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER } from "@/lib/money/format";
 import { createClient } from "@/lib/supabase/server";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { PageTabNav } from "@/components/ui/page-tab-nav";
 import { PageTabPanel } from "@/components/ui/page-tab-panel";
@@ -191,29 +191,37 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   // presenting the gaps as findings. See src/lib/ui/read-failures.ts.
   const reads = new ReadFailureLog();
 
-  const [chaptersResult, projectLinksResult, campaignsResult, packetReportsResult, defaultModelingClaimResult] = await Promise.all([
+  const [calendar, chaptersResult, projectLinksResult, campaignsResult, packetReportsResult, defaultModelingClaimResult] = await Promise.all([
+    // The review window is shown and entered on the workspace's clock.
+    loadWorkspaceCalendar(supabase, cycle.workspace_id),
     supabase
       .from("rtp_cycle_chapters")
       .select("id, chapter_key, title, section_type, status, sort_order, required, guidance, summary, content_markdown, updated_at")
       .eq("rtp_cycle_id", cycle.id)
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true }),
-    supabase
-      .from("project_rtp_cycle_links")
-      .select("id, project_id, portfolio_role, priority_rationale, priority_scores, horizon_band_id, estimated_cost, cost_basis_year, created_at, updated_at, projects(id, name, status, delivery_phase, summary, rtp_posture_updated_at)")
-      .eq("rtp_cycle_id", cycle.id)
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("engagement_campaigns")
-      .select("id, title, summary, status, engagement_type, rtp_cycle_chapter_id, updated_at, projects(id, name)")
-      .eq("rtp_cycle_id", cycle.id)
-      .order("updated_at", { ascending: false }),
-    supabase
-      .from("reports")
-      .select("id, title, report_type, updated_at")
-      .eq("rtp_cycle_id", cycle.id)
-      .eq("report_type", "board_packet")
-      .order("updated_at", { ascending: false }),
+    readPlanProjectLinks<ProjectRtpLinkRow>(
+      supabase,
+      [cycle.id],
+      "id, project_id, portfolio_role, priority_rationale, priority_scores, horizon_band_id, estimated_cost, cost_basis_year, created_at, updated_at, projects(id, name, status, delivery_phase, summary, rtp_posture_updated_at)"
+    ),
+    readPlanCampaigns<EngagementCampaignRow>(
+      supabase,
+      cycle,
+      "id, title, summary, status, engagement_type, rtp_cycle_chapter_id, updated_at, projects(id, name)"
+    ),
+    readEveryPageAsResult<RtpPacketReportRow>(
+      (from, to) =>
+        supabase
+          .from("reports")
+          .select("id, title, report_type, updated_at")
+          .eq("rtp_cycle_id", cycle.id)
+          .eq("report_type", "board_packet")
+          .order("updated_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to),
+      "this plan has more board packets than could be read"
+    ),
     supabase
       .from("modeling_claim_decisions")
       .select("county_run_id")
@@ -246,12 +254,10 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     : ((chaptersResult.data ?? []) as RtpCycleChapterRow[]);
 
   const projectLinksState = classifyRead(reads, "the projects linked to this cycle", projectLinksResult);
-  const projectLinks = projectLinksResult.error
-    ? []
-    : ((projectLinksResult.data ?? []) as ProjectRtpLinkRow[]).map((link) => ({
-        ...link,
-        project: Array.isArray(link.projects) ? (link.projects[0] ?? null) : link.projects,
-      }));
+  const projectLinks = (projectLinksResult.data ?? []).map((link) => ({
+    ...link,
+    project: Array.isArray(link.projects) ? (link.projects[0] ?? null) : link.projects,
+  }));
 
   // THE FINANCIAL ELEMENT. The loader is shared with the export and the public
   // draft-review surfaces; it returns the raw results too, so THIS page decides
@@ -327,92 +333,44 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   // a viewer sees the plan's finances and no controls, rather than controls that
   // 403 when used.
   const canWritePlans = canAccessWorkspaceAction("plans.write", membership.role);
+  // Offered only when this page knows which projects the plan already lists.
+  const addableProjects =
+    canWritePlans && projectLinksState === "ok" && cycle.status !== "archived"
+      ? await loadRtpAddableProjects(supabase, {
+          workspaceId: cycle.workspace_id,
+          linkedProjectIds: projectLinks.map((link) => link.project_id),
+        })
+      : null;
+  if (addableProjects) reads.check("the projects that can be added to this plan", addableProjects);
 
   const linkedProjectIds = projectLinks.map((link) => link.project_id);
-  const [fundingProfilesResult, fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult] = await Promise.all([
-    linkedProjectIds.length
-      ? supabase
-          .from("project_funding_profiles")
-          .select("project_id, funding_need_amount, local_match_need_amount")
-          .in("project_id", linkedProjectIds)
-      : Promise.resolve({ data: [], error: null }),
-    linkedProjectIds.length
-      ? supabase
-          .from("funding_awards")
-          .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",{count:"exact"})
-          .in("project_id", linkedProjectIds)
-      : Promise.resolve({ data: [], error: null }),
-    linkedProjectIds.length
-      ? supabase
-          .from("funding_opportunities")
-          .select("project_id, decision_state, opportunity_status, expected_award_amount, has_source_backed_issuance",{count:"exact"})
-          .in("project_id", linkedProjectIds)
-      : Promise.resolve({ data: [], error: null }),
-    linkedProjectIds.length
-      ? supabase
-          .from("billing_invoice_records")
-          .select("project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",{count:"exact"})
-          .in("project_id", linkedProjectIds)
-      : Promise.resolve({ data: [], error: null }),
-  ]);
+  const funding = await readPlanFunding(supabase, linkedProjectIds);
 
   // One label for the four funding reads: the planner reads them as one number,
   // and naming four tables in the disclosure sentence would tell them nothing
   // they can act on that "funding records" does not.
   const fundingStates = [
-    classifyRead(reads, "funding records for the linked projects", fundingProfilesResult),
-    classifyRead(reads, "committed awards for the linked projects", fundingAwardsResult),
-    classifyRead(reads, "pursued funding for the linked projects", fundingOpportunitiesResult),
-    classifyRead(reads, "reimbursement invoices for the linked projects", billingInvoicesResult),
+    classifyRead(reads, "funding records for the linked projects", funding.profiles),
+    classifyRead(reads, "committed awards for the linked projects", funding.awards),
+    classifyRead(reads, "pursued funding for the linked projects", funding.opportunities),
+    classifyRead(reads, "reimbursement invoices for the linked projects", funding.invoices),
   ];
   const fundingSchemaPending = fundingStates.includes("pending_schema");
   const fundingReadFailed = fundingStates.some((state) => state !== "ok");
-  const fundingProfiles = fundingProfilesResult.error
-    ? []
-    : ((fundingProfilesResult.data ?? []) as ProjectFundingProfileRow[]);
-  // Failed reads keep their disclosure; successful reads still require complete source sets.
-  if (linkedProjectIds.length) {
-    assertCompleteFundingRead(
-      ...[fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult].filter((result) => !result.error)
-    );
-  }
-  const fundingAwards = fundingAwardsResult.error
-    ? []
-    : ((fundingAwardsResult.data ?? []) as FundingAwardRow[]);
-  const fundingOpportunities = fundingOpportunitiesResult.error
-    ? []
-    : ((fundingOpportunitiesResult.data ?? []) as FundingOpportunityRow[]);
-  const billingInvoices = billingInvoicesResult.error
-    ? []
-    : ((billingInvoicesResult.data ?? []) as BillingInvoiceRow[]);
-  const fundingProfileByProjectId = new Map(fundingProfiles.map((profile) => [profile.project_id, profile]));
-  const fundingAwardsByProjectId = new Map<string, FundingAwardRow[]>();
-  const fundingOpportunitiesByProjectId = new Map<string, FundingOpportunityRow[]>();
-  const fundingInvoicesByProjectId = new Map<string, BillingInvoiceRow[]>();
-  for (const award of fundingAwards) {
-    const current = fundingAwardsByProjectId.get(award.project_id) ?? [];
-    current.push(award);
-    fundingAwardsByProjectId.set(award.project_id, current);
-  }
-  for (const opportunity of fundingOpportunities) {
-    const current = fundingOpportunitiesByProjectId.get(opportunity.project_id) ?? [];
-    current.push(opportunity);
-    fundingOpportunitiesByProjectId.set(opportunity.project_id, current);
-  }
-  for (const invoice of billingInvoices) {
-    if (!invoice.funding_award_id) continue;
-    const current = fundingInvoicesByProjectId.get(invoice.project_id) ?? [];
-    current.push(invoice);
-    fundingInvoicesByProjectId.set(invoice.project_id, current);
-  }
+  const fundingProfileByProjectId = new Map(
+    (funding.profiles.data ?? []).map((profile) => [profile.project_id, profile])
+  );
+  const fundingAwardsByProjectId = groupByProject(funding.awards.data);
+  const fundingOpportunitiesByProjectId = groupByProject(funding.opportunities.data);
+  const fundingInvoicesByProjectId = groupByProject(
+    (funding.invoices.data ?? []).filter((invoice) => invoice.funding_award_id)
+  );
 
   const campaignsState = classifyRead(reads, "the engagement campaigns for this cycle", campaignsResult);
-  const engagementCampaigns = campaignsResult.error
-    ? []
-    : ((campaignsResult.data ?? []) as EngagementCampaignRow[]).map((campaign) => ({
-        ...campaign,
-        project: Array.isArray(campaign.projects) ? (campaign.projects[0] ?? null) : campaign.projects,
-      }));
+  const engagementCampaigns = (campaignsResult.data ?? []).map((campaign) => ({
+    ...campaign,
+    project: Array.isArray(campaign.projects) ? (campaign.projects[0] ?? null) : campaign.projects,
+  }));
   const engagementCampaignIds = engagementCampaigns.map((campaign) => campaign.id);
   // Paged: a single read stops at PostgREST's 1,000-row cap with no error.
   const engagementItemsResult = await readEveryCampaignItem<EngagementItemSummaryRow>(
@@ -426,19 +384,23 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     : ((engagementItemsResult.data ?? []) as EngagementItemSummaryRow[]);
 
   const packetReportsState = classifyRead(reads, "the board packet records for this cycle", packetReportsResult);
-  const packetReports = packetReportsResult.error ? [] : ((packetReportsResult.data ?? []) as RtpPacketReportRow[]);
+  const packetReports = packetReportsResult.data ?? [];
   const packetReportIds = packetReports.map((report) => report.id);
-  const packetArtifactsResult = packetReportIds.length
-    ? await supabase
+  const packetArtifactsResult = await readEveryPageByIds<ReportArtifactRow>(
+    packetReportIds,
+    (ids, from, to) =>
+      supabase
         .from("report_artifacts")
         .select("report_id, generated_at, metadata_json")
-        .in("report_id", packetReportIds)
+        .in("report_id", ids)
         .order("generated_at", { ascending: false })
-    : { data: [], error: null };
+        .order("id", { ascending: true })
+        .range(from, to),
+    "these board packets have more files than could be read"
+  );
   const packetArtifactsState = classifyRead(reads, "the generated packet artifacts", packetArtifactsResult);
-  const packetArtifactsData = packetArtifactsResult.error ? [] : packetArtifactsResult.data;
   const latestArtifactByReportId = new Map<string, ReportArtifactRow>();
-  for (const artifact of (packetArtifactsData ?? []) as ReportArtifactRow[]) {
+  for (const artifact of packetArtifactsResult.data ?? []) {
     if (!latestArtifactByReportId.has(artifact.report_id)) {
       latestArtifactByReportId.set(artifact.report_id, artifact);
     }
@@ -614,6 +576,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     requiredChaptersCompleteCount: requiredChapterCompleteCount,
     packetRecordCount: packetReportsWithComparison.length,
     generatedPacketCount,
+    calendar: calendar.readError ? null : calendar,
   });
 
   const cycleTabs = buildRtpCycleTabs({
@@ -687,6 +650,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           scenarioComparisonReadyCount={scenarioComparisonReadyCount}
           workflow={workflow}
           cycle={cycle}
+          calendar={calendar.readError ? null : calendar}
         />
 
         <RtpCycleDetailsEditor
@@ -701,6 +665,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           initialSummary={cycle.summary}
           initialAnchorLatitude={toOptionalNumber(cycle.anchor_latitude)}
           initialAnchorLongitude={toOptionalNumber(cycle.anchor_longitude)}
+          calendar={calendar}
         />
 
         <RtpCyclePhaseControls
@@ -787,9 +752,11 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
       </PageTabPanel>
 
       <PageTabPanel tabKey="projects" active={activeTab === "projects"} className="mt-6 space-y-4">
-        <RtpCycleProjectMap rtpCycleId={cycle.id} />
+        {/* The map reads its own projects, so a changed list needs a new one. */}
+        <RtpCycleProjectMap key={projectLinks.length} rtpCycleId={cycle.id} />
 
         <RtpProgrammeLists
+          cycleId={cycle.id}
           entries={projectLinksWithFunding.map((link) => ({
             id: link.id,
             portfolioRole: link.portfolio_role,
@@ -817,6 +784,20 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           bands={financialElement.bands}
           readFailed={projectLinksState === "failed"}
           fundingReadFailed={fundingReadFailed}
+          canAddProjects={(addableProjects?.projects.length ?? 0) > 0}
+          addProjects={
+            addableProjects ? (
+              <RtpAddProjects
+                rtpCycleId={cycle.id}
+                projects={addableProjects.projects}
+                workspaceProjectCount={addableProjects.workspaceProjectCount}
+                bands={financialElement.bands}
+                bandsLoadFailed={horizonBandsState === "failed"}
+                loadFailed={Boolean(addableProjects.error)}
+                adopted={cycle.status === "adopted"}
+              />
+            ) : null
+          }
         />
 
         <article className="module-section-surface">
@@ -842,7 +823,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           ) : projectLinks.length === 0 ? (
             <EmptyState
               title="No linked projects yet"
-              description="Attach projects to this cycle from each project's detail page. Once projects are linked, this list shows which ones fit within expected revenues (constrained) and which are illustrative."
+              description="No projects are in this plan yet."
             />
           ) : (
             <div className="space-y-3">

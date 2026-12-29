@@ -1,6 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { pagingFake } from "./helpers/paging-fake";
 
 const createClientMock = vi.fn();
 const redirectMock = vi.fn((..._args: unknown[]) => {
@@ -18,8 +19,11 @@ const projectsEqMock = vi.fn(() => ({ order: projectsOrderMock }));
 const projectsSelectMock = vi.fn(() => ({ eq: projectsEqMock }));
 
 const fundingOpportunitiesOrderMock = vi.fn();
-const fundingOpportunitiesEqMock = vi.fn(() => ({ order: fundingOpportunitiesOrderMock }));
+// Paged, through a fake that slices like PostgREST and holds its 1,000-row cap.
+const fundingOpportunitiesPaging = pagingFake(() => fundingOpportunitiesOrderMock(), { serverCap: 1000 });
+const fundingOpportunitiesEqMock = vi.fn(() => fundingOpportunitiesPaging.chain);
 const fundingOpportunitiesSelectMock = vi.fn(() => ({ eq: fundingOpportunitiesEqMock }));
+const workspaceCalendarMock = vi.fn();
 
 const workspacePlansOrderMock = vi.fn();
 const workspacePlansEqMock = vi.fn(() => ({ order: workspacePlansOrderMock }));
@@ -36,7 +40,9 @@ const projectFundingProfilesInMock = vi.fn();
 const projectFundingProfilesSelectMock = vi.fn(() => ({ eq: projectFundingProfilesEqMock, in: projectFundingProfilesInMock }));
 
 const programLinksInMock = vi.fn();
-const programLinksSelectMock = vi.fn(() => ({ in: programLinksInMock }));
+// Paged, through a fake that slices like PostgREST and holds its 1,000-row cap.
+const programLinksPaging = pagingFake(() => programLinksInMock(), { serverCap: 1000 });
+const programLinksSelectMock = vi.fn(() => programLinksPaging.chain);
 
 const campaignsInMock = vi.fn();
 const campaignsSelectMock = vi.fn(() => ({ in: campaignsInMock }));
@@ -61,6 +67,9 @@ const fromMock = vi.fn((table: string) => {
   }
   if (table === "funding_opportunities") {
     return { select: fundingOpportunitiesSelectMock };
+  }
+  if (table === "workspaces") {
+    return { select: () => ({ eq: () => ({ maybeSingle: workspaceCalendarMock }) }) };
   }
   if (table === "program_links") {
     return { select: programLinksSelectMock };
@@ -154,6 +163,7 @@ describe("ProgramsPage", () => {
     loadCurrentWorkspaceMembershipMock.mockResolvedValue({
       membership: {
         workspace_id: "workspace-1",
+        role: "member",
       },
       workspace: {
         id: "workspace-1",
@@ -191,9 +201,12 @@ describe("ProgramsPage", () => {
       error: null,
     });
 
+    programLinksPaging.reset();
+    fundingOpportunitiesPaging.reset();
     programLinksInMock.mockResolvedValue({ data: [], error: null });
     projectsOrderMock.mockResolvedValue({ data: [], error: null });
     fundingOpportunitiesOrderMock.mockResolvedValue({ data: [], error: null });
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: null, home_country_code: null }, error: null });
     workspacePlansOrderMock.mockResolvedValue({ data: [], error: null });
     workspaceReportsOrderMock.mockResolvedValue({ data: [], error: null });
     workspacePlansEqMock.mockReturnValue({ order: workspacePlansOrderMock });
@@ -273,6 +286,120 @@ describe("ProgramsPage", () => {
     const counts = screen.getAllByText("Queued").map((label) => label.parentElement?.textContent);
     expect(counts).toEqual(["Queued7", "Queued6"]);
     expect(screen.getAllByText("Showing the first 5")).toHaveLength(2);
+  });
+
+  // Both forms post to routes that refuse a viewer, who used to fill them in first.
+  it.each([
+    ["a member", "member", 1],
+    ["a viewer", "viewer", 0],
+    ["a person whose role is missing", undefined, 0],
+  ])("offers the program and funding opportunity forms to %s only if they can save", async (_name, role, shown) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "OpenPlan QA" },
+    });
+
+    await renderPage();
+
+    expect(screen.queryAllByTestId("program-creator")).toHaveLength(shown);
+    expect(screen.queryAllByTestId("funding-opportunity-creator")).toHaveLength(shown);
+    expect(screen.getByText("Active and upcoming opportunities")).toBeInTheDocument();
+  });
+
+  it("totals every pursued call past the 1,000-row cap and says when amounts are missing", async () => {
+    const call = (id: string, amount: number | null, updatedAt = "2026-03-28T21:10:00.000Z") => ({
+      id, workspace_id: "workspace-1", program_id: null, project_id: null, title: `Call ${id}`,
+      opportunity_status: "open", decision_state: "pursue", expected_award_amount: amount,
+      created_at: updatedAt, updated_at: updatedAt,
+    });
+    fundingOpportunitiesOrderMock.mockResolvedValue({
+      data: [
+        ...Array.from({ length: 1000 }, (_, index) => call(`new-${index}`, 1000)),
+        call("oldest", 5000, "2025-01-01T18:00:00.000Z"),
+      ],
+      error: null,
+    });
+
+    await renderPage();
+    expect(screen.getByText("Likely dollars").parentElement).toHaveTextContent("$1,005,000");
+
+    cleanup();
+    fundingOpportunitiesPaging.reset();
+    fundingOpportunitiesOrderMock.mockResolvedValue({ data: [call("a", null), call("b", null)], error: null });
+
+    await renderPage();
+    const total = screen.getByText("Likely dollars").parentElement;
+    expect(total).toHaveTextContent("Not set");
+    expect(total).toHaveTextContent("0 of 2 pursued calls have an amount.");
+  });
+
+  // A cycle's own page left out a pursued call with an award notice on file.
+  // This list never read the flag, so the same call still counted here.
+  it("leaves a pursued call with an award notice out of likely dollars, as a cycle's page does", async () => {
+    const call = (id: string, amount: number, noticeOnFile: boolean) => ({
+      id, workspace_id: "workspace-1", program_id: null, project_id: null, title: `Call ${id}`,
+      opportunity_status: "open", decision_state: "pursue", expected_award_amount: amount,
+      has_source_backed_issuance: noticeOnFile,
+      created_at: "2026-03-28T21:10:00.000Z", updated_at: "2026-03-28T21:10:00.000Z",
+    });
+    fundingOpportunitiesOrderMock.mockResolvedValue({
+      data: [call("pursued", 200000, false), call("noticed", 300000, true)],
+      error: null,
+    });
+
+    await renderPage();
+
+    const total = screen.getByText("Likely dollars").parentElement;
+    expect(total).toHaveTextContent("$200,000");
+    expect(total).toHaveTextContent("For calls you are pursuing.");
+    // The fake returns whatever it is given, so the column must be asked for.
+    const columns = String((fundingOpportunitiesSelectMock.mock.calls as unknown[][])[0][0]).split(/,\s*/);
+    expect(columns).toContain("has_source_backed_issuance");
+  });
+
+  it("names a program's lead and frequency as the form that records them does", async () => {
+    await renderPage();
+    expect(screen.getByText("Program lead Planner")).toBeInTheDocument();
+    expect(screen.getByText("Program frequency Quarterly")).toBeInTheDocument();
+    expect(screen.queryByText(/^(Owner|Cadence|How often) /)).not.toBeInTheDocument();
+  });
+
+  // An opportunity's dates printed on the server's clock with no zone named, so
+  // a 5 p.m. Central deadline read "11:00 PM" on a server that keeps UTC.
+  it("shows an opportunity's dates on the workspace's clock and names the zone", async () => {
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Chicago", home_country_code: "US" }, error: null });
+    fundingOpportunitiesOrderMock.mockResolvedValue({
+      data: [
+        {
+          id: "opportunity-1",
+          workspace_id: "workspace-1",
+          program_id: null,
+          project_id: null,
+          title: "Safe streets call",
+          opportunity_status: "open",
+          decision_state: "monitor",
+          agency_name: null,
+          owner_label: null,
+          cadence_label: null,
+          expected_award_amount: null,
+          opens_at: "2027-02-01T15:00:00.000Z",
+          closes_at: "2027-03-04T23:00:00.000Z",
+          decision_due_at: "2027-02-20T06:30:00.000Z",
+          summary: null,
+          created_at: "2026-12-01T18:00:00.000Z",
+          updated_at: "2026-12-01T18:00:00.000Z",
+          programs: null,
+          projects: null,
+        },
+      ],
+      error: null,
+    });
+
+    await renderPage();
+
+    expect(screen.getByText("Opens February 1, 2027 at 09:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Closes March 4, 2027 at 17:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Decision due February 20, 2027 at 00:30 (America/Chicago)")).toBeInTheDocument();
   });
 
   it("explains when filters hide existing programming cycles", async () => {

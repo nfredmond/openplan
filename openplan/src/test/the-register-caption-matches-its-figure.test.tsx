@@ -1,4 +1,5 @@
 import { exactCountResult } from "./helpers/exact-count-result";
+import { pagingFake } from "./helpers/paging-fake";
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -46,24 +47,15 @@ const invoicesOrderMock = vi.fn(async () => exactCountResult(await invoicesLimit
 const invoicesEqMock = vi.fn(() => ({ order: invoicesOrderMock }));
 const invoicesSelectMock = vi.fn((_columns: string) => ({ eq: invoicesEqMock }));
 
-const milestonesInMock = vi.fn(async () => ({ data: [], error: null }));
-const milestonesSelectMock = vi.fn(() => ({ in: milestonesInMock }));
-
-const submittalsInMock = vi.fn(async () => ({ data: [], error: null }));
-const submittalsSelectMock = vi.fn(() => ({ in: submittalsInMock }));
-
-const fulfillmentInMock = vi.fn(async () => ({ data: [], count: 0, error: null }));
-const fulfillmentSelectMock = vi.fn(() => ({ in: fulfillmentInMock }));
+const noEvidence = pagingFake(async () => ({ data: [], error: null }));
 
 const fromMock = vi.fn((table: string) => {
-  if (table === "funding_award_handoff_fulfillment") return { select: fulfillmentSelectMock };
+  if (["funding_award_handoff_fulfillment", "project_milestones", "project_submittals"].includes(table)) return noEvidence.chain;
   if (table === "workspace_members") return { select: membersSelectMock };
   if (table === "workspaces") return { select: workspaceSelectMock };
   if (table === "projects") return { select: projectsSelectMock };
   if (table === "funding_awards") return { select: fundingAwardsSelectMock };
   if (table === "billing_invoice_records") return { select: invoicesSelectMock };
-  if (table === "project_milestones") return { select: milestonesSelectMock };
-  if (table === "project_submittals") return { select: submittalsSelectMock };
   throw new Error(`Unexpected table: ${table}`);
 });
 
@@ -224,16 +216,18 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
   it("says in its caption exactly what it left out, and the amount", async () => {
     await renderLane();
 
-    const tile = screen.getByText("Net requested").parentElement;
-    if (!tile) throw new Error("the Net requested tile has no container");
+    // The nearest block holding all three figures, which is how the award
+    // journey finds them: the refused amount has to be inside it.
+    let summary: HTMLElement | null = screen.getByText("Net requested");
+    while (summary && !(/Paid/.test(summary.textContent ?? "") && /Outstanding/.test(summary.textContent ?? ""))) summary = summary.parentElement;
+    if (!summary) throw new Error("the summary has no container");
 
-    expect(tile.textContent).toContain("Claimed from funders: in review, submitted, approved, or paid.");
-    expect(tile.textContent).toContain("1 draft and 1 rejected record are excluded");
+    expect(summary.textContent).toContain("Not counted: 1 draft and 1 rejected");
     // An unreported amount is not zero: the refused money is named.
-    expect(tile.textContent).toContain("$64,000.00 the funder refused");
+    expect(summary.textContent).toContain("holding $64,000.00 the funder refused");
 
     // The sentence that used to sit over a figure contradicting it.
-    expect(tile.textContent).not.toContain("All non-rejected invoice records");
+    expect(summary.textContent).not.toContain("All non-rejected invoice records");
   });
 
   it("separates claimed amounts from rejected and unlinked draft values", async () => {
@@ -248,7 +242,8 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
     await renderLane();
     expect(screen.getByText("Net requested against awards").parentElement?.textContent).toContain("$130,000.33");
     expect(screen.getByText("Net requested without an award").parentElement?.textContent).toContain("$125.00");
-    expect(screen.getByText(/net value across all statuses/).textContent).toContain("$250,125.00");
+    expect(screen.getByText("Without an award, drafts and rejected included").parentElement?.textContent).toContain("$250,125.00");
+    expect(screen.getByText("2 requests without an award", { selector: "summary" })).toBeVisible();
     expect(screen.queryByText(/lower than what you are actually owed|posture is understated/)).toBeNull();
     const badge = screen.getAllByText("Award Ridge Corridor Safety Improvements")[0];
     expect(badge).toHaveClass("max-w-full", "whitespace-normal", "[overflow-wrap:anywhere]");
@@ -256,9 +251,9 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
   });
 
   it("the narrative under the filter row quotes the claimed total too", async () => {
-    await renderLane();
+    await renderLane({ linkage: "linked" });
 
-    const narrative = screen.getByText(/net requested, with/);
+    const narrative = screen.getByText(/net requested, .* outstanding/);
     expect(narrative.textContent).toContain("$130,000.33 net requested");
     expect(narrative.textContent).not.toContain("$244,000.33");
   });
@@ -268,10 +263,10 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
     vi.setSystemTime(new Date("2026-12-15T12:00:00.000Z"));
     try {
       await renderLane();
-      const queue = screen.getByText("Reimbursement follow-up").closest<HTMLElement>("div.mt-4");
+      const queue = screen.getByText("Follow up first: 2").closest("details");
       if (!queue) throw new Error("Missing follow-up queue");
-      expect(within(queue).getByText("Top 2")).toBeInTheDocument();
-      expect(within(queue).getByText("Up to three follow-ups are shown. Paid and rejected invoices stay in the register.")).toBeInTheDocument();
+      expect(queue).not.toHaveAttribute("open");
+      queue.open = true;
       const followUps = within(queue).getAllByRole("listitem");
       // Both are linked and overdue. The larger draft ranks first without becoming claimed money.
       expect(followUps.map((row) => within(row).getByText(/^RB-/).textContent)).toEqual(["RB-004", "RB-002"]);
@@ -297,7 +292,8 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
       // Follow-up priority does not put the draft or refused request into claimed totals.
       expect(screen.getByText("Net requested").parentElement).toHaveTextContent("$130,000.33");
       expect(screen.getByText("Outstanding", { selector: "p" }).parentElement).toHaveTextContent("$29,999.83");
-      expect(screen.getByText("Net requested against awards").parentElement).toHaveTextContent("$130,000.33");
+      // Every request here has an award, so there is no split to show.
+      expect(screen.queryByText("Net requested against awards")).toBeNull();
       const paid = document.querySelector<HTMLElement>("#invoice-record-invoice-1");
       const rejected = document.querySelector<HTMLElement>("#invoice-record-invoice-3");
       if (!paid || !rejected) throw new Error("Missing settled history");
@@ -314,12 +310,26 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
   it("uses reimbursement copy on the funder register and its empty state", async () => {
     invoicesLimitMock.mockResolvedValue({ data: [], error: null });
     await renderLane();
-    expect(screen.getByText("Funder reimbursement")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Funder reimbursement requests" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Reimbursement invoice records" })).toBeInTheDocument();
     expect(screen.getByText(/This register holds reimbursement requests your agency sends to its funders/)).toBeInTheDocument();
     expect(screen.queryByText(/Consulting invoices|Consulting invoice records|bills to your own clients/)).toBeNull();
     expect(screen.getByRole("link", { name: "Record an invoice" })).toHaveAttribute("href", "#record-invoice");
+  });
+
+  it("does not point a reader at a form they cannot use", async () => {
+    invoicesLimitMock.mockResolvedValue({ data: [], error: null });
+    await renderLane({}, false);
+    expect(screen.getByText(/This register holds reimbursement requests/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Record an invoice" })).toBeNull();
+    expect(screen.queryByTestId("invoice-record-composer-open")).toBeNull();
+    expect(screen.queryByText("New reimbursement request")).toBeNull();
+  });
+
+  it("says each total once until the register is narrowed", async () => {
+    await renderLane();
+    expect(screen.getAllByText("$130,000.33")).toHaveLength(1);
+    expect(screen.queryByText(/net requested, .* outstanding/)).toBeNull();
+    expect(screen.queryByText(/Copies a shareable|Opens the matching/)).toBeNull();
   });
 
   it("keeps follow-up links and focused records within the user's project and workspace scope", async () => {

@@ -43,7 +43,7 @@ async function surfaces(row: ReturnType<typeof grant>) {
       opportunity={{ ...row, program: null, project: null } as never}
       activeFocusedOpportunityId={null}
       projectGrantModelingEvidence={null}
-      timeZone={ZONE}
+      calendar={{ timeZone: ZONE, source: "workspace_setting" }}
     />
   );
   const grants = container.textContent ?? "";
@@ -68,7 +68,7 @@ describe("a grant decision date", () => {
     expect(said).toMatchObject({ myWork: ["Grant decision"], dashboard: ["2026-08-14"], grantsSoon: true, grantsOverdue: false });
     expect(said.reminders).toHaveLength(1);
     expect(said.reminders[0]).toContain("Grant decision, due");
-    expect(said.grants).toContain("Decision due Aug 14, 2026");
+    expect(said.grants).toContain("Decision due August 14, 2026 at 23:00");
   });
 
   it("calls the same decision overdue on every one of them", async () => {

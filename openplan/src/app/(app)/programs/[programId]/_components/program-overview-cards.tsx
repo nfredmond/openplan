@@ -3,11 +3,11 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { StateBlock } from "@/components/ui/state-block";
 import {
   formatFiscalWindow,
-  formatProgramDateTime,
   formatProgramFundingClassificationLabel,
   type ProgramReadinessSummary,
   type ProgramWorkflowSummary,
 } from "@/lib/programs/catalog";
+import { formatShortMoment, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * The two cards on the program record's Overview tab. They live here only to
@@ -97,11 +97,18 @@ export function ProgramReadinessCard({
   );
 }
 
-/** Cycle identity and timing, straight from the program row. */
+/**
+ * Cycle identity and timing, straight from the program row. The dates are on
+ * the workspace's clock with the zone named, as the form that takes them says.
+ * Printed on the server's, a deadline saved for 5 p.m. read as midnight the
+ * next day.
+ */
 export function ProgramCycleMetadataCard({
   program,
   linkedProjectCount,
+  calendar,
 }: {
+  calendar: WorkspaceCalendar;
   program: {
     funding_classification: string | null;
     sponsor_agency: string | null;
@@ -141,11 +148,11 @@ export function ProgramCycleMetadataCard({
           <p className="mt-1 text-sm font-semibold text-foreground">{program.sponsor_agency || "Not set"}</p>
         </div>
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
-          <p className="text-label font-semibold text-muted-foreground">Owner</p>
-          <p className="mt-1 text-sm font-semibold text-foreground">{program.owner_label || "Unassigned"}</p>
+          <p className="text-label font-semibold text-muted-foreground">Program lead</p>
+          <p className="mt-1 text-sm font-semibold text-foreground">{program.owner_label || "Not set"}</p>
         </div>
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
-          <p className="text-label font-semibold text-muted-foreground">Cadence</p>
+          <p className="text-label font-semibold text-muted-foreground">Program frequency</p>
           <p className="mt-1 text-sm font-semibold text-foreground">{program.cadence_label || "Not set"}</p>
         </div>
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
@@ -156,17 +163,17 @@ export function ProgramCycleMetadataCard({
         </div>
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
           <p className="text-label font-semibold text-muted-foreground">Nomination due</p>
-          <p className="mt-1 text-sm font-semibold text-foreground">{formatProgramDateTime(program.nomination_due_at)}</p>
+          <p className="mt-1 text-sm font-semibold text-foreground">{formatShortMoment(program.nomination_due_at, calendar.timeZone) ?? "Not set"}</p>
         </div>
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
           <p className="text-label font-semibold text-muted-foreground">Adoption target</p>
-          <p className="mt-1 text-sm font-semibold text-foreground">{formatProgramDateTime(program.adoption_target_at)}</p>
+          <p className="mt-1 text-sm font-semibold text-foreground">{formatShortMoment(program.adoption_target_at, calendar.timeZone) ?? "Not set"}</p>
         </div>
       </div>
 
       <div className="module-inline-list mt-5">
-        <span className="module-inline-item">Created {formatProgramDateTime(program.created_at)}</span>
-        <span className="module-inline-item">Updated {formatProgramDateTime(program.updated_at)}</span>
+        <span className="module-inline-item">Created {formatShortMoment(program.created_at, calendar.timeZone) ?? "Unknown"}</span>
+        <span className="module-inline-item">Updated {formatShortMoment(program.updated_at, calendar.timeZone) ?? "Unknown"}</span>
       </div>
     </article>
   );

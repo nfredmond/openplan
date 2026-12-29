@@ -28,7 +28,7 @@
  * `isDeadlinePast` rule: only once that day has ended everywhere.
  */
 
-import { calendarDateInTimeZone, isDeadlinePast, validTimeZone } from "@/lib/work/deadlines";
+import { calendarDateInTimeZone, formatWorkDeadlineDate, isDeadlinePast, validTimeZone } from "@/lib/work/deadlines";
 
 export const UTC_TIME_ZONE = "UTC";
 
@@ -113,6 +113,26 @@ export function formatRecordedMoment(
 }
 
 /**
+ * The same value in the short form a list row has room for:
+ * "Dec 14, 2026, 4:00 PM PST". The zone is always named, so a time shown on a
+ * workspace with no zone of its own says UTC. A date-only value is the day
+ * alone. Null for an empty, offset-less or unreadable value.
+ */
+export function formatShortMoment(value: string | null | undefined, timeZone: string): string | null {
+  if (!calendarDayOf(value, timeZone)) return null;
+  if (isDateOnly(value)) return formatWorkDeadlineDate(value);
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  }).format(new Date(String(value).trim()));
+}
+
+/**
  * The zone that reaches each calendar day first (UTC+14). POSIX `Etc/` names
  * invert the sign, so `Etc/GMT-14` is fourteen hours ahead of UTC.
  */
@@ -192,6 +212,19 @@ export function instantFromWallClock(wallClock: string | null | undefined, timeZ
     .filter((instant) => instant + zoneOffsetMs(instant, zone) === wall)
     .sort((left, right) => left - right);
   return new Date(matching[0] ?? wall - before).toISOString();
+}
+
+/**
+ * What a form's `datetime-local` field holds, on a zone's clock: the instant,
+ * or null for an empty field. Text that is not a real date and time throws,
+ * naming the field, so a form refuses it. Read loosely, a year typed with five
+ * digits saved the record with no date and said nothing.
+ */
+export function typedInstant(value: string, timeZone: string, field: string): string | null {
+  if (!value.trim()) return null;
+  const instant = instantFromWallClock(value, timeZone);
+  if (!instant) throw new Error(`Enter a date and time for ${field}.`);
+  return instant;
 }
 
 /**

@@ -10,6 +10,7 @@ import {
 } from "@/components/grants/funding-opportunity-narrative-draft-panel";
 import { FundingOpportunityApplicationWorkspace } from "@/components/grants/funding-opportunity-application-workspace";
 import { catalogKeyTrackedAs } from "@/lib/grants/application-templates";
+import { grantProgramTrackedAs } from "@/lib/grants/program-catalog";
 import { FundingOpportunityProjectLink } from "@/components/grants/funding-opportunity-project-link";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { ProjectBcaScreeningSummary } from "@/lib/grants/bca-evidence";
@@ -27,6 +28,7 @@ import {
   type ProjectGrantDualDemandAgreementEvidence,
 } from "@/lib/grants/modeling-evidence";
 import { AGREEMENT_METHOD_SENSITIVITY_STATEMENT } from "@/lib/models/verified-dual-demand-agreement";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   buildGrantEvidenceReadinessCues,
   summarizeGrantEvidenceReadiness,
@@ -35,9 +37,8 @@ import {
   type FundingOpportunityRow,
   PURSUIT_KIND_LABELS,
   buildRecordAwardHref,
-  formatDateTime,
   formatDeadline,
-  isClosingSoon,
+  isOpportunityClosingSoon,
   opportunityDecisionTiming,
   resolveOpportunityPursuitKind,
 } from "@/lib/grants/page-helpers";
@@ -73,8 +74,8 @@ export function GrantsOpportunityRegistryCard({
   latestNarrativeDraft = null,
   draftUnavailable = false,
   projectLinkOptions = null,
+  calendar,
   awardRecorded = false,
-  timeZone,
 }: {
   opportunity: NormalizedOpportunity;
   activeFocusedOpportunityId: string | null;
@@ -87,18 +88,19 @@ export function GrantsOpportunityRegistryCard({
   draftUnavailable?: boolean;
   /** Workspace projects for the link control; null hides it, the details form and the award link (read-only callers). */
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
+  /** The workspace's calendar. Dates and times are shown and edited on its clock. */
+  calendar?: WorkspaceCalendar | null;
   /** An award record already names this opportunity. */
   awardRecorded?: boolean;
-  /** The workspace's zone, so the decision date is the day My Work and the dashboard show. */
-  timeZone?: string;
 }) {
+  const timeZone = calendar?.timeZone;
   const projectHref = opportunity.project
     ? `/projects/${opportunity.project.id}#project-funding-opportunities`
     : null;
   const programHref = opportunity.program
     ? `/programs/${opportunity.program.id}#program-funding-opportunities`
     : null;
-  const closesSoon = isClosingSoon(opportunity.closes_at);
+  const closesSoon = isOpportunityClosingSoon(opportunity);
   const decisionTiming = opportunityDecisionTiming(opportunity);
   const pursuitKind = resolveOpportunityPursuitKind(opportunity);
   const modelingReadiness = describeProjectGrantModelingReadiness(projectGrantModelingEvidence, modelingReadUnavailable);
@@ -153,7 +155,7 @@ export function GrantsOpportunityRegistryCard({
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <h3 className="module-record-title">{opportunity.title}</h3>
-            <p className="module-record-stamp">Updated {formatDateTime(opportunity.updated_at)}</p>
+            <p className="module-record-stamp">Updated {formatWorkDeadlineDate(opportunity.updated_at, timeZone) ?? "Not set"}</p>
           </div>
           {/* Beside the title: one program can be tracked for several projects. */}
           <p className="text-sm font-semibold text-foreground">Project {opportunity.project?.name ?? "Not linked"}</p>
@@ -167,12 +169,12 @@ export function GrantsOpportunityRegistryCard({
             <span className="module-record-chip">Solicitation {opportunity.solicitation_number}</span>
           ) : null}
           <span className="module-record-chip">Agency {opportunity.agency_name ?? "Not set"}</span>
-          <span className="module-record-chip">Owner {opportunity.owner_label ?? "Unassigned"}</span>
-          <span className="module-record-chip">Cadence {opportunity.cadence_label ?? "Not set"}</span>
+          <span className="module-record-chip">Lead contact {opportunity.owner_label ?? "Not set"}</span>
+          <span className="module-record-chip">Application frequency {opportunity.cadence_label ?? "Not set"}</span>
           <span className="module-record-chip">Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</span>
-          <span className="module-record-chip">Opens {formatDeadline(opportunity.opens_at, "opens")}</span>
-          <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes")}</span>
-          <span className="module-record-chip">Decision due {formatWorkDeadlineDate(opportunity.decision_due_at, timeZone) ?? "Not set"}</span>
+          <span className="module-record-chip">Opens {formatDeadline(opportunity.opens_at, "opens", timeZone)}</span>
+          <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes", timeZone)}</span>
+          <span className="module-record-chip">Decision due {formatDeadline(opportunity.decision_due_at, "decision", timeZone)}</span>
           {projectGrantModelingEvidence ? (
             <>
               <span className="module-record-chip">
@@ -403,6 +405,7 @@ export function GrantsOpportunityRegistryCard({
               summary: opportunity.summary,
             }}
             fromCatalog={trackedCatalogKey !== null}
+            catalogProgramName={grantProgramTrackedAs(opportunity.title)?.name ?? null}
           />
         ) : null}
 
@@ -411,6 +414,8 @@ export function GrantsOpportunityRegistryCard({
           workspaceId={opportunity.workspace_id}
           closesAt={opportunity.closes_at}
           decisionDueAt={opportunity.decision_due_at}
+          decisionState={opportunity.decision_state}
+          calendar={calendar}
         />
 
         <details className="mt-4" open={isFocused || undefined}>

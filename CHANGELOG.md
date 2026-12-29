@@ -20,7 +20,7 @@ stable enough to promise smooth upgrades indefinitely.
 
 ## Unreleased
 
-### Working faster and with fewer dead ends (December 24, 2026)
+### Working faster and with fewer dead ends (December 24 to 28, 2026)
 
 No database change. Deploy as usual.
 
@@ -28,6 +28,7 @@ No database change. Deploy as usual.
 
 - The search box in the header finds projects, plans, reports, grants, regional plans, engagement, scenarios, models and aerial missions by name. Parts of words work in any order, so "saf mai" finds "Main Street safety plan". With nothing typed, it lists what changed most recently.
 - A thin line at the top of the window shows at once that the next page is loading.
+- The best match comes first in the header search, with pages and records in one list. Short names such as "TIP" find the right page.
 
 **Projects**
 
@@ -40,6 +41,9 @@ No database change. Deploy as usual.
 - A project has a one-page fact sheet, as a PDF or a web page. It prints only what the record holds and names what is not recorded yet.
 - Enter a project budget on the Funding tab. A later change asks for a reason and an approval date and is added to the project's decisions.
 - "Budget used" counts like with like. When the budget is the sum of deliverable budgets, spending that names no deliverable is shown apart.
+- Record the outcome of a proposed decision, and correct a meeting's notes after it is saved.
+- The Funding tab lists each spending entry. Staff can correct or delete one, unless a contract or work program already uses it.
+- Times on a project page follow the workspace clock.
 
 **Deadlines and reminders**
 
@@ -55,6 +59,13 @@ No database change. Deploy as usual.
 - Deciding "Awarded" marks the call as awarded and leads to recording the award. Decisions made earlier appear in the list of awards still to record.
 - Track the same grant program for a second project from its catalog card.
 - OpenPlan refuses an award that names an opportunity from another project or workspace, and says why.
+- Opening, closing and decision times show on the workspace clock with the time zone named.
+- An awarded or skipped call is no longer marked as closing soon or told to "keep monitoring". Setting a decision date after the application closes shows a warning.
+- Renaming a tracked opportunity says when that removes it from its catalog program.
+- A money entry that is not a number is refused and kept on screen. It used to clear the saved amount.
+- The number of calls closing soon matches on Grants, projects, My Work and the assistant. A pursue-or-skip decision due soon is counted separately.
+- Dates and times for funding calls, programs, awards, project records and a plan's public review are entered and shown on the workspace clock, with the time zone named. A time that cannot be read is refused instead of saved as no date.
+- People with view-only access no longer see forms for programs, funding calls or awards that they cannot save.
 
 **Invoicing and local measures**
 
@@ -62,12 +73,28 @@ No database change. Deploy as usual.
 - Record your agency's adopted forecast and its source for each period. The period shows how far receipts are over or under it.
 - "Mark sent" and "Mark paid" on a client invoice ask for the date. Dates that are in the future or out of order are refused.
 - A reimbursement request that is approved for payment or paid stays on its award.
+- Staff can correct a draft reimbursement request and update the status of its documents.
+- The Reimbursement tab has one summary and shorter rows, and the page opens sooner.
+- Saving one maintenance-of-effort figure no longer clears the other.
+- The evidence badge on a reimbursement request counts only records for its own award, and reads all of them. When a project has several awards, a submittal that names none supports none.
+- Reimbursement totals show exact amounts, with requests under recorded award terms totaled separately in the award's currency.
 
 **Regional plans**
 
 - A chapter keeps text you have not saved if you reload or follow a link in the same tab. If a colleague saved after you opened it, OpenPlan shows their version and keeps yours instead of replacing either.
 - The plan list has two plain filters, stage and board packet, and one button that updates every board packet that needs it.
 - The public plan document follows the plan's recorded status instead of always saying draft. While review is open it links to the plan's comment campaign.
+- Add several projects to a plan at once from the plan's own page, with search and checkboxes.
+- Download a plan's project list as a spreadsheet file.
+- Plan documents print dates on the workspace calendar and leave out notes meant for staff.
+- A plan with more than 1,000 projects shows the right counts and totals on every page, document, export and board packet, and in the assistant. A download is refused if part of the list cannot be read.
+
+**Programs**
+
+- Add and remove a program's projects with search and checkboxes. They show in a table with costs that you can download.
+- People who cannot save do not see the edit form.
+- Saving a program changes only the fields and links you edited. The form lists every plan, report and campaign in the workspace, and asks for another date when it cannot read the one typed.
+- A program and the programs list count every funding call, past 1,000. Likely dollars reads "Not set" when no pursued call has an amount, and says how many have one when only some do.
 
 **Public engagement**
 
@@ -110,6 +137,7 @@ No database change. Deploy as usual.
 - Suggested actions and typed questions work on the Grants, Invoicing, Engagement, Safety, Aerial, Knowledge Base and Data hub pages. They returned an error there before.
 - The project task box is readable in light mode, other projects are picked by name, and the drawer and approval box use fewer, plainer words.
 - In a workspace without an AI key, typed questions get a standard summary in one step, and the page says so before you ask.
+- The Planner Agent cannot edit a program, change its projects or rename a workspace.
 
 **Corridor analysis and Data hub**
 
@@ -119,6 +147,15 @@ No database change. Deploy as usual.
 - People with view-only access no longer see a registration form they cannot save.
 - On a laptop, results and run history show at full height, and the side panel scrolls to its end.
 - Corridor analysis describes a project only after you pick one.
+- Transit stops are counted inside the corridor instead of the rectangle around it, and a narrow corridor is counted by the census tracts it touches.
+- Download the Title VI service comparison. Group sizes that were not classified stay blank, and a threshold that is not a number is refused.
+- Census figures from only some counties are no longer shown as the whole study area. They are withheld and the run says why. A study area with an excluded center leaves out the tracts wholly inside it.
+- The Title VI service comparison covers every tract in the feed's service area, or says the read failed.
+
+**Models and aerial**
+
+- Choose which traffic run the volume map shows, and download its volumes. Each file says whether it holds all links or only mapped links with traffic, rounded.
+- Change an aerial mission's status, correct its details and log its packages on the mission page.
 
 **Projects and help**
 

@@ -15,14 +15,17 @@ import {
   formatRtpDate,
   formatRtpDateTime,
   formatRtpPortfolioRoleLabel,
+  formatRtpReviewWindow,
   rtpChapterStatusTone,
   rtpCycleStatusTone,
   rtpPortfolioRoleTone,
   titleizeRtpValue,
 } from "@/lib/rtp/catalog";
+import { readPlanCampaigns, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
 import { createClient } from "@/lib/supabase/server";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isUuid } from "@/lib/uuid";
 
 /**
@@ -207,35 +210,34 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
   // its sections failed to load instead of reading as a plan that has none.
   const reads = new ReadFailureLog();
 
-  const [chaptersResult, linksResult, campaignsResult] = await Promise.all([
+  const [calendar, chaptersResult, linksResult, campaignsResult] = await Promise.all([
+    loadWorkspaceCalendar(supabase, cycle.workspace_id),
     supabase
       .from("rtp_cycle_chapters")
       .select("id, chapter_key, title, section_type, status, summary, guidance, content_markdown, sort_order, required")
       .eq("rtp_cycle_id", cycle.id)
       .order("sort_order", { ascending: true }),
-    supabase
-      .from("project_rtp_cycle_links")
-      .select("id, portfolio_role, priority_rationale, projects(id, name, status, delivery_phase, summary)")
-      .eq("rtp_cycle_id", cycle.id)
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("engagement_campaigns")
-      .select("id, title, status, engagement_type, summary, rtp_cycle_chapter_id")
-      .eq("rtp_cycle_id", cycle.id)
-      .order("updated_at", { ascending: false }),
+    readPlanProjectLinks<LinkedProjectRow>(
+      supabase,
+      [cycle.id],
+      "id, portfolio_role, priority_rationale, projects(id, name, status, delivery_phase, summary)"
+    ),
+    readPlanCampaigns<CampaignRow>(
+      supabase,
+      cycle,
+      "id, title, status, engagement_type, summary, rtp_cycle_chapter_id"
+    ),
   ]);
 
   const chaptersState = classifyRead(reads, "the chapters of this plan", chaptersResult);
   const chapters = chaptersResult.error ? [] : ((chaptersResult.data ?? []) as ChapterRow[]);
   const linksState = classifyRead(reads, "the projects linked to this plan", linksResult);
-  const linkedProjects = linksResult.error
-    ? []
-    : ((linksResult.data ?? []) as LinkedProjectRow[]).map((link) => ({
-        ...link,
-        project: Array.isArray(link.projects) ? (link.projects[0] ?? null) : link.projects,
-      }));
+  const linkedProjects = (linksResult.data ?? []).map((link) => ({
+    ...link,
+    project: Array.isArray(link.projects) ? (link.projects[0] ?? null) : link.projects,
+  }));
   const campaignsState = classifyRead(reads, "the engagement targets for this plan", campaignsResult);
-  const campaigns = campaignsResult.error ? [] : ((campaignsResult.data ?? []) as CampaignRow[]);
+  const campaigns = campaignsResult.data ?? [];
 
   const campaignsByChapter = new Map<string, CampaignRow[]>();
   const cycleLevelCampaigns: CampaignRow[] = [];
@@ -296,6 +298,9 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
           <Link href={`/api/rtp-cycles/${cycle.id}/export?format=pdf`} target="_blank" className="module-inline-action w-fit">
             Open as a PDF
           </Link>
+          <a href={`/api/rtp-cycles/${cycle.id}/export?format=csv`} download className="module-inline-action w-fit">
+            Project list (CSV)
+          </a>
         </div>
 
         <p className="mt-8 flex items-center gap-2 text-compact font-semibold text-muted-foreground">
@@ -385,7 +390,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
                 <dt className="text-sm text-muted-foreground">Public review</dt>
                 <dd>
                   {cycle.public_review_open_at && cycle.public_review_close_at
-                    ? `${formatRtpDate(cycle.public_review_open_at)} → ${formatRtpDate(cycle.public_review_close_at)}`
+                    ? formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, calendar.readError ? null : calendar)
                     : "Not set yet"}
                 </dd>
               </div>

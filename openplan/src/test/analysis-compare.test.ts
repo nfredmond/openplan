@@ -150,6 +150,88 @@ describe("analysis comparison utilities", () => {
     expect(stops.delta).toBe(100);
   });
 
+  /**
+   * A county-scale run and a touching-tract run counted different people. The
+   * shares, the equity score, and the two scores that read census figures are
+   * refused. Safety, transit stops and fatal crashes read none and still subtract.
+   */
+  it("refuses the census figures of two runs that counted different areas", () => {
+    const run = (clipStatus: string) => ({
+      overallScore: 70,
+      accessibilityScore: 60,
+      safetyScore: 50,
+      equityScore: 40,
+      totalTransitStops: 12,
+      totalFatalCrashes: 3,
+      pctDisadvantaged: 25,
+      pctZeroVehicle: 8,
+      sourceSnapshots: { ...transitProvenance, census: { clipStatus } },
+    });
+    const baseline = { ...run("unclipped_county_fallback"), equityScore: 30, pctDisadvantaged: 10, pctZeroVehicle: 4, safetyScore: 45, totalTransitStops: 10, totalFatalCrashes: 1 };
+
+    const deltas = buildMetricDeltas(run("touching_tracts"), baseline);
+    const byKey = (key: string) => deltas.find((d) => d.key === key)!;
+
+    for (const key of ["pctDisadvantaged", "pctZeroVehicle", "equityScore", "accessibilityScore", "overallScore"]) {
+      expect(byKey(key).incomparable, key).toBe(true);
+      expect(byKey(key).delta, key).toBeNull();
+      expect(byKey(key).deltaPct, key).toBeNull();
+      expect(byKey(key).incomparableReason, key).toBe(
+        "Different census areas: this run counted every tract the corridor touches, the baseline counted the whole county set. " +
+          "A difference between them is a change in the area counted, not a change in the corridor, so no delta is shown."
+      );
+    }
+    // Both figures stay on the card, side by side.
+    expect(byKey("pctDisadvantaged").current).toBe(25);
+    expect(byKey("pctDisadvantaged").baseline).toBe(10);
+
+    expect(byKey("safetyScore").incomparable).toBe(false);
+    expect(byKey("safetyScore").delta).toBe(5);
+    expect(byKey("totalTransitStops").incomparable).toBe(false);
+    expect(byKey("totalTransitStops").delta).toBe(2);
+    expect(byKey("totalFatalCrashes").incomparable).toBe(false);
+    expect(byKey("totalFatalCrashes").delta).toBe(2);
+  });
+
+  it("still subtracts two runs that counted the same kind of area", () => {
+    const snapshots = { ...transitProvenance, census: { clipStatus: "touching_tracts" } };
+    const deltas = buildMetricDeltas(
+      { pctZeroVehicle: 8, equityScore: 40, sourceSnapshots: snapshots },
+      { pctZeroVehicle: 6, equityScore: 30, sourceSnapshots: snapshots }
+    );
+
+    expect(deltas.find((d) => d.key === "pctZeroVehicle")!.delta).toBe(2);
+    expect(deltas.find((d) => d.key === "equityScore")!.incomparable).toBe(false);
+  });
+
+  it("refuses a run that stated its census area beside one that did not, and names which", () => {
+    const deltas = buildMetricDeltas(
+      { pctZeroVehicle: 8, sourceSnapshots: { ...transitProvenance, census: { clipStatus: "clipped" } } },
+      { pctZeroVehicle: 6, sourceSnapshots: transitProvenance }
+    );
+
+    const zeroVehicle = deltas.find((d) => d.key === "pctZeroVehicle")!;
+    expect(zeroVehicle.incomparable).toBe(true);
+    expect(zeroVehicle.incomparableReason).toBe(
+      "Census area not recorded: the baseline did not record what area its census figures cover, so no delta is shown."
+    );
+  });
+
+  it("gives both reasons for a score refused on both counts", () => {
+    const osm = { transit: { source: "osm-overpass", observed: true, method: OSM_STOP_INVENTORY_METHOD } };
+    const gtfs = { transit: { source: "gtfs-feed", observed: true, method: gtfsServiceLevelMethod(true) } };
+    const deltas = buildMetricDeltas(
+      { overallScore: 64, equityScore: 40, sourceSnapshots: { ...osm, census: { clipStatus: "clipped" } } },
+      { overallScore: 72, equityScore: 30, sourceSnapshots: { ...gtfs, census: { clipStatus: "touching_tracts" } } }
+    );
+
+    const overall = deltas.find((d) => d.key === "overallScore")!.incomparableReason;
+    expect(overall).toMatch(/^Measured differently: /);
+    expect(overall).toMatch(/Different census areas: this run counted tracts centered inside the corridor, the baseline counted every tract the corridor touches\./);
+    // The equity score reads no transit figure, so it carries the census reason alone.
+    expect(deltas.find((d) => d.key === "equityScore")!.incomparableReason).toMatch(/^Different census areas: /);
+  });
+
   it("handles missing values gracefully", () => {
     const deltas = buildMetricDeltas({ accessibilityScore: 70 }, { accessibilityScore: "n/a" });
     const accessibility = deltas.find((d) => d.key === "accessibilityScore");
