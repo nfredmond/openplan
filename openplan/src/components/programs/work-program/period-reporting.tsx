@@ -79,9 +79,10 @@ export function PeriodReporting({ programId, data, save, disabled, openSource, r
  const [cutoffInput, setCutoffInput] = useState<string | null>(null);
  const untilNow = period.version === 0 && !cutoffInput;
  const chosenCutoff = cutoffInput === null ? period.source_cutoff : instantFromWallClock(cutoffInput, timeZone);
- // A save refuses a cutoff in the future, so now is counted on from the server's own clock.
+ // A save refuses a cutoff in the future, so now is counted on from the server's own clock. Only a
+ // read that worked brings a new cutoff: a failed one changes the data but not the time it was read.
  const readAt = useRef<number | null>(null);
- useEffect(() => { readAt.current = Date.now(); }, [data]);
+ useEffect(() => { readAt.current = Date.now(); }, [data.cutoff]);
  const now = () => new Date(data.cutoff && readAt.current !== null ? Date.parse(data.cutoff) + Date.now() - readAt.current : Date.now()).toISOString();
  const [copiedFrom, setCopiedFrom] = useState<string | null>(null);
  const [problem, setProblem] = useState<string | null>(null);
@@ -109,8 +110,10 @@ export function PeriodReporting({ programId, data, save, disabled, openSource, r
  <div className="grid gap-4 md:grid-cols-2"><Field label="Reporting period name" name="name" value={period.name} onChange={v => setPeriod(p => ({ ...p, name: v }))}/><SelectField label="Adopted version" name="baselineId" value={period.baseline_id ?? ""} onChange={v => setPeriod(p => ({ ...p, baseline_id: v || null }))}><option value="">None, collect entries only</option>{data.revisions.filter(r => adopted.has(r.id)).map(r => <option key={r.id} value={r.id}>Version {r.revision}</option>)}</SelectField><Field label="Period start" type="date" name="startsOn" value={period.starts_on} onChange={v => setPeriod(p => ({ ...p, starts_on: v }))}/><Field label="Period end" type="date" name="endsOn" value={period.ends_on} onChange={v => setPeriod(p => ({ ...p, ends_on: v }))}/><Field label={`Entries saved through (${zoneLabel})`} type="datetime-local" name="sourceCutoff" value={cutoffInput ?? (period.source_cutoff && dateTimeInputOf(period.source_cutoff, timeZone))} onChange={setCutoffInput}/>{untilNow ? <p className="self-end text-sm">Leave blank to include entries saved until now.</p> : <Button className="h-auto min-h-10 max-w-full self-end whitespace-normal" type="button" variant="outline" onClick={() => { if (period.version > 0) setPeriod(p => ({ ...p, source_cutoff: now() })); setCutoffInput(null); }}>Include entries saved until now</Button>}</div>
  <Field label="Period notes" multiline name="note" value={period.note} onChange={v => setPeriod(p => ({ ...p, note: v }))}/>
  <Button className="h-auto min-h-10 max-w-full whitespace-normal" type="button" variant="outline" disabled={!baseline || !period.starts_on || !period.ends_on || !(untilNow || chosenCutoff)} onClick={() => {
-  const cutoff = untilNow ? now() : chosenCutoff;
-  if (!baseline || !cutoff) return;
+  const asked = untilNow ? now() : chosenCutoff;
+  if (!baseline || !asked) return;
+  // The preview adds up the entries this page has read, so it never claims a time after that read.
+  const cutoff = data.cutoff && Date.parse(asked) > Date.parse(data.cutoff) ? data.cutoff : asked;
   const versions = (data.actuals ?? []).filter(v => Date.parse(v.created_at) <= Date.parse(cutoff)).sort((a, b) => a.version - b.version);
   const actuals = [...new Map(versions.map(v => [v.entry_id, v])).values()].filter(v => inReportDates(v, period, baseline));
   setShown({ schemaVersion: 1, workingPreview: true, period: { ...period, source_cutoff: cutoff }, baseline, actuals, valuationHistory: versions, reviewNote: "Preview. Costs that are not approved are left out." });
