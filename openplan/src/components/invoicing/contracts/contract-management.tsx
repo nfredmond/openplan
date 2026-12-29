@@ -109,7 +109,6 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  {tab==="Acceptance"&&admin&&<AcceptanceManagement state={state} send={send} busy={blocked} timeZone={timeZone}/>}
  {tab==="Closeout"&&admin&&<CloseoutManagement state={state} send={send} busy={busy} timeZone={timeZone}/>}
  {tab==="Position"&&<section className="space-y-6"><h2 className="text-xl font-semibold">Contract position</h2>{error&&<p role="alert">Totals are not shown. {error}</p>}{position&&!error&&<>
- <ContractLimit state={state}/>
  <p>{position.baseline?`Approved baseline: version ${position.baseline.version}, ${position.baseline.content.title}, in ${position.baseline.content.currency}.`:"No baseline is approved yet."} Totals cover approved entries only.</p>
  <ContractLimit state={state}/>
  <p>{position.baseline?.content.billingDirection?billingDirections[position.billingDirection]:`${position.baseline?"The baseline does not say":"No approved baseline says"} who bills whom. These totals count invoices sent to the client. If a supplier bills you, set this in a new baseline.`} The Settlement tab lists each invoice.</p>
