@@ -73,6 +73,10 @@ describe("ATP evidence appendices", () => {
     expect(fact(packet, "Cycle (program registry note)")).toBe(`${ATP_ENTRY.cycleNote} ${ATP_VERIFY_GUIDELINES}`);
     expect(fact(packet, "Local match (program registry note)")).toBe(`${ATP_ENTRY.matchRequirement} ${ATP_VERIFY_GUIDELINES}`);
     expect(ATP_VERIFY_GUIDELINES).toContain(ATP_ENTRY.url);
+    // November 15, 2026 is the Pacific day the Guidelines were downloaded and the facts stated and
+    // corrected (commits ca42d56c5 and cd7727736, 17:20 and 19:23 that evening). The register dates
+    // the same reading November 16, which is its UTC day. The catalog keeps the Pacific day, as its
+    // source comments do. The separate reading of section 12.A for the equity note was November 16.
     expect(ATP_ENTRY.factsReadOn).toBe("2026-11-15");
     expect(ATP_ENTRY.factsSource).toEqual({
       title: "California Transportation Commission, 2027 ATP Guidelines (adopted March 19, 2026)",
