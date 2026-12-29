@@ -256,7 +256,7 @@ describe("no data and no service are never the same answer", () => {
   });
 
   it("refuses when no tracts are loaded, and names the step that fixes it", () => {
-    const result = run({ tracts: [] });
+    const result = run({ tracts: [], tractRowsAllDays: 0 });
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.refusal.code).toBe("no_tract_coverage");

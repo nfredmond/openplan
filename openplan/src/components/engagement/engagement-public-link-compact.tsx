@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CampaignQrCodeButton } from "@/components/engagement/campaign-qr-code-button";
 import { EngagementPortalStatusChip } from "@/components/engagement/portal-status-chip";
 import { useBrowserOrigin } from "@/lib/ui/use-browser-origin";
 import { getPublicPortalState, type PublicPortalCampaignLike } from "@/lib/engagement/public-portal";
@@ -16,9 +17,12 @@ import { getPublicPortalState, type PublicPortalCampaignLike } from "@/lib/engag
  */
 export function EngagementPublicLinkCompact({
   campaign,
+  publicSlug,
   timeZone,
 }: {
   campaign: PublicPortalCampaignLike;
+  /** The saved easy link name, used for the QR code. */
+  publicSlug?: string | null;
   /** The workspace calendar's zone, for dates in the status line. Absent means UTC. */
   timeZone?: string;
 }) {
@@ -51,7 +55,7 @@ export function EngagementPublicLinkCompact({
         </a>
       </div>
 
-      {shareUrl ? (
+      {shareUrl && portal.portalPath ? (
         <>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-border/60 bg-background/80 px-3 py-2">
@@ -62,8 +66,9 @@ export function EngagementPublicLinkCompact({
               {copied ? <Check className="h-3.5 w-3.5 text-[color:var(--pine)]" /> : <Copy className="h-3.5 w-3.5" />}
               {copied ? "Copied" : "Copy"}
             </Button>
+            <CampaignQrCodeButton portalPath={portal.portalPath} publicSlug={publicSlug} />
             <a
-              href={portal.portalPath ?? undefined}
+              href={portal.portalPath}
               target="_blank"
               rel="noreferrer"
               className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-input bg-background px-3 py-2 text-sm font-medium shadow-xs transition hover:bg-accent hover:text-accent-foreground"

@@ -62,7 +62,7 @@ export function ProjectSpendEntryForm({
     // Fractions of a cent would be rounded by the ledger, so they are refused here.
     const entered = readTypedAmount(amount, "amount");
     if (!entered.ok || entered.value === null) {
-      setError(entered.ok ? "Enter the amount as a number, such as 1250.00." : entered.message);
+      setError(entered.ok ? "Enter an amount." : entered.message);
       return;
     }
     const parsedAmount = entered.value;

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { browserToday } from "@/lib/time/workspace-calendar";
+import { recordCodeLabel } from "@/lib/projects/project-record-fields";
 import {
   nextProjectRecordStatus,
   projectRecordAdvanceLabel,
@@ -31,13 +32,6 @@ import {
  * which makes it cheap to add a lane that reaches no screen.
  */
 type RecordType = ProjectRecordStatusType;
-
-function titleizeStatus(status: string): string {
-  return status
-    .split("_")
-    .map((part) => (part ? part[0].toUpperCase() + part.slice(1) : part))
-    .join(" ");
-}
 
 export function RecordStatusAdvanceButton({
   projectId,
@@ -193,7 +187,7 @@ export function RecordStatusAdvanceButton({
         >
           {statuses.map((status) => (
             <option key={status} value={status}>
-              {titleizeStatus(status)}
+              {recordCodeLabel(status)}
             </option>
           ))}
         </select>

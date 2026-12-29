@@ -200,6 +200,8 @@ describe("the colour a topic is drawn in", () => {
         ],
         readFailures: { comments: false, categories: false, closeLoop: false, project: false },
         demographicsEnabled: false,
+        emailUpdatesAvailable: true,
+        timeZone: "America/Denver",
         mapFraming: resolvePortalMapFraming({}),
         contextLayers: null,
       },
@@ -207,6 +209,8 @@ describe("the colour a topic is drawn in", () => {
 
     const props = buildPortalMapShellProps(bundle, { env: {} });
     const byId = Object.fromEntries(props.items.map((item) => [item.id, item]));
+    expect(props.emailUpdatesAvailable).toBe(true);
+    expect(props.timeZone).toBe("America/Denver");
 
     expect(byId.crossing.color).toBe(PARTICIPANT_CATEGORY_PALETTE[0]);
     expect(byId.transit.color).toBe("#123456");
@@ -259,6 +263,25 @@ describe("what happened to a comment, on the comment", () => {
 });
 
 describe("support from a shared connection", () => {
+  it("dates comments and replies by the agency's calendar", async () => {
+    await renderShell({
+      timeZone: "Pacific/Honolulu",
+      items: [
+        {
+          ...ITEMS[0],
+          createdAt: "2026-07-28T06:00:00Z",
+          replies: [{ id: "r1", body: "Same here.", submittedBy: null, createdAt: "2026-07-30T06:00:00Z" }],
+        },
+      ],
+    });
+    fireEvent.click(screen.getByTestId("portal-feed-open"));
+    const row = within(screen.getByTestId("portal-feed-list")).getByRole("button");
+    expect(row).toHaveTextContent("Jul 27, 2026");
+    fireEvent.click(row);
+    expect(screen.getByText("Jul 27, 2026")).toBeInTheDocument();
+    expect(screen.getByText("Jul 29, 2026")).toBeInTheDocument();
+  });
+
   it("sends this browser's token with a vote, so neighbours on one Wi-Fi each count", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ votesCount: 4 }), { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);

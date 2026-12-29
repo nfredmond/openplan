@@ -279,6 +279,18 @@ export function describeTimeZoneGap(calendar: WorkspaceCalendar | null): string 
   return null;
 }
 
+/**
+ * The day alone, for a sheet that is handed out: "December 24, 2026". With no
+ * workspace zone the day is UTC's, which can be one off the reader's, so it
+ * says "(UTC)". Setting a zone is a settings matter and is not mentioned.
+ */
+export function formatHandoutDay(value: string | null | undefined, calendar: WorkspaceCalendar | null): string {
+  const timeZone = calendar && calendar.source !== "utc_fallback" ? calendar.timeZone : null;
+  const day = formatRecordedMoment(calendarDayOf(value, timeZone ?? UTC_TIME_ZONE), UTC_TIME_ZONE);
+  if (!day) return value ? "date unavailable" : "date not recorded";
+  return timeZone ? day : `${day} (UTC)`;
+}
+
 /** Whether a value is a calendar day (`YYYY-MM-DD`) rather than an instant. */
 export function isDateOnly(value: string | null | undefined): boolean {
   return typeof value === "string" && DATE_ONLY.test(value.trim());

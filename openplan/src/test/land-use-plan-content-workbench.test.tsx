@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readPlanContextRecovery } from "@/lib/land-use-plans/plan-context-recovery";
@@ -68,11 +68,54 @@ describe("LandUsePlanWorkbench content editing", () => {
     }));
   });
 
+  const issued = (year: number, version: string, extra: Record<string, unknown> = {}) => ({
+    id: String(year), report_id: String(year), adopted_version_id: version, generated_at: `${year + 1}-03-05T02:30:12.482913+00:00`,
+    reporting_period_start: year + "-01-01", reporting_period_end: year + "-12-31", ...extra,
+  });
+  const versions = [{ ...WORKBENCH.versions[0], id: "amended", version_number: 2 }, ...WORKBENCH.versions];
+  const original = WORKBENCH.versions[0].id;
+  const showReports = (reports: unknown[], calendar: unknown = { timeZone: "America/Denver" }) => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ...WORKBENCH, canWrite: false, versions, calendar, reports })));
+    render(<LandUsePlanWorkbench planId={WORKBENCH.plan.id} />);
+  };
+
+  it("lets a viewer compare the latest two linked reports that share an adopted version", async () => {
+    // The newest report follows an amendment, so it has no partner yet.
+    showReports([issued(2026, "amended"), issued(2025, original), issued(2024, original, { report_id: null }), issued(2023, original)]);
+    const report = await screen.findByRole("combobox", { name: /^Report/ });
+    const other = screen.getByRole("combobox", { name: /^Compare with/ });
+    // Issued the evening of March 4 in the workspace, which is already March 5 in UTC.
+    expect(within(report).getAllByRole("option").map(option => option.textContent)).toEqual([
+      "2026-01-01 to 2026-12-31 · issued 2027-03-04 · version 2", "2025-01-01 to 2025-12-31 · issued 2026-03-04 · version 1",
+      "2023-01-01 to 2023-12-31 · issued 2024-03-04 · version 1"]);
+    expect(report).toHaveValue("2025");
+    expect(other).toHaveValue("2023");
+    expect(report.closest("div")).toHaveTextContent("Issued Mar 4, 2026, 7:30 PM MST · version 1");
+    expect(other.closest("div")).toHaveTextContent("Issued Mar 4, 2024, 7:30 PM MST · version 1");
+    expect(screen.getByRole("link", { name: "Compare actions" })).toHaveAttribute("href", "/reports/2025?compareActions=2023");
+    fireEvent.change(report, { target: { value: "2026" } });
+    expect(screen.getByText("Choose two reports with the same version number.")).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Compare actions" })).toBeNull();
+    fireEvent.change(report, { target: { value: "2023" } });
+    expect(screen.getByText("Choose two different reports.")).toBeVisible();
+  });
+
+  it("names the clock when the workspace has none and offers no picker without a matching pair", async () => {
+    showReports([issued(2026, original), issued(2025, original)], null);
+    expect((await screen.findByRole("combobox", { name: /^Report/ })).closest("div")).toHaveTextContent("Issued Mar 5, 2027, 2:30 AM UTC · version 1");
+    cleanup();
+    showReports([issued(2026, "amended"), issued(2025, original)]);
+    expect(await screen.findByText("Two reports on one adopted version are needed to compare actions.")).toBeVisible();
+    expect(screen.queryByRole("combobox", { name: /^Report/ })).toBeNull();
+  });
+
   it("keeps neutral sections editable and lets a planner read and revise saved policy text", async () => {
     render(<LandUsePlanWorkbench planId={WORKBENCH.plan.id} />);
 
     const section = await screen.findByPlaceholderText("Author the plan text, with evidence links and policy details.");
     expect(section).not.toBeDisabled();
+    // A plan with no reports says nothing about comparing them.
+    expect(screen.queryByText(/to compare actions/)).toBeNull();
     fireEvent.change(section, { target: { value: "Locally authored section" } });
     fireEvent.click(screen.getByRole("button", { name: "Save section" }));
     await waitFor(() => expect(writes).toContainEqual(expect.objectContaining({

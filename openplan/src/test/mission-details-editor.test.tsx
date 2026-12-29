@@ -33,8 +33,8 @@ describe("fixing a mission's details", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     expect(sent()).toEqual({ url: "/api/aerial/missions/mission-1", method: "PATCH", body: { title: "Corridor survey" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit details" })).toHaveFocus());
     expect(screen.queryByLabelText("Mission name")).toBeNull();
-    expect(screen.getByRole("button", { name: "Edit details" })).toHaveFocus();
   });
 
   it("gives the keyboard its place back after Cancel, and takes it only then", () => {

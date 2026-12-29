@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { loadSpecializedReportPage } from "@/components/reports/specialized-report-page";
 
 vi.mock("@/components/safety/safety-candidate-comparison-editor", () => ({ SafetyCandidateComparisonEditor: ({ reportId, ingestId }: { reportId: string; ingestId?: string }) => <div data-testid="safety-owner">{reportId}:{ingestId ?? "no-acquisition"}</div> }));
-vi.mock("@/components/reports/land-use-plan-report-page", () => ({ LandUsePlanReportPage: () => <div>Land-use owner</div> }));
+vi.mock("@/components/reports/land-use-plan-report-page", () => ({ LandUsePlanReportPage: ({ compareActions }: { compareActions?: string }) => <div>Land-use owner{compareActions}</div> }));
 vi.mock("@/components/reports/report-detail-controls", () => ({ ReportDetailControls: () => null }));
 vi.mock("@/components/engagement/engagement-review-files", () => ({ EngagementReviewFiles: () => null }));
 
@@ -24,6 +24,11 @@ describe("Safety comparison page ownership", () => {
     expect(page).not.toBeNull();
     render(page);
     expect(screen.getByTestId("safety-owner")).toHaveTextContent("synthetic-report:no-acquisition");
+  });
+  it("passes the selected first report through to the land use comparison", async () => {
+    render(await loadSpecializedReportPage(client, { ...report, report_type: "land_use_plan_implementation_report", land_use_plan_id: "synthetic-plan" },
+      "synthetic-viewer", { compareActions: "first-report" }));
+    expect(screen.getByText(/first-report/)).toBeVisible();
   });
   it("leaves ordinary report ownership and land-use reports unchanged", async () => {
     expect(await loadSpecializedReportPage(client, report, "synthetic-actor")).toBeNull();

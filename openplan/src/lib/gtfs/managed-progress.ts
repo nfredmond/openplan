@@ -14,7 +14,24 @@ const terminalSchema = z.object({ command: id, version: id, state: z.literal("ca
 const cancellationSchema = z.object({ command: id, requestId: id, workspaceId: id, state: z.literal("cancelled"), versionId: id.nullable(), cancelledAt: date,
  versionCancellation: terminalSchema.nullable() }).strict();
 const basisSchema = z.object({ feedId: id, versionId: id, routeCount: count.positive(), stopCount: count.positive(), previousVersionId: id.nullable(), previousRouteCount: count.nullable(), previousStopCount: count.nullable() }).strict();
-const reviewSchema = z.object({ managed: z.literal(true), review: z.object({ basis: basisSchema, materialShrinkage: z.boolean(), isCurrent: z.boolean() }).strict(), detail: z.string().optional() }).strict();
+export const GTFS_REVIEW_MAX_BYTES = 4 * 1024 * 1024;
+const schedule = z.object({
+ versionId: id, start: z.iso.date().nullable(), end: z.iso.date().nullable(), dates: z.string(), limited: z.boolean(),
+}).strict();
+const service = z.object({
+ trips: count, span: z.number().nullable(), peak: z.number().nullable(), minimum: z.boolean(),
+ method: z.enum(["scheduled", "frequencies", "mixed"]), mode: z.number().nullable(),
+}).strict();
+const changes = z.object({
+ previous: schedule, proposed: schedule,
+ lines: z.array(z.object({
+  routeId: z.string(), name: z.string(), direction: z.number().nullable(), day: z.string(),
+  before: service.nullable(), after: service.nullable(),
+  issue: z.enum(["unpaired", "day", "calendar", "definition"]).nullable(),
+ }).strict()),
+}).strict();
+export type RouteChanges = z.infer<typeof changes>;
+const reviewSchema = z.object({ managed: z.literal(true), review: z.object({ basis: basisSchema, materialShrinkage: z.boolean(), isCurrent: z.boolean(), changes: changes.nullable().optional() }).strict(), detail: z.string().optional() }).strict();
 function requireMatch(value: boolean, message: string): asserts value { if (!value) throw new Error(message); }
 
 /** Browser progress accepts only this request and workspace. Missing,
@@ -44,11 +61,13 @@ export function readGtfsClientProgress(raw: unknown, scope: { workspaceId: strin
 /** Review counts belong to the completed version and feed selected from
  * current workspace records. A material reduction needs explicit acceptance.
  */
-export function readGtfsClientReview(raw: unknown, scope: { feedId: string; versionId: string }): GtfsAdoptionReview {
+export function readGtfsClientReview(raw: unknown, scope: { feedId: string; versionId: string }): GtfsAdoptionReview & { changes?: RouteChanges | null } {
  const expected = z.object({ feedId: id, versionId: id }).strict().parse(scope), { review } = reviewSchema.parse(raw), basis = review.basis;
  requireMatch(basis.feedId === expected.feedId && basis.versionId === expected.versionId, "Transit review scope differs");
  requireMatch(basis.previousVersionId === null ? basis.previousRouteCount === null && basis.previousStopCount === null : basis.previousRouteCount !== null && basis.previousStopCount !== null, "Transit review predecessor differs");
  const material = basis.previousVersionId !== null && ((basis.previousRouteCount! > 0 && basis.routeCount < basis.previousRouteCount! * 0.8) || (basis.previousStopCount! > 0 && basis.stopCount < basis.previousStopCount! * 0.8));
  requireMatch(material === review.materialShrinkage && (!review.isCurrent || basis.previousVersionId === basis.versionId), "Transit review shrinkage or current version differs");
+ if (review.changes) requireMatch(!review.isCurrent && review.changes.proposed.versionId === basis.versionId &&
+   review.changes.previous.versionId === basis.previousVersionId, "Route comparison versions differ");
  return review;
 }
