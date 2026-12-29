@@ -98,7 +98,7 @@ describe("the work program editor", () => {
     fireEvent.change(narrative(), { target: { value: "Sent, no answer" } });
     server = () => { throw new TypeError("Failed to fetch"); };
     fireEvent.click(screen.getByRole("button", { name: "Save work program" }));
-    await screen.findByText("Failed to fetch");
+    await screen.findByText(/did not receive a response/);
     view.unmount();
     expect(JSON.parse(sessionStorage.getItem(KEY)!)).toMatchObject({ baseRevision: 3, pending: { expectedRevision: 3, draft: { introduction: "Sent, no answer" } } });
   });

@@ -135,7 +135,8 @@ describe("RtpReportDetail", () => {
           presetLabel: null,
           presetStatusLabel: null,
           presetDetail: null,
-          fundingSnapshot: null,
+          // Nobody has set what any linked project needs.
+          fundingSnapshot: buildFundingSnapshot({ fundedProjectCount: 0, committedFundingAmount: 0, label: "Funding needs not set" }),
           publicReviewLabel: "Approved comments ready",
           publicReviewDetail: "Earlier public review wording.",
           publicReviewTone: "success",
@@ -193,6 +194,8 @@ describe("RtpReportDetail", () => {
     }
     expect(document.querySelector(".module-section-description")).toBeNull();
     expect(screen.getByText("Public comments and responses")).toBeInTheDocument();
+    expect(screen.getByText("Funding gap after likely, not counting local match").parentElement)
+      .toHaveTextContent("Not known3 with no funding need set");
     expect(screen.getAllByText("Approved comments ready").length).toBeGreaterThan(0);
     expect(screen.getByText("Approved and sorted by topic.")).toBeInTheDocument();
   });

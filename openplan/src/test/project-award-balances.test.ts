@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildPortfolioFundingSnapshot, portfolioNeedNotSetCount, buildProjectFundingProfileScan, buildProjectFundingSnapshot,
+  buildPortfolioFundingSnapshot, portfolioGapNotKnown, portfolioNeedNotSetCount, buildProjectFundingProfileScan, buildProjectFundingSnapshot,
   buildProjectFundingStackSummary, sumLikelyFunding, type FundingAwardLike, type FundingInvoiceLike,
 } from "@/lib/projects/funding";
 import { getReimbursementActionLabel } from "@/lib/grants/page-helpers";
@@ -190,6 +190,15 @@ describe("RTP packet funding when some projects have no funding need set", () =>
     const packet = buildPortfolioFundingSnapshot({ projects: [short, unset] });
     expect(packet.gapProjectCount).toBe(1);
     expect(portfolioNeedNotSetCount(packet)).toBe(1);
+    expect(packet.reason).toBe("1 of 2 linked projects still show unresolved funding gaps. 1 has no funding need set.");
+    expect(buildPortfolioFundingSnapshot({ projects: [short] }).reason).not.toContain("need set");
+  });
+
+  it("calls the gap not known only when no project has a need", () => {
+    expect(portfolioGapNotKnown(buildPortfolioFundingSnapshot({ projects: [unset, unset] }))).toBe(true);
+    for (const projects of [[], [funded, unset], [short, unset]]) {
+      expect(portfolioGapNotKnown(buildPortfolioFundingSnapshot({ projects }))).toBe(false);
+    }
   });
 });
 

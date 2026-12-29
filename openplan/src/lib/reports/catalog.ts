@@ -1070,6 +1070,7 @@ export function parseStoredFundingSnapshot(
       pursuedWithoutAmountCount: asNullableNumber(summary.pursuedWithoutAmountCount) ?? 0,
       gapAtMost: summary.gapAtMost === true,
     }),
+    ...(summary.matchLeftOut === true ? { matchLeftOut: true } : {}),
     requestedReimbursementAmount: asNullableNumber(summary.requestedReimbursementAmount),
     paidReimbursementAmount: asNullableNumber(summary.paidReimbursementAmount),
     outstandingReimbursementAmount: asNullableNumber(summary.outstandingReimbursementAmount),
