@@ -81,6 +81,36 @@ export interface TitleViPolicy {
   supersededAt: string | null;
 }
 
+/**
+ * What each number's column holds: percentages to two decimals below 1,000,
+ * hours to one, whole minutes. The database refuses a larger number and rounds
+ * a finer one, so the form and the route both refuse it first.
+ */
+export const POLICY_NUMBERS = {
+  minorityThresholdPct: { label: "minority threshold", min: 0, max: 100, decimals: 2 },
+  lowIncomeThresholdPct: { label: "low-income threshold", min: 0, max: 100, decimals: 2 },
+  disparateImpactThresholdPct: { label: "disparate-impact threshold", min: 0, max: 999.99, decimals: 2 },
+  disproportionateBurdenThresholdPct: { label: "disproportionate-burden threshold", min: 0, max: 999.99, decimals: 2 },
+  standardPeakHeadwayMinutes: { label: "peak headway", min: 1, max: 1440, decimals: 0 },
+  standardOffpeakHeadwayMinutes: { label: "off-peak headway", min: 1, max: 1440, decimals: 0 },
+  standardSpanHours: { label: "span", min: 0.5, max: 24, decimals: 1 },
+  standardOnTimePerformancePct: { label: "on-time performance", min: 0, max: 100, decimals: 2 },
+} as const;
+
+/** Why a number cannot be recorded, or null when it can. A gap in percentage points cannot pass 100. */
+export function policyNumberProblem(
+  field: keyof typeof POLICY_NUMBERS,
+  value: number,
+  measure?: string | null
+): string | null {
+  const { label, min, max: stored, decimals } = POLICY_NUMBERS[field];
+  const max = measure === "percentage_points" ? 100 : stored;
+  if (value >= min && value <= max && Number(value.toFixed(decimals)) === value) return null;
+  return decimals === 0
+    ? `The ${label} must be a whole number from ${min} to ${max.toLocaleString("en-US")}.`
+    : `The ${label} must be a number from ${min} to ${max}, with no more than ${decimals === 1 ? "one decimal" : "two decimals"}.`;
+}
+
 /** The database row shape, snake_case, as PostgREST returns it. */
 export interface TitleViPolicyRow {
   id: string;

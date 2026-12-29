@@ -90,7 +90,7 @@ function censusRow(geoid: string, over: Record<string, unknown> = {}) {
 }
 
 const POLICY_ROW = {
-  id: "policy-1",
+  id: "44444444-4444-4444-8444-444444444444",
   workspace_id: WORKSPACE_ID,
   adopted_on: "2026-01-15",
   adopted_by: "Board of Directors",
@@ -169,6 +169,8 @@ function install(
     const override = overrides[query.table];
     const forced = typeof override === "function" ? override(query) : override;
     if (forced) return forced;
+    // An update answers with the list of rows it changed.
+    if (query.ops.some((op) => op.verb === "update")) return { data: [{ id: POLICY_ROW.id }], error: null };
     const rows = tables[query.table] ?? null;
     return Array.isArray(rows) ? listAnswer(query, rows, serverCap) : { data: rows, error: null };
   };
@@ -559,7 +561,7 @@ describe("the two adopted threshold measures", () => {
   const post = (over = {}) => adopt(new NextRequest("https://openplan.test/api/title-vi/policy", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      workspaceId: WORKSPACE_ID, adoptedOn: "2026-01-15", adoptedBy: "Board",
+      workspaceId: WORKSPACE_ID, replacesPolicyId: POLICY_ROW.id, adoptedOn: "2026-01-15", adoptedBy: "Board",
       minorityDefinitionMethod: "service_area_average", lowIncomeDefinitionMethod: "service_area_average",
       disparateImpactThresholdPct: 10, disparateImpactMeasure: "percentage_points",
       disproportionateBurdenThresholdPct: 120, disproportionateBurdenMeasure: "relative_percent", ...over,

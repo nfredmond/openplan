@@ -11,7 +11,7 @@ import type {
   ServiceEquityComparison,
   ServiceEquityResult,
 } from "@/lib/title-vi/service-equity";
-import type { TitleViPolicy, TractDefinitionMethod } from "@/lib/title-vi/policy";
+import { POLICY_NUMBERS, policyNumberProblem, type TitleViPolicy, type TractDefinitionMethod } from "@/lib/title-vi/policy";
 import {
   SERVICE_EQUITY_NOT_A_FINDING,
   buildServiceEquityCsv,
@@ -219,17 +219,16 @@ function Comparison({
   );
 }
 
-/** The policy form's number boxes, in the order they appear, named as a refusal names them. */
-const POLICY_NUMBER_LABELS = {
-  minorityThresholdPct: "minority threshold",
-  lowIncomeThresholdPct: "low-income threshold",
-  disparateImpactThresholdPct: "disparate-impact threshold",
-  disproportionateBurdenThresholdPct: "disproportionate-burden threshold",
-  standardPeakHeadwayMinutes: "peak headway",
-  standardSpanHours: "span",
-} as const;
-type PolicyNumberField = keyof typeof POLICY_NUMBER_LABELS;
-const POLICY_NUMBER_FIELDS = Object.keys(POLICY_NUMBER_LABELS) as PolicyNumberField[];
+/** The policy form's number boxes, in the order they appear. */
+const POLICY_NUMBER_FIELDS = [
+  "minorityThresholdPct",
+  "lowIncomeThresholdPct",
+  "disparateImpactThresholdPct",
+  "disproportionateBurdenThresholdPct",
+  "standardPeakHeadwayMinutes",
+  "standardSpanHours",
+] as const;
+type PolicyNumberField = (typeof POLICY_NUMBER_FIELDS)[number];
 /** A tract threshold is sent only when its definition is a fixed percentage. */
 const FIXED_THRESHOLD_METHOD: Partial<Record<PolicyNumberField, "minorityDefinitionMethod" | "lowIncomeDefinitionMethod">> = {
   minorityThresholdPct: "minorityDefinitionMethod",
@@ -345,12 +344,17 @@ export function TitleViServiceEquityPanel({
         continue;
       }
       const text = form[field].trim();
-      if (text !== "" && !PLAIN_NUMBER.test(text)) {
-        setRefusedEntry({
-          field,
-          text: form[field],
-          message: `Give the ${POLICY_NUMBER_LABELS[field]} as a plain number, with no commas or symbols.`,
-        });
+      const measure =
+        field === "disparateImpactThresholdPct" ? form.disparateImpactMeasure
+        : field === "disproportionateBurdenThresholdPct" ? form.disproportionateBurdenMeasure
+        : null;
+      const message =
+        text === "" ? null
+        : !PLAIN_NUMBER.test(text)
+          ? `Give the ${POLICY_NUMBERS[field].label} as a plain number, with no commas or symbols.`
+          : policyNumberProblem(field, Number(text), measure);
+      if (message) {
+        setRefusedEntry({ field, text: form[field], message });
         document.getElementById(`title-vi-${field}`)?.focus();
         return;
       }
@@ -372,6 +376,8 @@ export function TitleViServiceEquityPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           workspaceId,
+          // The policy shown above this form, which is the one it replaces.
+          replacesPolicyId: policy?.policy?.id ?? null,
           adoptedOn: form.adoptedOn,
           adoptedBy: form.adoptedBy.trim(),
           boardActionReference: form.boardActionReference.trim() || null,
@@ -384,6 +390,8 @@ export function TitleViServiceEquityPanel({
       });
       const body = (await response.json().catch(() => ({}))) as { error?: string; detail?: string };
       if (!response.ok) {
+        // Show the policy that is current now, so the next try is made against it.
+        await loadPolicy();
         setError(body.detail ?? body.error ?? "Could not record the policy.");
         return;
       }
@@ -391,11 +399,39 @@ export function TitleViServiceEquityPanel({
       await loadPolicy();
       await loadEquity(serviceDay);
     } catch {
+      await loadPolicy();
       setError("Could not confirm the adoption. Check the current policy before trying again.");
     } finally {
       setSaving(false);
     }
   }
+
+  const numberBox = (field: PolicyNumberField, label: string, placeholder?: string) => {
+    const id = `title-vi-${field}`;
+    const refusal = refused?.field === field ? refused.message : null;
+    return (
+      <div className="text-xs">
+        <label className="block">
+          {label}
+          <input
+            className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
+            placeholder={placeholder}
+            id={id}
+            inputMode="decimal"
+            aria-invalid={refusal ? true : undefined}
+            aria-describedby={refusal ? `${id}-problem` : undefined}
+            value={form[field]}
+            onChange={(event) => setForm((f) => ({ ...f, [field]: event.target.value }))}
+          />
+        </label>
+        {refusal ? (
+          <p id={`${id}-problem`} role="alert" className="mt-1 text-sm text-destructive">
+            {refusal}
+          </p>
+        ) : null}
+      </div>
+    );
+  };
 
   const result = equity?.result;
 
@@ -506,21 +542,7 @@ export function TitleViServiceEquityPanel({
                 <option value="fixed_threshold">Above a fixed percentage</option>
               </select>
             </label>
-            {form.minorityDefinitionMethod === "fixed_threshold" ? (
-              <label className="text-xs">
-                Minority threshold (%)
-                <input
-                  className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
-                  id="title-vi-minorityThresholdPct"
-                  inputMode="decimal"
-                  aria-invalid={refused?.field === "minorityThresholdPct" || undefined}
-                  value={form.minorityThresholdPct}
-                  onChange={(event) =>
-                    setForm((f) => ({ ...f, minorityThresholdPct: event.target.value }))
-                  }
-                />
-              </label>
-            ) : null}
+            {form.minorityDefinitionMethod === "fixed_threshold" ? numberBox("minorityThresholdPct", "Minority threshold (%)") : null}
             <label className="text-xs">
               Low-income tract definition
               <select
@@ -537,101 +559,43 @@ export function TitleViServiceEquityPanel({
                 <option value="fixed_threshold">Above a fixed percentage</option>
               </select>
             </label>
-            {form.lowIncomeDefinitionMethod === "fixed_threshold" ? (
-              <label className="text-xs">
-                Low-income threshold (%)
-                <input
-                  className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
-                  id="title-vi-lowIncomeThresholdPct"
-                  inputMode="decimal"
-                  aria-invalid={refused?.field === "lowIncomeThresholdPct" || undefined}
-                  value={form.lowIncomeThresholdPct}
-                  onChange={(event) =>
-                    setForm((f) => ({ ...f, lowIncomeThresholdPct: event.target.value }))
-                  }
-                />
-              </label>
-            ) : null}
-            <label className="text-xs">
-              Disparate-impact threshold
-              <input
-                className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
-                placeholder="Leave blank if none is adopted"
-                id="title-vi-disparateImpactThresholdPct"
-                inputMode="decimal"
-                aria-invalid={refused?.field === "disparateImpactThresholdPct" || undefined}
-                value={form.disparateImpactThresholdPct}
-                onChange={(event) =>
-                  setForm((f) => ({ ...f, disparateImpactThresholdPct: event.target.value }))
-                }
-              />
-            </label>
+            {form.lowIncomeDefinitionMethod === "fixed_threshold" ? numberBox("lowIncomeThresholdPct", "Low-income threshold (%)") : null}
+            {numberBox("disparateImpactThresholdPct", "Disparate-impact threshold", "Leave blank if none is adopted")}
             <label className="text-xs">
               Disparate-impact measure
               <select
                 id="title-vi-disparateImpactMeasure"
                 className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
                 value={form.disparateImpactMeasure}
-                onChange={(event) => setForm((f) => ({ ...f, disparateImpactMeasure: event.target.value }))}
+                onChange={(event) => {
+                  setRefusedEntry(null);
+                  setForm((f) => ({ ...f, disparateImpactMeasure: event.target.value }));
+                }}
               >
                 <option value="">Choose the adopted measure</option>
                 <option value="relative_percent">Relative percent</option>
                 <option value="percentage_points">Percentage points</option>
               </select>
             </label>
-            <label className="text-xs">
-              Disproportionate-burden threshold
-              <input
-                className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
-                placeholder="Leave blank if none is adopted"
-                id="title-vi-disproportionateBurdenThresholdPct"
-                inputMode="decimal"
-                aria-invalid={refused?.field === "disproportionateBurdenThresholdPct" || undefined}
-                value={form.disproportionateBurdenThresholdPct}
-                onChange={(event) =>
-                  setForm((f) => ({ ...f, disproportionateBurdenThresholdPct: event.target.value }))
-                }
-              />
-            </label>
+            {numberBox("disproportionateBurdenThresholdPct", "Disproportionate-burden threshold", "Leave blank if none is adopted")}
             <label className="text-xs">
               Disproportionate-burden measure
               <select
                 id="title-vi-disproportionateBurdenMeasure"
                 className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
                 value={form.disproportionateBurdenMeasure}
-                onChange={(event) => setForm((f) => ({ ...f, disproportionateBurdenMeasure: event.target.value }))}
+                onChange={(event) => {
+                  setRefusedEntry(null);
+                  setForm((f) => ({ ...f, disproportionateBurdenMeasure: event.target.value }));
+                }}
               >
                 <option value="">Choose the adopted measure</option>
                 <option value="relative_percent">Relative percent</option>
                 <option value="percentage_points">Percentage points</option>
               </select>
             </label>
-            <label className="text-xs">
-              Service standard: peak headway (minutes)
-              <input
-                className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
-                id="title-vi-standardPeakHeadwayMinutes"
-                inputMode="decimal"
-                aria-invalid={refused?.field === "standardPeakHeadwayMinutes" || undefined}
-                value={form.standardPeakHeadwayMinutes}
-                onChange={(event) =>
-                  setForm((f) => ({ ...f, standardPeakHeadwayMinutes: event.target.value }))
-                }
-              />
-            </label>
-            <label className="text-xs">
-              Service standard: span (hours)
-              <input
-                className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
-                id="title-vi-standardSpanHours"
-                inputMode="decimal"
-                aria-invalid={refused?.field === "standardSpanHours" || undefined}
-                value={form.standardSpanHours}
-                onChange={(event) =>
-                  setForm((f) => ({ ...f, standardSpanHours: event.target.value }))
-                }
-              />
-            </label>
+            {numberBox("standardPeakHeadwayMinutes", "Service standard: peak headway (minutes)")}
+            {numberBox("standardSpanHours", "Service standard: span (hours)")}
             <div className="sm:col-span-2">
               <button
                 type="button"
@@ -641,11 +605,6 @@ export function TitleViServiceEquityPanel({
               >
                 {saving ? "Recording…" : "Record this adoption"}
               </button>
-              {refused ? (
-                <p role="alert" className="mt-1 text-sm text-destructive">
-                  {refused.message}
-                </p>
-              ) : null}
               <p className="mt-1 text-xs text-muted-foreground">
                 Recording a new adoption supersedes the previous one and keeps it on the record, so a
                 finding stays reproducible against the policy it was measured under.

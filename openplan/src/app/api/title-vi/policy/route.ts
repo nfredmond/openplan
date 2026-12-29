@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { checkWorkspaceMembership } from "@/lib/workspaces/membership";
 import {
   readCurrentPolicy, LEGACY_POLICY_COLUMNS, TITLE_VI_POLICY_COLUMNS, THRESHOLD_MEASURES,
+  POLICY_NUMBERS, policyNumberProblem,
   titleViPolicyGaps,
   toTitleViPolicy,
   type TitleViPolicyRow,
@@ -44,32 +45,37 @@ export const runtime = "nodejs";
 
 const querySchema = z.object({ workspaceId: z.string().uuid() }).strict();
 
-const optionalPct = z.number().min(0).max(100).nullable().optional();
+// `policyNumberProblem` holds the range and decimals of each one.
+const optionalNumber = z.number().nullable().optional();
 const optionalNote = z.string().trim().max(4000).nullable().optional();
 
 const adoptSchema = z
   .object({
     workspaceId: z.string().uuid(),
-    adoptedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
+    /** The current policy the planner was looking at, or null when there was none. */
+    replacesPolicyId: z
+      .string("This form is out of date, so nothing was saved. Copy what you need, then reload the page.")
+      .uuid()
+      .nullable(),
+    adoptedOn: z.iso.date("Enter the adoption date."),
     adoptedBy: z.string().trim().min(1).max(200),
     boardActionReference: z.string().trim().max(200).nullable().optional(),
     documentUrl: z.string().trim().url().max(2048).nullable().optional(),
 
     minorityDefinitionMethod: z.enum(["service_area_average", "fixed_threshold"]),
-    minorityThresholdPct: optionalPct,
+    minorityThresholdPct: optionalNumber,
     lowIncomeDefinitionMethod: z.enum(["service_area_average", "fixed_threshold"]),
-    lowIncomeThresholdPct: optionalPct,
+    lowIncomeThresholdPct: optionalNumber,
 
-    // Relative differences can exceed 100. A points gap cannot.
     disparateImpactMeasure: z.enum(THRESHOLD_MEASURES).nullable().optional(),
     disproportionateBurdenMeasure: z.enum(THRESHOLD_MEASURES).nullable().optional(),
-    disparateImpactThresholdPct: z.number().min(0).max(1000).nullable().optional(),
-    disproportionateBurdenThresholdPct: z.number().min(0).max(1000).nullable().optional(),
+    disparateImpactThresholdPct: optionalNumber,
+    disproportionateBurdenThresholdPct: optionalNumber,
 
-    standardPeakHeadwayMinutes: z.number().int().min(1).max(1440).nullable().optional(),
-    standardOffpeakHeadwayMinutes: z.number().int().min(1).max(1440).nullable().optional(),
-    standardSpanHours: z.number().min(0.5).max(24).nullable().optional(),
-    standardOnTimePerformancePct: optionalPct,
+    standardPeakHeadwayMinutes: optionalNumber,
+    standardOffpeakHeadwayMinutes: optionalNumber,
+    standardSpanHours: optionalNumber,
+    standardOnTimePerformancePct: optionalNumber,
     standardVehicleLoadNote: optionalNote,
     standardServiceAvailabilityNote: optionalNote,
     policyAmenityDistributionNote: optionalNote,
@@ -77,15 +83,19 @@ const adoptSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
-    for (const [label, threshold, unit] of [
-      ["disparate-impact", value.disparateImpactThresholdPct, value.disparateImpactMeasure],
-      ["disproportionate-burden", value.disproportionateBurdenThresholdPct, value.disproportionateBurdenMeasure],
-    ] as const) {
-      if ((threshold == null) !== (unit == null)) {
-        ctx.addIssue({ code: "custom", message: `Record both the ${label} threshold and its measure, or leave both blank.` });
-      } else if (unit === "percentage_points" && threshold != null && threshold > 100) {
-        ctx.addIssue({ code: "custom", message: `The ${label} threshold cannot exceed 100 percentage points.` });
+    const measures = {
+      disparateImpactThresholdPct: value.disparateImpactMeasure,
+      disproportionateBurdenThresholdPct: value.disproportionateBurdenMeasure,
+    };
+    for (const field of ["disparateImpactThresholdPct", "disproportionateBurdenThresholdPct"] as const) {
+      if ((value[field] == null) !== (measures[field] == null)) {
+        ctx.addIssue({ code: "custom", message: `Record both the ${POLICY_NUMBERS[field].label} and its measure, or leave both blank.` });
       }
+    }
+    for (const field of Object.keys(POLICY_NUMBERS) as Array<keyof typeof POLICY_NUMBERS>) {
+      const number = value[field];
+      const problem = number == null ? null : policyNumberProblem(field, number, measures[field as keyof typeof measures]);
+      if (problem) ctx.addIssue({ code: "custom", path: [field], message: problem });
     }
   })
   // The same pairing the database CHECKs enforce, refused here too so a planner
@@ -128,6 +138,18 @@ function membershipResponse(kind: "schema_pending" | "not_member" | "error"): Ne
   }
   // Never 403: confirming the workspace exists is an enumeration oracle.
   return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
+}
+
+/** The policy this form would replace is not the current one, so nothing was written. */
+function staleAdoptionResponse(): NextResponse {
+  return NextResponse.json(
+    {
+      error:
+        "The current policy changed after you opened this form. Nothing was saved, and what you typed is still here. " +
+        "Check the current policy, then record yours if it still applies.",
+    },
+    { status: 409 }
+  );
 }
 
 export async function GET(request: NextRequest) {
@@ -239,31 +261,64 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "This installation needs an update to record percentage points. The current policy is unchanged." }, { status: 503 });
     }
 
-    // Supersede first, and OBSERVE WHAT IT TOUCHED. An UPDATE matching zero
-    // rows is reported by PostgREST as success with no data, so without the
-    // `.select()` this could not tell "there was no previous policy" (fine)
-    // from "RLS filtered the previous policy out and it is still current"
-    // (not fine — the insert below would then hit the partial unique index and
-    // the planner would see an opaque failure instead of the real reason).
-    const supersede = await supabase
-      .from("title_vi_policies")
-      .update({ superseded_at: new Date().toISOString() })
-      .eq("workspace_id", input.workspaceId)
-      .is("superseded_at", null)
-      .select("id");
-
-    if (supersede.error) {
-      audit.error("supersede_failed", { message: supersede.error.message });
-      return NextResponse.json(
-        { error: "Could not supersede the previous Title VI policy" },
-        { status: 500 }
-      );
+    const seenId = input.replacesPolicyId;
+    const currentId = (row: unknown) => (row as { id: string } | null)?.id ?? null;
+    if (currentId(current.data) !== seenId) {
+      audit.warn("title_vi_policy_adopt_conflict", { workspaceId: input.workspaceId, seenId });
+      return staleAdoptionResponse();
     }
-    const superseded = (supersede.data ?? []) as Array<{ id: string }>;
-    audit.info("title_vi_policy_superseded", {
-      workspaceId: input.workspaceId,
-      supersededCount: superseded.length,
-    });
+
+    // The two writes are separate requests. When either fails, undo this
+    // request's own retirement and answer with what the database now holds. The
+    // unique index refuses the undo if another adoption became current.
+    const supersededAt = new Date().toISOString();
+    const notAdopted = async (event: string, cause: { message: string; code?: string } | null) => {
+      if (seenId) {
+        await supabase
+          .from("title_vi_policies")
+          .update({ superseded_at: null })
+          .eq("workspace_id", input.workspaceId)
+          .eq("id", seenId)
+          .eq("superseded_at", supersededAt)
+          .select("id");
+      }
+      const { result: now } = await readCurrentPolicy(supabase, input.workspaceId);
+      const nowId = currentId(now.data);
+      const [status, error] = now.error
+        ? [500, "The adoption could not be confirmed, and the current policy could not be read. Reload the page before you try again."]
+        : nowId !== null && nowId !== seenId
+          ? [409, "This adoption could not be confirmed, and a newer policy is now current. Check it before you try again."]
+          : nowId !== seenId
+            ? [500, "The adoption was not recorded, and the previous policy could not be put back. No policy is current now. Record the adoption again."]
+            : [500, seenId
+                ? "The adoption was not recorded. The previous policy is still current. Check your entries, then try again."
+                : "The adoption was not recorded. Check your entries, then try again."];
+      audit.error(event, {
+        workspaceId: input.workspaceId, message: cause?.message ?? "no row returned", code: cause?.code ?? null,
+        seenId, currentId: nowId, currentReadFailed: Boolean(now.error),
+      });
+      return NextResponse.json({ error }, { status: status as number });
+    };
+
+    // Supersede first, and OBSERVE WHAT IT TOUCHED. An UPDATE matching zero
+    // rows is reported by PostgREST as success with no data: a colleague
+    // retired the policy between the check above and this write.
+    if (seenId) {
+      const supersede = await supabase
+        .from("title_vi_policies")
+        .update({ superseded_at: supersededAt })
+        .eq("workspace_id", input.workspaceId)
+        .eq("id", seenId)
+        .is("superseded_at", null)
+        .select("id");
+
+      if (supersede.error) return await notAdopted("supersede_failed", supersede.error);
+      if ((supersede.data ?? []).length !== 1) {
+        audit.warn("title_vi_policy_adopt_conflict", { workspaceId: input.workspaceId, seenId });
+        return staleAdoptionResponse();
+      }
+      audit.info("title_vi_policy_superseded", { workspaceId: input.workspaceId, policyId: seenId });
+    }
 
     const inserted = await supabase
       .from("title_vi_policies")
@@ -296,20 +351,10 @@ export async function POST(request: NextRequest) {
       .select(legacy ? LEGACY_POLICY_COLUMNS : TITLE_VI_POLICY_COLUMNS)
       .maybeSingle();
 
-    if (inserted.error) {
-      audit.error("adopt_failed", { message: inserted.error.message });
-      return NextResponse.json({ error: "Could not record the Title VI policy" }, { status: 500 });
-    }
     // Zero matched rows on an INSERT…RETURNING under RLS is reported as success
     // with no data. Treating that as adopted would tell a planner their program
     // is recorded when nothing was written.
-    if (!inserted.data) {
-      audit.error("adopt_matched_no_rows", { workspaceId: input.workspaceId });
-      return NextResponse.json(
-        { error: "The Title VI policy could not be recorded for this workspace" },
-        { status: 500 }
-      );
-    }
+    if (inserted.error || !inserted.data) return await notAdopted("adopt_failed", inserted.error);
 
     const policy = toTitleViPolicy(inserted.data as unknown as TitleViPolicyRow);
     audit.info("title_vi_policy_adopted", {
