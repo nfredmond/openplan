@@ -57,7 +57,7 @@ it("names every column inside the row, for a phone, and offers no correction on 
   const [open, billed] = screen.getAllByRole("row").slice(1);
   expect(within(open).getByRole("rowheader")).toHaveTextContent("Ana Ruiz");
   expect(within(open).getAllByRole("cell").map((cell) => [...cell.children].slice(0, 2).map((part) => part.textContent))).toEqual([
-    ["Date", "2026-12-01"], ["Hours", "2"], ["Contract", "On-call"], ["Deliverable", "None"], ["Billable", "Yes"], ["Billing state", "Unbilled"],
+    ["Date", "Dec 1, 2026"], ["Hours", "2"], ["Contract", "On-call"], ["Deliverable", "None"], ["Billable", "Yes"], ["Billing state", "Unbilled"],
     ["Correction", "CorrectRemove"],
   ]);
   // The empty cell keeps its column on a wide screen and leaves no bare label on a phone.
