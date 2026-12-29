@@ -588,34 +588,36 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
       </PageTabPanel>
 
       <PageTabPanel tabKey="plan" active={activeTab === "plan"} className="space-y-8">
-        <MissionSection
-          id="aerial-mission-authoring"
-          title="Mission area"
-          // The old "Export DJI JSON" perimeter export that lived here is
-          // superseded by the flight plan below, which exports the survey grid.
-          description="Draw the area the flight plan below will cover."
-          trailing={
-            <StatusBadge tone={hasAoi ? "success" : "neutral"}>
-              {hasAoi ? `${aoiVertexCount}-point area` : "No area drawn yet"}
-            </StatusBadge>
-          }
-        >
-          <Button asChild>
-            <Link
-              href={withPlanningContext(
-                `/aerial/missions/${mission.id}/edit`,
-                planningContext.status === "active" ? planningContext.project.id : null
-              )}
-            >
-              <Hexagon className="h-4 w-4" />
-              {hasAoi ? "Edit area" : "Draw area"}
-            </Link>
-          </Button>
-        </MissionSection>
+        {canWrite ? (
+          <MissionSection
+            id="aerial-mission-authoring"
+            title="Mission area"
+            // The old "Export DJI JSON" perimeter export that lived here is
+            // superseded by the flight plan below, which exports the survey grid.
+            description="Draw the area the flight plan below will cover."
+            trailing={
+              <StatusBadge tone={hasAoi ? "success" : "neutral"}>
+                {hasAoi ? `${aoiVertexCount}-point area` : "No area drawn yet"}
+              </StatusBadge>
+            }
+          >
+            <Button asChild>
+              <Link
+                href={withPlanningContext(
+                  `/aerial/missions/${mission.id}/edit`,
+                  planningContext.status === "active" ? planningContext.project.id : null
+                )}
+              >
+                <Hexagon className="h-4 w-4" />
+                {hasAoi ? "Edit area" : "Draw area"}
+              </Link>
+            </Button>
+          </MissionSection>
+        ) : null}
         <MissionSection
           id="aerial-mission-flight-plan"
           title="Flight plan"
-          description="Set the camera, ground resolution or altitude, overlap, speed and margin for this area. Generate the grid, check every assumption, save it, then export it for DJI Pilot 2, Litchi or any GIS."
+          description={canWrite ? "Set the camera, ground resolution or altitude, overlap, speed and margin for this area. Generate the grid, check every assumption, save it, then export it for DJI Pilot 2, Litchi or any GIS." : undefined}
         >
           <FlightPlanEditor
             key={mission.id}
@@ -733,7 +735,7 @@ function MissionSection({
 }: {
   id: string;
   title: string;
-  description: string;
+  description?: string;
   trailing?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -744,7 +746,7 @@ function MissionSection({
           <h2 id={`${id}-heading`} className="text-base font-semibold text-foreground">
             {title}
           </h2>
-          <p className="max-w-3xl text-sm leading-6 text-muted-foreground">{description}</p>
+          {description ? <p className="max-w-3xl text-sm leading-6 text-muted-foreground">{description}</p> : null}
         </div>
         {trailing}
       </div>

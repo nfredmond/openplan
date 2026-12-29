@@ -20,9 +20,11 @@ import {
   GUIDED_FIXED_POPULATION_POLICY,
   collectGuidedRunEvidence,
   readGuidedStageCustody,
+  guidedEngineKey,
   guidedEvidenceSharesExactNetwork,
   guidedPopulationComparison,
   snapshotHasExactGuidedEvidence,
+  verifiedGuidedArtifact,
   type GuidedRunJob,
   type GuidedRunRow,
   type ModelRunArtifactRow,
@@ -113,12 +115,11 @@ export async function loadAnalysisSequenceFacts(
   const scenarioSetRows = (scenarioSetsResult.data ?? []) as Array<{ id: string; baseline_entry_id: string | null }>;
   const scenarioSetIds = scenarioSetRows.map((row) => row.id);
 
-  // Networks are counted by VERSION, not by package: a package with no version
-  // in it is a name, and nothing can be run against a name. The count therefore
-  // matches what step two actually asks for.
+  // A version can be registered as active before ingest. Only ingest records
+  // the content hash and whether the package included road links.
   const versionsResult = packageIds.length
-    ? await supabase.from("network_package_versions").select("id").in("package_id", packageIds)
-    : { data: [] as Array<{ id: string }>, error: null };
+    ? await supabase.from("network_package_versions").select("status, file_hash, manifest_json").in("package_id", packageIds)
+    : { data: [], error: null };
   if (failed(versionsResult)) unreadable.push("network");
 
   const runsResult = modelIds.length
@@ -143,7 +144,7 @@ export async function loadAnalysisSequenceFacts(
   const aequilibraeModelCount = modelRows.filter((row) => row.model_family === "travel_demand").length;
   const activitySimModelCount = modelRows.filter((row) => row.model_family === "activity_based_model").length;
   const guidedIntent = modelRows.some((row) => hasGuidedProjectComparisonIntent(row.config_json));
-  const managedNetworkBasisCount = scenarioSetRows.filter((scenarioSet) =>
+  const managedNetworkSets = scenarioSetRows.filter((scenarioSet) =>
     GUIDED_PROJECT_COMPARISON_MODELS.every((definition) =>
       modelRows.some(
         (row) => row.scenario_set_id === scenarioSet.id &&
@@ -151,7 +152,7 @@ export async function loadAnalysisSequenceFacts(
           usesGuidedWorkerNetwork(row.config_json),
       ),
     ),
-  ).length;
+  );
   const runRows = (runsResult.data ?? []) as GuidedRunRow[];
   const guidedProjectComparison = guidedIntent;
   const entries = (entriesResult.data ?? []) as Array<{
@@ -217,6 +218,22 @@ export async function loadAnalysisSequenceFacts(
     (stagesResult.data ?? []) as ModelRunStageRow[],
     eligibleStageArtifacts,
   );
+  if (failed(modelsResult) || (guidedIntent && [scenarioSetsResult, runsResult, artifactsResult, stagesResult].some(failed))) {
+    unreadable.push("network");
+  }
+  // A network stays built once any job in the managed set finished with a
+  // verified network state. A newer run or an edited assumption makes results
+  // out of date, but it does not remove the network.
+  const managedNetworkBuilt = runRows.some((run) => {
+    if (run.status !== "succeeded") return false;
+    const model = modelRows.find((row) => row.id === run.model_id &&
+      managedNetworkSets.some((set) => set.id === row.scenario_set_id) && usesGuidedWorkerNetwork(row.config_json));
+    const method = GUIDED_PROJECT_COMPARISON_MODELS.find((definition) =>
+      isGuidedProjectComparisonModel(model?.config_json, definition.method))?.method;
+    return method !== undefined && run.engine_key === guidedEngineKey(method) && verifiedGuidedArtifact(
+      (artifactsResult.data ?? []) as ModelRunArtifactRow[], (stagesResult.data ?? []) as ModelRunStageRow[], run.id, method,
+    ) !== null;
+  });
   const aequilibraeRunCount = guidedProjectComparison
     ? guidedEvidence.filter((item) => item.method === "aequilibrae").length
     : runRows.filter((row) => modelFamilyById.get(row.model_id) === "travel_demand").length;
@@ -302,8 +319,11 @@ export async function loadAnalysisSequenceFacts(
 
   return {
     areaLabel,
-    networkCount: ((versionsResult.data ?? []) as Array<{ id: string }>).length,
-    managedNetworkBasisCount,
+    networkCount: ((versionsResult.data ?? []) as Array<{
+      status: string; file_hash: string | null; manifest_json: { links_file?: string } | null;
+    }>).filter((version) => version.status === "active" && version.file_hash && version.manifest_json?.links_file).length,
+    managedNetworkBasisCount: managedNetworkSets.length,
+    managedNetworkBuilt,
     guidedProjectComparison,
     scenarioSetCount: scenarioSetRows.length,
     modelCount: modelIds.length,

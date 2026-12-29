@@ -215,9 +215,8 @@ export const NOT_MEASURED_METHOD: TransitAccessMethod = {
   id: "not-measured",
   label: "Not measured",
   detail:
-    "No transit source answered for this study area, so no stop count, density, or frequency was measured " +
-    "and the accessibility score carries no transit term at all. This is not a finding that the area has " +
-    "no transit.",
+    "Transit stops were not measured for this run. No transit source answered for this study area. " +
+    "The accessibility score excludes transit. This does not mean the area has no transit.",
   frequencyTermApplied: false,
 };
 
@@ -457,5 +456,6 @@ export function transitFrequencyHalfNote(method: TransitAccessMethod): string {
  * the same run's method in two different ways.
  */
 export function transitMethodLine(method: TransitAccessMethod): string {
+  if (method.id === "not-measured" || method.id === "not-recorded") return transitFrequencyHalfNote(method);
   return `${method.label}: ${method.detail}`;
 }

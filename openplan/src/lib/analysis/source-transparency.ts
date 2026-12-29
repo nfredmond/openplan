@@ -7,7 +7,7 @@ import {
   resolveEstimatedDomains,
 } from "@/lib/analysis/estimated-source";
 import { crashFiguresMissingReason } from "@/lib/analysis/run-evidence";
-import { resolveTransitMethod } from "@/lib/data-sources/transit/method";
+import { NOT_MEASURED_METHOD, resolveTransitMethod } from "@/lib/data-sources/transit/method";
 import type { StatusTone } from "@/lib/ui/status";
 
 type DataQuality = {
@@ -34,7 +34,7 @@ function normalizeText(value: unknown, fallback: string): string {
   return trimmed.length ? trimmed : fallback;
 }
 
-function formatSourceToken(value: string): string {
+export function formatSourceToken(value: string): string {
   return value
     .replaceAll(/[-_]+/g, " ")
     .replaceAll(/\s+/g, " ")
@@ -87,12 +87,10 @@ function transitRow(metrics: Record<string, unknown>, transitSource: string, est
     };
   }
 
-  if (transitSource === "unavailable") {
+  if (transitSource === "unavailable" || method.id === "not-measured") {
     return {
       status: "Unavailable",
-      detail:
-        "No transit source answered for this area, so stop counts and density were not measured and the " +
-        "accessibility score carries no transit term. This is not a finding that the area has no transit.",
+      detail: NOT_MEASURED_METHOD.detail,
       tone: "warning" as StatusTone,
     };
   }

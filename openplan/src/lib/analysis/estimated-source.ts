@@ -62,6 +62,14 @@ type MetricsLike = {
   totalFatalCrashes?: unknown;
 } | null;
 
+/** Older runs sometimes stored a status where a source name belongs. */
+export function sourceName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const name = value.trim();
+  return !name || /^(?:unavailable|source[-_ ]unavailable|out[-_ ]of[-_ ]coverage|not[-_ ](?:measured|recorded)|unknown)$/i.test(name)
+    ? null : name;
+}
+
 /**
  * A crash record names its `source` only when one answered. A record without
  * one is an outage or an area no source covers. A run with no crash record at
@@ -74,7 +82,12 @@ export function crashEvidenceState(metrics: MetricsLike | undefined): EvidenceSt
   const snapshot = metrics?.sourceSnapshots?.crashes;
   const quality = metrics?.dataQuality;
   const answered = quality?.crashDataComplete === false || snapshot?.truncated === true ? "withheld" : "measured";
-  if (typeof snapshot?.source === "string") return isEstimatedSource(snapshot) ? "estimated" : answered;
+  if (typeof snapshot?.source === "string") {
+    if (!sourceName(snapshot.source)) {
+      return /^(?:unknown|not[-_ ]recorded|)$/i.test(snapshot.source.trim()) ? "not_recorded" : "unavailable";
+    }
+    return isEstimatedSource(snapshot) ? "estimated" : answered;
+  }
   if (quality?.crashDataAvailable === true) return answered;
   if (typeof snapshot?.state === "string") return "unavailable";
   if (quality?.crashDataAvailable !== false) return "not_recorded";

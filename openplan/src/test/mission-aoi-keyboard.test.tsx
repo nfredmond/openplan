@@ -121,27 +121,41 @@ describe("MissionAoiEditor keyboard accessibility (WCAG 2.1.1)", () => {
     expect(mapboxMocks.instances[0].keyboard.disable).toHaveBeenCalled();
   });
 
-  it("adds vertices at the map center on Enter and closes the polygon with C", async () => {
+  it("adds points at the map center on Enter and closes the shape with C", async () => {
     const { getByRole, getByText } = await renderEditor();
     const app = getByRole("application");
 
     fireEvent.keyDown(app, { key: "Enter" });
-    expect(getByText(/1 vertex · double-click or press C to close/)).toBeInTheDocument();
+    expect(getByText("1 point")).toBeInTheDocument();
 
     fireEvent.keyDown(app, { key: "Enter" });
     fireEvent.keyDown(app, { key: "Enter" });
     fireEvent.keyDown(app, { key: "c" });
-    expect(getByText(/Polygon closed \(3 vertices\)\./)).toBeInTheDocument();
-    expect(liveRegion().textContent).toMatch(/closed with 3 vertices/i);
+    expect(getByText("Shape closed (3 points)")).toBeInTheDocument();
+    expect(liveRegion().textContent).toMatch(/closed with 3 points/i);
   });
 
-  it("refuses to close with fewer than 3 vertices and announces why", async () => {
-    const { getByRole, getByText } = await renderEditor();
+  it("speaks of points and shapes in every state, and gives the instructions once", async () => {
+    const { container, getByRole } = await renderEditor();
+    const app = getByRole("application");
+    const plain = () => expect(container.textContent).not.toMatch(/vert(?:ex|ices)|polygon/i);
+    const press = (...keys: string[]) => keys.forEach((key) => { fireEvent.keyDown(app, { key }); plain(); });
+    plain();
+    expect(container.textContent?.match(/double-click/gi)).toHaveLength(1);
+    // Too few, a save before closing, closed, a stray point, undo, clear, then the last point undone.
+    press("Enter", "c");
+    fireEvent.click(getByRole("button", { name: "Save area" }));
+    plain();
+    press("Enter", "Enter", "c", "Enter", "Backspace", "Escape", "Enter", "Backspace");
+  });
+
+  it("refuses to close with fewer than 3 points and announces why", async () => {
+    const { getByRole } = await renderEditor();
     const app = getByRole("application");
     fireEvent.keyDown(app, { key: "Enter" });
     fireEvent.keyDown(app, { key: "C" });
-    expect(getByText(/Draw at least 3 vertices/)).toBeInTheDocument();
-    expect(liveRegion().textContent).toMatch(/at least 3 vertices/i);
+    expect(getByRole("alert")).toHaveTextContent("Add at least 3 points before closing the shape.");
+    expect(liveRegion().textContent).toMatch(/at least 3 points/i);
   });
 
   it("pans with arrow keys, zooms with +/-, undoes with Backspace, clears with Escape", async () => {
@@ -159,14 +173,14 @@ describe("MissionAoiEditor keyboard accessibility (WCAG 2.1.1)", () => {
     fireEvent.keyDown(app, { key: "Enter" });
     fireEvent.keyDown(app, { key: "Enter" });
     fireEvent.keyDown(app, { key: "Backspace" });
-    expect(getByText(/1 vertex · /)).toBeInTheDocument();
+    expect(getByText("1 point")).toBeInTheDocument();
 
     fireEvent.keyDown(app, { key: "Escape" });
-    expect(getByText(/Click the map or press Enter to add vertices\./)).toBeInTheDocument();
+    expect(getByText("No points yet")).toBeInTheDocument();
     expect(liveRegion().textContent).toMatch(/cleared/i);
   });
 
-  it("locks a closed polygon against stray commits until cleared", async () => {
+  it("locks a closed shape against stray commits until cleared", async () => {
     const { getByRole, getByText } = await renderEditor();
     const app = getByRole("application");
     fireEvent.keyDown(app, { key: "Enter" });
@@ -175,8 +189,8 @@ describe("MissionAoiEditor keyboard accessibility (WCAG 2.1.1)", () => {
     fireEvent.keyDown(app, { key: "c" });
 
     fireEvent.keyDown(app, { key: "Enter" });
-    expect(getByText(/Polygon is closed\. Clear it/)).toBeInTheDocument();
-    expect(getByText(/Polygon closed \(3 vertices\)\./)).toBeInTheDocument();
+    expect(getByText(/shape is closed\. Clear it/)).toBeInTheDocument();
+    expect(getByText("Shape closed (3 points)")).toBeInTheDocument();
   });
 
   it("ignores keydowns bubbling from nested controls (e.g. Mapbox zoom buttons)", async () => {
@@ -185,7 +199,7 @@ describe("MissionAoiEditor keyboard accessibility (WCAG 2.1.1)", () => {
     const nestedButton = document.createElement("button");
     app.appendChild(nestedButton);
     fireEvent.keyDown(nestedButton, { key: "Enter", bubbles: true });
-    expect(getByText(/Click the map or press Enter to add vertices\./)).toBeInTheDocument();
+    expect(getByText("No points yet")).toBeInTheDocument();
   });
 
   // Regression: the pre-a11y version registered pointer handlers that closed
@@ -194,16 +208,16 @@ describe("MissionAoiEditor keyboard accessibility (WCAG 2.1.1)", () => {
   // Clear, the editor was dead to pointer input.
   it("accepts pointer clicks again after clearing an initial polygon (stale-closure regression)", async () => {
     const { getByRole, getByText } = await renderEditor(CLOSED_TRIANGLE);
-    expect(getByText(/Polygon closed \(3 vertices\)\./)).toBeInTheDocument();
+    expect(getByText("Shape closed (3 points)")).toBeInTheDocument();
 
     const click = mapHandler("click");
 
     // Closed lock applies to pointer commits too, with an explanation.
     act(() => click({ lngLat: { lng: -121.2, lat: 39.2 } }));
-    expect(getByText(/Polygon is closed\. Clear it/)).toBeInTheDocument();
+    expect(getByText(/shape is closed\. Clear it/)).toBeInTheDocument();
 
     fireEvent.click(getByRole("button", { name: "Clear" }));
     act(() => click({ lngLat: { lng: -121.2, lat: 39.2 } }));
-    expect(getByText(/1 vertex · double-click or press C to close/)).toBeInTheDocument();
+    expect(getByText("1 point")).toBeInTheDocument();
   });
 });

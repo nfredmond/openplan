@@ -607,6 +607,7 @@ export function FlightPlanEditor({
 
   // ---- render -------------------------------------------------------------
   if (!hasAoi) {
+    if (!canEdit) return <p className="text-sm text-muted-foreground">No mission area has been drawn yet.</p>;
     return (
       <StateBlock
         tone="info"

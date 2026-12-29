@@ -2,7 +2,7 @@ import {
   resolveTransitMethod,
   transitComparabilityRefusal,
 } from "@/lib/data-sources/transit/method";
-import { crashEvidenceState } from "@/lib/analysis/estimated-source";
+import { crashEvidenceState, sourceName } from "@/lib/analysis/estimated-source";
 import { absentFigureLabel, presentRunMetrics } from "@/lib/analysis/run-evidence";
 
 export type MetricDelta = {
@@ -150,7 +150,7 @@ const CRASH_METRICS = new Set(["totalFatalCrashes", "safetyScore", "overallScore
 function crashCoverage(metrics: MetricsRecord) {
   const snapshot = (metrics.sourceSnapshots as MetricsRecord | undefined)?.crashes as MetricsRecord | undefined;
   const quality = metrics.dataQuality as MetricsRecord | undefined;
-  const source = typeof snapshot?.source === "string" ? snapshot.source.trim() : "";
+  const source = sourceName(snapshot?.source) ?? "";
   const severity = snapshot?.severityCompleteness;
   const scope = severity === "kabco_full" ? "all severities" : severity === "fatal_injury_only"
     ? "fatal and injury" : severity === "fatal_only" ? "fatal only" : null;
@@ -173,12 +173,12 @@ function crashCoverage(metrics: MetricsRecord) {
   else if (snapshot?.truncated === true || quality?.crashDataComplete === false) gaps.push("not every crash record was read");
   if (skipped) gaps.push(`crash year ${skipped - 1} is missing`);
   if (typeof through === "string" && lastYear && through < lastYear + "-12-31") gaps.push(`crash records stop at ${through}`);
-  const unrecorded = !source || ["unknown", "source-unavailable", "out-of-coverage"].includes(source) ? "no crash source recorded"
+  const unrecorded = !source ? "no crash source recorded"
     : !scope ? "crash severities covered not recorded"
     : !years.length ? "crash years not recorded"
     : typeof snapshot?.truncated !== "boolean" ? "not recorded whether every crash was read"
     : null;
-  const label = typeof snapshot?.label === "string" && snapshot.label.trim() ? snapshot.label : source;
+  const label = sourceName(snapshot?.label) ?? source;
   // A completed extract says what was read, never that every crash was reported.
   const status = estimated ? "estimated from area" : gaps[0] ?? severityGap ?? (unrecorded ? "coverage unknown" : "complete read");
   if (unrecorded) gaps.push(unrecorded);

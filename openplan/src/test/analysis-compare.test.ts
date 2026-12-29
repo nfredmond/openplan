@@ -44,6 +44,9 @@ describe("analysis comparison utilities", () => {
       { sourceSnapshots: { crashes: { ...crashes, ...current } } }, { sourceSnapshots: { crashes: { ...crashes, ...baseline } } });
     // A crash whose death count is blank may have been fatal, so four fatal
     // crashes on each side is not evidence that nothing changed.
+    const noSource = { source: "unavailable", label: "Unavailable" };
+    expect(reason(noSource, noSource).reason).toContain("no crash source recorded");
+    expect(reason(noSource, {}).current).not.toMatch(/Unavailable|complete read/);
     const open = { unclassifiedCrashes: 6, unclassifiedPossiblyFatal: 6 };
     expect(reason(open, { source: "fars", yearsQueried: [2022], severityCompleteness: "fatal_only" }).fatalReason)
       .toBe("The runs use different crash sources. The runs cover different crash years. The crash sources cover different severities. This run: 6 crashes have no severity and could be fatal.");

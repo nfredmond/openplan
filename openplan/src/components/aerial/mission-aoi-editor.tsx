@@ -17,6 +17,7 @@ import { CONTINENTAL_US_CENTER } from "@/lib/models/study-area";
 import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
 import { whenStyleAccepts } from "@/lib/maps/when-style-accepts";
+import { counted } from "@/lib/text/words";
 
 /** Mapbox with a public key, else MapLibre with the operator's open style. */
 const MAP_ENGINE = deploymentMapEngine();
@@ -114,8 +115,8 @@ export function MissionAoiEditor({
   // Shared by map click and keyboard Enter at the crosshair.
   const commitVertex = (coord: [number, number]) => {
     if (statusRef.current === "closed") {
-      setError("Polygon is closed. Clear it (or press Escape) to draw a different area.");
-      announce("Polygon is already closed. Clear it to draw a different area.");
+      setError("The shape is closed. Clear it (or press Escape) to draw a different area.");
+      announce("The shape is already closed. Clear it to draw a different area.");
       return;
     }
     const nextCount = verticesRef.current.length + 1;
@@ -123,19 +124,19 @@ export function MissionAoiEditor({
     setStatus("drawing");
     setError(null);
     setSavedMessage(null);
-    announce(`Vertex ${nextCount} added at the map center.`);
+    announce(`Point ${nextCount} added.`);
   };
 
   const closePolygon = () => {
     if (statusRef.current === "closed") return;
     if (verticesRef.current.length < 3) {
-      setError("Draw at least 3 vertices before closing the polygon.");
-      announce("Add at least 3 vertices before closing the polygon.");
+      setError("Add at least 3 points before closing the shape.");
+      announce("Add at least 3 points before closing the shape.");
       return;
     }
     setStatus("closed");
     setError(null);
-    announce(`Polygon closed with ${verticesRef.current.length} vertices.`);
+    announce(`Shape closed with ${verticesRef.current.length} points.`);
   };
 
   const undo = () => {
@@ -145,7 +146,7 @@ export function MissionAoiEditor({
     setStatus(remaining > 0 ? "drawing" : "idle");
     setError(null);
     setSavedMessage(null);
-    announce(remaining > 0 ? "Last vertex removed." : "Last vertex removed. Polygon is empty.");
+    announce(remaining > 0 ? "Last point removed." : "Last point removed. No points left.");
   };
 
   const clear = () => {
@@ -155,7 +156,7 @@ export function MissionAoiEditor({
     setSavedMessage(null);
     setSeedNotes([]);
     if (verticesRef.current.length > 0) {
-      announce("Polygon cleared.");
+      announce("Shape cleared.");
     }
   };
 
@@ -179,7 +180,7 @@ export function MissionAoiEditor({
       }
       const buffered = bufferCorridorLineToRing(selectedSeed.line, meters);
       if (!buffered) {
-        setError("This corridor's line could not be widened into a polygon.");
+        setError("This corridor's line could not be widened into an area.");
         return;
       }
       ring = buffered.ring;
@@ -190,7 +191,7 @@ export function MissionAoiEditor({
     }
 
     if (ring.length < 3) {
-      setError("This shape does not have enough vertices to form a polygon.");
+      setError("This shape has too few points to form an area.");
       return;
     }
 
@@ -199,7 +200,7 @@ export function MissionAoiEditor({
     setError(null);
     setSavedMessage(null);
     setSeedNotes(notes);
-    announce(`Loaded ${selectedSeed.label} as the mission area (${ring.length} vertices).`);
+    announce(`Loaded ${selectedSeed.label} as the mission area (${ring.length} points).`);
 
     const map = mapRef.current;
     const bbox = polygonBbox(ring);
@@ -397,7 +398,7 @@ export function MissionAoiEditor({
         : null;
 
     if (status === "drawing") {
-      setError("Double-click the map (or press C) to close the polygon before saving.");
+      setError("Double-click the map (or press C) to close the shape before saving.");
       return;
     }
 
@@ -442,8 +443,7 @@ export function MissionAoiEditor({
         <div className="space-y-2 rounded-lg border border-border/70 bg-muted/20 p-3">
           <p className="text-sm font-medium text-foreground">Start from the project&apos;s area</p>
           <p className="text-xs text-muted-foreground">
-            Load the project&apos;s boundary or one of its corridors as the starting shape, then
-            adjust the vertices on the map. Drawing from scratch below still works as before.
+            Load the project&apos;s boundary or one of its corridors, or draw the area yourself.
           </p>
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -486,7 +486,7 @@ export function MissionAoiEditor({
           </div>
           {selectedSeed?.kind === "corridor" ? (
             <p className="text-label text-muted-foreground">
-              The corridor line is widened into a polygon covering this distance on each side of
+              The corridor line is widened into a shape covering this distance on each side of
               it. Starts at {DEFAULT_CORRIDOR_BUFFER_METERS} m; change it to match the flight.
             </p>
           ) : null}
@@ -517,19 +517,19 @@ export function MissionAoiEditor({
         ) : null}
         <div className="absolute bottom-3 left-3 max-w-[85%] rounded-lg border border-border/60 bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm">
           {status === "idle" && vertices.length === 0
-            ? "Click the map or press Enter to add vertices. Double-click or press C to close. Right-click or Backspace removes the last vertex."
+            ? "No points yet"
             : null}
           {status === "drawing"
-            ? `${vertices.length} vertex${vertices.length === 1 ? "" : "es"} · double-click or press C to close`
+            ? counted(vertices.length, "point")
             : null}
-          {status === "closed" ? `Polygon closed (${vertices.length} vertices).` : null}
+          {status === "closed" ? `Shape closed (${counted(vertices.length, "point")})` : null}
         </div>
       </div>
 
       <p id={instructionsId} className="text-xs text-muted-foreground">
-        Mouse: click to add vertices, double-click to close, right-click to remove the last vertex.
-        Keyboard: focus the map, use arrow keys to pan and +/− to zoom, Enter to add a vertex at the
-        center crosshair, Backspace to remove the last, C to close the polygon, Escape to clear.
+        Mouse: click to add a point, double-click to close the shape, right-click to remove the last
+        point. Keyboard: focus the map, use arrow keys to pan and +/− to zoom, Enter to add a point at
+        the center crosshair, Backspace to remove the last, C to close the shape, Escape to clear.
       </p>
 
       {error ? (
@@ -541,7 +541,7 @@ export function MissionAoiEditor({
 
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" onClick={save} disabled={saving}>
-          {onApply ? "Use this boundary" : saving ? "Saving…" : status === "closed" ? "Save area" : "Save (closes polygon)"}
+          {onApply ? "Use this boundary" : saving ? "Saving…" : "Save area"}
         </Button>
         <Button type="button" variant="outline" onClick={clear} disabled={saving}>
           Clear
