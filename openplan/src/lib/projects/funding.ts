@@ -158,6 +158,8 @@ export type ProjectFundingSnapshot = FundingAmountsLeftOut & {
   totalPotentialFundingAmount: number | null;
   remainingFundingGap: number | null;
   remainingMatchGap: number | null;
+  /** Some award's match is a zero nobody confirmed, so the committed match could be higher. */
+  matchLeftOut?: boolean;
   unfundedAfterLikelyAmount: number | null;
   /**
    * Σ net over the CLAIMED statuses — what has actually been asked of a funder
@@ -562,7 +564,6 @@ export function buildProjectFundingStackSummary(
     reimbursementLabel,
     reimbursementReason,
     hasTargetNeed: fundingNeedAmount > 0,
-    // Some award's match is a zero nobody confirmed, so the committed match could be higher.
     matchLeftOut: matchLeftOutText(awards) !== null,
     coverageRatio: fundingNeedAmount > 0 ? Math.min(committedFundingAmount / fundingNeedAmount, 1) : null,
     pipelineCoverageRatio: fundingNeedAmount > 0 ? Math.min(recordedFundingAmount / fundingNeedAmount, 1) : null,
@@ -683,7 +684,7 @@ export function buildProjectFundingProfileScan(input: {
     });
   }
 
-  const matchLeftOut = "matchLeftOut" in summary && summary.matchLeftOut;
+  const { matchLeftOut } = summary;
   if (summary.localMatchNeedAmount <= 0) {
     lanes.push({
       id: "local_match",
@@ -1043,6 +1044,7 @@ export function buildProjectFundingSnapshot(input: {
     remainingMatchGap: assessedFundingNumber(summary.remainingMatchGap),
     unfundedAfterLikelyAmount: assessedFundingNumber(summary.unfundedAfterLikelyAmount),
     ...amountsLeftOut(summary),
+    ...(summary.matchLeftOut ? { matchLeftOut: true } : {}),
     requestedReimbursementAmount: assessedFundingNumber(summary.requestedReimbursementAmount),
     paidReimbursementAmount: assessedFundingNumber(summary.paidReimbursementAmount),
     outstandingReimbursementAmount: assessedFundingNumber(summary.outstandingReimbursementAmount),
