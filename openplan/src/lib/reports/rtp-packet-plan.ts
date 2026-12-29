@@ -236,13 +236,9 @@ export function compareRtpPacketWithPlan(input: {
       const review = compareLabel("Public review", source.publicReviewSummary, live.publicReview?.label);
       if (review?.status === "unchanged") items.push(review);
       count("Pending comments", "engagementPendingCommentCount", live.comments?.pending);
-      // Both plan record formats postdate the fix for counting sorted comments without a topic list.
-      const format = record(source.planRecord)?.schema;
-      if (format === "openplan.rtp-packet-plan.v1" || format === "openplan.rtp-packet-plan.v2") {
-        count("Ready comments", "engagementReadyCommentCount", live.comments?.ready);
-      } else if (savedNumber(source.engagementReadyCommentCount) !== null) {
-        unchecked.add("Ready comments");
-      }
+      // Older packets counted sorted staff and private notes as ready. Only
+      // a current full record (compared above) uses the publication rule.
+      if (savedNumber(source.engagementReadyCommentCount) !== null) unchecked.add("Ready comments");
       count("Planwide campaigns", "cycleLevelCampaignCount", live.campaignCounts?.wholePlan);
       count("Chapter campaigns", "chapterLevelCampaignCount", live.campaignCounts?.oneChapter);
     }

@@ -121,8 +121,8 @@ describe("RtpReportDetail", () => {
     }
     for (const schema of ["openplan.rtp-packet-plan.v1", "openplan.rtp-packet-plan.v2"]) {
       const result = compare({ schema, words: "previous wording" });
-      expect(result.changedLabels).toEqual(["Ready comments"]);
-      expect(result.unchecked).not.toContain("Ready comments");
+      expect(result.changedLabels).toEqual([]);
+      expect(result.unchecked).toContain("Ready comments");
     }
   });
 

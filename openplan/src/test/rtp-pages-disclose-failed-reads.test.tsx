@@ -992,9 +992,18 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
 
     const card = screen.getByText("Pending comments").parentElement as HTMLElement;
     expect(card.textContent).toContain("1234");
-    expect(selectCalls.engagement_items?.[0]).toBe(
-      "id, campaign_id, category_id, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at"
-    );
+    expect(selectCalls.engagement_items?.[0]).toContain("category_id, status, source_type");
+    for (const key of ["visibility", "private_note", "internal_note"]) {
+      expect(selectCalls.engagement_items?.[0]).toContain(`metadata_json->>${key}`);
+    }
+  });
+
+  it("keeps approved staff notes separate from comments ready for the packet", async () => {
+    tableResults.engagement_campaigns = { data: [{ id: "c", title: "Open house", status: "active" }], error: null };
+    tableResults.engagement_items = { data: [{ id: "i", campaign_id: "c", category_id: "topic", status: "approved", source_type: "internal" }], error: null };
+    await renderDetail("comments");
+    expect(screen.getByText("Approved comments").parentElement).toHaveTextContent("Approved comments0");
+    expect(screen.getByText("Approved comments").parentElement).toHaveTextContent("Staff or private notes: 1");
   });
 
   it("shows flagged comments beside the pending count, and asks for their review", async () => {

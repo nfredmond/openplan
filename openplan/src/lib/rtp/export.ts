@@ -521,6 +521,7 @@ export type RtpExportOptions = {
     chapterLevelCampaignCount?: number;
     waitingCommentCount?: number;
     readyCommentCount?: number;
+    heldCommentCount?: number;
   }) | null;
   modelingEvidence: RtpExportModelingEvidence[];
   fundingSnapshot: PortfolioFundingSnapshot | null;
@@ -843,6 +844,7 @@ export function buildRtpExportParts(input: RtpExportHtmlInput, capture?: {
         ? `<p>${esc(`Comments: ${publicReviewSummary.readyCommentCount ?? 0} approved and sorted by topic, ${publicReviewSummary.waitingCommentCount ?? 0} waiting for review`)}</p>`
         : '<p class="muted">Comment counts were not included when this document was made.</p>'
     }
+    ${publicReviewSummary?.heldCommentCount ? `<p>Staff or private notes excluded: ${esc(String(publicReviewSummary.heldCommentCount))}</p>` : ""}
     ${campaigns.length === 0 ? '<p class="muted">No engagement campaigns are linked to this plan yet.</p>' : ""}
     <ul>
       ${campaigns

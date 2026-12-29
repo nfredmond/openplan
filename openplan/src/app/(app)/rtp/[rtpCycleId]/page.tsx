@@ -15,7 +15,6 @@ import { groupByProject, readPlanCampaigns, readPlanFunding, readPlanProjectLink
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import type {
   EngagementCampaignRow,
-  EngagementItemSummaryRow,
   ModelingClaimDecisionDefaultRow,
   ProjectRtpLinkRow,
   RtpCycleChapterRow,
@@ -33,7 +32,7 @@ import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-not
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
-import { summarizeEngagementItems } from "@/lib/engagement/summary";
+import { countPlanComments, PUBLIC_COMMENT_FIELDS, type CountedComment } from "@/lib/rtp/comment-response";
 import { counted } from "@/lib/text/words";
 import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import { amountsLeftOut, buildProjectFundingStackSummary, countPossibleGaps, noAmountNote } from "@/lib/projects/funding";
@@ -97,7 +96,7 @@ import { PAGE_TAB_QUERY_KEY, resolvePageTab } from "@/lib/ui/page-tabs";
 import { buildRtpCycleTabs } from "./_tabs";
 import { RtpCycleOverviewSummary } from "./_components/rtp-cycle-overview-summary";
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
-import { CAMPAIGN_ITEM_SUMMARY_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
+import { readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 import { isUuid } from "@/lib/uuid";
 import { loadPublicCommentLinks, type PublicCommentLinkSupabaseLike } from "@/lib/engagement/public-comment-link";
 import { publicPlanInvitesComments } from "@/lib/rtp/public-review-window";
@@ -401,15 +400,15 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   }));
   const engagementCampaignIds = engagementCampaigns.map((campaign) => campaign.id);
   // Paged: a single read stops at PostgREST's 1,000-row cap with no error.
-  const engagementItemsResult = await readEveryCampaignItem<EngagementItemSummaryRow>(
+  const engagementItemsResult = await readEveryCampaignItem<CountedComment>(
     supabase,
     engagementCampaignIds,
-    CAMPAIGN_ITEM_SUMMARY_COLUMNS
+    PUBLIC_COMMENT_FIELDS
   );
   const engagementItemsState = classifyRead(reads, "public comments on this cycle", engagementItemsResult);
   const engagementItems = engagementItemsResult.error
     ? []
-    : ((engagementItemsResult.data ?? []) as EngagementItemSummaryRow[]);
+    : ((engagementItemsResult.data ?? []) as CountedComment[]);
 
   const packetReportsState = classifyRead(reads, "the board packet records for this cycle", packetReportsResult);
   const packetReports = packetReportsResult.data ?? [];
@@ -440,7 +439,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     }
   }
 
-  const engagementSummary = summarizeEngagementItems([], engagementItems);
+  const engagementSummary = countPlanComments(engagementItems);
   const generatedPacketCount = packetReportsWithComparison.filter((report) => Boolean(report.generatedAt)).length;
 
   // Which of the public-review numbers below are answers and which are only the
@@ -499,9 +498,9 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           recordCount: packetReportsWithComparison.length,
           generatedCount: generatedPacketCount,
         },
-    waitingCommentCount: engagementSummary.moderationQueue.actionableCount,
-    approvedCommentCount: engagementSummary.moderationQueue.approvedCount,
-    readyCommentCount: engagementSummary.moderationQueue.readyForHandoffCount,
+    waitingCommentCount: engagementSummary.pending + engagementSummary.flagged,
+    approvedCommentCount: engagementSummary.approved,
+    readyCommentCount: engagementSummary.ready,
   });
 
   // What the public said about this plan and what the agency said back. The
@@ -1206,23 +1205,24 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               <div className="module-metric-card">
                 <p className="module-metric-label">Approved comments</p>
                 <p className="module-metric-value text-sm">
-                  {commentCountsUnavailable ? "—" : engagementSummary.moderationQueue.readyForHandoffCount}
+                  {commentCountsUnavailable ? "—" : engagementSummary.ready}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {commentCountsUnavailable
                     ? "Public comments could not be read, so this is not a count of zero."
                     : "Sorted by topic and ready for the packet."}
+                  {!commentCountsUnavailable && engagementSummary.held > 0 ? ` Staff or private notes: ${engagementSummary.held}.` : null}
                 </p>
               </div>
               <div className="module-metric-card">
                 <p className="module-metric-label">Pending comments</p>
                 <p className="module-metric-value text-sm">
-                  {commentCountsUnavailable ? "—" : engagementSummary.moderationQueue.pendingCount}
+                  {commentCountsUnavailable ? "—" : engagementSummary.pending}
                 </p>
                 {commentCountsUnavailable ? (
                   <p className="mt-1 text-xs text-muted-foreground">Pending comments could not be counted. Some may need review.</p>
-                ) : engagementSummary.moderationQueue.flaggedCount > 0 ? (
-                  <p className="mt-1 text-xs text-muted-foreground">Flagged comments: {engagementSummary.moderationQueue.flaggedCount}</p>
+                ) : engagementSummary.flagged > 0 ? (
+                  <p className="mt-1 text-xs text-muted-foreground">Flagged comments: {engagementSummary.flagged}</p>
                 ) : null}
               </div>
             </div>

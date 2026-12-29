@@ -37,7 +37,7 @@ import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
 import { setupPendingSentence } from "@/lib/ui/setup-pending";
 import { loadCountyRunModelingEvidence } from "@/lib/models/evidence-backbone";
 import type { ReportModelingEvidence } from "@/lib/reports/modeling-evidence";
-import { summarizeEngagementItems } from "@/lib/engagement/summary";
+import { countPlanComments, PUBLIC_COMMENT_FIELDS, type CountedComment } from "@/lib/rtp/comment-response";
 import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
@@ -123,23 +123,6 @@ export const RTP_EXPORT_PORTFOLIO_COLUMNS = RTP_EXPORT_LINKED_PROJECT_COLUMNS.sl
 
 export const RTP_EXPORT_CAMPAIGN_COLUMNS =
   "id, title, status, share_token, allow_public_submissions, submissions_closed_at, participation_starts_at, participation_ends_at, engagement_type, summary, rtp_cycle_chapter_id";
-
-/** The comment columns the public-review counts are computed from. */
-export const RTP_EXPORT_ENGAGEMENT_ITEM_COLUMNS =
-  "id, campaign_id, category_id, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at";
-
-type RtpExportEngagementItemRow = {
-  id: string;
-  campaign_id: string;
-  category_id: string | null;
-  status: string | null;
-  source_type: string | null;
-  latitude: number | null;
-  longitude: number | null;
-  moderation_notes: string | null;
-  created_at: string | null;
-  updated_at: string | null;
-};
 
 type RtpExportReadError = { message: string; code?: string | null };
 
@@ -430,7 +413,7 @@ export type RtpExportInputContext = {
   chapterReadyForReviewCount: number;
   cycleLevelCampaignCount: number;
   chapterLevelCampaignCount: number;
-  engagementCounts: ReturnType<typeof summarizeEngagementItems>;
+  engagementCounts: ReturnType<typeof countPlanComments>;
   publicReviewSummary: ReturnType<typeof buildRtpPublicReviewSummary>;
   readiness: ReturnType<typeof buildRtpCycleReadiness>;
   workflow: ReturnType<typeof buildRtpCycleWorkflowSummary>;
@@ -695,10 +678,10 @@ export async function buildRtpCycleExportInput(input: {
   // counted a cycle with more than 1,000 comments as 1,000 in the packet, with
   // nothing looking wrong. The `id` tiebreak makes the order total across page
   // requests. An unfinished read is refused below, never published as a count.
-  const engagementItemsRead = await readEveryPageByIds<RtpExportEngagementItemRow, RtpExportReadError>(
+  const engagementItemsRead = await readEveryPageByIds<CountedComment, RtpExportReadError>(
     campaignIds, (ids, from, to) => supabase
       .from("engagement_items")
-      .select(RTP_EXPORT_ENGAGEMENT_ITEM_COLUMNS, { count: "exact" })
+      .select(PUBLIC_COMMENT_FIELDS, { count: "exact" })
       .in("campaign_id", ids)
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
@@ -714,7 +697,7 @@ export async function buildRtpCycleExportInput(input: {
     }, readError.code ?? null);
   }
 
-  const engagementCounts = summarizeEngagementItems([], engagementItemsRead.data ?? []);
+  const engagementCounts = countPlanComments(engagementItemsRead.data ?? []);
 
   const cycleLevelCampaignCount = campaigns.filter((campaign) => !campaign.rtp_cycle_chapter_id).length;
   const chapterLevelCampaignCount = campaigns.length - cycleLevelCampaignCount;
@@ -736,9 +719,9 @@ export async function buildRtpCycleExportInput(input: {
     chapterCampaignCount: chapterLevelCampaignCount,
     reviewNow,
     packets: input.packetRecords,
-    waitingCommentCount: engagementCounts.moderationQueue.actionableCount,
-    approvedCommentCount: engagementCounts.moderationQueue.approvedCount,
-    readyCommentCount: engagementCounts.moderationQueue.readyForHandoffCount,
+    waitingCommentCount: engagementCounts.pending + engagementCounts.flagged,
+    approvedCommentCount: engagementCounts.approved,
+    readyCommentCount: engagementCounts.ready,
   });
 
   const sectionKeys =
@@ -748,7 +731,7 @@ export async function buildRtpCycleExportInput(input: {
 
   const fundingSourceContextReadiness = summarizeRtpFundingProfileScanReadiness(fundingProfileScans, {
     modelingEvidenceCount: modelingEvidence.length,
-    engagementReadyForHandoffCount: engagementCounts.moderationQueue.readyForHandoffCount,
+    engagementReadyForHandoffCount: engagementCounts.ready,
     enabledSectionCount: sectionKeys.length,
   });
 
@@ -841,8 +824,9 @@ export async function buildRtpCycleExportInput(input: {
           ...publicReviewSummary,
           cycleLevelCampaignCount,
           chapterLevelCampaignCount,
-          waitingCommentCount: engagementCounts.moderationQueue.actionableCount,
-          readyCommentCount: engagementCounts.moderationQueue.readyForHandoffCount,
+          waitingCommentCount: engagementCounts.pending + engagementCounts.flagged,
+          readyCommentCount: engagementCounts.ready,
+          heldCommentCount: engagementCounts.held,
         },
         modelingEvidence,
         fundingSnapshot: portfolioFundingSnapshot,
