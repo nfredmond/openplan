@@ -15,6 +15,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { readBytesWithLimitStreaming } from "@/lib/http/body-limit";
 import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
@@ -56,11 +57,18 @@ export async function GET(request: NextRequest, context: RouteContext) {
     // User client on purpose: the member SELECT policy is a second net under
     // the explicit membership check above.
     const supabase = await createClient();
-    const { data: rows, error: listError } = await supabase
-      .from("aerial_imagery")
-      .select(AERIAL_IMAGERY_COLUMNS)
-      .eq("mission_id", access.mission.id)
-      .order("created_at", { ascending: true });
+    // Every page: a large flight holds more photos than one read returns.
+    const { data: rows, error: listError } = await readEveryPageAsResult(
+      (from, to) =>
+        supabase
+          .from("aerial_imagery")
+          .select(AERIAL_IMAGERY_COLUMNS)
+          .eq("mission_id", access.mission.id)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      "The photo list did not finish loading."
+    );
 
     if (listError) {
       // A failed read is a failure, never an empty photo list.

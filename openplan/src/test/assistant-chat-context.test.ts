@@ -245,9 +245,14 @@ describe("buildAssistantChatContextLines", () => {
   });
 
   it("serializes project context with counts and funding posture, including currency amounts", () => {
-    const lines = buildAssistantChatContextLines(buildProjectContext());
+    const context = buildProjectContext();
+    const lines = buildAssistantChatContextLines(context);
     const joined = lines.join("\n");
 
+    expect(joined).toMatch(/· 2 recent runs$/m);
+    // The read stops at five rows, so five is a floor and not a total.
+    const full = buildAssistantChatContextLines({ ...context, counts: { ...context.counts, recentRuns: 5 } });
+    expect(full.join("\n")).toMatch(/· at least 5 recent runs$/m);
     expect(lines[0]).toBe("Current surface: project");
     expect(joined).toContain('Project: "Elm Corridor Study", status active, type corridor_plan, phase analysis');
     expect(joined).toContain("Project counts: 4 deliverables · 2 risks · 1 issues · 3 decisions · 5 meetings");

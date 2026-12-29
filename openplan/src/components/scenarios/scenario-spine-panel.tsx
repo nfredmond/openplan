@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { inWords } from "@/lib/text/words";
 import {
   SCENARIO_ASSUMPTION_SET_STATUSES,
   SCENARIO_DATA_PACKAGE_STATUSES,
@@ -407,7 +408,7 @@ export function ScenarioSpinePanel({ scenarioSetId, canWrite }: {
               <select name="status" className={FIELD_CLASS} defaultValue="draft">
                 {SCENARIO_ASSUMPTION_SET_STATUSES.map((status) => (
                   <option key={status} value={status}>
-                    {status}
+                    {inWords(status)}
                   </option>
                 ))}
               </select>
@@ -422,7 +423,7 @@ export function ScenarioSpinePanel({ scenarioSetId, canWrite }: {
                 {spine.assumptionSets.map((row) => (
                   <li key={row.id} className="flex flex-wrap items-baseline gap-x-2">
                     <span className="font-medium text-foreground">{row.label}</span>
-                    <span className="text-xs text-muted-foreground">{row.status}</span>
+                    <span className="text-xs text-muted-foreground">{inWords(row.status)}</span>
                     {row.summary ? <span className="text-xs text-muted-foreground">({row.summary})</span> : null}
                   </li>
                 ))}
@@ -447,7 +448,7 @@ export function ScenarioSpinePanel({ scenarioSetId, canWrite }: {
               <select name="packageType" className={FIELD_CLASS} defaultValue="input">
                 {SCENARIO_DATA_PACKAGE_TYPES.map((type) => (
                   <option key={type} value={type}>
-                    {type.replaceAll("_", " ")}
+                    {inWords(type)}
                   </option>
                 ))}
               </select>
@@ -465,7 +466,7 @@ export function ScenarioSpinePanel({ scenarioSetId, canWrite }: {
               <select name="status" className={FIELD_CLASS} defaultValue="draft">
                 {SCENARIO_DATA_PACKAGE_STATUSES.map((status) => (
                   <option key={status} value={status}>
-                    {status}
+                    {inWords(status)}
                   </option>
                 ))}
               </select>
@@ -481,7 +482,7 @@ export function ScenarioSpinePanel({ scenarioSetId, canWrite }: {
                   <li key={row.id} className="flex flex-wrap items-baseline gap-x-2">
                     <span className="font-medium text-foreground">{row.label}</span>
                     <span className="text-xs text-muted-foreground">
-                      {row.package_type.replaceAll("_", " ")} · {row.status}
+                      {inWords(row.package_type)} · {inWords(row.status)}
                     </span>
                     {row.source_url ? (
                       <a

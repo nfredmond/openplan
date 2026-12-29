@@ -375,12 +375,10 @@ describe("public RTP document page — it asks the database for the columns it r
     for (const column of [
       "chapter_key",
       "title",
-      "section_type",
       "status",
       "summary",
       "content_markdown",
       "sort_order",
-      "required",
     ]) {
       expect(projection, `rtp_cycle_chapters select lost "${column}"`).toContain(column);
     }
@@ -388,6 +386,8 @@ describe("public RTP document page — it asks the database for the columns it r
     // would put internal process instructions inside the draft a resident is
     // being asked to comment on.
     expect(projection).not.toContain("guidance");
+    expect(projection).not.toContain("required");
+    expect(projection).not.toContain("section_type");
   });
 
   it("selects the per-plan cost columns, which are what make the money on this page real", async () => {
@@ -726,6 +726,14 @@ describe("public RTP document page — the chapters are the document", () => {
     expect(screen.getByText(/No draft text has been published for this chapter yet/)).toBeTruthy();
   });
 
+  it("marks only an unfinished chapter, and shows none of the agency's own checklist words", async () => {
+    const { container } = await renderPage();
+
+    expect(screen.getAllByText("Still being written")).toHaveLength(1);
+    expect(screen.getByText("Chapter 1")).toBeTruthy();
+    expect(container.textContent).not.toMatch(/Required section|Not Started|Complete ·|· Policy/);
+  });
+
   it("discloses a failed chapter read instead of publishing an empty document", async () => {
     tableErrors.rtp_cycle_chapters = { message: "column content_markdown does not exist" };
 
@@ -871,6 +879,14 @@ describe("public RTP document page: it names the plan by its recorded status", (
     const tab = await tabTitle();
     expect(tab.title).toBe("Example Region RTP 2050 · Adopted plan");
     expect(`${tab.title} ${tab.description}`).not.toMatch(/draft/i);
+  });
+
+  it("does not call a chapter of an adopted plan unfinished", async () => {
+    setCycle({ status: "adopted" });
+    await renderPage();
+
+    expect(screen.getByText("Financial element and fiscal constraint")).toBeTruthy();
+    expect(screen.queryByText("Still being written")).toBeNull();
   });
 
   it("calls an archived plan archived", async () => {

@@ -276,6 +276,7 @@ describe("aerial mission processing jobs are visible", () => {
   afterEach(restoreEnv);
 
   it("shows a planned mission without a processing failure and dates the project summary on its clock", async () => {
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Denver", home_country_code: "US" }, error: null });
     const projectId = "44444444-4444-4444-8444-444444444444";
     missionMaybeSingleMock.mockResolvedValue({
       data: { id: MISSION_ID, workspace_id: WORKSPACE_ID, status: "planned", title: "New visit",
@@ -880,7 +881,7 @@ describe("the processing request control's refusals", () => {
           JSON.stringify({
             workerConfigured: true,
             workerContract: "v1.1",
-            storedImagery: { status: "counted", count: 2 },
+            storedImagery: { status: "counted", count: 2, total: 2 },
           }),
           { status: 200, headers: { "content-type": "application/json" } }
         );
@@ -918,6 +919,38 @@ describe("the processing request control's refusals", () => {
     const posted = JSON.parse(String((postCalls[0][1] as RequestInit).body));
     expect(posted).not.toHaveProperty("imageryZipUrl");
     expect(posted.presetId).toBe("balanced");
+  });
+
+  it("names photos processing cannot use and leaves them out only when the planner says so", async () => {
+    const json = (body: unknown, status = 200) => Response.json(body, { status });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json({ workerConfigured: true, workerContract: "v1.1", storedImagery: { status: "counted", count: 480, total: 960 } }))
+      .mockResolvedValueOnce(json({ error: "stored_imagery_unsupported", detail: "Nothing was sent. It cannot use b.dng.", canLeaveOut: true }, 422))
+      .mockResolvedValueOnce(json({ requestId: "r-1", status: "accepted", imageryType: "photo_manifest", photosSent: 480, photosLeftOut: 480 }, 202));
+    vi.stubGlobal("fetch", fetchMock);
+    const form = renderForm();
+    expect(await screen.findByTestId("aerial-stored-photos-source")).toHaveTextContent(
+      "480 of 960 stored photos on this mission can be processed."
+    );
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.submit(form);
+    expect(await screen.findByRole("alert")).toHaveTextContent("b.dng");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Leave out photos that cannot be processed" }));
+    fireEvent.submit(form);
+    expect(await screen.findByRole("status")).toHaveTextContent("The worker accepted 480 of 960 stored photos.");
+    const sent = fetchMock.mock.calls.slice(1).map((call) => JSON.parse(String(call[1].body)));
+    expect(sent[0]).not.toHaveProperty("leaveOutUnreadable");
+    expect(sent[1].leaveOutUnreadable).toBe(true);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("does not call a mission empty when none of its stored photos can be processed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      Response.json({ workerConfigured: true, workerContract: "v1.1", storedImagery: { status: "counted", count: 0, total: 3 } })));
+    renderForm();
+    expect(await screen.findByTestId("aerial-stored-photos-source")).toHaveTextContent(
+      "0 of 3 stored photos on this mission can be processed. Upload JPEG or TIFF copies first."
+    );
   });
 });
 

@@ -258,9 +258,9 @@ describe("GrantsOpportunityRegistryCard", () => {
   // Walk defect 240: every save behind this card needs programs.write, and a
   // viewer was offered the decision form, the dates form and the draft button.
   it("reads the saved decision and notes to a viewer once, with no form on the card", () => {
-    const card = (projectLinkOptions: [] | null) => (
+    const card = (projectLinkOptions: [] | null, awardRecorded = false) => (
       <GrantsOpportunityRegistryCard
-        opportunity={baseOpportunity}
+        opportunity={{ ...baseOpportunity, awardRecorded }}
         activeFocusedOpportunityId="op-1"
         projectGrantModelingEvidence={null}
         projectLinkOptions={projectLinkOptions}
@@ -271,7 +271,6 @@ describe("GrantsOpportunityRegistryCard", () => {
     expect(screen.queryByText("Record a decision and notes")).toBeNull();
     expect(screen.queryByText("Edit recorded dates")).toBeNull();
     expect(screen.queryByTestId("narrative-draft-panel")).toBeNull();
-    // The card offers the opportunity's conditions page only where there is something to save. A saved award keeps its own link for every role.
     expect(screen.queryByRole("link", { name: "Award conditions" })).toBeNull();
     // The card's own list and badge are the record. A second copy under the focused card made a viewer read each note twice.
     expect(screen.queryByText("Decision and notes")).toBeNull();
@@ -280,11 +279,14 @@ describe("GrantsOpportunityRegistryCard", () => {
     // The dates stay on the card.
     expect(screen.getByText(/^Closes June 30, 2027/)).toBeInTheDocument();
 
+    // Once an award is recorded there are conditions for a viewer to read.
+    rerender(card(null, true));
+    expect(screen.getByRole("link", { name: "Award conditions" })).toHaveAttribute("href", "/grants/award-conditions?opportunityId=op-1");
+
     rerender(card([]));
     expect(screen.getByTestId("decision-controls")).toBeInTheDocument();
     expect(screen.getByText("Edit recorded dates")).toBeInTheDocument();
     expect(screen.getByTestId("narrative-draft-panel")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Award conditions" })).toHaveAttribute("href", "/grants/award-conditions?opportunityId=op-1");
   });
 
   // Review of 240: the card handed a viewer the whole application workspace, whose saves all need programs.write.

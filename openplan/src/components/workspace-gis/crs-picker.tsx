@@ -27,6 +27,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import type { CrsPickerOption } from "@/lib/cartographic/crs-http-types";
+import { unitInWords } from "@/lib/geo/crs/describe";
 import type { CrsRegistryEntry } from "@/lib/geo/crs/types";
 
 import { fetchCrsByCode, fetchCrsOptions } from "./crs-client";
@@ -172,7 +173,7 @@ export function CrsPicker({
                 >
                   <span className="op-crs-picker__name">{option.name}</span>
                   <span className="op-crs-picker__meta">
-                    {option.id} · {option.unit}
+                    {option.id} · {unitInWords(option.unit)}
                   </span>
                   <span className="op-crs-picker__area">{option.areaDescription}</span>
                   {option.requiresDatumAcknowledgement ? (

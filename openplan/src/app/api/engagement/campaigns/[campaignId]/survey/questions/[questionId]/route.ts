@@ -5,6 +5,9 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadCampaignAccess, validateCampaignCategoryAccess } from "@/lib/engagement/api";
 import {
   findSurveyQuestionsDependingOn,
+  surveyHelpTextSchema,
+  surveyPromptSchema,
+  typedFieldProblem,
   validateSurveyConditionGraph,
   validateSurveyConfig,
   type SurveyConditionQuestionRef,
@@ -21,8 +24,8 @@ const paramsSchema = z.object({ campaignId: z.string().uuid(), questionId: z.str
 // answers. Archive via isActive=false (keeps response history) instead of delete.
 const patchQuestionSchema = z
   .object({
-    prompt: z.string().trim().min(1).max(2000).optional(),
-    helpText: z.string().trim().max(2000).nullable().optional(),
+    prompt: surveyPromptSchema.optional(),
+    helpText: surveyHelpTextSchema.nullable().optional(),
     required: z.boolean().optional(),
     sortOrder: z.number().int().min(0).max(10000).optional(),
     categoryId: z.string().uuid().nullable().optional(),
@@ -66,7 +69,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const payloadBody = await readJsonOrNullWithLimit(request, BODY_LIMITS.normalJson);
     if (!payloadBody.ok) return payloadBody.response;
     const parsed = patchQuestionSchema.safeParse(payloadBody.data);
-    if (!parsed.success) return NextResponse.json({ error: "Invalid survey question update", issues: parsed.error.issues }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: typedFieldProblem(parsed.error, ["prompt", "helpText"], "Invalid survey question update"), issues: parsed.error.issues }, { status: 400 });
 
     const auth = await authorize(request, routeParams.data.campaignId);
     if ("response" in auth) return auth.response;

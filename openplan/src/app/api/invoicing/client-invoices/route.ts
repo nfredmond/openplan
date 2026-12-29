@@ -96,15 +96,17 @@ async function stampTimeEntriesToLines(
     if (!sourceIds.length) continue;
     if (!engagementId) return { message: "Missing engagement" };
     for (const batch of inBatches(sourceIds)) {
-      let stamp = supabase.from("invoicing_time_entries")
+      const { data: stamped, error } = await supabase.from("invoicing_time_entries")
         .update({ billed_line_item_id: lineRows[index].id })
         .in("id", batch)
         .is("billed_line_item_id", null)
         .eq("workspace_id", workspaceId)
         .eq("engagement_id", engagementId)
-        .eq("billable", true);
-      if (periodStart && periodEnd) stamp = stamp.gte("entry_date", periodStart).lte("entry_date", periodEnd);
-      const { data: stamped, error } = await stamp.select("id");
+        .eq("billable", true)
+        // Every entry has a day, so with no period set these bounds leave nothing out.
+        .gte("entry_date", periodStart && periodEnd ? periodStart : "0001-01-01")
+        .lte("entry_date", periodStart && periodEnd ? periodEnd : "9999-12-31")
+        .select("id");
       if (error) return { message: error.message };
       if (stamped?.length !== batch.length) {
         return {

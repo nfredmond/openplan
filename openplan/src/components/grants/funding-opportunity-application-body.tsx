@@ -22,6 +22,7 @@ import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { KeptSectionText, useKeptSectionText } from "@/components/grants/use-kept-section-text";
 import { NarrativeGroundingSummaryLine } from "@/components/grants/narrative-grounding-line";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
+import { useFocusReturn } from "@/lib/ui/use-focus-return";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
 import {
   attachmentRequirementLabel,
@@ -204,6 +205,7 @@ export function FundingOpportunityApplicationBody({
   const [schemaPendingMessage, setSchemaPendingMessage] = useState<string | null>(null);
 
   const [sections, setSections] = useState<ApplicationSectionRow[]>([]);
+  const [sectionList, returnFocus] = useFocusReturn<HTMLDivElement>();
   const [attachments, setAttachments] = useState<ApplicationAttachmentRow[]>([]);
   const [latestDrafts, setLatestDrafts] = useState<Record<string, ApplicationSectionDraftView>>({});
   const [latestDraftsUnavailable, setLatestDraftsUnavailable] = useState(false);
@@ -408,6 +410,7 @@ export function FundingOpportunityApplicationBody({
         );
       }
       setSections(parseSectionRows(payload.sections));
+      returnFocus(...(direction < 0 ? ["up", "down"] : ["down", "up"]).map((side) => `${sectionId}:${side}`));
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "Failed to reorder sections");
     }
@@ -696,7 +699,7 @@ export function FundingOpportunityApplicationBody({
             <SafetyPlanSeedPanel opportunityId={opportunityId} onApplied={loadApplication} />
           ) : null}
 
-          <div className="space-y-2" data-testid="application-sections">
+          <div ref={sectionList} className="space-y-2" data-testid="application-sections">
             <p className="text-label font-semibold text-foreground/70">
               Sections
             </p>
@@ -1019,6 +1022,7 @@ function SectionRowView({
             type="button"
             variant="ghost"
             size="sm"
+            data-focus-key={`${section.id}:up`}
             aria-label={`Move ${section.title} up`}
             disabled={index === 0}
             onClick={() => onMove(-1)}
@@ -1029,6 +1033,7 @@ function SectionRowView({
             type="button"
             variant="ghost"
             size="sm"
+            data-focus-key={`${section.id}:down`}
             aria-label={`Move ${section.title} down`}
             disabled={index === sectionCount - 1}
             onClick={() => onMove(1)}

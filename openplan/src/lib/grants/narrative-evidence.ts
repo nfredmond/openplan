@@ -1,4 +1,5 @@
 import { assertCompleteFundingRead, comparableFundingDisclosure } from "@/lib/grants/award-handoff";
+import { counted } from "@/lib/text/words";
 /**
  * Opportunity evidence assembly for grounded grant drafting.
  *
@@ -266,8 +267,8 @@ function fundingSummaryClaims(
     summary.localMatchNeedAmount > 0
       ? `${projectLabel} local match need: ${formatAmount(summary.localMatchNeedAmount)}`
       : null,
-    `${projectLabel} committed award dollars: ${formatAmount(summary.committedFundingAmount)} across ${summary.awardCount} award record(s)`,
-    `${projectLabel} pursued (likely) opportunity dollars: ${formatAmount(summary.likelyFundingAmount)} across ${summary.pursuedOpportunityCount} pursued opportunit(ies)`,
+    `${projectLabel} committed award dollars: ${formatAmount(summary.committedFundingAmount)} across ${counted(summary.awardCount, "award")}`,
+    `${projectLabel} pursued (likely) opportunity dollars: ${formatAmount(summary.likelyFundingAmount)} across ${counted(summary.pursuedOpportunityCount, "pursued opportunity", "pursued opportunities")}`,
     summary.hasTargetNeed
       ? `${projectLabel} remaining gap after committed + pursued dollars: ${formatAmount(summary.unfundedAfterLikelyAmount)}`
       : `${projectLabel} has no funding need set, so its remaining gap is not known`,

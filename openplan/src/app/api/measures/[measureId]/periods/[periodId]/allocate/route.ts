@@ -308,7 +308,7 @@ export async function POST(
             error: "This ordinance is recorded as narrative text",
             details:
               "Its split cannot be expressed as a rule, so its allocations are entered by hand and are " +
-              "labelled staff-entered wherever they appear. Use the manual entry form for this period.",
+              "labeled staff-entered wherever they appear. Use the manual entry form for this period.",
           },
           { status: 409 }
         );

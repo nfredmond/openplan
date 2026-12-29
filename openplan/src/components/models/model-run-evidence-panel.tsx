@@ -1,5 +1,6 @@
 "use client";
 
+import { inWords } from "@/lib/text/words";
 import { modelRelaunchNotice, type ModelRecoveryStatus } from "@/lib/models/recovery-status";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -1372,7 +1373,7 @@ export function ModelRunEvidencePanel({
                     </div>
                     <div className="flex items-start justify-between gap-3">
                       <dt>Run status</dt>
-                      <dd className="text-right text-foreground">{evidence.provenance.run_status || runStatus}</dd>
+                      <dd className="text-right text-foreground">{inWords(evidence.provenance.run_status || runStatus)}</dd>
                     </div>
                     <div className="flex items-start justify-between gap-3">
                       <dt>Engine version</dt>
@@ -1822,7 +1823,7 @@ export function ModelRunEvidencePanel({
                               <p className="text-muted-foreground">{formatDurationSeconds(stage.duration_s) ?? "Duration unavailable"}</p>
                             </div>
                             <StatusBadge tone={stage.status === "succeeded" ? "success" : stage.status === "failed" ? "warning" : "neutral"}>
-                              {stage.status}
+                              {inWords(stage.status)}
                             </StatusBadge>
                           </div>
                         ))}

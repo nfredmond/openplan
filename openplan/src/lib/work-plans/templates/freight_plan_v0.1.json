@@ -40,7 +40,7 @@
       "key": "engagement_summary",
       "title": "Industry and community engagement summary",
       "offset_days": 150,
-      "summary": "What carriers, shippers and neighbours each say about the same corridors."
+      "summary": "What carriers, shippers and neighbors each say about the same corridors."
     },
     {
       "key": "strategies",
@@ -92,7 +92,7 @@
       "offset_days": 255,
       "milestone_type": "schedule",
       "phase_code": "outreach",
-      "summary": "The draft is released for comment, including to the neighbourhoods affected."
+      "summary": "The draft is released for comment, including to the neighborhoods affected."
     },
     {
       "key": "adoption",

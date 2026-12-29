@@ -122,7 +122,7 @@ describe("decision link editor", () => {
     fireEvent.change(screen.getByLabelText("Reason for this link or change"), { target: { value: "SYNTHETIC conflicted explanation" } });
     fireEvent.click(screen.getByRole("button", { name: "Save decision link" }));
     await screen.findByText(/This request was refused/);
-    await screen.findByText("Retained request: conflict · link");
+    await screen.findByText("Retained request: Conflict · Link");
     expect(screen.getByRole("button", { name: "Save decision link" })).toBeDisabled();
     backend.setMode("save"); await review();
     fireEvent.change(screen.getByLabelText("Reason for this link or change"), { target: { value: "SYNTHETIC newly reviewed explanation" } });

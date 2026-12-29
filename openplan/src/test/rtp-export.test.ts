@@ -18,6 +18,12 @@ describe("buildRtpExportHtml", () => {
     const snapshot=buildPortfolioFundingSnapshot({projects:[{profile:null,awards:[award,{...award,id:'00000000-0000-4000-8000-000000000003',awarded_amount:'0.02'}]}]});
     const render=(fundingSnapshot:ReturnType<typeof buildPortfolioFundingSnapshot>)=>buildRtpExportHtml({priorityCriteria:CA_CRITERIA,cycle:{id:'synthetic-cycle',workspace_id:'synthetic-workspace',title:'Synthetic RTP',status:'draft',geography_label:null,horizon_start_year:2027,horizon_end_year:2050,adoption_target_date:null,public_review_open_at:null,public_review_close_at:null,summary:null,updated_at:'2026-10-18T00:00:00Z'},chapters:[],linkedProjects:[],campaigns:[],options:{fundingSnapshot}});
     const html=render(JSON.parse(JSON.stringify(snapshot)));
+    expect(html).not.toContain("awardId");
+    expect(html).not.toContain("revisionId");
+    // The saved reason tells staff which totals to use. The plan states the limit instead.
+    expect(snapshot.reason).toContain("Use exact version");
+    expect(html).not.toContain("Use exact version");
+    expect(html).toContain("The target currency and cost basis are not established.");
     expect(html).toContain('<strong>0.03 USD</strong><br/><span class="muted">recorded award ceilings captured</span>');
     expect(html).toContain('<strong>Unassessed</strong><br/><span class="muted">uncovered after likely dollars</span>');
     const unset=buildPortfolioFundingSnapshot({projects:[{profile:{funding_need_amount:100},awards:[]},{profile:null,awards:[]}]});
@@ -236,6 +242,7 @@ describe("buildRtpExportHtml", () => {
     expect(html).toContain("SR-49 safety package");
     expect(html).not.toMatch(/operator/i);
     expect(html).toContain("does not promise or predict an award");
+    expect(html).toContain("establish legal compliance or authorize spending");
     expect(html).not.toMatch(/grant-award/i);
     expect(html).not.toMatch(/legal (?:sign-off|approval|determination) (?:is|was) (?:ready|complete|granted)/i);
     expect(html).not.toMatch(/autonomous (?:approval|planning|decision) (?:is|was) (?:ready|complete|granted)/i);
@@ -285,6 +292,8 @@ describe("buildRtpExportHtml", () => {
       options: { documentTitle: "Board packet" },
     });
 
+    expect(html).not.toContain("No editorial guidance");
+    expect(html).not.toContain("Chapter campaigns");
     expect(html).toMatch(/<style>[\s\S]*\.chapter-markdown\s*\{/);
     expect(html).toMatch(/<style>[\s\S]*\.chapter-markdown-table-wrap\s*\{/);
     expect(html).toContain('<div class="chapter-markdown-table-wrap">');

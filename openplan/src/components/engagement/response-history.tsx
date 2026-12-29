@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { inWords } from "@/lib/text/words";
 import { ResponseBroadcastNotice } from "./response-broadcast-notice";
 import { Button } from "@/components/ui/button";
 import { responseHistoryEntrySchema, type ResponseHistoryEntry } from "@/lib/engagement/response-history";
@@ -78,7 +79,7 @@ function HistoryRecords({ campaignId, revision }: { campaignId: string; revision
         <p className="font-medium">{row.record.theme_title}</p>
         <p className="whitespace-pre-wrap"><strong>You said: </strong>{row.record.you_said || "Not recorded"}</p>
         <p className="whitespace-pre-wrap"><strong>We did: </strong>{row.record.we_did || "Not recorded"}</p>
-        <p>Saved status: {row.record.status}</p>
+        <p>Saved status: {inWords(row.record.status)}</p>
         {row.event === "published" && row.write_request_id && <ResponseBroadcastNotice campaignId={campaignId} entryId={row.response_id} requestId={row.write_request_id} initialReport={null} anchorId={`response-history-broadcast-${row.id}`} />}
         <p className="text-xs">Source contribution IDs: {row.record.source_item_ids.join(", ") || "None recorded"}</p>
         <details className="text-xs text-muted-foreground"><summary>Retained checksum verified</summary><p className="mt-2 break-all">SHA-256: {row.record_sha256}</p></details>

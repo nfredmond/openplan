@@ -164,7 +164,9 @@ export function parseWorksheet(
   if (missing.length > 0) {
     return {
       ok: false,
-      problems: [`This file needs exactly one column named ${missing.join(", ")}. Keep the first row as it was downloaded.`],
+      problems: [missing.length === 1
+        ? `This file needs exactly one column named ${missing[0]}. Keep the first row as it was downloaded.`
+        : `These columns must each appear once in the first row. Check ${missing.join(", ")}. Use the worksheet downloaded from this page.`],
     };
   }
 

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { counted, inWords } from "@/lib/text/words";
 import { notFound, redirect } from "next/navigation";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
 import {
@@ -159,10 +160,6 @@ function linkBasisLabel(value: "project" | "plan_link" | "both"): string {
   if (value === "both") return "Project + plan link";
   if (value === "project") return "From primary project";
   return "Explicit plan link";
-}
-
-function pluralize(count: number, singular: string, plural = `${singular}s`) {
-  return `${count} ${count === 1 ? singular : plural}`;
 }
 
 /**
@@ -1008,7 +1005,7 @@ export default async function PlanDetailPage({
                         <StatusBadge tone={project.linkBasis === "project" ? "success" : "neutral"}>
                           {project.linkBasis === "project" ? "Primary project" : linkBasisLabel(project.linkBasis)}
                         </StatusBadge>
-                        {project.status ? <StatusBadge tone="info">{project.status}</StatusBadge> : null}
+                        {project.status ? <StatusBadge tone="info">{inWords(project.status)}</StatusBadge> : null}
                       </div>
                     </div>
                   </Link>
@@ -1048,7 +1045,7 @@ export default async function PlanDetailPage({
                     <p className="mt-2 text-label text-muted-foreground">
                       {scenarioStatsUnreadable
                         ? "Entry counts unavailable: the scenario entries could not be read"
-                        : `${pluralize(scenario.entryCount, "entry")} · ${pluralize(scenario.readyEntryCount, "ready alternative", "ready alternatives")} · ${pluralize(scenario.attachedRunCount, "attached run")}`}
+                        : `${counted(scenario.entryCount, "entry")} · ${counted(scenario.readyEntryCount, "ready alternative", "ready alternatives")} · ${counted(scenario.attachedRunCount, "attached run")}`}
                       {" · "}
                       {scenario.baseline_entry_id ? "Baseline set" : "Baseline missing"}
                     </p>
@@ -1095,7 +1092,7 @@ export default async function PlanDetailPage({
                     <p className="mt-2 text-label text-muted-foreground">
                       {campaignStatsUnreadable
                         ? "Category and item counts unavailable: the engagement records could not be read"
-                        : `${pluralize(campaign.categoryCount, "category", "categories")} · ${pluralize(campaign.itemCount, "item")} · ${campaign.approvedItemCount} approved · ${campaign.pendingItemCount} pending${campaign.flaggedItemCount > 0 ? ` · ${campaign.flaggedItemCount} flagged` : ""}`}
+                        : `${counted(campaign.categoryCount, "category", "categories")} · ${counted(campaign.itemCount, "item")} · ${campaign.approvedItemCount} approved · ${campaign.pendingItemCount} pending${campaign.flaggedItemCount > 0 ? ` · ${campaign.flaggedItemCount} flagged` : ""}`}
                       {" · via "}
                       {linkBasisLabel(campaign.linkBasis)}
                     </p>
@@ -1140,7 +1137,7 @@ export default async function PlanDetailPage({
                     <p className="mt-2 text-label text-muted-foreground">
                       {reportStatsUnreadable
                         ? "Run, section and artifact counts unavailable: those records could not be read"
-                        : `${pluralize(report.linkedRunCount, "linked run")} · ${pluralize(report.enabledSectionCount, "enabled section")} · ${pluralize(report.artifactCount, "artifact")}`}
+                        : `${counted(report.linkedRunCount, "linked run")} · ${counted(report.enabledSectionCount, "enabled section")} · ${counted(report.artifactCount, "artifact")}`}
                       {report.latest_artifact_kind ? ` · ${report.latest_artifact_kind.toUpperCase()}` : ""}
                       {" · "}
                       {report.generated_at ? `Generated ${formatWorkspaceRecordTime(report.generated_at, workspaceCalendar)}` : "Not generated yet"}

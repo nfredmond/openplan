@@ -418,7 +418,7 @@ function populationCaveat(manifest: CountyOnrampManifest | null): string {
   const population = (bundle as Record<string, unknown> | undefined)?.population;
   const status = (population as Record<string, unknown> | undefined)?.status;
   if (status === "fitted_to_published_totals") {
-    return "Households built from real Census survey answers; travel behaviour still not modelled";
+    return "Households built from real Census survey answers; travel behavior still not modeled";
   }
   return "Not behavioral demand";
 }

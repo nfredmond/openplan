@@ -167,7 +167,7 @@ describe("buildReportHtml accepted-narrative rendering", () => {
       },
     }));
 
-    expect(html).toContain("Can OpenPlan do this here?");
+    expect(html).toContain("OpenPlan support for Oregon");
     expect(html).toContain("Oregon");
     expect(html).toContain("Partly supported");
     expect(html).toContain("The Oregon visible journey is not yet frozen.");

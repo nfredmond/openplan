@@ -405,7 +405,7 @@ describe("a safety project's packet carries its crashes", () => {
 
     it("distinguishes an empty packet selection from a failed read without denying project evidence", () => {
       const html = buildReportHtml(packetData([]));
-      expect(html).toContain("No crash acquisition is included in this packet.");
+      expect(html).toContain("This report includes no crash data.");
       expect(html).toContain("This does not establish whether the project has crash data or whether collisions occurred.");
       expect(html).not.toContain("No crash data is attached to this project.");
       expect(html).not.toContain("none have been retrieved");

@@ -1,4 +1,5 @@
 "use client";
+import { inWords } from "@/lib/text/words";
 import type { ContractState } from "@/lib/invoicing/contracts/schema";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass, type CommandSender } from "./fields";
@@ -14,6 +15,6 @@ export function MasterTermsPanel({state,send,busy}:{state:ContractState;send:Com
  {latest?.state==="proposed"&&<form className="space-y-3 rounded border p-4" onSubmit={async e=>{e.preventDefault();await send({kind:"approve_master_terms",requestId:crypto.randomUUID(),termsId:latest.id,expectedVersion:latest.version,approvalEvidence:String(new FormData(e.currentTarget).get("approvalEvidence")??"")});}}><p>Proposal {latest.version}: {latest.ceiling} {latest.currency}, {latest.starts_on} through {latest.ends_on}. {latest.terms}</p><Field label="Master approval evidence"><textarea className={inputClass} name="approvalEvidence" required/></Field><Button disabled={busy}>Confirm master terms approval</Button></form>}
  <form className="space-y-3 rounded border p-4" onSubmit={async e=>{e.preventDefault();const d=new FormData(e.currentTarget);await send({kind:"task_order",requestId:crypto.randomUUID(),engagementId:crypto.randomUUID(),projectId:state.engagement.project_id,title:String(d.get("title")??"")});}}><h3 className="font-semibold">New project task order</h3><Field label="Task order title"><input name="title" className={inputClass} required/></Field><Button disabled={busy}>Create linked task order</Button></form>
  {(state.taskOrders??[]).map(t=><p key={t.id}><a className="underline" href={`/invoicing/engagements/${t.id}`}>{t.title}</a></p>)}
- {versions.map(t=><details className="rounded border p-3" key={t.id}><summary>Master terms version {t.version}: {t.state}</summary><p>{t.ceiling} {t.currency}; {t.starts_on} through {t.ends_on}</p><p>{t.terms}</p><p>{t.approval_evidence||"No approval recorded"}</p></details>)}
+ {versions.map(t=><details className="rounded border p-3" key={t.id}><summary>Master terms version {t.version}: {inWords(t.state)}</summary><p>{t.ceiling} {t.currency}; {t.starts_on} through {t.ends_on}</p><p>{t.terms}</p><p>{t.approval_evidence||"No approval recorded"}</p></details>)}
  </section>;
 }
