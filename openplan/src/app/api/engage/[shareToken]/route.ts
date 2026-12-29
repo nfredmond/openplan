@@ -122,7 +122,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
     return NextResponse.json({
       campaign: {
         title: campaign.title,
-        summary: campaign.summary,
+        // Staff write the summary for themselves. It stands in only where there is no public description.
+        summary: campaign.public_description?.trim() ? null : campaign.summary,
         publicDescription: campaign.public_description,
         engagementType: campaign.engagement_type,
         acceptingSubmissions,

@@ -20,6 +20,15 @@ stable enough to promise smooth upgrades indefinitely.
 
 ## Unreleased
 
+### Typing kept and staff notes left out (December 29, 2026)
+
+No database change. Deploy this before you install `20261229000800_private_comment_codes.sql`.
+
+- The first letter typed or choice made after a save is kept. Some contract, work program and land use plan forms dropped it.
+- The public data address of a campaign (`/api/engage/<link>`) no longer returns the staff summary when the campaign has a public description.
+- The CSV and JSON comment exports leave out private review notes. The notes stay on each comment.
+- Regional plan packets count comments through the protected comment view.
+
 ### Working faster and with fewer dead ends (December 24 to 29, 2026)
 
 No database change. If you run the aerial processing worker, rebuild it with this release. Each saved flight plan needs its lines generated, checked and saved once more before it can be downloaded. Saved report packets may say their registry inputs changed. Regenerate them before handoff.
