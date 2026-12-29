@@ -371,7 +371,7 @@ export function ProjectFundingPanel({
             <div className="module-summary-card">
               <p className="module-summary-label">Match tracked</p>
               <p className="module-summary-value text-base leading-tight">{comparableFunding ? formatCurrencyTotals(comparableFundingTotals(comparableFunding, "match")) : formatCurrency(statedMatchTotal(fundingAwards, committedMatchAmount))}</p>
-              {matchLeftOutText(fundingAwards) ? <p className="module-summary-detail">{matchLeftOutText(fundingAwards)}</p> : null}
+              {!comparableFunding && matchLeftOutText(fundingAwards) ? <p className="module-summary-detail">{matchLeftOutText(fundingAwards)}</p> : null}
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Award risk</p>

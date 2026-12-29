@@ -398,6 +398,15 @@ describe("the RTP cycle copilot reads the financial element", () => {
         amount_basis_year: 2026,
         notes: null,
       },
+      {
+        id: "line-2",
+        horizon_band_id: "band-1",
+        entry_kind: "operations_maintenance",
+        source_name: "Road upkeep",
+        amount: "1000000",
+        amount_basis_year: 2026,
+        notes: null,
+      },
     ],
     error: null,
   };
@@ -528,6 +537,19 @@ describe("the RTP cycle copilot reads the financial element", () => {
     const findings = buildAssistantResponse(context, "rtp-brief").findings.join("\n");
     expect(findings).toContain("Recorded costs and revenue could not be compared yet.");
     expect(findings).not.toContain("reasonably available revenue");
+  });
+
+  it("names the missing operations cost beside an unpriced project, not only the first gap", async () => {
+    const context = await loadAssistantContext(
+      financialWorkspace({ rtp_financial_assumptions: { data: (REVENUE_LINES.data as unknown[]).slice(0, 1), error: null } }).client,
+      "user-1",
+      RTP_TARGET
+    );
+    if (!context || context.kind !== "rtp_cycle") throw new Error("Expected an RTP cycle context");
+
+    const facts = buildAssistantPreview(context).facts.join("\n");
+    expect(facts).toContain("no cost recorded");
+    expect(facts).toContain("No operations and maintenance costs are recorded, so the total cost is incomplete.");
   });
 
   /**

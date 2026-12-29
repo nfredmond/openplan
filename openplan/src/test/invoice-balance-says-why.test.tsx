@@ -7,6 +7,7 @@ vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; chil
 vi.mock("@/lib/invoicing/contracts/server", () => ({ contractAccess: mocks.contractAccess }));
 vi.mock("@/lib/invoicing/contracts/closeout", async (original) => ({ ...(await original<typeof import("@/lib/invoicing/contracts/closeout")>()), settlementPosition: mocks.settlementPosition }));
 
+import { paidButOpen } from "@/lib/invoicing/contracts/closeout";
 import { InvoiceBalance } from "@/components/invoicing/contracts/invoice-balance";
 import {
   assignmentInvoicePositionRestricted,
@@ -73,6 +74,18 @@ describe("the balance under an invoice", () => {
   it("says an overpaid invoice is overpaid, with nothing due", async () => {
     mocks.settlementPosition.mockReturnValue([{ ...position, open: "-9548.11", currentlyDue: null }]);
     expect(await render()).toContain("Documented open balance $0.00; overpaid by $9,548.11; currently due $0.00;");
+  });
+
+  it("says once that an invoice marked paid still has money open", async () => {
+    mocks.contractAccess.mockResolvedValue(allowed("finance"));
+    const short = { ...position, open: "899.95", currentlyDue: "899.95", retention: "0.00", warnings: [paidButOpen] };
+    mocks.settlementPosition.mockReturnValue([short]);
+    const html = await render();
+    expect(html).toContain("Marked paid, but $899.95 is still open; retained $0.00; disputed $0.00.");
+    expect(html).not.toMatch(/currently due|marked paid, but its payments/);
+    // Money held back makes the two amounts differ, so both are said.
+    mocks.settlementPosition.mockReturnValue([{ ...short, currentlyDue: "800.00", retention: "99.95" }]);
+    expect(await render()).toContain("Marked paid, but $899.95 is still open; currently due $800.00; retained $99.95;");
   });
 
   it("keeps plain figures when the currency is not a known code", async () => {

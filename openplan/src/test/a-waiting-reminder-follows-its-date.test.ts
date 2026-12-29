@@ -23,22 +23,107 @@ afterEach(() => { vi.useRealTimers(); });
 const down = { message: "connection reset" };
 
 describe("an application reminder already waiting", () => {
-  // 5 p.m. Pacific on January 4 is already January 5 in UTC.
-  const call = { created_at: "2026-12-01T18:00:00Z", agency_name: "Funder", closes_at: "2027-01-05T01:00:00Z", decision_due_at: null, opportunity_status: "open", decision_state: "pursue", has_source_backed_issuance: false, funding_awards: [] };
-  const told = reminder("grant_application_due", "funding_opportunities", "2027-01-04");
-  const shown = (change: Row = {}, options = {}) => waiting(told, "funding_opportunities", { ...call, ...change }, options);
+  // 5 p.m. Pacific on January 4 is already January 5 in UTC, the day it is stored under.
+  const call: Row = { created_at: "2026-12-01T18:00:00Z", agency_name: "Funder", closes_at: "2027-01-05T01:00:00Z", decision_due_at: null, opportunity_status: "open", decision_state: "pursue", has_source_backed_issuance: false, funding_awards: [] };
+  const says = (closes: string) => `Application closes ${closes}. Check the official notice before submitting. You recorded this opportunity; grant deadlines carry no assignee.`;
+  const JAN_4_PACIFIC = says("January 4, 2027 at 17:00 (America/Los_Angeles)");
+  const told = reminder("grant_application_due", "funding_opportunities", "2027-01-05", JAN_4_PACIFIC);
+  // Older sweeps stored the workspace's own day, and the first of them wrote the raw timestamp.
+  const byLocalDay = { ...told, id: "by-local-day", due_on: "2027-01-04" };
+  const byTimestamp = { ...byLocalDay, id: "by-timestamp", body: "Application closing deadline recorded in OpenPlan: 2027-01-05T01:00:00+00:00. Check the official notice before submitting. You recorded this opportunity; grant deadlines carry no assignee." };
+  const shown = (change: Row = {}, options = {}, stored = told) => waiting(stored, "funding_opportunities", { ...call, ...change }, options);
+  /** One sweep over the call as it stands, with these reminders already stored. */
+  async function swept(stored: Row[], change: Row = {}, { zone = ZONE as string | null, errors = {} } = {}) {
+    const now = new Date("2027-01-01T18:00:00Z");
+    vi.setSystemTime(now);
+    const db = new FakeWorkDb({ tables: { work_notifications: stored, funding_opportunities: [{ id: "record", workspace_id: WS, project_id: null, title: "Record", created_by: ME, ...call, ...change }], workspaces: zone ? [{ id: WS, time_zone: zone }] : [] }, reminderStage: "active", errors });
+    const result = await sweepWorkDeadlines(db as unknown as WorkSweepClient, { now, loadRoster: async () => ({ ok: true as const, members: [{ userId: ME, email: "me@agency.gov", role: "member" }] }) });
+    return { db, result, sent: db.notifications.map((row) => [row.due_on, row.body]) };
+  }
 
-  it("is the one the sweep would send again", async () => {
+  it("is stored under its UTC day and says the workspace's, in the inbox and the email", async () => {
+    const { db, sent } = await swept([]);
+    expect(sent).toEqual([["2027-01-05", JAN_4_PACIFIC]]);
+    expect(String(db.outbox[0].body)).toContain("Jan 4, 2027");
+    expect(await shown()).toEqual([["2027-01-04", JAN_4_PACIFIC]]);
+  });
+
+  it.each([
+    ["under its UTC day", told],
+    ["under a Pacific day", byLocalDay],
+    ["with its timestamp", byTimestamp],
+    ["and read", { ...byLocalDay, is_read: true }],
+  ])("is not sent again after the workspace's time zone changes, stored %s", async (_how, stored) => {
+    for (const zone of [ZONE, "UTC", "Pacific/Guam"]) {
+      const { sent, result } = await swept([stored], {}, { zone });
+      expect(sent.filter(([day]) => day !== stored.due_on)).toEqual([]);
+      expect(result.digestsComposed + result.notificationsCreated).toBe(0);
+      expect(result.notificationsAlreadyPresent).toBe(1);
+    }
+  });
+
+  it.each([["under its UTC day", told], ["under a Pacific day", byLocalDay], ["with its timestamp", byTimestamp]])(
+    "is shown on the workspace's day after its time zone changes, stored %s", async (_how, stored) => {
+      expect(await shown({}, {}, stored)).toEqual([["2027-01-04", JAN_4_PACIFIC]]);
+      expect(await shown({}, { calendar: "UTC" }, stored)).toEqual([["2027-01-05", says("January 5, 2027 at 01:00 (UTC)")]]);
+    });
+
+  it("is still sent to the person who recorded the call when only somebody else was told", async () => {
+    expect((await swept([{ ...told, recipient_user_id: "someone-else" }])).sent).toHaveLength(1);
+  });
+
+  it("is shown once when it was already stored under two days", async () => {
     vi.setSystemTime(new Date("2027-01-01T18:00:00Z"));
-    const db = new FakeWorkDb({ tables: { funding_opportunities: [{ id: "record", workspace_id: WS, project_id: null, title: "Record", created_by: ME, ...call }], workspaces: [{ id: WS, time_zone: ZONE }] }, reminderStage: "active" });
-    await sweepWorkDeadlines(db as unknown as WorkSweepClient, { loadRoster: async () => ({ ok: true as const, members: [{ userId: ME, email: null, role: "member" }] }) });
-    expect(db.notifications.map((row) => [row.due_on, row.body])).toEqual(await shown());
-    expect((await shown())[0]).toEqual(["2027-01-04", expect.stringContaining("Application closes January 4, 2027 at 17:00")]);
+    const read = await loadWorkNotifications(new FakeWorkDb({ tables: { work_notifications: [byLocalDay, told], funding_opportunities: [{ id: "record", ...call }], workspaces: [{ id: WS, time_zone: ZONE }] } }), ME);
+    expect(read.ok && read.rows.map((row) => row.dueOn)).toEqual(["2027-01-04"]);
+  });
+
+  it.each<[string, Row, Row]>([
+    ["a day later", told, { closes_at: "2027-01-06T01:00:00Z" }],
+    ["a day later, first stored under a Pacific day", byLocalDay, { closes_at: "2027-01-06T01:00:00Z" }],
+    ["a day earlier", told, { closes_at: "2027-01-04T01:00:00Z" }],
+  ])("is replaced by a new one once the closing moved %s", async (_what, stored, change) => {
+    expect(await shown(change, {}, stored as typeof told)).toEqual([]);
+    expect((await swept([stored], change)).sent).toHaveLength(1);
+  });
+
+  // Midday on January 5 in Guam is January 5 in UTC too. A listing's plain January 4 ends on January 5 there.
+  it.each([
+    ["January 4, 2027", "2027-01-04", "2027-01-03", "January 3, 2027"],
+    ["January 5, 2027 at 12:00 (Pacific/Guam)", "2027-01-05", "2027-01-04", "January 4, 2027"],
+    ["January 5, 2027 at 09:59 (Pacific/Guam)", "2027-01-05", "2027-01-03", "January 3, 2027"],
+  ])("is replaced by a new one in Guam once %s became a listing's earlier day", async (before, storedOn, day, after) => {
+    const stored = { ...told, due_on: storedOn, body: says(before) };
+    const change = { closes_at: `${day}T23:59:59Z` };
+    expect(await shown(change, { calendar: "Pacific/Guam" }, stored)).toEqual([]);
+    const { sent, result } = await swept([stored], change, { zone: "Pacific/Guam" });
+    expect(sent).toEqual([[day, says(after)]]);
+    expect(result.digestsComposed).toBe(1);
+  });
+
+  it("is shown with the new date when the sweep cannot store another under the same day", async () => {
+    // 5 p.m. Pacific on January 3 is January 4 in UTC, the day the older reminder holds.
+    const change = { closes_at: "2027-01-04T01:00:00Z" };
+    expect((await swept([byLocalDay], change)).result.notificationsCreated).toBe(0);
+    expect(await shown(change, {}, byLocalDay)).toEqual([["2027-01-03", says("January 3, 2027 at 17:00 (America/Los_Angeles)")]]);
+  });
+
+  it("waits for the next sweep when the calendar or the stored reminders cannot be read", async () => {
+    const blind = await swept([], {}, { zone: null });
+    expect(blind.sent).toEqual([]);
+    expect(blind.result.applicationRemindersLeftForNextSweep).toBe(1);
+    // Nothing is owed for a closing already told, so nothing waits.
+    const alreadyTold = await swept([byLocalDay], {}, { zone: null });
+    expect([alreadyTold.result.applicationRemindersLeftForNextSweep, alreadyTold.result.notificationsAlreadyPresent]).toEqual([0, 1]);
+    const unread = await swept([], {}, { errors: { work_notifications: down } });
+    expect(unread.result.perSource.grant_application_due).toMatchObject({ failed: true, candidates: 0, message: "connection reset" });
+    expect(unread.db.reminderWriteCalls).toEqual([]);
+    const next = await swept([]);
+    expect([next.sent.length, next.result.applicationRemindersLeftForNextSweep]).toEqual([1, 0]);
   });
 
   it.each<[string, Row]>([
     ["the closing moved to January 8", { closes_at: "2027-01-09T01:00:00Z" }],
-    ["the closing moved a day earlier", { closes_at: "2027-01-04T01:00:00Z" }],
     ["the closing was cleared", { closes_at: null }],
     ["the call went under review", { decision_state: "under_review" }],
     ["the call was skipped", { decision_state: "skip" }],
@@ -46,20 +131,37 @@ describe("an application reminder already waiting", () => {
     ["the call was archived", { opportunity_status: "archived" }],
   ])("is left out once %s", async (_what, change) => {
     expect(await shown(change)).toEqual([]);
+    expect(await shown(change, {}, byLocalDay)).toEqual([]);
   });
 
   it("says the new time when only the time of day changed", async () => {
-    expect(await shown({ closes_at: "2027-01-04T22:30:00Z" })).toEqual([["2027-01-04", expect.stringContaining("Application closes January 4, 2027 at 14:30")]]);
+    const change = { closes_at: "2027-01-05T02:30:00Z" };
+    for (const stored of [told, byLocalDay, byTimestamp]) {
+      expect(await shown(change, {}, stored)).toEqual([["2027-01-04", says("January 4, 2027 at 18:30 (America/Los_Angeles)")]]);
+      expect((await swept([stored], change)).result.notificationsCreated).toBe(0);
+    }
   });
 
   it("stays after the closing, and for a listing that gave only a day", async () => {
     expect((await shown({}, { now: "2027-01-06T18:00:00Z" }))[0][1]).toContain("The call closed January 4, 2027");
-    expect(await shown({ closes_at: "2027-01-04T23:59:59Z" })).toHaveLength(1);
+    // Stored under the next day where a listing's day was once read as a moment.
+    const guam = { ...told, due_on: "2027-01-05", body: says("January 5, 2027 at 09:59 (Pacific/Guam)") };
+    for (const stored of [{ ...told, due_on: "2027-01-04", body: says("January 4, 2027") }, guam]) {
+      expect(await shown({ closes_at: "2027-01-04T23:59:59Z" }, { calendar: "Pacific/Guam" }, stored)).toEqual([["2027-01-04", says("January 4, 2027")]]);
+      expect((await swept([stored], { closes_at: "2027-01-04T23:59:59Z" }, { zone: "Pacific/Guam" })).result.notificationsCreated).toBe(0);
+    }
+  });
+
+  it("stays when a call was entered earlier the same day in a zone ahead of UTC", async () => {
+    // Entered at 7 a.m. on January 5 in Guam for a 9 a.m. closing. Both are still January 4 in UTC.
+    const change = { created_at: "2027-01-04T21:00:00Z", closes_at: "2027-01-04T23:00:00Z" };
+    const stored = { ...told, due_on: "2027-01-04", body: says("January 5, 2027 at 09:00 (Pacific/Guam)") };
+    expect(await shown(change, { calendar: "Pacific/Guam" }, stored)).toHaveLength(1);
   });
 
   it("stays when the call or the calendar cannot be read", async () => {
-    expect(await shown({ closes_at: null }, { errors: { funding_opportunities: down } })).toEqual([["2027-01-04", "As first sent."]]);
-    expect(await shown({}, { calendar: null })).toHaveLength(1);
+    expect(await shown({ closes_at: null }, { errors: { funding_opportunities: down } }, byLocalDay)).toEqual([["2027-01-04", JAN_4_PACIFIC]]);
+    for (const stored of [told, byLocalDay, byTimestamp]) expect(await shown({}, { calendar: null }, stored)).toHaveLength(1);
   });
 });
 
@@ -89,6 +191,13 @@ describe("a project reminder already waiting", () => {
     // No known calendar: January 4 lasts until noon UTC on the 5th, as the sweep and My Work count it.
     expect(await draft("2027-01-05T01:00:00Z", null)).toHaveLength(1);
     expect(await draft("2027-01-05T13:00:00Z", null)).toEqual([]);
+    // A workspace that has set no time zone reads the same as one whose calendar is missing.
+    const unset = async (now: string) => {
+      vi.setSystemTime(new Date(now));
+      const read = await loadWorkNotifications(new FakeWorkDb({ tables: { work_notifications: [told], billing_invoice_records: [{ id: "record", status: "draft", due_date: "2027-01-04" }], workspaces: [{ id: WS, time_zone: null }] } }), ME);
+      return read.ok && read.rows.length;
+    };
+    expect([await unset("2027-01-05T03:00:00Z"), await unset("2027-01-05T13:00:00Z")]).toEqual([1, 0]);
     // Known calendars end the day at their own midnight.
     expect(await draft("2027-01-05T07:00:00Z", ZONE)).toHaveLength(1);
     expect(await draft("2027-01-05T09:00:00Z", ZONE)).toEqual([]);

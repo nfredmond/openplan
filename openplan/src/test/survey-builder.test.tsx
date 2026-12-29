@@ -834,11 +834,11 @@ describe("answer options can be fixed without losing their answers", () => {
       fireEvent.click(screen.getByRole("button", { name: "Rename" }));
       dropFocus();
       await screen.findByRole("alert");
-      expect(focused()).toBe("Option label");
+      await waitFor(() => expect(focused()).toBe("Option label"));
 
       fireEvent.submit(screen.getByLabelText("Option label").closest("form")!);
       await screen.findByRole("button", { name: "Rename Coach" });
-      expect(focused()).toBe("Rename Coach");
+      await waitFor(() => expect(focused()).toBe("Rename Coach"));
     });
 
     it("goes to the next option's Delete button after a delete", async () => {

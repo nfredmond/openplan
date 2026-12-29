@@ -1310,7 +1310,7 @@ describe("GrantsPage", () => {
     await renderPage({ tab: "awards" });
     expect(fundingAwardsSelectMock.mock.calls[0][0].split(/,\s*/)).toContain("match_posture");
     const card = screen.getByText("Match tracked", { selector: "p.module-summary-label" }).parentElement!;
-    expect(card).toHaveTextContent("1 award left out of match: zero or not entered.");
+    expect(document.body).toHaveTextContent("1 award left out of match: zero or not entered.");
     expect(card).toHaveTextContent("$0.00");
   });
 

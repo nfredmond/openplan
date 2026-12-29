@@ -458,7 +458,7 @@ describe("money a purpose holds that no area was given", () => {
     holdStreets();
     await renderPage();
     expect(plain(purposeRow("Local streets and roads", "FY26 Q1").textContent)).toContain(
-      "Not distributed: USD 1,905,686.71. Missing Population figure: Example Valley Transit District.");
+      "Not distributed: USD 1,905,686.71. Missing Population figure in every edition: Example Valley Transit District.");
     expect(document.body.textContent).not.toContain("PRIVATE");
     // What changed after the money was held is told apart by these dates, so each read must ask for them.
     for (const [table, dates] of [["measure_allocations", ["created_at"]], ["measure_recipient_basis_values", ["created_at"]],

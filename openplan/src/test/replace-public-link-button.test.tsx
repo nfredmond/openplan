@@ -174,6 +174,13 @@ describe.each(CONTROLS)("Replace link on the $name share card", ({ endpoint, pub
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("says the page may already be down when no reply came back", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    show();
+    fireEvent.click(screen.getByRole("button", { name: unpublish }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("OpenPlan did not receive a response while trying to update public sharing.");
+  });
+
   it("says the link may already be replaced when no reply came back", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
     show();

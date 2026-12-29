@@ -150,6 +150,16 @@ describe("the project Funding tab for a reader", () => {
     expect(screen.getByText(/^Claimed gross USD 1,000\.00\. Paid net USD 1,000\.00\.$/)).toBeInTheDocument();
   });
 
+  it("says once how many awards are left out of match, with or without award conditions", () => {
+    const blank = { id: "b", title: "Award b", awarded_amount: "40000.00", match_amount: "0.00", spending_status: "active", risk_flag: "none", match_posture: "partial", updated_at: "2026-12-01T00:00:00Z" };
+    const managed = { ...blank, id: "a", title: "Award a", currency_code: "USD", current_handoff_revision_id: "rev-a", latest_handoff_revision_id: "rev-a" };
+    for (const awards of [[blank], [managed, blank]] as Loose[]) {
+      const { unmount } = renderPanel(true, { fundingAwards: awards, fundingStackSummary: buildProjectFundingStackSummary(null, awards, [], []) });
+      expect(document.body.textContent?.match(/1 award left out of match/g)).toHaveLength(1);
+      unmount();
+    }
+  });
+
   it("does not say the need is missing beside a recorded need once an award has terms", () => {
     const awards = [{
       id: "a", title: "Award a", awarded_amount: "40000.00", match_amount: "0.00", currency_code: "USD", spending_status: "active", risk_flag: "none",

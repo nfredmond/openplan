@@ -1,10 +1,10 @@
 import { fundingAwardEndsWork, fundingClosing, fundingDeadlineFacts, isApplicationOutstanding, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import { FUNDING_AWARD_CLOSED_SPENDING_STATUS, fundingAwardObligationStanding } from "@/lib/programs/catalog";
 import { awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded } from "@/lib/projects/award-obligation";
-import { calendarDayOf, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { CLOSED_DELIVERABLE_STATUS, CLOSED_MILESTONE_STATUS, isDeadlinePast, isDraftInvoice, SETTLED_INVOICE_STATUSES, SUBMITTAL_STATUSES_NOT_OURS } from "@/lib/work/deadlines";
+import { calendarDayOf, formatRecordedMoment, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { CLOSED_DELIVERABLE_STATUS, CLOSED_MILESTONE_STATUS, isDeadlinePast, isDraftInvoice, SETTLED_INVOICE_STATUSES, SUBMITTAL_STATUSES_NOT_OURS, validTimeZone } from "@/lib/work/deadlines";
 
-import { parseDeadlineChange } from "./deadline-change-notice";
+import { INSTANT, parseDeadlineChange } from "./deadline-change-notice";
 
 /**
  * What the records behind stored reminders say now.
@@ -150,12 +150,36 @@ export function wasPastWhenEntered(deadline: string | null, enteredAt: string | 
   return Date.parse(deadline) < Date.parse(enteredAt);
 }
 
+/**
+ * Whether a stored application reminder is about this closing, for the sweep
+ * and the inbox alike. It is stored under the closing's UTC day. Until December
+ * 2026 it was stored under the workspace's own day at the time, which its text
+ * names with the time zone, or before that with the exact time. For a text that
+ * names neither, the workspace's current calendar answers, and without one
+ * nothing shows that the date moved. A listing that gave only a day keeps that
+ * day in every zone, so another day is another closing, except in an older text
+ * that read this same listing as a moment.
+ */
+export function isApplicationReminderFor(row: Row, closesAt: string, calendar: WorkspaceCalendar | null): boolean {
+  if (!dateMoved(row, closesAt)) return true;
+  const body = text(row.body) ?? "";
+  const toldInstant = new RegExp(INSTANT).exec(body)?.[0];
+  if (toldInstant && Date.parse(toldInstant) === Date.parse(closesAt)) return true;
+  const told = /([A-Z][a-z]+ \d{1,2}, \d{4}) at \d{2}:\d{2} \(([^)]+)\)/.exec(body);
+  // Its text names another day than the one it is stored under, so that is a UTC day, and it moved.
+  if (told && told[1] !== formatRecordedMoment(text(row.due_on), UTC_TIME_ZONE)) return false;
+  const timeZone = told ? validTimeZone(told[2]) : calendar?.timeZone;
+  if (fundingClosing(closesAt) !== closesAt) return Boolean(told && timeZone && told[0] === formatRecordedMoment(closesAt, timeZone, told[2]));
+  return !timeZone || calendarDayOf(closesAt, timeZone) === row.due_on;
+}
+
 const GRANT_DATE_KINDS = ["grant_deadline_changed", "grant_application_due", "grant_decision_due"];
 
 /**
  * The grants behind stored reminders as they stand now, and the reminders to
  * leave out: completed work, a call no longer pursued, a date since moved or
- * cleared, and dates already past on entry. Notices of changed dates stay.
+ * cleared, dates already past on entry, and a second reminder of one closing.
+ * Notices of changed dates stay.
  */
 export async function loadGrantReminderFacts(
   client: unknown,
@@ -168,6 +192,7 @@ export async function loadGrantReminderFacts(
     (client as FactClient).from("funding_opportunities").select("id, created_at, agency_name, closes_at, decision_due_at, opportunity_status, decision_state, has_source_backed_issuance, funding_awards(id)").in("id", ids)
   );
   const byId = new Map(grants.map((grant) => [String(grant.id), grant]));
+  const shownApplications = new Set<unknown>();
   const obsoleteIds = new Set(
     rows
       .filter((row) => {
@@ -182,9 +207,10 @@ export async function loadGrantReminderFacts(
         const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
         if (row.kind === "grant_application_due") {
           if (facts.opportunityStatus && facts.decisionState && !isApplicationOutstanding(facts)) return true;
-          // Stored under the closing's day on the workspace's calendar, so without that calendar only a cleared date shows.
-          const closing = fundingClosing(facts.closesAt);
-          if (grant.closes_at !== undefined && (!closing || (calendar && calendarDayOf(closing, timeZone) !== row.due_on))) return true;
+          if (grant.closes_at !== undefined && (!facts.closesAt || !isApplicationReminderFor(row, facts.closesAt, calendar))) return true;
+          // One closing could be stored under two days when the workspace's time zone changed.
+          if (shownApplications.has(row.subject_id)) return true;
+          shownApplications.add(row.subject_id);
         }
         const entered = grant.created_at;
         if (typeof entered !== "string") return false;
@@ -194,7 +220,7 @@ export async function loadGrantReminderFacts(
           return Boolean(change && !change.previousAt && wasPastWhenEntered(change.nextAt, entered));
         }
         const enteredOn = calendarDayOf(entered, timeZone);
-        const dueOn = (row.kind === "grant_decision_due" && calendarDayOf(facts.decisionDueAt, timeZone)) || row.due_on;
+        const dueOn = calendarDayOf(row.kind === "grant_decision_due" ? facts.decisionDueAt : fundingClosing(facts.closesAt), timeZone) ?? row.due_on;
         return typeof dueOn === "string" && enteredOn !== null && dueOn < enteredOn;
       })
       .map((row) => String(row.id))

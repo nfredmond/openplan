@@ -12,6 +12,7 @@ import {
   formatRtpReviewWindow,
   rtpCycleStatusTone,
 } from "@/lib/rtp/catalog";
+import { gapCountText } from "@/lib/projects/funding";
 import { formatWorkspaceTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { cn } from "@/lib/utils";
 import {
@@ -289,7 +290,7 @@ export function RtpCycleRegistryTable({
                   <dt>Funding</dt>
                   <dd>
                     {cycle.fundedProjectCount} funded, {cycle.likelyCoveredProjectCount} likely,{" "}
-                    {cycle.gapCountAtMost ? "at most " : ""}{cycle.unfundedProjectCount} with a gap
+                    {gapCountText(cycle)}
                   </dd>
                 </div>
                 <div>

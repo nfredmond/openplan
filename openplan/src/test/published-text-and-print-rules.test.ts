@@ -33,6 +33,9 @@ describe("a printed public page", () => {
     const whole = [...CSS.matchAll(/(\.published-reading :is\([^{}]*)\{\s*break-inside: avoid/g)].map(([, s]) => s).join();
     expect(whole).toContain(" li,");
     expect(whole).toContain(".rounded-lg.border");
+    // A table breaks between its rows, or it would leave most of a page blank.
+    expect(whole).toContain("tr,");
+    expect(whole).not.toMatch(/\btable\b/);
     const kept = [...CSS.matchAll(/(\.published-reading :is\([^{}]*)\{\s*break-after: avoid/g)].map(([, s]) => s).join();
     expect(kept).toContain("p:first-child:has(+ :is(h1, h2, h3, h4))");
   });

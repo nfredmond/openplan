@@ -40,7 +40,7 @@ export function samplePackets(): RtpExportHtmlInput[] {
     const horizonBands = list(any(0, 1, 2, 3), (n) => ({ id: `band-${n}`, label: `Period ${n}`, startYear: 2026 + n * 9, endYear: 2034 + n * 9,
       escalationTargetYear: any(null, 2030), costEstimateBasis: "itemized" as const, sortOrder: n }));
     const revenues = any([9e7], [9e7, null], [100.5, 9e7, null], [100.5], [null]);
-    const financialLines = horizonBands.flatMap((band) => [["revenue", any(...revenues)], ["operations_maintenance", any(null, 2000)], ["other_cost", any(null, 300)]].flatMap(([kind, amount]) =>
+    const financialLines = horizonBands.flatMap((band) => [["revenue", any(...revenues)], ["operations_maintenance", any(null, 2000, 2000, 0)], ["other_cost", any(null, 300)]].flatMap(([kind, amount]) =>
       amount === null ? [] : [{ id: `${band.id}-${kind}`, horizonBandId: band.id, entryKind: kind as "revenue", sourceName: "Line", amount: Number(amount), amountBasisYear: any(...amountYears) }]));
     const complete = any(true, false);
     const linkedProjects = list(any(0, 1, 2, 4), (n) => {

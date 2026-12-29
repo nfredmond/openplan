@@ -52,6 +52,10 @@ function chain(result: { data: unknown; error: unknown }) {
       calls.push([column, value]);
       return self;
     },
+    lte(column: string, value: unknown) {
+      calls.push([`${column} <=`, value]);
+      return self;
+    },
     select() {
       (self as { selected?: boolean }).selected = true;
       return self;
@@ -104,6 +108,23 @@ describe("marking a reminder read", () => {
     // workspace id from the request body would be a claim, not a fact.
     expect((update.calls as Array<[string, unknown]>)).toEqual([["id", NOTIFICATION]]);
     expect((update as { selected?: boolean }).selected).toBe(true);
+  });
+
+  it("reads the same call's older application reminder too, for this person only, and no later one", async () => {
+    const update = chain({ data: { id: NOTIFICATION, kind: "grant_application_due", subject_id: "grant-1", created_at: "2027-01-01T13:00:00Z" }, error: null });
+    supabase.from.mockReturnValue({ update: () => update });
+
+    const response = await POST(request({ notificationId: NOTIFICATION }));
+
+    expect(response.status).toBe(200);
+    expect(update.calls).toEqual([
+      ["id", NOTIFICATION],
+      ["recipient_user_id", USER],
+      ["is_read", false],
+      ["kind", "grant_application_due"],
+      ["subject_id", "grant-1"],
+      ["created_at <=", "2027-01-01T13:00:00Z"],
+    ]);
   });
 
   it("answers 404 — not a cheerful 200 — when the write matched nothing", async () => {

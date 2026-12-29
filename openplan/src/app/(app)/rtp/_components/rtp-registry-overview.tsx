@@ -2,6 +2,7 @@ import { navLabel } from "@/components/nav/nav-registry";
 import type { ReactNode } from "react";
 import { FigureRow } from "@/components/ui/figure-row";
 import { PageHeader } from "@/components/ui/page-header";
+import { gapCountText } from "@/lib/projects/funding";
 import { formatUsdAmount } from "./_helpers";
 
 type Props = {
@@ -19,6 +20,7 @@ type Props = {
   likelyCoveredProjectCount: number;
   unfundedProjectCount: number;
   gapCountAtMost: boolean;
+  needNotSetProjectCount: number;
   paidReimbursementTotal: number;
   outstandingReimbursementTotal: number;
   uninvoicedAwardTotal: number;
@@ -37,6 +39,7 @@ export function RtpRegistryOverview({
   likelyCoveredProjectCount,
   unfundedProjectCount,
   gapCountAtMost,
+  needNotSetProjectCount,
   paidReimbursementTotal,
   outstandingReimbursementTotal,
   uninvoicedAwardTotal,
@@ -64,7 +67,7 @@ export function RtpRegistryOverview({
             {
               label: "Linked projects",
               value: linkedProjectCount,
-              note: `${fundedProjectCount} funded, ${likelyCoveredProjectCount} likely, ${gapCountAtMost ? "at most " : ""}${unfundedProjectCount} with a gap`,
+              note: `${fundedProjectCount} funded, ${likelyCoveredProjectCount} likely, ${gapCountText({ unfundedProjectCount, gapCountAtMost, needNotSetProjectCount })}`,
             },
             {
               label: "Reimbursement outstanding",
