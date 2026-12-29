@@ -4,7 +4,8 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { assistantActionAuditIdentity, recordAssistantActionExecution } from "@/lib/observability/action-audit";
-import { verifyAssistantActionApproval } from "@/lib/assistant/action-approval-server";
+import { readAssistantExecutionSource, verifyAssistantActionApproval } from "@/lib/assistant/action-approval-server";
+import { refuseOutOfScopeAgentRequest } from "@/lib/assistant/agent-request-scope";
 import {
   createDefaultTargetedReportSections,
   defaultTargetedReportTitle,
@@ -224,6 +225,18 @@ export async function POST(request: NextRequest) {
     const payloadBody = await readJsonOrNullWithLimit(request, BODY_LIMITS.documentJson);
     if (!payloadBody.ok) return payloadBody.response;
     const payload = payloadBody.data;
+    // The registered action creates a plan's packet record. Project and campaign reports are a person's.
+    const scopeRefusal = refuseOutOfScopeAgentRequest({
+      executionSource: readAssistantExecutionSource(request),
+      body: payload,
+      allowedKeys: ["rtpCycleId", "reportType", "modelingCountyRunId"],
+      actionKind: "create_rtp_packet_record",
+    });
+    if (scopeRefusal) {
+      audit.warn("agent_request_out_of_scope", { rejectedKeys: scopeRefusal.rejectedKeys });
+      return NextResponse.json({ error: scopeRefusal.error, details: scopeRefusal.details }, { status: 403 });
+    }
+
     const parsed = createReportSchema.safeParse(payload);
 
     if (!parsed.success) {

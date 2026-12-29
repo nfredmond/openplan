@@ -73,7 +73,7 @@ export default async function AwardDeadlinesPage({
 
   const { timeZone, source } = data.calendar;
   const months = deadlineSheetMonths((await searchParams).months);
-  const sheet = buildDeadlineSheet(data.awards, { now: new Date(), timeZone, months });
+  const sheet = buildDeadlineSheet(data.awards, { now: new Date(), calendar: data.calendar, months });
   const through = formatWorkDeadlineDate(sheet.through);
   const undatedLists = UNDATED_LISTS.filter(({ key }) => sheet[key].rows.length > 0);
   const hasAwards = undatedLists.length > 0

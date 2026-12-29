@@ -3,6 +3,7 @@ vi.mock("server-only", () => ({}));
 import { describe, expect, it, vi } from "vitest";
 import { loadMyWork } from "@/lib/my-work/query";
 import { createFakeSupabase, ME, TEAMMATE, NOW, ROSTER, WS_A, WS_B, type Db } from "./helpers/fake-my-work-tables";
+import { NO_ZONE } from "./helpers/workspace-calendar";
 
 function fixture() {
   const action = { id: "undated", version_id: "version-a", title: "Review implementation", due_on: null, status: "not_started", assignee_user_id: ME, responsible_party: "Planning" };
@@ -18,7 +19,7 @@ function fixture() {
     ],
   };
   const { client } = createFakeSupabase(db);
-  return { db, action, read: (userId = ME) => loadMyWork(client, { workspaceId: WS_A, userId, now: NOW, roster: ROSTER, timeZone: "UTC" }) };
+  return { db, action, read: (userId = ME) => loadMyWork(client, { workspaceId: WS_A, userId, now: NOW, roster: ROSTER, calendar: NO_ZONE }) };
 }
 
 describe("plan implementation handoff to My Work", () => {

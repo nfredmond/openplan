@@ -71,6 +71,7 @@ import {
   type PortfolioLaneOutcome,
   type ProjectPortfolioInputs,
 } from "@/lib/projects/portfolio-queries";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   CLOSED_DELIVERABLE_STATUS,
   CLOSED_MILESTONE_STATUS,
@@ -168,7 +169,7 @@ function buildDeadlineColumn(
   inputs: ProjectPortfolioInputs,
   projectId: string,
   now: Date,
-  timeZone: string
+  calendar: WorkspaceCalendar
 ): PortfolioDeadlineColumn {
   const reason = firstReason([
     laneReason(inputs.deliverables.outcome, "This workspace's deliverables"),
@@ -195,7 +196,7 @@ function buildDeadlineColumn(
   }
   for (const row of inputs.submittals.byProjectId.get(projectId) ?? []) {
     // A sent packet is with its reviewer, so its due date is no longer this agency's.
-    const dueOn = submittalDeadline(row, timeZone);
+    const dueOn = submittalDeadline(row, calendar.timeZone);
     if (!dueOn) continue;
     candidates.push({ kind: "submittal", title: row.title ?? "(untitled submittal)", dueOn });
   }
@@ -203,7 +204,7 @@ function buildDeadlineColumn(
   const sorted = [...candidates].sort(
     (left, right) => new Date(left.dueOn).getTime() - new Date(right.dueOn).getTime()
   );
-  const overdueCount = sorted.filter((item) => isDeadlinePast(item.dueOn, now)).length;
+  const overdueCount = sorted.filter((item) => isDeadlinePast(item.dueOn, now, calendar)).length;
   const first = sorted[0] ?? null;
 
   return {
@@ -213,7 +214,7 @@ function buildDeadlineColumn(
     // top because a person works it top-down; one cell showing "next" means the
     // next date on the calendar, and re-ordering it would make a project with an
     // old miss appear to have nothing coming up.
-    next: first ? { ...first, isOverdue: isDeadlinePast(first.dueOn, now) } : null,
+    next: first ? { ...first, isOverdue: isDeadlinePast(first.dueOn, now, calendar) } : null,
     openDatedCount: sorted.length,
     overdueCount,
   };
@@ -321,20 +322,20 @@ export function buildProjectPortfolioSummary({
   projects,
   inputs,
   now,
-  timeZone,
+  calendar,
 }: {
   projects: readonly PortfolioProjectFacts[];
   inputs: ProjectPortfolioInputs;
   now: Date;
-  /** The workspace's zone: a returned packet's date is compared with the day it was sent. */
-  timeZone: string;
+  /** The workspace's calendar. It decides when a due day has passed and which day a packet was sent. */
+  calendar: WorkspaceCalendar;
 }): ProjectPortfolioSummary {
   const covered = new Set(inputs.projectIds);
   const rows = projects
     .filter((project) => covered.has(project.id))
     .map((project) => ({
       ...project,
-      deadlines: buildDeadlineColumn(inputs, project.id, now, timeZone),
+      deadlines: buildDeadlineColumn(inputs, project.id, now, calendar),
       burn: buildBurnColumn(inputs, project.id),
     }));
 

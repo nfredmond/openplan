@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 /**
  * THE RECEIVABLES LANE AGES CLIENT INVOICES ON THE WORKSPACE'S CALENDAR.
  *
- * `summarizeReceivables` counts days past due on whatever zone it is given and
- * falls back to UTC. This file checks the wiring: the lane reads the calendar
- * of the workspace it was opened for and passes that zone, and a failed read
- * leaves the old UTC behaviour. The zone differs per workspace so a lane that
+ * `summarizeReceivables` decides what is overdue on the calendar it is given.
+ * This file checks the wiring: the lane reads the calendar of the workspace it
+ * was opened for and passes it on, and after a failed read an invoice is
+ * overdue only once its day has ended everywhere. The zone differs per workspace so a lane that
  * passed a constant would fail.
  *
  * BLIND CATEGORY: the lane is called, not rendered, so its child components
@@ -67,13 +67,13 @@ vi.mock("@/lib/supabase/server", () => ({
 
 import { ReceivablesLane } from "@/app/(app)/invoicing/_components/receivables-lane";
 
-type SummarizeCall = [[unknown, Date, string?], { overdueCount: number }];
+type SummarizeCall = [[unknown, Date, { timeZone: string } | null], { overdueCount: number }];
 
 async function laneSummary(workspaceId: string) {
   await ReceivablesLane({ workspaceId, canWriteInvoices: false });
   expect(summarizeSpy).toHaveBeenCalledTimes(1);
-  const [[, now, timeZone], result] = summarizeSpy.mock.calls[0] as SummarizeCall;
-  return { now, timeZone, overdueCount: result.overdueCount };
+  const [[, now, calendar], result] = summarizeSpy.mock.calls[0] as SummarizeCall;
+  return { now, timeZone: calendar?.timeZone, overdueCount: result.overdueCount };
 }
 
 describe("the receivables lane reads the workspace calendar", () => {
@@ -131,12 +131,15 @@ describe("the receivables lane reads the workspace calendar", () => {
     expect(summary.overdueCount).toBe(1);
   });
 
-  it("falls back to UTC when the calendar cannot be read", async () => {
+  it("waits until the day has ended everywhere when the calendar cannot be read", async () => {
     vi.setSystemTime(new Date("2026-10-14T01:00:00Z"));
+    expect((await laneSummary("workspace-unreadable")).overdueCount).toBe(0);
+    summarizeSpy.mockReset();
+
+    vi.setSystemTime(new Date("2026-10-14T12:00:00Z"));
 
     const summary = await laneSummary("workspace-unreadable");
     expect(summary.timeZone).toBe("UTC");
-    // The UTC day is already October 14.
     expect(summary.overdueCount).toBe(1);
   });
 });

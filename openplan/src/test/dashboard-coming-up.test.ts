@@ -5,8 +5,8 @@ import {
   cappedSourcesSentence,
   comingUpFromMyWork,
   deadlinesByMonth,
-  isCalendarDayPast,
   needsYouFromMyWork,
+  nextDateByProject,
   sortComingUp,
   withCommandActions,
   withinWindow,
@@ -84,9 +84,7 @@ describe("dashboard lists", () => {
     expect(withinWindow(sorted, "2026-12-31").map((entry) => entry.key)).toEqual(["y", "x"]);
   });
 
-  it("compares calendar days, so a deadline is not past on its own day", () => {
-    expect(isCalendarDayPast("2026-10-14", "2026-10-14")).toBe(false);
-    expect(isCalendarDayPast("2026-10-13", "2026-10-14")).toBe(true);
+  it("adds days across a year end", () => {
     expect(addDays("2026-12-30", 3)).toBe("2027-01-02");
   });
 
@@ -95,6 +93,38 @@ describe("dashboard lists", () => {
     expect(cappedSourcesSentence([{ label: "deliverables", shown: 10 }])).toBe(
       "More deliverables may be due than are shown here. Check My Work for additional items."
     );
+  });
+
+  describe("a project's next date", () => {
+    // The dashboard reads overdue work and coming work separately, then finds the next date in both.
+    const items = [
+      item({ id: "missed", dueOn: "2026-10-01", isOverdue: true }),
+      item({ id: "today", title: "Due today", dueOn: "2026-10-14" }),
+      item({ id: "later", sourceId: "milestones", dueOn: "2026-10-20" }),
+      item({ id: "evening", sourceId: "grant_decisions", block: "workspace_deadlines", projectId: "p2", dueOn: "2026-10-15T03:00:00+00:00" }),
+      item({ id: "p2-later", projectId: "p2", dueOn: "2026-10-15" }),
+      item({ id: "only-missed", projectId: "p3", dueOn: "2026-10-01", isOverdue: true }),
+      item({ id: "no-project", projectId: null, dueOn: "2026-10-14" }),
+    ];
+
+    it("is the soonest one that has not passed, in any order they were read", () => {
+      for (const read of [items, [...items].reverse()]) {
+        const next = nextDateByProject(read, "UTC");
+        expect(next.get("p1")).toMatchObject({ title: "Due today", dueOn: "2026-10-14" });
+        expect([...next.keys()].sort()).toEqual(["p1", "p2"]);
+      }
+    });
+
+    it("goes by the workspace's calendar", () => {
+      // 8 p.m. Pacific on the 14th comes before the 15th; in Tokyo it is noon on the 15th.
+      expect(nextDateByProject(items, "America/Los_Angeles").get("p2")?.dueOn).toBe("2026-10-14");
+      expect(nextDateByProject(items, "Asia/Tokyo").get("p2")?.dueOn).toBe("2026-10-15");
+    });
+
+    it("keeps yesterday's date while a workspace with no time zone still counts it as due", () => {
+      const open = item({ id: "still-open", dueOn: "2026-10-13", isOverdue: false });
+      expect(nextDateByProject([...items, open], "UTC").get("p1")?.dueOn).toBe("2026-10-13");
+    });
   });
 
   it("counts deadlines into calendar months from the start month", () => {

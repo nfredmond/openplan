@@ -7,6 +7,7 @@ import { loadWorkspaceDates, type WorkspaceDatesSupabaseLike } from "@/lib/dashb
 import { loadMyWork } from "@/lib/my-work/query";
 
 import { createFakeSupabase, ME, ROSTER, WS_A, WS_B, type Db } from "./helpers/fake-my-work-tables";
+import { NO_ZONE } from "./helpers/workspace-calendar";
 
 /*
   DEADLINE WINDOWS (KI-2026-10-12-015).
@@ -74,7 +75,7 @@ function workspaceDatesFixture() {
   ];
   const fake = createFakeSupabase(db);
   const read = () =>
-    loadWorkspaceDates(fake.client as unknown as WorkspaceDatesSupabaseLike, WS_A, BOUNDARY, UNTIL, NOW, "UTC");
+    loadWorkspaceDates(fake.client as unknown as WorkspaceDatesSupabaseLike, WS_A, BOUNDARY, UNTIL, NOW, NO_ZONE);
   return { fake, read };
 }
 
@@ -105,7 +106,7 @@ describe("dashboard workspace dates", () => {
       engagement_campaigns: "permission denied",
       programs: "permission denied",
     });
-    const result = await loadWorkspaceDates(fake.client as unknown as WorkspaceDatesSupabaseLike, WS_A, BOUNDARY, UNTIL, NOW, "UTC");
+    const result = await loadWorkspaceDates(fake.client as unknown as WorkspaceDatesSupabaseLike, WS_A, BOUNDARY, UNTIL, NOW, NO_ZONE);
     expect(result.pending).toEqual(["RTP public review dates", "RTP adoption targets"]);
     expect(result.failed).toEqual(["program nomination deadlines", "program adoption targets", "comment periods"]);
     expect(result.capped).toEqual([]);
@@ -214,7 +215,7 @@ function mixedDb(): Db {
 async function backlogRead() {
   const fake = createFakeSupabase(mixedDb());
   const result = await loadMyWork(fake.client, {
-    workspaceId: WS_A, userId: ME, scope: "all_projects", roster: ROSTER, limitPerSource: 20, dueBefore: BOUNDARY, now: NOW, timeZone: "UTC",
+    workspaceId: WS_A, userId: ME, scope: "all_projects", roster: ROSTER, limitPerSource: 20, dueBefore: BOUNDARY, now: NOW, calendar: NO_ZONE,
   });
   return { fake, result };
 }
@@ -223,7 +224,7 @@ async function upcomingRead() {
   const fake = createFakeSupabase(mixedDb());
   const result = await loadMyWork(fake.client, {
     workspaceId: WS_A, userId: ME, scope: "all_projects", roster: ROSTER, limitPerSource: 10,
-    dueOnOrAfter: BOUNDARY, dueOnOrBefore: UNTIL, datedOnly: true, now: NOW, timeZone: "UTC",
+    dueOnOrAfter: BOUNDARY, dueOnOrBefore: UNTIL, datedOnly: true, now: NOW, calendar: NO_ZONE,
   });
   return { fake, result };
 }
@@ -241,7 +242,7 @@ describe("My Work date windows for sources that may be undated", () => {
       packet("met-past", "2026-10-01", "2026-10-01"), packet("met-today", BOUNDARY, BOUNDARY), packet("no-date", null, "2026-10-01"),
       packet("resubmit-late", "2026-10-05", "2026-10-01"), packet("resubmit-soon", "2026-10-20", "2026-10-01"),
     ] };
-    const base = { workspaceId: WS_A, userId: ME, scope: "all_projects" as const, roster: ROSTER, limitPerSource: 20, now: NOW, timeZone: "UTC" };
+    const base = { workspaceId: WS_A, userId: ME, scope: "all_projects" as const, roster: ROSTER, limitPerSource: 20, now: NOW, calendar: NO_ZONE };
     const backlog = await loadMyWork(createFakeSupabase(db).client, { ...base, dueBefore: BOUNDARY });
     const upcoming = await loadMyWork(createFakeSupabase(db).client, { ...base, dueOnOrAfter: BOUNDARY, dueOnOrBefore: UNTIL, datedOnly: true });
     const items = [...backlog.items, ...upcoming.items].filter((item) => item.sourceId === "returned_submittals");

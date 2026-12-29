@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { todayInWorkspace } from "@/lib/time/workspace-calendar";
 import { cents,decimalText } from "@/lib/programs/work-program/reporting";
 import { formatMoney } from "@/lib/money/format";
+import { isDeadlinePast } from "@/lib/work/deadlines";
 const buckets=["Not yet due","1–30 days","31–60 days","61–90 days","Over 90 days","Due date missing"];
 /** One money format for the page. Stored hundredths are kept exactly in every currency. */
 const money=(amount:bigint,currency:string)=>formatMoney(decimalText(amount),{precision:"hundredths",currency});
@@ -12,13 +13,13 @@ export async function ContractCashPosition({workspaceId,clientId,details=false}:
  const data=await readDocumentedCash(workspaceId),rows=data.rows.filter(r=>!clientId||r.client_id===clientId),positions=data.positions.filter(p=>!clientId||p.clientId===clientId),unknownCurrency=positions.filter(p=>!p.currency||!/^[A-Z]{3}$/.test(p.currency)),restricted=rows.filter(r=>data.restrictedIds.includes(r.id)).length,unread=rows.filter(r=>data.unreadIds.includes(r.id)).length,missing=rows.length-positions.length-restricted+unknownCurrency.length,
   // An invoice with no engagement has no settlement record, which is a cause the planner can read and act on.
   unlinked=rows.filter(r=>!r.engagement_id).length,uncounted=missing-unlinked-unread,incomplete=missing+restricted>0;
- const {today}=await todayInWorkspace(await createClient(),workspaceId),totals=new Map<string,{open:bigint;cash:bigint;retention:bigint;disputed:bigint;refundObligation:bigint;aging:bigint[];unassessedDue:number}>();let warnings=0;
+ const calendar=await todayInWorkspace(await createClient(),workspaceId),{today}=calendar,now=new Date(),totals=new Map<string,{open:bigint;cash:bigint;retention:bigint;disputed:bigint;refundObligation:bigint;aging:bigint[];unassessedDue:number}>();let warnings=0;
  for(const p of positions){
   if(unknownCurrency.includes(p))continue;
   const total=totals.get(p.currency)??{open:BigInt(0),cash:BigInt(0),retention:BigInt(0),disputed:BigInt(0),refundObligation:BigInt(0),aging:buckets.map(()=>BigInt(0)),unassessedDue:0};
   const open=cents(p.open),due=p.currentlyDue===null?null:cents(p.currentlyDue);total.open+=open;total.cash+=cents(p.payments)-cents(p.refunds);total.retention+=cents(p.retention);total.disputed+=cents(p.disputed);if(open<BigInt(0))total.refundObligation-=open;
   if(due===null)total.unassessedDue++;
-  if(due!==null&&due>BigInt(0)){const days=p.dueOn?Math.floor((Date.parse(today)-Date.parse(p.dueOn))/86400000):null;const bucket=days===null||!Number.isFinite(days)?5:days<=0?0:days<=30?1:days<=60?2:days<=90?3:4;total.aging[bucket]+=due;}
+  if(due!==null&&due>BigInt(0)){const days=p.dueOn?Math.floor((Date.parse(today)-Date.parse(p.dueOn))/86400000):null;const bucket=days===null||!Number.isFinite(days)?5:!isDeadlinePast(p.dueOn,now,calendar)?0:days<=30?1:days<=60?2:days<=90?3:4;total.aging[bucket]+=due;}
   totals.set(p.currency,total);warnings+=p.warnings.length;
  }
  const explain=details&&!clientId;

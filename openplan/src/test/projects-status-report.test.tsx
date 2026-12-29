@@ -96,11 +96,11 @@ function sixty(): Db {
     workspaces: [{ id: WS, time_zone: "America/New_York", home_country_code: "US" }],
     projects,
     project_deliverables: [],
-    project_milestones: [
+    active_project_milestones: [
       { id: "m1", project_id: pid(0), title: "Design approval", status: "scheduled", target_date: day(-5) },
       { id: "m2", project_id: "foreign", title: "Foreign milestone", status: "scheduled", target_date: day(-5) },
     ],
-    project_submittals: [],
+    active_project_submittals: [],
     // More entries than one server page: a short read would come out under $25,000.
     project_spend_entries: Array.from({ length: 1000 }, (_, index) => ({
       id: `s-${String(index).padStart(4, "0")}`, project_id: pid(1), deliverable_id: null, amount: "25.00", entry_date: "2026-01-01",
@@ -238,7 +238,7 @@ describe("project status report", () => {
   });
 
   it("says a column is not available, with the reason and never a zero, when its records fail to read", async () => {
-    use(sixty(), { project_milestones: "permission denied" });
+    use(sixty(), { active_project_milestones: "permission denied" });
     await renderReport();
     const { lines } = await csv();
 

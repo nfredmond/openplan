@@ -241,6 +241,7 @@ describe("the obligation milestone on the Delivery tab once its award is obligat
     db.project_milestones = db.project_milestones
       .filter((row) => row.id === "m-obligation")
       .map((row) => ({ ...row, status: "scheduled", actual_date: null, phase_code: "programming", handoff_origin_revision_id: null, ...milestone }));
+    db.current_award_handoff_records = [{ milestone_id: "m-obligation", submittal_id: null }];
     const { milestones } = await loadProjectScheduleLanes(createFakeSupabase(db).client as never, P1, new ReadFailureLog());
     expect(milestones).toHaveLength(1);
     const summary = buildProjectControlsSummary(milestones, [], [], null, NOW);

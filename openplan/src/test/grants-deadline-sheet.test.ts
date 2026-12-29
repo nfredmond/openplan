@@ -7,6 +7,7 @@ import {
   type DeadlineSheetSection,
 } from "@/lib/grants/deadline-sheet";
 import { fundingAwardObligationStanding } from "@/lib/programs/catalog";
+import { calendarIn } from "./helpers/workspace-calendar";
 
 const NOW = new Date("2026-12-24T20:00:00Z");
 const PACIFIC = "America/Los_Angeles";
@@ -33,10 +34,10 @@ const NOTICE = award("notice", { conditions: "current", obligationDueAt: "2026-1
 const ALL = [NOTICE, UNDATED, SPENT, SPEND, SOON, LATE];
 
 const build = (awards: DeadlineSheetAward[], months: 3 | 6 | 12 = 6, timeZone = PACIFIC) =>
-  buildDeadlineSheet(awards, { now: NOW, timeZone, months });
+  buildDeadlineSheet(awards, { now: NOW, calendar: calendarIn(timeZone), months });
 const ids = (section: DeadlineSheetSection) => section.rows.map((row) => row.award.id);
 const csvLines = (awards: DeadlineSheetAward[]) =>
-  deadlineSheetCsv(awards, { now: NOW, timeZone: PACIFIC, source: "workspace_setting" }).trimEnd().split("\n");
+  deadlineSheetCsv(awards, { now: NOW, calendar: calendarIn(PACIFIC) }).trimEnd().split("\n");
 
 describe("award deadline sheet", () => {
   it("puts each award in its list and leaves a finished one out", () => {
@@ -108,7 +109,7 @@ describe("award deadline sheet", () => {
     expect(three.spend.laterCount).toBe(2);
     expect(ids(build(awards, 6).spend)).toEqual(["old", "edge", "after"]);
 
-    const monthEnd = buildDeadlineSheet([], { now: new Date("2026-08-31T20:00:00Z"), timeZone: PACIFIC, months: 6 });
+    const monthEnd = buildDeadlineSheet([], { now: new Date("2026-08-31T20:00:00Z"), calendar: calendarIn(PACIFIC), months: 6 });
     expect(monthEnd.through).toBe("2027-02-28");
     expect([deadlineSheetMonths("3"), deadlineSheetMonths("12"), deadlineSheetMonths("7"), deadlineSheetMonths(undefined)]).toEqual([3, 12, 6, 6]);
   });

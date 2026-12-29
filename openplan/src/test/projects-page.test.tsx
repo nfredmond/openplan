@@ -93,8 +93,8 @@ const portfolioImportsSelectMock = vi.fn(() => ({ eq: portfolioImportsEqMock }))
  */
 const PORTFOLIO_LANE_TABLES = [
   "project_deliverables",
-  "project_milestones",
-  "project_submittals",
+  "active_project_milestones",
+  "active_project_submittals",
   "project_spend_entries",
   "client_invoices",
 ];

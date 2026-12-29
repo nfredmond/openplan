@@ -76,7 +76,7 @@ describe("/my-work/by-person page", () => {
     expect(loadRosterMock.mock.calls[0].slice(0, 3)).toEqual([SERVICE_CLIENT, USER_ID, WORKSPACE_ID]);
     // The last day is counted on the workspace's calendar, 14 days out unless the URL says otherwise.
     const throughDay = addDays(todayIn("America/Chicago"), 14);
-    expect(loadTeamWorkMock.mock.calls[0][1]).toEqual({ workspaceId: WORKSPACE_ID, timeZone: "America/Chicago", dueOnOrBefore: throughDay });
+    expect(loadTeamWorkMock.mock.calls[0][1]).toEqual({ workspaceId: WORKSPACE_ID, calendar: expect.objectContaining({ timeZone: "America/Chicago", source: "workspace_setting" }), dueOnOrBefore: throughDay });
     expect(page.props).toMatchObject({ days: 14, throughDay, unread: ["project milestones"], unreadDetail: ["project milestones: permission denied"], viewerId: USER_ID, selected: null });
   });
 

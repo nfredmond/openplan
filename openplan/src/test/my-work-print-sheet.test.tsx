@@ -55,7 +55,7 @@ function withWindowRows(): Db {
   return db;
 }
 
-async function sheetFor(options: { db?: Db; scope?: MyWorkScope; limitPerSource?: number; today?: string; timeZone?: string; calendar?: Partial<LoadedWorkspaceCalendar>; roster?: ProjectAssigneeRoster; failures?: Record<string, string> } = {}) {
+async function sheetFor(options: { db?: Db; scope?: MyWorkScope; limitPerSource?: number; today?: string; now?: Date; timeZone?: string; calendar?: Partial<LoadedWorkspaceCalendar>; roster?: ProjectAssigneeRoster; failures?: Record<string, string> } = {}) {
   const timeZone = options.timeZone ?? "UTC";
   const { result } = await loadSeededMyWork({ ...options, timeZone });
   return { result, sheet: buildWeekAhead(result, {
@@ -117,11 +117,13 @@ describe("the week-ahead sheet's lists", () => {
       decision_due_at: null,
       agency_name: null,
     });
-    const pacific = await sheetFor({ db, timeZone: LA, today: "2026-08-12" });
+    // Noon in Los Angeles on the 12th, the day after it closed.
+    const pacific = await sheetFor({ db, timeZone: LA, today: "2026-08-12", now: new Date("2026-08-12T19:00:00Z") });
     expect(titles(pacific.sheet.overdue)).toContain("Evening call");
     expect(pacific.sheet.overdue.find((row) => row.title === "Evening call")?.due).toBe("Aug 11, 2026");
 
-    const tokyo = await sheetFor({ db, timeZone: TOKYO, today: "2026-08-12" });
+    // 5 a.m. in Tokyo on the 12th: it closes at noon there.
+    const tokyo = await sheetFor({ db, timeZone: TOKYO, today: "2026-08-12", now: new Date("2026-08-11T20:00:00Z") });
     expect(titles(tokyo.sheet.overdue)).not.toContain("Evening call");
     expect(titles(tokyo.sheet.dueSoon)).toContain("Evening call");
   });

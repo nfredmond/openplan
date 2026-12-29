@@ -20,6 +20,7 @@ import {
   WS_B,
   type Db,
 } from "./helpers/fake-my-work-tables";
+import { NO_ZONE } from "./helpers/workspace-calendar";
 
 /**
  * A pursued grant's close date in My Work and the dashboard's Coming up.
@@ -120,7 +121,7 @@ describe("my work, application due dates on pursued opportunities", () => {
   it("splits between the dashboard's backlog read and its upcoming read on the close date", async () => {
     const read = async (bounds: { dueBefore?: string; dueOnOrAfter?: string; datedOnly?: boolean }) => {
       const { client } = createFakeSupabase(seededDb());
-      const result = await loadMyWork(client, { workspaceId: WS_A, userId: ME, roster: ROSTER, now: NOW, timeZone: "UTC", ...bounds });
+      const result = await loadMyWork(client, { workspaceId: WS_A, userId: ME, roster: ROSTER, now: NOW, calendar: NO_ZONE, ...bounds });
       return idsOf(dueItems(result.items));
     };
 
