@@ -200,9 +200,14 @@ describe("the cutoff of a period not saved yet", () => {
     open({periods:[],revisions:[PROGRAM]});
     start();
     type("Period end","2026-06-30");
-    click("Preview current budget position");
-    expect(screen.getByText("This cannot be before the start date.")).toBeTruthy();
+    const preview=screen.getByRole("button",{name:"Preview current budget position"});
+    expect(preview).toBeDisabled();
+    expect(preview.nextElementSibling).toHaveTextContent("The end date cannot be before the start date.");
+    fireEvent.click(preview);
     expect(document.querySelector("#budget-position")).not.toHaveTextContent("Cost$");
+    type("Period end","2026-12-31");
+    expect(preview).toBeEnabled();
+    expect(screen.queryByText("The end date cannot be before the start date.")).toBeNull();
   });
 
   it("says a preview covers entries through the time they were read, not the time it was pressed", () => {
