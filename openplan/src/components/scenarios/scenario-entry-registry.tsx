@@ -11,8 +11,8 @@ import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { changedFields } from "@/lib/api/changed-fields";
 import { RecordedFields } from "@/components/scenarios/recorded-fields";
-import { ScenarioAssumptionFields } from "@/components/scenarios/scenario-assumption-fields";
-import { applyAssumptionDraft, assumptionDraft } from "@/lib/scenarios/assumption-draft";
+import { ScenarioAssumptionFields, useTripFields } from "@/components/scenarios/scenario-assumption-fields";
+import { applyAssumptionDraft, assumptionDraft, TripFieldError } from "@/lib/scenarios/assumption-draft";
 import { countPlanningFields, planningFields } from "@/lib/scenarios/comparison-source-context";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -375,6 +375,8 @@ function ScenarioEntryCard({
   );
   const [sortOrder, setSortOrder] = useState(String(entry.sort_order));
   const [savedAssumptions, setSavedAssumptions] = useState(entry.assumptions_json ?? {});
+  const fields = useTripFields();
+  const assumptionId = `entry-assumptions-${entry.id}`;
   const [assumptions, setAssumptions] = useState(() => assumptionDraft(savedAssumptions));
   const details = { entryType, label, summary: summary || null, status, attachedEvidence, sortOrder, assumptions };
   const [savedDetails, setSavedDetails] = useState(details);
@@ -490,6 +492,10 @@ function ScenarioEntryCard({
       setMessage("Saved.");
       router.refresh();
     } catch (submitError) {
+      if (submitError instanceof TripFieldError) {
+        fields.refuse(`${assumptionId}-trips-${submitError.field}`, submitError.message);
+        return;
+      }
       setError(submitError instanceof Error ? submitError.message : "Failed to update scenario entry");
     } finally {
       setIsSaving(false);
@@ -754,7 +760,7 @@ function ScenarioEntryCard({
           </div>
 
           <ScenarioAssumptionFields
-            idPrefix={`entry-assumptions-${entry.id}`}
+            fields={fields} idPrefix={assumptionId}
             draft={assumptions}
             onChange={(draft) => { setError(null); setAssumptions(draft); }}
           />

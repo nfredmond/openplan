@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DEFAULT_TRIP_GEN_RATE_BY_KEY, DEFAULT_TRIP_GEN_RATES, TRIP_GEN_UNIT_LABELS, type TripGenRate } from "@/lib/models/ite-rates";
 import { TRIP_GEN_COMPARISON_BASES } from "@/lib/models/ite-trip-generation";
+import { useFieldRefusal } from "@/components/projects/use-field-refusal";
 import { isGuidedRow, type AssumptionDraft, type AssumptionRow, type Assumptions } from "@/lib/scenarios/assumption-draft";
 import { PLANNER_ASSUMPTION_LABELS, TRIP_COMPARISON_BASIS_LABELS, asRecord } from "@/lib/scenarios/comparison-source-context";
 
@@ -29,7 +30,14 @@ function RemoveButton({ name, onClick }: { name: string; onClick: () => void }) 
   );
 }
 
-function NumberField({ id, label, value, max, onChange }: {
+export function useTripFields() {
+  return useFieldRefusal<string>((id) => id);
+}
+
+type TripFields = ReturnType<typeof useTripFields>;
+
+function NumberField({ id, label, value, max, onChange, fields }: {
+  fields: TripFields;
   id: string;
   label: string;
   value: unknown;
@@ -41,17 +49,20 @@ function NumberField({ id, label, value, max, onChange }: {
       <Input
         id={id}
         type="number"
+        {...fields.propsFor(id)}
         min={0}
         max={max}
         step="any"
         value={typeof value === "number" ? value : ""}
         onChange={(event) => onChange(event.target.value === "" ? undefined : Number(event.target.value))}
       />
+      {fields.noteFor(id)}
     </Field>
   );
 }
 
-function TripGenerationFields({ idPrefix, program, onChange }: {
+function TripGenerationFields({ idPrefix, program, onChange, fields }: {
+  fields: TripFields;
   idPrefix: string;
   program: Assumptions;
   onChange: (program: Assumptions | null) => void;
@@ -76,19 +87,20 @@ function TripGenerationFields({ idPrefix, program, onChange }: {
               <RemoveButton name={name} onClick={() => setItems(items.filter((_, at) => at !== index))} />
             </div>
             <div className="grid items-end gap-3 sm:grid-cols-3">
-              <NumberField id={`${idPrefix}-use-${index}`} label={unit ? `Quantity (${unit})` : "Quantity"} value={item.quantity} onChange={(quantity) => set({ quantity })} />
-              <NumberField id={`${idPrefix}-internal-${index}`} label="Internal capture share (0 to 1)" max={1} value={item.internalCaptureShare} onChange={(internalCaptureShare) => set({ internalCaptureShare })} />
-              <NumberField id={`${idPrefix}-passby-${index}`} label="Pass-by share (0 to 1)" max={1} value={item.passByShare} onChange={(passByShare) => set({ passByShare })} />
+              <NumberField fields={fields} id={`${idPrefix}-use-${index}`} label={unit ? `Quantity (${unit})` : "Quantity"} value={item.quantity} onChange={(quantity) => set({ quantity })} />
+              <NumberField fields={fields} id={`${idPrefix}-internal-${index}`} label="Internal capture share (0 to 1)" max={1} value={item.internalCaptureShare} onChange={(internalCaptureShare) => set({ internalCaptureShare })} />
+              <NumberField fields={fields} id={`${idPrefix}-passby-${index}`} label="Pass-by share (0 to 1)" max={1} value={item.passByShare} onChange={(passByShare) => set({ passByShare })} />
             </div>
           </div>
         );
       })}
       <div className="flex items-end gap-2">
         <Field id={`${idPrefix}-add-use`} label="Add a land use">
-          <select id={`${idPrefix}-add-use`} className="module-select" value={landUse} onChange={(event) => setLandUse(event.target.value)}>
+          <select {...fields.propsFor(`${idPrefix}-add-use`)} id={`${idPrefix}-add-use`} className="module-select" value={landUse} onChange={(event) => setLandUse(event.target.value)}>
             <option value="">Choose a land use</option>
             {DEFAULT_TRIP_GEN_RATES.map((rate) => <option key={rate.key} value={rate.key}>{rate.landUse}</option>)}
           </select>
+          {fields.noteFor(`${idPrefix}-add-use`)}
         </Field>
         <Button
           type="button"
@@ -104,9 +116,9 @@ function TripGenerationFields({ idPrefix, program, onChange }: {
         </Button>
       </div>
       <div className="grid items-end gap-3 sm:grid-cols-2">
-        <NumberField id={`${idPrefix}-trip-length`} label="Average trip length (miles)" value={program.avgTripLengthMiles} onChange={(avgTripLengthMiles) => onChange({ ...program, avgTripLengthMiles })} />
+        <NumberField fields={fields} id={`${idPrefix}-trip-length`} label="Average trip length (miles)" value={program.avgTripLengthMiles} onChange={(avgTripLengthMiles) => onChange({ ...program, avgTripLengthMiles })} />
         <Field id={`${idPrefix}-trip-basis`} label="Comparison basis">
-          <select
+          <select {...fields.propsFor(`${idPrefix}-trip-basis`)}
             id={`${idPrefix}-trip-basis`}
             className="module-select"
             value={String(program.comparisonBasis ?? "")}
@@ -115,6 +127,7 @@ function TripGenerationFields({ idPrefix, program, onChange }: {
             <option value="">Choose a basis</option>
             {TRIP_GEN_COMPARISON_BASES.map((basis) => <option key={basis} value={basis}>{TRIP_COMPARISON_BASIS_LABELS[basis]}</option>)}
           </select>
+          {fields.noteFor(`${idPrefix}-trip-basis`)}
         </Field>
       </div>
       <Button type="button" variant="outline" size="sm" onClick={() => onChange(null)}>Remove trip generation</Button>
@@ -123,7 +136,8 @@ function TripGenerationFields({ idPrefix, program, onChange }: {
 }
 
 /** The assumptions of one scenario entry, one labelled line each. */
-export function ScenarioAssumptionFields({ idPrefix, draft, onChange }: {
+export function ScenarioAssumptionFields({ idPrefix, draft, onChange, fields }: {
+  fields: TripFields;
   idPrefix: string;
   draft: AssumptionDraft;
   onChange: (draft: AssumptionDraft) => void;
@@ -173,7 +187,7 @@ export function ScenarioAssumptionFields({ idPrefix, draft, onChange }: {
         );
       })}
       {program ? (
-        <TripGenerationFields idPrefix={`${idPrefix}-trips`} program={program} onChange={(next) => onChange({ ...draft, program: next })} />
+        <TripGenerationFields fields={fields} idPrefix={`${idPrefix}-trips`} program={program} onChange={(next) => { fields.clear(); onChange({ ...draft, program: next }); }} />
       ) : null}
       <div className="flex flex-wrap gap-2">
         <Button
