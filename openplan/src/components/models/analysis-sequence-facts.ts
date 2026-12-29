@@ -113,12 +113,11 @@ export async function loadAnalysisSequenceFacts(
   const scenarioSetRows = (scenarioSetsResult.data ?? []) as Array<{ id: string; baseline_entry_id: string | null }>;
   const scenarioSetIds = scenarioSetRows.map((row) => row.id);
 
-  // Networks are counted by VERSION, not by package: a package with no version
-  // in it is a name, and nothing can be run against a name. The count therefore
-  // matches what step two actually asks for.
+  // A version can be registered as active before ingest. Only ingest records
+  // the content hash and whether the package included road links.
   const versionsResult = packageIds.length
-    ? await supabase.from("network_package_versions").select("id").in("package_id", packageIds)
-    : { data: [] as Array<{ id: string }>, error: null };
+    ? await supabase.from("network_package_versions").select("status, file_hash, manifest_json").in("package_id", packageIds)
+    : { data: [], error: null };
   if (failed(versionsResult)) unreadable.push("network");
 
   const runsResult = modelIds.length
@@ -143,7 +142,7 @@ export async function loadAnalysisSequenceFacts(
   const aequilibraeModelCount = modelRows.filter((row) => row.model_family === "travel_demand").length;
   const activitySimModelCount = modelRows.filter((row) => row.model_family === "activity_based_model").length;
   const guidedIntent = modelRows.some((row) => hasGuidedProjectComparisonIntent(row.config_json));
-  const managedNetworkBasisCount = scenarioSetRows.filter((scenarioSet) =>
+  const managedNetworkSets = scenarioSetRows.filter((scenarioSet) =>
     GUIDED_PROJECT_COMPARISON_MODELS.every((definition) =>
       modelRows.some(
         (row) => row.scenario_set_id === scenarioSet.id &&
@@ -151,7 +150,7 @@ export async function loadAnalysisSequenceFacts(
           usesGuidedWorkerNetwork(row.config_json),
       ),
     ),
-  ).length;
+  );
   const runRows = (runsResult.data ?? []) as GuidedRunRow[];
   const guidedProjectComparison = guidedIntent;
   const entries = (entriesResult.data ?? []) as Array<{
@@ -216,6 +215,15 @@ export async function loadAnalysisSequenceFacts(
     (artifactsResult.data ?? []) as ModelRunArtifactRow[],
     (stagesResult.data ?? []) as ModelRunStageRow[],
     eligibleStageArtifacts,
+  );
+  // Guided evidence already requires a successful job with a verified network
+  // state. A package or a job in another scenario set cannot establish it.
+  if (failed(modelsResult) || (guidedIntent && [scenarioSetsResult, entriesResult, runsResult, artifactsResult, stagesResult].some(failed))) {
+    unreadable.push("network");
+  }
+  const managedNetworkBuilt = guidedEvidence.some((item) =>
+    modelRows.some((model) => model.id === item.modelId && usesGuidedWorkerNetwork(model.config_json) &&
+      managedNetworkSets.some((set) => set.id === model.scenario_set_id)),
   );
   const aequilibraeRunCount = guidedProjectComparison
     ? guidedEvidence.filter((item) => item.method === "aequilibrae").length
@@ -302,8 +310,11 @@ export async function loadAnalysisSequenceFacts(
 
   return {
     areaLabel,
-    networkCount: ((versionsResult.data ?? []) as Array<{ id: string }>).length,
-    managedNetworkBasisCount,
+    networkCount: ((versionsResult.data ?? []) as Array<{
+      status: string; file_hash: string | null; manifest_json: { links_file?: string } | null;
+    }>).filter((version) => version.status === "active" && version.file_hash && version.manifest_json?.links_file).length,
+    managedNetworkBasisCount: managedNetworkSets.length,
+    managedNetworkBuilt,
     guidedProjectComparison,
     scenarioSetCount: scenarioSetRows.length,
     modelCount: modelIds.length,

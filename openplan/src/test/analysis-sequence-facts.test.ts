@@ -713,7 +713,33 @@ describe("counting the work that has actually been done", () => {
     expect(resolveAnalysisSequence(facts).find((step) => step.id === "network")?.state).toBe("next");
   });
 
-  it("accepts the explicit managed worker basis without pretending a snapshot is loaded", async () => {
+  it("counts only active versions with evidence of a road import", async () => {
+    const tables = withCountyRuns([]);
+    const imported = { status: "active", file_hash: HASH, manifest_json: { links_file: "links.geojson" } };
+    tables.network_package_versions = { rows: [
+      imported, { ...imported, status: "draft" }, { status: "active" }, { ...imported, manifest_json: {} },
+    ] };
+    const { facts, recorded } = await load(tables);
+    expect(recorded.selects.network_package_versions).toBe("status, file_hash, manifest_json");
+    expect(facts.networkCount).toBe(1);
+    expect(resolveAnalysisSequence(facts)[1].state).toBe("done");
+  });
+
+  it("requires evidence from a successful guided job, and keeps read failures unknown", async () => {
+    const tables = guidedTables();
+    const step = async () => resolveAnalysisSequence((await load(tables)).facts)[1];
+    tables.model_runs.rows = tables.model_runs.rows!.slice(0, 1);
+    expect((await step()).state).toBe("done");
+    tables.model_runs.rows[0].status = "running";
+    expect((await step()).state).not.toBe("done");
+    tables.model_runs.rows[0].status = "succeeded";
+    tables.model_run_artifacts = { rows: [] };
+    expect((await step()).state).not.toBe("done");
+    tables.model_run_artifacts.error = { message: "read failed" };
+    expect((await step()).state).toBe("unknown");
+  });
+
+  it("keeps a registered network pending until a run builds it", async () => {
     const tables = withCountyRuns([]);
     tables.network_package_versions = { rows: [] };
     tables.models = {
@@ -756,13 +782,14 @@ describe("counting the work that has actually been done", () => {
     expect(recorded.selects.models).toContain("config_json");
     expect(facts.networkCount).toBe(0);
     expect(facts.managedNetworkBasisCount).toBe(1);
-    expect(network?.state).toBe("done");
-    expect(network?.standing).toContain("exact snapshot and digest remain unavailable until launch succeeds");
+    expect(network?.state).toBe("next");
+    expect(network?.href).toBe("/models");
+    expect(network?.standing).toBe("Not built yet. OpenPlan builds the road network when the first run starts.");
   });
 
   it("does not accept a managed basis when either method lacks the exact comparison rule", async () => {
     const tables = withCountyRuns([]);
-    tables.network_package_versions = { rows: [{ id: "generic-version-that-must-not-rescue-guided" }] };
+    tables.network_package_versions = { rows: [{ status: "active", file_hash: HASH, manifest_json: { links_file: "links.geojson" } }] };
     tables.models = {
       rows: [
         {

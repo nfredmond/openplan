@@ -94,7 +94,7 @@ export const ANALYSIS_STEPS: readonly AnalysisStep[] = [
   {
     id: "network",
     title: "Shared road network",
-    what: "Use a versioned package or let the workers build a labeled OpenStreetMap snapshot at launch. OpenPlan saves its exact digest and refuses the comparison if the methods did not share it.",
+    what: "Both methods must use the same road network before OpenPlan can compare their results.",
     href: "/models#network-packages",
     hrefLabel: "Choose the shared network",
   },
@@ -171,6 +171,7 @@ export type AnalysisSequenceFacts = {
   readonly networkCount: number;
   /** A registered managed basis; its exact snapshot remains unavailable until launch succeeds. */
   readonly managedNetworkBasisCount?: number;
+  readonly managedNetworkBuilt?: boolean;
   /** Both guided method records use the managed comparison contract. */
   readonly guidedProjectComparison?: boolean;
   readonly scenarioSetCount: number;
@@ -207,9 +208,7 @@ function factFor(step: AnalysisStepId, facts: AnalysisSequenceFacts): boolean | 
     case "area":
       return Boolean(facts.areaLabel);
     case "network":
-      return facts.guidedProjectComparison
-        ? (facts.managedNetworkBasisCount ?? 0) > 0
-        : facts.networkCount > 0 || (facts.managedNetworkBasisCount ?? 0) > 0;
+      return facts.guidedProjectComparison ? facts.managedNetworkBuilt === true : facts.networkCount > 0;
     case "comparison":
       return facts.scenarioSetCount > 0;
     case "model":
@@ -249,11 +248,12 @@ function standingFor(
     case "area":
       return done ? `Set to ${facts.areaLabel}.` : "Nothing chosen yet.";
     case "network":
-      return done
-        ? (facts.managedNetworkBasisCount ?? 0) > 0
-          ? "Worker-managed OpenStreetMap basis registered. Its exact snapshot and digest remain unavailable until launch succeeds."
-          : `${counted(facts.networkCount, "network here", "networks here")}.`
-        : "No shared road network is selected yet.";
+      if ((facts.managedNetworkBasisCount ?? 0) > 0) {
+        return done
+          ? "OpenPlan built the road network from OpenStreetMap."
+          : "Not built yet. OpenPlan builds the road network when the first run starts.";
+      }
+      return done ? `${counted(facts.networkCount, "network here", "networks here")}.` : "No shared road network is selected yet.";
     case "comparison":
       return done
         ? `${counted(facts.scenarioSetCount, "scenario set", "scenario sets")}.`
@@ -331,6 +331,9 @@ export function resolveAnalysisSequence(
     const waitingOn = state === "waiting" ? (firstOutstanding as AnalysisStep).title : null;
     if (done !== true && firstOutstanding === null) firstOutstanding = step;
 
-    return { ...step, state, standing: standingFor(step.id, facts, done), waitingOn };
+    const nextAction = step.id === "network" && (facts.managedNetworkBasisCount ?? 0) > 0
+      ? { href: "/models", hrefLabel: "Open travel modeling" }
+      : null;
+    return { ...step, ...nextAction, state, standing: standingFor(step.id, facts, done), waitingOn };
   });
 }

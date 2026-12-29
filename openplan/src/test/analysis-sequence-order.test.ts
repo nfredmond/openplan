@@ -144,6 +144,7 @@ describe("the analysis sequence states one order", () => {
       ...COMPLETE,
       guidedProjectComparison: true,
       managedNetworkBasisCount: 1,
+      managedNetworkBuilt: true,
       aequilibraeRunCount: 2,
       activitySimRunCount: 1,
       checkedRunCount: 0,
