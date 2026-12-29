@@ -445,6 +445,8 @@ describe("DataHubPage", () => {
     for (const badge of ["Can be mapped", "Can color a map", "Source not recorded", "Few details recorded", "Needs details", "Recorded as planned"]) {
       expect(screen.getByText(badge)).toBeInTheDocument();
     }
+    // The figure uses the list's own words for the same entry.
+    expect(screen.getByText("1 planned or in progress")).toBeInTheDocument();
     expect(screen.getByText("Details recorded: 2 of 10. Missing Citation, Source URL, License, Vintage, Schema, Checksum, Row count, Refresh date.")).toBeInTheDocument();
     const page = document.body.textContent ?? "";
     for (const internal of [/provenance/i, /lineage/i, /overlay/i, /thematic/i, /handoff/i, /spine/i, /runner/i, /registry only/i]) {

@@ -3,7 +3,9 @@ import type { PortalMessageCatalog } from "../messages";
 /** Amharic (am). Machine translation, 2026-10-11; not reviewed by a person. */
 export const AM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "ይህ ረቂቅ ከተዘጋጀ በኋላ ጥያቄዎቹ ወይም ምድቦቹ ተቀይረዋል። ከመላክዎ በፊት የአሁኑን ቅጽ እና መልሶችዎን ይገምግሙ።",
-  "recovery.photoRestored": "ጽሑፍዎ እና የሳሉት ተመልሰዋል። ፎቶው አስቀድሞ ካልተሰቀለ በስተቀር ከመላክዎ በፊት እንደገና ያያይዙት።",
+  "recovery.restored": "በዚህ አሳሽ ውስጥ የተቀመጠ አስተያየት መልሰናል። የእርስዎ ካልሆነ አዲስ ረቂቅ ይጀምሩ።",
+  "recovery.sharedComputer": "አስተያየትዎ አሁንም በዚህ አሳሽ ውስጥ ተቀምጧል። በጋራ ኮምፒውተር ላይ ከሆኑ እሱን ለማጥፋት ከታች ያለውን ቁልፍ ይጠቀሙ።",
+  "recovery.photoRestored": "አስተያየትዎን መልሰናል። እባክዎ ፎቶዎን እንደገና ያያይዙ።",
   "recovery.unreadable": "በዚህ ኮምፒውተር ላይ የተቀመጠው ረቂቅ ሊነበብ አልቻለም። ተጠብቆ ቆይቷል። አዲስ ረቂቅ ከመጀመርዎ በፊት ያውርዱት።",
   "recovery.download": "የተቀመጠውን ረቂቅ ያውርዱ",
   "recovery.new": "አዲስ ረቂቅ ይጀምሩ",
@@ -249,6 +251,8 @@ export const AM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftDeviceOnly": "መልሶችዎ በዚህ መሣሪያ ላይ ባለው በዚህ አሳሽ ውስጥ ይቆያሉ። «{save}» በተጨማሪም ረቂቅዎን በዚህ ድረ ገጽ ላይ ለ{days} ቀናት ያስቀምጣል።",
   "survey.answersRestored": "የተቀመጡ መልሶችዎን መልሰናል።",
   "survey.sharedComputer": "መልሶችዎ አሁንም በዚህ አሳሽ ውስጥ ተቀምጠዋል። በጋራ ኮምፒውተር ላይ ከሆኑ እነሱን ለማጥፋት ከታች ያለውን ቁልፍ ይጠቀሙ።",
+  "survey.nameHint": "ስምዎ ከመልሶችዎ ጋር ለፕሮጀክቱ ቡድን ይደርሳል። ባዶ መተው ይችላሉ።",
+  "survey.reviewNotice": "የፕሮጀክቱ ቡድን እያንዳንዱን ምላሽ ይገመግማል። መልሶችዎ በዚህ ገጽ ላይ አይለጠፉም።",
   "survey.draftSaved": "ተቀምጧል። እስከ {date} ድረስ በዚህ መሣሪያ ወደዚህ ገጽ መመለስ ይችላሉ።",
   "survey.draftRestored": "በ{date} ያስቀመጧቸውን መልሶች መልሰናል።",
   "survey.draftGone": "ቀደም ብለው ያስቀመጧቸው መልሶች ከአሁን በኋላ አይገኙም፣ ስለዚህ ይህ ቅጽ ባዶ ሆኖ ይጀምራል።",

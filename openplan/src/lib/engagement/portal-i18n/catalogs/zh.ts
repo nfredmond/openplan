@@ -3,7 +3,9 @@ import type { PortalMessageCatalog } from "../messages";
 /** Chinese, Simplified (zh). Machine translation, 2026-10-11; not reviewed by a person. */
 export const ZH_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "自保存此草稿以来，问题或类别已有更改。发送前请查看当前表格并核对您的回答。",
-  "recovery.photoRestored": "您的文字和绘图已恢复。发送前请重新附上照片，除非照片已上传。",
+  "recovery.restored": "我们已恢复保存在此浏览器中的一条意见。如果不是您的，请开始新草稿。",
+  "recovery.sharedComputer": "您的意见仍保存在此浏览器中。在共用电脑上，请使用下方按钮将其清除。",
+  "recovery.photoRestored": "我们已恢复您的意见。请重新附上您的照片。",
   "recovery.unreadable": "无法读取此电脑上保存的草稿。草稿已保留。开始新草稿前请先下载。",
   "recovery.download": "下载已保存的草稿",
   "recovery.new": "开始新草稿",
@@ -249,6 +251,8 @@ export const ZH_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftDeviceOnly": "您的回答会留在此设备的此浏览器中。选择“{save}”后，本站还会将草稿保留 {days} 天。",
   "survey.answersRestored": "我们已恢复您保存的回答。",
   "survey.sharedComputer": "您的回答仍保存在此浏览器中。在共用电脑上，请使用下方按钮将其清除。",
+  "survey.nameHint": "您的姓名会随您的回答一起发送给项目团队。您可以留空。",
+  "survey.reviewNotice": "项目团队会审阅每份答卷。您的回答不会发布在此页面上。",
   "survey.draftSaved": "已保存。在 {date} 之前，您可以在此设备上返回此页面。",
   "survey.draftRestored": "我们已恢复您在 {date} 保存的回答。",
   "survey.draftGone": "您之前保存的回答已不可用，因此此表格从空白开始。",
