@@ -128,6 +128,17 @@ describe("reviewing award suggestions in the reimbursement register", () => {
   });
 });
 
+it("keeps the costs panel in place when a save gives the request a new version", async () => {
+  const lane = async (updated_at: string) => {
+    sources.rows = [invoice({ updated_at })];
+    return ReimbursementLane({ workspaceId: "w1", canWriteInvoices: true, resolvedParams: { focusInvoiceId: "i1" } });
+  };
+  const view = render(await lane("2026-05-01T09:00:00Z"));
+  const panel = view.getByText("Costs in this request");
+  view.rerender(await lane("2026-05-01T10:00:00Z"));
+  expect(view.getByText("Costs in this request")).toBe(panel);
+});
+
 describe("the evidence behind an award's badge", () => {
   const unmanaged = { id: "a1", project_id: "p1", title: "Ordinary award", current_handoff_revision_id: null, latest_handoff_revision_id: null, currency_code: null };
   const managed = { ...unmanaged, id: "a2", title: "Managed award", current_handoff_revision_id: "r2", latest_handoff_revision_id: "r2", currency_code: "USD" };

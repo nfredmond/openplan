@@ -43,6 +43,7 @@ import { decimalUnitsAtScale, moneyCents, moneyFromCents, parseExactDecimal, typ
  * $0.00 — a zero on a money document reads as an actionable fact.
  */
 
+import { costMoney, listedCosts, type CostRecord } from "./request-costs";
 import { formatFundingAwardMatchPostureLabel } from "@/lib/programs/catalog";
 import { esc } from "@/lib/export/html-escape";
 import { renderManagedWorksheetLedger } from "@/lib/invoicing/managed-worksheet-ledger";
@@ -324,6 +325,7 @@ export type ReimbursementWorksheetData = {
   /** Why an interim default applied, quoted verbatim when one did. */
   interimDefaultRationale?: string | null;
   costs: WorksheetCostSection;
+  requestCosts?: Map<string, CostRecord> | null;
   /**
    * ISO-4217 code for the amounts. The invoice register records no currency
    * column, so this defaults to USD exactly as `invoice-pdf.ts` does — carried
@@ -688,6 +690,28 @@ function missingDateNotice(selection: WorksheetInvoiceSelection): string {
   } still counted in the award position above.</p>`;
 }
 
+function requestCostSection(data: ReimbursementWorksheetData, selection: WorksheetInvoiceSelection): string {
+  if (data.requestCosts === undefined || !selection.lines.length) return "";
+  if (!data.requestCosts) return '<p class="note">Costs listed on requests could not be loaded.</p>';
+  return selection.lines.map(line => {
+    const record = line.invoiceId && data.requestCosts?.get(line.invoiceId);
+    if (!record) return '<p class="note">Costs listed on this request could not be loaded.</p>';
+    const { listed, released, unlisted } = listedCosts(record);
+    if (!listed.size) return "";
+    const request = esc(line.invoiceNumber || "Unnumbered request");
+    const rows = [...listed.values()].map(row => `<tr>
+      <td>${worksheetDate(row.day)}</td>
+      <td>${esc(row.description)}${row.warning ? `<span class="row-note">${esc(row.warning)}</span>` : ""}</td>
+      <td>${esc(row.vendor ?? "")}</td>
+      <td class="num">${costMoney(row.claimed)}</td></tr>`).join("");
+    return `<section class="costs"><h2>Costs in request ${request}</h2>
+      ${released ? '<p class="note">Released after rejection. Original amounts shown.</p>' : ""}
+      <table><thead><tr><th>Date</th><th>Description</th><th>Vendor</th><th>Listed amount</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+      <p>Not linked to a cost: ${costMoney(unlisted)}</p></section>`;
+  }).join("");
+}
+
 function costSection(data: ReimbursementWorksheetData): string {
   const currency = resolveWorksheetCurrency(data).code;
   const { costs } = data;
@@ -699,7 +723,7 @@ function costSection(data: ReimbursementWorksheetData): string {
       ? "The project cost ledger is not available on this deployment yet, so no cost detail is shown. This is not a statement that no costs were recorded."
       : "The project cost ledger could not be read, so no cost detail is shown. This is not a statement that no costs were recorded.";
     return `<section class="costs">
-      <h2>Recorded project costs in this period</h2>
+      <h2>All project costs recorded in this period, not a claim</h2>
       <p class="alert">${esc(reason)}</p>
     </section>`;
   }
@@ -712,7 +736,7 @@ function costSection(data: ReimbursementWorksheetData): string {
   // a money document.
   if (costs.recordedTotal === null) {
     return `<section class="costs">
-      <h2>Recorded project costs in this period</h2>
+      <h2>All project costs recorded in this period, not a claim</h2>
       <p class="empty">No cost entries recorded for this period.</p>
     </section>`;
   }
@@ -729,7 +753,7 @@ function costSection(data: ReimbursementWorksheetData): string {
     .join("\n");
 
   return `<section class="costs">
-      <h2>Recorded project costs in this period</h2>
+      <h2>All project costs recorded in this period, not a claim</h2>
       <table class="lines">
         <thead>
           <tr><th>Date</th><th>Description</th><th>Vendor</th><th class="num">Amount</th></tr>
@@ -959,6 +983,7 @@ export function buildReimbursementWorksheetHtml(data: ReimbursementWorksheetData
     <p class="alert">${WORKSHEET_RESCINDED_NOTE}</p>` : ""}
     ${ledgerSection(data)}
     ${data.ledger.managed ? "" : invoiceSection(data, selection)}
+    ${requestCostSection(data, selection)}
     ${costSection(data)}
     ${profileSection(data)}
     ${checklistSection(data)}

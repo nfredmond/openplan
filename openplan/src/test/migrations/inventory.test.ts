@@ -521,13 +521,14 @@ const EXPECTED = {
   // 20261230000400 adds one RLS table and a single claim-scoped SELECT policy.
   // 20261230000300 adds one editor SELECT policy on report_deliveries.
   // 20261230000500 adds a member read policy for yearly results.
+  // 20261230000600 adds one invoice-scoped SELECT policy and one RLS table.
   // 20261230000800 adds one award-scoped SELECT policy and one RLS table.
-  policies: 808,
-  permissive: 551,
+  policies: 809,
+  permissive: 552,
   restrictive: 257,
   permissiveWrites: 291,
   expanded: 302,
-  tablesWithPolicies: 257,
+  tablesWithPolicies: 258,
   // 20261014000013 adds three generation custody tables with RLS and no client policies.
   // Installed isolated catalog confirms all three; no application view or policy is added.
   // Migration 20 adds the private public-translation mapping table, RLS and no policies.
@@ -614,10 +615,10 @@ const EXPECTED = {
   // 20261229000800 adds two views for comment and history review.
   // 20261230000300 adds one RLS table and no view.
   // 20261230000500 adds measure_observations and its security-invoker view.
-  relations: 363,
-  tables: 340,
+  relations: 364,
+  tables: 341,
   views: 23,
-  rlsEnabledTables: 340,
+  rlsEnabledTables: 341,
 } as const;
 
 /** The three tables whose policies exist ONLY as runtime-built SQL. */

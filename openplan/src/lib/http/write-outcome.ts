@@ -202,6 +202,7 @@ export function linkedRecordRefusal(error: { message?: string | null } | null | 
  * code: 42501 is also what a broken grant raises, and that is not a conflict.
  */
 const CUSTODY_REFUSALS = [
+  { code: "23514", message: "This cost is on a reimbursement request.", error: "This cost is on a reimbursement request. Reduce or remove the claim there first." },
   { code: "42501", message: "Mapped actuals require a recorded correction", error: "This entry is already part of a contract or work program. Correct it there." },
   { code: "42501", message: "Contract source requires a traceable correction", error: "This entry is already part of a contract or work program. Correct it there." },
   { code: "23514", message: "Reopen the contract before changing its financial source", error: "This entry belongs to a closed contract. Reopen the contract to change it." },
