@@ -502,8 +502,9 @@ describe("SafetyWorkspace coverage disclosure", () => {
 
     render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest({ severityCompleteness: "kabco_full" })} studyArea={seededStudyArea()} />);
 
-    expect(await screen.findByRole("heading", { name: /Highest observed KSI concentrations/i })).toBeInTheDocument();
-    expect(screen.getAllByText(/7 KSI crashes/i)).toHaveLength(2);
+    expect(await screen.findByRole("heading", { name: /Highest concentrations of killed or seriously injured/i })).toBeInTheDocument();
+    expect(screen.getByText(/7 KSI crashes/i)).toBeInTheDocument();
+    expect(screen.getByText(/7 fatal or serious-injury crashes/)).toBeInTheDocument();
     expect(screen.getByText("39.15000, -123.21000")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Show concentration 1 on map/i })).toBeInTheDocument();
     expect(screen.getByText("Community burden screen")).toBeInTheDocument();
@@ -538,7 +539,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
       }),
     })));
     render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest({ severityCompleteness })} studyArea={seededStudyArea()} />);
-    expect(await screen.findByText(/KSI rankings and community burden are withheld/i)).toBeInTheDocument();
+    expect(await screen.findByText(/killed or seriously injured \(KSI\) crashes and community burden are withheld/i)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /Highest observed KSI/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/7 KSI crashes/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/0 serious injury/i)).not.toBeInTheDocument();
@@ -1077,6 +1078,17 @@ describe("SafetyWorkspace coverage disclosure", () => {
       expect(notice).toHaveAttribute("role", "alert");
       expect(screen.queryByText(/database raw error|Failed to fetch/)).toBeNull();
       expect(screen.getByText(/1,180 reported ·/)).toBeInTheDocument();
+    });
+
+    it("links to the project when the project has no study area to match", async () => {
+      vi.stubGlobal("fetch", routedFetch(mockCrashResponse(), {
+        ok: false, status: 409, json: async () => ({ areaMatch: "no_project_area", error: "raw" }),
+      } as Response) as unknown as typeof fetch);
+      render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()}
+        projects={[{ id: "project-9", name: "Main Street", status: "active" }]} openedForProject={{ id: "project-9", name: "Main Street" }} />);
+      fireEvent.click(screen.getByRole("button", { name: "Retrieve crash data" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("This project has no study area yet.");
+      expect(screen.getByRole("link", { name: "Set the project’s study area" })).toHaveAttribute("href", "/projects/project-9#project-identity");
     });
 
     it("says a retrieval ran out of time and what to change", async () => {

@@ -176,7 +176,7 @@ describe("KI-2026-09-05-027: the crash-location ranking can be retried alone", (
     await act(async () => {
       releaseSecondRetry(json({ part: "ksi_concentrations", ksiConcentrations: [CONCENTRATION] }));
     });
-    expect(await screen.findByRole("heading", { name: /Highest observed KSI concentrations/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /Highest concentrations of killed or seriously injured/ })).toBeInTheDocument();
     expect(screen.getByText(/4 KSI crashes/)).toBeInTheDocument();
     expect(screen.queryByText(FAILED_RANKING_TEXT)).toBeNull();
     // The totals loaded once and were not re-requested.
@@ -238,7 +238,7 @@ describe("KI-2026-09-05-027: the crash-location ranking can be retried alone", (
       release(json({ ksiConcentrations: [CONCENTRATION] }));
     });
 
-    expect(screen.queryByRole("heading", { name: /Highest observed KSI concentrations/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /Highest concentrations of killed or seriously injured/ })).toBeNull();
   });
 
   it("offers no retry when the acquisition itself is unavailable", async () => {
