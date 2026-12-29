@@ -8,6 +8,7 @@ import { GtfsRouteFrequency } from "./gtfs-route-frequency";
 import { failureMessage, ManagedGtfsImports, type ManagedGtfsImportsHandle } from "./managed-gtfs-imports";
 import type { GtfsManagedClientMode } from "@/lib/gtfs/managed-ui-config";
 import type { GtfsClientIntent } from "@/lib/gtfs/managed-client";
+import { hasZipDirectory, ZIP_DIRECTORY_TAIL_BYTES } from "@/lib/files/zip-directory";
 
 /** Read workspace feeds and per-feed history through their scoped APIs. Catalog
  * search uses geometry from the shared study-area picker and keeps each result
@@ -546,6 +547,18 @@ export function GtfsIngestPanel({
       return;
     }
     if (managed.enabled) {
+      // The server refuses a new feed from a file with no ZIP directory before
+      // an import starts. Say so here: a saved request could never be confirmed.
+      const tail = input.feedId ? null
+        : await input.file.slice(-ZIP_DIRECTORY_TAIL_BYTES).arrayBuffer().catch(() => null);
+      if (tail && !hasZipDirectory(new Uint8Array(tail))) {
+        setOutcome({
+          tone: "bad",
+          headline: "That file is not a ZIP archive.",
+          lines: ["Choose the agency's GTFS ZIP file. Nothing was uploaded."],
+        });
+        return;
+      }
       await submitManaged({ source: "upload", workspaceId, filename: input.file.name, ...(input.feedId ? { feedId: input.feedId } : {}), ...(input.label ? { label: input.label } : {}) }, input.busyKey, input.file);
       return;
     }
