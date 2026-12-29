@@ -193,4 +193,17 @@ describe("ExploreCurrentResultCard", () => {
     render(<ExploreCurrentResultCard {...buildProps({ projectId: null })} />);
     expect(screen.queryByTestId("project-effect-answer")).not.toBeInTheDocument();
   });
+
+  it("shows no AI box when the saved text is only the computed summary again", () => {
+    const { analysisResult } = buildProps();
+    const { rerender } = render(<ExploreCurrentResultCard {...buildProps()} />);
+    expect(screen.getByText("AI interpretation")).toBeInTheDocument();
+    rerender(
+      <ExploreCurrentResultCard
+        {...buildProps({ analysisResult: { ...analysisResult, aiInterpretation: analysisResult.summary, aiInterpretationSource: "summary-fallback" } })}
+      />
+    );
+    expect(screen.queryByText("AI interpretation")).not.toBeInTheDocument();
+    expect(screen.getAllByText(analysisResult.summary)).toHaveLength(1);
+  });
 });

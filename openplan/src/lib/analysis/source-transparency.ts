@@ -50,6 +50,16 @@ function resolveAiSource(dataQuality: DataQuality, explicitAiSource?: string): s
   return normalizeText(dataQuality.aiInterpretationSource, "fallback");
 }
 
+/**
+ * Who wrote a run's interpretation: "ai", or the reason it is only the computed
+ * summary again. The run records this; one saved before it did is AI text if it
+ * has any.
+ */
+export function runNarrativeSource(metrics: Record<string, unknown> | null | undefined, interpretation: unknown): string {
+  const recorded = (metrics?.dataQuality as DataQuality | null | undefined)?.aiInterpretationSource;
+  return normalizeText(metrics?.aiInterpretationSource, normalizeText(recorded, interpretation ? "ai" : "fallback"));
+}
+
 type SourceSnapshots = {
   crashes?: { source?: string };
   transit?: { source?: string };

@@ -291,7 +291,7 @@ export function ExploreCurrentResultCard({
             <p className="mt-3 text-sm leading-6 text-foreground">{analysisResult.summary}</p>
           </div>
 
-          {analysisResult.aiInterpretation ? (
+          {analysisResult.aiInterpretationSource === "ai" && analysisResult.aiInterpretation ? (
             <div className="rounded-[0.5rem] border border-[color:color-mix(in_srgb,var(--accent-2)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--accent-2)_8%,var(--panel-solid))] p-4 ">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-label font-semibold text-[color:var(--accent-2)]">AI interpretation</p>

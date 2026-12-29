@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
-import { buildSourceTransparency } from "@/lib/analysis/source-transparency";
+import { buildSourceTransparency, runNarrativeSource } from "@/lib/analysis/source-transparency";
 import { resolveDecisionUseDisclosure } from "@/lib/analysis/decision-use";
 import { resolveTransitMethod, transitMethodLine } from "@/lib/data-sources/transit/method";
 import { resolveCensusScoreInputCoverage } from "@/lib/analysis/census-score-inputs";
@@ -304,8 +304,10 @@ function buildHtml(
   // Prose that states what this run did not measure is replaced by the reason,
   // as it is on the result page.
   const summaryText = presentRunSummary(typeof run.summary_text === "string" ? run.summary_text : null, stored).text;
+  const narrativeSource = runNarrativeSource(m, run.ai_interpretation);
+  // Without AI the saved text is the computed summary again, printed once above.
   const aiInterpretation =
-    typeof run.ai_interpretation === "string"
+    narrativeSource === "ai" && typeof run.ai_interpretation === "string"
       ? presentRunSummary(stripFactCitationTokens(run.ai_interpretation), stored).text
       : null;
   const mapViewSummary = buildMapViewSummary(mapViewState);
@@ -371,10 +373,7 @@ function buildHtml(
   const title6Flags = (m.title6Flags ?? []) as string[];
   // Real federal Justice40 determination for this run, or null for a legacy run.
   const federalJ40 = reconstructFederalJustice40(m);
-  const sourceTransparency = buildSourceTransparency(
-    m,
-    (m.aiInterpretationSource as string | undefined) ?? undefined
-  );
+  const sourceTransparency = buildSourceTransparency(m, narrativeSource);
   const aiNarrativeStatus = sourceTransparency.find((item) => item.key === "ai")?.status ?? "Unknown";
 
   return `<!doctype html>
@@ -452,8 +451,8 @@ ${scoreValueForPresentation(m, "overallScore") === null ? `<div class="flag"><st
 <div class="summary-box">${esc(summaryText)}</div>
 
 <!-- AI INTERPRETATION -->
-<h2>AI Interpretation (${esc(templateMeta.label)} Narrative)</h2>
-<div class="summary-box">${esc(aiInterpretation ?? summaryText)}</div>
+${aiInterpretation ? `<h2>AI Interpretation (${esc(templateMeta.label)} Narrative)</h2>
+<div class="summary-box">${esc(aiInterpretation)}</div>` : ""}
 
 <!-- DEMOGRAPHICS -->
 <h2>Demographics &amp; Commute Patterns</h2>

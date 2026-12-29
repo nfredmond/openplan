@@ -3,7 +3,7 @@ import type { AttemptInstrument } from "@/lib/models/attempt-instrument-read";
 import { formatProjectEstimateForReading } from "@/lib/projects/estimated-cost";
 import type { GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
 import { guidedComparisonReportMarkup } from "@/lib/reports/guided-comparison-html";
-import { buildSourceTransparency } from "@/lib/analysis/source-transparency";
+import { buildSourceTransparency, runNarrativeSource } from "@/lib/analysis/source-transparency";
 import { getManagedRunModeDefinition } from "@/lib/models/run-modes";
 import {
   AGREEMENT_METHOD_SENSITIVITY_STATEMENT,
@@ -568,7 +568,7 @@ function timelineMarkup(data: ReportGenerationData): string {
 function runMarkup(run: RunRecord): string {
   const metrics = run.metrics ?? {};
   const gate = evaluateReportArtifactGate(run);
-  const transparency = buildSourceTransparency(metrics, typeof run.ai_interpretation === "string" ? "ai" : "fallback");
+  const transparency = buildSourceTransparency(metrics, runNarrativeSource(metrics, run.ai_interpretation));
   const presentedOverall = scoreValueForPresentation(metrics, "overallScore");
   const score = presentedOverall === null ? "Withheld" : `${presentedOverall}/100`;
   const confidence = typeof metrics.confidence === "string" ? titleize(metrics.confidence) : "Unknown";
