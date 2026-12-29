@@ -170,16 +170,17 @@ export function buildRtpChapterFacts(input: RtpChapterFactsInput): NarrativeFact
     /*
       The fiscal verdict in the engine's OWN words.
 
-      `describeRtpFiscalConstraint` is the same sentence the export renders, so
-      a chapter draft and the exported financial element cannot describe the
-      plan's fiscal posture differently. Restating it here in friendlier prose
-      is exactly how two surfaces come to disagree about whether a plan is
-      constrained.
+      `describeRtpFiscalConstraint` for the public is the same sentence the
+      export and the published plan render, so a chapter draft and the financial
+      element cannot describe the plan's fiscal posture differently, and no
+      instruction to staff can be drafted into a chapter residents read.
+      Restating it here in friendlier prose is exactly how two surfaces come to
+      disagree about whether a plan is constrained.
     */
     input.fiscalConstraint
       ? `Fiscal constraint finding for this cycle: ${rtpFiscalVerdictLabel(
           input.fiscalConstraint.verdict
-        )}. ${describeRtpFiscalConstraint(input.fiscalConstraint)}${
+        )}. ${describeRtpFiscalConstraint(input.fiscalConstraint, { audience: "public" })}${
           input.fiscalConstraint.verdict === "not_determined"
             ? " Do not state or imply that this plan is fiscally constrained, that revenues cover programmed costs, or that a constraint demonstration exists, while this finding is not determined."
             : ""
