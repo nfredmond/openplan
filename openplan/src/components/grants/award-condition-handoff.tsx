@@ -1,4 +1,5 @@
 "use client";
+import { errorText } from "@/lib/ui/error-text";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { changedFields } from "@/lib/api/changed-fields";
 import { counted, inWords } from "@/lib/text/words";
@@ -55,7 +56,7 @@ function Choice({ label, value, options, change, path }: { label: string; value:
   return <div className="grid gap-1 text-sm"><label htmlFor={id}>{label}</label><select id={id} className="module-select" value={value} onChange={(e) => change(e.target.value)} {...described}>{options.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select><RefusalText id={id} text={text} /></div>;
 }
 function messageOf(error: unknown): string {
-  return error instanceof Error && error.message ? error.message : "The award terms could not be reached. Try again.";
+  return errorText(error, "The award terms could not be reached. Try again.");
 }
 
 /** The application text of a saved version, or of the application now. */

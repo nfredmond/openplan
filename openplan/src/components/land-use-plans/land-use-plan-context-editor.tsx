@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { canonicalizeActionPayload } from "@/lib/runtime/action-metadata";
@@ -11,11 +12,12 @@ import { acknowledgePlanContextCommand, clearOwnedPlanContextDraft, loadPlanCont
   type PlanContextRecoveryRecord, type StoredPlanContextDraft } from "@/lib/land-use-plans/plan-context-recovery";
 import { PlanAuthorityFields } from "./plan-authority-fields";
 import { PlanStudyAreaFields } from "./plan-study-area-fields";
+import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
 type Props = PlanContextClientScope & {
   activeVersionId: string; draftRevision: number; workingVersionId: string | null; descriptorId: string; planKindKey: string;
-  working: boolean; canWrite: boolean; disabled: boolean; authorityLabel: string; geographyLabel: string;
+  working: boolean; canWrite: boolean; disabled: boolean; authorityLabel: string; geographyLabel: string; timeZone: string;
   onRefresh: () => Promise<void>; onBlockChange: (scope: string, blocked: boolean) => void;
 };
 const contextButtonClassName = "h-auto min-h-10 max-w-full whitespace-normal";
@@ -29,7 +31,7 @@ function download(raw: string, name: string) {
   const link = document.createElement("a"); link.href = url; link.download = name; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-const message = (error: unknown) => error instanceof Error && error.name !== "ZodError" ? error.message : "Review the plan area, responsible bodies and assessment fields. Keep your draft.";
+const message = (error: unknown) => errorText(error, "Review the plan area, responsible bodies and assessment fields. Keep your draft.");
 
 /** Context editing retains its own scope and original base independently of content-node forms. */
 export function LandUsePlanContextEditor(props: Props) {
@@ -248,7 +250,7 @@ export function LandUsePlanContextEditor(props: Props) {
         <p className="break-all text-xs text-muted-foreground">Context hash: {current.contextHash ?? "No retained context"}</p></div></details> : <p className="text-sm">The current context has not been verified. Existing recovery copies remain available.</p>}
     {recovery.length > 0 ? <div className="space-y-3"><h3 className="min-w-0 break-words [overflow-wrap:anywhere] font-semibold">Browser recovery copies</h3><p className="max-w-prose text-sm text-muted-foreground">An unconfirmed request may already have saved. Retry its exact request to find out. Keeping a copy aside does not cancel it. Download copies before clearing browser storage.</p>
       {recovery.map(record => <article key={record.key} className="min-w-0 space-y-2 border-l-2 border-border pl-3">
-        <p className="text-sm">{record.archived ? "Preserved copy" : record.value?.kind === "pending" ? "Unconfirmed save request" : record.value?.kind === "draft" ? "Saved browser draft" : "Unreadable copy"}{record.value ? `, ${record.value.savedAt}` : ""}</p>
+        <p className="text-sm">{record.archived ? "Preserved copy" : record.value?.kind === "pending" ? "Unconfirmed save request" : record.value?.kind === "draft" ? "Saved browser draft" : "Unreadable copy"}{record.value ? `, ${formatRecordStamp(record.value.savedAt, props.timeZone)}` : ""}</p>
         {record.value ? <p className="break-all text-xs text-muted-foreground">Original working version: {record.value.base.versionId}</p> : null}
         <div className="flex flex-wrap gap-2"><Button className={contextButtonClassName} type="button" size="sm" variant="outline" onClick={() => download(record.raw,"openplan-context-recovery.json")}>Download copy</Button>
           {record.value?.kind === "pending" && !record.archived ? <Button className={contextButtonClassName} type="button" size="sm" disabled={busy || props.disabled || !props.canWrite} onClick={() => void save(record.value as PendingPlanContext)}>Retry exact save request</Button> : null}

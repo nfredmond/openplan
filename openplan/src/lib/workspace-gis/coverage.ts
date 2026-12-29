@@ -25,6 +25,7 @@ import {
   MAP_FEATURE_LAYER_LIMIT,
   POSTGREST_MAX_ROWS_PER_REQUEST,
 } from "@/lib/cartographic/layer-disclosure";
+import { counted } from "@/lib/text/words";
 import type { WorkspaceGisVersion } from "./types";
 
 /**
@@ -163,8 +164,8 @@ export function describeWorkspaceLayerVersion(
 
   if (version.droppedFeatureCount > 0) {
     notes.push(
-      `${version.droppedFeatureCount.toLocaleString("en-US")} shapes in the file could not be placed and were not stored, so ` +
-        `they are missing from the map rather than absent from the file.`
+      `${counted(version.droppedFeatureCount, "shape")} in the file could not be placed or stored, so the map does not show ` +
+        `everything in the file.`
     );
   }
 

@@ -130,7 +130,7 @@ export function prepareBoundarySeedRing(
     });
     ring = rings[bestIndex];
     notes.push(
-      `This boundary has ${rings.length} separate parts; the largest part was loaded because the AOI supports a single outer ring.`
+      `This boundary has ${rings.length} separate parts; the largest part was loaded because the area supports a single outer ring.`
     );
   }
 

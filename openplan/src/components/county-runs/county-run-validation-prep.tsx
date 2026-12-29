@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { useState } from "react";
 import { prepareCountyRunValidation } from "@/lib/api/county-onramp-client";
 import type { PrepareCountyRunValidationResponse } from "@/lib/api/county-onramp";
@@ -57,7 +58,7 @@ export function CountyRunValidationPrep({
       // The check itself failed. That is not the same as "this run cannot be
       // validated", and saying so would send an operator hunting for a missing
       // file that is present.
-      setError(cause instanceof Error ? cause.message : "Could not check validation readiness.");
+      setError(errorText(cause, "Could not check validation readiness."));
       setPrep(null);
     } finally {
       setLoading(false);

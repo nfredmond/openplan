@@ -243,7 +243,7 @@ export function ProjectFundingAwardCreator({
         // control, so a conditionally-rendered declared field throws on mount.
         id: "closure",
         title: "Award closeout",
-        hint: "Recording an award as already closed skips the close-out contract, so the basis is written down.",
+        hint: "Say how the award was closed.",
         when: (values) => values.isAlreadyClosed,
         fields: [
           {
