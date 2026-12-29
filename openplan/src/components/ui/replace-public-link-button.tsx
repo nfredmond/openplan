@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 /**
  * Replace a page's public link after one confirmation. The old link stops
@@ -50,7 +51,7 @@ export function ReplacePublicLinkButton({
       onReplaced({ token: payload.token, enabled: Boolean(payload.enabled) });
       setReplaced(true);
     } catch (error) {
-      onError(error instanceof Error ? error.message : "The link was not replaced. Try again.");
+      onError(describeRequestFailure(error, "replace the link"));
     } finally {
       setReplacing(false);
     }
