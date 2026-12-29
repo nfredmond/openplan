@@ -222,7 +222,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   "governance hold": 0,
   ingest: 2,
   // “Changed inputs” and “Saved run inputs” refer to model inputs, not public comments.
-  input: 25,
+  input: 24,
   intake: 1,
   lane: 0,
   legible: 0,
@@ -231,12 +231,12 @@ const BASELINE: Readonly<Record<string, number>> = {
   "moderation queue": 0,
   // 15 on 2026-12-28: the application screen says a Safety seed "requires staff review".
   // Regional plan and board packet cleanup removes 1 operator, 3 packet and 2 posture references.
-  operator: 13,
+  operator: 12,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
   packet: 41,
   payload: 2,
   populate: 0,
-  posture: 3,
+  posture: 2,
   preset: 5,
   provenance: 4,
   readiness: 21,
@@ -244,16 +244,16 @@ const BASELINE: Readonly<Record<string, number>> = {
   // 232 on 2026-11-02, not new copy: an `&mdash;` in rtp-horizon-band-editor.tsx
   // put a `;` in that paragraph, so LOOKS_LIKE_CODE skipped it. Without the dash
   // the scan reads it, and its two uses ("nowhere to record revenue") are the verb.
-  record: 172,
+  record: 170,
   registry: 4,
   resolve: 2,
   scaffold: 2,
   schema: 1,
   signal: 2,
   spine: 2,
-  "study area": 18,
+  "study area": 17,
   submission: 2,
-  surface: 2,
+  surface: 1,
   trace: 0,
   upstream: 0,
   // The cross-workspace package notice uses the real membership object three

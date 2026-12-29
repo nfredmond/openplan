@@ -171,7 +171,7 @@ async function main() {
       await page.locator('#managed-run-query').fill(fixture.run.query_text || 'Compare both demand methods on the same retained network.');
       const corridorEditor = page.locator('#managed-run-corridor');
       if (!(await corridorEditor.isVisible())) {
-        await page.getByText('Advanced: edit raw corridor GeoJSON', { exact: true }).click();
+        await page.getByText('Edit boundary (GeoJSON)', { exact: true }).click();
       }
       await corridorEditor.fill(JSON.stringify(fixture.run.corridor_geojson));
       const workerAcknowledgement = page.getByText(/A modeling worker has been started on this OpenPlan installation/).locator('..').getByRole('checkbox');
