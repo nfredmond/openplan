@@ -153,8 +153,15 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
       return NextResponse.json({ error: "This file differs from the saved export. Create a new export." }, { status: 409 });
     }
     // Return this read. A signed URL would let a later replacement bypass the check.
+    // Sent as a stream: some hosts cap the size of a buffered response.
     audit.info("application_export_hash_matched", ids);
-    return new NextResponse(bytes, {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(bytes));
+        controller.close();
+      },
+    });
+    return new NextResponse(body, {
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `attachment; filename="${filename}"`,

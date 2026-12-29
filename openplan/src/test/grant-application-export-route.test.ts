@@ -924,6 +924,22 @@ describe("GET .../application/export/[exportId]/download", () => {
     expect(createSignedUrlMock).not.toHaveBeenCalled();
   });
 
+  it("checks sign-in and workspace access before it looks up or reads the file", async () => {
+    const row = installExportRow(path, null, hash);
+    authGetUserMock.mockResolvedValueOnce({ data: { user: null } });
+    expect((await downloadExport(getRequest(), getContext)).status).toBe(401);
+    loadFundingOpportunityAccessMock.mockResolvedValueOnce({
+      supabase: null, opportunity: baseOpportunity, membership: { workspace_id: WORKSPACE_ID, role: "member" }, error: null, allowed: false,
+    });
+    expect((await downloadExport(getRequest(), getContext)).status).toBe(403);
+    loadFundingOpportunityAccessMock.mockResolvedValueOnce({ supabase: null, opportunity: baseOpportunity, membership: null, error: null, allowed: false });
+    expect((await downloadExport(getRequest(), getContext)).status).toBe(403);
+    expect(row.select).not.toHaveBeenCalled();
+    expect(storageFromMock).not.toHaveBeenCalled();
+    expect(downloadMock).not.toHaveBeenCalled();
+    expect(createSignedUrlMock).not.toHaveBeenCalled();
+  });
+
   it("returns 404 for an export row that does not exist", async () => {
     installExportRow(null);
     expect((await downloadExport(getRequest(), getContext)).status).toBe(404);
