@@ -64,16 +64,15 @@ function isGuidedReportKpiRead(chain: string): boolean {
   return /^\.from\("model_run_kpis"\)\s*\.select\(GUIDED_REPORT_KPI_COLUMNS\)\s*\.in\("run_id", runIds\)\s*\.in\("kpi_name", \["total_trips", "daily_vmt", "activitysim_trips", "activitysim_daily_vmt"\]\)\s*\.order\("id"\)\s*\.range\(from, to\)(?!\s*\.)/.test(chain);
 }
 
-const SCENARIO_PAGE = "src/app/(app)/scenarios/[scenarioSetId]/page.tsx";
+const SAVED_RUN_EVIDENCE = "src/lib/scenarios/saved-run-evidence-server.ts";
 
 function classifyCall(call: KpiCall): string | null {
   const chain = normalizedChain(call.chain);
 
-  // Only the synchronous trip worksheet, paged within the attached run ids.
-  if (call.filePath === SCENARIO_PAGE) {
+  // Only the synchronous trip worksheet, one row for each attached run id.
+  if (call.filePath === SAVED_RUN_EVIDENCE) {
     const worksheet = '.from("model_run_kpis").select("run_id, line_items:breakdown_json->lineItems")' +
-      '.in("run_id", batch).eq("kpi_name", "project_daily_trip_ends").is("attempt_id", null)' +
-      '.order("id").range(from, to),';
+      '.in("run_id", tripRunIds).eq("kpi_name", "project_daily_trip_ends") :';
     return chain.replace(/\)\s*\./g, ").").startsWith(worksheet) ? "scenario-trip-worksheet" : null;
   }
 
@@ -181,16 +180,15 @@ function classifyCall(call: KpiCall): string | null {
 }
 
 describe("model_run_kpis reader inventory", () => {
-  it("requires a scoped, paged trip worksheet and accepts line breaks", () => {
-    const read = collectModelRunKpiCalls().find((call) => call.filePath === SCENARIO_PAGE)!;
-    const classify = (chain: string) => classifyCall({ filePath: SCENARIO_PAGE, chain });
+  it("requires a scoped trip worksheet and accepts line breaks", () => {
+    const read = collectModelRunKpiCalls().find((call) => call.filePath === SAVED_RUN_EVIDENCE)!;
+    const classify = (chain: string) => classifyCall({ filePath: SAVED_RUN_EVIDENCE, chain });
     expect(classify(read.chain.replaceAll(").", ")\n  ."))).toBe("scenario-trip-worksheet");
     for (const change of [
-      read.chain.replace('.in("run_id", batch)', ""),
+      read.chain.replace('.in("run_id", tripRunIds)', ""),
       read.chain.replace("project_daily_trip_ends", "total_trips"),
       read.chain.replace("breakdown_json->lineItems", "breakdown_json"),
-      read.chain.replace('.is("attempt_id", null)', ""),
-      read.chain.replace(".range(from, to)", ""),
+      read.chain.replace('"project_daily_trip_ends")', '"project_daily_trip_ends").eq("unit", "trips")'),
     ]) expect(classify(change)).toBeNull();
   });
 
@@ -228,10 +226,6 @@ describe("model_run_kpis reader inventory", () => {
       expect.objectContaining({
         filePath: "src/app/(app)/projects/[projectId]/page.tsx",
         classification: "rtp-priority-evidence-read-by-run-ids",
-      }),
-      expect.objectContaining({
-        filePath: SCENARIO_PAGE,
-        classification: "scenario-trip-worksheet",
       }),
       expect.objectContaining({
         filePath: "src/app/(published)/plan/[shareToken]/page.tsx",
@@ -303,6 +297,10 @@ describe("model_run_kpis reader inventory", () => {
       expect.objectContaining({
         filePath: "src/lib/reports/guided-comparison-server.ts",
         classification: "guided-report-evidence-read-by-run-ids",
+      }),
+      expect.objectContaining({
+        filePath: SAVED_RUN_EVIDENCE,
+        classification: "scenario-trip-worksheet",
       }),
     ]);
   });

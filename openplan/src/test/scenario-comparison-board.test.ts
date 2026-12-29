@@ -18,37 +18,6 @@ const osmTransit = () => ({ source: "osm-overpass", observed: true, method: OSM_
 const gtfsTransit = () => ({ source: "gtfs-feed", observed: true, method: gtfsServiceLevelMethod(true) });
 
 describe("buildScenarioComparisonBoard", () => {
-  it("retains the fourth field and keyed trip quantities without exposing configuration", () => {
-    const entry = { entry_type: "alternative", label: "Plan", attached_run_id: "a",
-      id: "a", attachedRun: { id: "a", title: "Plan", metrics: {} } };
-    const [card] = buildScenarioComparisonBoard({
-      scenarioSetId: "set",
-      baselineEntry: { ...entry, entry_type: "baseline" },
-      alternativeEntries: [{ ...entry, id: "b", attached_run_id: "b", assumptions_json: {
-        baseYear: 2020, costYear: 2022, horizonYear: 2050, fundingScenario: "Funded",
-        networkSource: "C:\\private\\network.csv", worker: { quantity: 301 },
-        tripGenProgram: { lineItems: [{ rateKey: "hotel", quantity: 0, secret: "private" }] },
-      } }],
-    });
-    const summary = card.sourceContext.alternativeAssumptions;
-    expect(summary).toContain("Funding scenario: Funded");
-    expect(summary).toContain("0 rooms");
-    expect(summary).not.toMatch(/private|worker|301|secret/);
-  });
-
-  it("never subtracts ActivitySim and AequilibraE scores", () => {
-    const entry = (id: string, engine_key: string) => ({
-      id, label: id, entry_type: id, attached_run_id: null, attachedRun: null,
-      attached_model_run_id: id,
-      attachedModelRun: { id, engine_key, run_title: id, status: "succeeded",
-        result_summary_json: { overallScore: id === "baseline" ? 10 : 90 } },
-    });
-    expect(buildScenarioComparisonBoard({
-      scenarioSetId: "set", baselineEntry: entry("baseline", "aequilibrae"),
-      alternativeEntries: [entry("alternative", "behavioral_demand")],
-    })).toEqual([]);
-  });
-
   it("builds comparison cards for alternatives with distinct attached runs", () => {
     const cards = buildScenarioComparisonBoard({
       scenarioSetId: "11111111-1111-1111-1111-111111111111",

@@ -1,14 +1,15 @@
-import { formatModelDateTime } from "@/lib/models/catalog";
-import { getManagedRunModeDefinition } from "@/lib/models/run-modes";
+import { getManagedRunModeDefinition, isWorkerExecutedRunMode } from "@/lib/models/run-modes";
+import { formatDateTime } from "@/lib/reports/catalog";
 import type { ScenarioComparisonBoardModelRun } from "@/lib/scenarios/comparison-board";
-import { changedPlanningFields, planningFields, planningValue } from "@/lib/scenarios/comparison-source-context";
+import { comparePlanningFields, planningFields, planningValue, type PlanningFields } from "@/lib/scenarios/comparison-source-context";
 import { titleizeScenarioValue } from "@/lib/scenarios/catalog";
+import type { SavedRunEvidence } from "@/lib/scenarios/saved-run-evidence-server";
 
 export type SavedInputRun = ScenarioComparisonBoardModelRun & {
+  scenario_entry_id: string | null;
+  source_analysis_run_id: string | null;
   assumption_snapshot_json: Record<string, unknown> | null;
   adjustment: unknown;
-  lineItems?: unknown;
-  worksheetUnreadable?: boolean;
   config_version: string | null;
   completed_at: string | null;
 };
@@ -16,32 +17,39 @@ export type SavedInputRun = ScenarioComparisonBoardModelRun & {
 type Entry = {
   id: string;
   label: string;
-  updated_at: string;
   assumptions_json: Record<string, unknown>;
   attached_run_id: string | null;
   attached_model_run_id: string | null;
   attachedRun: { title: string } | null;
 };
 
-function RecordedFields({ title, fields }: { title: string; fields: ReturnType<typeof planningFields> }) {
-  if (!fields.size) return null;
+const VALIDATION_OUTCOMES: Record<string, string> = {
+  inconclusive: "Validation inconclusive",
+  fail: "Validation failed",
+  pass: "Validation passed for its recorded use",
+};
+
+function RecordedFields({ title, fields: { listed, other } }: { title: string; fields: PlanningFields }) {
+  const count = listed.size + other.size;
+  if (!count) return null;
   return (
-    <div>
-      <p className="font-medium">{title}</p>
+    <details open={count <= 6}>
+      <summary className="cursor-pointer font-medium">{title} ({count})</summary>
       <dl>
-        {Array.from(fields.values(), ({ label, value }, index) => (
-          <div key={index}>
+        {Array.from(listed, ([key, { label, value }]) => (
+          <div key={key}>
             <dt className="inline text-muted-foreground">{label} </dt>
             <dd className="inline">{value}</dd>
           </div>
         ))}
       </dl>
-    </div>
+      {other.size ? <p>{other.size} not listed</p> : null}
+    </details>
   );
 }
 
-function SavedRun({ entry, runs }: { entry: Entry; runs: Map<string, SavedInputRun> }) {
-  const run = entry.attached_model_run_id ? runs.get(entry.attached_model_run_id) : null;
+function SavedRun({ entry, runs, evidence }: { entry: Entry; runs: Map<string, SavedInputRun>; evidence: SavedRunEvidence }) {
+  const run = runs.get(entry.attached_model_run_id ?? entry.attached_run_id ?? "");
   if (!run) {
     if (entry.attached_model_run_id || (entry.attached_run_id && !entry.attachedRun)) return <p>Attached run unavailable.</p>;
     return entry.attachedRun
@@ -49,46 +57,48 @@ function SavedRun({ entry, runs }: { entry: Entry; runs: Map<string, SavedInputR
       : <p>No run attached. Attach a run under Alternatives.</p>;
   }
 
-  const engine = run.engine_key === "aequilibrae" ? "AequilibraE"
-    : run.engine_key === "behavioral_demand" || run.engine_key === "activitysim" ? "ActivitySim"
-    : getManagedRunModeDefinition(run.engine_key).engineLabel;
   const version = planningValue(run.config_version);
-  const result = run.result_summary_json;
   const launch = planningFields(run.assumption_snapshot_json);
+  const launched = launch.listed.size + launch.other.size > 0;
   const sent = planningFields({ guidedProjectChange: run.adjustment });
   // A trip program supplied at launch can override the scenario. Only the
   // finished result tells us which program won and what distance it used.
-  const trip = run.engine_key === "ite_trip_generation" && run.status === "succeeded" ? result : null;
-  const used = planningFields(trip ? { tripGenProgram: {
+  const trip = run.engine_key === "ite_trip_generation" && run.status === "succeeded" ? run.result_summary_json : null;
+  // The worksheet also holds results. Only its inputs belong here, so nothing is counted as left out.
+  const used: PlanningFields = { other: new Map(), listed: planningFields(trip ? { tripGenProgram: {
     avgTripLengthMiles: trip.avg_trip_length_miles,
     comparisonBasis: trip.comparison_basis,
-    lineItems: run.lineItems,
-  } } : null);
+    lineItems: evidence.lineItems?.get(run.id),
+  } } : null).listed };
 
   return (
     <>
-      <p>{engine} · {run.run_title} · {titleizeScenarioValue(run.status)}</p>
-      {result?.scientific_outcome === "inconclusive" || result?.claim_status === "inconclusive"
-        ? <p>Inconclusive</p> : null}
+      <p>{getManagedRunModeDefinition(run.engine_key).engineLabel} · {entry.attachedRun?.title ?? run.run_title} · {titleizeScenarioValue(run.status)}</p>
+      {isWorkerExecutedRunMode(run.engine_key) ? (
+        <p>{evidence.outcomes
+          ? VALIDATION_OUTCOMES[evidence.outcomes.get(run.id) ?? ""] ?? "No confirmed validation result"
+          : "Could not read the validation result. Reload to try again."}</p>
+      ) : null}
       {version ? <p>Model version {version}</p> : null}
-      {run.completed_at ? <p>Finished <time dateTime={run.completed_at}>{formatModelDateTime(run.completed_at)}</time></p> : null}
-      {run.worksheetUnreadable ? <p>Could not read land use quantities. Reload to try again.</p> : null}
-      {trip && !run.worksheetUnreadable && !Array.isArray(run.lineItems)
-        ? <p>No saved land use quantities for this run.</p> : null}
+      {run.completed_at ? <p>Finished <time dateTime={run.completed_at}>{formatDateTime(run.completed_at)}</time></p> : null}
+      {run.scenario_entry_id !== entry.id && (run.scenario_entry_id || launched) ? <p>Launched from another scenario</p> : null}
+      {trip && !evidence.lineItems?.has(run.id) ? <p>Could not read land use quantities. Reload to try again.</p> : null}
       <RecordedFields title="Run used" fields={used} />
       <RecordedFields title="Sent to the model" fields={sent} />
-      {!used.size && !sent.size && !run.worksheetUnreadable ? (
-        <p>{launch.size ? "The run does not confirm which assumptions it used." : "No saved planning inputs for this run."}</p>
+      {!used.listed.size && !sent.listed.size && !trip ? (
+        <p>{launched ? "The run does not confirm which assumptions it used." : "No saved planning inputs for this run."}</p>
       ) : null}
       <RecordedFields title="Scenario at launch" fields={launch} />
     </>
   );
 }
 
-export function ScenarioInputComparison({ baseline, alternatives, runs, unreadable }: {
+export function ScenarioInputComparison({ baseline, alternatives, runs, evidence, unreadable }: {
   baseline: Entry | null;
   alternatives: Entry[];
+  /** Model runs by their own id, and by the analysis run they produced. */
   runs: Map<string, SavedInputRun>;
+  evidence: SavedRunEvidence;
   unreadable: boolean;
 }) {
   const original = planningFields(baseline?.assumptions_json);
@@ -100,55 +110,66 @@ export function ScenarioInputComparison({ baseline, alternatives, runs, unreadab
       </div>
       {!baseline || !alternatives.length ? (
         <p className="module-empty-state">Add a baseline and an alternative under Alternatives to compare assumptions.</p>
-      ) : alternatives.map((entry) => {
-        const current = planningFields(entry.assumptions_json);
-        const changes = changedPlanningFields(original, current);
-        return (
-          <article key={entry.id} className="module-record-row space-y-3">
-            <h4 className="font-semibold">{entry.label} vs {baseline.label}</h4>
-            <p className="font-medium">Current scenario assumptions</p>
-            <div className="grid grid-cols-2 gap-3 text-muted-foreground">
-              {[baseline, entry].map((side, index) => (
-                <p key={side.id}>{index ? "Alternative" : "Baseline"} · {side.label}<br />
-                  {planningValue(side.assumptions_json?.sourceVersion) ? <>Source version {planningValue(side.assumptions_json.sourceVersion)}<br /></> : null}
-                  Updated <time dateTime={side.updated_at}>{formatModelDateTime(side.updated_at)}</time>
-                </p>
-              ))}
-            </div>
-            {changes.length ? (
-              <dl className="divide-y divide-border">
-                {changes.map((field, index) => (
-                  <div key={index} className="break-inside-avoid py-2">
-                    <dt className="font-medium">{field.label} · {field.change}</dt>
-                    <dd className="grid grid-cols-2 gap-3 tabular-nums">
-                      <span><span className="sr-only">Baseline </span>{field.baseline}</span>
-                      <span><span className="sr-only">Alternative </span>{field.alternative}</span>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            ) : <p>{original.size || current.size
-              ? "No differences in recorded planning fields."
-              : "No recognized planning fields. Add assumptions under Alternatives."}</p>}
-            <section aria-label="Saved run inputs" className="module-note space-y-2">
-              <h5 className="font-semibold">Saved run inputs</h5>
-              {unreadable ? <p>Could not read the assumptions saved with these runs. Reload to try again.</p> : (
-                <>
-                  <p>A scenario saved at launch may include assumptions the model did not use.</p>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {[baseline, entry].map((side, index) => (
-                      <div key={side.id} className="min-w-0 space-y-2">
-                        <h6 className="font-semibold">{index ? "Alternative" : "Baseline"}</h6>
-                        <SavedRun entry={side} runs={runs} />
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
-            </section>
-          </article>
-        );
-      })}
+      ) : (
+        <>
+          {alternatives.map((entry) => {
+            const current = planningFields(entry.assumptions_json);
+            const { changes, notListed, notListedDiffer } = comparePlanningFields(original, current);
+            return (
+              <article key={entry.id} className="module-record-row space-y-3">
+                <h4 className="font-semibold">{entry.label} vs {baseline.label}</h4>
+                <p className="font-medium">Current scenario assumptions</p>
+                {changes.length ? (
+                  <>
+                    <div aria-hidden="true" className="grid grid-cols-2 gap-3 text-muted-foreground">
+                      <span>Baseline</span><span>Alternative</span>
+                    </div>
+                    <dl className="divide-y divide-border">
+                      {changes.map((field, index) => (
+                        <div key={index} className="break-inside-avoid py-2">
+                          <dt className="font-medium">{field.label} · {field.change}</dt>
+                          <dd className="grid grid-cols-2 gap-3 tabular-nums">
+                            <span><span className="sr-only">Baseline </span>{field.baseline}</span>
+                            <span><span className="sr-only">Alternative </span>{field.alternative}</span>
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </>
+                ) : notListedDiffer ? null : (
+                  <p>{original.listed.size || current.listed.size || notListed
+                    ? "No differences in recorded assumptions."
+                    : "No assumptions recorded. Add them under Alternatives."}</p>
+                )}
+                {notListed ? (
+                  <p>
+                    {notListed} other {notListed === 1 ? "field is" : "fields are"} not listed here.{" "}
+                    {notListedDiffer
+                      ? `${notListedDiffer} ${notListedDiffer === 1 ? "differs" : "differ"}. See Manage entry under Alternatives.`
+                      : notListed === 1 ? "It matches." : "They match."}
+                  </p>
+                ) : null}
+              </article>
+            );
+          })}
+          <section aria-label="Saved run inputs" className="module-note space-y-2">
+            <h4 className="font-semibold">Saved run inputs</h4>
+            {unreadable ? <p>Could not read the assumptions saved with these runs. Reload to try again.</p> : (
+              <>
+                <p>A scenario saved at launch may include assumptions the model did not use.</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {[baseline, ...alternatives].map((entry) => (
+                    <div key={entry.id} className="min-w-0 space-y-2">
+                      <h5 className="font-semibold">{entry.label}</h5>
+                      <SavedRun entry={entry} runs={runs} evidence={evidence} />
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </section>
+        </>
+      )}
     </section>
   );
 }

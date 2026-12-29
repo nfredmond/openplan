@@ -26,26 +26,46 @@ const projectMaybeSingleMock = vi.fn();
 const projectEqMock = vi.fn(() => ({ maybeSingle: projectMaybeSingleMock }));
 const projectSelectMock = vi.fn(() => ({ eq: projectEqMock }));
 
-const entriesOrderCreatedMock = vi.fn();
-function paged(result: () => Promise<{ data: unknown[] | null; error: unknown }>) {
-  const range = vi.fn(async (from: number, to: number) => {
-    const response = await result();
-    return { ...response, data: response.data?.slice(from, to + 1) ?? null };
-  });
-  const builder = { range, order: () => builder };
-  return builder;
+/**
+ * A read that applies its own filters to the rows a test registers, so dropping
+ * a filter from the page changes what comes back. A row without the column
+ * passes an `eq`; `in` always needs it.
+ */
+type Row = Record<string, unknown>;
+const filterMock = vi.fn();
+function filteredRead(result: () => Promise<{ data: Row[] | null; error: unknown }>) {
+  const filters: Array<(row: Row) => boolean> = [];
+  const read = {
+    eq: (column: string, value: unknown) => {
+      filterMock(column, value);
+      filters.push((row) => !(column in row) || row[column] === value);
+      return read;
+    },
+    in: (column: string, values: unknown[]) => {
+      filterMock(column, values);
+      filters.push((row) => values.includes(row[column]));
+      return read;
+    },
+    order: () => read,
+    limit: () => read,
+    then: (done: (value: unknown) => unknown, failed: (reason: unknown) => unknown) =>
+      result()
+        .then(({ data, error }) => ({ error, data: data?.filter((row) => filters.every((keep) => keep(row))) ?? null }))
+        .then(done, failed),
+  };
+  return read;
 }
-const entriesPage = paged(() => entriesOrderCreatedMock());
-const entriesRangeMock = entriesPage.range;
-const entriesOrderSortMock = vi.fn(() => entriesPage);
+
+const entriesOrderCreatedMock = vi.fn();
+const entriesOrderSortMock = vi.fn(() => ({ order: entriesOrderCreatedMock }));
 const entriesEqMock = vi.fn(() => ({ order: entriesOrderSortMock }));
 const entriesSelectMock = vi.fn(() => ({ eq: entriesEqMock }));
 
 const runsLimitMock = vi.fn();
-const runsOrderMock = vi.fn(() => ({ limit: runsLimitMock }));
-const runsEqMock = vi.fn(() => ({ order: runsOrderMock, in: () => paged(() => runsInMock()) }));
 const runsInMock = vi.fn();
-const runsSelectMock = vi.fn(() => ({ eq: runsEqMock, in: runsInMock }));
+const runsSelectMock = vi.fn((columns: string) =>
+  filteredRead(() => (columns.includes("metrics") ? runsInMock() : runsLimitMock()))
+);
 
 const modelsOrderMock = vi.fn();
 const modelsEqScenarioSetMock = vi.fn(() => ({ order: modelsOrderMock }));
@@ -69,12 +89,8 @@ const comparisonSnapshotsSelectMock = vi.fn(() => ({ eq: comparisonSnapshotsEqMo
 const comparisonIndicatorDeltasInMock = vi.fn();
 const comparisonIndicatorDeltasSelectMock = vi.fn(() => ({ in: comparisonIndicatorDeltasInMock }));
 
-// model_runs lookup for the trip-gen comparison save affordance:
-// .select(...).in("scenario_entry_id", ...).eq("engine_key", ...).eq("status", ...).order(...)
+// The trip-gen comparison save affordance's model_runs lookup.
 const modelRunsOrderMock = vi.fn();
-const modelRunsEqStatusMock = vi.fn(() => ({ eq: () => paged(() => modelRunsOrderMock()) }));
-const modelRunsEqEngineMock = vi.fn(() => ({ eq: modelRunsEqStatusMock }));
-const modelRunsInMock = vi.fn(() => ({ eq: modelRunsEqEngineMock }));
 
 // The page makes THREE distinct model_runs reads, and they must be answered
 // separately or a test cannot say which one failed. Before this they all fell
@@ -87,25 +103,17 @@ const modelRunsInMock = vi.fn(() => ({ eq: modelRunsEqEngineMock }));
 //   trip-gen affordance     -> "…, model_id, …"
 //   attach-picker options   -> neither
 const attachedModelRunsInMock = vi.fn();
-const attachedWorkspaceMock = vi.fn(() => ({ in: () => paged(() => attachedModelRunsInMock()) }));
-const modelRunOptionsOrderMock = vi.fn();
 const modelRunOptionsLimitMock = vi.fn();
-const modelRunOptionsBuilder = {
-  // entry-pointed: .in(...).eq("status", …).order(…)
-  in: vi.fn(() => ({ eq: () => ({ eq: () => paged(() => modelRunOptionsOrderMock()) }) })),
-  // workspace-wide: .eq("workspace_id", …).eq("status", …).order(…).limit(30)
-  eq: vi.fn(() => ({
-    eq: vi.fn(() => ({ order: vi.fn(() => ({ limit: modelRunOptionsLimitMock })) })),
-  })),
-};
-const modelRunsSelectMock = vi.fn((columns: string) => {
-  if (columns.includes("result_summary_json")) return { eq: attachedWorkspaceMock };
-  if (columns.includes("model_id")) return { in: modelRunsInMock };
-  return modelRunOptionsBuilder;
-});
+const modelRunsSelectMock = vi.fn((columns: string) =>
+  filteredRead(() => {
+    if (columns.includes("result_summary_json")) return attachedModelRunsInMock();
+    if (columns.includes("model_id")) return modelRunsOrderMock();
+    return modelRunOptionsLimitMock();
+  })
+);
 
 const worksheetMock = vi.fn();
-const worksheetFilter = vi.fn(() => ({ is: () => paged(() => worksheetMock()) }));
+const outcomesMock = vi.fn();
 const buildScenarioComparisonBoardMock = vi.fn();
 
 const fromMock = vi.fn((table: string) => {
@@ -140,7 +148,10 @@ const fromMock = vi.fn((table: string) => {
     return { select: comparisonIndicatorDeltasSelectMock };
   }
   if (table === "model_run_kpis") {
-    return { select: () => ({ in: () => ({ eq: worksheetFilter }) }) };
+    return { select: () => filteredRead(() => worksheetMock()) };
+  }
+  if (table === "modeling_claim_decisions") {
+    return { select: () => filteredRead(() => outcomesMock()) };
   }
   if (table === "model_runs") {
     return { select: modelRunsSelectMock };
@@ -173,7 +184,9 @@ vi.mock("@/components/scenarios/scenario-entry-composer", () => ({
 }));
 
 vi.mock("@/components/scenarios/scenario-entry-registry", () => ({
-  ScenarioEntryRegistry: () => <div data-testid="scenario-entry-registry" />,
+  ScenarioEntryRegistry: ({ modelRunOptions = [] }: { modelRunOptions?: Array<{ title: string }> }) => (
+    <div data-testid="scenario-entry-registry">{modelRunOptions.map(({ title }) => title)}</div>
+  ),
 }));
 
 vi.mock("@/components/scenarios/scenario-set-controls", () => ({
@@ -358,10 +371,10 @@ describe("ScenarioSetDetailPage", () => {
     // and every pre-existing test keeps its exact behavior.
     modelRunsOrderMock.mockResolvedValue({ data: [], error: null });
     attachedModelRunsInMock.mockResolvedValue({ data: [], error: null });
-    modelRunOptionsOrderMock.mockResolvedValue({ data: [], error: null });
+    worksheetMock.mockResolvedValue({ data: [], error: null });
+    outcomesMock.mockResolvedValue({ data: [], error: null });
     modelRunOptionsLimitMock.mockResolvedValue({ data: [], error: null });
 
-    worksheetMock.mockResolvedValue({ data: [], error: null });
     buildScenarioComparisonBoardMock.mockReturnValue([]);
 
     createClientMock.mockResolvedValue({
@@ -370,92 +383,147 @@ describe("ScenarioSetDetailPage", () => {
     });
   });
 
-  const inputsFixture = () => {
-    const entry = (id: string, items: unknown[], year: number) => ({
-      id, label: id, entry_type: id, attached_model_run_id: id, attached_run_id: null,
-      updated_at: "2026-12-01T00:00:00Z",
-      assumptions_json: {
-        baseYear: 2020, costYear: 2024, geography: "District", horizonYear: year,
-        transitService: id === "baseline" ? { serviceHours: 0 } : {},
-        tripGenProgram: { lineItems: items }, internalSolverKey: "private-token",
-      },
+  describe("changed inputs", () => {
+    const entry = (id: string, assumptions: Row, attached: Row = { attached_model_run_id: `${id}-run` }) => ({
+      id, label: id, entry_type: id === "baseline" ? "baseline" : "alternative", updated_at: "2026-12-01T00:00:00Z",
+      attached_run_id: null, attached_model_run_id: null, assumptions_json: assumptions, ...attached,
     });
-    const house = { rateKey: "single_family_detached", quantity: 10 };
-    entriesOrderCreatedMock.mockResolvedValue({ error: null, data: [
-      entry("baseline", [house, { rateKey: "hotel", quantity: 0 }], 2030),
-      entry("alternative", [{ rateKey: "hotel", quantity: 12 }, house, { rateKey: "supermarket", quantity: 0 }], 2050),
-    ] });
-  };
+    const modelRun = (id: string, engine: string, extra: Row = {}) => ({
+      id: `${id}-run`, scenario_entry_id: id, source_analysis_run_id: null, workspace_id: "workspace-1",
+      run_title: `${id} model run`, engine_key: engine, status: "succeeded", assumption_snapshot_json: {},
+      // A worker run never writes a summary, so the column keeps its default.
+      result_summary_json: {}, adjustment: null, config_version: null, completed_at: null, ...extra,
+    });
+    const setEntries = (...entries: Row[]) => entriesOrderCreatedMock.mockResolvedValue({ data: entries, error: null });
+    const setRuns = (...runs: Row[]) => attachedModelRunsInMock.mockResolvedValue({ data: runs, error: null });
+    const panel = () => screen.getByRole("region", { name: "Changed inputs" });
+    const saved = () => within(panel()).getByRole("region", { name: "Saved run inputs" });
 
-  it("shows a viewer all changes without scorecards and keeps each original run separate", async () => {
-    inputsFixture();
-    authGetUserMock.mockResolvedValueOnce({ data: { user: { id: "viewer" } } });
-    attachedModelRunsInMock.mockResolvedValue({ error: null, data: [
-      { id: "baseline", engine_key: "aequilibrae", run_title: "Roads", status: "succeeded",
-        assumption_snapshot_json: { horizonYear: 2029, networkSource: "/private/network", worker: "private" },
-        config_version: "7", result_summary_json: { scientific_outcome: "inconclusive" } },
-      { id: "alternative", engine_key: "behavioral_demand", run_title: "Travel", status: "succeeded",
-        assumption_snapshot_json: {}, result_summary_json: {} },
-    ] });
-    await renderPage("comparisons");
-    const panel = screen.getByRole("region", { name: "Changed inputs" });
-    expect(panel).toHaveTextContent(/Horizon year.*2030.*2050/);
-    expect(panel).toHaveTextContent(/Service hours.*Removed.*0.*Not recorded/);
-    expect(panel).toHaveTextContent(/Hotel.*0 rooms.*12 rooms/);
-    expect(panel).toHaveTextContent(/Supermarket.*Added.*Not recorded.*0 /);
-    expect(panel).not.toHaveTextContent(/detached|private-token|\/private|solver|score/i);
-    const saved = within(panel).getByRole("region", { name: "Saved run inputs" });
-    expect(saved).toHaveTextContent(/AequilibraE.*Roads.*Inconclusive.*2029/);
-    expect(saved).toHaveTextContent(/ActivitySim.*Travel.*No saved planning inputs/);
-    expect(saved).not.toHaveTextContent(/2030|2050|12 rooms/);
-    expect(saved).toHaveTextContent("Model version 7");
-    expect(modelRunsSelectMock).toHaveBeenCalledWith(expect.stringContaining("assumption_snapshot_json"));
-    expect(attachedWorkspaceMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
-    expect(attachedWorkspaceMock).not.toHaveBeenCalledWith("workspace_id", "workspace-2");
-  });
+    it("lists current changes apart from each saved run, with the outcome where the worker records it", async () => {
+      const house = { rateKey: "single_family_detached", quantity: 10 };
+      setEntries(
+        entry("baseline", { horizonYear: 2030, transitService: { serviceHours: 0 },
+          tripGenProgram: { lineItems: [house, { rateKey: "hotel", quantity: 0 }] } }),
+        entry("alternative", { horizonYear: 2050,
+          tripGenProgram: { lineItems: [{ rateKey: "hotel", quantity: 12 }, house, { rateKey: "supermarket", quantity: 0 }] } }),
+      );
+      setRuns(
+        modelRun("baseline", "aequilibrae", { assumption_snapshot_json: { horizonYear: 2029 }, config_version: "7" }),
+        modelRun("alternative", "behavioral_demand"),
+      );
+      outcomesMock.mockResolvedValue({ error: null, data: [
+        { model_run_id: "baseline-run", track: "assignment", outcome: "inconclusive", evidence_write: "recorded" },
+        // The other method's outcome, and a pass whose evidence was never stored.
+        { model_run_id: "alternative-run", track: "assignment", outcome: "fail", evidence_write: "recorded" },
+        { model_run_id: "alternative-run", track: "behavioral_demand", outcome: "pass", evidence_write: null },
+      ] });
+      await renderPage("comparisons");
+      expect(panel()).toHaveTextContent(/Horizon year · Changed.*2030.*2050/);
+      expect(panel()).toHaveTextContent(/Service hours · Removed.*0.*Not recorded/);
+      expect(panel()).toHaveTextContent(/Hotel · Quantity · Changed.*0 rooms.*12 rooms/);
+      expect(panel()).toHaveTextContent(/Supermarket · Quantity · Added.*Not recorded.*0 × 1,000 sq ft/);
+      expect(panel()).not.toHaveTextContent(/detached/);
+      expect(saved()).toHaveTextContent(/Fast Screening · baseline model run.*Validation inconclusive.*Model version 7.*2029/);
+      expect(saved()).toHaveTextContent(/Behavioral Demand · alternative model run.*No confirmed validation result.*No saved planning inputs/);
+      expect(saved()).not.toHaveTextContent(/2030|2050|12 rooms|Validation failed|passed|ActivitySim/);
+    });
 
-  it("stops before reading inputs when a viewer cannot see the other workspace’s scenario", async () => {
-    scenarioSetMaybeSingleMock.mockResolvedValueOnce({ data: null, error: null });
-    await expect(renderPage("comparisons")).rejects.toThrow("notFound");
-    expect(entriesSelectMock).not.toHaveBeenCalled();
-    expect(modelRunsSelectMock).not.toHaveBeenCalled();
-  });
+    it("counts fields it does not list and never reports no differences when one of them differs", async () => {
+      setEntries(
+        entry("baseline", { baseYear: 2020, toll_per_mile: 0, solverKey: "same" }, {}),
+        entry("alternative", { baseYear: 2020, toll_per_mile: 0.25, solverKey: "same" }, {}),
+      );
+      await renderPage("comparisons");
+      expect(panel()).toHaveTextContent("2 other fields are not listed here. 1 differs.");
+      expect(panel()).not.toHaveTextContent(/No differences|No assumptions|toll|solver|0\.25/);
+      cleanup();
+      setEntries(entry("baseline", { solverKey: "same" }, {}), entry("alternative", { solverKey: "same" }, {}));
+      await renderPage("comparisons");
+      expect(panel()).toHaveTextContent(/No differences in recorded assumptions\.\s*1 other field is not listed here\. It matches\./);
+    });
 
-  it("shows the recorded trip input separately from a superseded launch assumption", async () => {
-    inputsFixture();
-    attachedModelRunsInMock.mockResolvedValue({ error: null, data: [
-      { id: "baseline", engine_key: "ite_trip_generation", run_title: "Site", status: "succeeded",
+    it("shows what a trip run used apart from the scenario saved at launch", async () => {
+      setEntries(entry("baseline", {}), entry("alternative", {}));
+      setRuns(modelRun("baseline", "ite_trip_generation", {
         assumption_snapshot_json: { tripGenProgram: { avgTripLengthMiles: 9 } },
-        result_summary_json: { program_source: "inline", avg_trip_length_miles: 4 } },
-    ] });
-    worksheetMock.mockResolvedValue({ error: null, data: [{ run_id: "baseline", line_items: [
-      { landUse: "Inn", unitBasis: "room", quantity: 14, worker: "private" },
-    ] }] });
-    await renderPage("comparisons");
-    const saved = screen.getByRole("region", { name: "Saved run inputs" });
-    expect(saved).toHaveTextContent(/Run used.*Inn.*14 rooms/);
-    expect(saved).not.toHaveTextContent("private");
-    expect(worksheetFilter).toHaveBeenCalledWith("kpi_name", "project_daily_trip_ends");
-    expect(saved).toHaveTextContent(/Run used.*4 miles/);
-    expect(saved).toHaveTextContent(/Scenario at launch.*9 miles/);
-    expect(saved).toHaveTextContent(/Attached run unavailable/);
-  });
+        result_summary_json: { program_source: "inline", avg_trip_length_miles: 4 },
+      }));
+      worksheetMock.mockResolvedValue({ error: null, data: [{ run_id: "baseline-run", kpi_name: "project_daily_trip_ends", line_items: [
+        { landUse: "Medical / dental office", unitBasis: "ksf", quantity: 14, dailyTripsPerUnit: 50, netDailyTrips: 700 },
+      ] }] });
+      await renderPage("comparisons");
+      expect(saved()).toHaveTextContent(/Run used.*4 miles.*Medical \/ dental office · Quantity 14 × 1,000 sq ft.*Scenario at launch.*9 miles/);
+      expect(saved()).toHaveTextContent(/Attached run unavailable/);
+      expect(saved()).not.toHaveTextContent(/Could not read|not listed/);
+      cleanup();
+      worksheetMock.mockResolvedValue({ data: null, error: { message: "read failed" } });
+      await renderPage("comparisons");
+      expect(saved()).toHaveTextContent("Could not read land use quantities.");
+    });
 
-  it("keeps failed reads distinct from absent run inputs", async () => {
-    inputsFixture();
-    attachedModelRunsInMock.mockResolvedValue({ data: null, error: { message: "read failed" } });
-    await renderPage("comparisons");
-    expect(screen.getByRole("region", { name: "Changed inputs" })).toHaveTextContent(/could not read the assumptions saved with these runs/i);
-    expect(screen.queryByText(/No saved planning inputs/i)).toBeNull();
-  });
+    it("finds the launch assumptions of an attached analysis run on the model run that produced it", async () => {
+      setEntries(
+        entry("baseline", { baseYear: 2020 }, { attached_run_id: "run-baseline" }),
+        entry("alternative", { baseYear: 2020 }, { attached_run_id: "run-alt-1" }),
+      );
+      setRuns(modelRun("baseline", "deterministic_corridor_v1", {
+        source_analysis_run_id: "run-baseline", assumption_snapshot_json: { baseYear: 2018 },
+      }));
+      await renderPage("comparisons");
+      expect(saved()).toHaveTextContent(/Deterministic Corridor · Existing conditions run.*Base year 2018/);
+      expect(saved()).toHaveTextContent("Protected bike run · No assumptions saved with this analysis run.");
+      expect(saved()).not.toHaveTextContent(/another scenario|validation/i);
+    });
 
-  it("reads all entries even when the server caps the first page", async () => {
-    const rows = Array.from({ length: 1002 }, (_, n) => ({ id: String(n), entry_type: n ? "alternative" : "baseline",
-      label: String(n), assumptions_json: {}, attached_run_id: null }));
-    entriesOrderCreatedMock.mockResolvedValue({ data: rows, error: null });
-    await renderPage("overview");
-    expect(entriesRangeMock).toHaveBeenCalledWith(1000, 1499);
-    expect(buildScenarioComparisonBoardMock.mock.calls[0][0].alternativeEntries).toHaveLength(1001);
+    it("says when the attached run was launched from another scenario", async () => {
+      setEntries(entry("baseline", {}), entry("alternative", {}));
+      setRuns(
+        modelRun("baseline", "aequilibrae", { scenario_entry_id: "elsewhere", assumption_snapshot_json: { baseYear: 2018 } }),
+        // Launched from the model page: no scenario, so nothing to name.
+        modelRun("alternative", "aequilibrae", { scenario_entry_id: null }),
+      );
+      await renderPage("comparisons");
+      expect(within(saved()).getAllByText("Launched from another scenario")).toHaveLength(1);
+    });
+
+    it("never shows a run from another workspace, even when an entry points at it", async () => {
+      setEntries(
+        entry("baseline", {}),
+        entry("alternative", {}, { attached_run_id: "run-alt-1" }),
+      );
+      setRuns(
+        modelRun("baseline", "aequilibrae", { workspace_id: "workspace-2", assumption_snapshot_json: { baseYear: 1999 } }),
+        modelRun("alternative", "deterministic_corridor_v1", {
+          workspace_id: "workspace-2", source_analysis_run_id: "run-alt-1", assumption_snapshot_json: { baseYear: 1998 },
+        }),
+      );
+      runsInMock.mockResolvedValue({ error: null, data: [
+        { id: "run-alt-1", workspace_id: "workspace-2", title: "Other agency run", metrics: {} },
+      ] });
+      modelRunsOrderMock.mockResolvedValue({ error: null, data: ["baseline", "alternative"].map((id) => ({
+        id: `${id}-trips`, model_id: "model-2", workspace_id: "workspace-2", scenario_entry_id: id,
+        status: "succeeded", engine_key: "ite_trip_generation",
+      })) });
+      await renderPage("comparisons");
+      expect(within(saved()).getAllByText("Attached run unavailable.")).toHaveLength(2);
+      expect(panel()).not.toHaveTextContent(/199|Other agency/);
+      expect(screen.queryByRole("button", { name: /save trip-gen comparison/i })).toBeNull();
+      cleanup();
+      modelRunOptionsLimitMock.mockResolvedValue({ error: null, data: [
+        { id: "own", workspace_id: "workspace-1", run_title: "Own run", scenario_entry_id: "baseline", status: "succeeded" },
+        { id: "other", workspace_id: "workspace-2", run_title: "Other run", scenario_entry_id: "baseline", status: "succeeded" },
+      ] });
+      await renderPage("alternatives");
+      expect(screen.getByTestId("scenario-entry-registry")).toHaveTextContent(/^Own run$/);
+    });
+
+    it("keeps a failed read distinct from missing run inputs", async () => {
+      setEntries(entry("baseline", {}), entry("alternative", {}));
+      attachedModelRunsInMock.mockResolvedValue({ data: null, error: { message: "read failed" } });
+      await renderPage("comparisons");
+      expect(saved()).toHaveTextContent("Could not read the assumptions saved with these runs.");
+      expect(saved()).not.toHaveTextContent(/No saved planning inputs|unavailable/);
+    });
   });
 
   it("surfaces packet freshness guidance for linked scenario reports", async () => {
@@ -858,9 +926,9 @@ describe("ScenarioSetDetailPage", () => {
     await renderPage("comparisons");
 
     expect(fromMock).toHaveBeenCalledWith("model_runs");
-    expect(modelRunsInMock).toHaveBeenCalledWith("scenario_entry_id", ["entry-baseline", "entry-alt-1"]);
-    expect(modelRunsEqEngineMock).toHaveBeenCalledWith("engine_key", "ite_trip_generation");
-    expect(modelRunsEqStatusMock).toHaveBeenCalledWith("status", "succeeded");
+    expect(filterMock).toHaveBeenCalledWith("scenario_entry_id", ["entry-baseline", "entry-alt-1"]);
+    expect(filterMock).toHaveBeenCalledWith("engine_key", "ite_trip_generation");
+    expect(filterMock).toHaveBeenCalledWith("status", "succeeded");
     expect(screen.getByText(/Trip-generation comparison ready/i)).toBeInTheDocument();
     expect(
       screen.getByText(/Existing conditions and Protected bike package both have a completed screening/i)

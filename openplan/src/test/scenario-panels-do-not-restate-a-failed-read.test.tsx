@@ -56,10 +56,6 @@ function builderFor(table: string) {
   for (const method of ["select", "order", "in", "eq", "limit", "or", "not", "range"]) {
     builder[method] = vi.fn(chain);
   }
-  builder.range = (from: number, to: number) => {
-    const result = resultFor(table);
-    return Promise.resolve({ ...result, data: result.data?.slice(from, to + 1) ?? null });
-  };
   builder.maybeSingle = vi.fn(() => Promise.resolve(resultFor(table)));
   builder.single = vi.fn(() => Promise.resolve(resultFor(table)));
   builder.then = (onFulfilled: unknown, onRejected: unknown) =>
@@ -208,13 +204,13 @@ describe("the scenario entry registry, rendered for real, never restates a faile
     cleanup();
   });
 
-  it("shows the same planner fields on the entry card without a raw configuration preview", async () => {
+  it("names a few assumptions on the entry card and counts the rest without printing them", async () => {
     setTable("scenario_entries", { data: [{ ...ALTERNATIVE_ENTRY_ROW,
-      assumptions_json: { worker: "private-worker", baseYear: 2020, costYear: 2025, horizonYear: 2045 },
+      assumptions_json: { solver: "private", baseYear: 2020, costYear: 2025, horizonYear: 2045, transitService: "Hourly" },
     }], error: null });
     await renderDetailPage("alternatives");
-    expect(screen.getByText(/Horizon year: 2045/)).toBeInTheDocument();
-    expect(screen.queryByText(/worker: private-worker/)).not.toBeInTheDocument();
+    expect(screen.getByText("Base year: 2020 · Cost year: 2025 · Horizon year: 2045 · 2 more")).toBeInTheDocument();
+    expect(screen.queryByText(/solver: private/)).not.toBeInTheDocument();
   });
 
   it("does not tell the planner to register a baseline when the entries could not be read", async () => {
