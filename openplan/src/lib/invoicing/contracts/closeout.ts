@@ -1,5 +1,4 @@
-import { decimal } from "@/lib/programs/work-program/reporting";
-import { cents, decimalText } from "@/lib/programs/work-program/reporting";
+import { decimal, cents, decimalText } from "@/lib/programs/work-program/reporting";
 import { currentActuals, reconcileContract } from "./reconciliation";
 import type { ActualVersion,ContractCommand,ContractState } from "./schema";
 import type { CloseoutCommand,CloseoutPosition,InvoicePosition,SettlementVersion } from "./closeout-schema";
@@ -52,7 +51,7 @@ export function splitBalance(position:Pick<InvoicePosition,"open"|"currentlyDue"
  * The invoice a save would take below zero, or null. That happens, so the form asks before it saves one. `open` is the
  * balance today, with every saved entry counted: only the balance after the save counts a correction in place of its entry.
  */
-export function overpaymentFrom(state:ContractState,command:ContractCommand):{number:string;currency:string;open:string;overpaid:string|null;creditBalance:string|null}|null{
+export function overpaymentFrom(state:ContractState,command:ContractCommand):{number:string;currency:string;open:string;overpaid:string|null;creditBalance:string|null;disputed?:string}|null{
  let invoiceId:string|null,saved:ContractState;
  if(command.kind==="settlement"){
   const amount=decimal.safeParse(command.content.amount);if(!amount.success)return null;
@@ -67,7 +66,11 @@ export function overpaymentFrom(state:ContractState,command:ContractCommand):{nu
  }else return null;
  const find=(s:ContractState)=>settlementPosition(s).find(i=>i.id===invoiceId);
  try{
-  const before=find(state),after=find(saved);if(!before||!after||cents(after.open)>=cents(before.open))return null;
+  const before=find(state),after=find(saved);if(!before||!after)return null;
+  if(command.kind==="settlement"&&command.content.kind==="dispute_open"&&cents(after.disputed)>cents(before.disputed)&&cents(after.disputed)>cents(splitBalance(after).open)){
+   return {number:after.number,currency:after.currency,open:splitBalance(after).open,disputed:after.disputed,overpaid:null,creditBalance:null};
+  }
+  if(cents(after.open)>=cents(before.open))return null;
   const {overpaid,creditBalance}=splitBalance(after);return overpaid||creditBalance?{number:after.number,currency:after.currency,open:splitBalance(before).open,overpaid,creditBalance}:null;
  }catch{return null;}// An amount or link the server refuses. It says why.
 }

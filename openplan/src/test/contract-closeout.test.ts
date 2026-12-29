@@ -46,6 +46,14 @@ describe("reopened continuing obligations",()=>{
 describe("a payment over the balance",()=>{
  const payment=(f:ReturnType<typeof fixture>,amount:string,content:Partial<SettlementEvent>={})=>({kind:"settlement" as const,requestId:randomUUID(),expectedVersion:0,content:{...f.add("payment",amount,content).content}});
  function command(f:ReturnType<typeof fixture>,amount:string){const c=payment(f,amount);f.state.closeout!.settlements.pop();return c;}
+ it("compares the resulting dispute, including corrections, to the open balance",()=>{
+  const f=fixture(),c=command(f,"$1,000.00");c.content.kind="dispute_open";
+  expect(overpaymentFrom(f.state,c)).toMatchObject({open:"100.01",disputed:"1000.00"});
+  c.content.amount="100.01";expect(overpaymentFrom(f.state,c)).toBeNull();
+  const first=f.add("dispute_open","80.00");
+  c.content.amount="90.00";expect(overpaymentFrom(f.state,c)).toMatchObject({disputed:"170.00"});
+  c.content.eventId=first.content.eventId;expect(overpaymentFrom(f.state,c)).toBeNull();
+ });
  it("names the balance and the excess to the cent, and passes a payment that fits",()=>{
   const f=fixture();expect(overpaymentFrom(f.state,command(f,"100.01"))).toBeNull();
   expect(overpaymentFrom(f.state,command(f,"100.02"))).toEqual({number:"SYNTH-01",currency:"USD",open:"100.01",overpaid:"0.01",creditBalance:null});

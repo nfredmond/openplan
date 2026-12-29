@@ -50,7 +50,7 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  async function send(command:ContractCommand,boxName=(field:string)=>field){
   setMessage("");refusal.clear();
   const over=pending?null:overpaymentFrom(state,command);
-  if(over&&!await confirm({headline:"More than the open balance",prompt:`Invoice ${over.number} has an open balance of ${contractMoney(over.open,over.currency)}.`,consequence:`Saving this leaves ${[over.overpaid&&`it overpaid by ${contractMoney(over.overpaid,over.currency)}`,over.creditBalance&&`a credit balance of ${contractMoney(over.creditBalance,over.currency)}`].filter(Boolean).join(" and ")}.`,confirmLabel:"Save it",cancelLabel:"Go back",tone:"caution"}))return false;
+  if(over&&!await confirm({headline:"More than the open balance",prompt:`Invoice ${over.number} has an open balance of ${contractMoney(over.open,over.currency)}.`,consequence:over.disputed?`Saving this puts ${contractMoney(over.disputed,over.currency)} in dispute, more than the open balance.`:`Saving this leaves ${[over.overpaid&&`it overpaid by ${contractMoney(over.overpaid,over.currency)}`,over.creditBalance&&`a credit balance of ${contractMoney(over.creditBalance,over.currency)}`].filter(Boolean).join(" and ")}.`,confirmLabel:"Save it",cancelLabel:"Go back",tone:"caution"}))return false;
   setBusy(true);
   try{
    const result=await sendRecoverableSave(endpoint,key,command,pending,userId);
