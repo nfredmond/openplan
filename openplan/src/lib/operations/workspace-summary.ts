@@ -1510,9 +1510,10 @@ export function buildWorkspaceOperationsSummary({
   }));
   const openFundingOpportunities = fundingOpportunities.filter((item) => !item.awardRecorded && ["open", "upcoming"].includes(item.opportunityStatus ?? "")).length;
   const currentCalls = fundingOpportunities.filter((item) => isCurrentFundingCall(item, now));
-  // A closing date is the funder's. A decision date is ours, and is counted apart.
+  // A closing date and a decision date are counted apart. A call under review
+  // has usually closed, so decisions to come are read from every call.
   const closingCalls = currentCalls.filter((item) => isFundingWindowClosingSoon(item, now));
-  const decisionSoonCalls = currentCalls.filter((item) => isFundingDecisionDueSoon(item, now));
+  const decisionSoonCalls = fundingOpportunities.filter((item) => isFundingDecisionDueSoon(item, now));
   const closingSoonFundingOpportunities = closingCalls.length;
   const overdueDecisionOpportunities = currentCalls.filter((item) => isOverdueFundingDecision(item, now));
 
@@ -2002,7 +2003,7 @@ export function buildWorkspaceOperationsSummary({
   const firstComparisonBackedReport = reportRows.find(
     (report) => (report.comparisonAggregate?.comparisonSnapshotCount ?? 0) > 0
   );
-  const firstClosingOpportunity = nearestFundingDeadline(currentCalls, (item) => item, now)?.call;
+  const firstClosingOpportunity = nearestFundingDeadline(fundingOpportunities, (item) => item, now)?.call;
   const firstClosingProgram = firstClosingOpportunity?.programId
     ? programs.find((program) => program.id === firstClosingOpportunity.programId) ?? null
     : null;

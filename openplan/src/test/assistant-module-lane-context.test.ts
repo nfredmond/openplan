@@ -42,6 +42,7 @@ import {
   type WorkspaceAssistantContext,
 } from "@/lib/assistant/context";
 import { buildAssistantChatContextLines, buildAssistantChatSystemPrompt } from "@/lib/assistant/chat-context";
+import { describeFundingDeadlines } from "@/lib/operations/funding-decision-status";
 import { isOpportunityClosingSoon } from "@/lib/grants/page-helpers";
 import { buildProjectFundingSnapshot } from "@/lib/projects/funding";
 import { buildAssistantChatTools, createChatToolBudget } from "@/lib/assistant/chat-tools";
@@ -254,11 +255,14 @@ describe("module lane loaders", () => {
       // Our own decision date is not the funder's closing date. The workspace
       // count read it as one when no closing date was recorded.
       { id: "opp-10", title: "Decision date only", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor", closes_at: null, decision_due_at: iso(9), program_id: null, updated_at: iso(-1) },
+      // Closed to applicants, with the funder's answer due. The lane and the
+      // Grants badge counted it and the workspace summary did not.
+      { id: "opp-11", title: "With the funder", opportunity_status: "closed", has_source_backed_issuance: false, decision_state: "under_review", closes_at: iso(-20), decision_due_at: iso(13), program_id: null, updated_at: iso(-1) },
     ];
 
     const supabase = createRecordingSupabase({
       workspaceId: "ws-grants-agree",
-      responses: { funding_opportunities: { data: sharedRows, count: 10, error: null } },
+      responses: { funding_opportunities: { data: sharedRows, count: 11, error: null } },
     });
     const context = await loadLane("grants", supabase, "ws-grants-agree");
     if (context.moduleLane?.module !== "grants") throw new Error("wrong lane");
@@ -282,7 +286,10 @@ describe("module lane loaders", () => {
     // And both surfaces see the real pressure — agreement on zero proves nothing.
     expect(lane?.overdueDecision).toBe(1);
     expect(lane?.closingSoon).toBe(2);
-    expect(lane?.decisionSoon).toBe(1);
+    expect(lane?.decisionSoon).toBe(2);
+    expect(summary.fullCommandQueue.find((row) => row.key === "funding-windows-closing")?.detail).toContain(
+      describeFundingDeadlines({ closingSoon: lane!.closingSoon, decisionSoon: lane!.decisionSoon, overdueDecision: 0 })
+    );
     // Grants and a project's funding snapshot count the same two calls.
     expect(sharedRows.filter((row) => isOpportunityClosingSoon(row as never)).map((row) => row.id)).toEqual(["opp-1", "opp-9"]);
     expect(
@@ -290,7 +297,7 @@ describe("module lane loaders", () => {
         .closingSoonOpportunityCount
     ).toBe(2);
     expect(lane?.awaitingDecision).toBe(3);
-    expect(lane).toMatchObject({ total: 10, monitor: 7, pursue: 1, skip: 2, lead: { id: "opp-1" } });
+    expect(lane).toMatchObject({ total: 11, monitor: 7, pursue: 1, skip: 2, lead: { id: "opp-1" } });
     expect(summary.fullCommandQueue.find((row) => row.key === "funding-windows-closing")?.targetOpportunityId).toBe("opp-1");
     expect(summary.fullCommandQueue.find((row) => row.key === "resolve-overdue-funding-decisions")?.targetOpportunityId).toBe("opp-3");
   });
@@ -304,6 +311,11 @@ describe("module lane loaders", () => {
     {
       reason: "a decision due before another call closes",
       first: { opportunity_status: "open", closes_at: iso(60), decision_due_at: iso(1) },
+      kind: "decision",
+    },
+    {
+      reason: "a funder's answer due before another call closes",
+      first: { opportunity_status: "closed", decision_state: "under_review", closes_at: iso(-20), decision_due_at: iso(1) },
       kind: "decision",
     },
   ])("grants: the lane and the workspace summary both lead with $reason", async ({ first, kind }) => {
