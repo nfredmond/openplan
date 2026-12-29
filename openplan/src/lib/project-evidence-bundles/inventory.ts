@@ -245,7 +245,7 @@ function invoiceCandidate(row: Record<string, unknown>, projectId: string): Proj
     uncertainty: [],
     knownLimits: [
       "The PDF is frozen from the invoice record during bundle creation.",
-      "It is the invoice as issued. It leaves out payments and the amount due.",
+      "It leaves out payments and the amount due.",
     ],
     defaultSelected: false,
     required: false,
