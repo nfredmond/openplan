@@ -533,6 +533,12 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
                 {formatAerialMissionStatusLabel(mission.status)}
               </StatusBadge>
             )}
+            {canWrite ? (
+              <MissionDetailsEditor
+                missionId={mission.id}
+                details={{ title: mission.title, geographyLabel: mission.geography_label, notes: mission.notes }}
+              />
+            ) : null}
             <span className="text-xs text-muted-foreground">
               {formatAerialMissionTypeLabel(mission.mission_type)}
               {mission.geography_label ? ` · ${mission.geography_label}` : null}
@@ -540,12 +546,6 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
           </>
         }
       />
-      {canWrite ? (
-        <MissionDetailsEditor
-          missionId={mission.id}
-          details={{ title: mission.title, geographyLabel: mission.geography_label, notes: mission.notes }}
-        />
-      ) : null}
 
       <PageTabNav
         tabs={missionTabs}

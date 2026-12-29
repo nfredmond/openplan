@@ -275,6 +275,11 @@ describe("aerial mission processing jobs are visible", () => {
   beforeEach(installMissionPageMocks);
   afterEach(restoreEnv);
 
+  it("puts Edit details beside the mission status", async () => {
+    const page = await renderMissionPage("map");
+    expect(page.querySelector("header")).toHaveTextContent("Edit details");
+  });
+
   it("tells a viewer once that no area is drawn and offers no editing link", async () => {
     loadCurrentWorkspaceMembershipMock.mockResolvedValueOnce({
       membership: { workspace_id: WORKSPACE_ID, role: "viewer" },
