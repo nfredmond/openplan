@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { inWords } from "@/lib/text/words";
+import { UploadDocumentFirst } from "@/components/ui/upload-document-first";
 import { Button } from "@/components/ui/button";
 import { Field,RecordedAt,inputClass,type CommandSender } from "./fields";
 import { todayIn,UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
@@ -8,7 +9,7 @@ import { settlementPosition,closeoutPosition } from "@/lib/invoicing/contracts/c
 import type { ContractState } from "@/lib/invoicing/contracts/schema";
 import type { CloseoutCommand,SettlementEvent,SettlementVersion } from "@/lib/invoicing/contracts/closeout-schema";
 const val=(d:FormData,k:string)=>String(d.get(k)??"");
-function Sources({state,name="documentId"}:{state:ContractState;name?:string}){return <Field label="Retained event source document"><select name={name} className={inputClass} required><option value="">Select original evidence</option>{state.documents.map(d=><option key={d.id} value={d.id}>{d.title}</option>)}</select></Field>;}
+function Sources({state,name="documentId"}:{state:ContractState;name?:string}){return <>{state.documents.length===0&&<UploadDocumentFirst workspaceId={state.engagement.workspace_id}/>}<Field label="Retained event source document"><select name={name} className={inputClass} required><option value="">Select original evidence</option>{state.documents.map(d=><option key={d.id} value={d.id}>{d.title}</option>)}</select></Field></>;}
 /** `timeZone` is the workspace calendar's zone; date defaults are today on it. Absent means UTC. */
 export function SettlementManagement({state,send,busy,timeZone=UTC_TIME_ZONE}:{state:ContractState;send:CommandSender;busy:boolean;timeZone?:string}){
  const [correcting,setCorrecting]=useState<SettlementVersion|null>(null),finance=["owner","admin","finance"].includes(state.role);let positions:ReturnType<typeof settlementPosition>=[],error="";try{positions=settlementPosition(state);}catch(e){error=e instanceof Error?e.message:"Settlement unavailable";}

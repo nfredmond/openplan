@@ -3,6 +3,7 @@ import { z } from "zod";
 import { useEffect, useRef, useState } from "react";
 import { WorkProgramExports } from "./exports";
 import { Button } from "@/components/ui/button";
+import { UploadDocumentFirst } from "@/components/ui/upload-document-first";
 import { RetrySave } from "@/components/ui/retry-save";
 import { useEntryRefusal } from "@/components/ui/entry-refusal";
 import { Field, SelectField } from "./fields";
@@ -12,8 +13,8 @@ import { mayHaveSaved } from "@/lib/http/recoverable-save";
 import type { WorkProgramPreparation } from "@/lib/programs/work-program/types";
 
 const reviewFormSchema = workflowCommandSchema.omit({requestId:true,expectedSequence:true,expectedRevision:true,revisionId:true,revisionHash:true}).extend({note:z.string().max(12000)});
-type Props = { programId: string; userId: string; preparation: WorkProgramPreparation; dirty: boolean; canWrite: boolean; saving?: boolean; documents: { id: string; title: string }[]; onAmendment: () => Promise<void> };
-export function WorkProgramWorkflow({ programId, userId, preparation, dirty, canWrite, saving = false, documents, onAmendment }: Props) {
+type Props = { programId: string; workspaceId: string; userId: string; preparation: WorkProgramPreparation; dirty: boolean; canWrite: boolean; saving?: boolean; documents: { id: string; title: string }[]; onAmendment: () => Promise<void> };
+export function WorkProgramWorkflow({ programId, workspaceId, userId, preparation, dirty, canWrite, saving = false, documents, onAmendment }: Props) {
   const savedTime = useSavedTime(), refusal = useEntryRefusal();
   const [data, setData] = useState<WorkflowData | null>(null), [message, setMessage] = useState("");
   const [selected, setSelected] = useState(""), [kind, setKind] = useState<WorkflowCommand["kind"]>("submit");
@@ -104,7 +105,7 @@ export function WorkProgramWorkflow({ programId, userId, preparation, dirty, can
       {["resolve_comment", "withdraw_authority"].includes(kind) && <SelectField label="Comment or decision to resolve or withdraw" name="targetEventId" value={target} onChange={setTarget}><option value="">Select a history item</option>{data?.events.filter(event => event.revision_id === revision?.id && (kind === "resolve_comment" ? event.kind === "comment" : ["adoption", "external_acceptance", "spending_authorization"].includes(event.kind))).map(event => <option key={event.id} value={event.id}>{event.sequence}. {workflowLabels[event.kind]}: {event.payload.note.slice(0,80)}</option>)}</SelectField>}
       <Field label="Review note or requested changes" name="note" value={note} onChange={setNote} multiline />
       {authorityAction && <><Field label="Actual deciding authority" name="authority" value={authority} onChange={setAuthority} /><Field label="Decision or authorization date" name="evidenceDate" value={evidenceDate} onChange={setEvidenceDate} type="date" /><Field label="Applicable scope, conditions and unresolved requirements" name="scope" value={scope} onChange={setScope} multiline /></>}
-      <fieldset className="space-y-2"><legend>Supporting documents</legend>{documents.map(document => <label key={document.id} className="flex items-start gap-2 text-sm"><input type="checkbox" name="documentIds" checked={evidence.includes(document.id)} onChange={event => setEvidence(current => event.target.checked ? [...current, document.id] : current.filter(id => id !== document.id))} /><span className="break-words">{document.title}</span></label>)}{unavailableDocuments.map(id => <label key={id} className="flex items-start gap-2 text-sm"><input type="checkbox" checked onChange={() => setEvidence(current => current.filter(value => value !== id))} /><span className="break-all">Unavailable document {id}. Uncheck to remove this saved selection.</span></label>)}</fieldset>
+      <fieldset className="space-y-2"><legend>Supporting documents</legend>{documents.length === 0 && <UploadDocumentFirst workspaceId={workspaceId} />}{documents.map(document => <label key={document.id} className="flex items-start gap-2 text-sm"><input type="checkbox" name="documentIds" checked={evidence.includes(document.id)} onChange={event => setEvidence(current => event.target.checked ? [...current, document.id] : current.filter(id => id !== document.id))} /><span className="break-words">{document.title}</span></label>)}{unavailableDocuments.map(id => <label key={id} className="flex items-start gap-2 text-sm"><input type="checkbox" checked onChange={() => setEvidence(current => current.filter(value => value !== id))} /><span className="break-all">Unavailable document {id}. Uncheck to remove this saved selection.</span></label>)}</fieldset>
       <SelectField label="Disclosure in review copies" value={visibility} onChange={value => setVisibility(value as "internal" | "public")}><option value="internal">Internal only</option><option value="public">Reviewed for public copy, including document references</option></SelectField>
       <Button type="button" className="h-auto whitespace-normal" onClick={() => void record()} disabled={!note.trim()}>Save selected action</Button>
     </fieldset>

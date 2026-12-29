@@ -114,7 +114,7 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
   const coverage = workProgramCoverage(draft, preparation.sources);
   return <div className="min-w-0 space-y-6">
     <div className="rounded-lg border p-4 text-sm">{!canWrite && <ReadOnlyAccessNote />}<p>Preparation draft. This draft does not adopt a program, authorize spending, assign live work or log actual costs.</p><p className="mt-2">{preparation.latest ? `Editing from revision ${baseRevision}. Latest saved revision: ${preparation.latest.revision}.` : "No revision saved yet."}{dirty ? " Local changes are not saved to the program." : ""}{recovered ? " A local recovery was loaded." : ""}</p></div>
-    <WorkProgramWorkflow programId={programId} userId={userId} preparation={preparation} dirty={dirty} canWrite={canWrite} saving={busy} documents={evidenceDocuments} onAmendment={loadLatest} />
+    <WorkProgramWorkflow programId={programId} workspaceId={workspaceId} userId={userId} preparation={preparation} dirty={dirty} canWrite={canWrite} saving={busy} documents={evidenceDocuments} onAmendment={loadLatest} />
     <WorkProgramSources programId={programId} workspaceId={workspaceId} sources={selectedSources} documents={documents} canWrite={canWrite && !busy} onAttached={refreshSources} onSelectVersion={(sourceId, versionId) => {
       const converted = upgradeWorkProgramDraft(draft);
       const p = converted.preparation!;

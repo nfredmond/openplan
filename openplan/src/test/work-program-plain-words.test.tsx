@@ -25,7 +25,7 @@ function renderWorkflow(state: Record<string, unknown>, rest: Record<string, unk
     ? { state: { ...emptyWorkflow, ...state }, events: [], assignments: [], members: [], ...rest }
     : { status: "not_prepared" })));
   return render(<WorkProgramCalendar calendar={{ timeZone: "America/Los_Angeles", source: "workspace_setting" }}>
-    <WorkProgramWorkflow programId="program" userId="user" dirty={false} canWrite documents={[]} onAmendment={vi.fn()}
+    <WorkProgramWorkflow programId="program" workspaceId="workspace" userId="user" dirty={false} canWrite documents={[]} onAmendment={vi.fn()}
       preparation={{ latest: revision, revisions: [revision], sources: [] } as unknown as WorkProgramPreparation} />
   </WorkProgramCalendar>);
 }
