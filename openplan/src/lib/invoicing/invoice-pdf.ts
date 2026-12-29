@@ -22,7 +22,7 @@
 import { esc } from "@/lib/export/html-escape";
 import { parseCurrencyAmount } from "./invoice-records";
 import type { EngagementBilledSummary } from "./receivables";
-import { ENGAGEMENT_CURRENCY_DISCLOSURE, formatCurrencySubtotals, formatInvoiceFigure, formatInvoiceMoney } from "./invoice-currency";
+import { ENGAGEMENT_CURRENCY_DISCLOSURE, formatCurrencySubtotals, formatInvoiceFigure, formatInvoiceMoney, NO_CURRENCY_STATED } from "./invoice-currency";
 
 export type ClientInvoicePdfWorkspace = {
   name?: string | null;
@@ -180,7 +180,8 @@ export function buildClientInvoiceHtml(data: ClientInvoicePdfData): string {
     if (billed?.unavailable?.notToExceed) {
       ntePart = "<p>The not-to-exceed on record is not a valid amount.</p>";
     } else if (nte !== null && nte !== undefined) {
-      ntePart = `<p>Not-to-exceed ${esc(formatInvoiceFigure(billed?.notToExceed ?? nte))}.</p>`;
+      // Beside subtotals that name their currencies, the ceiling says it names none.
+      ntePart = `<p>Not-to-exceed ${esc(formatInvoiceFigure(billed?.notToExceed ?? nte, billed?.byCurrency ? NO_CURRENCY_STATED : ""))}.</p>`;
     }
     if (billed?.source && billed.source.state !== "complete") {
       ntePart += `<p>Engagement invoice summary ${billed.source.state === "pending" ? "pending schema upgrade" : "source unavailable"}. Gross billed, remaining and draft positions are unknown.</p>`;
@@ -192,6 +193,8 @@ export function buildClientInvoiceHtml(data: ClientInvoicePdfData): string {
         billedPart ? `Billed to date ${billedPart} gross before retention` : "Nothing billed to date",
         ...(draftPart ? [`gross draft ${draftPart}`] : []),
       ].join("; "))}. Different currencies are not added, so there is no total or remaining amount.</p>`;
+    } else if (billed?.currencies && !billed.currencies.addable) {
+      ntePart += "<p>An invoice has no verified currency. Billed, remaining and draft amounts are unavailable.</p>";
     } else if (billed) {
       const billedPart = billed.billedToDate === null
         ? `Gross billed calculation unavailable (${esc(billed.unavailable?.billedToDate ?? "unavailable")} amount)`
@@ -208,7 +211,7 @@ export function buildClientInvoiceHtml(data: ClientInvoicePdfData): string {
     engagementContext = `<div class="engagement-context">
       <p>Engagement: ${esc(title)}${referencePart}</p>
       ${ntePart}
-      <p>${esc(ENGAGEMENT_CURRENCY_DISCLOSURE)}</p>
+      ${billed?.byCurrency ? "" : `<p>${esc(ENGAGEMENT_CURRENCY_DISCLOSURE)}</p>`}
     </div>`;
   }
 

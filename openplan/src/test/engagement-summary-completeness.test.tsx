@@ -28,6 +28,7 @@ async function read(data: unknown, error: { code?: string; message: string } | n
 
 describe("ESComplete snapshot reader", () => {
   it("binds workspace, engagement and excluded invoice identity without a row-query fallback", async () => {
+    counted = ["sent", "draft"].map((status, i) => ({ status, engagement_id: scope.engagementId, subtotal_amount: i ? 2 : 10, currency_code: "USD" }));
     const data = snapshot("10", "2", "20"); data.exclude_invoice_id = "current-invoice";
     const rpc = vi.fn<EngagementSummaryClient["rpc"]>().mockResolvedValue({ data, error: null });
     const result = await loadEngagementBilledSummaries({ rpc, from }, { ...scope, excludeInvoiceId: "current-invoice" });
@@ -48,6 +49,7 @@ describe("ESComplete snapshot reader", () => {
       const expectedCents = corpus.reduce((sum, value) => sum + BigInt(value.replace(".", "")), BigInt(0));
       expect(expectedCents.toString()).toBe(billed.replace(".", ""));
       expect(expectedCents > BigInt(Number.MAX_SAFE_INTEGER)).toBe(true);
+      counted = corpus.flatMap((subtotal_amount) => ["paid", "draft"].map((status) => ({ engagement_id: scope.engagementId, subtotal_amount, status, currency_code: "USD" })));
       const { result } = await read(snapshot(billed, billed, "999999999999.99"));
       const summary = JSON.parse(JSON.stringify(engagementSummaryFor(result, { id: scope.engagementId })));
       expect(summary.billedToDate).toBe(billed);
@@ -76,7 +78,7 @@ describe("ESComplete snapshot reader", () => {
         { currency: "USD", billedToDate: 100, draftedUnbilled: 0 },
       ]);
       const html = renderToStaticMarkup(<EngagementNteBar summary={summary} />);
-      expect(html).toContain("CA$100.00 and $100.00 gross billed before retention. CA$25.50 gross remains in draft. Different currencies are not added. Not-to-exceed 150.00.");
+      expect(html).toContain("CA$100.00 and $100.00 gross billed before retention. CA$25.50 gross remains in draft. Different currencies are not added. Not-to-exceed 150.00 (no currency stated). Check it");
       expect(html).not.toContain("200");
     });
 
@@ -89,13 +91,19 @@ describe("ESComplete snapshot reader", () => {
       expect(renderToStaticMarkup(<EngagementNteBar summary={summary} />)).toContain("$200.00 gross billed before retention.");
     });
 
-    it("still adds when some invoices state no currency, and names none", async () => {
+    it("withholds a total when an invoice has no verifiable currency", async () => {
       counted = [invoice("a", "USD", "100.00"), invoice("b", null, "100.00")];
       const summary = await summaryOf("200");
-      expect(summary).toMatchObject({ billedToDate: 200, currencies: { addable: true, currency: null, stated: ["USD"] } });
+      expect(summary).toMatchObject({ billedToDate: null, remaining: null, isOverNte: null });
       const html = renderToStaticMarkup(<EngagementNteBar summary={summary} />);
-      expect(html).toContain("200.00 gross billed before retention.");
-      expect(html).toContain("No currency stated.");
+      expect(html).not.toContain("200.00");
+      expect(html).toContain("currency");
+    });
+
+    it("withholds a stale aggregate when the invoices changed between the reads", async () => {
+      counted = [invoice("a", "USD", "100.00")];
+      expect((await summaryOf("200")).source?.state).toBe("unavailable");
+      expect((await summaryOf("100", "40")).draftedUnbilled).toBeNull();
     });
 
     it("counts only this engagement's invoices that are not void or set aside", async () => {
@@ -138,6 +146,7 @@ describe("ESComplete snapshot reader", () => {
     for (const [value, missing, invalid, reason] of [
       [null, "1", "0", "missing"], ["NaN", "0", "1", "invalid"], ["2junk", "0", "0", "invalid"], ["1.001", "0", "0", "invalid"],
     ] as const) {
+      counted = ["sent", "draft"].map((status, i) => ({ status, engagement_id: scope.engagementId, subtotal_amount: i ? 2 : 7, currency_code: "USD" }));
       const data = snapshot("7", "2", "10"); data.data[0][which] = { amount: value, missing, invalid };
       const { result } = await read(data);
       const summary = engagementSummaryFor(result, { id: scope.engagementId });

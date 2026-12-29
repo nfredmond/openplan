@@ -1,12 +1,6 @@
-/**
- * The one rule for adding money from several records.
- *
- * Amounts add only when the records that state a currency all state the same
- * one. A record that states none does not stop the total, because older records
- * state none, but the total then carries no currency. Two different stated
- * currencies never add: the caller shows a subtotal for each, or says why there
- * is no total. No exchange rate is applied anywhere.
- */
+import { isSupportedCurrency } from "./format";
+
+/** Only verified amounts in one currency can share a total. An empty set contributes zero. */
 export type CurrencyMix = {
   addable: boolean;
   /** The currency every record states. Null when any record states none, or when they differ. */
@@ -20,11 +14,11 @@ export function currencyMix(codes: Iterable<string | null | undefined>): Currenc
   let unstated = false;
   for (const raw of codes) {
     const code = raw?.trim().toUpperCase();
-    if (code) stated.add(code);
+    if (code && isSupportedCurrency(code)) stated.add(code);
     else unstated = true;
   }
   const sorted = [...stated].sort();
-  return { addable: sorted.length <= 1, currency: sorted.length === 1 && !unstated ? sorted[0] : null, stated: sorted };
+  return { addable: !unstated && sorted.length <= 1, currency: sorted.length === 1 && !unstated ? sorted[0] : null, stated: sorted };
 }
 
 /** Rows grouped by the currency each states, in code order, with the rows that state none last. */
@@ -32,7 +26,9 @@ export function groupByCurrency<Row>(rows: Iterable<Row>, codeOf: (row: Row) => 
   const groups = new Map<string, Row[]>();
   for (const row of rows) {
     const code = codeOf(row)?.trim().toUpperCase() ?? "";
-    groups.set(code, [...(groups.get(code) ?? []), row]);
+    const group = groups.get(code);
+    if (group) group.push(row);
+    else groups.set(code, [row]);
   }
   return [...groups.entries()]
     .sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)))

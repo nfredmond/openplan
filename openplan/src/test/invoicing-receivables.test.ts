@@ -116,6 +116,15 @@ describe("outstanding and overdue", () => {
 });
 
 describe("summarizeReceivables", () => {
+  it("retains counts but no shared amount for mixed-currency client invoices", () => {
+    const invoices = ["CAD", "USD"].map((currency_code) => ({
+      currency_code, engagement_id: "eng-1", status: "sent", subtotal_amount: 100,
+    }));
+    expect(summarizeReceivables(invoices)).toMatchObject({ sentCount: 2, totalAmount: null, outstandingAmount: null });
+    expect(buildEngagementBilledSummary({ id: "eng-1" }, invoices)).toMatchObject({ billedToDate: null, remaining: null });
+    expect(summarizeReceivables([invoices[0], { ...invoices[1], status: "void" }]).totalAmount).toBe(100);
+  });
+
   it("produces headline counts and amounts with void excluded from every amount", () => {
     const summary = summarizeReceivables(
       [

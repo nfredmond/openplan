@@ -85,7 +85,12 @@ describe("ESComplete dashboard caller", () => {
     calls.length = 0; results.clear(); rpc.mockReset();
     results.set("invoicing_clients", { data: [{ id: "client-1", name: "Client", client_kind: "agency" }], error: null });
     results.set("invoicing_engagements", { data: [{ id: "eng-1", client_id: "client-1", title: "Legacy engagement", status: "active", engagement_kind: "contract", not_to_exceed_amount: "1" }], error: null });
-    results.set("client_invoices", { data: Array.from({ length: 500 }, (_, i) => ({ id: `invoice-${i}`, client_id: "client-1", engagement_id: "eng-1", status: "draft", subtotal_amount: 0 })), error: null });
+    const row = { client_id: "client-1", engagement_id: "eng-1", status: "draft", currency_code: "USD" };
+    results.set("client_invoices", { data: [
+      ...Array.from({ length: 500 }, (_, i) => ({ ...row, id: `invoice-${i}`, subtotal_amount: 0 })),
+      { ...row, id: "late", status: "paid", subtotal_amount: 501 },
+      { ...row, id: "later", subtotal_amount: 7 },
+    ], error: null });
     rpc.mockResolvedValue({ data: { version: 1, workspace_id: "workspace-1", engagement_id: null, exclude_invoice_id: null, complete: true, error: null,
       data: [{ engagement_id: "eng-1", not_to_exceed_amount: "1", billed: { amount: "501", missing: "0", invalid: "0" }, draft: { amount: "7", missing: "0", invalid: "0" } }] }, error: null });
   });
@@ -104,13 +109,16 @@ describe("ESComplete dashboard caller", () => {
   it("hands the bar its invoices' currency from every counted invoice, not from the register the page lists", async () => {
     const invoice = (id: string, currency_code: string | null, status = "sent") =>
       ({ id, client_id: "client-1", engagement_id: "eng-1", status, subtotal_amount: 1, total_amount: 1, invoice_number: id, currency_code });
-    const lane = async (rows: unknown[]) => {
+    const lane = async (rows: ReturnType<typeof invoice>[]) => {
+      const snapshot = (await rpc()).data;
+      snapshot.data[0].billed.amount = String(rows.filter((r) => r.status === "sent").length);
+      snapshot.data[0].draft.amount = String(rows.filter((r) => r.status === "draft").length);
       results.set("client_invoices", { data: rows, error: null });
       return summaries(await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices: false })).map((summary) => summary.currencies);
     };
     expect(await lane([invoice("a", "USD"), invoice("b", "USD", "draft"), invoice("c", "CAD", "void")])).toEqual([{ addable: true, currency: "USD", stated: ["USD"] }]);
     expect(await lane([invoice("a", "USD"), invoice("b", "CAD")])).toEqual([{ addable: false, currency: null, stated: ["CAD", "USD"] }]);
-    expect(await lane([invoice("a", "USD"), invoice("b", null)])).toEqual([{ addable: true, currency: null, stated: ["USD"] }]);
+    expect(await lane([invoice("a", "USD"), invoice("b", null)])).toEqual([{ addable: false, currency: null, stated: ["USD"] }]);
     // The register the page lists stops at 500 rows. The currencies are read past it.
     expect(await lane(Array.from({ length: 500 }, (_, i) => invoice(`i-${i}`, "USD")))).toEqual([{ addable: true, currency: "USD", stated: ["USD"] }]);
     expect(await lane([...Array.from({ length: 700 }, (_, i) => invoice(`i-${i}`, "USD")), invoice("late", "CAD")])).toEqual([{ addable: false, currency: null, stated: ["CAD", "USD"] }]);

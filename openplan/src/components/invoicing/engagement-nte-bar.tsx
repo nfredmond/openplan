@@ -22,13 +22,16 @@ export function EngagementNteBar({ summary }: { summary: EngagementBilledSummary
     ? "The not-to-exceed on record is not a valid amount."
     : summary.notToExceed === null
       ? "No not-to-exceed recorded."
-      : `Not-to-exceed ${formatInvoiceFigure(summary.notToExceed, currency && NO_CURRENCY_STATED)}. Check it against the agreement in contract management.`;
+      : `Not-to-exceed ${formatInvoiceFigure(summary.notToExceed, currency || summary.byCurrency ? NO_CURRENCY_STATED : "")}. Check it against the agreement in contract management.`;
   if (summary.byCurrency) {
     const billed = formatCurrencySubtotals(summary.byCurrency, "billedToDate");
     const draft = formatCurrencySubtotals(summary.byCurrency, "draftedUnbilled");
     return <p className="text-xs text-muted-foreground">
       {billed ? `${billed} gross billed before retention.` : "Nothing billed yet."}{draft ? ` ${draft} gross remains in draft.` : ""} Different currencies are not added. {ceiling}
     </p>;
+  }
+  if (summary.currencies && !summary.currencies.addable) {
+    return <p className="text-xs text-muted-foreground">An invoice has no verified currency. Billed and draft totals are unavailable. {ceiling}</p>;
   }
   const billed = summary.billedToDate === null
     ? sourceUnavailable

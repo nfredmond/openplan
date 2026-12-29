@@ -24,7 +24,7 @@ import {
   sumMoney,
   type ExactMoneyAmount,
 } from "@/lib/money/optional-amount";
-import type { CurrencyMix } from "@/lib/money/currency-mix";
+import { currencyMix, type CurrencyMix } from "@/lib/money/currency-mix";
 import { calendarDayOf, todayIn, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 
 export const CLIENT_INVOICE_STATUSES = ["draft", "sent", "paid", "void"] as const;
@@ -32,6 +32,7 @@ export const CLIENT_INVOICE_STATUSES = ["draft", "sent", "paid", "void"] as cons
 export type ClientInvoiceStatus = (typeof CLIENT_INVOICE_STATUSES)[number];
 
 export type ClientInvoiceRecordLike = {
+  currency_code?: string | null;
   id?: string | null;
   status?: string | null;
   engagement_id?: string | null;
@@ -68,12 +69,12 @@ export type ClientInvoiceReceivableSummary = {
   paidCount: number;
   voidCount: number;
   overdueCount: number;
-  overdueAmount: number;
+  overdueAmount: number | null;
   /** Sum of invoice totals excluding void invoices — a voided invoice has no receivable value. */
-  totalAmount: number;
-  outstandingAmount: number;
-  paidAmount: number;
-  draftAmount: number;
+  totalAmount: number | null;
+  outstandingAmount: number | null;
+  paidAmount: number | null;
+  draftAmount: number | null;
 };
 
 export type EngagementBilledSummary = {
@@ -98,7 +99,7 @@ export type EngagementBilledSummary = {
   byCurrency?: Array<{ currency: string | null; billedToDate: ExactMoneyAmount | null; draftedUnbilled: ExactMoneyAmount | null }>;
 };
 
-/** Why a new invoice was not compared with the not-to-exceed: adding it would mix these currencies. */
+/** Stated codes when a mixed or unknown currency prevents an over-limit comparison. */
 export type EngagementNteNotCompared = { currencies: string[] };
 
 export type EngagementNteWarning = {
@@ -233,6 +234,13 @@ function daysPastDue(dueDate: string, now: Date, timeZone: string): number | nul
   return Math.round((new Date(todayIn(timeZone, now)).getTime() - dueAt) / DAY_MS);
 }
 
+// Older arithmetic callers supply only figures with no currency field. A projected
+// database row with a missing currency, by contrast, cannot verify a money total.
+function amountsComparable(invoices: ClientInvoiceRecordLike[]) {
+  const counted = invoices.filter((row) => row.status !== "void");
+  return counted.every((row) => !("currency_code" in row)) || currencyMix(counted.map((row) => row.currency_code)).addable;
+}
+
 export function summarizeReceivables(
   invoices: ClientInvoiceRecordLike[] | null | undefined,
   nowInput: Date | string = new Date(),
@@ -240,6 +248,7 @@ export function summarizeReceivables(
 ): ClientInvoiceReceivableSummary {
   const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
 
+  const zero = amountsComparable(invoices ?? []) ? 0 : null;
   return (invoices ?? []).reduce<ClientInvoiceReceivableSummary>(
     (summary, record) => {
       const status = typeof record.status === "string" ? record.status : "draft";
@@ -252,26 +261,26 @@ export function summarizeReceivables(
         return summary;
       }
 
-      summary.totalAmount = roundCurrency(summary.totalAmount + amount);
+      if (summary.totalAmount !== null) summary.totalAmount = roundCurrency(summary.totalAmount + amount);
 
       if (status === "draft") {
         summary.draftCount += 1;
-        summary.draftAmount = roundCurrency(summary.draftAmount + amount);
+        if (summary.draftAmount !== null) summary.draftAmount = roundCurrency(summary.draftAmount + amount);
       }
 
       if (status === "paid") {
         summary.paidCount += 1;
-        summary.paidAmount = roundCurrency(summary.paidAmount + amount);
+        if (summary.paidAmount !== null) summary.paidAmount = roundCurrency(summary.paidAmount + amount);
       }
 
       if (isReceivableOutstanding(status)) {
         summary.sentCount += 1;
-        summary.outstandingAmount = roundCurrency(summary.outstandingAmount + amount);
+        if (summary.outstandingAmount !== null) summary.outstandingAmount = roundCurrency(summary.outstandingAmount + amount);
       }
 
       if (isReceivableOverdue(status, record.due_date, now, timeZone)) {
         summary.overdueCount += 1;
-        summary.overdueAmount = roundCurrency(summary.overdueAmount + amount);
+        if (summary.overdueAmount !== null) summary.overdueAmount = roundCurrency(summary.overdueAmount + amount);
       }
 
       return summary;
@@ -283,11 +292,11 @@ export function summarizeReceivables(
       paidCount: 0,
       voidCount: 0,
       overdueCount: 0,
-      overdueAmount: 0,
-      totalAmount: 0,
-      outstandingAmount: 0,
-      paidAmount: 0,
-      draftAmount: 0,
+      overdueAmount: zero,
+      totalAmount: zero,
+      outstandingAmount: zero,
+      paidAmount: zero,
+      draftAmount: zero,
     }
   );
 }
@@ -310,6 +319,7 @@ export function buildEngagementBilledSummary(
     (invoice) => engagementId !== null && invoice.engagement_id === engagementId
   );
 
+  if (!amountsComparable(scoped)) return buildEngagementBilledPosition(engagement, null, null);
   const billedAmounts: Array<number | string | null | undefined> = [];
   const draftAmounts: Array<number | string | null | undefined> = [];
   for (const invoice of scoped) {

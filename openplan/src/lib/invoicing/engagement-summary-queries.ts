@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { currencyMix, groupByCurrency } from "@/lib/money/currency-mix";
-import { parseOptionalMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
+import { compareMoney, parseOptionalMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import {
   buildEngagementBilledPosition,
@@ -51,12 +51,29 @@ async function readCountedInvoices(client: EngagementSummaryClient, scope: Engag
 /** One currency: the sums stand. More than one: no sum, and a subtotal for each currency instead. */
 function withCurrencies(summary: EngagementBilledSummary, engagementId: string, invoices: CountedInvoice[]): EngagementBilledSummary {
   const currencies = currencyMix(invoices.map((invoice) => invoice.currency_code));
-  if (currencies.addable) return { ...summary, currencies };
+  if (currencies.addable) {
+    // The RPC and the paged read are separate snapshots. Never attach a currency to
+    // a stale amount if a contributing row changed or disappeared between them.
+    const check = buildEngagementBilledSummary({ id: engagementId }, invoices);
+    for (const side of ["billedToDate", "draftedUnbilled"] as const) {
+      const total = summary[side];
+      const verified = check[side];
+      if (total !== null && (verified === null || compareMoney(total, verified) !== 0)) {
+        throw new Error("Invoices changed while their currencies were read. Reload to see the totals.");
+      }
+    }
+    return { ...summary, currencies };
+  }
   const { unavailable, ...rest } = summary;
-  return {
+  const withheld: EngagementBilledSummary = {
     ...rest, billedToDate: null, draftedUnbilled: null, remaining: null, isOverNte: null, currencies,
     ...(unavailable?.notToExceed ? { unavailable: { notToExceed: unavailable.notToExceed } } : {}),
-    byCurrency: groupByCurrency(invoices, (invoice) => invoice.currency_code).map(({ currency, rows }) => {
+  };
+  const groups = groupByCurrency(invoices, (invoice) => invoice.currency_code);
+  if (groups.length !== currencies.stated.length) return withheld;
+  return {
+    ...withheld,
+    byCurrency: groups.map(({ currency, rows }) => {
       const subtotal = buildEngagementBilledSummary({ id: engagementId }, rows);
       return { currency, billedToDate: subtotal.billedToDate, draftedUnbilled: subtotal.draftedUnbilled };
     }),
@@ -123,7 +140,10 @@ export async function loadEngagementBilledSummaries(client: EngagementSummaryCli
     const invoicesByEngagement = new Map<string, CountedInvoice[]>();
     for (const invoice of counted.data ?? []) {
       const id = invoice.engagement_id ?? "";
-      invoicesByEngagement.set(id, [...(invoicesByEngagement.get(id) ?? []), invoice]);
+      if (!id) continue;
+      const rows = invoicesByEngagement.get(id);
+      if (rows) rows.push(invoice);
+      else invoicesByEngagement.set(id, [invoice]);
     }
     const summaries = new Map<string, EngagementBilledSummary>();
     for (const entry of parsed.data.data) {
