@@ -57,9 +57,9 @@ function props(records = [invoice()], awards: FundingAwardRow[] = [], overrides:
   const linked = records.filter((item) => Boolean(item.funding_award_id));
   const summary = summarizeBillingInvoiceRecords(linked);
   return {
-    reimbursementPriorityQueue: buildBillingInvoicePriorityQueue(records, {
+    reimbursementPriorityQueue: buildBillingInvoicePriorityQueue(records, { calendar: null,
       limit: 5,
-      classifyRecord: (record, all, now) => classifyBillingInvoiceAwardSuggestion(record, all, awardRows, now),
+      classifyRecord: (record, all, now) => classifyBillingInvoiceAwardSuggestion(record, all, awardRows, now, null),
     }),
     awardLinkedInvoicesCount: linked.length, overdueLinkedInvoiceCount: summary.overdueCount,
     draftLinkedInvoiceCount: summary.draftCount, inFlightLinkedInvoiceCount: summary.submittedCount,

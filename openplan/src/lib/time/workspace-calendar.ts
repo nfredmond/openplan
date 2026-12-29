@@ -24,8 +24,8 @@
  * or CLDR's answer for the workspace's own country.
  *
  * A date-only value (`YYYY-MM-DD`) is already a calendar day and is never
- * shifted into a zone. Whether a date-only deadline has passed stays the
- * `isDeadlinePast` rule: only once that day has ended everywhere.
+ * shifted into a zone. Whether a deadline has passed is one rule,
+ * `isDeadlinePast` in `lib/work/deadlines.ts`, given this calendar.
  */
 
 import { calendarDateInTimeZone, formatWorkDeadlineDate, isDeadlinePast, validTimeZone } from "@/lib/work/deadlines";
@@ -328,19 +328,16 @@ export function isDateOnly(value: string | null | undefined): boolean {
  * Whether a recorded TIMESTAMPTZ (a close time, a decision deadline) has passed.
  *
  * An instant is compared as an instant: a call that closed at 09:00 UTC has
- * closed at 09:00 UTC, not at the end of that day anywhere. A date-only value
- * keeps the `isDeadlinePast` rule (past once the day has ended everywhere).
- * A missing value, an unparseable one, or a timestamp with no offset is not
- * past: a record with no readable deadline has not missed one.
+ * closed at 09:00 UTC, not at the end of that day anywhere, so no calendar is
+ * needed. This is `isDeadlinePast` for a column that stores a moment. A
+ * date-only value is past once the day has ended everywhere. A missing value, an
+ * unparseable one, or a timestamp with no offset is not past: a record with no
+ * readable deadline has not missed one.
  */
 export function isTimestampPast(isoInstant: string | null | undefined, now: Date): boolean {
   if (!isoInstant) return false;
   const text = String(isoInstant).trim();
-  if (DATE_ONLY.test(text)) return isDeadlinePast(text, now);
-  if (!EXPLICIT_OFFSET.test(text)) return false;
-  const parsed = new Date(text).getTime();
-  if (Number.isNaN(parsed)) return false;
-  return parsed <= now.getTime();
+  return (DATE_ONLY.test(text) || EXPLICIT_OFFSET.test(text)) && isDeadlinePast(text, now, null);
 }
 
 type IntlLocaleWithTimeZones = Intl.Locale & { getTimeZones?: () => string[] | undefined };

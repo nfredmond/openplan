@@ -128,7 +128,7 @@ export async function ReceivablesLane({
   canWriteInvoices: boolean;
 }) {
   const supabase = await createClient();
-  // Days past due count on the workspace's calendar; UTC when it cannot be read.
+  // Overdue is decided on the workspace's calendar.
   const calendarRead = loadWorkspaceCalendar(supabase, workspaceId);
   const engagementSummariesRead = loadEngagementBilledSummaries(supabase, { workspaceId });
 
@@ -217,7 +217,7 @@ export async function ReceivablesLane({
   // Sent and paid dates are kept for good, so they wait for a calendar that was read and is valid.
   const statusCalendar = verifiedCalendar(calendar);
   const engagementSummaries = await engagementSummariesRead;
-  const receivableSummary = summarizeReceivables(invoices, new Date(), calendar.timeZone);
+  const receivableSummary = summarizeReceivables(invoices, new Date(), calendar);
   const unbilledSummary = summarizeUnbilledTime(timeEntries);
 
   const engagementTitleById = new Map(engagements.map((engagement) => [engagement.id, engagement.title]));

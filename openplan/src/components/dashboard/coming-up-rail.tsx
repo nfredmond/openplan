@@ -59,11 +59,15 @@ function monthLabel(dueOn: string) {
   });
 }
 
-function relativeDays(dueOn: string, today: string): string {
+function relativeDays(dueOn: string, today: string, overdue: boolean): string {
   const days = Math.round((Date.parse(`${dueOn}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
-  if (days === 0) return "Today";
+  if (overdue) {
+    if (days >= 0) return "Overdue today";
+    return days === -1 ? "1 day overdue" : `${-days} days overdue`;
+  }
+  // With no workspace time zone, a day can still be open somewhere after it ends in UTC.
+  if (days <= 0) return "Today";
   if (days === 1) return "Tomorrow";
-  if (days < 0) return days === -1 ? "1 day overdue" : `${-days} days overdue`;
   return `In ${days} days`;
 }
 
@@ -85,7 +89,7 @@ function Row({ item, today, overdue }: { item: ComingUpItem; today: string; over
           <span>{COMING_UP_KIND_LABELS[item.kind]}</span>
           {item.projectName ? <span className="truncate">{item.projectName}</span> : null}
           <span className={overdue ? "dashboard-rail-overdue" : undefined}>
-            {relativeDays(item.dueOn, today)}
+            {relativeDays(item.dueOn, today, overdue)}
           </span>
           {item.otherDate ? <span>{item.otherDate}</span> : null}
         </p>

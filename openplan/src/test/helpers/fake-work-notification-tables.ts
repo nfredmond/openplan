@@ -8,7 +8,7 @@ import path from "node:path";
  * 1. IT APPLIES THE FILTERS. A recorder that returns its fixture whatever was
  *    asked (`.eq()` ignored) is this repo's recorded reason 34 of 64 mutations
  *    tested nothing: the assertion passes with the filter deleted. So `eq`,
- *    `neq`, `not(is null)`, `not(in …)`, `lte`, `in`, `order` and `limit` all
+ *    `neq`, `not(is null)`, `not(in …)`, `lte`, `in`, `order`, `limit` and `range` all
  *    do what they say, and a fixture row that should have been filtered out is
  *    genuinely absent.
  *
@@ -132,7 +132,10 @@ export type RecordedRead = {
   select: string;
   filters: Filter[];
   order: { column: string; ascending: boolean } | null;
+  /** The tie-breaks after `order`. */
+  thenBy: Array<{ column: string; ascending: boolean }>;
   limit: number | null;
+  range: [from: number, toInclusive: number] | null;
 };
 
 /** The selected columns of a stored value, an embedded record or a list of them. */
@@ -192,6 +195,8 @@ export type FakeWorkDbOptions = {
   reminderWriteResult?: (envelope: Row) => unknown;
   activateBeforeWrite?: boolean;
   rpcMaxRows?: number;
+  /** PostgREST's `max_rows` for a table read. */
+  maxRows?: number;
 };
 
 export class FakeWorkDb {
@@ -211,6 +216,7 @@ export class FakeWorkDb {
   private readonly reminderWriteResult?: (envelope: Row) => unknown;
   private readonly activateBeforeWrite: boolean;
   private readonly rpcMaxRows: number;
+  private readonly maxRows: number;
   private outboxSequence = 0;
 
   constructor(options: FakeWorkDbOptions) {
@@ -224,6 +230,7 @@ export class FakeWorkDb {
     this.reminderWriteResult = options.reminderWriteResult;
     this.activateBeforeWrite = options.activateBeforeWrite ?? false;
     this.rpcMaxRows = options.rpcMaxRows ?? 1000;
+    this.maxRows = options.maxRows ?? 1000;
   }
 
   async rpc(name: string, args?: { p_rows: readonly Row[] }) {
@@ -338,7 +345,7 @@ export class FakeWorkDb {
   }
 
   private query(table: string, columns: string) {
-    const record: RecordedRead = { table, select: columns, filters: [], order: null, limit: null };
+    const record: RecordedRead = { table, select: columns, filters: [], order: null, thenBy: [], limit: null, range: null };
     this.reads.push(record);
 
     const resolve = () => {
@@ -350,10 +357,15 @@ export class FakeWorkDb {
         record.filters.every((filter) => passes(row, filter))
       );
       if (record.order) {
-        const { column, ascending } = record.order;
-        rows = [...rows].sort((left, right) => compare(left[column], right[column]) * (ascending ? 1 : -1));
+        const keys = [record.order, ...record.thenBy];
+        rows = [...rows].sort((left, right) =>
+          keys.reduce((found, { column, ascending }) => found || compare(left[column], right[column]) * (ascending ? 1 : -1), 0)
+        );
       }
       if (record.limit !== null) rows = rows.slice(0, record.limit);
+      if (record.range) rows = rows.slice(record.range[0], record.range[1] + 1);
+      // The server's own cap, which it applies without an error.
+      rows = rows.slice(0, this.maxRows);
       return { data: rows.map((row) => selected(row, columns) as Row), error: null };
     };
 
@@ -393,11 +405,16 @@ export class FakeWorkDb {
         return chain;
       },
       order(column: string, options: { ascending: boolean }) {
-        record.order = { column, ascending: options.ascending };
+        if (record.order) record.thenBy.push({ column, ascending: options.ascending });
+        else record.order = { column, ascending: options.ascending };
         return chain;
       },
       limit(count: number) {
         record.limit = count;
+        return chain;
+      },
+      range(from: number, toInclusive: number) {
+        record.range = [from, toInclusive];
         return chain;
       },
       maybeSingle: async () => {

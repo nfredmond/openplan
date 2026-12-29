@@ -107,10 +107,8 @@ describe("the deadline convention is shared, not copied", () => {
     expect(queueOverdue.get("m-mine")).toBe(false);
     expect(controlsOverdue.get("project-milestone-m-mine")).toBe(false);
 
-    // The boundary is the same on both: a deadline AT the current instant has
-    // not passed.
-    expect(deadlines.isDeadlinePast("2026-08-11T12:00:00Z", new Date("2026-08-11T12:00:00Z"))).toBe(
-      false
-    );
+    // A moment has passed from that moment on, as `isTimestampPast` says.
+    expect(deadlines.isDeadlinePast("2026-08-11T12:00:00Z", new Date("2026-08-11T12:00:00Z"), null)).toBe(true);
+    expect(deadlines.isDeadlinePast("2026-08-11T12:00:01Z", new Date("2026-08-11T12:00:00Z"), null)).toBe(false);
   });
 });

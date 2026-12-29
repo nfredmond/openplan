@@ -19,6 +19,7 @@ import {
   WS_B,
   type Db,
 } from "./helpers/fake-my-work-tables";
+import { calendarIn } from "./helpers/workspace-calendar";
 
 /**
  * The date an award's money lapses, in My Work and the dashboard's Coming up.
@@ -142,7 +143,7 @@ describe("my work, award spend-by dates", () => {
   it("falls in a Pacific window that ends on its Pacific day", async () => {
     const read = async (timeZone: string, bounds: { dueBefore?: string; dueOnOrAfter?: string; dueOnOrBefore?: string; datedOnly?: boolean }) => {
       const { client } = createFakeSupabase(seededDb());
-      const result = await loadMyWork(client, { workspaceId: WS_A, userId: ME, roster: ROSTER, now: new Date("2026-08-11T12:00:00Z"), timeZone, ...bounds });
+      const result = await loadMyWork(client, { workspaceId: WS_A, userId: ME, roster: ROSTER, now: new Date("2026-08-11T12:00:00Z"), calendar: calendarIn(timeZone), ...bounds });
       return idsOf(spendBy(result.items));
     };
     const window = { dueOnOrAfter: "2026-08-11", dueOnOrBefore: "2026-09-30", datedOnly: true };

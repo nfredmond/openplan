@@ -6,6 +6,7 @@ import {
 } from "@/lib/invoicing/invoice-records";
 import { ContractCashPosition } from "@/components/invoicing/contracts/cash-position";
 import { createClient } from "@/lib/supabase/server";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { insetClass, looksLikePendingSchema, registerFigureNotes, registerFigures } from "./invoicing-page-helpers";
 
 /**
@@ -22,10 +23,13 @@ import { insetClass, looksLikePendingSchema, registerFigureNotes, registerFigure
 // A capped or incomplete register cannot establish the workspace balance.
 export async function InvoicingCashStrip({ workspaceId }: { workspaceId: string }) {
   const supabase = await createClient();
-  const reimbursementRead = await supabase
-    .from("billing_invoice_records")
-    .select("id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code", { count: "exact" })
-    .eq("workspace_id", workspaceId);
+  const [reimbursementRead, calendar] = await Promise.all([
+    supabase
+      .from("billing_invoice_records")
+      .select("id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code", { count: "exact" })
+      .eq("workspace_id", workspaceId),
+    loadWorkspaceCalendar(supabase, workspaceId),
+  ]);
 
   const reimbursementPending = Boolean(reimbursementRead.error) && looksLikePendingSchema(reimbursementRead.error?.message);
   const reimbursementUnavailable =
@@ -37,7 +41,7 @@ export async function InvoicingCashStrip({ workspaceId }: { workspaceId: string 
   const reimbursementSummary = summarizeBillingInvoiceRecords(reimbursementRecords);
   // The amount and the count beside it cover outstanding requests only, so the
   // overdue ones are split the same way: a draft past its due date is in neither.
-  const overdueRecords = filterBillingInvoiceRecordsByOverdueStatus(reimbursementRecords, "overdue");
+  const overdueRecords = filterBillingInvoiceRecordsByOverdueStatus(reimbursementRecords, "overdue", calendar);
   const overdueOutstanding = overdueRecords.filter((record) => isOutstandingStatus(record.status ?? ""));
   const overdueDrafts = overdueRecords.filter((record) => !isOutstandingStatus(record.status ?? ""));
 

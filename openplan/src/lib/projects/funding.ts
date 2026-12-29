@@ -1,4 +1,4 @@
-import { latestTodayAnywhere } from "@/lib/time/workspace-calendar";
+import { isTimestampPast, latestTodayAnywhere } from "@/lib/time/workspace-calendar";
 import { reportReviewSuffix } from "@/lib/projects/report-review-scope";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, type ComparableFunding, type ComparableAward } from "@/lib/grants/award-handoff";
@@ -720,13 +720,15 @@ export function buildProjectFundingProfileScan(input: {
       nextAction: "Add the next obligation deadline before calling the award stack operations-ready.",
       amount: null,
     });
-  } else if (obligationDaysUntil < 0) {
+  } else if (isTimestampPast(summary.nextObligationAt, now)) {
     lanes.push({
       id: "obligation",
       label: "Obligation timing",
       status: "blocked",
       statusLabel: "Overdue",
-      detail: `Next obligation date is ${Math.abs(obligationDaysUntil)} day${Math.abs(obligationDaysUntil) === 1 ? "" : "s"} overdue.`,
+      detail: obligationDaysUntil < 0
+        ? `Next obligation date is ${Math.abs(obligationDaysUntil)} day${Math.abs(obligationDaysUntil) === 1 ? "" : "s"} overdue.`
+        : "The next obligation date has passed.",
       nextAction: "Review the award file and update obligation posture before relying on this profile for closeout or RTP readiness.",
       amount: null,
     });

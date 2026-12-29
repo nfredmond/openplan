@@ -47,7 +47,7 @@ import { collectUnlessPending, laneOutcome, laneRows, looksLikePendingSchema } f
 import { countedReadWithheldReason, loadObligationCompletedOnByAwardId } from "./_components/_funding-reads";
 import { loadEngagementCampaignsCoveringProject } from "@/lib/engagement/campaign-projects";
 import { compareDateValues, invoicePriority, latestKnownDate, milestonePriority, submittalPriority } from "./_components/_ordering";
-import { isDeadlinePast, submittalDeadline } from "@/lib/work/deadlines";
+import { isDeadlinePast, isInvoiceOverdue, submittalDeadline } from "@/lib/work/deadlines";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { loadProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { resolveRtpPriorityFrameworkForWorkspace } from "@/lib/rtp/priority-framework-binding";
@@ -737,32 +737,32 @@ export default async function ProjectDetailPage({
 
   const now = new Date();
   const prioritizedMilestones = [...milestones].sort((left, right) => {
-    const priorityDiff = milestonePriority(left, now) - milestonePriority(right, now);
+    const priorityDiff = milestonePriority(left, now, workspaceCalendar) - milestonePriority(right, now, workspaceCalendar);
     if (priorityDiff !== 0) return priorityDiff;
     return compareDateValues(left.target_date, right.target_date);
   });
   const prioritizedSubmittals = [...submittals].sort((left, right) => {
-    const priorityDiff = submittalPriority(left, now, timeZone) - submittalPriority(right, now, timeZone);
+    const priorityDiff = submittalPriority(left, now, workspaceCalendar) - submittalPriority(right, now, workspaceCalendar);
     if (priorityDiff !== 0) return priorityDiff;
     return compareDateValues(left.due_date, right.due_date);
   });
   const prioritizedProjectInvoices = [...projectInvoices].sort((left, right) => {
-    const priorityDiff = invoicePriority(left, now) - invoicePriority(right, now);
+    const priorityDiff = invoicePriority(left, now, workspaceCalendar) - invoicePriority(right, now, workspaceCalendar);
     if (priorityDiff !== 0) return priorityDiff;
     return compareDateValues(left.due_date, right.due_date);
   });
   const firstBlockedMilestone = prioritizedMilestones.find((milestone) => milestone.status === "blocked") ?? null;
   const firstOverdueMilestone =
     prioritizedMilestones.find(
-      (milestone) => milestone.status !== "complete" && isDeadlinePast(milestone.target_date, now)
+      (milestone) => milestone.status !== "complete" && isDeadlinePast(milestone.target_date, now, workspaceCalendar)
     ) ?? null;
   const firstOverdueSubmittal =
     prioritizedSubmittals.find(
-      (submittal) => isDeadlinePast(submittalDeadline(submittal, timeZone), now)
+      (submittal) => isDeadlinePast(submittalDeadline(submittal, timeZone), now, workspaceCalendar)
     ) ?? null;
   const firstOverdueInvoice =
     prioritizedProjectInvoices.find(
-      (invoice) => !["paid", "rejected"].includes(invoice.status) && isDeadlinePast(invoice.due_date, now)
+      (invoice) => isInvoiceOverdue(invoice.status, invoice.due_date, now, workspaceCalendar)
     ) ?? null;
   const submittalAwards = fundingAwards.map(({ id, title }) => ({ id, title }));
   if(fundingAwards.some((a)=>a.latest_handoff_revision_id) && (awardInvoicesResult.error || awardInvoicesResult.count!==awardInvoicesResult.data?.length))return <p>Complete managed award invoice history is unavailable. Claim coverage remains unassessed.</p>;
@@ -811,7 +811,7 @@ export default async function ProjectDetailPage({
   const constrainedRtpLinkCount = existingRtpLinks.filter((link) => link.portfolioRole === "constrained").length;
   const illustrativeRtpLinkCount = existingRtpLinks.filter((link) => link.portfolioRole === "illustrative").length;
   const candidateRtpLinkCount = existingRtpLinks.filter((link) => link.portfolioRole === "candidate").length;
-  const invoiceSummary = summarizeBillingInvoiceRecords(projectInvoiceTotalsWithheldReason ? [] : projectInvoices);
+  const invoiceSummary = summarizeBillingInvoiceRecords(projectInvoiceTotalsWithheldReason ? [] : projectInvoices, now, workspaceCalendar);
   const invoiceSummaryByFundingAwardId = new Map(
     fundingAwards.map((award) => [
       award.id,
@@ -946,7 +946,7 @@ export default async function ProjectDetailPage({
       recommendedReportTitle: recommendedReport?.title ?? null,
     },
     now,
-    timeZone
+    workspaceCalendar
   );
 
   if (crashRead.state === "unavailable") {

@@ -185,6 +185,17 @@ describe("the deadline sweep cron route", () => {
     expect(heartbeatUpsertMock.mock.calls[0][0]).toMatchObject({ job_name: "sweep-deadlines" });
   });
 
+  it("stamps the heartbeat when a very long backlog was cut short, and logs which source it was", async () => {
+    // Reminders ran. Holding the heartbeat back would email the site owner that they had stopped.
+    const { invoice_due } = emptyResult().perSource;
+    expect(invoice_due.truncated).toBe(true);
+    sweepMock.mockResolvedValue({ ...emptyResult(), perSource: { invoice_due } });
+    await GET(request({ authorization: `Bearer ${SECRET}` }));
+
+    expect(heartbeatUpsertMock).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(auditInfoMock.mock.calls.at(-1))).toContain("invoice_due");
+  });
+
   it("does NOT stamp the heartbeat when the notification write failed — a failed run is not a run", async () => {
     sweepMock.mockResolvedValue({ ...emptyResult(), writeError: "the reminder write threw" });
 
