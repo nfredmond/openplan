@@ -1,3 +1,4 @@
+import { declineConfirmation, confirmDestructiveAction } from "./helpers/confirm-dialog";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClaimDecisionControls, type ClaimDecisionClaim } from "@/components/measures/claim-decision-controls";
@@ -94,6 +95,19 @@ describe("retention payment focus", () => {
 // Real controls and useMeasureSubmit reach fetch. These tests do not establish
 // database permissions, native browser key defaults, hit targets or layout.
 describe("claim decision actions", () => {
+  it("only removes the draft after confirmation",async()=>{
+    const request=vi.spyOn(globalThis,"fetch").mockResolvedValue(Response.json({ok:true}));
+    render(controls());
+    const discard=()=>fireEvent.click(screen.getByRole("button",{name:"Discard draft"}));
+    discard();
+    expect(request).not.toHaveBeenCalled();
+    await declineConfirmation();
+    expect(request).not.toHaveBeenCalled();
+    discard();
+    await confirmDestructiveAction();
+    await waitFor(()=>expect(request).toHaveBeenCalledOnce());
+    expect(request.mock.calls[0][1]?.method).toBe("DELETE");
+  });
   it.each([
     ["draft", "Submit claim", "Confirm submission", "submitted", "Submitted"],
     ["submitted", "Start review", "Confirm review", "under_review", "Under review"],

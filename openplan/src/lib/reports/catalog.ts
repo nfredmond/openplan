@@ -44,7 +44,7 @@ export type ReportPacketFreshness = {
   detail: string;
 };
 
-export type ReportFreshnessFilter = "all" | "refresh" | "missing" | "current";
+export type ReportFreshnessFilter = "all" | "refresh" | "missing" | "current" | "funding";
 export type ReportPostureFilter =
   | "all"
   | "evidence-backed"
@@ -200,15 +200,18 @@ export function normalizeReportFreshnessFilter(
     case "refresh":
     case "missing":
     case "current":
+    case "funding":
       return value;
     default:
       return "all";
   }
 }
 
+/** A packet whose funding was not compared is never current. "funding" finds those packets. */
 export function matchesReportFreshnessFilter(
   filter: ReportFreshnessFilter,
-  freshnessLabel: string
+  freshnessLabel: string,
+  fundingUnchecked: boolean
 ) {
   switch (filter) {
     case "refresh":
@@ -216,7 +219,9 @@ export function matchesReportFreshnessFilter(
     case "missing":
       return freshnessLabel === PACKET_FRESHNESS_LABELS.NO_PACKET;
     case "current":
-      return freshnessLabel === PACKET_FRESHNESS_LABELS.CURRENT;
+      return freshnessLabel === PACKET_FRESHNESS_LABELS.CURRENT && !fundingUnchecked;
+    case "funding":
+      return fundingUnchecked;
     default:
       return true;
   }

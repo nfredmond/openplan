@@ -1,7 +1,7 @@
 import { Suspense, use, type ReactNode } from "react";
 
 import { WorkNotificationInboxPanel } from "@/components/my-work/notification-inbox";
-import { loadWorkNotifications } from "@/lib/notifications/work";
+import { applicationRemindersAreOff, loadWorkNotifications } from "@/lib/notifications/work";
 import {
   CRON_JOB_SWEEP_DEADLINES,
   classifyCronFreshness,
@@ -42,6 +42,8 @@ export default async function MyWorkLayout({ children }: { children: ReactNode }
 }
 
 async function readReminders(supabase: Awaited<ReturnType<typeof getRenderUser>>["supabase"], userId: string) {
+  // Only the service role can read the sweep's heartbeat and what the database sends.
+  const service = createServiceRoleClient();
   return Promise.all([
     loadWorkNotifications(supabase, userId, {
       // The roster checks this person's membership before reading anyone else.
@@ -53,16 +55,16 @@ async function readReminders(supabase: Awaited<ReturnType<typeof getRenderUser>>
         ? await loadWorkspaceReminderPreference(supabase, membership.workspace_id)
         : null,
     })),
-    // Only the service role can read the deployment-wide sweep heartbeat.
     readCronHeartbeatAt(
-      createServiceRoleClient() as unknown as Parameters<typeof readCronHeartbeatAt>[0],
+      service as unknown as Parameters<typeof readCronHeartbeatAt>[0],
       CRON_JOB_SWEEP_DEADLINES
     ),
+    applicationRemindersAreOff(service),
   ]);
 }
 
 function ReminderPanels({ reminders }: { reminders: ReturnType<typeof readReminders> }) {
-  const [inbox, { membership, reminderPreference }, heartbeat] = use(reminders);
+  const [inbox, { membership, reminderPreference }, heartbeat, closingRemindersOff] = use(reminders);
   return (
     <>
       <WorkNotificationInboxPanel
@@ -70,6 +72,9 @@ function ReminderPanels({ reminders }: { reminders: ReturnType<typeof readRemind
         sweepFreshness={classifyCronFreshness(heartbeat)}
         advanceDays={reminderPreference?.preference.advanceDays ?? 7}
       />
+      {closingRemindersOff ? (
+        <p className="module-note">Application closing reminders are off. Closing dates are in the work list above.</p>
+      ) : null}
       {reminderPreference ? (
         <details data-testid="reminder-settings">
           <summary className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">

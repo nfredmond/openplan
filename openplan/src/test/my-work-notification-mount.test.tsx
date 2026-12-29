@@ -10,6 +10,8 @@ const heartbeatState = vi.hoisted(() => ({
   // the rows-present tests do not reach the freshness branch at all.
   lastSucceededAt: null as string | null,
   reads: [] as string[],
+  // What the database says about application closing reminders.
+  closing: { data: true, error: null } as { data: unknown; error: { code?: string; message: string } | null },
 }));
 
 let inboxPending: Promise<void> | null = null;
@@ -33,6 +35,7 @@ vi.mock("@/lib/supabase/server", () => ({
   // role is the work_notifications read; that isolation is asserted behaviorally
   // below (the reminder comes from the caller's client).
   createServiceRoleClient: () => ({
+    rpc: async () => heartbeatState.closing,
     from: (table: string) => {
       heartbeatState.reads.push(table);
       return {
@@ -111,6 +114,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   heartbeatState.lastSucceededAt = null;
   heartbeatState.reads = [];
+  heartbeatState.closing = { data: true, error: null };
 });
 
 describe("/my-work mounts the reminder panel", () => {
@@ -204,5 +208,24 @@ describe("/my-work mounts the reminder panel", () => {
     await act(async () => { render(await MyWorkLayout({ children: <div /> })); });
 
     expect(await screen.findByText(/not running/i)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["on", { data: true, error: null }, false],
+    ["off", { data: false, error: null }, true],
+    ["not in this database yet", { data: null, error: { code: "PGRST202", message: "Could not find the function public.work_notification_kind_activation without parameters in the schema cache" } }, true],
+    ["unknown during an outage", { data: null, error: { code: "PGRST002", message: "Could not query the database for the schema cache. Retrying." } }, false],
+    ["unreadable", { data: null, error: { message: "timeout" } }, false],
+  ])("says closing reminders are off only when they are: %s", async (_name, closing, said) => {
+    heartbeatState.closing = closing;
+    heartbeatState.lastSucceededAt = new Date().toISOString();
+    const fake = new FakeWorkDb({ tables: { work_notifications: [] } });
+    createClientMock.mockReturnValue(
+      Object.assign(fake, { auth: { ...fake.auth, getUser: async () => ({ data: { user: { id: ALICE } } }) } })
+    );
+
+    await act(async () => { render(await MyWorkLayout({ children: <div /> })); });
+
+    expect(Boolean(screen.queryByText(/Application closing reminders are off/))).toBe(said);
   });
 });

@@ -185,6 +185,7 @@ describe("a correction", () => {
     expect(screen.getByText(MOVED).parentElement).toHaveTextContent("Hours: saved 3, yours 4");
     expect(box(HOURS)).toHaveValue("4");
     fireEvent.click(screen.getByRole("button", { name: "Discard mine" }));
+    expect(box("ID in your own books")).toHaveFocus();
     expect(screen.queryByText(MOVED)).toBeNull();
     expect(box(HOURS)).toHaveValue("3");
     expect(localStorage.getItem(COPY)).toBeNull();
@@ -219,26 +220,69 @@ describe("a correction", () => {
     expect(screen.getByRole("button", { name: "Save correction" })).toBeDisabled();
   });
 
-  it("corrects a settlement entry against the version a retry saved", async () => {
-    const { state, sent, open } = page(lost, () => { state.closeout!.settlements.push({ ...first, id: id(72), version: 2, content: { ...first.content, amount: "30.00" } }); return Response.json({}); });
+  it("does not offer a kept entry whose amount was saved with commas", async () => {
+    for (const [amount, offered] of [["$1,000.00", false], ["$1,000.01", true]] as const) {
+      const { state, open } = page(), expense = { category: "expense" as const, hours: null };
+      state.actuals = [actual(1, "0", { ...expense, amount: "20.00" }), actual(2, "0", { ...expense, amount: "1000.00" })];
+      localStorage.setItem(COPY, JSON.stringify({ ...state.actuals[1].command, amount, draftVersion: 1 }));
+      const view = open();
+      await openActuals();
+      await correct();
+      expect(!!screen.queryByText(MOVED)).toBe(offered);
+      expect(localStorage.getItem(COPY) !== null).toBe(offered);
+      view.unmount();
+      localStorage.clear();
+    }
+  });
+
+  it.each(["retry", "edited again", "another tab"])("compares a settlement correction with the saved version after %s", async (scenario) => {
+    const conflict=scenario==="another tab", edited=scenario==="edited again";
+    const { state, sent } = page(...(conflict?[]:[lost]), () => {
+      state.closeout!.settlements.push({ ...first, id: id(72), version: 2, content: { ...first.content, amount: conflict?"25.50":"30.00", correctionEvidence:"Typing error" } });
+      return conflict?Response.json({error:"The entry changed."},{status:409}):Response.json({});
+    });
     const first = { id: id(71), version: 1, content: { eventId: id(70), sourceKey: "P-1", direction: "outgoing" as const, invoiceId: id(2), invoiceVersion: "v", date: "2026-09-08", kind: "payment" as const, amount: "20.00", currency: "USD", state: "recorded" as const, documentId: id(6), sourceReference: "Ledger", correctionEvidence: "", legacyActualId: null }, source_receipt: { id: id(6), checksum: "a", storageRef: "", bytes: null }, created_at: "2026-09-08T00:00:00Z" };
-    state.documents = [{ id: id(6), title: "Receipt", checksum: null }];
+    state.originalDocumentIds = [id(6)];
+    state.documents = [{ id: id(6), title: "Receipt", checksum: "a".repeat(64) }];
     state.invoices = [{ id: id(2), invoice_number: "INV-1", status: "sent", subtotal_amount: "100.00", retention_amount: "0.00", currency_code: "USD", invoice_date: "2026-09-01", sent_date: "2026-09-01", updated_at: "v" }];
     state.closeout = { settlements: [first], deliverableEvents: [], versions: [], inputHash: "c".repeat(64) };
-    open();
+    render(<ContractManagement userId="planner" initial={structuredClone(state)}/>);
     fireEvent.click(screen.getByRole("button", { name: "Settlement" }));
     fireEvent.click(screen.getByRole("button", { name: /^Correct payment/ }));
+    expect(screen.getByLabelText("Invoice")).toHaveFocus();
     type("Amount", "30.00");
     type("Reason for the correction", "Typing error");
     type("Supporting document", id(6));
     const submit = () => fireEvent.submit(box("Amount").form!);
     submit();
+    if(conflict){
+      expect(await screen.findByText(MOVED)).toHaveTextContent("$25.50");
+      expect(box("Amount")).toHaveValue("30.00");
+      fireEvent.click(screen.getByRole("button",{name:"Discard mine"}));
+      expect(box("Amount")).toHaveValue("25.50");
+      expect(screen.getByLabelText("Invoice")).toHaveFocus();
+      expect(sent).toHaveLength(1);
+      return;
+    }
     await screen.findByText(/may have gone through/);
-    type("Amount", "40.00");
+    if(edited)type("Amount", "40.00");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    if(!edited){
+      await waitFor(()=>expect(screen.queryByText("Correct a settlement entry")).toBeNull());
+      expect(screen.queryByText(MOVED)).toBeNull();
+      expect(box("Amount")).toHaveValue("");
+      return;
+    }
     expect(await screen.findByText(MOVED)).toHaveTextContent("Payment, $30.00, 2026-09-08");
+    await screen.findByText("Saved.");
     submit();
     await waitFor(() => expect(sent).toHaveLength(3));
+    // Said beside the button that opened the form, which keeps focus.
+    const correct=screen.getByRole("button",{name:/^Correct payment/});
+    await waitFor(()=>expect(correct.nextElementSibling).toHaveTextContent("Saved."));
+    await settle();
+    expect(correct).toHaveFocus();
+    expect(screen.getAllByText("Saved.")).toHaveLength(1);
     expect(sent[2]).toMatchObject({ expectedVersion: 2, content: { eventId: id(70), amount: "40.00" } });
   });
 });
@@ -307,6 +351,14 @@ describe("what differs from the saved version", () => {
       { label: "Task 1, fee", saved: "10.00", mine: "empty" },
       { label: "Task 1, person 1, staff", saved: "Ana", mine: "Ben" },
       { label: "Task 2", saved: "not there", mine: "Survey" },
+    ]);
+  });
+  it("reads a typed amount as the figure it is, and still lists a cent of difference", () => {
+    const saved = { amount: "1000.00", hours: "3.00", description: "1000.00" };
+    expect(changes(saved, { ...saved, amount: "$1,000", hours: "3" }, names)).toEqual([]);
+    expect(changes(saved, { ...saved, amount: "$1,000.01", description: "$1,000" }, names)).toEqual([
+      { label: "Amount", saved: "1000.00", mine: "$1,000.01" },
+      { label: "Description", saved: "1000.00", mine: "$1,000" },
     ]);
   });
   it("leaves out what the form sends with a save", () => {

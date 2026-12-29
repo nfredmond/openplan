@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { LIVE_RLS } from "./local-supabase-env";
 import { resolveLocalDbContainer } from "./helpers/live-catalog";
@@ -9,7 +9,7 @@ import { resolveLocalDbContainer } from "./helpers/live-catalog";
 // Authored for an explicitly selected isolated stack. These tests do not run
 // in ordinary source checks. Each fixture and injected failure rolls back.
 const live = LIVE_RLS ? describe : describe.skip;
-live("grant deadline changes, atomic retention and access (20261018000001)", () => {
+live("grant deadline changes, atomic retention and access (20261018000001, 20261229040000)", () => {
   let container: string;
   beforeAll(() => {
     if (process.env.GITHUB_ACTIONS !== "true" && !isAbsolute(process.env.OPENPLAN_SUPABASE_WORKDIR ?? "")) {
@@ -59,15 +59,21 @@ live("grant deadline changes, atomic retention and access (20261018000001)", () 
         ('award_expenditure_due','funding_awards','@award','Same award')) AS v(kind,subject_table,subject_id,title);
     $f$;`;
 
-  function activationProposal() {
-    return readFileSync(join(process.cwd(), "..", "docs/reviews/2026-10-18-grant-deadline-alerts/20261018000004_work_notification_kind_activation.sql"), "utf8")
-      .replace(/^BEGIN;|^COMMIT;/gm, "");
-  }
+  // The database as 20261018000001 left it, put back inside the transaction.
+  const firstStage = `
+    CREATE UNIQUE INDEX ux_work_notifications_subject_recipient
+      ON public.work_notifications (subject_table, subject_id, recipient_user_id, due_on);
+    CREATE OR REPLACE FUNCTION public.work_notification_kind_activation()
+    RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$ SELECT false; $$;`;
+  const activation = readFileSync("supabase/migrations/20261229040000_application_closing_reminders.sql", "utf8")
+    .replace(/^BEGIN;|^COMMIT;/gm, "");
+  /** The first stage, then this release's own file when the test asks for it. */
+  const stage = (active: boolean) => `${firstStage}${active ? activation : ""}`;
 
   it.each([[false, 1000], [true, 1000], [false, 100], [true, 100]] as const)(
     "keeps the whole scalar envelope under the REST relational row-cap model, active=%s cap=%s", (active, cap) => exercise(`
       INSERT INTO public.projects(id,workspace_id,name) VALUES('@project',pg_temp.grant_workspace(),'Scalar cap fixture');
-      ${active ? activationProposal() : ""}
+      ${stage(active)}
       SET LOCAL ROLE service_role;
       DO $$ DECLARE request_rows jsonb; envelope jsonb; new_row jsonb; BEGIN
         PERFORM pg_temp.assert_grant((SELECT NOT p.proretset AND p.prorettype='jsonb'::regtype
@@ -118,6 +124,7 @@ live("grant deadline changes, atomic retention and access (20261018000001)", () 
     [true, null], [true, "award_obligation_due"], [true, "award_expenditure_due"],
   ] as const)("classifies every same-award kind and unrelated deliverable, active=%s retained=%s", (active, retainedKind) => exercise(`
     ${awardFixture}
+    ${firstStage}
     DO $$ BEGIN
       IF ${retainedKind ? `'${retainedKind}'` : "NULL"} IS NOT NULL THEN
         INSERT INTO public.work_notifications(workspace_id,recipient_user_id,kind,subject_table,subject_id,project_id,due_on,title,body)
@@ -125,7 +132,7 @@ live("grant deadline changes, atomic retention and access (20261018000001)", () 
           ON CONFLICT(subject_table,subject_id,recipient_user_id,due_on) DO NOTHING;
       END IF;
     END $$;
-    ${active ? activationProposal() : ""}
+    ${active ? activation : ""}
     SET LOCAL ROLE service_role;
     DO $$ DECLARE envelope jsonb; outcomes jsonb; repeated jsonb; BEGIN
       envelope := public.insert_work_notification_reminders(pg_temp.reminder_batch());
@@ -222,6 +229,7 @@ live("grant deadline changes, atomic retention and access (20261018000001)", () 
     END $$;`));
 
   it("keeps old and targeted writers idempotent after stage one without 42P10", () => exercise(`
+    ${firstStage}
     SET LOCAL ROLE service_role;
     DO $$ DECLARE conflict_columns text; BEGIN
       PERFORM pg_temp.assert_grant(public.work_notification_kind_activation()=false,'Stage one activated application reminders');
@@ -251,21 +259,42 @@ live("grant deadline changes, atomic retention and access (20261018000001)", () 
     END $$;
     RESET ROLE;`));
 
+  it("is installed: application reminders are on and only the key that includes the kind is left", () => exercise(`
+    DO $$ BEGIN
+      PERFORM pg_temp.assert_grant(public.work_notification_kind_activation(),'Application reminders are off');
+      PERFORM pg_temp.assert_grant(to_regclass('public.ux_work_notifications_subject_recipient') IS NULL,'Old key remains');
+      PERFORM pg_temp.assert_grant(to_regclass('public.ux_work_notifications_subject_recipient_kind') IS NOT NULL,'Kind key missing');
+    END $$;`));
+
+  it.each([
+    ["already installed", ""],
+    ["old key missing", `${firstStage} DROP INDEX public.ux_work_notifications_subject_recipient;`],
+    ["old key on other columns", `${firstStage} DROP INDEX public.ux_work_notifications_subject_recipient;
+      CREATE UNIQUE INDEX ux_work_notifications_subject_recipient ON public.work_notifications (subject_id, subject_table, recipient_user_id, due_on, id);`],
+    ["kind key missing", `${firstStage} DROP INDEX public.ux_work_notifications_subject_recipient_kind;`],
+  ])("refuses to install over a database it does not expect: %s", (_name, setup) => {
+    expect(() => exercise(`${setup} ${activation}`)).toThrow("work_notification_activation_requires_corrected_stage_one");
+  });
+
   it("activates distinct same-instant kinds without breaking the bridge and records the old-writer rollback limit", () => {
-    // Exercise the exact proposal inside this rollback-only fixture. It remains
-    // outside migration up and does not write migration history.
-    const proposal = activationProposal();
+    // Runs the exact migration file inside this rollback-only fixture.
     exercise(`
+      ${firstStage}
       DO $$ BEGIN
-        PERFORM pg_temp.assert_grant(public.work_notification_kind_activation()=false,'Expected stage one before proposal');
+        PERFORM pg_temp.assert_grant(public.work_notification_kind_activation()=false,'Expected stage one before the migration');
       END $$;
       INSERT INTO public.work_notifications(workspace_id,recipient_user_id,kind,subject_table,subject_id,due_on,title,body)
         VALUES(pg_temp.grant_workspace(),'@creator','grant_decision_due','funding_opportunities','@opportunity','2026-10-18','Synthetic decision','Retained decision')
         ON CONFLICT(subject_table,subject_id,recipient_user_id,due_on,kind) DO NOTHING;
-      ${proposal}
+      CREATE TEMP TABLE reminders_before ON COMMIT DROP AS SELECT * FROM public.work_notifications;
+      ${activation}
+      DO $$ BEGIN
+        PERFORM pg_temp.assert_grant((SELECT count(*)>=3 FROM reminders_before) AND NOT EXISTS(
+          (TABLE reminders_before EXCEPT TABLE public.work_notifications) UNION ALL (TABLE public.work_notifications EXCEPT TABLE reminders_before)),'The migration changed a reminder');
+      END $$;
       UPDATE public.funding_opportunities SET decision_due_at=closes_at WHERE id='@opportunity';
       DO $$ DECLARE attempt integer; BEGIN
-        PERFORM pg_temp.assert_grant(public.work_notification_kind_activation()=true,'Proposal did not activate');
+        PERFORM pg_temp.assert_grant(public.work_notification_kind_activation()=true,'The migration did not activate');
         PERFORM pg_temp.assert_grant((SELECT closes_at=decision_due_at FROM public.funding_opportunities WHERE id='@opportunity'),'Due instants differ');
         FOR attempt IN 1..2 LOOP
           INSERT INTO public.work_notifications(workspace_id,recipient_user_id,kind,subject_table,subject_id,due_on,title,body)

@@ -15,6 +15,7 @@ import {
   type MeasureClaimStatus,
 } from "@/lib/measures/claims";
 import { RetentionPayments, type RetentionRecord } from "./retention-payments";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { MeasureField, MeasureSubmitFeedback, useMeasureSubmit } from "./measure-form-shell";
 import { useReimbursementCalendarDay } from "@/components/invoicing/use-reimbursement-calendar-day";
 import { formatMoney } from "@/lib/money/format";
@@ -196,6 +197,7 @@ function ClaimVersionControls({
   clearReceipt: () => void;
 }) {
   const { state, submit } = useMeasureSubmit();
+  const {confirm,confirmDialog}=useConfirmDialog();
   const [pending, setPending] = useState<MeasureClaimStatus | null>(null);
   const [transitionSaved, setTransitionSaved] = useState(false);
   const pendingAction = useRef<MeasureClaimStatus | null>(null);
@@ -329,6 +331,13 @@ function ClaimVersionControls({
   }
 
   async function discardDraft() {
+    if (!await confirm({
+      headline: "Discard this draft claim?",
+      prompt: `${claim.claimReference || "Draft claim"} for ${claim.recipientName}, ${claim.periodLabel || claim.fiscalYearLabel}.`,
+      consequence: "You cannot undo this.",
+      confirmLabel: "Discard draft",
+      cancelLabel: "Keep draft",
+    })) return;
     await submit({
       url: `/api/measures/${measureId}/claims/${claim.id}`,
       method: "DELETE",
@@ -338,6 +347,7 @@ function ClaimVersionControls({
 
   return (
     <div>
+      {confirmDialog}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 [overflow-wrap:anywhere]">
           <div className="flex flex-wrap items-center gap-2">

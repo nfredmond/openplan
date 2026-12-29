@@ -1,4 +1,5 @@
 "use client";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -56,6 +57,8 @@ export function TimeEntryRowControls({
   const router = useRouter();
   const announce = useRegisterNotice();
   const [open, setOpen] = useState(false);
+  const [confirmed,setConfirmed]=useState(false);
+  const focus=useInlineFormFocus<HTMLButtonElement, HTMLFieldSetElement>(open);
   const [dateDraft, setDateDraft] = useState(entryDate ?? "");
   const [hoursDraft, setHoursDraft] = useState(String(hours));
   const [billableDraft, setBillableDraft] = useState(billable);
@@ -108,6 +111,7 @@ export function TimeEntryRowControls({
         throw new Error(payload?.details || payload?.error || "Could not save this correction.");
       }
       setOpen(false);
+      setConfirmed(true);
       router.refresh();
     } catch (cause) {
       setError(describeRequestFailure(cause, "save the correction"));
@@ -148,9 +152,10 @@ export function TimeEntryRowControls({
   if (!open) {
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="openplan-inline-label" onClick={() => { resetToEntry(); setOpen(true); }}>
+        <button ref={focus.triggerRef} type="button" className="openplan-inline-label" onClick={() => { resetToEntry(); setConfirmed(false); setOpen(true); }}>
           Correct
         </button>
+        {confirmed && <span role="status" className="text-sm">Saved.</span>}
         <button
           type="button"
           className="openplan-inline-label openplan-inline-label-muted"
@@ -166,7 +171,7 @@ export function TimeEntryRowControls({
   }
 
   return (
-    <fieldset disabled={busy === "save"} className="min-w-0 space-y-2">
+    <fieldset ref={focus.formRef} disabled={busy === "save"} className="min-w-0 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <Input
           aria-label="Corrected date"

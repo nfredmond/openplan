@@ -739,7 +739,7 @@ function grantApplicationReminder(row: Record<string, unknown>, now: Date, timeZ
   };
 }
 
-/** The existing live My Work pursuit semantics, with creator-only reminders. */
+/** The existing live My Work pursuit semantics, with creator-only reminders. Off before 20261229040000. */
 const grantApplicationsSource: SweepSource = {
   kind: "grant_application_due",
   table: "funding_opportunities",
@@ -1566,6 +1566,21 @@ function digestBody(
     `This is a once-a-day summary of deadlines recorded in OpenPlan. It is sent only when something is due within the next ${horizonDays} ${horizonDays === 1 ? "day" : "days"}, is overdue, or needs review.`
   );
   return parts.join("\n");
+}
+
+/**
+ * True only when the database answers that it sends no application closing reminders,
+ * or has no such function yet. An outage or any other failed read claims nothing.
+ */
+export async function applicationRemindersAreOff(client: unknown): Promise<boolean> {
+  try {
+    const { data, error } = await (client as {
+      rpc(name: string): PromiseLike<{ data: unknown; error: { code?: string } | null }>;
+    }).rpc("work_notification_kind_activation");
+    return error ? error.code === "PGRST202" : data === false;
+  } catch {
+    return false;
+  }
 }
 
 /**

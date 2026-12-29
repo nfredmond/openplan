@@ -14,6 +14,7 @@ import path from "node:path";
  *
  * 2. ITS UNIQUENESS COMES FROM THE MIGRATIONS. Stage one retains the index
  *    from 20260811000007 and adds the kind-aware key in 20261018000001.
+ *    20261229040000 drops the first and turns application reminders on.
  *    A fake that de-duplicated on a
  *    hardcoded key would keep the double-run test green with the index deleted,
  *    which is the exact shape of a guard that proves nothing. {@link
@@ -35,11 +36,12 @@ export const WORK_NOTIFICATIONS_MIGRATION = "20260811000007_work_notifications.s
 /**
  * The columns of the unique index on `work_notifications`, as the migration
  * declares them. Empty when there is no such index — which is what makes the
- * mutation visible rather than absorbed.
+ * mutation visible rather than absorbed. `through` stops at an earlier file.
  */
-export function workNotificationUniqueKey(index = "ux_work_notifications_subject_recipient_kind"): string[] {
+export function workNotificationUniqueKey(index = "ux_work_notifications_subject_recipient_kind", through?: string): string[] {
   let key: string[] = [];
   for (const file of migrationFiles()) {
+    if (through && file > through) break;
     const sql = blankComments(readMigration(file));
     if (new RegExp(`DROP\\s+INDEX\\s+(?:public\\.)?${index}\\b`, "i").test(sql)) key = [];
     const match = sql.match(new RegExp(`CREATE\\s+UNIQUE\\s+INDEX(?:\\s+IF\\s+NOT\\s+EXISTS)?\\s+${index}\\s+ON\\s+(?:public\\.)?work_notifications\\s*\\(([^)]*)\\)`, "i"));
@@ -190,7 +192,7 @@ export type FakeWorkDbOptions = {
   errors?: Record<string, { message: string }>;
   /** Overrides all migration-derived keys for guard controls. */
   uniqueKey?: string[];
-  /** The corpus installs bridge. Active models the separate proposed migration. */
+  /** The corpus installs active. Bridge models a database that stops at 20261018000001. */
   reminderStage?: "bridge" | "active";
   activationResult?: { data: unknown; error: { message: string } | null };
   reminderWriteResult?: (envelope: Row) => unknown;
@@ -225,9 +227,11 @@ export class FakeWorkDb {
     this.errors = options.errors ?? {};
     this.uniqueKeys = options.uniqueKey ? [options.uniqueKey] : [
       workNotificationUniqueKey(),
-      ...(options.reminderStage === "active" ? [] : [workNotificationUniqueKey("ux_work_notifications_subject_recipient")]),
+      ...(options.reminderStage === "bridge"
+        ? [workNotificationUniqueKey("ux_work_notifications_subject_recipient", "20261018000001_grant_deadline_changes.sql")]
+        : []),
     ];
-    this.activationResult = options.activationResult ?? { data: options.reminderStage === "active", error: null };
+    this.activationResult = options.activationResult ?? { data: options.reminderStage !== "bridge", error: null };
     this.reminderWriteResult = options.reminderWriteResult;
     this.activateBeforeWrite = options.activateBeforeWrite ?? false;
     this.rpcMaxRows = options.rpcMaxRows ?? 1000;

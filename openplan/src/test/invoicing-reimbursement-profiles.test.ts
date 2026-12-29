@@ -314,7 +314,7 @@ describe("resolveReimbursementProfile — selection provenance", () => {
   });
 
   it("quotes one rationale for every interim default", () => {
-    expect(INTERIM_DEFAULT_RATIONALE).toMatch(/interim default profile is applied and disclosed/);
+    expect(INTERIM_DEFAULT_RATIONALE).toMatch(/This worksheet uses a temporary default/);
   });
 });
 

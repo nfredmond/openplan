@@ -10,6 +10,7 @@ import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
 import { loadWorkspaceCalendar, todayIn, todayInWorkspace, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import {
+  custodyRefusal,
   isWriteFailure,
   noRowsMatchedBody,
   noRowsMatchedStatus,
@@ -28,6 +29,10 @@ const LINE_ITEM_SELECT =
 const IMMUTABLE_LINES_REFUSAL =
   "Line items are immutable once an invoice has been sent. Void it and reissue a corrected invoice";
 
+// The database keeps an invoice billed from contract entries as it was prepared, due date included.
+const CONTRACT_DUE_DATE_REFUSAL =
+  "This invoice was billed from contract entries, so its due date is fixed. Void it and prepare it again with a due date, or send it with none.";
+
 const paramsSchema = z.object({
   invoiceId: z.string().uuid(),
 });
@@ -44,6 +49,7 @@ const lineItemSchema = z.object({
 });
 
 const misplacedStatusDate = "Enter a sent date only when marking an invoice sent, and a paid date only when marking it paid.";
+const misplacedDueDate = "Enter a due date only when marking an invoice sent.";
 const misplacedInvoiceDate = "Enter an invoice date only when marking an invoice sent.";
 
 const patchClientInvoiceSchema = z
@@ -56,6 +62,7 @@ const patchClientInvoiceSchema = z
     paidDate: requestDate.optional(),
     /** With `status: "sent"`, for a draft that has no invoice date yet. */
     invoiceDate: requestDate.optional(),
+    dueDate: requestDate.nullable().optional(),
     lineItems: z.array(lineItemSchema).min(1).max(200).optional(),
   })
   .refine((value) => value.status !== undefined || value.lineItems !== undefined, {
@@ -71,6 +78,10 @@ const patchClientInvoiceSchema = z
   .refine((value) => value.status === "paid" || value.paidDate === undefined, {
     message: misplacedStatusDate,
     path: ["paidDate"],
+  })
+  .refine((value) => value.status === "sent" || value.dueDate === undefined, {
+    message: misplacedDueDate,
+    path: ["dueDate"],
   })
   .refine((value) => value.status === "sent" || value.invoiceDate === undefined, {
     message: misplacedInvoiceDate,
@@ -123,11 +134,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      const dateIssue = parsed.error.issues.find((issue) => ["sentDate", "paidDate", "invoiceDate"].includes(String(issue.path[0])));
+      const dateIssue = parsed.error.issues.find((issue) => ["sentDate", "paidDate", "invoiceDate", "dueDate"].includes(String(issue.path[0])));
       if (dateIssue) {
-        const error = [misplacedStatusDate, misplacedInvoiceDate].includes(dateIssue.message)
+        const error = [misplacedStatusDate, misplacedInvoiceDate, misplacedDueDate].includes(dateIssue.message)
           ? dateIssue.message
-          : `Use a valid ${dateIssue.path[0] === "sentDate" ? "sent" : dateIssue.path[0] === "paidDate" ? "paid" : "invoice"} date.`;
+          : `Use a valid ${dateIssue.path[0] === "sentDate" ? "sent" : dateIssue.path[0] === "paidDate" ? "paid" : dateIssue.path[0] === "dueDate" ? "due" : "invoice"} date.`;
         return NextResponse.json({ error }, { status: 400 });
       }
       return NextResponse.json({ error: "Invalid invoice patch payload" }, { status: 400 });
@@ -209,9 +220,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (parsed.data.invoiceDate && parsed.data.invoiceDate !== invoiceDate) {
         return NextResponse.json({ error: "This invoice already has an invoice date. Reload to see it." }, { status: 409 });
       }
+      if (invoice.due_date && parsed.data.dueDate !== undefined && parsed.data.dueDate !== invoice.due_date) {
+        return NextResponse.json({ error: "This invoice already has a due date. Reload to see it." }, { status: 409 });
+      }
       const problem = invoiceDate === null
         ? "Enter the invoice date before marking this invoice sent."
-        : invoice.invoice_date ? null : invoiceDateOrderProblem({ invoiceDate, dueDate: invoice.due_date });
+        : invoiceDateOrderProblem({ invoiceDate, dueDate: invoice.due_date ?? parsed.data.dueDate });
       if (problem) return NextResponse.json({ error: problem }, { status: 422 });
     }
 
@@ -438,6 +452,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         }
         update.status = "sent";
         if (!invoice.invoice_date) update.invoice_date = invoiceDate;
+        if (!invoice.due_date && parsed.data.dueDate) update.due_date = parsed.data.dueDate;
         update.sent_date = parsed.data.sentDate ?? (await workspaceToday());
       } else if (requested === "paid") {
         if (statusAfterLines !== "sent") {
@@ -486,12 +501,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ invoice: current, lineItems: replacedLineRows });
     }
 
-    const { data: updated, error: updateError } = await supabase
-      .from("client_invoices")
-      .update(update)
-      .eq("id", invoice.id)
-      .select(CLIENT_INVOICE_SELECT)
-      .single();
+    const choosingDueDate = parsed.data.status === "sent" && !invoice.due_date && parsed.data.dueDate !== undefined;
+    const { data: updated, error: updateError } = choosingDueDate
+      ? await supabase.from("client_invoices").update(update).eq("id", invoice.id)
+          .eq("status", "draft").is("due_date", null).select(CLIENT_INVOICE_SELECT).single()
+      : await supabase.from("client_invoices").update(update).eq("id", invoice.id)
+          .select(CLIENT_INVOICE_SELECT).single();
 
     if (isWriteFailure(updateError)) {
       audit.error("client_invoice_update_failed", {
@@ -500,6 +515,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         message: updateError?.message ?? "client_invoice_update_returned_no_row",
         lineItemsReplaced: replacedLineRows !== null,
       });
+      const refused = custodyRefusal(updateError);
+      if (refused) {
+        return update.due_date
+          ? NextResponse.json({ error: CONTRACT_DUE_DATE_REFUSAL }, { status: 409 })
+          : refused;
+      }
       return NextResponse.json(
         {
           error: replacedLineRows

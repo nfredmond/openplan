@@ -229,6 +229,7 @@ const SERVICE_ROLE_USERS: Record<string, Category> = {
   "src/lib/engagement/review-export-download.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/lib/gtfs/managed-human-route.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/lib/invoicing/contracts/jobs-server.ts": "AFTER_MEMBERSHIP_CHECK",
+  "src/lib/invoicing/contracts/original-documents.ts": "TYPE_ONLY",
   "src/lib/invoicing/contracts/server.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/lib/land-use-plans/implementation-report-snapshot.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/lib/programs/work-program/reporting-server.ts": "AFTER_MEMBERSHIP_CHECK",
