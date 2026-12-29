@@ -468,6 +468,8 @@ async function resolveCountiesFromBbox(
       retries: 1,
       cacheTtlMs: 24 * 60 * 60 * 1000,
       cacheKey: `tiger-counties:${ACS_YEAR}:${bbox.minLon.toFixed(4)}:${bbox.minLat.toFixed(4)}:${bbox.maxLon.toFixed(4)}:${bbox.maxLat.toFixed(4)}`,
+      // An answer naming no county is asked again on the next run.
+      cacheWhen: (answer) => Boolean((answer as { features?: unknown[] } | null)?.features?.length),
     }
   );
   if (!payload || payload.error || !Array.isArray(payload.features)) return { counties: [], lookupFailed: true };
@@ -854,12 +856,9 @@ export async function fetchCensusForCorridor(
   if (!bbox) {
     return summarizeCensusTracts([]);
   }
+  // An answer naming no county is not trusted alone: the tract lookups below
+  // find the counties of their own tracts.
   const { counties, lookupFailed } = await resolveCountiesFromBbox(bbox);
-
-  // The lookup answered and named no county: there is nothing to read.
-  if (counties.length === 0 && !lookupFailed) {
-    return summarizeCensusTracts([]);
-  }
 
   // Each county's tracts, or null when its read did not come back.
   const acsByCounty = new Map<string, CensusTractData[] | null>();
@@ -940,6 +939,10 @@ export async function fetchCensusForCorridor(
     });
   }
 
+  // No lookup named a county: there is nothing to read.
+  if (acsByCounty.size === 0) {
+    return summarizeCensusTracts([]);
+  }
   const allTracts = countyTracts();
 
   // Keep the county set when both lookups yield nothing so a run never errors —

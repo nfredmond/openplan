@@ -758,6 +758,36 @@ describe("census figures by the ids of the ACS year's own layers", () => {
     ]);
   });
 
+  it("still reads the tracts, and keeps nothing in the cache, when the county layer names no county", async () => {
+    // One empty answer from TIGERweb must not leave this rectangle without figures.
+    routeFetch(TIGER_FEATURES);
+    const route = fetchJsonWithRetryMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<unknown>;
+    fetchJsonWithRetryMock.mockImplementation((url: string, init?: RequestInit) =>
+      url.includes(COUNTY_LOOKUP) ? Promise.resolve({ features: [] }) : route(url, init)
+    );
+
+    const summary = await fetchCensusForCorridor(TRIANGLE);
+
+    expect(summary.clip).toEqual({ status: "clipped", corridorTracts: 2, countyTracts: 3, counties: 1 });
+    expect(summary.totalPopulation).toBe(3000);
+    const lookup = fetchJsonWithRetryMock.mock.calls.find(([url]) => String(url).includes(COUNTY_LOOKUP));
+    const { cacheWhen } = lookup![2] as { cacheWhen: (answer: unknown) => boolean };
+    expect(cacheWhen({ features: [] })).toBe(false);
+    expect(cacheWhen({ features: [{ attributes: { GEOID: "06113" } }] })).toBe(true);
+  });
+
+  it("reports nothing when no lookup names a county", async () => {
+    fetchJsonWithRetryMock.mockImplementation((url: string) =>
+      Promise.resolve(url.includes("tigerweb.geo.census.gov") ? { features: [] } : null)
+    );
+
+    const summary = await fetchCensusForCorridor(TRIANGLE);
+
+    expect(summary.tracts).toEqual([]);
+    expect(summary.clip).toEqual({ status: "empty", corridorTracts: 0, countyTracts: 0, counties: 0 });
+    expect(censusIncompleteNote(summary.clip)).toBeNull();
+  });
+
   it("gives the county fallback its figures in Connecticut too", async () => {
     // Both tract lookups are down, so the figures are the planning region's.
     fetchJsonWithRetryMock.mockImplementation((url: string, init?: RequestInit) => {
