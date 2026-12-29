@@ -1279,6 +1279,13 @@ describe("the reminder window on each workspace's calendar", () => {
       const inbox = await loadWorkNotifications(due.db, ALICE);
       expect(inbox.ok && inbox.rows.map((row) => row.body)).toEqual([late.db.notifications[0].body]);
       expect(inbox.ok && inbox.rows[0].body).toMatch(/USD\s1,000\.00/);
+
+      // My Work leaves these awards out, so the inbox must not call them overdue.
+      for (const done of [{ spending_status: "fully_spent" }, { current_handoff_revision_id: "notice-1" }]) {
+        due.all.funding_awards = [{ ...due.row, ...done }];
+        const after = await loadWorkNotifications(due.db, ALICE);
+        expect(after.ok && after.rows).toEqual([]);
+      }
     } finally {
       vi.useRealTimers();
     }

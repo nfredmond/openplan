@@ -1,5 +1,5 @@
 import { fundingAwardEndsWork, fundingDeadlineFacts, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
-import { fundingAwardObligationStanding } from "@/lib/programs/catalog";
+import { FUNDING_AWARD_CLOSED_SPENDING_STATUS, fundingAwardObligationStanding } from "@/lib/programs/catalog";
 import { awardRowObligationMet, milestoneObligationMetOn } from "@/lib/projects/award-obligation";
 import { calendarDayOf } from "@/lib/time/workspace-calendar";
 import { CLOSED_MILESTONE_STATUS } from "@/lib/work/deadlines";
@@ -61,8 +61,9 @@ const AWARD_DATE_COLUMNS: Readonly<Record<string, string>> = {
 
 /**
  * The awards behind stored reminders as they stand now, and the reminders to
- * leave out: an obligation already met, an award closed before its date, or a
- * date since moved or cleared.
+ * leave out: an obligation already met, an award closed before its date, an
+ * award whose money is all spent, dates now kept by a reviewed award notice, or
+ * a date since moved or cleared. My Work leaves out the same awards.
  */
 export async function loadAwardReminderFacts(
   client: unknown,
@@ -75,7 +76,7 @@ export async function loadAwardReminderFacts(
   const [awards, milestones] = await Promise.all([
     awardIds.length
       ? readRows(() =>
-          db.from("funding_awards").select("id, obligated_on, obligation_due_at, expenditure_deadline_at, spending_status, closure_basis, closed_at, project_milestones(milestone_type, status, actual_date)").in("id", awardIds)
+          db.from("funding_awards").select("id, obligated_on, obligation_due_at, expenditure_deadline_at, spending_status, closure_basis, closed_at, current_handoff_revision_id, project_milestones(milestone_type, status, actual_date)").in("id", awardIds)
         )
       : [],
     milestoneIds.length
@@ -98,6 +99,8 @@ export async function loadAwardReminderFacts(
     const dateColumn = AWARD_DATE_COLUMNS[String(row.kind)];
     const award = dateColumn ? byId.get(String(row.subject_id)) : undefined;
     if (!award) return false;
+    if (award.current_handoff_revision_id) return true;
+    if (row.kind === "award_expenditure_due" && award.spending_status === FUNDING_AWARD_CLOSED_SPENDING_STATUS) return true;
     if (row.kind === "award_obligation_due" && (
       awardRowObligationMet(award, today) || awardObligationStanding(award, new Date()).state === "closed_before_deadline"
     )) return true;
