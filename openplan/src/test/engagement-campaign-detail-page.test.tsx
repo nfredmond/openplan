@@ -8,6 +8,63 @@ import { pagingFake } from "./helpers/paging-fake";
 import { PORTAL_LOCALES } from "@/lib/engagement/portal-i18n/locales";
 
 const createClientMock = vi.fn();
+
+/**
+ * A logical clock for the page's reads. While it is on, every read through a
+ * wrapped client answers one timer tick after it was asked, and notes how many
+ * earlier answers it had to wait for. `deepest` is then the longest chain of
+ * reads that each waited for the one before, whatever the machine's speed.
+ */
+const readClock = vi.hoisted(() => {
+  const clock = {
+    on: false,
+    now: 0,
+    deepest: 0,
+    serviceRoleClients: 0,
+    reset() {
+      clock.on = false;
+      clock.now = 0;
+      clock.deepest = 0;
+      clock.serviceRoleClients = 0;
+    },
+    read<T>(start: () => PromiseLike<T>): Promise<T> {
+      const depth = clock.now + 1;
+      clock.deepest = Math.max(clock.deepest, depth);
+      return new Promise<T>((resolve, reject) => {
+        Promise.resolve(start()).then(
+          (value) =>
+            setTimeout(() => {
+              // Set just before the answer, so whatever the caller reads next is one deeper.
+              clock.now = depth;
+              resolve(value);
+            }, 0),
+          reject
+        );
+      });
+    },
+    wrap<T extends object>(target: T): T {
+      if (!clock.on) return target;
+      return new Proxy(target, {
+        get(object, property) {
+          const value = Reflect.get(object, property) as unknown;
+          if (typeof value !== "function") return value;
+          if (property === "then") {
+            return (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+              clock
+                .read(() => new Promise((settle, fail) => value.call(object, settle, fail)))
+                .then(resolve, reject);
+          }
+          return (...args: unknown[]) => {
+            const result = value.apply(object, args) as unknown;
+            if (result instanceof Promise) return clock.read(() => result);
+            return result !== null && typeof result === "object" ? clock.wrap(result) : result;
+          };
+        },
+      });
+    },
+  };
+  return clock;
+});
 const notFoundMock = vi.fn(() => {
   throw new Error("notFound");
 });
@@ -420,10 +477,13 @@ vi.mock("@/lib/supabase/server", () => {
   };
   return {
     createClient: (...args: unknown[]) => createClientMock(...args),
-    createServiceRoleClient: () => ({
-      from: () => emptyChain(),
-      storage: { from: () => ({ createSignedUrls: async () => ({ data: [] }) }) },
-    }),
+    createServiceRoleClient: () => {
+      readClock.serviceRoleClients += 1;
+      return readClock.wrap({
+        from: () => emptyChain(),
+        storage: { from: () => ({ createSignedUrls: async () => ({ data: [] }) }) },
+      });
+    },
   };
 });
 
@@ -830,11 +890,58 @@ describe("EngagementCampaignDetailPage", () => {
       error: null,
     });
 
-    createClientMock.mockResolvedValue({
-      auth: { getUser: authGetUserMock },
-      from: fromMock,
-      rpc: (name: string, args: { p_campaign: string; p_published_only: boolean }) =>
-        pageableRpc(snapshotRpcMock(name, args)),
+    readClock.reset();
+    // Wrapped per call, so a test that turns the clock on gets timed reads.
+    createClientMock.mockImplementation(async () =>
+      readClock.wrap({
+        auth: { getUser: authGetUserMock },
+        from: fromMock,
+        rpc: (name: string, args: { p_campaign: string; p_published_only: boolean }) =>
+          pageableRpc(snapshotRpcMock(name, args)),
+      })
+    );
+  });
+
+  describe("the reads run together", () => {
+    it("waits for no more than four reads in a row once the campaign is known", async () => {
+      readClock.on = true;
+      await renderPage({ tab: "responses" });
+
+      // The campaign row is the first read. The longest chain after it is the
+      // covered projects (a page, then the empty page that ends the list), their
+      // reports, then those reports' sections and packets.
+      expect(readClock.deepest - 1).toBeLessThanOrEqual(4);
+      expect(screen.getByTestId("engagement-item-registry")).toHaveTextContent("item-1");
+    });
+
+    it("asks for no survey answers until the member's own read has found the campaign", async () => {
+      campaignMaybeSingleMock.mockResolvedValueOnce({ data: null, error: null });
+      await expect(renderPage()).rejects.toThrow("notFound");
+      expect(readClock.serviceRoleClients).toBe(0);
+
+      cleanup();
+      campaignMaybeSingleMock.mockResolvedValueOnce({ data: null, error: { message: "permission denied" } });
+      await renderPage();
+      expect(readClock.serviceRoleClients).toBe(0);
+
+      // The control: a campaign the member can read does get its survey results.
+      cleanup();
+      await renderPage();
+      expect(readClock.serviceRoleClients).toBeGreaterThan(0);
+    });
+
+    it("names failed reads in the same order as before", async () => {
+      categoriesOrderCreatedMock.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], error: { message: "statement timeout" } };
+      reportSectionsInMock.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+
+      await renderPage({ tab: "responses" });
+
+      expect(
+        screen.getByText(
+          /This page could not read this campaign's comment categories, this campaign's survey results and which reports name this campaign as a source\./
+        )
+      ).toBeInTheDocument();
     });
   });
 

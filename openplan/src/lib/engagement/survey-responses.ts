@@ -1060,10 +1060,12 @@ export async function aggregateCampaignSurvey(
   questions: SurveyQuestionAggregation[];
   error: { message: string } | null;
 }> {
-  const answers = await loadApprovedSurveyAnswers(supabase, campaignId);
-  const approvedSessions = await loadSurveyResponseSessions(supabase, campaignId, { status: "approved" });
-  const versions = await readEveryPage((from, to) => supabase.from("engagement_configuration_versions")
-    .select("id, created_at, definition_json").eq("campaign_id", campaignId).order("id").range(from, to));
+  const [answers, approvedSessions, versions] = await Promise.all([
+    loadApprovedSurveyAnswers(supabase, campaignId),
+    loadSurveyResponseSessions(supabase, campaignId, { status: "approved" }),
+    readEveryPage((from, to) => supabase.from("engagement_configuration_versions")
+      .select("id, created_at, definition_json").eq("campaign_id", campaignId).order("id").range(from, to)),
+  ]);
   if (!versions.complete) return { approvedResponseCount: approvedSessions.rows.length, questions: [], error: versions.error ?? { message: "Historical definitions unavailable" } };
   type Version = { id: string; created_at?: string | null; definition_json: { questions: SavedSurveyQuestion[] } };
   const versionById = new Map((versions.rows as Version[]).map(version => [version.id, version]));
