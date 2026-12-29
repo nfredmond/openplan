@@ -30,6 +30,7 @@ import {
   buildFlightPlanSnapshot,
   LITCHI_WAYPOINT_LIMIT,
   parseFlightPlanSnapshot,
+  returnHomeNote,
   type ParsedFlightSnapshot,
 } from "@/lib/aerial/flight-exports";
 import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
@@ -515,6 +516,10 @@ export function FlightPlanEditor({
       return;
     }
     const rthValue = parsePositive(rthText);
+    if (rthText.trim() !== "" && rthValue === null) {
+      setSaveError("Return-to-home altitude must be more than 0 m, or blank.");
+      return;
+    }
 
     // The snapshot rides along only when it was generated from EXACTLY the
     // settings being saved; otherwise the stored snapshot (if any) stays and
@@ -1017,6 +1022,7 @@ export function FlightPlanEditor({
                 </a>
               </Button>
             </div>
+            {savedRow ? <p className="text-sm">{returnHomeNote(savedRow.rth_altitude_m, "these files")}</p> : null}
             {savedSnapshot && savedSnapshot.photoCount > LITCHI_WAYPOINT_LIMIT ? (
               <p className="text-xs text-muted-foreground">
                 Litchi caps a mission at {LITCHI_WAYPOINT_LIMIT} waypoints; this plan has{" "}

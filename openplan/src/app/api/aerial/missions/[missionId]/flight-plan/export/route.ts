@@ -43,6 +43,7 @@ const paramsSchema = z.object({
 type RouteContext = { params: Promise<{ missionId: string }> };
 
 type FlightPlanRow = FlightSettingsRow & {
+  rth_altitude_m: number | string | null;
   generated_plan: unknown;
   generated_with: string | null;
 };
@@ -116,7 +117,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       .select(
         "camera_key, target_gsd_cm_per_px, altitude_agl_m, front_overlap_pct, side_overlap_pct, " +
           "speed_m_s, gimbal_pitch_deg, cross_grid, boundary_margin_m, corridor_width_m, " +
-          "generated_plan, generated_with"
+          "rth_altitude_m, generated_plan, generated_with"
       )
       .eq("mission_id", mission.id)
       .maybeSingle();
@@ -175,7 +176,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     } else if (format === "litchi") {
       body = buildLitchiCsv({ snapshot, gimbalPitchDeg });
     } else {
-      body = buildGenericKml({ missionTitle: mission.title, snapshot });
+      body = buildGenericKml({ missionTitle: mission.title, snapshot, returnHomeM: row.rth_altitude_m });
     }
 
     audit.info("aerial_flight_plan_exported", {

@@ -20,6 +20,8 @@ const planMaybeSingleMock = vi.fn();
 
 const mockAudit = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
+const capturedPlanSelects: string[] = [];
+
 const fromMock = vi.fn((table: string) => {
   if (table === "aerial_missions") {
     return { select: () => ({ eq: () => ({ maybeSingle: missionMaybeSingleMock }) }) };
@@ -30,7 +32,12 @@ const fromMock = vi.fn((table: string) => {
     };
   }
   if (table === "aerial_flight_plans") {
-    return { select: () => ({ eq: () => ({ maybeSingle: planMaybeSingleMock }) }) };
+    return {
+      select: (columns: string) => {
+        capturedPlanSelects.push(columns);
+        return { eq: () => ({ maybeSingle: planMaybeSingleMock }) };
+      },
+    };
   }
   throw new Error(`Unexpected table: ${table}`);
 });
@@ -142,6 +149,7 @@ function freshPlanRow(overrides: Record<string, unknown> = {}) {
     cross_grid: false,
     boundary_margin_m: "10",
     corridor_width_m: null,
+    rth_altitude_m: null,
     generated_plan: snapshotJson(),
     generated_with: currentFingerprint(),
     ...overrides,
@@ -291,6 +299,14 @@ describe("GET /api/aerial/missions/[missionId]/flight-plan/export", () => {
     expect(response.headers.get("Content-Type")).toContain("kml+xml");
     const kml = await response.text();
     expect(kml.split("<Placemark>").length - 1).toBe(2 + 5);
+    expect(kml).toContain("No return-to-home altitude is recorded. Set one on the controller. It is not in this file.");
+  });
+
+  it("tells the pilot in the KML to set the recorded return-to-home altitude", async () => {
+    planMaybeSingleMock.mockResolvedValue({ data: freshPlanRow({ rth_altitude_m: "60.0" }), error: null });
+    const kml = await (await exportFlightPlan(request("kml"), context())).text();
+    expect(kml).toContain("Set the return-to-home altitude to 60 m on the controller. It is not in this file.");
+    expect(capturedPlanSelects.at(-1)).toContain("rth_altitude_m");
   });
 
   it("does not present a failed plan read as an absent plan", async () => {

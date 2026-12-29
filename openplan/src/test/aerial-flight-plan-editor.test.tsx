@@ -174,7 +174,7 @@ describe("FlightPlanEditor", () => {
         boundary_margin_m: String(body.boundaryMarginM),
         corridor_width_m: null,
         crew_pilot_name: null,
-        rth_altitude_m: null,
+        rth_altitude_m: body.rthAltitudeM ? String(body.rthAltitudeM) : null,
         notes: null,
         generated_plan: body.generatedPlan ?? null,
         generated_with: body.generatedPlan ? expectedHash : null,
@@ -239,6 +239,7 @@ describe("FlightPlanEditor", () => {
       `/api/aerial/missions/${MISSION_ID}/flight-plan/export?format=kml`
     );
     expect(screen.queryByText(/Saved flight lines do not match/)).not.toBeInTheDocument();
+    expect(screen.getByText("No return-to-home altitude is recorded. Set one on the controller. It is not in these files.")).toBeInTheDocument();
 
     typeInto(/Usable flight minutes/, "18");
     expect(screen.queryByRole("link", { name: /DJI Pilot 2/ })).toBeNull();
@@ -254,6 +255,15 @@ describe("FlightPlanEditor", () => {
     typeInto(/Side overlap/, "70");
     expect(screen.queryByText(/Saved flight lines do not match/)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /DJI Pilot 2/ })).toBeInTheDocument();
+
+    // A height that cannot be saved is refused, not dropped.
+    typeInto(/Return-to-home altitude/, "0");
+    fireEvent.click(screen.getByRole("button", { name: "Save flight plan" }));
+    expect(screen.getByText(/Return-to-home altitude must be more than 0 m/)).toBeInTheDocument();
+    expect(fetchCalls.filter((call) => call.init?.method === "PUT")).toHaveLength(1);
+    typeInto(/Return-to-home altitude/, "60");
+    fireEvent.click(screen.getByRole("button", { name: "Save flight plan" }));
+    expect(await screen.findByText("Set the return-to-home altitude to 60 m on the controller. It is not in these files.")).toBeInTheDocument();
   });
 
   it("keeps exports locked for saved lines that do not name their settings", async () => {
