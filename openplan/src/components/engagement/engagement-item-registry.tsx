@@ -532,6 +532,13 @@ export function EngagementItemRegistry({
     setSelectedId(id);
     setResult(null);
   }
+  function reviewAt(index: number) {
+    const item = filteredItems[index];
+    if (!item) return;
+    setPage(Math.floor(index / 25));
+    select(item.id);
+    requestAnimationFrame(() => document.getElementById(`contribution-${item.id}`)?.focus());
+  }
   function filterBy(set: (value: string) => void, value: string) {
     set(value);
     setResult(null);
@@ -681,11 +688,7 @@ export function EngagementItemRegistry({
             <p role="status" ref={resultRef} tabIndex={-1} className="scroll-mt-24 text-sm">
               {result.approved ? "Comment approved." : "Comment saved."}
             </p>
-            {nextWaiting && <Button type="button" variant="outline" onClick={() => {
-              setPage(Math.floor(filteredItems.indexOf(nextWaiting) / 25));
-              select(nextWaiting.id);
-              requestAnimationFrame(() => document.getElementById(`contribution-${nextWaiting.id}`)?.focus());
-            }}>Review next waiting comment</Button>}
+            {nextWaiting && <Button type="button" variant="outline" onClick={() => reviewAt(filteredItems.indexOf(nextWaiting))}>Review next waiting comment</Button>}
           </div>
         )}
         <div className="grid gap-4 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,3fr)]">
@@ -698,9 +701,7 @@ export function EngagementItemRegistry({
               // A save can finish after staff have turned to another comment.
               if (onScreen.current === selected.id) setResult({ id: selected.id, approved });
             }} key={`${selected.id}:${selected.updated_at}`} item={selected} categories={categories} calendar={calendar} canWrite={canWrite} />
-            <Button type="button" variant="outline" disabled={filteredItems.indexOf(selected) === filteredItems.length - 1} onClick={() => {
-              const next = filteredItems.indexOf(selected) + 1; setPage(Math.floor(next / 25)); select(filteredItems[next]?.id ?? null);
-            }}>{canWrite ? "Review next contribution" : "Next contribution"}</Button>
+            <Button type="button" variant="outline" disabled={filteredItems.indexOf(selected) === filteredItems.length - 1} onClick={() => reviewAt(filteredItems.indexOf(selected) + 1)}>{canWrite ? "Review next contribution" : "Next contribution"}</Button>
           </div> : null}
         </div>
         {filteredItems.length === 0 ? (

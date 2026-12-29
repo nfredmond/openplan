@@ -284,7 +284,7 @@ function ResponseCard({
           ) : null}
           <label className="block text-sm">
             Review reason
-            <Textarea className="mt-1 min-h-16" maxLength={2000} value={reason} onChange={(event) => setReason(event.target.value)} />
+            <Textarea autoFocus className="mt-1 min-h-16" maxLength={2000} value={reason} onChange={(event) => setReason(event.target.value)} />
           </label>
         </div>
       ) : null}

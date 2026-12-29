@@ -408,6 +408,17 @@ describe("PublicSurveyForm", () => {
     await screen.findByText("Thank you. Your survey response has been received.");
   });
 
+  it("includes the full ID once in an intermediate receipt without changing the original answer or inventing a time", async () => {
+    const receiptId = "12345678-abcd-4000-a000-123456789012";
+    const receiptWords = "Mi calle\n\nMás árboles";
+    localStorage.setItem("openplan.survey.answers.token12345678", JSON.stringify({
+      version: 1, answers: {}, submittedBy: "", receiptId, receiptWords,
+    }));
+    render(<PublicSurveyForm campaignTitle="Later title" shareToken="token12345678" questions={await englishQuestions()} messages={EN_BUNDLE} />);
+    const download = await screen.findByRole("link", { name: "Save receipt" });
+    expect(decodeURIComponent(download.getAttribute("href")!.split(",")[1])).toBe(EN_BUNDLE.messages["recovery.receipt"] + " " + receiptId + "\n\n" + receiptWords);
+  });
+
   it("refreshes a changed survey in place, keeping words and omitting deleted questions", async () => {
     const send = vi.spyOn(global, "fetch").mockResolvedValueOnce(new Response("{}", { status: 409 })).mockResolvedValue(mockOkResponse());
     const text = SOURCE_QUESTIONS.filter((question) => question.questionType === "free_text");
@@ -708,6 +719,22 @@ describe("PublicSurveyForm", () => {
     expect(screen.getByText("Allocated $80 of $100.")).toBeInTheDocument();
   });
 
+  it("says a marked place is outside the area beside its question, in the resident's language", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: false,
+      json: async () => ({ error: "The location you marked is outside.", reason: "outside_campaign_area", questionId: "q-text" }),
+    } as unknown as Response);
+    const text = SOURCE_QUESTIONS.filter((question) => question.questionType === "free_text");
+    const es = buildPortalMessageBundle(resolvePortalLocale({ requested: "es" }));
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions(text)} messages={es} />);
+    fireEvent.change(screen.getByRole("textbox", { name: /anything else/i }), { target: { value: "At the school" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar encuesta" }));
+
+    const refusal = await screen.findByRole("alert");
+    expect(refusal).toHaveTextContent("El lugar que marcó está fuera del área de este proyecto.");
+    expect(refusal.closest("fieldset")).toHaveAttribute("id", "survey-question-q-text");
+  });
+
   it("restores dollar allocations with cents and keeps whole dollars whole", async () => {
     const budget = SOURCE_QUESTIONS.filter((question) => question.questionType === "budget_allocation");
     const form = <PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678" questions={await englishQuestions(budget)} messages={EN_BUNDLE} />;
@@ -750,7 +777,7 @@ describe("PublicSurveyForm", () => {
       />
     );
 
-    fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "Hi" } });
+    fireEvent.change(screen.getByPlaceholderText("Escriba su respuesta"), { target: { value: "Hi" } });
     fireEvent.click(screen.getByRole("button", { name: /enviar encuesta/i }));
 
     const shown = await waitFor(() => {
@@ -1061,16 +1088,22 @@ describe("PublicSurveyForm", () => {
     expect(screen.queryByText(/only partly available/i)).toBeNull();
   });
 
-  it("marks its remaining English copy as English", async () => {
-    render(
-      <PublicSurveyForm campaignTitle="Main Street"
-        shareToken="token12345678"
-        questions={resolveQuestions(await indexFor("es"), [SOURCE_QUESTIONS[0]])}
-        messages={bundleFor("es")}
-      />
-    );
-    // "Other" has no catalog key yet; it must not read as the agency's Spanish.
-    expect(screen.getByText("Other").closest("[lang]")?.getAttribute("lang")).toBe("en");
+  it("uses Spanish for choices, ranking, text and both parts of a budget update", async () => {
+    const sources = SOURCE_QUESTIONS.filter((q) => ["single_choice", "ranking", "free_text", "budget_allocation"].includes(q.questionType));
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678"
+      questions={resolveQuestions(await indexFor("es"), sources)} messages={bundleFor("es")} />);
+    expect(screen.getByText("Otra opción").closest("[lang]")).toHaveAttribute("lang", "es");
+    expect(screen.getByPlaceholderText("Escriba su respuesta")).toBeVisible();
+    expect(screen.getByText(/Ordene hasta 2 opciones/)).toBeVisible();
+    expect(screen.getByText(/Distribuya .* entre las opciones/)).toBeVisible();
+    expect(screen.getByText(/Ha asignado .* de/).parentElement).toHaveTextContent(/Queda .* por asignar/);
+    expect(screen.queryByText("Other")).toBeNull();
+  });
+
+  it("marks untranslated survey controls as English when the catalog is missing", async () => {
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="token12345678"
+      questions={resolveQuestions(await indexFor("fa"), [SOURCE_QUESTIONS[0]])} messages={bundleFor("fa")} />);
+    expect(screen.getByText("Other").closest("[lang]")).toHaveAttribute("lang", "en");
   });
 
   // ── Right-to-left, and numbers ────────────────────────────────────────────

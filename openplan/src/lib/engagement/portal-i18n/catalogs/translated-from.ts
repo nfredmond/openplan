@@ -337,6 +337,30 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   "survey.draftDeviceOnly": "8a3c3362",
   // 2026-12-29: survey changes and ranking instructions use unreviewed machine translations.
   "survey.changed": "3e489d41",
+  "survey.other": "6e38ff95",
+  "survey.otherPlaceholder": "dac8f74c",
+  "survey.notRated": "9de37148",
+  "survey.textPlaceholder": "b03fb02b",
+  "survey.mapZoomHint": "7545cf74",
+  "survey.fileRemove": "21a5901d",
+  "survey.noAnswers": "edac9667",
+  "survey.reviewAnswer": "bada1e7b",
+  "survey.rankEvery": "c27f01a1",
+  "survey.budgetUnitPoints": "54764a76",
+  "survey.selectAtLeast": "c077dcde",
+  "survey.selectAtMost": "2722b4f4",
+  "survey.selectBetween": "e1889d92",
+  "survey.ratingValue": "7a84b9cb",
+  "survey.rankUpTo": "861556fb",
+  "survey.budgetAllocate": "2856eaf8",
+  "survey.budgetAllocateAll": "762a4d88",
+  "survey.budgetAllocated": "6e4bfe36",
+  "survey.budgetOver": "0dce306c",
+  "survey.budgetUnreadable": "7b6464bf",
+  "survey.textMinLength": "5b15822a",
+  "survey.fileHint": "ae12536f",
+  "survey.fileTooMany": "fb2c174f",
+  "survey.rankOne": "47addbce",
   "survey.notSent": "13dc2fff",
   "survey.copyAnswers": "658f3664",
   "survey.answersCopied": "8dc21305",
@@ -367,6 +391,13 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   "survey.draftNotKept": "35b89919",
   // 2026-12-29: the way back to a saved survey draft after its answers were cleared here; unreviewed machine translations
   "survey.draftOpen": "39fc0495",
+  // 2026-12-29: a marked place outside the campaign's area; unreviewed machine translations
+  "portal.placeOutside": "66b57b6b",
+  "portal.movePlace": "f13125f8",
+  "portal.sendWithoutPlace": "f2068f81",
+  // 2026-12-29: what was written and not sent when comments close; unreviewed machine translations
+  "portal.notSent": "e4d48477",
+  "recovery.clearSaved": "9f7aefab",
 };
 
 export const PORTAL_CATALOG_TRANSLATED_FROM: Partial<Record<PortalLocale, PortalCatalogSources>> = {

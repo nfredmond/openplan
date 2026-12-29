@@ -816,6 +816,7 @@ export default async function EngagementCampaignDetailPage({
               campaignId={campaign.id}
               categories={builderCategories}
               initialQuestions={surveyBuilder.questions}
+              answeredQuestionIds={surveyResultsUnreadable ? [] : surveyResults.questions.filter((q) => q.answeredCount > 0).map((q) => q.questionId)}
               canWrite={canManageContextLayers}
             />
           )}

@@ -276,7 +276,7 @@ describe("saving a part-finished survey, from the page a resident is on", () => 
     expect(url).toBe("/api/engage/share-token-123/survey/draft");
     expect(url).not.toContain("resumeToken");
     expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body).answers).toEqual([{ questionId: Q_MODE, answer: { option_id: OPT_BUS }, asked: expect.stringMatching(/^[0-9a-f]{8}$/) }]);
+    expect(JSON.parse(init.body).answers).toEqual([{ questionId: Q_MODE, answer: { option_id: OPT_BUS }, asked: expect.stringMatching(/^[0-9a-f]{8}$/), words: "How do you usually travel here?\nBus" }]);
 
     // The participant is told how long the answers will be there, with a date.
     // It is said beside the button that was pressed, not above the questions.
@@ -466,7 +466,7 @@ describe("the copy this browser keeps without being asked", () => {
       version: 1, answers: {}, submittedBy: "", receiptId: "receipt-1",
     }));
     await openSurveyTab({}, ES);
-    expect(await screen.findByRole("button", { name: "Enviar otra respuesta" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Borrar la copia guardada · Enviar otra respuesta" })).toBeVisible();
   });
 
   it("says answers stay in the browser, and says they came back after a reload", async () => {
@@ -501,7 +501,7 @@ describe("the copy this browser keeps without being asked", () => {
     await openSurveyTab();
     expect(await screen.findByText(EN.messages.messages["survey.sharedComputer"])).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Submit another response" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear the saved copy · Submit another response" }));
     await waitFor(() => expect(localCopy()).toMatchObject({ answers: {}, submittedBy: "", receiptId: null }));
     expect(window.localStorage.getItem(LOCAL_KEY)).not.toContain("First resident");
     expect(screen.queryByText(broughtBack)).toBeNull();
@@ -908,11 +908,23 @@ describe("a survey kept and sent as the resident gave it", () => {
         await waitFor(() => expect(screen.getByRole("list", { name: heading }).textContent).toBe("Trees"));
       });
 
-      it("names a question the survey still has but does not ask now, from a draft on the site", async () => {
+      it.each(["site", "browser"])("does not guess the prompt for an unversioned %s draft", async (source) => {
+        const answer = { text: "More buses" };
+        if (source === "site") {
+          window.localStorage.setItem(TOKEN_KEY, token);
+          vi.stubGlobal("fetch", vi.fn(async () => reply({ answers: [{ questionId: Q_BUS_WHY, answer }] })));
+        } else {
+          window.localStorage.setItem(LOCAL_KEY, JSON.stringify({ version: 1, submittedBy: "", answers: { [Q_BUS_WHY]: answer } }));
+        }
+        await open(CONDITIONAL_SURVEY);
+        await waitFor(() => expect(screen.getByRole("list", { name: heading }).textContent).toBe("More buses"));
+      });
+
+      it("does not attach a changed prompt to an older site answer with no saved wording", async () => {
         window.localStorage.setItem(TOKEN_KEY, token);
-        vi.stubGlobal("fetch", vi.fn(async () => reply({ answers: [{ questionId: Q_BUS_WHY, answer: { text: "More buses" } }], wording: [] })));
+        vi.stubGlobal("fetch", vi.fn(async () => reply({ answers: [{ questionId: Q_BUS_WHY, answer: { text: "More buses" }, asked: "00000000" }] })));
         await open(CONDITIONAL_SURVEY, "version-b");
-        await waitFor(() => expect(screen.getByRole("list", { name: heading }).textContent).toBe(`${CONDITIONAL_SURVEY[1].prompt}More buses`));
+        await waitFor(() => expect(screen.getByRole("list", { name: heading }).textContent).toBe("More buses"));
       });
 
       it("clears it with a new draft", async () => {
@@ -929,7 +941,7 @@ describe("a survey kept and sent as the resident gave it", () => {
         const send = vi.fn(async (url: string, _init: RequestInit) => {
           if (!url.endsWith("/resume")) return reply({ success: true, sessionId: "session-1" }, 201);
           return siteWorks
-            ? reply({ answers: [{ questionId: Q_WISH, answer: { text: "Trees" } }], wording: [{ id: Q_WISH, questionType: "free_text", prompt: "What should we add?", config: {}, options: [] }] })
+            ? reply({ answers: [{ questionId: Q_WISH, answer: { text: "Trees" }, words: "What should we add?\nTrees" }] })
             : reply({ error: "Later." }, 503);
         });
         vi.stubGlobal("fetch", send);
@@ -1252,7 +1264,7 @@ describe("a survey kept and sent as the resident gave it", () => {
       await arrive();
       await screen.findByRole("link", { name: "Save receipt" });
       expect(localCopy().answers).toEqual(buses);
-      press("Submit another response");
+      press("Clear the saved copy · Submit another response");
       expect(await screen.findByText(broughtBack)).toBeInTheDocument();
       expect(wishBox()).toHaveValue("Buses");
     });
@@ -1426,7 +1438,7 @@ describe("a survey kept and sent as the resident gave it", () => {
         await screen.findByRole("link", { name: "Save receipt" });
       }
       siteWorks = true;
-      press("Submit another response");
+      press("Clear the saved copy · Submit another response");
       await waitFor(() => expect(screen.getByRole("radio", { name: /Bus/ })).toBeChecked());
       expect(wishBox()).toHaveValue("");
       expect(screen.getByRole("button", { name: "Discard saved answers" })).toBeEnabled();

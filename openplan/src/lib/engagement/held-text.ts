@@ -1,6 +1,13 @@
 /** One browser key, and the exact text a form last read from it or put there. Null is an empty key. */
 export type HeldText = { key: string; text: string | null };
 
+/** Where the public forms keep a campaign's unsent work. `replyTo` is the comment being answered, or "new". */
+export const commentDraftKey = (shareToken: string, replyTo: string) => `openplan-engagement-draft:${shareToken}:${replyTo}`;
+export const photoUploadKey = (shareToken: string, requestId: string) => `openplan-engagement-photo:${shareToken}:${requestId}`;
+export const surveyAnswersKey = (shareToken: string) => `openplan.survey.answers.${shareToken}`;
+export const surveyDraftTokenKey = (shareToken: string) => `openplan.survey.draft.${shareToken}`;
+export const surveyRequestKey = (shareToken: string) => `openplan-survey-request:${shareToken}`;
+
 /**
  * The one way the public forms replace or remove a draft, a reply or a resume
  * key kept in this browser. Null removes it.

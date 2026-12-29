@@ -76,7 +76,10 @@ function makeClient(respond: (op: RecordedOp) => Answer) {
         op.filters.push([`lt:${column}`, value]);
         return chain;
       },
-      in: () => chain,
+      in: (column: string, values: unknown[]) => {
+        op.filters.push(["in:" + column, values]);
+        return chain;
+      },
       order: () => chain,
       limit: () => chain,
       range: async (start: number, end: number) => {
@@ -145,7 +148,7 @@ type DraftFixture = {
   updated_at?: string;
 } | null;
 
-function standardClient(options: { draft?: DraftFixture; draftReadError?: string; liveDrafts?: number } = {}) {
+function standardClient(options: { closed?: boolean; draft?: DraftFixture; draftReadError?: string; liveDrafts?: number } = {}) {
   const draftRow =
     options.draft === undefined
       ? null
@@ -161,7 +164,7 @@ function standardClient(options: { draft?: DraftFixture; draftReadError?: string
           };
 
   return makeClient((op) => {
-    if (op.table === "engagement_campaigns") return { data: CAMPAIGN, error: null };
+    if (op.table === "engagement_campaigns") return { data: options.closed ? { ...CAMPAIGN, submissions_closed_at: '2026-12-28' } : CAMPAIGN, error: null };
     if (op.table === "engagement_survey_questions") return { data: QUESTIONS, error: null };
     if (op.table === "engagement_survey_question_options") return { data: OPTIONS, error: null };
     if (op.table === "engagement_survey_response_drafts") {
@@ -370,24 +373,45 @@ describe("coming back to a part-finished survey", () => {
     expect(body.answers).toEqual([saved]);
   });
 
-  it("names every question behind a saved answer, archived or not, in this campaign only", async () => {
-    const draft = { answers_json: { version: 1, answers: [{ questionId: Q_MODE, answer: { option_id: OPTIONS[0].id } }] } };
-    const resume = (client: { supabase: SupabaseClient }) => {
-      createServiceRoleClientMock.mockReturnValue(client.supabase);
-      return resumeDraft(draftRequest("POST", { resumeToken: "a".repeat(43) }, "draft/resume"), CONTEXT);
-    };
-    const { supabase, ops } = standardClient({ draft });
-    const body = (await (await resume({ supabase })).json()) as { wording: unknown[] };
-    expect(body.wording).toContainEqual({ id: Q_MODE, questionType: "single_choice", prompt: "How do you travel?", config: {}, options: [{ id: OPTIONS[0].id, label: "Bus" }] });
-    for (const table of ["engagement_survey_questions", "engagement_survey_question_options"]) {
-      const read = ops.find((op) => op.table === table);
-      expect(read?.filters).toEqual([["campaign_id", CAMPAIGN.id]]);
+  it("returns the resident's saved words and never reads later edits, draft settings or inactive labels", async () => {
+    const answer = { questionId: Q_MODE, answer: { option_id: OPTIONS[0].id }, asked: "0a1b2c3d", words: "How do you travel?\nBus" };
+    const saving = standardClient();
+    createServiceRoleClientMock.mockReturnValue(saving.supabase);
+    const save = await saveDraft(draftRequest("POST", { answers: [answer] }), CONTEXT);
+    expect(save.status).toBe(201);
+    const stored = saving.ops.find((op) => op.kind === "insert")?.payload;
+    expect(stored).toMatchObject({ answers_json: { version: 1, answers: [answer] } });
+    for (const status of ["draft", "published"]) {
+      const { supabase, ops } = makeClient((op) => {
+        if (op.table === "engagement_campaigns") return { data: CAMPAIGN, error: null };
+        if (op.table === "engagement_survey_response_drafts") return { data: stored, error: null };
+        if (op.table === "engagement_survey_questions") return { data: [{ ...QUESTIONS[0], status, prompt: "Later edit", config_json: { note: "Internal" } }], error: null };
+        return { data: [{ ...OPTIONS[0], is_active: false, label: "Private" }, { ...OPTIONS[0], id: "new", label: "Added later" }], error: null };
+      });
+      createServiceRoleClientMock.mockReturnValue(supabase);
+      const response = await resumeDraft(draftRequest("POST", { resumeToken: "a".repeat(43) }, "draft/resume"), CONTEXT);
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.answers).toEqual([answer]);
+      expect(JSON.stringify(body)).not.toMatch(/Later edit|Internal|Private|Added later/);
+      expect(ops.map((op) => op.table)).toEqual(["engagement_campaigns", "engagement_survey_response_drafts"]);
     }
+  });
 
-    // Without the words, the answer would come back as one nobody can place.
-    const { supabase: working } = standardClient({ draft });
-    const failing = { from: (table: string) => (table === "engagement_survey_questions" ? makeClient(() => ({ data: null, error: { message: "down" } })).supabase.from(table) : working.from(table)) } as unknown as SupabaseClient;
-    expect((await resume({ supabase: failing })).status).toBe(500);
+  it("returns older answers without guessing their prompt, even after comments close, and refuses saves", async () => {
+    const answers = [{ questionId: Q_WHY, answer: { text: "Trees" } }];
+    const { supabase, ops } = standardClient({ closed: true, draft: { answers_json: { version: 1, answers } } });
+    createServiceRoleClientMock.mockReturnValue(supabase);
+    const response = await resumeDraft(draftRequest("POST", { resumeToken: "a".repeat(43) }, "draft/resume"), CONTEXT);
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.answers).toEqual(answers);
+    expect(body).not.toHaveProperty("wording");
+    expect(ops[0].filters).toContainEqual(["status", "active"]);
+    expect(ops[0].filters).toContainEqual(["share_token", "share-token-123"]);
+    expect(ops[0].columns).toBe("id, workspace_id, allow_public_submissions, submissions_closed_at");
+    expect((await saveDraft(draftRequest("POST", { answers }), CONTEXT)).status).toBe(403);
+    expect(ops.every((op) => op.kind === "select")).toBe(true);
   });
 
   it("asks the database for the columns it hands back to the participant", async () => {
@@ -470,6 +494,8 @@ describe("coming back to a part-finished survey", () => {
     const response = await discardDraft(draftRequest("DELETE", { resumeToken: token }), CONTEXT);
     expect(response.status).toBe(200);
 
+    // The closed notice still lets the resident clear this copy. No draft or archived campaign.
+    expect(ops[0].filters).toEqual([["share_token", "share-token-123"], ["in:status", ["active", "closed"]]]);
     const del = ops.find(
       (op) =>
         op.table === "engagement_survey_response_drafts" &&

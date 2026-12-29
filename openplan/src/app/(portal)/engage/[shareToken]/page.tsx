@@ -117,6 +117,7 @@ export default async function PublicEngagementMapPage({
   if (loaded.closed) {
     return (
       <ClosedCampaignPage
+        shareToken={loaded.shareToken}
         locale={loaded.locale}
         messages={loaded.messages}
         languagePickerPathname={`/engage/${shareToken}`}

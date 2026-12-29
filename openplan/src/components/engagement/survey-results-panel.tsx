@@ -18,8 +18,12 @@ function Bar({ label, value, pct, muted }: { label: string; value: string; pct: 
   return <ChartShareBar label={label} valueText={value} fraction={pct} tone={muted ? "reference" : "series"} />;
 }
 
-export function pctText(pct: number): string {
-  return `${(pct * 100).toFixed(0)}%`;
+function sharePrecision(shares: number[]): number {
+  return shares.reduce((sum, share) => sum + Math.round(share * 100), 0) === 100 ? 0 : 1;
+}
+
+export function pctText(pct: number, digits = 0): string {
+  return `${(pct * 100).toFixed(digits)}%`;
 }
 
 /** Written answers listed before the rest fold behind "Show all". */
@@ -86,10 +90,11 @@ function renderBody(q: SurveyQuestionAggregation) {
     case "single_choice":
     case "multiple_choice": {
       const a = q.aggregation as { rows: { option_id: string; label: string; count: number; pct: number }[]; otherTexts: string[] };
+      const digits = sharePrecision(a.rows.map((row) => row.pct));
       return (
         <>
           {a.rows.map((r) => (
-            <Bar key={r.option_id} label={r.label} value={`${r.count} · ${pctText(r.pct)}`} pct={r.pct} muted={r.count === 0} />
+            <Bar key={r.option_id} label={r.label} value={`${r.count} · ${pctText(r.pct, digits)}`} pct={r.pct} muted={r.count === 0} />
           ))}
           {a.otherTexts.length > 0 ? <p className="text-xs text-muted-foreground">“Other”: {a.otherTexts.slice(0, 5).join("; ")}{a.otherTexts.length > 5 ? "…" : ""}</p> : null}
         </>
@@ -133,11 +138,12 @@ function renderBody(q: SurveyQuestionAggregation) {
     }
     case "budget_allocation": {
       const a = q.aggregation as { rows: { option_id: string; label: string; totalAllocated: number; pctOfPool: number }[]; pool: number; unit: "usd" | "percent" | "points" };
+      const digits = sharePrecision(a.rows.map((row) => row.pctOfPool));
       return (
         <>
           <p className="text-xs text-muted-foreground">{budgetAmountWords(a.pool, a.unit)} allocated across all responses.</p>
           {a.rows.map((r) => (
-            <Bar key={r.option_id} label={r.label} value={`${budgetAmountWords(r.totalAllocated, a.unit)} · ${pctText(r.pctOfPool)}`} pct={r.pctOfPool} muted={r.totalAllocated === 0} />
+            <Bar key={r.option_id} label={r.label} value={`${budgetAmountWords(r.totalAllocated, a.unit)} · ${pctText(r.pctOfPool, digits)}`} pct={r.pctOfPool} muted={r.totalAllocated === 0} />
           ))}
         </>
       );

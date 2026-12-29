@@ -1,9 +1,10 @@
 "use client";
 
-import { PORTAL_PHOTO_BYTES, uploadPortalPhoto } from "@/lib/engagement/portal-photo";
+import { closedAnswer, PORTAL_PHOTO_BYTES, uploadPortalPhoto, type ClosedAnswer } from "@/lib/engagement/portal-photo";
 
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { PortalPriorReceipt, type PriorReceipt, PortalRecoveryCopy, receiptText, SaveReceipt } from "./portal-recovery-copy";
+import { answersNotSent, deleteSiteDraft, UnsentInBrowser, WordsNotSent } from "./portal-not-sent";
 import { useEffect, useId, useMemo, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
@@ -14,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { readStoredEngagementGeometry, type EngagementGeometry } from "@/lib/engagement/geometry";
 import {
+  SURVEY_REQUEST_MAX_BYTES,
   SURVEY_DRAFT_RETENTION_DAYS,
   SURVEY_QUESTION_TYPES,
   budgetConfigSchema,
@@ -41,7 +43,8 @@ import {
 } from "@/lib/engagement/portal-i18n/translator";
 import type { PortalText } from "@/lib/engagement/portal-i18n/operator-text";
 import { portalSourceFingerprint } from "@/lib/engagement/portal-i18n/catalog-sources";
-import { replaceHeld, type HeldText } from "@/lib/engagement/held-text";
+import { replaceHeld, surveyAnswersKey, surveyDraftTokenKey, surveyRequestKey, type HeldText } from "@/lib/engagement/held-text";
+import { OUTSIDE_CAMPAIGN_AREA_REASON } from "@/lib/engagement/geofence";
 /**
  * NOTE FOR ANYONE ADDING AN IMPORT HERE: `messages.ts` must never be one, not
  * even a type-only one that a later edit could turn into a value import. It
@@ -103,8 +106,7 @@ export type PortalSurveyQuestion = {
    * KNOWN LIMIT: this sentence is composed in ENGLISH by
    * `describePortalFraming` in src/lib/engagement/public-portal-data.ts, so it
    * is English on every locale. It is rendered here marked `lang="en"` and
-   * counted as untranslated rather than passed off as the page's language — see
-   * `PENDING_PORTAL_COPY`.
+   * counted as untranslated rather than passed off as the page's language.
    */
   mapFramingNote: string | null;
   /**
@@ -159,93 +161,6 @@ const GEO_TYPE_TO_MODE: Record<"Point" | "LineString" | "Polygon", EngagementDra
 const PENDING_COPY_LOCALE: PortalLocale = "en";
 
 /**
- * COPY THIS FORM STILL HAS NO CATALOG KEY FOR — declared in ONE place, rendered
- * in English, marked as English, and DISCLOSED to the participant.
- *
- * WHY IT EXISTS AT ALL. `EN_PORTAL_MESSAGES` carries the survey's headline
- * strings (submit, submitting, received, required, the rank/map/budget hints)
- * but not its widget-level copy: "Other", "Please specify", "Not rated", the
- * selection-count hints, the character counter, the file-upload limits, and the
- * two client-side validation messages. Those keys are proposed in this
- * component's handoff; until they land, the honest options are (a) render
- * English and say so, or (b) render English and let a resident read it as
- * something the agency chose to write in English. Under Title VI (b) is the
- * failure this whole seam exists to remove, so this is (a):
- *
- *   1. every string here renders inside `<PendingCopy>`, which sets `lang="en"`
- *      so a screen reader on a Spanish page does not pronounce it as Spanish;
- *   2. the form states, once, near the top, that part of it is not available in
- *      the participant's language — `language.partialNotice`, which is a catalog
- *      key and so is itself translated wherever a catalog exists, and marked as
- *      English by `portalMessageView` on the locales where one does not yet.
- *
- * ENGLISH PLURALS ARE APPLIED HERE ON PURPOSE. These strings are English by
- * definition, so `file${n === 1 ? "" : "s"}` is correct for them. The catalog
- * has no plural mechanism, which is a real gap for the keys these become — it
- * is called out in the handoff rather than papered over with a phrasing nobody
- * would write.
- *
- * WHAT IS NOT IN HERE. Anything a translated key already says well enough is
- * NOT duplicated here: file-type and file-size errors reuse
- * `portal.photoWrongType` / `portal.photoTooLarge` / `portal.photoFailed`, the
- * name field reuses `portal.nameLabel`, and the "nothing
- * answered" message reuses `survey.requiredMissing` whenever the survey has a
- * required question. Reaching for the catalog first is the point; this object
- * should get smaller and then disappear.
- */
-const PENDING_PORTAL_COPY = {
-  /** → survey.other */
-  other: "Other",
-  /** → survey.otherPlaceholder */
-  otherPlaceholder: "Please specify",
-  /** → survey.notRated */
-  notRated: "Not rated",
-  /** → survey.textPlaceholder */
-  textPlaceholder: "Type your response",
-  /** → survey.mapZoomHint */
-  mapZoomHint: "Zoom to your neighborhood before dropping a pin.",
-  /** → survey.fileRemove */
-  remove: "Remove",
-  /** → survey.noAnswers (only reached when NO question is required) */
-  noAnswers: "Please answer at least one question.",
-  /** → survey.reviewAnswer */
-  reviewAnswer: "Please review this answer.",
-  /** → survey.rankEvery */
-  rankEveryOption: "Rank every option.",
-  /** → survey.budgetUnitPoints */
-  budgetUnitPoints: "pts",
-  /** → survey.selectAtLeast */
-  selectAtLeast: (count: string) => `Select at least ${count}.`,
-  /** → survey.selectAtMost */
-  selectAtMost: (count: string) => `Select at most ${count}.`,
-  /** → survey.selectBetween */
-  selectBetween: (min: string, max: string) => `Select at least ${min} and at most ${max}.`,
-  /** → survey.ratingValue */
-  ratingValue: (value: string, max: string) => `${value} of ${max}`,
-  /** → survey.rankUpTo */
-  rankUpTo: (count: string, one: boolean) =>
-    `Rank up to ${count} option${one ? "" : "s"}, and leave the rest unranked.`,
-  /** → survey.budgetAllocate */
-  budgetAllocate: (amount: string) => `Allocate ${amount} across the options.`,
-  /** → survey.budgetAllocateAll */
-  budgetAllocateAll: (amount: string) => `Allocate the full ${amount} across the options.`,
-  /** → survey.budgetAllocated */
-  budgetAllocated: (allocated: string, total: string) => `Allocated ${allocated} of ${total}.`,
-  /** → survey.budgetOver */
-  budgetOver: (allocated: string, over: string, total: string) =>
-    `${allocated} is ${over} more than the total of ${total}.`,
-  /** → survey.budgetUnreadable */
-  budgetUnreadable: "Check the dollar amounts.",
-  /** → survey.textMinLength */
-  textMinLength: (count: string) => `At least ${count} characters.`,
-  /** → survey.fileHint (the max_files === 1 case reuses portal.photoHint) */
-  fileHint: (count: string, one: boolean, limit: string) =>
-    `Up to ${count} JPEG, PNG, or WebP file${one ? "" : "s"}, each resized to fit ${limit}.`,
-  /** → survey.fileTooMany */
-  fileTooMany: (count: string, one: boolean) => `Attach at most ${count} file${one ? "" : "s"}.`,
-} as const;
-
-/**
  * A run of text in a NAMED language, wherever that differs from the page's.
  *
  * The `lang` attribute is the load-bearing part, not the wrapper: it is what a
@@ -284,7 +199,7 @@ function Localized({
   );
 }
 
-/** A run of `PENDING_PORTAL_COPY` — English by construction. */
+/** Map notes and question type labels are still in English. */
 function PendingCopy({ children }: { children: ReactNode }) {
   return (
     <Localized lang={PENDING_COPY_LOCALE} dir={PORTAL_LOCALE_DIRECTION[PENDING_COPY_LOCALE]}>
@@ -293,16 +208,7 @@ function PendingCopy({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * A sentence that is ENGLISH BY CONSTRUCTION, as a view.
- *
- * Two sources produce one: the submit route's validation messages, which are
- * English literals with a machine-readable `code` this catalog has no key for
- * yet, and `PENDING_PORTAL_COPY`. Both are held in state rather than rendered
- * inline, so both need the language travelling with them — an English sentence
- * stored now and rendered later under the page's `lang` is the same lie either
- * way, and there is no reason for the two to be told apart here.
- */
+/** Validation errors sent by the server are in English. */
 function englishSentence(text: string): PortalDisclosureView {
   return {
     sentence: text,
@@ -629,7 +535,7 @@ function SingleChoiceWidget({ question, translator, initialAnswer, onChange }: W
                 emit(OTHER_SENTINEL, otherText);
               }}
             />
-            <PendingCopy>{PENDING_PORTAL_COPY.other}</PendingCopy>
+            <Copy of={portalMessageView(translator, "survey.other")} />
           </label>
           {selection === OTHER_SENTINEL ? (
             <>
@@ -639,7 +545,7 @@ function SingleChoiceWidget({ question, translator, initialAnswer, onChange }: W
               <Input
                 id={otherInputId}
                 value={otherText}
-                placeholder={PENDING_PORTAL_COPY.otherPlaceholder}
+                placeholder={translator.t("survey.otherPlaceholder")}
                 maxLength={500}
                 onChange={(event) => {
                   setOtherText(event.target.value);
@@ -684,11 +590,11 @@ function MultipleChoiceWidget({ question, translator, initialAnswer, onChange }:
   const max = cfg.max_select !== undefined ? formatPortalNumber(cfg.max_select, translator.bcp47) : null;
   const countHint =
     min && max
-      ? PENDING_PORTAL_COPY.selectBetween(min, max)
+      ? portalMessageView(translator, "survey.selectBetween", { min, max })
       : min
-        ? PENDING_PORTAL_COPY.selectAtLeast(min)
+        ? portalMessageView(translator, "survey.selectAtLeast", { count: min })
         : max
-          ? PENDING_PORTAL_COPY.selectAtMost(max)
+          ? portalMessageView(translator, "survey.selectAtMost", { count: max })
           : null;
 
   return (
@@ -698,7 +604,7 @@ function MultipleChoiceWidget({ question, translator, initialAnswer, onChange }:
       </WidgetHint>
       {countHint ? (
         <WidgetHint>
-          <PendingCopy>{countHint}</PendingCopy>
+          <Copy of={countHint} />
         </WidgetHint>
       ) : null}
       {question.options.map((option) => (
@@ -730,7 +636,7 @@ function MultipleChoiceWidget({ question, translator, initialAnswer, onChange }:
                 emit(selected, event.target.checked, otherText);
               }}
             />
-            <PendingCopy>{PENDING_PORTAL_COPY.other}</PendingCopy>
+            <Copy of={portalMessageView(translator, "survey.other")} />
           </label>
           {otherChecked ? (
             <>
@@ -740,7 +646,7 @@ function MultipleChoiceWidget({ question, translator, initialAnswer, onChange }:
               <Input
                 id={otherInputId}
                 value={otherText}
-                placeholder={PENDING_PORTAL_COPY.otherPlaceholder}
+                placeholder={translator.t("survey.otherPlaceholder")}
                 maxLength={500}
                 onChange={(event) => {
                   setOtherText(event.target.value);
@@ -815,7 +721,8 @@ function RatingWidget({ question, translator, initialAnswer, onChange }: WidgetP
 
   const maxLabel = formatPortalNumber(cfg.max, translator.bcp47);
   const scaleLabel = (step: number) =>
-    PENDING_PORTAL_COPY.ratingValue(formatPortalNumber(step, translator.bcp47), maxLabel);
+    portalMessageView(translator, "survey.ratingValue", { value: formatPortalNumber(step, translator.bcp47), max: maxLabel });
+  const notRated = portalMessageView(translator, "survey.notRated");
 
   // Half-steps or a numeric icon render as a plain value picker (a star strip
   // cannot express half selections accessibly). Values start at 1 — the server
@@ -839,16 +746,11 @@ function RatingWidget({ question, translator, initialAnswer, onChange }: WidgetP
           server validates them, so a localized numeral here would break the
           answer. Only what a resident READS is localized.
         */}
-        <option value="" lang={PENDING_COPY_LOCALE}>
-          {PENDING_PORTAL_COPY.notRated}
-        </option>
-        {steps.map((step) => (
-          // `lang` on the option itself: "3 of 5" carries an English word and an
-          // `<option>` cannot hold a span to mark it with.
-          <option key={step} value={step} lang={PENDING_COPY_LOCALE}>
-            {scaleLabel(step)}
-          </option>
-        ))}
+        <option value="" lang={notRated.lang} dir={notRated.dir}>{notRated.sentence}</option>
+        {steps.map((step) => {
+          const label = scaleLabel(step);
+          return <option key={step} value={step} lang={label.lang} dir={label.dir}>{label.sentence}</option>;
+        })}
       </select>
     );
   }
@@ -861,7 +763,8 @@ function RatingWidget({ question, translator, initialAnswer, onChange }: WidgetP
           <button
             key={star}
             type="button"
-            aria-label={scaleLabel(star)}
+            aria-label={scaleLabel(star).sentence}
+            lang={scaleLabel(star).lang}
             aria-pressed={active}
             onClick={() => {
               const next = value === star ? null : star;
@@ -876,7 +779,7 @@ function RatingWidget({ question, translator, initialAnswer, onChange }: WidgetP
       })}
       {value !== null ? (
         <span className="ms-2 text-sm text-muted-foreground">
-          <PendingCopy>{scaleLabel(value)}</PendingCopy>
+          <Copy of={scaleLabel(value)} />
         </span>
       ) : null}
     </div>
@@ -912,11 +815,11 @@ function RankingWidget({ question, translator, initialAnswer, onChange }: Widget
         <Copy of={portalMessageView(translator, "survey.rankHint")} />
       </WidgetHint>
       <WidgetHint>
-        <PendingCopy>
-          {cfg.require_full
-            ? PENDING_PORTAL_COPY.rankEveryOption
-            : PENDING_PORTAL_COPY.rankUpTo(formatPortalNumber(rankCap, translator.bcp47), rankCap === 1)}
-        </PendingCopy>
+        <Copy of={cfg.require_full
+          ? portalMessageView(translator, "survey.rankEvery")
+          : rankCap === 1
+            ? portalMessageView(translator, "survey.rankOne")
+            : portalMessageView(translator, "survey.rankUpTo", { count: formatPortalNumber(rankCap, translator.bcp47) })} />
       </WidgetHint>
       {question.options.map((option) => {
         const current = ranks[option.id];
@@ -1012,10 +915,8 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
       */}
       {canDraw && question.mapFramingNote ? (
         <WidgetHint>
-          <PendingCopy>
-            {question.mapFramingNote}
-            {cfg.center ? null : ` ${PENDING_PORTAL_COPY.mapZoomHint}`}
-          </PendingCopy>
+          <PendingCopy>{question.mapFramingNote}</PendingCopy>
+          {cfg.center ? null : <> <Copy of={portalMessageView(translator, "survey.mapZoomHint")} /></>}
         </WidgetHint>
       ) : null}
       <GeometryPickerMap
@@ -1167,11 +1068,7 @@ function BudgetWidget({
   return (
     <div className="space-y-2">
       <WidgetHint>
-        <PendingCopy>
-          {cfg.must_allocate_all
-            ? PENDING_PORTAL_COPY.budgetAllocateAll(amount(total))
-            : PENDING_PORTAL_COPY.budgetAllocate(amount(total))}
-        </PendingCopy>
+        <Copy of={portalMessageView(translator, cfg.must_allocate_all ? "survey.budgetAllocateAll" : "survey.budgetAllocate", { amount: amount(total) })} />
       </WidgetHint>
       {question.options.map((option) => (
         <div key={option.id} className="flex items-center justify-between gap-3">
@@ -1179,7 +1076,7 @@ function BudgetWidget({
           <div className="flex items-center gap-1.5">
             {cfg.unit === "points" ? (
               <span className="text-xs text-muted-foreground">
-                <PendingCopy>{PENDING_PORTAL_COPY.budgetUnitPoints}</PendingCopy>
+                <Copy of={portalMessageView(translator, "survey.budgetUnitPoints")} />
               </span>
             ) : unitSymbol ? (
               // No `lang`: a currency or percent mark is a symbol rather than a
@@ -1211,13 +1108,12 @@ function BudgetWidget({
       {refused && remaining < 0 ? null : (
         <p className={cn("text-xs", remaining < 0 ? "text-red-600 dark:text-red-400" : "text-muted-foreground")}>
           {!Number.isFinite(sum) ? (
-            <span role="alert"><PendingCopy>{PENDING_PORTAL_COPY.budgetUnreadable}</PendingCopy></span>
+            <span role="alert"><Copy of={portalMessageView(translator, "survey.budgetUnreadable")} /></span>
           ) : remaining < 0 ? (
-            <PendingCopy>{PENDING_PORTAL_COPY.budgetOver(amount(sum), amount(-remaining), amount(total))}</PendingCopy>
+            <Copy of={portalMessageView(translator, "survey.budgetOver", { allocated: amount(sum), over: amount(-remaining), total: amount(total) })} />
           ) : (
             <>
-              <PendingCopy>{PENDING_PORTAL_COPY.budgetAllocated(amount(sum), amount(total))}</PendingCopy>{" "}
-              {/* The one budget sentence the catalog carries, marked English where a language lacks it. */}
+              <Copy of={portalMessageView(translator, "survey.budgetAllocated", { allocated: amount(sum), total: amount(total) })} />{" "}
               <Copy of={portalMessageView(translator, "survey.budgetRemaining", { amount: amount(remaining) })} />
             </>
           )}
@@ -1240,7 +1136,7 @@ function FreeTextWidget({ question, translator, initialAnswer, onChange }: Widge
   const shared = {
     value: text,
     maxLength: cfg.max_length,
-    placeholder: PENDING_PORTAL_COPY.textPlaceholder,
+    placeholder: translator.t("survey.textPlaceholder"),
     "aria-label": question.promptText.text,
   };
 
@@ -1273,9 +1169,7 @@ function FreeTextWidget({ question, translator, initialAnswer, onChange }: Widge
         {cfg.min_length ? (
           <>
             {" · "}
-            <PendingCopy>
-              {PENDING_PORTAL_COPY.textMinLength(formatPortalNumber(cfg.min_length, translator.bcp47))}
-            </PendingCopy>
+            <Copy of={portalMessageView(translator, "survey.textMinLength", { count: formatPortalNumber(cfg.min_length, translator.bcp47) })} />
           </>
         ) : null}
       </p>
@@ -1318,7 +1212,7 @@ function FileUploadWidget({
     setUploadError(null);
     if (!file) return;
     if (files.length >= cfg.max_files) {
-      setUploadError(englishSentence(PENDING_PORTAL_COPY.fileTooMany(fileCount, cfg.max_files === 1)));
+      setUploadError(portalMessageView(translator, "survey.fileTooMany", { count: fileCount }));
       return;
     }
     if (!cfg.accept.includes(file.type)) {
@@ -1379,7 +1273,7 @@ function FileUploadWidget({
             onClick={() => removeFile(file.path)}
             className="shrink-0 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
           >
-            <PendingCopy>{PENDING_PORTAL_COPY.remove}</PendingCopy>
+            <Copy of={portalMessageView(translator, "survey.fileRemove")} />
           </button>
         </div>
       ))}
@@ -1409,9 +1303,7 @@ function FileUploadWidget({
           // The catalog carries the single-file case, which is the common one.
           <Copy of={portalMessageView(translator, "portal.photoHint", { limit: sizeLimit })} />
         ) : (
-          <PendingCopy>
-            {PENDING_PORTAL_COPY.fileHint(fileCount, cfg.max_files === 1, sizeLimit)}
-          </PendingCopy>
+          <Copy of={portalMessageView(translator, "survey.fileHint", { count: fileCount, limit: sizeLimit })} />
         )}
       </WidgetHint>
     </div>
@@ -1517,53 +1409,6 @@ function answerWords(id: string | null, raw: unknown, question: QuestionWording 
     }
   }
   return [question?.prompt ?? id ?? "", ...lines.filter(Boolean)].join("\n");
-}
-
-/** Answers this survey does not ask for now, for the resident to read and copy. Nothing here is sent. */
-function AnswersNotSent({ answers, translator }: { answers: string[]; translator: PortalTranslator }) {
-  const headingId = useId();
-  const listRef = useRef<HTMLUListElement>(null);
-  const text = answers.map((words) => words.trim()).join("\n\n");
-  const [copied, setCopied] = useState<string | null>(null);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(text);
-    } catch {
-      // A page inside another site may not be allowed to copy. Select the words so the resident can.
-      setCopied(null);
-      listRef.current?.focus();
-      if (listRef.current) window.getSelection()?.selectAllChildren(listRef.current);
-    }
-  }
-
-  return (
-    <section aria-labelledby={headingId} className="mb-4 rounded-xl border border-border/60 p-4 text-sm text-foreground">
-      <h3 id={headingId} className="font-semibold">
-        <Copy of={portalMessageView(translator, "survey.notSent")} />
-      </h3>
-      <ul ref={listRef} tabIndex={-1} aria-labelledby={headingId} className="mt-2 space-y-3 focus:outline-none">
-        {answers.map((words, index) => {
-          const [question, ...answer] = words.split("\n");
-          return (
-            <li key={index} className="[overflow-wrap:anywhere]">
-              {question ? <p dir="auto" className="font-medium">{question}</p> : null}
-              <p dir="auto" className="whitespace-pre-wrap text-muted-foreground">{answer.join("\n")}</p>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <Button type="button" variant="outline" size="sm" className="h-auto min-h-11 whitespace-normal" onClick={() => void copy()}>
-          <Copy of={portalMessageView(translator, "survey.copyAnswers")} />
-        </Button>
-        <span role="status" className="text-xs text-muted-foreground">
-          {copied === text ? <Copy of={portalMessageView(translator, "survey.answersCopied")} /> : null}
-        </span>
-      </div>
-    </section>
-  );
 }
 
 /** What this browser has under a key. Null when it has nothing, or will not say. */
@@ -1776,6 +1621,8 @@ export function PublicSurveyForm({
   campaignTitle,
   timeZone = "UTC",
   configurationVersionId,
+  acceptingSubmissions = true,
+  unavailable = false,
   questions,
   messages,
   onSendingChange,
@@ -1788,6 +1635,9 @@ export function PublicSurveyForm({
   /** The agency's calendar zone, for dates. Absent means UTC. */
   timeZone?: string;
   configurationVersionId?: string | null;
+  /** False once the survey takes no more responses. The form then gives unsent answers back to read and copy. */
+  acceptingSubmissions?: boolean;
+  unavailable?: boolean;
   questions: PortalSurveyQuestion[];
   /** True while a response is on its way. The page around the form holds still with it. */
   onSendingChange?: (sending: boolean) => void;
@@ -1879,6 +1729,8 @@ export function PublicSurveyForm({
   // While answers are on their way they stay as they were sent.
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
+  // The survey closed while it was being answered, as a refusal said.
+  const [closed, setClosed] = useState(false);
   const [rejectedQuestions, setRejectedQuestions] = useState<PortalSurveyQuestion[] | null>(null);
   const held = isSubmitting || isSavingDraft || openingCleared || refreshing;
   useEffect(() => {
@@ -1913,9 +1765,9 @@ export function PublicSurveyForm({
     [questions]
   );
 
-  const draftStorageKey = `openplan.survey.draft.${shareToken}`;
-  const localAnswerKey = `openplan.survey.answers.${shareToken}`;
-  const requestKey = `openplan-survey-request:${shareToken}`;
+  const draftStorageKey = surveyDraftTokenKey(shareToken);
+  const localAnswerKey = surveyAnswersKey(shareToken);
+  const requestKey = surveyRequestKey(shareToken);
   const localCopy = useRef<HeldText>({ key: localAnswerKey, text: null });
   // Something was typed here that this browser does not have yet.
   const typedHere = useRef(false);
@@ -1955,9 +1807,8 @@ export function PublicSurveyForm({
   /**
    * Saved answers, sorted into those this survey still asks for and those it
    * does not. One nobody can place, or whose choice is gone, counts as changed.
-   * `wording` names questions this survey no longer has.
    */
-  function keptAnswers(saved: SavedAnswer[], wording: ({ id: string } & QuestionWording)[] = []): KeptAnswers {
+  function keptAnswers(saved: SavedAnswer[]): KeptAnswers {
     const kept: KeptAnswers = { answers: {}, askedAs: {}, words: {}, aside: [] };
     // The later of two answers to one question is the newer.
     const byQuestion = new Map(saved.filter((entry) => asAnswerRecord(entry.answer)).map((entry) => [entry.questionId, entry]));
@@ -1967,19 +1818,22 @@ export function PublicSurveyForm({
       else if (question && asked === fingerprints.get(questionId)) {
         kept.words[questionId] = answerWords(questionId, answer, shownWording(question), translator);
       }
+      // Unversioned drafts can refill the controls, but do not prove the original wording.
+      const legacy = !configurationVersionId && asked == null;
+      if (legacy) kept.words[questionId] ??= answerWords(null, answer, undefined, translator);
       if (!question) continue;
       kept.answers[questionId] = answer;
-      kept.askedAs[questionId] = typeof asked === "string" && stillOffered(question, answer) ? asked : "";
+      const fingerprint = legacy ? fingerprints.get(questionId) : asked;
+      kept.askedAs[questionId] = typeof fingerprint === "string" && stillOffered(question, answer) ? fingerprint : "";
     }
     // A question can also stop applying because the one it depends on changed.
     kept.answers = resolveSurveyVisibility(visibilityQuestions, kept.answers).answers;
     kept.aside = [...byQuestion.values()]
       .filter(({ questionId }) => !(questionId in kept.answers))
-      .map((entry) => {
-        const question = questions.find(({ id }) => id === entry.questionId);
-        const asks = question ? shownWording(question) : wording.find(({ id }) => id === entry.questionId);
-        return { ...entry, words: kept.words[entry.questionId] ?? answerWords(null, entry.answer, asks, translator) };
-      });
+      .map((entry) => ({
+        ...entry,
+        words: kept.words[entry.questionId] ?? answerWords(null, entry.answer, undefined, translator),
+      }));
     return kept;
   }
 
@@ -1989,7 +1843,8 @@ export function PublicSurveyForm({
 
   // A router refresh preserves client state, including words that could not be saved.
   // Re-seed each widget against the new question list before it can be submitted.
-  const surveyRefreshed = rejectedQuestions !== null && rejectedQuestions !== questions;
+  const surveyRefreshed = (rejectedQuestions !== null && rejectedQuestions !== questions) ||
+    Object.keys(answers).some((id) => !fingerprints.has(id)) && !receiptId;
   // A question asked again, because the one it depends on was answered again, gets its answer back.
   if (surveyRefreshed || aside.some(({ questionId }) => visibility.visible.has(questionId))) {
     const kept = keptAnswers([...aside, ...Object.entries(answers).map(([questionId, answer]) => ({
@@ -2041,8 +1896,7 @@ export function PublicSurveyForm({
       });
       const payload = (await response.json()) as {
         code?: string;
-        answers?: { questionId: string; answer: unknown; asked?: string }[];
-        wording?: ({ id: string } & QuestionWording)[];
+        answers?: SavedAnswer[];
         savedAt?: string;
       };
       if (mine !== opening.current) return null;
@@ -2057,11 +1911,7 @@ export function PublicSurveyForm({
         return { ...typed, token: null };
       }
       setResumeToken(token);
-      const site = keptAnswers(
-        // A draft from before questions were recorded with it says nothing about them.
-        (payload.answers ?? []).map((entry) => ({ asked: configurationVersionId ? "" : fingerprints.get(entry.questionId), ...entry })),
-        payload.wording
-      );
+      const site = keptAnswers(payload.answers ?? []);
       // A question answered here, or cleared here, stays as it is here.
       const untouched = Object.fromEntries(Object.entries(site.answers).filter(([id]) => !(id in typed.askedAs)));
       const alsoAside = site.aside.filter(({ questionId }) => !(questionId in typed.askedAs) && !typed.aside.some((entry) => entry.questionId === questionId));
@@ -2106,7 +1956,9 @@ export function PublicSurveyForm({
             // A receipt is what was sent. Nothing here rewrites it, whatever the survey asks now.
             setAnswers(saved.answers);
             setReceiptWords(typeof saved.receiptWords === "string"
-              ? saved.receiptWords
+              ? saved.receiptWords.includes(saved.receiptId)
+                ? saved.receiptWords
+                : translator.t("recovery.receipt") + " " + saved.receiptId + "\n\n" + saved.receiptWords
               : surveyReceipt(saved.receiptId, null, saved.submittedBy, ids.map((id) => answerWords(id, saved.answers[id], undefined, translator))));
             setReceiptId(saved.receiptId);
             setSubmitted(true);
@@ -2119,7 +1971,7 @@ export function PublicSurveyForm({
           const kept = keptAnswers([...asideHere, ...ids.map((id) => ({
             questionId: id,
             answer: saved.answers[id],
-            asked: saved.askedAs?.[id] ?? (changed ? "" : fingerprints.get(id)),
+            asked: saved.askedAs?.[id] ?? (changed ? "" : configurationVersionId ? fingerprints.get(id) : undefined),
             words: saved.words?.[id],
           }))]);
           // Questions the resident cleared stay cleared.
@@ -2201,6 +2053,13 @@ export function PublicSurveyForm({
     startRefresh(() => router.refresh());
   }
 
+  /** Show the answers as unsent. A campaign taken offline has no page to fetch, and fetching it would take them away. */
+  function showClosed(by: ClosedAnswer) {
+    setClosed(true);
+    setFocusTitle(true);
+    if (by === "comments") startRefresh(() => router.refresh());
+  }
+
   /** What the resident keeps: the campaign, the number, when it was sent, and each answer in words. */
   function surveyReceipt(id: string, receivedAt: string | null, name: string, sent: string[]): string {
     return receiptText({ campaign: campaignTitle, id, receivedAt, timeZone }, translator, [
@@ -2209,14 +2068,6 @@ export function PublicSurveyForm({
     ]);
   }
 
-  /** Whether the site no longer has that draft. */
-  function deleteSiteDraft(token: string): Promise<boolean> {
-    return fetch(`/api/engage/${shareToken}/survey/draft`, {
-      method: "DELETE",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ resumeToken: token }),
-    }).then((response) => response.ok, () => false);
-  }
 
   async function saveDraft() {
     if (previewMode) return;
@@ -2226,17 +2077,23 @@ export function PublicSurveyForm({
       const storedKey: HeldText = { key: draftStorageKey, text: readKey(draftStorageKey) };
       const site = siteDraftNow();
       // Saving before the site's draft has been read would replace it.
-      const kept = site.token && site.unread ? await openSiteDraft(site.token) : { answers, askedAs, token: site.token };
+      const kept = site.token && site.unread ? await openSiteDraft(site.token) : { answers, askedAs, words, token: site.token };
       if (!kept) throw new Error("");
       if (!kept.token) storedKey.text = null;
       const send = async (token: string | null) => {
+        const draft = {
+          answers: payloadOf(kept.answers).map((entry) => ({ ...entry, asked: kept.askedAs[entry.questionId] ?? "" })),
+          ...(token ? { resumeToken: token } : {}),
+        };
+        // Keep the words shown to this resident when they fit. Never crowd out answers.
+        const withWords = JSON.stringify({
+          ...draft,
+          answers: draft.answers.map((entry) => ({ ...entry, words: kept.words[entry.questionId] })),
+        });
         const response = await fetch(`/api/engage/${shareToken}/survey/draft`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            answers: payloadOf(kept.answers).map((entry) => ({ ...entry, asked: kept.askedAs[entry.questionId] ?? "" })),
-            ...(token ? { resumeToken: token } : {}),
-          }),
+          body: new TextEncoder().encode(withWords).length <= SURVEY_REQUEST_MAX_BYTES ? withWords : JSON.stringify(draft),
         });
         const payload = (await response.json()) as {
           error?: string;
@@ -2261,13 +2118,18 @@ export function PublicSurveyForm({
         refreshSurvey();
         return;
       }
+      const closedBy = payload.error && closedAnswer(response.status);
+      if (closedBy) {
+        showClosed(closedBy);
+        return;
+      }
       if (!response.ok) throw new Error(payload.error || "");
 
       // A send in another tab can finish while this new draft is being created.
       if (payload.resumeToken) {
         const current = readKey(localAnswerKey);
         if (current && JSON.parse(current)?.receiptId) {
-          await deleteSiteDraft(payload.resumeToken);
+          await deleteSiteDraft(shareToken, payload.resumeToken);
           setDraftNotice({ kind: "notKept" });
           return;
         }
@@ -2277,7 +2139,7 @@ export function PublicSurveyForm({
       const keyOutcome = token === null ? "blocked" : replaceHeld(storedKey, token);
       if (keyOutcome !== "newer") setResumeToken(token);
       // Another tab's save kept its own key meanwhile, so nothing could open this new draft again.
-      else if (payload.resumeToken) void deleteSiteDraft(payload.resumeToken);
+      else if (payload.resumeToken) void deleteSiteDraft(shareToken, payload.resumeToken);
       const keyKept = keyOutcome === "done";
       const answersKept = holdsHere(kept.answers);
       if (keyKept) {
@@ -2360,7 +2222,7 @@ export function PublicSurveyForm({
      * ordinary response to `fetch`. On any failure the answers and the token
      * stay, because the token is the only thing that can delete the draft.
      */
-    const siteDraftGone = !resumeToken || await deleteSiteDraft(resumeToken);
+    const siteDraftGone = !resumeToken || await deleteSiteDraft(shareToken, resumeToken);
     setIsSavingDraft(false);
     // A browser that refused to keep the answers holds none.
     if (!siteDraftGone || (replaceHeld(localCopy.current, null) === "blocked" && !storageUnavailable)) {
@@ -2393,7 +2255,7 @@ export function PublicSurveyForm({
         setFieldErrors({ [first.id]: portalMessageView(translator, "survey.requiredMissing") });
         document.getElementById(surveyQuestionElementId(first.id))?.focus();
       } else {
-        setError(englishSentence(PENDING_PORTAL_COPY.noAnswers));
+        setError(portalMessageView(translator, "survey.noAnswers"));
       }
       return;
     }
@@ -2432,10 +2294,15 @@ export function PublicSurveyForm({
           website,
         }),
       });
-      const payload = (await response.json()) as { error?: string; questionId?: string; sessionId?: string; receivedAt?: string; success?: boolean; previousReceipt?: PriorReceipt };
+      const payload = (await response.json()) as { error?: string; reason?: string; questionId?: string; sessionId?: string; receivedAt?: string; success?: boolean; previousReceipt?: PriorReceipt };
       if(response.status === 409 && payload.previousReceipt) { setFocusReceipt(true); setPriorReceipt(payload.previousReceipt); return; }
       if (response.status === 409) {
         refreshSurvey();
+        return;
+      }
+      const closedBy = payload.error && closedAnswer(response.status);
+      if (closedBy) {
+        showClosed(closedBy);
         return;
       }
       if (!response.ok || payload.success !== true || !payload.sessionId) {
@@ -2449,7 +2316,11 @@ export function PublicSurveyForm({
           ? document.getElementById(surveyQuestionElementId(payload.questionId))
           : null;
         if (payload.questionId && refusedQuestion) {
-          setFieldErrors({ [payload.questionId]: englishSentence(payload.error || PENDING_PORTAL_COPY.reviewAnswer) });
+          setFieldErrors({
+            [payload.questionId]: payload.reason === OUTSIDE_CAMPAIGN_AREA_REASON
+              ? portalMessageView(translator, "portal.placeOutside")
+              : payload.error ? englishSentence(payload.error) : portalMessageView(translator, "survey.reviewAnswer"),
+          });
           // A question takes focus only once the form lets go.
           flushSync(() => setIsSubmitting(false));
           refusedQuestion.focus();
@@ -2602,7 +2473,7 @@ export function PublicSurveyForm({
   // depends on an ancestor another surface owns is a `dir` that goes missing.
   const rootLanguage = { lang: translator.bcp47, dir: translator.direction } as const;
 
-  if (priorReceipt) return <PortalPriorReceipt translator={translator} receipt={priorReceipt} campaign={campaignTitle} timeZone={timeZone} focus={focusReceipt} onContinue={() => { setFocusReceipt(false);requestId.current=crypto.randomUUID();try { localStorage.setItem(requestKey,requestId.current); } catch { /* The current draft remains usable. */ }setPriorReceipt(null);setError(null); }}/>;
+  if (priorReceipt && acceptingSubmissions && !closed) return <PortalPriorReceipt translator={translator} receipt={priorReceipt} campaign={campaignTitle} timeZone={timeZone} focus={focusReceipt} onContinue={() => { setFocusReceipt(false);requestId.current=crypto.randomUUID();try { localStorage.setItem(requestKey,requestId.current); } catch { /* The current draft remains usable. */ }setPriorReceipt(null);setError(null); }}/>;
 
   if (submitted) {
     return (
@@ -2632,13 +2503,45 @@ export function PublicSurveyForm({
         <Button
           type="button"
           variant="outline"
-          className="mt-3"
+          className="mt-3 h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]"
           onClick={() => {
             clearForm(siteDraftUnread);
           }}
         >
-          <Copy of={portalMessageView(translator, "survey.submitAnother")} />
+          <span>
+            {storageUnavailable ? null : <PortalRecoveryCopy translator={translator} message="recovery.clearSaved" />}
+            {acceptingSubmissions && !closed ? (
+              <>{storageUnavailable ? null : " · "}<Copy of={portalMessageView(translator, "survey.submitAnother")} /></>
+            ) : null}
+          </span>
         </Button>
+      </div>
+    );
+  }
+
+  const unreadableCopy = localProblem ? <div role="alert"><p><PortalRecoveryCopy translator={translator} message="recovery.unreadable"/></p><Button type="button" onClick={() => { const raw=localStorage.getItem(localAnswerKey); if(!raw)return; const url=URL.createObjectURL(new Blob([raw],{type:'application/json'})); const link=document.createElement('a');link.href=url;link.download='unreadable-survey-draft.json';link.click();URL.revokeObjectURL(url); }}><PortalRecoveryCopy translator={translator} message="recovery.download"/></Button><Button type="button" onClick={() => { clearForm(); }}><PortalRecoveryCopy translator={translator} message="recovery.new"/></Button></div> : null;
+
+  if (!acceptingSubmissions || closed || unavailable) {
+    // The answers still in the form, in the survey's order, then those it had already set aside.
+    const unsent = answersNotSent(
+      [
+        ...questions.filter(({ id }) => answers[id] !== undefined).map((question) => words[question.id] ?? answerWords(null, answers[question.id], undefined, translator)),
+        ...notSent,
+      ],
+      submittedBy,
+      translator
+    );
+    return (
+      <div className="public-form-shell" {...rootLanguage}>
+        <h2 ref={titleRef} tabIndex={-1} className="public-section-title mb-4 focus:outline-none"><Copy of={portalMessageView(translator, unavailable ? "survey.unavailable" : "survey.closed")} /></h2>
+        {unreadableCopy}
+        {draftNotice && ["checkFailed", "discarded", "discardFailed"].includes(draftNotice.kind) ? (
+          <p role="status" className="mb-4 text-sm text-muted-foreground"><Copy of={draftNoticeView(draftNotice)} /></p>
+        ) : null}
+        {unsent.length > 0 ? (
+          <WordsNotSent heading="survey.notSent" entries={unsent} translator={translator} clearing={isSavingDraft} onClear={() => void discardDraft(true)} />
+        ) : null}
+        {previewMode ? null : <UnsentInBrowser shareToken={shareToken} translator={translator} except={localAnswerKey} />}
       </div>
     );
   }
@@ -2646,7 +2549,7 @@ export function PublicSurveyForm({
   return (
     <form className="public-form-shell" onSubmit={handleSubmit} {...rootLanguage}>
       <h2 ref={titleRef} tabIndex={-1} className="public-section-title mb-4 focus:outline-none"><Copy of={portalMessageView(translator, "survey.title")} /></h2>
-      {localProblem ? <div role="alert"><p><PortalRecoveryCopy translator={translator} message="recovery.unreadable"/></p><Button type="button" onClick={() => { const raw=localStorage.getItem(localAnswerKey); if(!raw)return; const url=URL.createObjectURL(new Blob([raw],{type:'application/json'})); const link=document.createElement('a');link.href=url;link.download='unreadable-survey-draft.json';link.click();URL.revokeObjectURL(url); }}><PortalRecoveryCopy translator={translator} message="recovery.download"/></Button><Button type="button" onClick={() => { clearForm(); }}><PortalRecoveryCopy translator={translator} message="recovery.new"/></Button></div> : null}
+      {unreadableCopy}
       {hasUntranslatedCopy ? (
         <p
           className={cn(
@@ -2672,7 +2575,7 @@ export function PublicSurveyForm({
       ) : null}
 
       {saveNotice ? null : draftNoticeBox}
-      {notSent.length > 0 ? <AnswersNotSent answers={notSent} translator={translator} /> : null}
+      {notSent.length > 0 ? <WordsNotSent heading="survey.notSent" entries={notSent} translator={translator} /> : null}
 
       {/* `inert` as well: a map is a canvas, and `disabled` does not reach it. */}
       <fieldset key={formNonce} disabled={held} inert={held} className="min-w-0 space-y-4">

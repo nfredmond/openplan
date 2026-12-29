@@ -276,7 +276,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
             campaign.id,
             coordinates
           );
-          if (refusal) return refusal;
+          // Named, so the form can say it beside the map that has the mark.
+          if (refusal) return NextResponse.json({ ...(await refusal.json()), questionId: question.id }, { status: refusal.status });
         }
       }
 

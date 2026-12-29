@@ -119,14 +119,15 @@ export const surveyDraftResumeTokenSchema = z
  * `asked` is the form's fingerprint of the question as it stood when it was
  * answered, so an answer to a question that changed since is confirmed before
  * it is sent. Empty when nobody knows. Drafts saved before 2026-12-29 lack it.
+ * 'words' is the resident's own display copy, never used to interpret an answer.
  */
 export const surveyDraftAnswerSchema = z
-  .object({ questionId: z.string().uuid(), answer: z.unknown(), asked: z.string().regex(/^[0-9a-f]{0,8}$/).optional() })
+  .object({ questionId: z.string().uuid(), answer: z.unknown(), words: z.string().optional(), asked: z.string().regex(/^[0-9a-f]{0,8}$/).optional() })
   .strict();
 
 export const surveyDraftAnswersSchema = z.array(surveyDraftAnswerSchema).max(300);
 
-export type SurveyDraftAnswer = { questionId: string; answer: unknown; asked?: string };
+export type SurveyDraftAnswer = { questionId: string; answer: unknown; words?: string; asked?: string };
 
 /** The stored shape of `answers_json`. Versioned so a future change is readable. */
 export type SurveyDraftPayload = { version: 1; answers: SurveyDraftAnswer[] };
@@ -150,7 +151,9 @@ export type OpenSurveyCampaignLookup =
 
 export async function loadOpenSurveyCampaign(
   supabase: Pick<SupabaseClient, "from">,
-  shareToken: string
+  shareToken: string,
+  /** For giving a resident their own answers back, which a closed survey still does. Nothing is written. */
+  { evenWhenClosed = false } = {}
 ): Promise<OpenSurveyCampaignLookup> {
   const { data, error } = await supabase
     .from("engagement_campaigns")
@@ -169,7 +172,7 @@ export async function loadOpenSurveyCampaign(
       }
     | null;
   if (!campaign) return { ok: false, status: 404, error: "Campaign not found or not publicly available" };
-  if (!campaign.allow_public_submissions || campaign.submissions_closed_at) {
+  if (!evenWhenClosed && (!campaign.allow_public_submissions || campaign.submissions_closed_at)) {
     return { ok: false, status: 403, error: "This survey is not currently accepting responses" };
   }
   return { ok: true, campaign: { id: campaign.id, workspaceId: campaign.workspace_id } };

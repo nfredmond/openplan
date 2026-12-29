@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { portalSourceFingerprint } from "@/lib/engagement/portal-i18n/catalog-sources";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -210,6 +211,7 @@ beforeEach(() => {
   readLog.length = 0;
   rpcLog.length = 0;
   notFoundMock.mockClear();
+  localStorage.clear();
   seed("closed");
 });
 
@@ -304,6 +306,48 @@ describe("a closed campaign's public page", () => {
     expect(notice.textContent).toContain("Ya no se aceptan comentarios.");
     expect(notice.textContent).toContain("el condado, el gobierno tribal o la agencia");
     expectNoticeOnly(container);
+  });
+
+  it("shows only this browser's unsent replies and survey on a printed address", async () => {
+    localStorage.setItem("openplan-engagement-draft:" + TOKEN + ":reply", JSON.stringify({ body: "My unsent reply" }));
+    localStorage.setItem("openplan-engagement-draft:" + TOKEN + ":new", JSON.stringify({ body: "Already sent", receipt: {} }));
+    localStorage.setItem("openplan-engagement-draft:" + TOKEN + "extra:new", JSON.stringify({ body: "Another campaign" }));
+    localStorage.setItem("openplan.survey.answers." + TOKEN, JSON.stringify({ answers: { a: { text: "My survey" } }, words: { a: "What matters?\nMy survey" } }));
+    const { container } = render(await PublicEngagementAboutPage(pageArgs(SLUG, "en")));
+    expect(screen.getByRole("list", { name: "Your comment was not sent" })).toHaveTextContent("My unsent reply");
+    expect(screen.getByRole("list", { name: "Answers that will not be sent" })).toHaveTextContent("What matters?My survey");
+    expect(container.textContent).not.toMatch(/Already sent|Another campaign/);
+    expect(container.querySelector("form")).toBeNull();
+    expectNoContentReads();
+  });
+
+  it("keeps a linked site draft until the resident clears it and the site confirms", async () => {
+    const token = "d".repeat(43);
+    const key = "openplan.survey.draft." + TOKEN;
+    const copy = "openplan.survey.answers." + TOKEN;
+    localStorage.setItem(key, token);
+    localStorage.setItem(copy, JSON.stringify({ answers: { a: { text: "My survey" } }, siteDraft: portalSourceFingerprint(token) }));
+    const discard = vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 })).mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", discard);
+    try {
+      render(await PublicEngagementAboutPage(pageArgs(SLUG, "en")));
+      const clear = screen.getByRole("button", { name: "Clear the saved copy" });
+      expect(discard).not.toHaveBeenCalled();
+      fireEvent.click(clear);
+      expect(await screen.findByRole("alert")).toHaveTextContent("could not be discarded");
+      expect(discard).toHaveBeenCalledWith("/api/engage/" + TOKEN + "/survey/draft", expect.objectContaining({
+        method: "DELETE", body: JSON.stringify({ resumeToken: token }),
+      }));
+      expect(localStorage.getItem(key)).toBe(token);
+      expect(localStorage.getItem(copy)).toContain("My survey");
+      fireEvent.click(clear);
+      await waitFor(() => expect(screen.queryByText("My survey")).toBeNull());
+      expect(localStorage.getItem(key)).toBeNull();
+      expect(localStorage.getItem(copy)).toBeNull();
+      expectNoContentReads();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("answers at the printed slug with the same notice and no content", async () => {

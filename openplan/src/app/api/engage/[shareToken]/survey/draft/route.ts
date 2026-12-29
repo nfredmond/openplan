@@ -148,9 +148,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
       questions.map((question) => ({ id: question.id, question_type: question.question_type, config: question.config_json })),
       answersByQuestion
     );
-    const answers: SurveyDraftAnswer[] = parsed.data.answers.flatMap(({ questionId, asked }) =>
+    const answers: SurveyDraftAnswer[] = parsed.data.answers.flatMap(({ questionId, asked, words }) =>
       questionId in visibility.answers
-        ? [{ questionId, answer: visibility.answers[questionId], ...(asked === undefined ? {} : { asked }) }]
+        ? [{ questionId, answer: visibility.answers[questionId], ...(asked === undefined ? {} : { asked }), ...(words === undefined ? {} : { words }) }]
         : []
     );
 
@@ -257,7 +257,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       .from("engagement_campaigns")
       .select("id")
       .eq("share_token", parsedParams.data.shareToken)
-      .eq("status", "active")
+      .in("status", ["active", "closed"])
       .maybeSingle();
     if (error) return NextResponse.json({ error: "Failed to verify campaign" }, { status: 500 });
     const campaign = data as { id: string } | null;
