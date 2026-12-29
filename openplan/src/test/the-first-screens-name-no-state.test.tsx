@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import PublicLandingPage from "@/app/(public)/page";
@@ -32,6 +32,17 @@ describe("the first screens name no state", () => {
     const field = screen.getByLabelText("Workspace or agency name");
     expect(field).toHaveAttribute("placeholder", "Regional Planning Commission");
     expect(field.getAttribute("placeholder") ?? "").not.toMatch(ONE_STATE_ONLY);
+  });
+
+  it("asks for a missing workspace name once, and stops asking when it is typed", () => {
+    render(<OnboardingWizard />);
+    const field = screen.getByLabelText("Workspace or agency name");
+    // A limit on the field would cut a long name without a word. The server says so.
+    expect(field).not.toHaveAttribute("maxlength");
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a name for your workspace or agency.");
+    fireEvent.change(field, { target: { value: "Agency" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("describes the site to search engines without one state's agency type", () => {
