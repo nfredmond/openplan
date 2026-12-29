@@ -391,6 +391,47 @@ live("links between records stay inside one workspace", () => {
     expect(lateLink).toEqual(["", expect.stringContaining(REFUSED.message)]);
   }, 60_000);
 
+  it("serializes two members adding to 499 program links and rolls back the losing save", async () => {
+    const program = await add(service, "programs", programRow(a));
+    const colleague = await service.auth.admin.createUser({ email: `links-${randomUUID()}@example.test`, password: randomUUID(), email_confirm: true });
+    if (colleague.error) throw colleague.error;
+    const other = colleague.data.user.id;
+    const link = (id: string) => ({ link_type: "plan", linked_id: id });
+    const change = (additions: Row[], removals: Row[]) => person.rpc("change_program_links", {
+      p_program_id: program, p_add: additions, p_remove: removals,
+    });
+    const first = await add(service, "plans", { workspace_id: a.workspace, title: "First", plan_type: "other" });
+    const second = await add(service, "plans", { workspace_id: a.workspace, title: "Second", plan_type: "other" });
+    try {
+      executeSql(container, `
+        INSERT INTO public.workspace_members (workspace_id, user_id, role) VALUES ('${a.workspace}', '${other}', 'member');
+        WITH seeded AS (
+          INSERT INTO public.plans (workspace_id, title, plan_type)
+          SELECT '${a.workspace}', 'Synthetic', 'other' FROM generate_series(1,499) RETURNING id
+        ) INSERT INTO public.program_links (program_id, link_type, linked_id) SELECT '${program}', 'plan', id FROM seeded`);
+      const save = (actor: string, id: string) => `SET ROLE authenticated; SET request.jwt.claim.sub = '${actor}';
+        SELECT public.change_program_links('${program}', '${JSON.stringify([link(id)])}', '[]')->>'added'`;
+      const outcomes = await race(save(personId, first), save(other, second));
+      expect(outcomes).toEqual(["1", expect.stringContaining("Program link limit exceeded")]);
+      const counts = () => queryCatalog(container, `SELECT count(*), count(*) FILTER (WHERE linked_id = '${first}' AND created_by = '${personId}'),
+        count(*) FILTER (WHERE linked_id = '${second}') FROM public.program_links WHERE program_id = '${program}'`);
+      expect(counts()).toEqual(["500|1|0"]);
+      expect((await change([link(second), link(a.plan)], [link(first)])).error).toMatchObject({ code: "23514" });
+      expect((await change([link(b.plan)], [link(first)])).error).toMatchObject(REFUSED);
+      expect(counts()).toEqual(["500|1|0"]);
+      expect((await change([link(second)], [link(first)])).data).toEqual({ added: 1, removed: 1 });
+      expect((await change([link(second)], [link(first)])).data).toEqual({ added: 0, removed: 0 });
+      expect(counts()).toEqual(["500|0|1"]);
+      executeSql(container, `INSERT INTO public.program_links (program_id, link_type, linked_id) VALUES ('${program}', 'plan', '${first}')`);
+      expect((await change([link(a.plan)], [])).error).toMatchObject({ code: "23514" });
+      expect((await change([], [link(first)])).data).toEqual({ added: 0, removed: 1 });
+      expect(counts()).toEqual(["500|0|1"]);
+    } finally {
+      expect((await service.from("programs").delete().eq("id", program).select("id")).data).toHaveLength(1);
+      expect((await removeAccount(other)).error).toBeNull();
+    }
+  }, 60_000);
+
   it("leaves an old crossing row editable and lets its parents be deleted", async () => {
     const otherSet = await add(service, "scenario_sets", { workspace_id: b.workspace, project_id: b.project, title: "Synthetic" });
     const run = randomUUID();

@@ -1,6 +1,7 @@
--- Takes all three migrations out again. No row was changed by them, so nothing
--- else needs restoring. Run in one transaction, then remove the three entries
+-- Takes all four migrations out again. No row was changed by them, so nothing
+-- else needs restoring. Run in one transaction, then remove the four entries
 -- from supabase_migrations.schema_migrations.
+DROP FUNCTION public.change_program_links(uuid, jsonb, jsonb);
 DO $undo$
 DECLARE t record;
 BEGIN

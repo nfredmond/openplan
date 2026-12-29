@@ -102,3 +102,10 @@ export function isMissingPublicTable(
   const cache = message === "Could not find the table 'public." + relation + "' in the schema cache";
   return (postgres && (code == null || code === "42P01")) || (cache && (code == null || code === "PGRST205"));
 }
+
+/** Retry a write only if PostgREST could not dispatch this exact public function. */
+export function missingWriteRpc(error: { code?: string; message: string } | null, name: string) {
+  if (error?.code !== "PGRST202") return false;
+  const match = /^Could not find the function public\.([a-z_]+)(?:\([a-z_, ]*\))? in the schema cache$/.exec(error.message);
+  return match?.[1] === name;
+}

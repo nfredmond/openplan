@@ -1,4 +1,5 @@
 import { LINKED_RECORD_NOT_FOUND } from "@/lib/http/write-outcome";
+import { missingWriteRpc } from "@/lib/supabase/pending-schema";
 import { inBatches, readEveryPage } from "@/lib/supabase/paged-read";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -6,7 +7,7 @@ type LinkSupabase = Awaited<ReturnType<typeof createClient>>;
 type QueryError = { message: string; code?: string | null };
 
 type LinkKey = { link_type: string; linked_id: string };
-type LinkWriteFailure = { status: 404 | 409 | 500; message: string; cause: QueryError | null };
+type LinkWriteFailure = { status: 403 | 404 | 409 | 500; message: string; cause: QueryError | null; removalFailed?: boolean };
 
 /**
  * The records that hold links, where each keeps them, and the most linked
@@ -168,4 +169,48 @@ export async function removeLinks(
     }
   }
   return { removed, error: null };
+}
+
+/** One save for the program form and the project picker. Older installations
+ * still need the paged read, recount and compensation used by plans and models. */
+export async function changeProgramLinks(
+  supabase: LinkSupabase,
+  { programId, userId, links = [], removing = [] }: {
+    programId: string;
+    userId: string;
+    links?: ReadonlyArray<LinkKey & { label: string | null }>;
+    removing?: ReadonlyArray<LinkKey>;
+  }
+): Promise<{ added: number; removed: number; failure: LinkWriteFailure | null }> {
+  if (!links.length && !removing.length) return { added: 0, removed: 0, failure: null };
+  const { data, error } = await supabase.rpc("change_program_links", {
+    p_program_id: programId, p_add: links, p_remove: removing,
+  });
+  if (missingWriteRpc(error, "change_program_links")) {
+    const owner: LinkOwner = { kind: "program", id: programId };
+    const addition = links.length ? await addLinks(supabase, { owner, userId, links, removing }) : { added: 0, failure: null };
+    if (addition.failure) return { ...addition, removed: 0 };
+    const removal = await removeLinks(supabase, { owner, links: removing });
+    return {
+      added: addition.added, removed: removal.removed,
+      failure: removal.error && {
+        status: 500, removalFailed: true, message: "Some linked records could not be removed. Save again to finish.", cause: removal.error,
+      },
+    };
+  }
+  const refuse = (status: LinkWriteFailure["status"], message: string) => ({
+    added: 0, removed: 0, failure: { status, message, cause: error },
+  });
+  if (error?.code === "23514" && error.message === "Program link limit exceeded") {
+    return refuse(409, `A program can hold ${LINK_OWNERS.program.max} linked records. Nothing was added.`);
+  }
+  if (error?.message === LINKED_RECORD_NOT_FOUND) {
+    return refuse(404, "A linked record was not found in this workspace. Nothing was added.");
+  }
+  if (error?.code === "P0002") return refuse(404, "Program not found");
+  if (error?.code === "42501") return refuse(403, "Workspace access denied");
+  if (error || !Number.isSafeInteger(data?.added) || !Number.isSafeInteger(data?.removed)) {
+    return refuse(500, "Could not confirm the link changes. Reload the page to check.");
+  }
+  return { added: data.added, removed: data.removed, failure: null };
 }

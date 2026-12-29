@@ -1,4 +1,4 @@
--- Same transaction as the three migrations. A mismatch aborts the installation.
+-- Same transaction as the migrations. A mismatch aborts the installation.
 DO $check$
 DECLARE failures text;
 BEGIN
@@ -23,6 +23,19 @@ BEGIN
       FROM pg_catalog.pg_proc
       WHERE (oid = to_regprocedure('public.linked_record_scope(text,uuid)') AND provolatile = 'v' AND prosrc LIKE '%FOR KEY SHARE%')
         OR (oid = to_regprocedure('public.refuse_linked_record_move()') AND provolatile = 'v' AND prosrc LIKE '%FOR UPDATE%')
+    UNION ALL
+    SELECT 'program links lock and count', count(*), 1
+      FROM pg_catalog.pg_proc
+      WHERE oid = to_regprocedure('public.change_program_links(uuid,jsonb,jsonb)')
+        AND prosrc LIKE '%FOR UPDATE%' AND prosrc LIKE '%final_count > 500 AND final_count > prior_count%'
+    UNION ALL
+    SELECT 'authenticated caller functions', count(*), 1
+      FROM pg_catalog.pg_proc
+      WHERE oid IN (to_regprocedure('public.change_program_links(uuid,jsonb,jsonb)'))
+        AND NOT prosecdef AND proconfig = ARRAY['search_path=""'] AND provolatile = 'v'
+        AND has_function_privilege('authenticated', oid, 'EXECUTE')
+        AND NOT has_function_privilege('anon', oid, 'EXECUTE')
+        AND NOT has_function_privilege('service_role', oid, 'EXECUTE')
     UNION ALL
     SELECT 'enabled link triggers', count(*), 27
       FROM pg_catalog.pg_trigger

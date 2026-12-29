@@ -14,7 +14,7 @@ import {
   type ProgramLinkType,
 } from "@/lib/programs/catalog";
 import { isWriteFailure, linkedRecordRefusal, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
-import { addLinks, LINK_OWNERS, readLinkedRecords, removeLinks, type LinkOwner } from "@/lib/api/link-changes";
+import { changeProgramLinks, LINK_OWNERS, readLinkedRecords } from "@/lib/api/link-changes";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 
 const PROGRAM_TYPES = PROGRAM_TYPE_OPTIONS.map((option) => option.value) as [string, ...string[]];
@@ -699,42 +699,16 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     // A refused link change says what the save already kept. Sending the same save again is safe.
     const detailsKept = updatedFields.length > 0 ? "The details were saved. " : "";
 
-    const owner: LinkOwner = { kind: "program", id: access.program.id };
-    const addition =
-      linksToAdd.length > 0
-        ? await addLinks(detailSupabase, {
-            owner,
-            userId: user.id,
-            links: linksToAdd,
-            removing: linksToRemove,
-          })
-        : { added: 0, failure: null };
-    if (addition.failure) {
-      const { status, message, cause } = addition.failure;
-      audit.error("program_links_add_failed", {
-        programId: access.program.id,
-        status,
-        message: cause?.message ?? message,
-        code: cause?.code ?? null,
-        updatedFields,
+    const { added, removed, failure } = await changeProgramLinks(detailSupabase, {
+      programId: access.program.id, userId: user.id, links: linksToAdd, removing: linksToRemove,
+    });
+    if (failure) {
+      const { status, message, cause } = failure;
+      audit.error("program_links_change_failed", {
+        programId: access.program.id, added, removed, status,
+        message: cause?.message ?? message, code: cause?.code ?? null, updatedFields,
       });
       return NextResponse.json({ error: `${detailsKept}${message}` }, { status });
-    }
-
-    const removal = await removeLinks(detailSupabase, { owner, links: linksToRemove });
-    if (removal.error) {
-      audit.error("program_links_remove_failed", {
-        programId: access.program.id,
-        added: addition.added,
-        removed: removal.removed,
-        message: removal.error.message,
-        code: removal.error.code ?? null,
-        updatedFields,
-      });
-      return NextResponse.json(
-        { error: `${detailsKept}Some linked records could not be removed. Save again to finish.` },
-        { status: 500 }
-      );
     }
 
     audit.info("program_updated", {
@@ -742,8 +716,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       programId: access.program.id,
       durationMs: Date.now() - startedAt,
       updatedFields,
-      linksAdded: addition.added,
-      linksRemoved: removal.removed,
+      linksAdded: added,
+      linksRemoved: removed,
     });
 
     return NextResponse.json({ ok: true }, { status: 200 });
