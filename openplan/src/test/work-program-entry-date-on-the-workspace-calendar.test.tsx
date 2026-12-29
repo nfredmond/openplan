@@ -4,6 +4,7 @@ import { newActual } from "@/components/programs/work-program/actual-entry";
 import { WorkProgramEditor } from "@/components/programs/work-program/editor";
 import { ReportingPanel } from "@/components/programs/work-program/reporting-panel";
 import { initialCloseoutAssessment, type CloseoutSource } from "@/lib/programs/work-program/closeout";
+import type { PeriodReport } from "@/lib/programs/work-program/reporting";
 import type { WorkProgramPreparation, WorkProgramRevision, WorkProgramSource } from "@/lib/programs/work-program/types";
 import { packetFixture } from "./helpers/owp-reimbursement-fixture";
 
@@ -108,7 +109,7 @@ describe("saved times read on the workspace calendar", () => {
 
   it("on the budget position, the packet history, the closeout review and the saved reconciliation", async () => {
     const { report: packet, draft } = packetFixture();
-    const report = structuredClone(packet);
+    const report: PeriodReport = structuredClone(packet);
     report.id = draft.reportId;
     delete report.snapshot.reimbursement; // The source cutoff is 01:00 UTC on September 1.
     const claimId = packet.snapshot.reimbursement!.claimId;
