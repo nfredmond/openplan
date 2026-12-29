@@ -15,6 +15,8 @@ import {
   buildDb,
   createFakeSupabase,
   FAKE_POSTGREST_MAX_ROWS,
+  idsOf,
+  loadSeededMyWork,
   ME,
   NOW,
   P1,
@@ -111,6 +113,40 @@ describe("team work by person, the complete read", () => {
     // d-mine-upcoming is due 2026-09-01, a week past the last day.
     expect(work.items.map((item) => item.id)).not.toContain("d-mine-upcoming");
     expect(work.items.every((item) => !item.dueOn || item.dueOn.slice(0, 10) <= THROUGH)).toBe(true);
+  });
+
+  it("counts an assigned deliverable, milestone and submittal that have no date, which the list leaves out", async () => {
+    const seeded = buildDb();
+    const db: Db = {
+      ...seeded,
+      project_deliverables: [
+        ...seeded.project_deliverables,
+        { id: "d-undated", project_id: P1, title: "Undated memo", summary: null, status: "in_progress", due_date: null, owner_label: null, assignee_user_id: TEAMMATE },
+      ],
+      project_milestones: [...seeded.project_milestones, milestone(1, { id: "m-undated", target_date: null })],
+      project_submittals: [
+        ...seeded.project_submittals,
+        { id: "s-undated", project_id: P1, title: "Undated packet", status: "internal_review", due_date: null, agency_label: null, submittal_type: "authorization_packet", assignee_user_id: TEAMMATE },
+      ],
+    };
+    const { line, work } = await load(db);
+
+    expect(work.unread).toEqual([]);
+    const undated = line(TEAMMATE).items.undated.filter((item) => /-undated$/.test(item.id));
+    expect(undated.map((item) => item.id).sort()).toEqual(["d-undated", "m-undated", "s-undated"]);
+    for (const item of undated) expect(item).toMatchObject({ dueOn: null, isOverdue: false, block: "undated" });
+    // Neither due nor overdue is claimed for a record with no date.
+    expect(undated.map((item) => `${item.badge.label} (${item.badge.tone}): ${item.detail}`).sort()).toEqual([
+      "Deliverable (neutral): In progress · no due date",
+      "Milestone (neutral): Design phase checkpoint · no target date",
+      "Submittal (neutral): Authorization packet · no due date",
+    ]);
+    // The dated rows beside them are still bounded by the last day.
+    expect(work.items.map((item) => item.id)).not.toContain("d-mine-upcoming");
+
+    // My Work's own list is unchanged: it still reads dated records only.
+    const { result } = await loadSeededMyWork({ scope: "all_projects", db });
+    expect(idsOf(result.items).filter((id) => /-undated$/.test(id))).toEqual([]);
   });
 
   it("counts nothing from another workspace, and asks every source for this one", async () => {

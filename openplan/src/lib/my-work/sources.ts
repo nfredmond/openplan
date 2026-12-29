@@ -227,6 +227,17 @@ function deadlineBadge(kindLabel: string, overdue: boolean): MyWorkItem["badge"]
     : { label: `${kindLabel} due`, tone: "info" };
 }
 
+/**
+ * A record that may have no date. Undated, it gets a plain badge and sits with
+ * the undated work, because it is neither due nor overdue.
+ */
+function optionalDeadline(kindLabel: string, dueOn: string | null, overdue: boolean) {
+  return {
+    block: dueOn ? "deadlines" : "undated",
+    badge: dueOn ? deadlineBadge(kindLabel, overdue) : { label: kindLabel, tone: "neutral" },
+  } satisfies Pick<MyWorkItem, "block" | "badge">;
+}
+
 function projectHref(projectId: string | null, hash?: string): string {
   if (!projectId) return "/projects";
   return hash ? `/projects/${projectId}#${hash}` : `/projects/${projectId}`;
@@ -287,9 +298,10 @@ const deliverablesSource: MyWorkSource = {
       const dueOn = asString(row.due_date);
       const overdue = isDeadlinePast(dueOn, now);
       const status = humanizeStatus(asString(row.status));
+      const due = dueOn ? `due ${formatWorkDeadlineDate(dueOn, timeZone)}` : "no due date";
       return {
         sourceId: "deliverables",
-        block: "deadlines",
+        ...optionalDeadline("Deliverable", dueOn, overdue),
         id: String(row.id),
         title: asString(row.title) ?? "(untitled deliverable)",
         projectId: asString(row.project_id),
@@ -298,8 +310,7 @@ const deliverablesSource: MyWorkSource = {
         isOverdue: overdue,
         ...assigneeKey(row),
         ownerLabel: asString(row.owner_label),
-        badge: deadlineBadge("Deliverable", overdue),
-        detail: status ? `${status} · due ${formatWorkDeadlineDate(dueOn, timeZone)}` : `Due ${formatWorkDeadlineDate(dueOn, timeZone)}`,
+        detail: status ? `${status} · ${due}` : `${due.charAt(0).toUpperCase()}${due.slice(1)}`,
         href: projectHref(asString(row.project_id), "project-deliverables"),
         dedupKey: null,
       } satisfies MyWorkItem;
@@ -334,9 +345,10 @@ const milestonesSource: MyWorkSource = {
       const phase = asString(row.phase_code);
       const awardId = asString(row.funding_award_id);
       const isObligation = asString(row.milestone_type) === "obligation";
+      const target = dueOn ? `target ${formatWorkDeadlineDate(dueOn, timeZone)}` : "no target date";
       return {
         sourceId: "milestones",
-        block: "deadlines",
+        ...optionalDeadline("Milestone", dueOn, overdue),
         id: String(row.id),
         title: asString(row.title) ?? "(untitled milestone)",
         projectId: asString(row.project_id),
@@ -345,10 +357,7 @@ const milestonesSource: MyWorkSource = {
         isOverdue: overdue,
         ...assigneeKey(row),
         ownerLabel: asString(row.owner_label),
-        badge: deadlineBadge("Milestone", overdue),
-        detail: phase
-          ? `${recordCodeLabel(phase)} phase checkpoint · target ${formatWorkDeadlineDate(dueOn, timeZone)}`
-          : `Project checkpoint · target ${formatWorkDeadlineDate(dueOn, timeZone)}`,
+        detail: `${phase ? `${recordCodeLabel(phase)} phase checkpoint` : "Project checkpoint"} · ${target}`,
         href: projectHref(asString(row.project_id), `project-milestone-${row.id}`),
         // An obligation milestone mirrors a funding award's own
         // obligation_due_at (20260416000053). Both would otherwise appear —
@@ -388,7 +397,7 @@ const submittalsSource: MyWorkSource = {
       const type = asString(row.submittal_type);
       return {
         sourceId: "submittals",
-        block: "deadlines",
+        ...optionalDeadline("Submittal", dueOn, overdue),
         id: String(row.id),
         title: asString(row.title) ?? "(untitled submittal)",
         projectId: asString(row.project_id),
@@ -400,8 +409,7 @@ const submittalsSource: MyWorkSource = {
         // lane here names the reviewing AGENCY, which is a different fact and
         // is rendered as one.
         ownerLabel: null,
-        badge: deadlineBadge("Submittal", overdue),
-        detail: [type ? recordCodeLabel(type) : "Packet", agency ? `for ${agency}` : null, `due ${formatWorkDeadlineDate(dueOn, timeZone)}`]
+        detail: [type ? recordCodeLabel(type) : "Packet", agency ? `for ${agency}` : null, dueOn ? `due ${formatWorkDeadlineDate(dueOn, timeZone)}` : "no due date"]
           .filter(Boolean)
           .join(" · "),
         href: projectHref(asString(row.project_id), `project-submittal-${row.id}`),
@@ -970,7 +978,7 @@ const landUsePlanActionsSource: MyWorkSource = {
     const planId = asString(plan?.id);
     return {
       sourceId: "land_use_plan_actions",
-      block: dueOn ? "deadlines" : "undated",
+      ...optionalDeadline("Plan action", dueOn, overdue),
       id: String(row.id),
       title: asString(row.title) ?? "(untitled plan action)",
       projectId: null,
@@ -979,7 +987,6 @@ const landUsePlanActionsSource: MyWorkSource = {
       isOverdue: overdue,
       ...assigneeKey(row),
       ownerLabel: asString(row.responsible_party),
-      badge: dueOn ? deadlineBadge("Plan action", overdue) : { label: "Plan action", tone: "neutral" },
       detail: `${humanizeStatus(asString(row.status)) ?? "Open"} · ${dueOn ? `due ${formatWorkDeadlineDate(dueOn, timeZone)}` : "No due date"}`,
       href: planId ? `/land-use-plans/${planId}` : "/land-use-plans",
       dedupKey: null,

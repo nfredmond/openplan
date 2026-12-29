@@ -359,9 +359,11 @@ function applyScope(
   return { query, departedIncluded: true };
 }
 
-function applyStaticFilters(query: WorkQuery, source: MyWorkSource): WorkQuery {
+/** `undatedColumn` names a date column whose "has a date" rule is set aside for this read. */
+function applyStaticFilters(query: WorkQuery, source: MyWorkSource, undatedColumn: string | null): WorkQuery {
   let next = query;
   for (const filter of source.staticFilters) {
+    if (filter.kind === "notNull" && filter.column === undatedColumn) continue;
     if (filter.kind === "eq") next = next.eq(filter.column, filter.value);
     else if (filter.kind === "neq") next = next.neq(filter.column, filter.value);
     else if (filter.kind === "notNull") next = next.not(filter.column, "is", null);
@@ -458,6 +460,12 @@ type SourceReadOptions = {
   dueOnOrAfter?: string;
   dueOnOrBefore?: string;
   datedOnly?: boolean;
+  /**
+   * Also read assigned records with no date. The list leaves an undated
+   * deliverable, milestone or submittal out. A count of what each person holds
+   * may not, because the record is still theirs.
+   */
+  undatedAssigned?: boolean;
   timeZone: string;
   now: Date;
 };
@@ -473,11 +481,12 @@ function filteredSourceQuery(client: WorkReadClient, source: MyWorkSource, optio
     .select(source.select)
     .eq(source.workspaceFilterColumn, options.workspaceId);
   const scoped = applyScope(base, source, options);
-  let query = applyStaticFilters(scoped.query, source);
+  const dueColumn = dueDateColumn(source);
+  const undatedToo = Boolean(options.undatedAssigned && source.assigneeColumn && dueColumn);
+  let query = applyStaticFilters(scoped.query, source, undatedToo ? dueColumn : null);
   if (source.id === "award_obligations") {
     query = query.or(unsettledObligationFilter(options.now, options.timeZone));
   }
-  const dueColumn = dueDateColumn(source);
   // A source that may be undated keeps its undated rows, except in a read
   // of dated work only, which also takes its soonest rows first.
   const datedRead = Boolean(source.dueColumn && options.datedOnly);
@@ -486,7 +495,7 @@ function filteredSourceQuery(client: WorkReadClient, source: MyWorkSource, optio
       query,
       dueColumn,
       options,
-      Boolean(source.dueColumn) && !options.datedOnly,
+      (Boolean(source.dueColumn) || undatedToo) && !options.datedOnly,
       source.dueIsInstant ? { timeZone: options.timeZone } : null
     );
   }
@@ -725,6 +734,7 @@ export async function loadTeamWork(
     scope: "all_projects",
     roster: { ok: false },
     dueOnOrBefore: options.dueOnOrBefore,
+    undatedAssigned: true,
     timeZone,
     now,
   };
