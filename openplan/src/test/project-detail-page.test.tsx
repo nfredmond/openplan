@@ -1537,7 +1537,7 @@ describe("ProjectDetailPage", () => {
   });
 
   it("prints its times on the workspace clock", async () => {
-    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null });
+    workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null });
     await renderPage();
     // Saved at 21:10 UTC.
     expect(document.body).toHaveTextContent("Updated Mar 28, 2026, 2:10 PM PDT");
@@ -2154,7 +2154,7 @@ describe("ProjectDetailPage", () => {
     expect(screen.getAllByText(/Refresh recommended/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Suggested Monitor/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/operators should refresh the supporting packet before leaning on it for final pursue language/i)
+      screen.getByText(/staff should refresh the supporting packet before leaning on it for final pursue language/i)
     ).toBeInTheDocument();
     expect(
       screen.getAllByText(/not proof of award likelihood/i).length
@@ -3342,6 +3342,15 @@ describe("ProjectDetailPage", () => {
       expect(screen.getByText("Obligated on 2026-03-15.")).toBeInTheDocument();
       expect(screen.getByText("Obligated on 2026-03-15. No obligation deadline is ahead.")).toBeInTheDocument();
       expect(screen.queryByText(/days? overdue/)).toBeNull();
+    });
+
+    it("shows an obligation deadline on the workspace's clock and offers the award's editor to its owner", async () => {
+      seedOverdueAward();
+      await renderPage("funding");
+      expect(screen.getAllByText(/Obligation deadline Mar 31, 2026, 5:00\sPM UTC/)).toHaveLength(1);
+      expect(screen.getByText(/^Obligation due Mar 31, 2026, 5:00\sPM UTC/)).toBeInTheDocument();
+      fireEvent.click(screen.getByText("Edit award"));
+      expect(screen.getByLabelText("Award amount")).toHaveValue("200000");
     });
 
     it("reads the award's obligated-on date on the card, the scan and the award row when the two dates differ (review 95)", async () => {
