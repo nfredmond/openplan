@@ -27,8 +27,9 @@ type InvoiceFundingAwardLinkerProps = {
   projectId: string | null;
   isFocusedRow?: boolean;
   currentFundingAwardId?: string | null;
-  /** The request's status. An approved or paid request keeps the award it is on. */
+  /** The request was made under recorded award terms, so it keeps its award. */
   hasRecordedTerms?: boolean;
+  /** The request's status. An approved or paid request keeps the award it is on. */
   requestStatus?: string | null;
   exactMatchFundingAwardId?: string | null;
   autoSelectExactMatch?: boolean;
