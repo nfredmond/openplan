@@ -38,8 +38,12 @@ export function ProjectJurisdictionEditor({ projectId, context, revision, userId
     setDraft(jurisdictionDraft(saved)); setDraftScope(currentScope.current); setError(null); setSelectedLabel(null); setEditing(true);
   }
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
-  // No Escape here: it would discard a draft of several declarations.
-  const focus = useInlineFormFocus<HTMLButtonElement, HTMLFieldSetElement>(editing);
+  // Escape closes the form only while there is no declaration or typed text to lose.
+  const focus = useInlineFormFocus<HTMLButtonElement, HTMLFieldSetElement>(editing, () => {
+    const typed = label || kind || country || subdivision || reference;
+    if (!saving && !typed && JSON.stringify(draft) === JSON.stringify(jurisdictionDraft(saved))) close();
+  });
+  function close() { setEditing(false); setDraft([]); setError(null); }
   async function save(entries: JurisdictionEntryInput[]) {
     if (staleDraft) { setError("This draft belongs to its original project, account, workspace and revision. Compare the saved context before restarting."); return; }
     const requestScope = draftScope;
@@ -73,9 +77,9 @@ export function ProjectJurisdictionEditor({ projectId, context, revision, userId
       <p>This retained draft belongs to project {draftScope.projectId}, account {draftScope.userId}, workspace {draftScope.workspaceId}, revision {draftScope.revision}. Submission is blocked because scope, revision or permission changed. Compare it with the saved context above.</p>
       {canWrite && <Button type="button" disabled={saving} onClick={restart}>Compare saved context and restart</Button>}
     </div>}
-    {editing && <fieldset ref={focus.formRef} disabled={saving || staleDraft} className="space-y-3">
+    {editing && <fieldset ref={focus.formRef} onKeyDown={focus.onKeyDown} disabled={saving || staleDraft} className="space-y-3">
       <legend className="sr-only">Edit project jurisdiction</legend>
-      <p className="text-sm">Search currently covers US Census counties, cities, CDPs and metro areas. Other contexts, including sovereign, overlapping and international jurisdictions, require an unverified staff declaration.</p>
+      <p className="text-sm">Search covers US cities, towns, counties, townships, tribal areas and metro areas. Add any other jurisdiction by hand below. It stays unverified.</p>
       <StudyAreaPicker corridorText="" onCorridorChange={() => {}} searchOnly showRunEngineHint={false} onPlaceResolved={place => {
         if (place) { setDraft(items => [...items, { mode: "resolved", kind: place.kind, geoid: place.geoid }]); setSelectedLabel(place.label); }
       }} />
@@ -84,11 +88,11 @@ export function ProjectJurisdictionEditor({ projectId, context, revision, userId
       <fieldset disabled={saving} className="space-y-2">
         <legend>Unverified staff declaration</legend>
         <label className="block">Jurisdiction label<Input value={label} onChange={e => setLabel(e.target.value)} maxLength={200} /></label>
-        <label className="block">Source-defined kind<Input value={kind} onChange={e => setKind(e.target.value)} maxLength={80} /></label>
-        <label className="block">Context scope<select value={scope} onChange={e => setScope(e.target.value as typeof scope)}><option value="other">Other or unclassified</option><option value="administrative">Administrative geography</option><option value="sovereign">Sovereign jurisdiction</option><option value="overlap">Overlapping jurisdictions</option></select></label>
-        <label className="block">ISO country code, optional<Input value={country} onChange={e => setCountry(e.target.value.toUpperCase())} maxLength={2} /></label>
-        <label className="block">Subdivision code, optional<Input value={subdivision} onChange={e => setSubdivision(e.target.value.toUpperCase())} maxLength={16} /></label>
-        <label className="block">Namespaced source reference, optional<Input value={reference} onChange={e => setReference(e.target.value)} maxLength={220} /></label>
+        <label className="block">Kind of jurisdiction<Input value={kind} onChange={e => setKind(e.target.value)} maxLength={80} /></label>
+        <label className="block">Kind of authority<select value={scope} onChange={e => setScope(e.target.value as typeof scope)}><option value="other">Other or not sure</option><option value="administrative">Administrative area</option><option value="sovereign">Sovereign jurisdiction</option><option value="overlap">Overlapping jurisdictions</option></select></label>
+        <label className="block">Two-letter country code, optional<Input value={country} onChange={e => setCountry(e.target.value.toUpperCase())} maxLength={2} /></label>
+        <label className="block">State or province code, optional<Input value={subdivision} onChange={e => setSubdivision(e.target.value.toUpperCase())} maxLength={16} /></label>
+        <label className="block">Source reference, optional<Input value={reference} onChange={e => setReference(e.target.value)} maxLength={220} /></label>
         <Button type="button" disabled={!label.trim() || !kind.trim() || draft.length >= 12} onClick={() => {
           setDraft(items => [...items, { mode: "staff", label: label.trim(), kind: kind.trim(), countryCode: country || null, subdivisionCode: subdivision || null, reference: reference || null, scope }]);
           setLabel(""); setKind(""); setReference("");
@@ -98,7 +102,7 @@ export function ProjectJurisdictionEditor({ projectId, context, revision, userId
       <div className="flex flex-wrap gap-2">
         <Button type="button" disabled={saving || draft.length === 0 || draft.length > 12} onClick={() => void save(draft)}>Save jurisdiction context</Button>
         <Button type="button" disabled={saving} onClick={() => void save([])}>Clear to unresolved</Button>
-        <Button type="button" disabled={saving} onClick={() => { setEditing(false); setDraft([]); setError(null); }}>Cancel jurisdiction edit</Button>
+        <Button type="button" disabled={saving} onClick={close}>Cancel jurisdiction edit</Button>
       </div>
     </fieldset>}
     {error && <p role="alert">{error}</p>}

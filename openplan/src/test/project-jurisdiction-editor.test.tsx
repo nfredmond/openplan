@@ -22,6 +22,24 @@ it("moves the keyboard into the form when it opens and back to its button when i
   await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit jurisdiction context" }));
 });
+it("closes on Escape, except while there is a declaration or typed text to lose", () => {
+  edit();
+  fireEvent.keyDown(screen.getByLabelText("Jurisdiction label"), { key: "Escape" });
+  expect(screen.queryByText("Save jurisdiction context")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit jurisdiction context" }));
+
+  fireEvent.click(document.activeElement!); fireEvent.click(screen.getByText("Resolve jurisdiction"));
+  fireEvent.keyDown(screen.getByLabelText("Jurisdiction label"), { key: "Escape" });
+  expect(screen.getByText(/county 06045/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Remove entry 1"));
+  fireEvent.change(screen.getByLabelText("Jurisdiction label"), { target: { value: "Water district" } });
+  fireEvent.keyDown(screen.getByLabelText("Jurisdiction label"), { key: "Escape" });
+  expect(screen.getByLabelText("Jurisdiction label")).toHaveValue("Water district");
+});
+it("says what the search covers, as the search box does", () => {
+  edit();
+  expect(screen.getByText(/^Search covers/)).toHaveTextContent("cities, towns, counties, townships, tribal areas and metro areas");
+});
 it("saves references independently with account workspace and captured revision", async () => {
   edit(); fireEvent.click(screen.getByText("Resolve jurisdiction")); fireEvent.click(screen.getByText("Save jurisdiction context"));
   expect((screen.getByText("Resolve jurisdiction").closest("fieldset") as HTMLFieldSetElement).disabled).toBe(true);
@@ -41,7 +59,7 @@ it("retains the draft on conflict and clears only to explicit unresolved", async
 });
 it("offers explicitly unverified staff entry without inventing resolved identity", async () => {
   edit(); fireEvent.change(screen.getByLabelText("Jurisdiction label"), { target: { value: "Sovereign declaration" } });
-  fireEvent.change(screen.getByLabelText("Source-defined kind"), { target: { value: "nation" } });
+  fireEvent.change(screen.getByLabelText("Kind of jurisdiction"), { target: { value: "nation" } });
   fireEvent.click(screen.getByText("Add staff declaration")); fireEvent.click(screen.getByText("Save jurisdiction context"));
   await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
   expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string).jurisdiction.entries).toEqual([{ mode: "staff", label: "Sovereign declaration", kind: "nation", countryCode: null, subdivisionCode: null, reference: null, scope: "other" }]);
