@@ -1,5 +1,6 @@
 "use client";
 
+import { InlineFormError } from "@/components/ui/form";
 import { inWords } from "@/lib/text/words";
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -173,15 +174,6 @@ function formatBytes(bytes: number | null): string {
 /** The day a document was added, on the workspace's calendar: the calendar the date filter reads. */
 function formatDate(iso: string, timeZone: string): string {
   return calendarDayOf(iso, timeZone) ?? "";
-}
-
-function FormError({ error }: { error: string | null }) {
-  if (!error) return null;
-  return (
-    <p className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
-      {error}
-    </p>
-  );
 }
 
 export type KnowledgeBaseProjectOption = {
@@ -790,7 +782,7 @@ export function KnowledgeBaseWorkspace({
         </Tabs>
 
         <div className="mt-3 grid gap-2">
-          <FormError error={error} />
+          <InlineFormError error={error} />
           {notice ? <p className="module-note">{notice}</p> : null}
         </div>
       </div>
