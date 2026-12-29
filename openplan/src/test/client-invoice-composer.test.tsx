@@ -248,10 +248,10 @@ describe("ClientInvoiceComposer", () => {
     await waitFor(() => expect(screen.getByText("Client invoice saved as draft.")).toBeInTheDocument());
     const notice = screen.getByText(/This invoice takes the engagement to/).textContent!;
     expect(notice).toContain("90,999,999,999,999.09 (currency unknown) projected gross billing");
-    expect(notice).toContain("50,000.01 (currency unknown) legacy not-to-exceed");
+    expect(notice).toContain("50,000.01 (currency unknown) recorded limit");
     expect(notice).toContain("90,999,999,949,999.08 (currency unknown) over");
-    expect(notice).toContain("Aggregate currency, legacy ceiling currency and currency agreement across invoices are unassessed.");
-    expect(notice).toContain("This is a numerical comparison only; agreement terms are unassessed.");
+    expect(notice).toContain("These contract figures have no recorded currency, and invoices may use different currencies.");
+    expect(notice).toContain("Amounts are compared as numbers only. Check the approved terms in the contract.");
     expect(notice).toContain("Recorded as a warning; nothing was blocked.");
     expect(notice).not.toContain("60000");
     expect(notice).not.toMatch(/[€¥$]/);

@@ -1,7 +1,7 @@
 import { MONEY_DISPLAY_LOCALE, formatMoney, isSupportedCurrency } from "@/lib/money/format";
 import { moneyCents } from "@/lib/money/optional-amount";
 
-export const ENGAGEMENT_CURRENCY_DISCLOSURE = "Aggregate currency, legacy ceiling currency and currency agreement across invoices are unassessed. This is a numerical comparison only; agreement terms are unassessed.";
+export const ENGAGEMENT_CURRENCY_DISCLOSURE = "These contract figures have no recorded currency, and invoices may use different currencies. Amounts are compared as numbers only. Check the approved terms in the contract.";
 
 /** Legacy engagement context has no assessed currency, regardless of the current invoice. */
 export function formatEngagementMoney(amount: number | string | null | undefined): string {

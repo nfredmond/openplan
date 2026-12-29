@@ -187,7 +187,7 @@ describe("buildClientInvoiceHtml", () => {
     });
 
     expect(html).toContain("Engagement: On-call modeling (Ref TO-7)");
-    expect(html).toContain("Not-to-exceed 50,000.00 (currency unknown)");
+    expect(html).toContain("Recorded limit 50,000.00 (currency unknown).");
     expect(html).toContain("billed to date 18,000.00 (currency unknown)");
     expect(html).toContain("remaining 32,000.00 (currency unknown)");
   });
@@ -203,12 +203,12 @@ describe("buildClientInvoiceHtml", () => {
       engagementBilled: { billedToDate: "90999999999999.09", draftedUnbilled: "91999999999999.08", notToExceed: "50000.01", remaining: "-90999999949999.08", isOverNte: true },
     });
     const context = html.match(/<div class="engagement-context">([\s\S]*?)<\/div>/)![1];
-    expect(context).toContain("Not-to-exceed 50,000.01 (currency unknown)");
+    expect(context).toContain("Recorded limit 50,000.01 (currency unknown).");
     expect(context).toContain("billed to date 90,999,999,999,999.09 (currency unknown) gross before retention");
     expect(context).toContain("remaining -90,999,999,949,999.08 (currency unknown)");
     expect(context).toContain("gross draft 91,999,999,999,999.08 (currency unknown)");
-    expect(context).toContain("Aggregate currency, legacy ceiling currency and currency agreement across invoices are unassessed.");
-    expect(context).toContain("This is a numerical comparison only; agreement terms are unassessed.");
+    expect(context).toContain("These contract figures have no recorded currency, and invoices may use different currencies.");
+    expect(context).toContain("Amounts are compared as numbers only. Check the approved terms in the contract.");
     expect(context).not.toMatch(/[€¥$]/);
     expect(html).toContain(invoiceTotal);
     expect(html).toContain(lineAmount);
@@ -373,7 +373,7 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
     expect(response.status).toBe(200);
     const html = renderReportPdfMock.mock.calls[0][0] as string;
     expect(html).toContain("Gross billed calculation unavailable (missing amount)");
-    expect(html).toContain("Legacy ceiling calculation unavailable (invalid amount)");
+    expect(html).toContain("Contract limit unavailable (invalid amount).");
     expect(html).toContain("gross draft 2.00 (currency unknown)");
   });
 
