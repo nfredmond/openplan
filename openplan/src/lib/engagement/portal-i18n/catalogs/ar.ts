@@ -303,6 +303,7 @@ export const AR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftCheckFailed": "تعذّر علينا التحقق من الإجابات المحفوظة الآن. إذا كنت قد حفظت بعضها، فلم تُفقد. أعد تحميل هذه الصفحة للمحاولة مرة أخرى.",
   "survey.draftSaveFailed": "تعذّر حفظ إجاباتك الآن. لم يُفقد شيء مما كتبته. يمكنك المحاولة مرة أخرى.",
   "survey.draftFilesNotSaved": "الملفات التي أرفقتها لا تُحفظ مع إجاباتك. ستحتاج إلى إرفاقها مرة أخرى.",
+  "survey.answerWithoutWords": "لا يمكننا عرض إجابة محفوظة لأن النص الأصلي غير متوفر.",
   "survey.draftOpen": "فتح الإجابات المحفوظة",
   "survey.draftDiscard": "حذف الإجابات المحفوظة",
   "survey.draftDiscarded": "حُذفت إجاباتك المحفوظة.",

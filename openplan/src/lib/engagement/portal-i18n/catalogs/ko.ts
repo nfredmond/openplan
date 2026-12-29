@@ -303,6 +303,7 @@ export const KO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftCheckFailed": "지금은 저장된 답변을 확인할 수 없습니다. 저장하신 답변이 있다면 사라지지 않았습니다. 이 페이지를 새로 고쳐 다시 시도하십시오.",
   "survey.draftSaveFailed": "지금은 답변을 저장할 수 없습니다. 입력하신 내용은 사라지지 않았습니다. 다시 시도하실 수 있습니다.",
   "survey.draftFilesNotSaved": "첨부하신 파일은 답변과 함께 저장되지 않습니다. 다시 첨부하셔야 합니다.",
+  "survey.answerWithoutWords": "원래 문구가 없어 저장된 답변을 표시할 수 없습니다.",
   "survey.draftOpen": "저장한 답변 열기",
   "survey.draftDiscard": "저장한 답변 삭제",
   "survey.draftDiscarded": "저장하신 답변이 삭제되었습니다.",

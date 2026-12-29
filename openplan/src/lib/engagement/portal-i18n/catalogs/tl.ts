@@ -303,6 +303,7 @@ export const TL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftCheckFailed": "Hindi namin masuri ang mga naka-save na sagot sa ngayon. Kung may in-save kayo, hindi ito nawala. I-reload ang pahinang ito para subukang muli.",
   "survey.draftSaveFailed": "Hindi ma-save ang inyong mga sagot sa ngayon. Walang nawala sa inyong na-type, maaari kayong sumubok muli.",
   "survey.draftFilesNotSaved": "Hindi kasamang nase-save sa inyong mga sagot ang mga file na inilakip ninyo. Kailangan ninyong ilakip muli ang mga ito.",
+  "survey.answerWithoutWords": "Hindi namin maipakita ang isang naka-save na sagot dahil wala ang orihinal na teksto.",
   "survey.draftOpen": "Buksan ang mga naka-save na sagot",
   "survey.draftDiscard": "Itapon ang mga naka-save na sagot",
   "survey.draftDiscarded": "Naitapon na ang inyong mga naka-save na sagot.",

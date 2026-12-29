@@ -303,6 +303,7 @@ export const PT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftCheckFailed": "Não foi possível verificar se há respostas salvas agora. Se você salvou alguma, ela não foi perdida. Recarregue esta página para tentar de novo.",
   "survey.draftSaveFailed": "Não foi possível salvar suas respostas agora. Nada do que você digitou foi perdido. Você pode tentar de novo.",
   "survey.draftFilesNotSaved": "Os arquivos anexados não são salvos com suas respostas. Você precisará anexá-los de novo.",
+  "survey.answerWithoutWords": "Não podemos mostrar uma resposta salva porque falta o texto original.",
   "survey.draftOpen": "Abrir respostas salvas",
   "survey.draftDiscard": "Descartar respostas salvas",
   "survey.draftDiscarded": "Suas respostas salvas foram descartadas.",
