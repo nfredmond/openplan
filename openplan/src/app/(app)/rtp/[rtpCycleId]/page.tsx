@@ -425,7 +425,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     NOWHERE TO COMMENT. The public plan page tells residents review is open and
     then looks for a comment page. When it finds none, staff are told here. Both
     the question and the answer come from the same helpers the public page uses,
-    so the two cannot disagree. A failed read says nothing: it is not "none".
+    so the two cannot disagree. A failed read is not "none": it gives no warning
+    and is disclosed with the page's other failed reads.
   */
   const commentPlaceNow = new Date();
   const commentPlaceRead = publicPlanInvitesComments({
@@ -442,7 +443,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     : null;
   const residentsHaveNowhereToComment =
     commentPlaceRead !== null &&
-    !commentPlaceRead.result.error &&
+    !reads.check("where residents can comment on this plan", commentPlaceRead.result) &&
     campaignsState !== "failed" &&
     commentPlaceRead.links.length === 0;
   const engagementCampaigns = campaignsResult.error

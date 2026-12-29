@@ -189,6 +189,7 @@ vi.mock("@/components/rtp/rtp-registry-packet-row-action", () => ({
 import RtpCycleDetailPage from "@/app/(app)/rtp/[rtpCycleId]/page";
 import RtpCycleDocumentPage from "@/app/(app)/rtp/[rtpCycleId]/document/page";
 import RtpRegistryPage from "@/app/(app)/rtp/page";
+import { PUBLIC_COMMENT_CAMPAIGN_COLUMNS } from "@/lib/engagement/public-comment-link";
 
 /**
  * The cycle page is a record hub with URL tabs, and a closed tab is not
@@ -1153,6 +1154,42 @@ describe("staff are told when an open review has nowhere to comment", () => {
     await renderDetail();
 
     expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+
+  /*
+    The page reads campaigns twice: once for its own lists and once to ask where
+    residents can comment. When only the second read failed the warning went
+    away and nothing said the check had not run.
+  */
+  it("says the check did not run when only the read behind it failed", async () => {
+    tableResults.rtp_cycles = { data: openReview, error: null };
+    tableResults.engagement_campaigns = { data: [{ ...liveCampaign, status: "closed" }], error: null };
+    const answer = fromMock.getMockImplementation()!;
+    fromMock.mockImplementation((table: string) => {
+      const query = answer(table);
+      if (table !== "engagement_campaigns") return query;
+      const select = query.select as (...args: unknown[]) => unknown;
+      query.select = vi.fn((...args: unknown[]) =>
+        args[0] === PUBLIC_COMMENT_CAMPAIGN_COLUMNS
+          ? makeQuery({ data: null, error: { message: "statement timeout" } })
+          : select(...args)
+      );
+      return query;
+    });
+
+    try {
+      await renderDetail();
+    } finally {
+      fromMock.mockImplementation(answer);
+    }
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+    expect(screen.getByText("Partial cycle data unavailable")).toBeInTheDocument();
+    expect(
+      screen.getByText(/where residents can comment on this plan: statement timeout/)
+    ).toBeInTheDocument();
+    // Only that read failed, so it is the only one named.
+    expect(screen.queryByText(/the engagement campaigns for this cycle: /)).not.toBeInTheDocument();
   });
 
   it.each([
