@@ -3,6 +3,6 @@
  * The page decides on the server with `canAccessWorkspaceAction`, the same
  * check its routes make, and leaves the controls out.
  */
-export function ReadOnlyAccessNote({ className = "" }: { className?: string }) {
-  return <p className={`text-sm text-muted-foreground ${className}`.trim()}>Your role has read-only access.</p>;
+export function ReadOnlyAccessNote() {
+  return <p className="text-sm text-muted-foreground">Your role has read-only access.</p>;
 }

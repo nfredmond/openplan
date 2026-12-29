@@ -864,11 +864,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
               <Plus className="mr-1.5 h-4 w-4" />
               Add the first period
             </Button>
-          ) : (
-            <p className="mt-4 text-xs text-muted-foreground">
-              You have view-only access to this plan. Someone with edit access needs to add the first period.
-            </p>
-          )}
+          ) : null}
         </div>
       ) : null}
 

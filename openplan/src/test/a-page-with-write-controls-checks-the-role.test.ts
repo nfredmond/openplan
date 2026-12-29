@@ -11,6 +11,10 @@ import { describe, expect, it } from "vitest";
  * creates or edits a record must make the role decision on the server, with the
  * same role matrix the route uses, and leave the control out for a member the
  * route would refuse.
+ *
+ * It reads each page.tsx once and asks only for one role decision anywhere in
+ * it. A new ungated control on a page that already has one, or one mounted
+ * inside a child component, needs its own test.
  */
 const APP_DIR = path.join(process.cwd(), "src", "app", "(app)");
 
