@@ -41,10 +41,10 @@ type ProjectStudyAreaBounds = {
   place_geometry_geojson?: unknown;
 };
 
-function bboxMatchesProjectStudyArea(
+function compareWithProjectStudyArea(
   bbox: { minLon: number; minLat: number; maxLon: number; maxLat: number },
   project: ProjectStudyAreaBounds,
-): boolean {
+): "match" | "different" | "no_project_area" {
   const expected = [
     project.place_min_lon,
     project.place_min_lat,
@@ -52,14 +52,14 @@ function bboxMatchesProjectStudyArea(
     project.place_max_lat,
   ];
   if (!expected.every((value): value is number => typeof value === "number" && Number.isFinite(value))) {
-    return false;
+    return "no_project_area";
   }
   return studyAreaBboxesMatch(bbox, {
     minLon: expected[0],
     minLat: expected[1],
     maxLon: expected[2],
     maxLat: expected[3],
-  });
+  }) ? "match" : "different";
 }
 
 const ingestSchema = z.object({
@@ -203,11 +203,14 @@ export async function POST(request: NextRequest) {
       if (!project) {
         return NextResponse.json({ error: "Linked project not found" }, { status: 404 });
       }
-      if (!bboxMatchesProjectStudyArea(bbox, project as ProjectStudyAreaBounds)) {
+      const areaMatch = compareWithProjectStudyArea(bbox, project as ProjectStudyAreaBounds);
+      if (areaMatch !== "match") {
         return NextResponse.json(
           {
-            error:
-              "This crash study area does not match the linked project's stored study area. Open Safety from that project, or clear the project context before retrieving crashes.",
+            areaMatch,
+            error: areaMatch === "no_project_area"
+              ? "This project has no study area. Set one on the project, or retrieve crashes without a project."
+              : "This crash study area does not match the linked project's stored study area. Open Safety from that project, or clear the project context before retrieving crashes.",
           },
           { status: 409 },
         );

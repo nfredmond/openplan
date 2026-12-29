@@ -110,13 +110,14 @@ export function buildPublicSubmissionSupportMetadata(
     campaignId: string;
     title?: string | null;
     body: string;
+    connectionCode: string;
     receivedAt?: string;
     autoFlagReason?: string | null;
   }
 ) {
   return {
     submitted_via: "public_portal",
-    source_fingerprint: buildPublicSubmissionClientFingerprint(request),
+    source_fingerprint: input.connectionCode,
     device_fingerprint: buildPublicParticipantDeviceFingerprint(request, input.campaignId),
     body_fingerprint: buildPublicSubmissionBodyFingerprint(input),
     referer_host: parseRefererHost(request),
@@ -131,6 +132,7 @@ export function evaluatePublicSubmissionSafety(input: {
   campaignId: string;
   title?: string | null;
   body: string;
+  connectionCodes: string[];
   recentItems: RecentPublicSubmissionRecord[];
   now?: Date;
 }) {
@@ -138,7 +140,8 @@ export function evaluatePublicSubmissionSafety(input: {
   const nowMs = now.getTime();
   const recentWindowMs = PUBLIC_SUBMISSION_RATE_WINDOW_MINUTES * 60 * 1000;
   const duplicateWindowMs = PUBLIC_SUBMISSION_DUPLICATE_WINDOW_MINUTES * 60 * 1000;
-  const clientFingerprint = buildPublicSubmissionClientFingerprint(input.request);
+  const sameConnection = (item: RecentPublicSubmissionRecord) =>
+    input.connectionCodes.some((code) => item.metadata_json?.source_fingerprint === code);
   const bodyFingerprint = buildPublicSubmissionBodyFingerprint({
     title: input.title,
     body: input.body,
@@ -149,7 +152,7 @@ export function evaluatePublicSubmissionSafety(input: {
       return false;
     }
 
-    return item.metadata_json?.source_fingerprint === clientFingerprint;
+    return sameConnection(item);
   });
   /*
     A DUPLICATE IS THE SAME TEXT FROM THE SAME DEVICE. Two neighbours at one
@@ -160,7 +163,7 @@ export function evaluatePublicSubmissionSafety(input: {
   const sameSender = (item: RecentPublicSubmissionRecord) =>
     deviceFingerprint
       ? item.metadata_json?.device_fingerprint === deviceFingerprint
-      : item.metadata_json?.source_fingerprint === clientFingerprint;
+      : sameConnection(item);
   const duplicateRecentItem = input.recentItems.find((item) => {
     const createdAt = parseTimestamp(item.created_at);
     if (createdAt === null || nowMs - createdAt > duplicateWindowMs) {
@@ -182,7 +185,7 @@ export function evaluatePublicSubmissionSafety(input: {
     urlCount >= 3 ? "Auto-flagged for unusually high link count in a public submission." : null;
 
   return {
-    clientFingerprint,
+    clientFingerprint: input.connectionCodes[0],
     bodyFingerprint,
     recentFromClientCount: recentFromClient.length,
     duplicateRecentItemId: duplicateRecentItem?.id ?? null,

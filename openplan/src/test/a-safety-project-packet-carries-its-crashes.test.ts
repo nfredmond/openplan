@@ -333,7 +333,7 @@ describe("a safety project's packet carries its crashes", () => {
         }],
       });
 
-      expect(html).toContain("Highest observed KSI concentrations");
+      expect(html).toContain("Highest concentrations of killed or seriously injured (KSI) crashes");
       expect(html).toContain("7 KSI crashes");
       expect(html).toContain("screening locations, not named intersections");
       expect(html).toContain("Nearest named road: <strong>State Route 49</strong>");
@@ -357,7 +357,7 @@ describe("a safety project's packet carries its crashes", () => {
           coordinates: [[-123.21, 39.14], [-123.21, 39.16]] },
           sourceId: "osm-network-cache", sourceLabel: "Fixture roads", vintage: "2023" }],
       });
-      expect(html).toContain("KSI rankings and community burden are withheld");
+      expect(html).toContain("Rankings of killed or seriously injured (KSI) crashes and community burden are withheld");
       expect(html).not.toContain("7 KSI crashes");
       expect(html).not.toContain("0 serious injury");
       expect(html).not.toContain("Red points are ranked KSI concentration centers");

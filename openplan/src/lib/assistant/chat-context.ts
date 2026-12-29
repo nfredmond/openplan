@@ -364,13 +364,13 @@ function comparisonFacts(current: Record<string, unknown>, baseline: Record<stri
   const rows = buildMetricDeltas(current, baseline);
   const facts = (metrics: Record<string, unknown>) => Object.fromEntries(Object.entries(presentRunMetrics(metrics)).filter(
     ([key, value]) => typeof value !== "object" && !rows.some(row => row.key === key && row.incomparable) &&
-      !(coverage.reason && /crash|fatal|injur|safety|overall/i.test(key))
+      !(coverage.reason && /crash|fatal|injur|safety|overall/i.test(key) && !rows.some(row => row.key === key && row.delta !== null))
   ));
   return {
     current: facts(current), baseline: facts(baseline), crashesWithheld: coverage.reason !== null,
     note: [
       coverage.reason, "Crash records", coverage.current, "Baseline", coverage.baseline,
-      "Use only these measured differences",
+      rows.some(row => row.delta !== null) ? "Use only these measured differences" : "Nothing in these two runs could be compared",
       ...rows.filter(row => row.delta !== null).map(row => row.label + " " + row.delta),
     ].filter(Boolean).join(" · "),
   };

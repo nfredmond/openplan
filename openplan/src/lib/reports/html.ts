@@ -10,7 +10,7 @@ import {
   AGREEMENT_NO_AVERAGE_STATEMENT,
   type DualDemandAgreementSnapshotV1,
 } from "@/lib/models/verified-dual-demand-agreement";
-import { evaluateReportArtifactGate } from "@/lib/stage-gates/report-artifacts";
+import { describeMissingArtifacts, evaluateReportArtifactGate } from "@/lib/stage-gates/report-artifacts";
 import { type ProjectStageGateSnapshot } from "@/lib/stage-gates/summary";
 import { listStageGateTemplates } from "@/lib/stage-gates/template-loader";
 import { stageGateTemplateRegistry } from "@/lib/stage-gates/template-registry";
@@ -104,7 +104,7 @@ import {
 // runtime (narrative-drafts imports compactModelRunKpiLine from here).
 import type { AcceptedSectionNarrative } from "@/lib/reports/narrative-drafts";
 import { formatMoney } from "@/lib/money/format";
-import { scoreValueForPresentation, type HeadlineScoreKey } from "@/lib/analysis/score-presentation";
+import { scoreValueForPresentation, scoreWithheldReason, type HeadlineScoreKey } from "@/lib/analysis/score-presentation";
 import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { normalizeMapViewState, summarizeMapViewState } from "@/lib/analysis/map-view-state";
 import { resolveSiteOrigin } from "@/lib/public-page-metadata";
@@ -565,6 +565,12 @@ function timelineMarkup(data: ReportGenerationData): string {
     .join("")}</ol>`;
 }
 
+/** Why a run shows no overall score, or nothing when it has one. */
+function withheldScoreNote(metrics: Record<string, unknown>): string {
+  if (scoreValueForPresentation(metrics, "overallScore") !== null) return "";
+  return `<p class="meta">Overall score withheld. ${esc(scoreWithheldReason(metrics, "overallScore") ?? "This run did not record why.")}</p>`;
+}
+
 function runMarkup(run: RunRecord): string {
   const metrics = run.metrics ?? {};
   const gate = evaluateReportArtifactGate(run);
@@ -590,6 +596,7 @@ function runMarkup(run: RunRecord): string {
       <div><span class="metric-label">Overall score</span><strong>${esc(score)}</strong></div>
       <div><span class="metric-label">Recorded run confidence (not validation)</span><strong>${esc(confidence)}</strong></div>
     </div>
+    ${withheldScoreNote(metrics)}
     <p class="meta">The source status below belongs to this linked analysis run. It does not describe the separately selected project collision acquisition in the Reported collisions section.</p>
     <div class="transparency-grid">
       ${transparency
@@ -604,7 +611,7 @@ function runMarkup(run: RunRecord): string {
     </div>
     ${
       gate.missingArtifacts.length > 0
-        ? `<div class="warning-box"><strong>On hold.</strong><p>Missing from this run: ${esc(gate.missingArtifacts.join(", "))}</p></div>`
+        ? `<div class="warning-box"><strong>On hold.</strong><p>Missing from this run: ${esc(describeMissingArtifacts(gate.missingArtifacts))}.</p></div>`
         : ""
     }
     <p><strong>Question asked:</strong> ${esc(run.query_text)}</p>
@@ -1407,12 +1414,12 @@ function packetSafetyBodyMarkup(data: ReportGenerationData): string {
     : !ksiPresentationSupported
     ? `<h3>Severe-crash coverage limit</h3><p>${esc(SAFETY_KSI_COVERAGE_UNAVAILABLE)}</p>`
     : concentrations === null
-    ? `<h3>Highest observed KSI concentrations</h3><p>The project-linked severe-crash concentration ranking could not be read while this packet was generated. That is a failed calculation, not a finding that no concentration exists.</p>`
+    ? `<h3>Highest concentrations of killed or seriously injured (KSI) crashes</h3><p>The project-linked severe-crash concentration ranking could not be read while this packet was generated. That is a failed calculation, not a finding that no concentration exists.</p>`
     : concentrations.length > 0
-      ? `<h3>Highest observed KSI concentrations</h3>
+      ? `<h3>Highest concentrations of killed or seriously injured (KSI) crashes</h3>
         <p>These ranks use every mapped fatal and serious-injury crash in the project-linked acquisitions. A concentration is two or more records within 150 meters. These are screening locations, not named intersections, corridors, rates, causal findings, or a High Injury Network.</p>
         <ol>${concentrations.map((item) => `<li><strong>${esc(item.crashCount.toLocaleString("en-US"))} KSI crashes</strong> (${esc(item.fatalCrashCount.toLocaleString("en-US"))} fatal; ${esc(item.seriousInjuryCrashCount.toLocaleString("en-US"))} serious injury) near ${esc(item.latitude.toFixed(5))}, ${esc(item.longitude.toFixed(5))}. ${item.roadIdentity?.status === "matched" ? `Nearest named road: <strong>${esc(item.roadIdentity.name)}</strong>; ${esc(item.roadIdentity.matchQuality)} match at ${esc(item.roadIdentity.distanceMeters.toLocaleString("en-US"))} m; ${esc(item.roadIdentity.sourceLabel)} ${esc(item.roadIdentity.vintage)}.` : "Road identity unavailable; the coordinates remain the source location."}</li>`).join("")}</ol>`
-      : `<h3>Highest observed KSI concentrations</h3><p>No pair of mapped fatal or serious-injury crash records fell within the 150-meter screening radius. That is not a finding that the project area is safe.</p>`;
+      : `<h3>Highest concentrations of killed or seriously injured (KSI) crashes</h3><p>No pair of mapped fatal or serious-injury crash records fell within the 150-meter screening radius. That is not a finding that the project area is safe.</p>`;
 
   const equityTracts = data.safetyKsiEquityTracts;
   const equitySource = data.safetyKsiEquityDemographicSource;

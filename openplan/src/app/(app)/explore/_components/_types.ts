@@ -1,3 +1,4 @@
+import type { PlaceOfRecord } from "@/lib/geographies/place-of-record";
 import type { MapViewState } from "@/lib/analysis/map-view-state";
 import type { WorkspaceOperationsSummary } from "@/lib/operations/workspace-summary";
 
@@ -166,6 +167,8 @@ export type AnalysisContextResponse = {
     planType: string;
     deliveryPhase: string;
     updatedAt: string;
+    /** The project's area of record with its boundary, or null when it has none. */
+    studyArea: PlaceOfRecord | null;
   } | null;
   linkedDatasets: Array<{
     datasetId: string;

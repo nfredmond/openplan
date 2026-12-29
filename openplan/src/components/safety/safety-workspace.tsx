@@ -100,6 +100,9 @@ import { HighInjuryNetworkPanel, type HighInjuryNetworkReportTarget } from "./hi
 import { HIGH_INJURY_NETWORK_COLOR, highInjuryNetworkFeatureCollection } from "@/lib/safety/high-injury-network";
 import { fitInstructionFromGeometry } from "@/lib/cartographic/geometry-bbox";
 
+const NOTHING_MATCHES = "Nothing matches these filters in this area, so there is nothing to export.";
+const PROJECT_HAS_NO_AREA = "This project has no study area yet. Set it on the project first, or choose No project.";
+
 function CutoffProvenanceLink({
   provenance,
   short = false,
@@ -947,7 +950,9 @@ export function SafetyWorkspace({
         if (res.status === 401 || res.status === 403) {
           setError("Check that you are signed in and have permission to save crashes. Then try again.");
         } else if (res.status === 409) {
-          setError("The area does not match this project. Open Safety from the project or clear the project selection.");
+          setError(body?.areaMatch === "no_project_area"
+            ? PROJECT_HAS_NO_AREA
+            : "The area does not match this project. Open Safety from the project or clear the project selection.");
         } else if (res.status === 400) {
           setError("Check the study boundary and years, then try again.");
         } else {
@@ -1647,6 +1652,11 @@ export function SafetyWorkspace({
               <p data-focus-key="ask-editor" tabIndex={-1} className="mt-2 text-xs text-muted-foreground">Ask an editor to retrieve and save the crashes.</p>
             ) : null}
             {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
+            {error === PROJECT_HAS_NO_AREA && projectId ? (
+              <Link href={`/projects/${projectId}#project-identity`} className="mt-1 inline-block text-sm underline underline-offset-2">
+                Set the project&rsquo;s study area
+              </Link>
+            ) : null}
             {/* Said before the press (KI-2026-08-31-015): an acquisition is
                 attached to a project when it is made, and only a project's
                 acquisitions can be chosen as report evidence. */}
@@ -2022,7 +2032,7 @@ export function SafetyWorkspace({
             ) : <>
             {Array.isArray(response?.ksiConcentrations) && response.ksiConcentrations.length > 0 ? (
               <section className="rounded-lg border border-border/70 bg-muted/20 p-3">
-                <h2 className="text-sm font-semibold">Highest observed KSI concentrations</h2>
+                <h2 className="text-sm font-semibold">Highest concentrations of killed or seriously injured (KSI) crashes</h2>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Ranked from every stored fatal and serious-injury crash in this selected area,
                   not only the dots the map can draw. A concentration is two or more crashes within
@@ -2099,7 +2109,7 @@ export function SafetyWorkspace({
               <section className="rounded-lg border border-border/70 bg-muted/20 p-3">
                 <h2 className="text-sm font-semibold">Community burden screen</h2>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  The same mapped KSI crashes are grouped by Census tract and ranked by observed
+                  The same mapped fatal and serious-injury crashes are grouped by Census tract and ranked by observed
                   count. Demographics come from {response.ksiEquityDemographicSource.label} {response.ksiEquityDemographicSource.vintage} and are compared with medians for tracts intersecting the selected area.
                   Counts per 100,000 residents are not adjusted for roadway exposure, travel, or
                   time. This is screening context, not a causal, protected-class, or legal disparity finding.
@@ -2108,12 +2118,12 @@ export function SafetyWorkspace({
                   {response.ksiEquityTracts.slice(0, 5).map((tract) => (
                     <li key={tract.geoid} className="rounded-md border border-border/60 bg-background/60 p-2 text-xs">
                       <p className="font-semibold">
-                        {tract.rank}. {tract.tractName ?? `Census tract ${tract.geoid}`} · {tract.ksiCrashCount.toLocaleString("en-US")} KSI crashes
+                        {tract.rank}. {tract.tractName ?? `Census tract ${tract.geoid}`} · {tract.ksiCrashCount.toLocaleString("en-US")} fatal or serious-injury {tract.ksiCrashCount === 1 ? "crash" : "crashes"}
                       </p>
                       <p className="text-muted-foreground">
                         {tract.ksiPer100k === null
                           ? "Resident-normalized rate not available"
-                          : `${tract.ksiPer100k.toFixed(1)} KSI crashes per 100,000 tract residents`} · {tract.fatalCrashCount.toLocaleString("en-US")} fatal · {tract.seriousInjuryCrashCount.toLocaleString("en-US")} serious injury
+                          : `${tract.ksiPer100k.toFixed(1)} per 100,000 tract residents`} · {tract.fatalCrashCount.toLocaleString("en-US")} fatal · {tract.seriousInjuryCrashCount.toLocaleString("en-US")} serious injury
                       </p>
                       <p className="text-muted-foreground">
                         {describeTractMetric("Poverty", tract.pctPoverty, tract.areaMedianPctPoverty)} · {describeTractMetric("Nonwhite population", tract.pctNonwhite, tract.areaMedianPctNonwhite)} · {describeTractMetric("Zero-vehicle households", tract.pctZeroVehicle, tract.areaMedianPctZeroVehicle)}
@@ -2124,12 +2134,12 @@ export function SafetyWorkspace({
               </section>
             ) : response?.ksiEquityTracts === null ? (
               <p className="text-muted-foreground">
-                OpenPlan could not compare mapped KSI crashes with community conditions. The crash
+                OpenPlan could not compare mapped fatal and serious-injury crashes with community conditions. The crash
                 counts still loaded; this demographic comparison did not.
               </p>
             ) : response && Array.isArray(response.ksiEquityTracts) && response.ksiEquityTracts.length === 0 ? (
               <p className="text-muted-foreground">
-                No loaded Census tract demographics overlap the mapped KSI crashes in this area, so
+                No loaded Census tract demographics overlap the mapped fatal and serious-injury crashes in this area, so
                 community burden is not determined here. The crash workflow remains available.
               </p>
             ) : null}
@@ -2407,13 +2417,14 @@ export function SafetyWorkspace({
               // unfinished one may still hold crashes here. The note then names
               // the next step and claims nothing about storage.
               disabledReason={
-                liveRead || !bbox ? null :
+                liveRead ? (liveRead.collection.features.length > 0 && visibleFeatures.length === 0 ? NOTHING_MATCHES : null) :
+                !bbox ? null :
                 !response ? "Nothing to export until crashes load." :
                 !ingest && response.matchedCount === 0 ? "Retrieve crashes for this area first." :
                 ingest?.status === "no_coverage" ? "No source covers this area, so there is nothing to export." :
                 response.custodyWarning ? response.custodyWarning :
                 response.matchedCount > 0 ? null :
-                "Nothing matches these filters in this area, so there is nothing to export."
+                NOTHING_MATCHES
               }
             />
           </div>}

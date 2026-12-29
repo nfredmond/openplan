@@ -20,8 +20,8 @@ export type ScenarioComparisonSourceContextInput = {
     attachedRun?: { title?: string | null } | null;
   };
   changedMetricCount?: number;
-  /** True when no figure on the two runs could be compared. */
-  nothingCompared?: boolean;
+  /** How many figures had a comparable value in both runs. Omit when it was not counted. */
+  comparedMetricCount?: number;
   indicatorDeltaCount?: number;
   evidenceLabels?: string[];
   caveats?: string[];
@@ -351,7 +351,7 @@ export function buildScenarioComparisonSourceContext({
   baselineEntry,
   candidateEntry,
   changedMetricCount,
-  nothingCompared = false,
+  comparedMetricCount,
   indicatorDeltaCount,
   evidenceLabels: rawEvidenceLabels = [],
   caveats: rawCaveats = [],
@@ -359,7 +359,7 @@ export function buildScenarioComparisonSourceContext({
 }: ScenarioComparisonSourceContextInput): ScenarioComparisonSourceContext {
   const evidenceLabels = dedupeStrings(rawEvidenceLabels).slice(0, 12);
   const hasMovement = (changedMetricCount ?? indicatorDeltaCount ?? 0) > 0;
-  const exportReady = (status ?? "draft") === "ready" || hasMovement;
+  const exportReady = comparedMetricCount !== 0 && ((status ?? "draft") === "ready" || hasMovement);
   const caveats = dedupeStrings([DEFAULT_SCENARIO_COMPARISON_CAVEAT, ...rawCaveats]).slice(0, 12);
   const candidateRunTitle = candidateEntry.attachedRun?.title?.trim() || "Alternative run";
   const baselineRunTitle = baselineEntry.attachedRun?.title?.trim() || "Baseline run";
@@ -381,11 +381,11 @@ export function buildScenarioComparisonSourceContext({
     caveatSummary: caveats.join(" "),
     caveats,
     exportReady,
-    exportReadiness: nothingCompared
-      ? "Export readiness: not ready, because nothing could be compared."
-      : exportReady
+    exportReadiness: exportReady
       ? "Export readiness: ready for a draft comparison packet when the report also carries these run links, assumptions, and caveats."
-      : "Export readiness: run links are present, but no headline scorecard movement is detected; review assumptions before drafting narrative.",
+      : comparedMetricCount === 0
+        ? "Export readiness: nothing could be compared between these runs, so there is no difference to report."
+        : "Export readiness: run links are present, but no headline scorecard movement is detected; review assumptions before drafting narrative.",
     evidenceLabels,
   };
 }

@@ -117,14 +117,17 @@ function toDdotCrashRecord(feature: ArcgisCrashFeature, year: number): LayerReco
   const externalId = rawId == null ? "" : String(rawId).trim();
   if (!externalId || feature.latitude === null || feature.longitude === null) return null;
 
+  const severity = ddotSeverity(row);
+  const fatalCounts = valuesOf(row, DDOT_DC_FATAL_COLUMNS);
   return {
     record: {
       externalId,
       // A report date is not a crash date (see the header).
       collisionDate: null,
       collisionYear: year,
-      severity: ddotSeverity(row),
-      killedCount: sumReadableCounts(valuesOf(row, DDOT_DC_FATAL_COLUMNS)),
+      severity,
+      // With no severity to go on, a blank fatal count beside zeros is not "nobody killed".
+      killedCount: severity === "unknown" && !allReadableZero(fatalCounts) ? null : sumReadableCounts(fatalCounts),
       // Major and minor injuries. Unknown injuries are not counted as people injured.
       injuredCount: sumReadableCounts([
         ...valuesOf(row, DDOT_DC_MAJOR_INJURY_COLUMNS),

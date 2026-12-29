@@ -799,6 +799,8 @@ describe("ScenarioSetDetailPage", () => {
         baselineRunId: "run-baseline",
         baselineRunTitle: "Existing conditions run",
         changedMetricCount: 4,
+        comparedMetricCount: 8,
+        movementLabel: "4 of 8 figures changed",
         analysisHref: "/explore?runId=run-alt-1&baselineRunId=run-baseline",
         headlineMetrics: [
           {
@@ -827,6 +829,7 @@ describe("ScenarioSetDetailPage", () => {
 
     await renderPage("comparisons");
 
+    expect(screen.getByText("4 of 8 figures changed")).toBeInTheDocument();
     expect(screen.getByText(/Caveat and source context/i)).toBeInTheDocument();
     expect(screen.getByText(/Protected bike package compared against Existing conditions/i)).toBeInTheDocument();
     // The card already names both runs, above this note.
@@ -834,6 +837,27 @@ describe("ScenarioSetDetailPage", () => {
     expect(screen.getByText(/not a validated behavioral forecast/i)).toBeInTheDocument();
     expect(screen.getByText(/ready for a draft comparison packet/i)).toBeInTheDocument();
     expect(screen.queryByText(/overallScore/)).not.toBeInTheDocument();
+  });
+
+  it("does not call a pair ready to compare when nothing in it could be compared", async () => {
+    buildScenarioComparisonBoardMock.mockReturnValueOnce([
+      {
+        entryId: "entry-alt-1",
+        candidateLabel: "Protected bike package",
+        baselineLabel: "Existing conditions",
+        changedMetricCount: 0,
+        comparedMetricCount: 0,
+        movementLabel: "Nothing could be compared",
+        analysisHref: "/explore",
+        headlineMetrics: [],
+        sourceContext: {},
+      },
+    ]);
+
+    await renderPage("comparisons");
+
+    expect(screen.getByText("Nothing could be compared")).toBeInTheDocument();
+    expect(screen.queryByText("Ready to compare")).toBeNull();
   });
 
   /**
@@ -865,6 +889,8 @@ describe("ScenarioSetDetailPage", () => {
         baselineRunId: "run-baseline",
         baselineRunTitle: "Existing conditions run",
         changedMetricCount: 1,
+        comparedMetricCount: 2,
+        movementLabel: "1 of 2 compared figures changed",
         analysisHref: "/explore?runId=run-alt-1&baselineRunId=run-baseline",
         headlineMetrics: [
           {
@@ -907,7 +933,7 @@ describe("ScenarioSetDetailPage", () => {
     await renderPage("comparisons");
 
     expect(screen.getByText("Not comparable")).toBeInTheDocument();
-    expect(screen.getByText("1 metric moved")).toBeInTheDocument();
+    expect(screen.getByText("1 of 2 compared figures changed")).toBeInTheDocument();
     expect(screen.getByText(/change in how transit was measured/i)).toBeInTheDocument();
     // Both values still shown: it is the SUBTRACTION that is refused.
     expect(screen.getByText("58")).toBeInTheDocument();
@@ -920,7 +946,7 @@ describe("ScenarioSetDetailPage", () => {
   it("says nothing could be compared instead of counting no movement", async () => {
     buildScenarioComparisonBoardMock.mockReturnValueOnce([{
       entryId: "entry-alt-1", candidateLabel: "Bike package", candidateRunTitle: "Bike run", baselineLabel: "Existing", baselineRunTitle: "Existing run",
-      changedMetricCount: 0, notComparedReason: "Measured differently.", analysisHref: "/explore",
+      changedMetricCount: 0, comparedMetricCount: 0, movementLabel: "Nothing could be compared", notComparedReason: "Measured differently.", analysisHref: "/explore",
       headlineMetrics: [{ key: "overallScore", label: "Overall Score", currentLabel: "58", baselineLabel: "45", deltaLabel: "Not comparable",
         tone: "neutral", incomparable: true, incomparableReason: "Measured differently." }],
       sourceContext: { pairingLabel: "Pair", sourceSummary: "", caveatSummary: "", exportReadiness: "" },
@@ -928,7 +954,7 @@ describe("ScenarioSetDetailPage", () => {
     await renderPage("comparisons");
     expect(screen.getByText("Nothing could be compared")).toBeInTheDocument();
     expect(screen.getAllByText("Measured differently.")).toHaveLength(1);
-    expect(screen.queryByText(/moved|^Compared$|Ready to compare/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/figures? changed|No change/)).not.toBeInTheDocument();
   });
 
   it("renders the trip-gen comparison save affordance only when baseline and an alternative both have succeeded runs", async () => {

@@ -31,7 +31,8 @@ export type MapViewComparisonRow = {
   label: string;
   current: string;
   baseline: string;
-  changed: boolean;
+  /** Null when either run did not record the setting, so the two were not compared. */
+  changed: boolean | null;
 };
 
 export type PlanningSignal = {

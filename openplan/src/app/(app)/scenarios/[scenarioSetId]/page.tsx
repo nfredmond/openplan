@@ -49,7 +49,6 @@ import { PlanningContextStripForProject } from "@/components/projects/planning-c
 import { ScenarioLinkedReportsSection } from "./_components/scenario-linked-reports-section";
 import { isUuid } from "@/lib/uuid";
 import { titleize } from "@/lib/ui/value-label";
-import { counted } from "@/lib/text/words";
 
 type ScenarioSetRow = {
   id: string;
@@ -976,14 +975,7 @@ export default async function ScenarioSetDetailPage({
                     <div className="module-record-head">
                       <div className="module-record-main">
                         <div className="module-record-kicker">
-                          {card.notComparedReason ? (
-                            <StatusBadge tone="warning">Nothing could be compared</StatusBadge>
-                          ) : (
-                            <>
-                              <StatusBadge tone="success">Compared</StatusBadge>
-                              <StatusBadge tone="info">{counted(card.changedMetricCount, "metric")} moved</StatusBadge>
-                            </>
-                          )}
+                          <StatusBadge tone={card.notComparedReason ? "warning" : card.changedMetricCount > 0 ? "info" : "neutral"}>{card.movementLabel}</StatusBadge>
                           {card.evidenceSource === "model_run" || card.baselineEvidenceSource === "model_run" ? (
                             <StatusBadge tone="warning">Worker model run evidence (screening)</StatusBadge>
                           ) : null}

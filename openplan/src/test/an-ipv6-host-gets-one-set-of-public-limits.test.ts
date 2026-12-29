@@ -129,6 +129,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "synthetic-comment-key");
   rotation = 0;
   surveySessions = [];
   surveyDrafts = [];
