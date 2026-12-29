@@ -1,12 +1,13 @@
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import Link from "next/link";
 import { Download, FileOutput, Link2, ScrollText } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { MetaItem, MetaList } from "@/components/ui/meta-item";
-import { formatDateTime } from "@/lib/reports/catalog";
 import type { EngagementCampaignLinkRow, ReportArtifact } from "./_types";
 import { ReportArtifactPreview } from "./report-artifact-preview";
 
 type Props = {
+  calendar: WorkspaceCalendar | null;
   reportId: string;
   projectId: string | null;
   engagementCampaign: EngagementCampaignLinkRow | null;
@@ -16,6 +17,7 @@ type Props = {
 };
 
 export function ReportNavigationPreview({
+  calendar,
   reportId,
   projectId,
   engagementCampaign,
@@ -119,7 +121,7 @@ export function ReportNavigationPreview({
               ) : null}
               {latestArtifact ? (
                 <StatusBadge tone="info">
-                  {formatDateTime(latestArtifact.generated_at)}
+                  {formatWorkspaceRecordTime(latestArtifact.generated_at, calendar)}
                 </StatusBadge>
               ) : null}
             </div>

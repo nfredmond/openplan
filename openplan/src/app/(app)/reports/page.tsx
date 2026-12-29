@@ -1,3 +1,4 @@
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { loadReportPacketFreshness, packetEvidenceUnavailable, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { loadReportSafetyIngestOptions, loadReportSafetyIngestOptionsByProject } from "@/lib/reports/safety-evidence-selection";
@@ -39,7 +40,6 @@ import {
   describeComparisonSnapshotAggregate,
   describeFundingSnapshot,
   describeEvidenceChainSummary,
-  formatDateTime,
   formatReportStatusLabel,
   formatReportTypeLabel,
   getReportNavigationHref,
@@ -214,12 +214,14 @@ export default async function ReportsPage({
       .not("county_run_id", "is", null)
       .order("decided_at", { ascending: false })
       .limit(100),
+    loadWorkspaceCalendar(supabase, membership.workspace_id),
   ]).catch((error: unknown) => {
     if (!projectFilterId) throw error;
     return null;
   });
   if (!results) return <ProjectReportsUnavailable />;
-  const [reportsRead, projectsRead, runsRead, countyRunsRead, modelingClaimDecisionsRead] = results;
+  const [reportsRead, projectsRead, runsRead, countyRunsRead, modelingClaimDecisionsRead, loadedCalendar] = results;
+  const calendar = verifiedCalendar(loadedCalendar);
   if (projectFilterId && (
     reportsRead.error || projectsRead.error || projectsRead.data?.length !== 1 ||
     projectsRead.data[0]?.id !== projectFilterId || projectsRead.data[0]?.workspace_id !== membership.workspace_id
@@ -364,7 +366,7 @@ export default async function ReportsPage({
         : report.land_use_plans ?? null;
       const targetLabel = rtpCycle ? `RTP cycle · ${rtpCycle.title}` : engagementCampaign ? `Campaign · ${engagementCampaign.title}` : landUsePlan ? `Land use plan · ${landUsePlan.title}` : project?.name ?? "No project";
       const comparisonSnapshotDigest = describeComparisonSnapshotAggregate(
-        comparisonSnapshotAggregate
+        comparisonSnapshotAggregate, calendar
       );
       const grantModelingEvidence =
         project && comparisonSnapshotAggregate && comparisonSnapshotDigest
@@ -410,7 +412,7 @@ export default async function ReportsPage({
         evidenceChainDigest,
         sourceReviewDriftSummary,
         sourceReviewPosture,
-        fundingDigest: describeFundingSnapshot(fundingSnapshot),
+        fundingDigest: describeFundingSnapshot(fundingSnapshot, calendar),
         grantsFollowThrough,
         grantModelingEvidence,
         grantModelingReadiness,
@@ -722,6 +724,7 @@ export default async function ReportsPage({
             {canCreate ? (
               <div id="create-report" className="scroll-mt-24">
                 <ReportCreator
+                  calendar={calendar}
                   key={projectFilterId ?? membership.workspace_id}
                   projects={projectsData ?? []}
                   projectsUnreadable={projectsReadFailed}
@@ -916,7 +919,7 @@ export default async function ReportsPage({
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title transition group-hover:text-primary">{report.title}</h3>
-                        <p className="module-record-stamp shrink-0">Updated {formatDateTime(report.updated_at)}</p>
+                        <p className="module-record-stamp shrink-0">Updated {formatWorkspaceRecordTime(report.updated_at, calendar)}</p>
                       </div>
                       <p className="text-sm text-muted-foreground">{report.packetFreshness.detail}</p>
                       <p className="module-record-summary line-clamp-2">
@@ -926,7 +929,7 @@ export default async function ReportsPage({
                         {report.targetLabel}
                         {` · ${formatReportTypeLabel(report.report_type)}`}
                         {report.latest_artifact_kind ? ` · ${report.latest_artifact_kind.toUpperCase()}` : ""}
-                        {(report.latestArtifact?.generated_at ?? report.generated_at) ? ` · Generated ${formatDateTime(report.latestArtifact?.generated_at ?? report.generated_at)}` : ""}
+                        {(report.latestArtifact?.generated_at ?? report.generated_at) ? ` · Generated ${formatWorkspaceRecordTime(report.latestArtifact?.generated_at ?? report.generated_at, calendar)}` : ""}
                         {(report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0) > 0 ? ` · ${report.comparisonSnapshotAggregate!.comparisonSnapshotCount} comparison${report.comparisonSnapshotAggregate!.comparisonSnapshotCount === 1 ? "" : "s"}` : ""}
                       </p>
                     </div>
@@ -1004,7 +1007,7 @@ export default async function ReportsPage({
                   ) : null}
                   {report.latestArtifact?.generated_at ?? report.generated_at ? (
                     <span className="module-record-chip">
-                      Generated {formatDateTime(report.latestArtifact?.generated_at ?? report.generated_at)}
+                      Generated {formatWorkspaceRecordTime(report.latestArtifact?.generated_at ?? report.generated_at, calendar)}
                     </span>
                   ) : null}
                 </div>

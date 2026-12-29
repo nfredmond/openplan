@@ -266,7 +266,7 @@ describe("atpGrantFactBlocks", () => {
       "ATP application draft for project `p2` (Safe Routes to School): total screening score 72.0/100 (safety 70.0, equity 80.0, climate 60.0, feasibility 75.0); community context non-DAC / non-AB-1550; sensitivity flag MEDIUM."
     );
     expect(blocks[2].claim_text).toBe(
-      "ATP portfolio for City of Grass Valley (ATP Cycle 7): 2 application draft(s), mean total score 75.0/100; 1 SB 535 DAC (50.0%), 0 AB 1550 low-income (not DAC), 1 in a tribal area."
+      "ATP portfolio for City of Grass Valley (ATP Cycle 7): 2 application drafts, mean total score 75.0/100; 1 SB 535 DAC (50.0%), 0 AB 1550 low-income (not DAC), 1 in a tribal area."
     );
   });
 });

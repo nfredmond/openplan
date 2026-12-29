@@ -15,6 +15,7 @@ function baseProps(
   sourceContext: Record<string, unknown> | null = { linkedRunCount: 0 }
 ): ReportProvenanceAuditProps {
   return {
+    calendar: null,
     runAudit: [],
     runs: [],
     runTitleById: new Map(),

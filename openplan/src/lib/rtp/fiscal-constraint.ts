@@ -601,8 +601,11 @@ export function describeRtpFiscalConstraint(
     }
     return [];
   });
+  const scope = summary.otherCost
+    ? `projects, operations and maintenance, and ${money(summary.otherCost)} in other costs`
+    : "projects plus operations and maintenance";
   return [
-    `The constrained program totals ${money(summary.totalCost)} against ${money(summary.revenue)} of recorded revenue ${basisPhrase}.`,
+    `The constrained program totals ${money(summary.totalCost)} for ${scope} against ${money(summary.revenue)} of recorded revenue ${basisPhrase}.`,
     summary.balance < 0 ? `The total shortfall is ${money(-summary.balance)}.` : `The overall balance is ${money(summary.balance)}.`,
     ...periods,
     periods.length ? "The recorded amounts do not show how these gaps are covered." : "",

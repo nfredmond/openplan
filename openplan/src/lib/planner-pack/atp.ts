@@ -34,6 +34,7 @@ import {
   type AtpScoreRow,
   type FactBlock,
 } from "./types";
+import { counted } from "@/lib/text/words";
 import { coerceBool, coerceStr, formatFixedPython, parseOptionalFloat, pythonRound, utcNow } from "./utilities";
 
 export const DEFAULT_ATP_AGENCY = "Lead agency to be provided";
@@ -83,9 +84,9 @@ function summarizeCeqaDeterminations(ceqaRows: AtpCeqaRow[] | null | undefined):
     d.toLowerCase().includes("less than significant")
   ).length;
   return (
-    `Across ${determinations.length} scenario(s): ` +
+    `Across ${counted(determinations.length, "scenario")}: ` +
     `${significant} potentially significant and ` +
-    `${lessThan} less-than-significant VMT determination(s).`
+    `${counted(lessThan, "less-than-significant VMT determination")}.`
   );
 }
 
@@ -343,7 +344,7 @@ export function atpGrantFactBlocks(result: AtpGrantResult, sourcePath: string): 
             : ".");
     const portfolioClaim =
       `ATP portfolio for ${result.agency} (${result.cycle}): ` +
-      `${summary.application_count} application draft(s), ` +
+      `${counted(summary.application_count, "application draft")}, ` +
       `${describeAtpMeanScore(summary)}; ` +
       communityClaim;
     blocks.push({

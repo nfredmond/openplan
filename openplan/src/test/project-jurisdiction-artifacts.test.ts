@@ -31,14 +31,18 @@ it("renders each declaration and its payload hash with escaped labels and no aut
     stageGateSnapshot: buildProjectStageGateSnapshot(buildProjectStageGateSummary([], { templateId: "ca_stage_gates_v0_1" })),
     report: { id: "report", title: "Report", summary: null, report_type: "board_packet", created_at: project.created_at }, workspace: { id: "workspace", name: "Workspace" }, project, runs: [], sections: [{ id: "section", section_key: "project_overview", title: "Overview", enabled: true, sort_order: 0, config_json: {} }], jurisdictionReadiness };
   const html = buildReportHtml(data);
-  expect(html, "Report discloses external schema").toContain(jurisdictionReadiness.schema);
+  // The line beside the checksums says what was hashed: schema, scope and registry version.
+  expect(html, "Report discloses external schema").toContain(`Payload schema: ${jurisdictionReadiness.schema}.`);
   // The scope prints in words (KI-2026-11-14-304): "external_handoff" reads "external handoff".
   expect(html, "Report discloses external scope").toContain(`Scope: ${jurisdictionReadiness.scope.replace(/_/g, " ")}.`);
   // The recorded time prints with its zone, not as the stored stamp (KI-2026-11-14-304).
-  expect(html, "Report retains recorded time").toContain("Recorded at: Oct 15, 2026, 00:00 UTC.");
-  expect(html, "Report identifies the registry").toContain(jurisdictionReadiness.registrySha256);
+  expect(html, "Report retains recorded time").toContain("Recorded Oct 15, 2026, 00:00 UTC.");
+  expect(html, "Report identifies the registry").toContain(`Registry SHA-256: ${jurisdictionReadiness.registrySha256}`);
+  expect(jurisdictionReadiness.registryVersion).toBeTruthy();
+  expect(html, "Report names the registry version").toContain(`Registry version: ${jurisdictionReadiness.registryVersion}.`);
   expect(html).not.toContain(context.recordedBy);
   expect(html).toContain("Sovereign &lt;context&gt;"); expect(html).toContain(jurisdictionReadiness.payloadSha256);
-  expect(html).toContain("Declared country: CA; subdivision: BC; scope: sovereign");
-  expect(html).toContain("adopting authority or legal applicability"); expect(html).toContain("Unverified staff declaration");
+  expect(html).toContain("nation · sovereign · CA · BC."); expect(html).toContain("Source reference: nation:source.");
+  expect(html).toContain("does not establish adopting authority or legal requirements"); expect(html).toContain("Unverified staff declaration");
+  expect(html).toContain("assessed at state level only");
 });

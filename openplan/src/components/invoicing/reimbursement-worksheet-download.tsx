@@ -210,7 +210,7 @@ export function ReimbursementWorksheetDownload({
       */}
       <p className="mt-2 text-xs text-muted-foreground">
         Leave both dates empty for every recorded cost to date. The award totals always cover the
-        whole award; the itemised costs and the invoice list both follow the period, and an invoice
+        whole award; the itemized costs and the invoice list both follow the period, and an invoice
         with no date on it is left out and counted in the packet.
       </p>
 

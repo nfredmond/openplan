@@ -808,6 +808,22 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
     expect(screen.getByText(/this is not a count of zero/i)).toBeInTheDocument();
   });
 
+  it("lists a chapter by its title, without its internal key", async () => {
+    tableResults.rtp_cycle_chapters = {
+      data: [
+        {
+          id: "76000000-0000-4000-8000-0000000000c1", chapter_key: "vision_goals_policy", title: "Vision and goals",
+          section_type: "policy", status: "not_started", sort_order: 1, required: true, guidance: null, summary: null,
+          content_markdown: null, updated_at: "2026-12-01T00:00:00Z",
+        },
+      ],
+      error: null,
+    };
+    await renderDetail("document");
+    expect(screen.getByRole("heading", { name: "Vision and goals" })).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("vision_goals_policy");
+  });
+
   it("discloses a failed chapter read instead of 'No chapters yet'", async () => {
     tableResults.rtp_cycle_chapters = {
       data: null,

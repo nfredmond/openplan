@@ -183,7 +183,7 @@ describe("the guided first model run", () => {
     ]);
     const response = buildAssistantResponse(context, "model-launch");
     expect(response.title).not.toContain("Plan the first run");
-    expect(response.title).toContain("Recommended next launch step");
+    expect(response.title).toContain("Next run of ");
     // And the guide quick link is not offered — the retry offer takes over.
     const links = buildAssistantOperations(context);
     expect(links.find((entry) => entry.id === "model-first-run-guide")).toBeUndefined();

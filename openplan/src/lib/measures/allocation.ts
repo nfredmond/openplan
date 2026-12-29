@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { counted } from "@/lib/text/words";
 
 /**
  * THE ORDINANCE'S SPLIT, AS DATA — and the pure allocator that applies it.
@@ -957,7 +958,7 @@ export function allocateMeasureReceipt(input: MeasureAllocationInput): MeasureAl
       reason: "narrative_rule",
       message:
         "This ordinance is recorded as narrative text because its split cannot be expressed as a rule. " +
-        "Its allocations are entered by hand and are labelled staff-entered wherever they appear.",
+        "Its allocations are entered by hand and are labeled staff-entered wherever they appear.",
     };
   }
 
@@ -1364,7 +1365,7 @@ export function allocateMeasureReceipt(input: MeasureAllocationInput): MeasureAl
           subjectId: category.id,
           detail:
             reason === "missing_basis_values"
-              ? `${category.label} could not be distributed: ${missing.length} active recipient(s) have no ` +
+              ? `${category.label} could not be distributed: ${counted(missing.length, "active recipient has", "active recipients have")} no ` +
                 `${namedBases} figure recorded for vintage "${vintageLabel}". The money is allocated to the ` +
                 "category and held undistributed rather than being split among the rest."
               : reason === "no_active_recipients"
@@ -1528,10 +1529,10 @@ export function allocateMeasureReceipt(input: MeasureAllocationInput): MeasureAl
               detail:
                 `${category.label} guarantees each recipient at least ` +
                 `${centsToAmount(floorCents).toFixed(2)} for a period. ` +
-                `${deficient.length} recipient(s) came in under that and were brought up to it; the ` +
+                `${counted(deficient.length, "recipient")} came in under that and ${deficient.length === 1 ? "was" : "were"} brought up to it; the ` +
                 `${centsToAmount(totalShortfall).toFixed(2)} that took was met by the ` +
-                `${donors.length} recipient(s) above the floor, in proportion to how far above it they ` +
-                `were. Nothing was added to the fund. The ordinance's own words: "${floorRule?.statedRuleNote ?? ""}"`,
+                `${counted(donors.length, "recipient")} above the floor, in proportion to how far above it each ` +
+                `was. Nothing was added to the fund. The ordinance's own words: "${floorRule?.statedRuleNote ?? ""}"`,
             });
           }
         }

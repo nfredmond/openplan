@@ -87,6 +87,19 @@ describe("CommandPalette", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it.each(["ctrlKey", "metaKey"])("selects a previous query on a repeated %s shortcut", async (modifier) => {
+    render(<CommandPalette open onOpenChange={() => {}} />);
+    const input = screen.getByRole("combobox") as HTMLInputElement;
+    type("zzzznohits");
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.blur();
+    fireEvent.keyDown(window, { key: "k", [modifier]: true });
+    expect(input).toHaveFocus();
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length]);
+    expect(input.parentElement).toHaveClass("py-2");
+    expect(input).not.toHaveClass("outline-none");
+  });
+
   it("exposes a listbox owned by the input, and names the highlighted option", async () => {
     render(<CommandPalette open onOpenChange={() => {}} />);
 

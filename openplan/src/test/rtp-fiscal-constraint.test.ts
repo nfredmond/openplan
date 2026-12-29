@@ -104,6 +104,7 @@ describe("operations and maintenance is part of what the plan must pay for", () 
       projects: [project(90_000_000, { projectId: "a" })],
     });
     expect(withoutOm.verdict).toBe("constrained");
+    expect(describeRtpFiscalConstraint(withoutOm)).toContain("The constrained program totals $90,000,000 for projects plus operations and maintenance");
 
     const withOm = buildRtpFiscalConstraint({
       ...BASE,
@@ -122,6 +123,7 @@ describe("operations and maintenance is part of what the plan must pay for", () 
     });
 
     expect(withOm.verdict).toBe("over_committed");
+    expect(describeRtpFiscalConstraint(withOm)).toContain("projects plus operations and maintenance");
     expect(withOm.operationsMaintenanceCost).toBe(40_000_000);
     expect(withOm.totalCost).toBe(130_000_000);
     expect(withOm.balance).toBe(-30_000_000);
@@ -151,6 +153,7 @@ describe("operations and maintenance is part of what the plan must pay for", () 
     expect(summary.capitalCost).toBe(10_000_000);
     expect(summary.operationsMaintenanceCost).toBe(20_000_000);
     expect(summary.otherCost).toBe(5_000_000);
+    expect(describeRtpFiscalConstraint(summary)).toContain("operations and maintenance, and $5,000,000 in other costs");
     expect(summary.totalCost).toBe(35_000_000);
   });
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { inWords } from "@/lib/text/words";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -710,7 +711,7 @@ export function NetworkPackageUploadForm({
         <ol className="space-y-1.5 text-xs">
           {steps.map((step) => (
             <li key={step.key} className="flex flex-wrap items-center gap-2">
-              <StatusBadge tone={STEP_TONE[step.status]}>{step.status}</StatusBadge>
+              <StatusBadge tone={STEP_TONE[step.status]}>{inWords(step.status)}</StatusBadge>
               <span className="font-medium text-foreground">{step.label}</span>
               {step.detail ? <span className="text-muted-foreground">{step.detail}</span> : null}
             </li>

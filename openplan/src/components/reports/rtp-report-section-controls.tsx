@@ -9,6 +9,7 @@ import {
   describeRtpPacketPresetStage,
   type RtpPacketPresetStage,
 } from "@/lib/reports/catalog";
+import { useFocusReturn } from "@/lib/ui/use-focus-return";
 
 type EditableSection = {
   id: string;
@@ -44,6 +45,7 @@ export function RtpReportSectionControls({
   const [draftSections, setDraftSections] = useState<EditableSection[]>(sections);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [container, returnFocus] = useFocusReturn<HTMLDivElement>();
   const presetStage = normalizePresetStage(cycleStatus);
 
   const hasChanges = useMemo(() => {
@@ -89,6 +91,7 @@ export function RtpReportSectionControls({
     const [section] = next.splice(index, 1);
     next.splice(targetIndex, 0, section);
     updateSections(next);
+    returnFocus(...(direction < 0 ? ["up", "down"] : ["down", "up"]).map((side) => `${section.id}:${side}`));
   }
 
   function resetToPreset() {
@@ -184,7 +187,7 @@ export function RtpReportSectionControls({
 
       {error ? <p role="alert" className="rounded-xl border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{error}</p> : null}
 
-      <div className="space-y-2">
+      <div ref={container} className="space-y-2">
         {draftSections.map((section, index) => (
           <div key={`${section.id}-${section.sectionKey}`} className="module-row-card gap-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -207,6 +210,7 @@ export function RtpReportSectionControls({
                 type="button"
                 variant="ghost"
                 size="xs"
+                data-focus-key={`${section.id}:up`}
                 onClick={() => moveSection(index, -1)}
                 disabled={isSaving || index === 0}
               >
@@ -217,6 +221,7 @@ export function RtpReportSectionControls({
                 type="button"
                 variant="ghost"
                 size="xs"
+                data-focus-key={`${section.id}:down`}
                 onClick={() => moveSection(index, 1)}
                 disabled={isSaving || index === draftSections.length - 1}
               >

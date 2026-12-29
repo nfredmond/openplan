@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { counted } from "@/lib/text/words";
 import { ArrowLeft } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { BasisValueEditor } from "@/components/measures/basis-value-editor";
@@ -543,7 +544,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
             claimLedgerResult.ledger.withdrawnCount >
           0 ? (
             <p className="mt-3 text-xs text-muted-foreground">
-              Not counted above: {claimLedgerResult.ledger.draftCount} draft(s) worth{" "}
+              Not counted above: {counted(claimLedgerResult.ledger.draftCount, "draft")} worth{" "}
               {money(claimLedgerResult.ledger.draftNetTotal)}, {claimLedgerResult.ledger.deniedCount} denied worth{" "}
               {money(claimLedgerResult.ledger.deniedGrossTotal)}, {claimLedgerResult.ledger.withdrawnCount} withdrawn
               worth {money(claimLedgerResult.ledger.withdrawnGrossTotal)}.
@@ -559,16 +560,16 @@ export default async function MeasureFundPage({ params }: PageProps) {
 
           {claimLedgerResult.ledger.allocationsWithUnknownPeriodCount > 0 ? (
             <p className="mt-2 text-xs text-muted-foreground">
-              {claimLedgerResult.ledger.allocationsWithUnknownPeriodCount} allocation line(s) belong to a period this
-              page could not read, so the ceiling above is incomplete.
+              {counted(claimLedgerResult.ledger.allocationsWithUnknownPeriodCount, "allocation line belongs", "allocation lines belong")}{" "}
+              to a period this page could not read, so the ceiling above is incomplete.
             </p>
           ) : null}
 
           {claimLedgerResult.ledger.overClaimedBuckets.length > 0 ? (
             <div className="mt-3 rounded-[0.5rem] border border-destructive/50 bg-destructive/5 p-3 text-sm">
               <p className="font-medium">
-                {claimLedgerResult.ledger.overClaimedBuckets.length} recipient/category combination(s) have claimed
-                more than was allocated to them.
+                {counted(claimLedgerResult.ledger.overClaimedBuckets.length, "recipient and category pair has", "recipient and category pairs have")}{" "}
+                claimed more than was allocated.
               </p>
               <ul className="mt-1 space-y-1 text-xs">
                 {claimLedgerResult.ledger.overClaimedBuckets.map((bucket) => (

@@ -464,5 +464,7 @@ describe("a difference between the two RTP documents is rendered, never silent",
     });
     expect(present).not.toContain("Comment counts were not included");
     expect(present).toContain("Comments: 0 approved and sorted by topic, 0 waiting for review");
+    // The summary's own sentences are instructions to staff. A board reads counts.
+    expect(present).not.toMatch(/did not examine packet records|Approve at least one|Set a public review open/);
   });
 });
