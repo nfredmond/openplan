@@ -400,8 +400,8 @@ describe("PATCH /api/funding-opportunities/[id] project link", () => {
     ["the opening", { opensAt: "2027-05-20T15:00:00.000Z" }, { closes_at: "2027-05-10T15:00:00+00:00" }],
     ["the closing", { closesAt: "2027-05-10T15:00:00.000Z" }, { opens_at: "2027-05-20T15:00:00+00:00" }],
     ["a first opening", { opensAt: "2027-05-20T15:00:00.000Z" }, { closes_at: "2027-05-10T15:00:00+00:00" }, null],
-  ])("refuses %s when a colleague moves the other date first", async (_name, body, edit, opens = "2027-05-01T15:00:00+00:00") => {
-    const saved = { opens_at: opens, closes_at: "2027-05-31T15:00:00+00:00" };
+  ])("refuses %s when a colleague moves the other date first", async (_name, body, edit, opens?: string | null) => {
+    const saved = { opens_at: opens === undefined ? "2027-05-01T15:00:00+00:00" : opens, closes_at: "2027-05-31T15:00:00+00:00" };
     setOpportunity(saved);
     concurrentEdit = edit;
 

@@ -240,7 +240,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       // Edited text keeps the draft the approved text came from.
       const sourceDraftId =
         parsed.data.finalizedFromDraftId ?? (finalMarkdown === undefined ? null : section.finalized_from_draft_id);
-      let draft: { draft_markdown: string; grounding_json: unknown; origin?: string; safety_seed_id?: string } | null = null;
+      type StoredDraft = { draft_markdown: string; grounding_json: unknown; origin?: string; safety_seed_id?: string };
+      let draft: StoredDraft | null = null;
       if (sourceDraftId) {
         const { data: draftRow, error: draftError } = await supabase
           .from("funding_opportunity_section_drafts")
@@ -257,7 +258,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         if (!draftRow) {
           return NextResponse.json({ error: "Draft to finalize not found for this section" }, { status: 422 });
         }
-        draft = draftRow as unknown as NonNullable<typeof draft>;
+        draft = draftRow as unknown as StoredDraft;
       }
 
       if (finalMarkdown !== undefined && !(draft && hasSameWords(finalMarkdown, draft.draft_markdown))) {
