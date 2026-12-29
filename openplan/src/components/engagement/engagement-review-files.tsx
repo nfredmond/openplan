@@ -40,7 +40,7 @@ export function EngagementReviewFiles({campaignId,reportId,readOnly=false,catego
   }catch(cause){setError(cause instanceof Error?cause.message:'Job could not be changed. Retry this action.');}
  }
  return <section className="module-section-surface space-y-4" id="campaign-review-files"><h2 className="module-section-title">Engagement review files</h2>
-  <p>Prepare a PDF, a spreadsheet and a ZIP from one saved copy of this campaign. Internal copies include pending, withheld and flagged comments and the reasons. Public copies include approved comments and reviewed responses. Anything not recorded at the time is labeled. Preparing a public copy does not publish it.</p>
+  <p>Prepare a PDF, a spreadsheet and a ZIP from one saved copy. Internal copies include pending, withheld and flagged comments and the reasons. Public copies include approved comments and reviewed responses. Missing older details are labeled. Preparing a public copy does not publish it.</p>
   {!reportId&&canWrite?<><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
    <label>Who it is for<select className="block w-full rounded border p-2" value={scope} onChange={event=>{setScope(event.target.value);if(event.target.value==='public')setStatus('approved');}}><option value="internal">Internal staff review</option><option value="public">Public review copy</option></select></label>
    <label>Review status<select className="block w-full rounded border p-2" value={status} onChange={event=>setStatus(event.target.value)} disabled={scope==='public'}><option value="all">All review states</option><option value="approved">Approved</option><option value="pending">Pending</option><option value="flagged">Flagged for review</option><option value="rejected">Withheld</option></select></label>

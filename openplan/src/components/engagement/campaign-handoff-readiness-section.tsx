@@ -110,7 +110,7 @@ export function CampaignHandoffReadinessSection({
               <p className="module-record-summary">{handoffReadiness.nextAction}</p>
               {readsIncomplete ? (
                 <p className="module-record-summary">
-                  Some records could not be read, so these checks are incomplete. An open check here
+                  Some of this page could not be read, so these checks are incomplete. An open check here
                   may not mean work is missing.
                 </p>
               ) : null}
@@ -184,7 +184,7 @@ export function CampaignHandoffReadinessSection({
           <StateBlock
             tone="danger"
             title="Comment counts unavailable"
-            description="This campaign's comments could not be read, so nothing here can be counted. This does not mean nobody commented."
+            description="The comments could not be read, so nothing here can be counted. This does not mean nobody commented."
           />
         ) : (
           <>
@@ -368,8 +368,8 @@ export function CampaignHandoffReadinessSection({
               <p role="status">A report cannot be created because this campaign&apos;s projects could not be read. Refresh and try again.</p>
             ) : itemsUnreadable ? (
               <p className="max-w-md text-sm text-muted-foreground">
-                A report cannot be created until the comments can be read, because it would record zero
-                comments.
+                A report cannot be created until the comments can be read, because it would say there
+                were none.
               </p>
             ) : (
               <EngagementReportCreateButton
