@@ -7,6 +7,7 @@ import { notFound, redirect } from "next/navigation";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
 import { FileStack, ShieldCheck } from "lucide-react";
 import { ModelDetailControls } from "@/components/models/model-detail-controls";
+import { ModelSavedDetails } from "@/components/models/model-saved-details";
 import { ModelLinkedRecordsBoard } from "@/components/models/model-linked-records";
 import {
   ModelRunManager,
@@ -1050,6 +1051,8 @@ export default async function ModelDetailPage({
                 </div>
               </article>
             </div>
+
+            {canWrite ? null : <ModelSavedDetails model={model} />}
 
             <article className="module-section-surface">
               <div className="module-section-header">
