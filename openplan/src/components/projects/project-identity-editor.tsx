@@ -8,6 +8,7 @@ import Link from "next/link";
 import { AlertTriangle, Loader2, MapPin, Pencil, Trash2, X } from "lucide-react";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
+import { changedFields } from "@/lib/api/changed-fields";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { StateBlock } from "@/components/ui/state-block";
@@ -128,6 +129,8 @@ export function ProjectIdentityEditor({
   const [status, setStatus] = useState(project.status);
   const [planType, setPlanType] = useState(project.planType);
   const [deliveryPhase, setDeliveryPhase] = useState(project.deliveryPhase);
+  // The project as it stood when the form opened.
+  const [opened, setOpened] = useState(project);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -158,6 +161,7 @@ export function ProjectIdentityEditor({
   const placeFocus = useInlineFormFocus<HTMLButtonElement, HTMLDivElement>(editingPlace);
 
   function resetToRecord() {
+    setOpened(project);
     setName(project.name);
     setSummary(project.summary ?? "");
     setStatus(project.status);
@@ -170,19 +174,28 @@ export function ProjectIdentityEditor({
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    // Only what was changed here, so an older page does not undo a colleague's edit.
+    const changes = changedFields(
+      {
+        name: opened.name,
+        summary: opened.summary?.trim() ? opened.summary : null,
+        status: opened.status,
+        planType: opened.planType,
+        deliveryPhase: opened.deliveryPhase,
+      },
+      { name, summary: summary.trim() ? summary : null, status, planType, deliveryPhase }
+    );
+    if (Object.keys(changes).length === 0) {
+      setEditing(false);
+      return;
+    }
     setSaving(true);
 
     try {
       const response = await fetch(`/api/projects/${project.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          name,
-          summary: summary.trim() ? summary : null,
-          status,
-          planType,
-          deliveryPhase,
-        }),
+        body: JSON.stringify(changes),
       });
 
       if (!response.ok) {
@@ -362,7 +375,7 @@ export function ProjectIdentityEditor({
           </div>
         </div>
         {canWrite && !editing ? (
-          <Button ref={focus.triggerRef} variant="outline" onClick={() => setEditing(true)}>
+          <Button ref={focus.triggerRef} variant="outline" onClick={() => { resetToRecord(); setEditing(true); }}>
             <Pencil className="h-4 w-4" />
             Edit project
           </Button>

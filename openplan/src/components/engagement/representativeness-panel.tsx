@@ -5,6 +5,7 @@ import { ChartShareBar } from "@/components/ui/chart-share-bar";
 import { useRouter } from "next/navigation";
 import { Loader2, ScatterChart } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import type {
   CampaignRepresentativeness,
   RepresentativenessMetric,
@@ -63,11 +64,13 @@ export function RepresentativenessPanel({
   campaignId,
   initialResult,
   canWrite,
+  calendar,
 }: {
   campaignId: string;
   initialResult: CampaignRepresentativeness | null;
   /** engagement.write, as the compute route checks. False shows a saved screening without the button. */
   canWrite: boolean;
+  calendar: WorkspaceCalendar | null;
 }) {
   const router = useRouter();
   const [result, setResult] = useState<CampaignRepresentativeness | null>(initialResult);
@@ -146,7 +149,7 @@ export function RepresentativenessPanel({
                 ? "buffered project corridor"
                 : "buffered respondent footprint"}
             </span>
-            <span>Computed {new Date(result.computedAt).toLocaleString("en-US")}</span>
+            <span>Computed {formatWorkspaceRecordTime(result.computedAt, calendar)}</span>
           </div>
 
           <div className="space-y-3">

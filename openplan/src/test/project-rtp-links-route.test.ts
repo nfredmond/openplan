@@ -96,6 +96,9 @@ let rtpCycleRead: QueryResult;
  */
 let linkDeleteResult: QueryResult;
 
+/** The ratings already stored on the link PATCH reads. */
+let storedScores: Record<string, number> = {};
+
 /**
  * A transcribed programmed cost, staged off the adopted plan's own project
  * table, and what the flip that marks it accepted answers.
@@ -148,6 +151,7 @@ function installClient() {
                   workspace_id: WORKSPACE_ID,
                   // The horizon-band check compares against the STORED cycle.
                   rtp_cycle_id: CYCLE_ID,
+                  priority_scores: storedScores,
                 },
                 error: null,
               }
@@ -409,6 +413,14 @@ describe("PATCH /api/projects/[projectId]/rtp-links — the programmed cost", ()
     // erase a cost the planner never mentioned.
     expect(payload).not.toHaveProperty("estimated_cost");
     expect(payload).not.toHaveProperty("horizon_band_id");
+  });
+
+  it("changes only the ratings it was sent, and clears one sent as zero", async () => {
+    storedScores = { safety: 3, equity: 2, vmt_reduction: 1 };
+    const response = await patchRtpLink(patchRequest({ linkId: LINK_ID, priorityScores: { safety: 1, vmt_reduction: 0 } }), routeContext);
+    expect(response.status).toBe(200);
+    expect(linkUpdatePayload()?.priority_scores).toEqual({ safety: 1, equity: 2 });
+    expect(projectionsFor("project_rtp_cycle_links")[0]).toContain("priority_scores");
   });
 
   it("refuses a negative cost and says which field and why", async () => {

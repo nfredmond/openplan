@@ -19,13 +19,27 @@
  * null decision_state.
  */
 
-import { isTimestampPast } from "@/lib/time/workspace-calendar";
+import { calendarDayOf, isTimestampPast } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 export const FUNDING_CLOSING_SOON_WINDOW_DAYS = 14;
 const FUNDING_CLOSING_SOON_WINDOW_MS = FUNDING_CLOSING_SOON_WINDOW_DAYS * 86400000;
 
 const PENDING_DECISION_OPPORTUNITY_STATUSES: readonly string[] = ["open", "upcoming"];
+
+/**
+ * A call's saved closing as it was given: the moment somebody entered, or the
+ * plain day (`YYYY-MM-DD`) of a listing that published no time. That day is
+ * stored as its last second in UTC. Every form saves whole minutes, so nothing
+ * typed can match it. Read as a moment, the day turned into the next one in
+ * Guam and Tokyo.
+ */
+export function fundingClosing(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const at = new Date(value);
+  const wholeDay = [at.getUTCHours(), at.getUTCMinutes(), at.getUTCSeconds(), at.getUTCMilliseconds()].join(":") === "23:59:59:0";
+  return wholeDay ? calendarDayOf(value, "UTC") : value;
+}
 
 /** A linked award ends outstanding work without changing the saved decision or certifying an award notice. */
 export function fundingDeadlineFacts(row: Record<string, unknown>) {
@@ -76,7 +90,7 @@ export function isCurrentFundingCall(
   return !fundingAwardEndsWork(facts) && facts.has_source_backed_issuance === false
     && PENDING_DECISION_OPPORTUNITY_STATUSES.includes(facts.opportunityStatus ?? "")
     && (facts.decisionState === "monitor" || facts.decisionState === "pursue")
-    && !isTimestampPast(facts.closesAt, now);
+    && !isTimestampPast(fundingClosing(facts.closesAt), now);
 }
 
 /**
@@ -153,8 +167,9 @@ export function fundingClosingText(
   now: Date,
   timeZone: string
 ): string | null {
-  if (!facts.closesAt || !isPendingFundingDecision(facts)) return null;
-  return `Call ${isTimestampPast(facts.closesAt, now) ? "closed" : "closes"} ${formatWorkDeadlineDate(facts.closesAt, timeZone)}`;
+  const closing = fundingClosing(facts.closesAt);
+  if (!closing || !isPendingFundingDecision(facts)) return null;
+  return `Call ${isTimestampPast(closing, now) ? "closed" : "closes"} ${formatWorkDeadlineDate(closing, timeZone)}`;
 }
 
 /** A pending decision whose recorded decision_due_at has already passed. */
@@ -202,27 +217,36 @@ export function isFundingDecisionDueSoon(
   return ahead <= FUNDING_CLOSING_SOON_WINDOW_MS;
 }
 
-/**
- * The call to name first among those near a deadline, by the date that makes
- * each one near: its closing date, or its decision date. Nothing else ranks
- * them. An open call closing in twelve days was once named ahead of an
- * upcoming one closing in two, and ahead of a decision due tomorrow.
- */
-export function nearestFundingDeadline<T>(
+/** Grants and the Planner Agent start with the oldest overdue decision on a
+ * live call. Keep the next future date for the separate upcoming queue too. */
+export function fundingDeadlineQueue<T extends { id: string }>(
   calls: readonly T[],
-  factsOf: (call: T) => Parameters<typeof isFundingWindowClosingSoon>[0] & Pick<FundingOpportunityDeadlineFacts, "decisionDueAt">,
+  factsOf: (call: T) => FundingOpportunityDeadlineFacts,
   now: Date
-): { call: T; kind: "close" | "decision" } | null {
-  let nearest: { call: T; kind: "close" | "decision"; at: number } | null = null;
+) {
+  type Deadline = { call: T; kind: "close" | "decision"; at: number };
+  let upcoming: Deadline | null = null;
+  let overdue: Deadline | null = null;
+  let overdueCount = 0;
+  const earlier = (a: Deadline, b: Deadline | null) =>
+    !b || a.at < b.at || (a.at === b.at && a.call.id < b.call.id) ? a : b;
   for (const call of calls) {
     const facts = factsOf(call);
-    const dates = [
-      isFundingWindowClosingSoon(facts, now) ? { kind: "close" as const, at: Date.parse(facts.closesAt!) } : null,
-      isFundingDecisionDueSoon(facts, now) ? { kind: "decision" as const, at: Date.parse(facts.decisionDueAt!) } : null,
-    ];
-    for (const date of dates) {
-      if (date && (!nearest || date.at < nearest.at)) nearest = { call, ...date };
+    const current = isCurrentFundingCall(facts, now);
+    if (current && facts.closesAt) {
+      // A current call's close has not passed, even in the last hours of a listing's plain day.
+      const at = Date.parse(facts.closesAt);
+      if (!Number.isNaN(at)) upcoming = earlier({ call, kind: "close", at }, upcoming);
+    }
+    if (facts.decisionDueAt && isFundingDecisionOutstanding(facts)) {
+      const decision = { call, kind: "decision" as const, at: Date.parse(facts.decisionDueAt) };
+      if (current && isOverdueFundingDecision(facts, now)) {
+        overdueCount++;
+        overdue = earlier(decision, overdue);
+      } else if (decision.at >= now.getTime()) {
+        upcoming = earlier(decision, upcoming);
+      }
     }
   }
-  return nearest && { call: nearest.call, kind: nearest.kind };
+  return { lead: overdue ?? upcoming, upcoming, overdue, overdueCount };
 }

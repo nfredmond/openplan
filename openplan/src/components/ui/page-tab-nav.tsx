@@ -35,6 +35,7 @@ export function PageTabNav<Key extends string>({
   searchParams,
   ariaLabel,
   pageAnchors,
+  statedAbove,
   className,
 }: {
   tabs: readonly PageTabDefinition<Key>[];
@@ -55,9 +56,11 @@ export function PageTabNav<Key extends string>({
    * router scrolls and leaves the requested tab alone.
    */
   pageAnchors?: readonly string[];
+  /** Labels of the failed reads the page's own notice already names. The tab stays marked. */
+  statedAbove?: readonly string[];
   className?: string;
 }) {
-  const unreadableSentence = describeUnreadableTabs(tabs);
+  const unreadableSentence = describeUnreadableTabs(tabs, statedAbove);
 
   return (
     <div className={cn("space-y-3", className)}>

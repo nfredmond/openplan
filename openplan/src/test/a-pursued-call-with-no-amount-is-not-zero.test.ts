@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildFundingPostureDriftItem } from "@/app/(app)/reports/[reportId]/_components/_funding-drift";
-import { asPortfolioFundingSnapshot } from "@/app/(app)/reports/[reportId]/_components/_helpers";
+import { readSavedPortfolioFunding } from "@/lib/reports/rtp-packet-plan";
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
 import { buildWorkspaceOperationsSummaryFromSourceRows, parseStoredRtpFundingReview } from "@/lib/operations/workspace-summary";
 import {
@@ -98,7 +98,7 @@ describe("a plan's linked projects", () => {
     expect(portfolio.reason).toContain("No amount on 1 pursued call, so gaps could be fewer or smaller.");
     expect(resolveRtpFundingFollowThrough({ ...portfolio })?.title).toBe("Linked RTP projects still have funding gaps.");
     // A report saved with the plan keeps which gaps are certain.
-    const saved = asPortfolioFundingSnapshot(JSON.parse(JSON.stringify(portfolio)));
+    const saved = readSavedPortfolioFunding(JSON.parse(JSON.stringify(portfolio)));
     expect(saved).toMatchObject({ gapAtMost: true, possibleGapProjectCount: 1, gapWithoutAmountCount: 1 });
     expect(parseStoredRtpFundingReview({ sourceContext: { rtpFundingSnapshot: portfolio } })?.detail).toMatch(/^At most 2 linked/);
   });

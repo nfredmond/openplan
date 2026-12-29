@@ -43,6 +43,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ me
     if (!authorization.ok) return authorization.response;
 
     const replaced = await replacePublicShareToken({
+      request,
       supabase,
       audit,
       table: "measure_funds",

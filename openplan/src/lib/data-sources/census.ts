@@ -33,11 +33,21 @@ export interface CensusTractOverlayAvailability {
   pctBelowPoverty: boolean;
   zeroVehiclePct: boolean;
   transitCommutePct: boolean;
+  /** The other commute shares. No map field, but a corridor share skips a tract without its count. */
+  walkCommutePct?: boolean;
+  bikeCommutePct?: boolean;
+  wfhCommutePct?: boolean;
 }
 
 export interface CensusTractData {
   /** Present on current ACS reads; absent on older saved inputs. */
   overlayAvailability?: CensusTractOverlayAvailability;
+  /**
+   * Shares the ACS gave people, households or commuters for, but no count. A
+   * share whose universe is empty has no reading either, and is not listed:
+   * nobody there can carry that burden.
+   */
+  withheldShares?: Array<keyof CensusTractOverlayAvailability>;
   geoid: string;
   state: string;
   county: string;
@@ -78,6 +88,9 @@ export interface CensusTractData {
    * the denominator `pctMinority` was computed against. Kept for the same reason
    * as `povertyUniverse`: the corridor-level minority share is a sum of counts
    * over a sum of universes, never a mean of tract percentages.
+   *
+   * Both universes are 0 for a tract whose count the ACS withheld, so the tract
+   * has no rate and adds to neither side of a corridor rate.
    */
   raceUniverse: number;
 }
@@ -204,6 +217,15 @@ export interface CensusMeasuredUniverses {
   poverty: boolean;
   /** Commute universe (B08301 total) — the denominator for every mode share. */
   commuteMode: boolean;
+  /**
+   * Whether any tract gave both its commuters and that mode's count. False is a
+   * mode the ACS withheld in every tract: its share is unknown, not 0%. Absent
+   * on runs saved before these were kept.
+   */
+  transitCommute?: boolean;
+  walkCommute?: boolean;
+  bikeCommute?: boolean;
+  wfhCommute?: boolean;
   /** Household universe (B25044 total) — the denominator for zero-vehicle share. */
   vehicleAccess: boolean;
   /** At least one tract reported a median income AND had population to weight it. */
@@ -263,10 +285,10 @@ export function censusReportedFigures(census: CensusSummary): CensusReportedFigu
   return {
     totalPopulation: measured.tracts ? census.totalPopulation : null,
     medianIncome: measured.income ? census.medianIncomeWeighted : null,
-    pctTransit: measured.commuteMode ? census.pctTransit : null,
-    pctWalk: measured.commuteMode ? census.pctWalk : null,
-    pctBike: measured.commuteMode ? census.pctBike : null,
-    pctWfh: measured.commuteMode ? census.pctWfh : null,
+    pctTransit: measured.commuteMode && measured.transitCommute !== false ? census.pctTransit : null,
+    pctWalk: measured.commuteMode && measured.walkCommute !== false ? census.pctWalk : null,
+    pctBike: measured.commuteMode && measured.bikeCommute !== false ? census.pctBike : null,
+    pctWfh: measured.commuteMode && measured.wfhCommute !== false ? census.pctWfh : null,
     pctZeroVehicle: measured.vehicleAccess ? census.pctZeroVehicle : null,
     // Each share is withheld on ITS OWN universe. These used to ride on
     // `population`, which is a third universe again — so a tract set with people
@@ -324,6 +346,10 @@ const NOTHING_MEASURED: CensusMeasuredUniverses = {
   race: false,
   poverty: false,
   commuteMode: false,
+  transitCommute: false,
+  walkCommute: false,
+  bikeCommute: false,
+  wfhCommute: false,
   vehicleAccess: false,
   income: false,
 };
@@ -527,13 +553,34 @@ async function fetchAcsForCounty({
     };
 
     const totalPop = num("B01003_001E");
-    const totalPopRace = num("B03002_001E");
-    const whiteNonHisp = num("B03002_003E");
-    const povertyTotal = num("B17001_001E");
-    const belowPoverty = num("B17001_002E");
-    const zeroVehOwner = num("B25044_003E");
-    const zeroVehRenter = num("B25044_010E");
+    // A SUPPRESSED COUNT IS NOT A ZERO. Reading a withheld white non-Hispanic
+    // count as 0 made the tract 100% minority, and a withheld poverty count
+    // made it 0% poor. A tract the ACS gave no count for has no reading for
+    // that share: its universe here is 0, so it adds to neither side of the
+    // rate in the corridor totals or in the stored tract table.
+    const whiteCount = numOrNull("B03002_003E");
+    const whiteNonHisp = whiteCount ?? 0;
+    const totalPopRace = whiteCount === null ? 0 : num("B03002_001E");
+    const povertyCount = numOrNull("B17001_002E");
+    const belowPoverty = povertyCount ?? 0;
+    const povertyTotal = povertyCount === null ? 0 : num("B17001_001E");
+    const zeroVehOwner = numOrNull("B25044_003E");
+    const zeroVehRenter = numOrNull("B25044_010E");
+    const totalCommuters = num("B08301_001E");
+    const transit = numOrNull("B08301_010E");
+    const walk = numOrNull("B08301_019E");
+    const bike = numOrNull("B08301_018E");
+    const wfh = numOrNull("B08301_021E");
     const totalHH = num("B25044_001E");
+    const withheld: Partial<Record<keyof CensusTractOverlayAvailability, boolean>> = {
+      pctMinority: num("B03002_001E") > 0 && whiteCount === null,
+      pctBelowPoverty: num("B17001_001E") > 0 && povertyCount === null,
+      zeroVehiclePct: totalHH > 0 && (zeroVehOwner === null || zeroVehRenter === null),
+      transitCommutePct: totalCommuters > 0 && transit === null,
+      walkCommutePct: totalCommuters > 0 && walk === null,
+      bikeCommutePct: totalCommuters > 0 && bike === null,
+      wfhCommutePct: totalCommuters > 0 && wfh === null,
+    };
 
     const stFips = row[colIndex("state")];
     const coFips = row[colIndex("county")];
@@ -546,12 +593,12 @@ async function fetchAcsForCounty({
       tract: trFips,
       population: totalPop,
       medianIncome: numOrNull("B19013_001E"),
-      totalCommuters: num("B08301_001E"),
-      transitCommuters: num("B08301_010E"),
-      walkCommuters: num("B08301_019E"),
-      bikeCommuters: num("B08301_018E"),
-      wfhCommuters: num("B08301_021E"),
-      zeroVehicleHouseholds: zeroVehOwner + zeroVehRenter,
+      totalCommuters,
+      transitCommuters: transit ?? 0,
+      walkCommuters: walk ?? 0,
+      bikeCommuters: bike ?? 0,
+      wfhCommuters: wfh ?? 0,
+      zeroVehicleHouseholds: (zeroVehOwner ?? 0) + (zeroVehRenter ?? 0),
       totalHouseholds: totalHH,
       pctMinority: totalPopRace > 0 ? Math.round(((totalPopRace - whiteNonHisp) / totalPopRace) * 1000) / 10 : 0,
       pctBelowPoverty: povertyTotal > 0 ? Math.round((belowPoverty / povertyTotal) * 1000) / 10 : 0,
@@ -560,11 +607,15 @@ async function fetchAcsForCounty({
       povertyUniverse: povertyTotal,
       raceUniverse: totalPopRace,
       overlayAvailability: {
-        pctMinority: totalPopRace > 0 && numOrNull("B03002_003E") !== null,
-        pctBelowPoverty: povertyTotal > 0 && numOrNull("B17001_002E") !== null,
-        zeroVehiclePct: totalHH > 0 && numOrNull("B25044_003E") !== null && numOrNull("B25044_010E") !== null,
-        transitCommutePct: num("B08301_001E") > 0 && numOrNull("B08301_010E") !== null,
+        pctMinority: totalPopRace > 0,
+        pctBelowPoverty: povertyTotal > 0,
+        zeroVehiclePct: totalHH > 0 && zeroVehOwner !== null && zeroVehRenter !== null,
+        transitCommutePct: totalCommuters > 0 && transit !== null,
+        walkCommutePct: totalCommuters > 0 && walk !== null,
+        bikeCommutePct: totalCommuters > 0 && bike !== null,
+        wfhCommutePct: totalCommuters > 0 && wfh !== null,
       },
+      withheldShares: (Object.keys(withheld) as Array<keyof typeof withheld>).filter((share) => withheld[share]),
     } satisfies CensusTractData;
   });
 }
@@ -609,14 +660,19 @@ export function summarizeCensusTracts(
     };
   }
 
+  const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 1000) / 10 : 0);
   const totalPop = tracts.reduce((s, t) => s + t.population, 0);
   const totalCommuters = tracts.reduce((s, t) => s + t.totalCommuters, 0);
-  const totalTransit = tracts.reduce((s, t) => s + t.transitCommuters, 0);
-  const totalWalk = tracts.reduce((s, t) => s + t.walkCommuters, 0);
-  const totalBike = tracts.reduce((s, t) => s + t.bikeCommuters, 0);
-  const totalWfh = tracts.reduce((s, t) => s + t.wfhCommuters, 0);
-  const totalZeroVeh = tracts.reduce((s, t) => s + t.zeroVehicleHouseholds, 0);
-  const totalHH = tracts.reduce((s, t) => s + t.totalHouseholds, 0);
+  // Use the same tracts in both parts of each rate, excluding any that lack
+  // that mode's count. A tract can still contribute to other modes.
+  const commuteShare = (share: keyof CensusTractOverlayAvailability, mode: (t: CensusTractData) => number) => {
+    const read = tracts.filter((t) => t.totalCommuters > 0 && t.overlayAvailability?.[share] !== false);
+    const commuters = read.reduce((s, t) => s + t.totalCommuters, 0);
+    return { pct: pct(read.reduce((s, t) => s + mode(t), 0), commuters), measured: commuters > 0 };
+  };
+  const vehicleTracts = tracts.filter((t) => t.overlayAvailability?.zeroVehiclePct !== false);
+  const totalZeroVeh = vehicleTracts.reduce((s, t) => s + t.zeroVehicleHouseholds, 0);
+  const totalHH = vehicleTracts.reduce((s, t) => s + t.totalHouseholds, 0);
 
   // Population-weighted median income
   const incomeTracts = tracts.filter((t) => t.medianIncome !== null && t.population > 0);
@@ -628,7 +684,10 @@ export function summarizeCensusTracts(
         )
       : null;
 
-  const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 1000) / 10 : 0);
+  const transit = commuteShare("transitCommutePct", (t) => t.transitCommuters);
+  const walk = commuteShare("walkCommutePct", (t) => t.walkCommuters);
+  const bike = commuteShare("bikeCommutePct", (t) => t.bikeCommuters);
+  const wfh = commuteShare("wfhCommutePct", (t) => t.wfhCommuters);
 
   // MINORITY AND POVERTY ARE SUMS OF COUNTS OVER SUMS OF UNIVERSES — never means
   // of per-tract percentages.
@@ -663,10 +722,10 @@ export function summarizeCensusTracts(
     totalPopulation: totalPop,
     totalCommuters,
     medianIncomeWeighted: weightedIncome,
-    pctTransit: pct(totalTransit, totalCommuters),
-    pctWalk: pct(totalWalk, totalCommuters),
-    pctBike: pct(totalBike, totalCommuters),
-    pctWfh: pct(totalWfh, totalCommuters),
+    pctTransit: transit.pct,
+    pctWalk: walk.pct,
+    pctBike: bike.pct,
+    pctWfh: wfh.pct,
     pctZeroVehicle: pct(totalZeroVeh, totalHH),
     pctMinority: weightedMinority,
     pctBelowPoverty: weightedPoverty,
@@ -680,6 +739,10 @@ export function summarizeCensusTracts(
       race: totalRaceUniverse > 0,
       poverty: totalPovertyUniverse > 0,
       commuteMode: totalCommuters > 0,
+      transitCommute: transit.measured,
+      walkCommute: walk.measured,
+      bikeCommute: bike.measured,
+      wfhCommute: wfh.measured,
       vehicleAccess: totalHH > 0,
       income: incomeTracts.length > 0,
     },

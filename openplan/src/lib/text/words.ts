@@ -9,6 +9,11 @@ export function inWords(value: string): string {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
+/** A title or note placed in a sentence may already end one. Keeps its mark and drops the added stop or comma. */
+export function endSentencesOnce(text: string): string {
+  return text.replace(/(?<![.?!])([.?!])[.,]+(?=\s|$)/g, "$1");
+}
+
 /** English list: "A", "A and B", "A, B and C". */
 export function joinList(items: readonly string[]): string {
   if (items.length === 0) return "";

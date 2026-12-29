@@ -117,8 +117,10 @@ export function WorkspaceNameField({
         <Input
           ref={inputRef}
           value={draft}
-          maxLength={120}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            setError(null);
+          }}
           readOnly={saving}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "workspace-name-error" : undefined}

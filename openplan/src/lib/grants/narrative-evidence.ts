@@ -88,6 +88,7 @@ import {
 } from "@/lib/grants/narrative-grounding";
 import type { GrantApplicationEvidenceKind } from "@/lib/grants/program-catalog";
 import { formatMoney } from "@/lib/money/format";
+import { fundingClosing } from "@/lib/operations/funding-decision-status";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 
 /** Fields of the funding-opportunity row the evidence assembly reads. */
@@ -815,11 +816,12 @@ function opportunityDateClaims(
 ): string[] {
   const claims: string[] = [];
   const today = now ? todayIn(timeZone, now) : null;
-  const close = recordedMoment(opportunity.closes_at, timeZone);
+  const closing = fundingClosing(opportunity.closes_at);
+  const close = recordedMoment(closing, timeZone);
   if (close) {
     if (!now || !today) {
       claims.push(`The recorded close date for this opportunity is ${close.text}.`);
-    } else if (isTimestampPast(opportunity.closes_at, now)) {
+    } else if (isTimestampPast(closing, now)) {
       const stale = opportunity.opportunity_status === "open" ? ` even though its recorded status still reads "open"` : "";
       claims.push(
         close.time

@@ -263,8 +263,7 @@ export function EngagementShareControls({
           <p className="module-section-label">Public access</p>
           <h3 className="module-section-title">Share link and public portal</h3>
           <p className="module-section-description">
-            Configure a controlled public feedback portal for this campaign. A saved share link is only live once the
-            campaign status is Active.
+            The public page opens only while the campaign status is Active.
           </p>
         </div>
         <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-violet-500/12 text-violet-700 dark:text-violet-300">
@@ -275,9 +274,6 @@ export function EngagementShareControls({
       <div className="mt-5 space-y-4">
         <div className="space-y-1.5">
           <p className="text-compact font-semibold">Share link</p>
-          <p className="text-xs text-muted-foreground">
-            Links are minted server-side and saved in one step. There is nothing to type or guess.
-          </p>
           <div className="flex flex-wrap gap-2">
             {!shareToken ? (
               <Button type="button" variant="outline" onClick={handleGenerateLink} disabled={isRotating}>
@@ -404,11 +400,6 @@ export function EngagementShareControls({
           repeated here. Two checklists computed from the same facts read as
           two opinions the moment either one lags a save.
         */}
-        <p className="text-xs text-muted-foreground">
-          Getting this campaign live step by step is handled by the Publish panel at the top of this
-          page. This section is the ongoing management surface: rotate or disable the link, adjust
-          the public settings, embed the portal, and export what came in.
-        </p>
 
         <div className="space-y-1.5">
           <label htmlFor="public-description" className="text-compact font-semibold">

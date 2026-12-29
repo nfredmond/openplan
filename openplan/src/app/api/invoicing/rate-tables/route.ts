@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { readEveryRateTable } from "@/lib/invoicing/rate-table-read";
 import { requestDate } from "@/lib/invoicing/request-date-schema";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createApiAuditLogger } from "@/lib/observability/audit";
@@ -84,11 +85,11 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Workspace role cannot read invoicing records" }, { status: 403 });
     }
 
-    const { data, error } = await supabase
-      .from("invoicing_rate_tables")
-      .select(`${RATE_TABLE_SELECT}, invoicing_rate_entries(${RATE_ENTRY_SELECT})`)
-      .eq("workspace_id", parsed.data.workspaceId)
-      .order("updated_at", { ascending: false });
+    const { data, error } = await readEveryRateTable(
+      supabase,
+      parsed.data.workspaceId,
+      RATE_TABLE_SELECT
+    );
 
     if (error) {
       audit.error("invoicing_rate_tables_list_failed", {

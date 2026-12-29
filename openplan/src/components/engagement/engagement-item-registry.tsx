@@ -110,10 +110,12 @@ function ItemRow({
   item,
   categories,
   calendar,
+  canWrite,
 }: {
   item: ItemRecord;
   categories: CategoryOption[];
   calendar: WorkspaceCalendar | null;
+  canWrite: boolean;
 }) {
   const router = useRouter();
   const [title, setTitle] = useState(item.title ?? "");
@@ -225,8 +227,8 @@ function ItemRow({
 
   return (
     <div className="module-record-row" id={`contribution-${item.id}`}>
-      {storedGeometry ? <label className="flex gap-2 text-sm"><input type="checkbox" checked={removeGeometry} onChange={(event) => setRemoveGeometry(event.target.checked)} />Withhold the drawing and coordinates from the public copy</label> : null}
-      {item.photo_url ? <label className="flex gap-2 text-sm"><input type="checkbox" checked={removePhoto} onChange={(event) => setRemovePhoto(event.target.checked)} />Withhold photograph from the public copy</label> : null}
+      {canWrite && storedGeometry ? <label className="flex gap-2 text-sm"><input type="checkbox" checked={removeGeometry} onChange={(event) => setRemoveGeometry(event.target.checked)} />Withhold the drawing and coordinates from the public copy</label> : null}
+      {canWrite && item.photo_url ? <label className="flex gap-2 text-sm"><input type="checkbox" checked={removePhoto} onChange={(event) => setRemovePhoto(event.target.checked)} />Withhold photograph from the public copy</label> : null}
       <div className="module-record-head">
         <div className="module-record-main">
           <div className="module-record-kicker">
@@ -275,11 +277,11 @@ function ItemRow({
                   <div data-focus-key="history" tabIndex={-1}>
                     <CommentHistory item={item} definition={definition} history={history} calendar={calendar} />
                   </div>
-                ) : (
+                ) : canWrite ? (
                   <Button type="button" variant="outline" size="sm" data-focus-key="history" disabled={isLoadingHistory} onClick={() => void loadHistory()}>
                     {isLoadingHistory ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Show the original and earlier copies
                   </Button>
-                )}
+                ) : null}
                 {historyError ? <p role="alert" className="text-destructive">{historyError}</p> : null}
               </div>
             </details>
@@ -287,161 +289,168 @@ function ItemRow({
         </div>
       </div>
 
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <div className="space-y-1.5">
-          <label className="text-compact font-semibold" htmlFor={`engagement-item-title-${item.id}`}>
-            Title
-          </label>
-          <Input id={`engagement-item-title-${item.id}`} value={title} onChange={(event) => setTitle(event.target.value)} />
-        </div>
+      {canWrite ? (
+        <>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label className="text-compact font-semibold" htmlFor={`engagement-item-title-${item.id}`}>
+                Title
+              </label>
+              <Input id={`engagement-item-title-${item.id}`} value={title} onChange={(event) => setTitle(event.target.value)} />
+            </div>
 
-        <div className="space-y-1.5">
-          <label className="text-compact font-semibold" htmlFor={`engagement-item-submitter-${item.id}`}>
-            Submitter/source label
-          </label>
-          <Input
-            id={`engagement-item-submitter-${item.id}`}
-            value={submittedBy}
-            onChange={(event) => setSubmittedBy(event.target.value)}
-          />
-        </div>
-      </div>
+            <div className="space-y-1.5">
+              <label className="text-compact font-semibold" htmlFor={`engagement-item-submitter-${item.id}`}>
+                Submitter/source label
+              </label>
+              <Input
+                id={`engagement-item-submitter-${item.id}`}
+                value={submittedBy}
+                onChange={(event) => setSubmittedBy(event.target.value)}
+              />
+            </div>
+          </div>
 
-      <div className="mt-4 space-y-1.5">
-        <label className="text-compact font-semibold" htmlFor={`engagement-item-body-${item.id}`}>
-          Body
-        </label>
-        <Textarea
-          id={`engagement-item-body-${item.id}`}
-          rows={4}
-          value={body}
-          onChange={(event) => setBody(event.target.value)}
-        />
-      </div>
+          <div className="mt-4 space-y-1.5">
+            <label className="text-compact font-semibold" htmlFor={`engagement-item-body-${item.id}`}>
+              Body
+            </label>
+            <Textarea
+              id={`engagement-item-body-${item.id}`}
+              rows={4}
+              value={body}
+              onChange={(event) => setBody(event.target.value)}
+            />
+          </div>
 
-      <div className="mt-4 grid gap-4 md:grid-cols-[0.95fr_0.95fr_1.1fr]">
-        <div className="space-y-1.5">
-          <label className="text-compact font-semibold" htmlFor={`engagement-item-category-${item.id}`}>
-            Category
-          </label>
-          <select
-            id={`engagement-item-category-${item.id}`}
-            className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-            value={categoryId}
-            onChange={(event) => setCategoryId(event.target.value)}
-          >
-            <option value="">Uncategorized</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.label}
-              </option>
-            ))}
-          </select>
-        </div>
+          <div className="mt-4 grid gap-4 md:grid-cols-[0.95fr_0.95fr_1.1fr]">
+            <div className="space-y-1.5">
+              <label className="text-compact font-semibold" htmlFor={`engagement-item-category-${item.id}`}>
+                Category
+              </label>
+              <select
+                id={`engagement-item-category-${item.id}`}
+                className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
+                value={categoryId}
+                onChange={(event) => setCategoryId(event.target.value)}
+              >
+                <option value="">Uncategorized</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.label}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-        <div className="space-y-1.5">
-          <label className="text-compact font-semibold" htmlFor={`engagement-item-status-${item.id}`}>
-            Status
-          </label>
-          <select
-            id={`engagement-item-status-${item.id}`}
-            className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-            value={status}
-            onChange={(event) => setStatus(event.target.value)}
-          >
-            {ENGAGEMENT_ITEM_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {titleizeEngagementValue(value)}
-              </option>
-            ))}
-          </select>
-        </div>
+            <div className="space-y-1.5">
+              <label className="text-compact font-semibold" htmlFor={`engagement-item-status-${item.id}`}>
+                Status
+              </label>
+              <select
+                id={`engagement-item-status-${item.id}`}
+                className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
+                value={status}
+                onChange={(event) => setStatus(event.target.value)}
+              >
+                {ENGAGEMENT_ITEM_STATUSES.map((value) => (
+                  <option key={value} value={value}>
+                    {titleizeEngagementValue(value)}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-        <div className="space-y-1.5">
-          <label className="text-compact font-semibold" htmlFor={`engagement-item-source-${item.id}`}>
-            Source type
-          </label>
-          <select
-            id={`engagement-item-source-${item.id}`}
-            className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-            value={sourceType}
-            onChange={(event) => setSourceType(event.target.value)}
-          >
-            {ENGAGEMENT_ITEM_SOURCE_TYPES.map((value) => (
-              <option key={value} value={value}>
-                {titleizeEngagementValue(value)}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+            <div className="space-y-1.5">
+              <label className="text-compact font-semibold" htmlFor={`engagement-item-source-${item.id}`}>
+                Source type
+              </label>
+              <select
+                id={`engagement-item-source-${item.id}`}
+                className="flex h-10 w-full rounded-xl border border-input bg-background px-3 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
+                value={sourceType}
+                onChange={(event) => setSourceType(event.target.value)}
+              >
+                {ENGAGEMENT_ITEM_SOURCE_TYPES.map((value) => (
+                  <option key={value} value={value}>
+                    {titleizeEngagementValue(value)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
 
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <div className="space-y-1.5">
-          <label className="text-compact font-semibold" htmlFor={`engagement-item-latitude-${item.id}`}>
-            Latitude
-          </label>
-          <Input
-            id={`engagement-item-latitude-${item.id}`}
-            inputMode="decimal"
-            placeholder="optional"
-            value={latitude}
-            onChange={(event) => setLatitude(event.target.value)}
-          />
-        </div>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label className="text-compact font-semibold" htmlFor={`engagement-item-latitude-${item.id}`}>
+                Latitude
+              </label>
+              <Input
+                id={`engagement-item-latitude-${item.id}`}
+                inputMode="decimal"
+                placeholder="optional"
+                value={latitude}
+                onChange={(event) => setLatitude(event.target.value)}
+              />
+            </div>
 
-        <div className="space-y-1.5">
-          <label className="text-compact font-semibold" htmlFor={`engagement-item-longitude-${item.id}`}>
-            Longitude
-          </label>
-          <Input
-            id={`engagement-item-longitude-${item.id}`}
-            inputMode="decimal"
-            placeholder="optional"
-            value={longitude}
-            onChange={(event) => setLongitude(event.target.value)}
-          />
-        </div>
-      </div>
+            <div className="space-y-1.5">
+              <label className="text-compact font-semibold" htmlFor={`engagement-item-longitude-${item.id}`}>
+                Longitude
+              </label>
+              <Input
+                id={`engagement-item-longitude-${item.id}`}
+                inputMode="decimal"
+                placeholder="optional"
+                value={longitude}
+                onChange={(event) => setLongitude(event.target.value)}
+              />
+            </div>
+          </div>
 
-      <div className="mt-4 space-y-1.5">
-        <label className="text-compact font-semibold" htmlFor={`engagement-item-reason-${item.id}`}>
-          Review reason
-        </label>
-        <Textarea
-          id={`engagement-item-reason-${item.id}`}
-          className="min-h-24"
-          placeholder="Required to approve, flag or edit"
-          value={reviewReason}
-          onChange={(event) => setReviewReason(event.target.value)}
-        />
-      </div>
+          <div className="mt-4 space-y-1.5">
+            <label className="text-compact font-semibold" htmlFor={`engagement-item-reason-${item.id}`}>
+              Review reason
+            </label>
+            <Textarea
+              id={`engagement-item-reason-${item.id}`}
+              className="min-h-24"
+              placeholder="Required to approve, flag or edit"
+              value={reviewReason}
+              onChange={(event) => setReviewReason(event.target.value)}
+            />
+          </div>
+        </>
+      ) : null}
 
       <div className="mt-3 module-record-meta">
         <span className="module-record-chip">Submitter {submittedBy || "Unknown"}</span>
         <span className="module-record-chip">Source {titleizeEngagementValue(sourceType)}</span>
         <span className="module-record-chip">Category {categories.find((category) => category.id === categoryId)?.label ?? "Uncategorized"}</span>
+        {!canWrite && latitude && longitude ? <span className="module-record-chip">Location {latitude}, {longitude}</span> : null}
       </div>
 
       {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
 
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant={status === "approved" ? "default" : "outline"} disabled={isSubmitting} onClick={() => handleQuickStatus("approved")}>
-          <CheckCircle2 className="h-4 w-4" />
-          Approve
-        </Button>
-        <Button type="button" size="sm" variant={status === "flagged" ? "secondary" : "outline"} disabled={isSubmitting} onClick={() => handleQuickStatus("flagged")}>
-          <ShieldAlert className="h-4 w-4" />
-          Flag
-        </Button>
-        <Button type="button" size="sm" variant={status === "pending" ? "ghost" : "outline"} disabled={isSubmitting} onClick={() => handleQuickStatus("pending")}>
-          Return to pending
-        </Button>
-        <Button type="button" disabled={isSubmitting} onClick={handleSave}>
-          {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-          Save item
-        </Button>
-      </div>
+      {canWrite ? (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant={status === "approved" ? "default" : "outline"} disabled={isSubmitting} onClick={() => handleQuickStatus("approved")}>
+            <CheckCircle2 className="h-4 w-4" />
+            Approve
+          </Button>
+          <Button type="button" size="sm" variant={status === "flagged" ? "secondary" : "outline"} disabled={isSubmitting} onClick={() => handleQuickStatus("flagged")}>
+            <ShieldAlert className="h-4 w-4" />
+            Flag
+          </Button>
+          <Button type="button" size="sm" variant={status === "pending" ? "ghost" : "outline"} disabled={isSubmitting} onClick={() => handleQuickStatus("pending")}>
+            Return to pending
+          </Button>
+          <Button type="button" disabled={isSubmitting} onClick={handleSave}>
+            {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            Save item
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -504,16 +513,18 @@ export function EngagementItemRegistry({
       <div className="module-section-header">
         <div className="module-section-heading">
           <p className="module-section-label">Moderation</p>
-          <h2 className="module-section-title">Response review queue</h2>
-          <p className="module-section-description">
-            Review each contribution before publishing it. Give a reason for approval, withholding or a redacted public copy. Publishing does not mean the agency has answered.
-          </p>
+          <h2 className="module-section-title">{canWrite ? "Response review queue" : "Responses"}</h2>
+          {canWrite ? (
+            <p className="module-section-description">
+              Review each contribution before publishing it. Give a reason for approval, withholding or a redacted public copy. Publishing does not mean the agency has answered.
+            </p>
+          ) : null}
         </div>
       </div>
 
       <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <div className="module-summary-card">
-          <p className="module-summary-label">Loaded for review</p>
+          <p className="module-summary-label">{canWrite ? "Loaded for review" : "Responses shown"}</p>
           <p className="module-summary-value">{items.length}</p>
           <p className="module-summary-detail">{counts.totalItems} total campaign items, newest first.</p>
         </div>
@@ -626,7 +637,7 @@ export function EngagementItemRegistry({
           <span>Page {activePage + 1} of {pageCount}. {filteredItems.length} matching contributions.</span>
           <Button type="button" variant="outline" disabled={activePage + 1 >= pageCount} onClick={() => { setPage(activePage + 1); setSelectedId(null); }}>Next page</Button>
         </div>
-        <p className="text-sm text-muted-foreground">Select a list entry or an available map marker to review a contribution.</p>
+        <p className="text-sm text-muted-foreground">Select a list entry or an available map marker to {canWrite ? "review" : "read"} a contribution.</p>
         <LocationDisplayMap items={mapItems} onSelectItem={setSelectedId}/>
         <div className="grid gap-4 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,3fr)]">
           <nav aria-label="Contributions on this page" className="space-y-2">{pageItems.map((item) => <button type="button" key={item.id} onClick={() => setSelectedId(item.id)} aria-current={selected?.id === item.id ? "true" : undefined} className={`block w-full rounded border p-3 text-left text-sm ${selected?.id === item.id ? "border-primary bg-secondary" : ""}`}>
@@ -634,10 +645,10 @@ export function EngagementItemRegistry({
           </button>)}</nav>
           {selected ? <div className="min-w-0 space-y-3">
             {!hasEngagementLocation(selected) ? <p>This contribution describes its location in words or has no mapped location.</p> : null}
-            <fieldset className="min-w-0" disabled={!canWrite}><ItemRow key={`${selected.id}:${selected.updated_at}`} item={selected} categories={categories} calendar={calendar} /></fieldset>
+            <ItemRow key={`${selected.id}:${selected.updated_at}`} item={selected} categories={categories} calendar={calendar} canWrite={canWrite} />
             <Button type="button" variant="outline" disabled={filteredItems.indexOf(selected) === filteredItems.length - 1} onClick={() => {
               const next = filteredItems.indexOf(selected) + 1; setPage(Math.floor(next / 25)); setSelectedId(filteredItems[next]?.id ?? null);
-            }}>Review next contribution</Button>
+            }}>{canWrite ? "Review next contribution" : "Next contribution"}</Button>
           </div> : null}
         </div>
         {filteredItems.length === 0 ? (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isFundingDecisionDueSoon, isFundingWindowClosingSoon } from "@/lib/operations/funding-decision-status";
+import { fundingDeadlineQueue, isFundingDecisionDueSoon, isFundingWindowClosingSoon } from "@/lib/operations/funding-decision-status";
 
 /**
  * In a live Planner Agent test on 2026-10-11 the agent reported that the
@@ -51,5 +51,21 @@ describe("a passed close date is not closing soon", () => {
   it("counts an upcoming call that closes inside the window, like an open one", () => {
     expect(isFundingWindowClosingSoon({ ...open("2026-10-16"), opportunityStatus: "upcoming" }, NOW)).toBe(true);
     expect(isFundingWindowClosingSoon({ ...open("2026-10-16"), opportunityStatus: "closed" }, NOW)).toBe(false);
+  });
+});
+
+describe("the first grant deadline on a listing's closing day", () => {
+  const call = (id: string, closesAt: string | null) => ({
+    id, closesAt, opportunityStatus: "open", decisionState: "monitor", decisionDueAt: null, has_source_backed_issuance: false,
+  });
+  const lead = (now: string) => fundingDeadlineQueue(
+    [call("later", "2026-09-10T17:00:00Z"), call("listing", "2026-08-31T23:59:59Z"), call("unreadable", "soon")],
+    (row) => row, new Date(now)
+  ).lead?.call.id;
+
+  it("names the listing until its day has ended everywhere, then the next close", () => {
+    expect(lead("2026-08-31T20:00:00Z")).toBe("listing");
+    expect(lead("2026-09-01T02:00:00Z")).toBe("listing");
+    expect(lead("2026-09-01T13:00:00Z")).toBe("later");
   });
 });

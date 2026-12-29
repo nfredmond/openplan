@@ -233,6 +233,8 @@ export function PortalSubmissionForm({
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<PortalDisclosureView | null>(null);
+  /** A photo uploaded before a reload is still attached, with no file left to preview. */
+  const [keptPhoto, setKeptPhoto] = useState(false);
   const [website, setWebsite] = useState("");
   const [ageBand, setAgeBand] = useState("");
   const [zip5, setZip5] = useState("");
@@ -304,23 +306,26 @@ export function PortalSubmissionForm({
           setInlineGeometry(parsedGeometry?.ok ? parsedGeometry.geometry : null);
           if(parsedGeometry?.ok && parsedGeometry.geometry)restoreStage.current?.(parsedGeometry.geometry);
           if (saved.receipt) { setReceipt(saved.receipt); setSubmitted(true); }
+          // A photo that reached the server before the reload is shown as attached, with a way to remove it.
+          const kept = !saved.receipt && Boolean(localStorage.getItem(`openplan-engagement-photo:${shareToken}:${saved.requestId}`));
+          setKeptPhoto(kept);
           if (saved.configurationVersionId && saved.configurationVersionId !== configurationVersionId && !saved.receipt) setDraftWarning("recovery.changed");
-          else if (saved.hadPhoto && !saved.receipt) setDraftWarning("recovery.photoRestored");
+          else if (saved.hadPhoto && !saved.receipt && !kept) setDraftWarning("recovery.photoRestored");
         }
         setDraftReady(true);
       } catch {
         setDraftWarning("recovery.unreadable");
       }
     });
-  }, [draftKey, previewMode, configurationVersionId]);
+  }, [draftKey, previewMode, configurationVersionId, shareToken]);
 
   useEffect(() => {
     if (!draftReady || previewMode || !requestId) return;
     try {
       localStorage.setItem(draftKey, JSON.stringify({ version: 1, configurationVersionId, requestId, body, whereWords, categoryId, title, submittedBy, ageBand, zip5, primaryLanguage, raceEthnicity, householdTenure, priorReceipt,
-        geometry: place.source === "stage" ? place.geometry ?? inlineGeometry : inlineGeometry, hadPhoto: Boolean(photoFile), receipt }));
+        geometry: place.source === "stage" ? place.geometry ?? inlineGeometry : inlineGeometry, hadPhoto: Boolean(photoFile) || keptPhoto, receipt }));
     } catch { setDraftWarning("recovery.storageUnavailable"); }
-  }, [draftReady, previewMode, draftKey, configurationVersionId, requestId, body, whereWords, categoryId, title, submittedBy, place, inlineGeometry, photoFile, receipt, ageBand, zip5, primaryLanguage, raceEthnicity, householdTenure, priorReceipt]);
+  }, [draftReady, previewMode, draftKey, configurationVersionId, requestId, body, whereWords, categoryId, title, submittedBy, place, inlineGeometry, photoFile, keptPhoto, receipt, ageBand, zip5, primaryLanguage, raceEthnicity, householdTenure, priorReceipt]);
 
   const photoLimit = formatPortalMegabytes(PORTAL_PHOTO_BYTES, bcp47);
   const optionalHint = t("survey.optional");
@@ -400,6 +405,7 @@ export function PortalSubmissionForm({
   }, [categories, translator]);
 
   function forgetUploadedPhoto() {
+    setKeptPhoto(false);
     try { localStorage.removeItem(`openplan-engagement-photo:${shareToken}:${requestId}`); } catch { /* Storage may be disabled. */ }
   }
 
@@ -534,6 +540,7 @@ export function PortalSubmissionForm({
       submittedBy,
       geometry,
       photoFile,
+      keepUploadedPhoto: keptPhoto,
       website,
       demographics: demographicsEnabled
         ? { ageBand, zip5, primaryLanguage, raceEthnicity, householdTenure }
@@ -1034,14 +1041,18 @@ export function PortalSubmissionForm({
                   {photoError.sentence}
                 </p>
               ) : null}
-              {photoPreviewUrl ? (
+              {photoPreviewUrl || keptPhoto ? (
                 <div className="flex items-center gap-3">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- local object URL preview */}
-                  <img
-                    src={photoPreviewUrl}
-                    alt={t("portal.photoPreviewAlt")}
-                    className="h-20 w-20 rounded-lg border border-border object-cover"
-                  />
+                  {photoPreviewUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- local object URL preview
+                    <img
+                      src={photoPreviewUrl}
+                      alt={t("portal.photoPreviewAlt")}
+                      className="h-20 w-20 rounded-lg border border-border object-cover"
+                    />
+                  ) : (
+                    <p className="text-sm text-foreground">{t("portal.photoKept")}</p>
+                  )}
                   {/*
                     A WAY TO UNDO IT. Clearing the file input is not something a
                     resident can do from the keyboard in every browser, and a

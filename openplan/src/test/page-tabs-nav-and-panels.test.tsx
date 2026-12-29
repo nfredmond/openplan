@@ -102,6 +102,27 @@ describe("a failed read behind a closed tab announces itself", () => {
     expect(screen.queryByTestId("page-tab-unreadable-delivery")).not.toBeInTheDocument();
   });
 
+  it("names only the reads the page's own notice above has not, and still marks the tab", () => {
+    const strip = (statedAbove: string[]) => (
+      <PageTabNav
+        tabs={buildProjectTabs({
+          ...NO_FAILURES,
+          funding: { profile: false, awards: true, opportunities: true, invoices: false },
+        })}
+        activeKey="overview"
+        basePath="/projects/p-1"
+        ariaLabel="Project sections"
+        statedAbove={statedAbove}
+      />
+    );
+    const { rerender } = render(strip(["funding awards"]));
+    expect(screen.getByTestId("page-tabs-unreadable-notice")).toHaveTextContent("Funding: funding opportunities.");
+
+    rerender(strip(["funding awards", "funding opportunities"]));
+    expect(screen.queryByTestId("page-tabs-unreadable-notice")).not.toBeInTheDocument();
+    expect(screen.getByTestId("page-tab-unreadable-funding")).toBeInTheDocument();
+  });
+
   it("says nothing at all when every read succeeded", () => {
     render(
       <PageTabNav

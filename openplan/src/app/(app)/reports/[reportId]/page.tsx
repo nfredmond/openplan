@@ -9,9 +9,10 @@ import { isUuid } from "@/lib/uuid";
 import { ReportReadFailureDisclosure, ReportUnreadableShell } from "@/components/reports/report-read-failure-notice";
 import { RtpReportDetail } from "@/components/reports/rtp-report-detail";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
-import { buildPortfolioFundingSnapshot, buildProjectFundingSnapshot } from "@/lib/projects/funding";
-import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, buildRtpPublicReviewSummary, currentRtpPublicReviewLabel } from "@/lib/rtp/catalog";
-import { groupByProject, readPlanCampaigns, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
+import { buildProjectFundingSnapshot } from "@/lib/projects/funding";
+import { currentRtpSavedLabel } from "@/lib/rtp/catalog";
+import { loadReportPacketFreshness, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
+import { readSavedPortfolioFunding } from "@/lib/reports/rtp-packet-plan";
 import { createClient } from "@/lib/supabase/server";
 import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -20,7 +21,6 @@ import {
   describeComparisonSnapshotAggregate,
   describeEvidenceChainSummary,
   describeFundingSnapshot,
-  getRtpPacketPresetAlignment,
   parseStoredComparisonSnapshotAggregate,
   parseStoredEvidenceChainSummary,
   parseStoredFundingSnapshot,
@@ -55,7 +55,6 @@ import {
   asHtmlContent,
   asNullableNumber,
   asNullableString,
-  asPortfolioFundingSnapshot,
   asProjectRecordSnapshotEntry,
   asRecord,
   asRunAudit,
@@ -90,7 +89,6 @@ import { buildStageGateDriftItem, describeStageGateReadFailure } from "./_compon
 import { buildArtifactSafetyReadDriftItem, buildProjectSafetyDriftItem, describeSafetyEvidenceReadFailure, loadLatestProjectSafetyIngest, type ReportSafetyFreshnessSupabaseLike } from "./_components/_safety-drift";
 import {
   checkLiveScenarioSpineReads,
-  checkRtpFundingReads,
   collectProjectRecordReadFailures,
   describeUncoveredProjectRecords,
   PACKET_FRESHNESS_WHEN_ARTIFACTS_UNREADABLE,
@@ -149,9 +147,6 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     sectionsResult,
     reportRunCitationLinks,
     artifactsResult,
-    rtpChaptersResult,
-    rtpProjectLinksResult,
-    rtpCampaignsResult,
     loadedCalendar,
   ] = await Promise.all([
     report.project_id
@@ -186,22 +181,6 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       .order("sort_order", { ascending: true }),
     loadReportRunCitationLinks(supabase, report.id),
     loadReportArtifacts(supabase, report.id),
-    report.rtp_cycle_id
-      ? supabase
-          .from("rtp_cycle_chapters")
-          .select("id, status")
-          .eq("rtp_cycle_id", report.rtp_cycle_id)
-      : Promise.resolve({ data: [], error: null }),
-    report.rtp_cycle_id
-      ? readPlanProjectLinks<{ id: string; project_id: string }>(supabase, [report.rtp_cycle_id], "id, project_id")
-      : Promise.resolve({ data: [], error: null }),
-    report.rtp_cycle_id
-      ? readPlanCampaigns<{ id: string; rtp_cycle_chapter_id: string | null }>(
-          supabase,
-          { id: report.rtp_cycle_id, workspace_id: report.workspace_id },
-          "id, rtp_cycle_chapter_id"
-        )
-      : Promise.resolve({ data: [], error: null }),
     loadWorkspaceCalendar(supabase, report.workspace_id),
   ]);
 
@@ -215,9 +194,6 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const {
     artifactsUnreadable,
     sectionsUnreadable,
-    rtpChaptersUnreadable,
-    rtpProjectLinksUnreadable,
-    rtpCampaignsUnreadable,
   } = registerReportDetailReads(reads, {
     project: projectResult,
     rtpCycle: rtpCycleResult,
@@ -225,18 +201,12 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       ? { message: "The workspace review template could not be read." } : null },
     sections: sectionsResult,
     artifacts: artifactsResult,
-    rtpChapters: rtpChaptersResult,
-    rtpProjectLinks: rtpProjectLinksResult,
-    rtpCampaigns: rtpCampaignsResult,
   });
 
   const project = projectResult.data;
   const rtpCycle = rtpCycleResult.data;
   const sections = sectionsResult.data;
   const artifacts = artifactsResult.data;
-  const rtpChapters = rtpChaptersResult.data;
-  const rtpProjectLinks = rtpProjectLinksResult.data;
-  const rtpCampaigns = rtpCampaignsResult.data;
 
   // Resolve only this workspace's binding. Failed or missing reads cannot use
   // another template, and planner messages do not expose database diagnostics.
@@ -290,13 +260,6 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     links: projectDatasetLinks,
     refreshJobs: projectDatasetRefreshJobs,
   });
-
-  const rtpLinkedProjectIds = report.rtp_cycle_id
-    ? ((rtpProjectLinks ?? []) as Array<{ project_id: string | null }>).map((link) => link.project_id).filter((value): value is string => Boolean(value))
-    : [];
-
-  const rtpFunding = await readPlanFunding(supabase, rtpLinkedProjectIds);
-  const rtpFundingUnreadable = checkRtpFundingReads(reads, rtpFunding);
 
   const citationLinksUnreadable = reads.check("this report's saved run citations", {
     error: reportRunCitationLinks.error ? { message: "Saved run citations could not be read." } : null,
@@ -468,99 +431,19 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     const workflowRecord = asRecord(sourceContext?.workflow);
     const publicReviewRecord = asRecord(sourceContext?.publicReviewSummary);
     const presetAlignmentRecord = asRecord(sourceContext?.packetPresetAlignment);
-    const currentPacketPresetAlignment = getRtpPacketPresetAlignment({
-      cycleStatus: rtpCycle?.status,
-      sections: (sections ?? []).map((section) => ({
-        sectionKey: section.section_key,
-        enabled: section.enabled,
-        sortOrder: section.sort_order,
-      })),
+    // The reports list and the plan list ask the same loader, so all three give one answer.
+    const packetLoad = await loadReportPacketFreshness(supabase, {
+      workspaceId: report.workspace_id, reportIds: [report.id], plansWithoutPacket: true,
     });
-    const currentRtpReadiness = rtpCycle
-      ? buildRtpCycleReadiness({
-          geographyLabel: rtpCycle.geography_label,
-          horizonStartYear: rtpCycle.horizon_start_year,
-          horizonEndYear: rtpCycle.horizon_end_year,
-          adoptionTargetDate: (rtpCycle as Record<string, unknown>).adoption_target_date as string | null | undefined,
-          publicReviewOpenAt: (rtpCycle as Record<string, unknown>).public_review_open_at as string | null | undefined,
-          publicReviewCloseAt: (rtpCycle as Record<string, unknown>).public_review_close_at as string | null | undefined,
-        })
-      : null;
-    const currentRtpWorkflow = currentRtpReadiness
-      ? buildRtpCycleWorkflowSummary({ status: rtpCycle?.status, readiness: currentRtpReadiness })
-      : null;
-    const storedRtpFundingSnapshot = asPortfolioFundingSnapshot(sourceContext?.rtpFundingSnapshot);
-    const rtpFundingProfileByProjectId = new Map(
-      (rtpFunding.profiles.data ?? []).map((profile) => [profile.project_id, profile])
-    );
-    const rtpFundingAwardsByProjectId = groupByProject(rtpFunding.awards.data);
-    const rtpFundingOpportunitiesByProjectId = groupByProject(rtpFunding.opportunities.data);
-    const rtpFundingInvoicesByProjectId = groupByProject(rtpFunding.invoices.data);
-    const currentRtpFundingSnapshot = buildPortfolioFundingSnapshot({
-      projects: rtpLinkedProjectIds.map((projectId) => ({
-        profile: rtpFundingProfileByProjectId.get(projectId) ?? null,
-        awards: rtpFundingAwardsByProjectId.get(projectId) ?? [],
-        opportunities: rtpFundingOpportunitiesByProjectId.get(projectId) ?? [],
-        invoices: rtpFundingInvoicesByProjectId.get(projectId) ?? [],
-      })),
-      capturedAt: latestArtifact?.generated_at ?? null,
-    });
+    for (const { label, message } of packetLoad.failures) {
+      if (!reads.all.some((failed) => failed.label === label)) reads.check(label, { error: { message } });
+    }
+    const packetEntry = packetLoad.entries.find((entry) => entry.reportId === report.id);
+    // Null wherever a read failed: "unknown", never a zero.
+    const livePlan = packetEntry?.livePlan ?? null;
     const rtpComparisonDigest = describeComparisonSnapshotAggregate(
       parseStoredComparisonSnapshotAggregate(latestArtifact?.metadata_json ?? null), calendar
     );
-    const currentRtpChapterRows = (rtpChapters ?? []) as Array<{ id: string; status: string | null }>;
-    const currentRtpProjectLinks = (rtpProjectLinks ?? []) as Array<{ id: string }>;
-    const currentRtpCampaigns = (rtpCampaigns ?? []) as Array<{ id: string; rtp_cycle_chapter_id: string | null }>;
-    const currentRtpCampaignIds = currentRtpCampaigns.map((campaign) => campaign.id);
-    // Paged: a single read stops at PostgREST's 1,000-row cap with no error.
-    const rtpEngagementItemsResult = await readEveryCampaignItem(
-      supabase,
-      currentRtpCampaignIds,
-      CAMPAIGN_ITEM_SUMMARY_COLUMNS
-    );
-    // The comment counts below drive this cycle's public-review posture. An
-    // unread items table would report a zero pending queue — "nothing is waiting
-    // on you" — from a broken query, so the failure is disclosed AND the counts
-    // are withheld: disclosure alone leaves the drift table still publishing
-    // "Pending comments: generated with 31, current source is 0".
-    const rtpCommentsUnreadable = reads.check(
-      "the public comments on this RTP cycle",
-      rtpEngagementItemsResult
-    );
-    const currentRtpEngagementCounts = summarizeEngagementItems(
-      [],
-      (rtpEngagementItemsResult.data ?? []) as Array<{
-        id: string;
-        campaign_id: string;
-        category_id: string | null;
-        status: string | null;
-        source_type: string | null;
-        latitude: number | null;
-        longitude: number | null;
-        moderation_notes: string | null;
-        created_at: string | null;
-        updated_at: string | null;
-      }>
-    );
-    // Comments are read by campaign. An unread campaign list leaves them unknown too.
-    const commentsUnknown = rtpCommentsUnreadable || rtpCampaignsUnreadable;
-    const cycleLevelCampaignCount = currentRtpCampaigns.filter((campaign) => !campaign.rtp_cycle_chapter_id).length;
-    const chapterLevelCampaignCount = currentRtpCampaigns.length - cycleLevelCampaignCount;
-    const currentRtpPublicReview = rtpCycle
-      ? buildRtpPublicReviewSummary({
-          status: rtpCycle.status,
-          publicReviewOpenAt: (rtpCycle as Record<string, unknown>).public_review_open_at as string | null | undefined,
-          publicReviewCloseAt: (rtpCycle as Record<string, unknown>).public_review_close_at as string | null | undefined,
-          cycleLevelCampaignCount,
-          chapterCampaignCount: chapterLevelCampaignCount,
-          // This page IS a packet record, and it can see whether that record
-          // has a generated artifact — so it examined one packet record.
-          packets: { examined: true, recordCount: 1, generatedCount: latestArtifact ? 1 : 0 },
-          pendingCommentCount: currentRtpEngagementCounts.moderationQueue.pendingCount,
-          approvedCommentCount: currentRtpEngagementCounts.moderationQueue.approvedCount,
-          readyCommentCount: currentRtpEngagementCounts.moderationQueue.readyForHandoffCount,
-        })
-      : null;
     return (
       <>
       <ReportReadFailureDisclosure reads={reads} workspaceUnavailable={Boolean(workspaceReadError)} />
@@ -587,79 +470,40 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
         }))}
         comparisonDigest={rtpComparisonDigest}
         latestHtml={latestHtml}
+        packetFreshness={packetEntry?.freshness ?? UNASSESSED_PACKET_FRESHNESS}
+        planChanges={packetEntry?.evaluation.planComparison ?? null}
         generationContext={{
           generatedAt: latestArtifact?.generated_at ?? null,
           enabledSectionKeys,
-          readinessLabel: asNullableString(readinessRecord?.label),
+          readinessLabel: currentRtpSavedLabel(asNullableString(readinessRecord?.label)),
           readinessReason: asNullableString(readinessRecord?.reason),
-          workflowLabel: asNullableString(workflowRecord?.label),
+          workflowLabel: currentRtpSavedLabel(asNullableString(workflowRecord?.label)),
           workflowDetail: asNullableString(workflowRecord?.detail),
           chapterCount: asNullableNumber(sourceContext?.chapterCount),
           chapterCompleteCount: asNullableNumber(sourceContext?.chapterCompleteCount),
           chapterReadyForReviewCount: asNullableNumber(sourceContext?.chapterReadyForReviewCount),
           linkedProjectCount: asNullableNumber(sourceContext?.linkedProjectCount),
           engagementCampaignCount: asNullableNumber(sourceContext?.engagementCampaignCount),
-          presetStage: asNullableString(presetAlignmentRecord?.presetStage),
           presetLabel: asNullableString(presetAlignmentRecord?.presetLabel),
           presetStatusLabel: asNullableString(presetAlignmentRecord?.statusLabel),
           presetDetail: asNullableString(presetAlignmentRecord?.detail),
-          fundingSnapshot: storedRtpFundingSnapshot,
-          publicReviewLabel: currentRtpPublicReviewLabel(asNullableString(publicReviewRecord?.label)),
+          fundingSnapshot: readSavedPortfolioFunding(sourceContext?.rtpFundingSnapshot),
+          publicReviewLabel: currentRtpSavedLabel(asNullableString(publicReviewRecord?.label)),
           publicReviewDetail: asNullableString(publicReviewRecord?.detail),
           publicReviewTone: (asNullableString(publicReviewRecord?.tone) as "success" | "warning" | "neutral" | "info" | null) ?? null,
-          cycleLevelCampaignCount: asNullableNumber(sourceContext?.cycleLevelCampaignCount),
-          chapterLevelCampaignCount: asNullableNumber(sourceContext?.chapterLevelCampaignCount),
-          pendingCommentCount: asNullableNumber(sourceContext?.engagementPendingCommentCount),
-          approvedCommentCount: asNullableNumber(sourceContext?.engagementApprovedCommentCount),
-          readyCommentCount: asNullableNumber(sourceContext?.engagementReadyCommentCount),
         }}
-        // EVERY live value here is one half of a published comparison, so a read
-        // that failed is passed as `null` — "unknown" — rather than as the zero
-        // its empty array produces. `null` makes the drift row withhold itself;
-        // the disclosure at the top of the page names which read failed. The
-        // alternative is the defect this whole lane exists for, wearing a drift
-        // row: an outage printed to a funder as chapters, projects, comments and
-        // committed dollars that disappeared since the packet was generated.
         currentContext={{
           enabledSectionKeys: sectionsUnreadable
             ? null
             : (sections ?? []).filter((section) => section.enabled).map((section) => section.section_key),
-          readinessLabel: currentRtpReadiness?.label ?? null,
-          readinessReason: currentRtpReadiness?.reason ?? null,
-          workflowLabel: currentRtpWorkflow?.label ?? null,
-          workflowDetail: currentRtpWorkflow?.detail ?? null,
-          chapterCount: rtpChaptersUnreadable ? null : currentRtpChapterRows.length,
-          chapterCompleteCount: rtpChaptersUnreadable
-            ? null
-            : currentRtpChapterRows.filter((chapter) => chapter.status === "complete").length,
-          chapterReadyForReviewCount: rtpChaptersUnreadable
-            ? null
-            : currentRtpChapterRows.filter((chapter) => chapter.status === "ready_for_review").length,
-          linkedProjectCount: rtpProjectLinksUnreadable ? null : currentRtpProjectLinks.length,
-          engagementCampaignCount: rtpCampaignsUnreadable ? null : currentRtpCampaigns.length,
           cycleUpdatedAt: rtpCycle?.updated_at ?? null,
-          // A verdict worked out from an unread list is a guess. An empty
-          // section list reads "Customized", and zero comments turn a ready
-          // public review into an active one. Both now move the header badge.
-          presetStage: sectionsUnreadable ? null : currentPacketPresetAlignment.presetStage,
-          presetLabel: sectionsUnreadable ? null : currentPacketPresetAlignment.presetLabel,
-          presetStatusLabel: sectionsUnreadable ? null : currentPacketPresetAlignment.statusLabel,
-          presetDetail: sectionsUnreadable ? null : currentPacketPresetAlignment.detail,
-          fundingSnapshot: rtpFundingUnreadable ? null : currentRtpFundingSnapshot,
-          publicReviewLabel: commentsUnknown ? null : currentRtpPublicReview?.label ?? null,
-          publicReviewDetail: commentsUnknown ? null : currentRtpPublicReview?.detail ?? null,
-          publicReviewTone: commentsUnknown ? null : currentRtpPublicReview?.tone ?? null,
-          cycleLevelCampaignCount: rtpCampaignsUnreadable ? null : cycleLevelCampaignCount,
-          chapterLevelCampaignCount: rtpCampaignsUnreadable ? null : chapterLevelCampaignCount,
-          pendingCommentCount: commentsUnknown
-            ? null
-            : currentRtpEngagementCounts.moderationQueue.pendingCount,
-          approvedCommentCount: commentsUnknown
-            ? null
-            : currentRtpEngagementCounts.moderationQueue.approvedCount,
-          readyCommentCount: commentsUnknown
-            ? null
-            : currentRtpEngagementCounts.moderationQueue.readyForHandoffCount,
+          presetLabel: livePlan?.preset?.presetLabel ?? null,
+          presetStatusLabel: livePlan?.preset?.statusLabel ?? null,
+          presetDetail: livePlan?.preset?.detail ?? null,
+          fundingSnapshot: livePlan?.funding ?? null,
+          publicReview: livePlan?.publicReview ?? null,
+          campaignCounts: livePlan?.campaignCounts ?? null,
+          comments: livePlan?.comments ?? null,
         }}
       />
       </>

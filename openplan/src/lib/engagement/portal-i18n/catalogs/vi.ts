@@ -225,6 +225,7 @@ export const VI_PORTAL_MESSAGES: PortalMessageCatalog = {
   "portal.subscribeFailed": "Hiện chúng tôi không thể đăng ký cho quý vị. Vui lòng thử lại.",
   "portal.cancelReply": "Hủy trả lời",
   "portal.removePhoto": "Xóa ảnh",
+  "portal.photoKept": "Ảnh trước đó của quý vị vẫn được đính kèm.",
   "portal.shareAnother": "Gửi thêm một phản hồi khác",
   "portal.sortBy": "Sắp xếp theo",
   "survey.title": "Khảo sát",

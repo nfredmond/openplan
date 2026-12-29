@@ -406,7 +406,7 @@ export function summarizeBillingInvoiceRecords(
 ): BillingInvoiceSummary {
   const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
 
-  if (records?.some((r) => r.award_handoff_revision_id)) {
+  if (records?.some((r) => r.award_handoff_revision_id || r.currency_code || r.handoff_applicable_revision_id)) {
     return { totalCount:records.length,draftCount:records.filter((r) => r.status==='draft').length,submittedCount:records.filter((r) => isOutstandingStatus(r.status ?? '')).length,paidCount:records.filter((r) => r.status==='paid').length,overdueCount:records.filter((r) => isInvoiceOverdue(r.status,r.due_date,now,calendar)).length,rejectedCount:records.filter((r) => r.status==='rejected').length,
       overdueNetAmount:Number.NaN,totalNetAmount:Number.NaN,claimedNetAmount:Number.NaN,claimedGrossAmount:Number.NaN,outstandingNetAmount:Number.NaN,paidNetAmount:Number.NaN,draftNetAmount:Number.NaN,rejectedNetAmount:Number.NaN };
   }

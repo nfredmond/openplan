@@ -127,14 +127,27 @@ describe("what the route writes", () => {
     expect(insertedRow?.status).toBe("draft");
   });
 
-  it("writes a PUBLISHED question when a person uses the builder", async () => {
+  it("writes a DRAFT when a person uses the builder too", async () => {
     executionSource = "manual";
 
-    await post({ questionType: "free_text", prompt: "What would you change?" });
+    await post({ questionType: "single_choice", prompt: "What would you change?" });
 
-    // A planner's own question behaves exactly as it always has. The draft state
-    // constrains the agent, not the product.
-    expect(insertedRow?.status).toBe("published");
+    // A question is added with its wording only. Its options come afterwards,
+    // so it is not asked of anybody until a person publishes it.
+    expect(insertedRow?.status).toBe("draft");
+  });
+
+  it("refuses a budget question with no total in a plain sentence, and takes one with a total", async () => {
+    executionSource = "manual";
+
+    const refused = await post({ questionType: "budget_allocation", prompt: "Divide the money" });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toBe("Enter a total budget above zero.");
+    expect(insertedRow).toBeNull();
+
+    const added = await post({ questionType: "budget_allocation", prompt: "Divide the money", config: { total: 1000 } });
+    expect(added.status).toBe(201);
+    expect(insertedRow?.config_json).toMatchObject({ total: 1000, unit: "usd" });
   });
 });
 
@@ -229,7 +242,8 @@ describe("the type surfaces carry no way to say it", () => {
     );
     // The literal, not a read: `parsed.data.status` or `body.status` reaching
     // this decision would be an agent able to publish by asking.
-    expect(route).toMatch(/const status = agentSourced \? "draft" : "published";/);
+    expect(route).toMatch(/const status = "draft";/);
+    expect(route).not.toMatch(/"published"/);
     expect(route).not.toMatch(/parsed\.data\.status/);
   });
 });

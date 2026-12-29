@@ -331,6 +331,8 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   // Machine translations of the browser photo instructions and decode error.
   "portal.photoHint": "f80f8e4d",
   "portal.photoUnreadable": "15514936",
+  // Agent translation of the line that says an uploaded photo is still attached after a reload.
+  "portal.photoKept": "4098f7d6",
 };
 
 export const PORTAL_CATALOG_TRANSLATED_FROM: Partial<Record<PortalLocale, PortalCatalogSources>> = {

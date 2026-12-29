@@ -3,6 +3,7 @@
 import { ShieldAlert } from "lucide-react";
 import { listFlaggedNarrativeSentences, stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
 import type { EngagementSynthesis, EngagementSentiment } from "@/lib/engagement/ai-synthesis";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 const SENTIMENT_LABEL: Record<EngagementSentiment, string> = {
   positive: "Positive",
@@ -21,10 +22,11 @@ const SENTIMENT_TONE: Record<EngagementSentiment, string> = {
 type Props = {
   initialSynthesis: EngagementSynthesis | null;
   initialSynthesizedAt: string | null;
+  calendar: WorkspaceCalendar | null;
 };
 
 /** Inspect the earlier mutable-format record without regenerating or assigning it new provenance. */
-export function EngagementSynthesisPanel({ initialSynthesis: synthesis, initialSynthesizedAt: synthesizedAt }: Props) {
+export function EngagementSynthesisPanel({ initialSynthesis: synthesis, initialSynthesizedAt: synthesizedAt, calendar }: Props) {
   const isOffline = synthesis?.source === "deterministic-fallback";
   const grounded = synthesis?.grounding;
   const displayNarrative = synthesis ? stripFactCitationTokens(synthesis.narrative) : "";
@@ -64,7 +66,7 @@ export function EngagementSynthesisPanel({ initialSynthesis: synthesis, initialS
                 <ShieldAlert className="h-3.5 w-3.5" /> Historical category grouping; neutral labels were not a sentiment assessment
               </span>
             ) : null}
-            {synthesizedAt ? <span>Recorded {new Date(synthesizedAt).toLocaleString("en-US")}</span> : null}
+            {synthesizedAt ? <span>Recorded {formatWorkspaceRecordTime(synthesizedAt, calendar)}</span> : null}
           </div>
 
           <p className="text-xs text-muted-foreground">

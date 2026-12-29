@@ -10,7 +10,7 @@ import {
 } from "@/lib/assistant/context";
 import { excerptPageLabel, type KnowledgeBaseExcerpt } from "@/lib/knowledge-base/retrieval";
 import { KB_OCR_PROVENANCE_NOTICE } from "@/lib/knowledge-base/ocr-availability";
-import { describeFundingDeadlines } from "@/lib/operations/funding-decision-status";
+import { describeFundingDeadlines, fundingClosing } from "@/lib/operations/funding-decision-status";
 import { formatMoney } from "@/lib/money/format";
 import { GAP_LEAVES_OUT, fundingGapText } from "@/lib/projects/funding";
 import { validTimeZone } from "@/lib/work/deadlines";
@@ -128,7 +128,7 @@ function fundingSummaryLines(
   if (opportunitiesKnown && fundingSummary.leadOpportunity &&
       !fundingSummary.leadOpportunity.hasSourceBackedIssuance && fundingSummary.leadOpportunity.status !== "awarded") {
     const lead = fundingSummary.leadOpportunity;
-    const closes = day(lead.closesAt);
+    const closes = day(fundingClosing(lead.closesAt));
     lines.push(
       `Lead funding opportunity: "${lead.title}" (status ${lead.status ?? "unknown"}, decision ${lead.decisionState ?? "undecided"}${closes ? `, closes ${closes}` : ""})`
     );
@@ -164,11 +164,13 @@ function moduleLaneLines(context: WorkspaceAssistantContext, day: DayFormatter):
         lines.push(
           `Funding opportunities: ${opp.total} total (${opp.monitor} monitor, ${opp.pursue} pursue, ${opp.skip} skip; ${opp.awaitingDecision} awaiting a decision) · ${describeFundingDeadlines(opp) || "No approaching deadlines or overdue decisions."}`
         );
-        if (opp.lead) {
-          const decision = opp.lead.deadlineKind === "decision";
-          const date = day(decision ? opp.lead.decisionDueAt ?? null : opp.lead.closesAt);
+        for (const deadline of [opp.lead, opp.upcoming]) {
+          if (!deadline) continue;
+          const decision = deadline.deadlineKind === "decision";
+          const date = day(decision ? deadline.decisionDueAt ?? null : fundingClosing(deadline.closesAt));
+          const heading = decision ? (deadline === opp.lead ? "Decision to review" : "Next decision date") : "Next closing opportunity";
           lines.push(
-            `${decision ? "Decision to review" : "Next closing opportunity"}: "${opp.lead.title}" (status ${opp.lead.status ?? "unknown"}, decision ${opp.lead.decisionState ?? "undecided"}${date ? `, ${decision ? "decision due" : "closes"} ${date}` : ""})`
+            `${heading}: "${deadline.title}" (status ${deadline.status ?? "unknown"}, decision ${deadline.decisionState ?? "undecided"}${date ? `, ${decision ? "decision due" : "closes"} ${date}` : ""})`
           );
         }
       }

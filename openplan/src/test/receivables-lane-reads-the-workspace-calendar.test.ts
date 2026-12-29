@@ -41,6 +41,8 @@ function listChain(table: string) {
   for (const method of ["select", "eq", "order", "limit", "in"]) {
     chain[method] = () => chain;
   }
+  // A paged read ends on an empty page, so a range past the rows answers with none.
+  chain.range = (from: number, to: number) => Promise.resolve({ data: result.data.slice(from, to + 1), error: null });
   chain.then = (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
     Promise.resolve(result).then(resolve, reject);
   return chain;
@@ -70,7 +72,7 @@ import { ReceivablesLane } from "@/app/(app)/invoicing/_components/receivables-l
 type SummarizeCall = [[unknown, Date, { timeZone: string } | null], { overdueCount: number }];
 
 async function laneSummary(workspaceId: string) {
-  await ReceivablesLane({ workspaceId, canWriteInvoices: false });
+  await ReceivablesLane({ workspaceId, canWriteInvoices: false, canOpenContracts: true });
   expect(summarizeSpy).toHaveBeenCalledTimes(1);
   const [[, now, calendar], result] = summarizeSpy.mock.calls[0] as SummarizeCall;
   return { now, timeZone: calendar?.timeZone, overdueCount: result.overdueCount };

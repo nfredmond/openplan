@@ -20,6 +20,7 @@ import {
   isNarrativeExportable,
   listFlaggedNarrativeSentences,
   parseStoredNarrativeGrounding,
+  stripFactCitationTokens,
 } from "@/lib/grants/narrative-grounding";
 import { GRANT_APPLICATION_EVIDENCE_KINDS } from "@/lib/grants/program-catalog";
 
@@ -46,11 +47,28 @@ const patchSectionSchema = z
     aiDraftingEnabled: z.boolean().optional(),
     finalMarkdown: z.string().trim().min(1).max(200000).optional(),
     finalizedFromDraftId: z.string().uuid().optional(),
+    // The `updated_at` of the section the person was looking at. A status
+    // change needs it, so nobody replaces or reopens text they have not seen.
+    expectedUpdatedAt: z.string().max(64).optional(),
   })
   .strict()
-  .refine((value) => Object.values(value).some((item) => item !== undefined), {
+  .refine(({ expectedUpdatedAt: _version, ...fields }) => Object.values(fields).some((item) => item !== undefined), {
     message: "At least one field must be updated",
   });
+
+/** Whether two texts differ only in spacing or citation marks, which is not an edit. */
+function hasSameWords(left: string, right: string): boolean {
+  const words = (text: string) => stripFactCitationTokens(text).replace(/\s+/g, " ");
+  return words(left) === words(right);
+}
+
+/** The section moved on. It goes back with the refusal, so the page can show it beside the unsaved text. */
+function sectionChangedResponse(section: unknown) {
+  return NextResponse.json(
+    { error: "Someone else changed this section while you were working. Check the saved text, then try again.", section },
+    { status: 409 }
+  );
+}
 
 type RouteContext = {
   params: Promise<{ opportunityId: string; sectionId: string }>;
@@ -164,6 +182,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     if (parsed.data.status !== undefined) {
+      if (parsed.data.expectedUpdatedAt === undefined) {
+        return NextResponse.json({ error: "Reload this page, then try again." }, { status: 409 });
+      }
+      if (parsed.data.expectedUpdatedAt !== section.updated_at) return sectionChangedResponse(sectionRow);
       if (!canTransitionSectionStatus(section.status, parsed.data.status as ApplicationSectionStatus)) {
         return NextResponse.json(
           { error: `Cannot move section status from "${section.status}" to "${parsed.data.status}"` },
@@ -214,27 +236,17 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       updates.ai_drafting_enabled = parsed.data.aiDraftingEnabled;
 
     if (wantsFinal) {
-      if (parsed.data.finalMarkdown !== undefined) {
-        // Operator-edited text: the human wrote or reviewed-and-edited it, so
-        // the human — not a stored validation verdict — is the authority.
-        const sourceDraftId = parsed.data.finalizedFromDraftId ?? section.finalized_from_draft_id;
-        if (sourceDraftId) {
-          const linked = await supabase.from("funding_opportunity_section_drafts")
-            .select("id, section_id").eq("id", sourceDraftId).eq("section_id", section.id)
-            .eq("opportunity_id", opportunity.id).eq("workspace_id", opportunity.workspace_id).maybeSingle();
-          if (linked.error) return NextResponse.json({ error: "Failed to load edited draft provenance" }, { status: 500 });
-          if (!linked.data) return NextResponse.json({ error: "Edited draft provenance does not belong to this section" }, { status: 422 });
-        }
-        updates.final_markdown = parsed.data.finalMarkdown;
-        updates.finalized_from_draft_id = sourceDraftId ?? null;
-      } else if (parsed.data.finalizedFromDraftId !== undefined) {
-        // UNEDITED stored AI draft: only an exportable draft (fully grounded
-        // AND faithfulness-checked) may be committed verbatim. Anything less
-        // returns the flagged sentences for human review instead of shipping.
+      const { finalMarkdown } = parsed.data;
+      // Edited text keeps the draft the approved text came from.
+      const sourceDraftId =
+        parsed.data.finalizedFromDraftId ?? (finalMarkdown === undefined ? null : section.finalized_from_draft_id);
+      type StoredDraft = { draft_markdown: string; grounding_json: unknown; origin?: string; safety_seed_id?: string };
+      let draft: StoredDraft | null = null;
+      if (sourceDraftId) {
         const { data: draftRow, error: draftError } = await supabase
           .from("funding_opportunity_section_drafts")
           .select("id, section_id, draft_markdown, grounding_json, origin, safety_seed_id")
-          .eq("id", parsed.data.finalizedFromDraftId)
+          .eq("id", sourceDraftId)
           .eq("section_id", section.id)
           .eq("opportunity_id", opportunity.id)
           .eq("workspace_id", opportunity.workspace_id)
@@ -244,13 +256,21 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           return NextResponse.json({ error: "Failed to load draft to finalize" }, { status: 500 });
         }
         if (!draftRow) {
-          return NextResponse.json(
-            { error: "Draft to finalize not found for this section" },
-            { status: 422 }
-          );
+          return NextResponse.json({ error: "Draft to finalize not found for this section" }, { status: 422 });
         }
+        draft = draftRow as unknown as StoredDraft;
+      }
 
-        const draft = draftRow as { draft_markdown: string; grounding_json: unknown; origin?: string; safety_seed_id?: string };
+      if (finalMarkdown !== undefined && !(draft && hasSameWords(finalMarkdown, draft.draft_markdown))) {
+        // Operator-edited text: the human wrote or reviewed-and-edited it, so
+        // the human — not a stored validation verdict — is the authority.
+        updates.final_markdown = finalMarkdown;
+        updates.finalized_from_draft_id = sourceDraftId;
+      } else if (draft) {
+        // UNEDITED stored AI draft, named by id or sent back word for word:
+        // only an exportable draft (fully grounded AND faithfulness-checked)
+        // may be committed verbatim. Anything less returns the flagged
+        // sentences for human review instead of shipping.
         if (draft.origin === "safety_plan_seed" && !readSafetySeedOrigin(draft)) {
           return NextResponse.json({ error: "Stored Safety seed provenance is malformed. Regenerate and seed again." }, { status: 422 });
         }
@@ -267,7 +287,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         }
 
         updates.final_markdown = draft.draft_markdown;
-        updates.finalized_from_draft_id = parsed.data.finalizedFromDraftId;
+        updates.finalized_from_draft_id = sourceDraftId;
       } else if (!section.final_markdown) {
         // Re-finalizing after a reopen keeps the existing approved text; a
         // section with no text at all has nothing to finalize.
@@ -300,13 +320,23 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       updates.finalized_at = null;
     }
 
-    const { data: updated, error: updateError } = await supabase
-      .from("funding_opportunity_application_sections")
-      .update(updates)
-      .eq("id", section.id)
-      .eq("opportunity_id", opportunity.id)
-      .select(APPLICATION_SECTION_SELECT)
-      .single();
+    const { data: updated, error: updateError } =
+      parsed.data.status !== undefined
+        ? await supabase
+            .from("funding_opportunity_application_sections")
+            .update(updates)
+            .eq("id", section.id)
+            .eq("opportunity_id", opportunity.id)
+            .eq("updated_at", section.updated_at)
+            .select(APPLICATION_SECTION_SELECT)
+            .single()
+        : await supabase
+            .from("funding_opportunity_application_sections")
+            .update(updates)
+            .eq("id", section.id)
+            .eq("opportunity_id", opportunity.id)
+            .select(APPLICATION_SECTION_SELECT)
+            .single();
 
     if (isWriteFailure(updateError)) {
       // A finalize (or reopen) against a database that predates the finalizer
@@ -328,6 +358,20 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     if (writeMatchedNoRows({ data: updated, error: updateError })) {
+      if (parsed.data.status !== undefined) {
+        const { data: current, error: rereadError } = await supabase
+          .from("funding_opportunity_application_sections")
+          .select(APPLICATION_SECTION_SELECT)
+          .eq("id", section.id)
+          .eq("opportunity_id", opportunity.id)
+          .maybeSingle();
+        if (rereadError) {
+          // Nothing was saved, and why is not known.
+          audit.error("section_reread_failed", { opportunityId: opportunity.id, sectionId: section.id, message: rereadError.message });
+          return NextResponse.json({ error: "Nothing was saved. Reload this page, then try again." }, { status: 500 });
+        }
+        if (current && current.updated_at !== section.updated_at) return sectionChangedResponse(current);
+      }
       // `loadSectionForWrite` read this exact section row through the caller's
       // own client, under the same opportunity and after the write-access gate,
       // so an update that matches nothing is the database refusing what the

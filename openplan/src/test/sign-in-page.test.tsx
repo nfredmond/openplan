@@ -126,6 +126,25 @@ describe("SignInPage", () => {
     expect(await screen.findByText(/a new link is on its way/i)).toBeInTheDocument();
   });
 
+  it.each([
+    [
+      { status: 400, code: "validation_failed", message: "Unable to validate email address: invalid format" },
+      "That is not a valid email address. Check it and try again.",
+    ],
+    [
+      { status: 500, message: "Error sending confirmation email" },
+      "The confirmation email could not be sent. Try again in a few minutes.",
+    ],
+  ])("says what to do when a new confirmation email is refused", async (error, message) => {
+    searchParamsValue.set("auth_error", "expired");
+    resendMock.mockResolvedValue({ error });
+    render(<SignInPage />);
+    fireEvent.change(await screen.findByLabelText(/Work email/i), { target: { value: "notanemail" } });
+    fireEvent.click(screen.getByRole("button", { name: /send a new confirmation email/i }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Work email/i)).toHaveValue("notanemail");
+  });
+
   it("shows no link notice when the URL carries no auth error", async () => {
     render(<SignInPage />);
 

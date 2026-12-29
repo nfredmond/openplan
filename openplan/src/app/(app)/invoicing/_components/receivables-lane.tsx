@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { SetupPendingNotice } from "@/components/ui/setup-pending-notice";
-import { formatInvoiceMoney, sharedInvoiceCurrency } from "@/lib/invoicing/invoice-currency";
+import { formatInvoiceMoney } from "@/lib/invoicing/invoice-currency";
 import { InvoiceBalance } from "@/components/invoicing/contracts/invoice-balance";
 import { ClientComposer, type ClientComposerRecord } from "@/components/invoicing/client-composer";
 import { ClientInvoiceComposer } from "@/components/invoicing/client-invoice-composer";
@@ -17,6 +17,7 @@ import {
   type ClientInvoiceRecordLike,
 } from "@/lib/invoicing/receivables";
 import { engagementSummaryFor, loadEngagementBilledSummaries } from "@/lib/invoicing/engagement-summary-queries";
+import { readEveryRateTable } from "@/lib/invoicing/rate-table-read";
 import { summarizeUnbilledTime, type TimeEntryLike } from "@/lib/invoicing/time-billing";
 import { createClient } from "@/lib/supabase/server";
 import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
@@ -123,9 +124,12 @@ const ENGAGEMENT_KIND_LABELS: Record<string, string> = {
 export async function ReceivablesLane({
   workspaceId,
   canWriteInvoices,
+  canOpenContracts,
 }: {
   workspaceId: string;
   canWriteInvoices: boolean;
+  /** The contract read refuses a viewer, so the link would open a 404. */
+  canOpenContracts: boolean;
 }) {
   const supabase = await createClient();
   // Overdue is decided on the workspace's calendar.
@@ -159,11 +163,8 @@ export async function ReceivablesLane({
         .select("id, name, title, user_id, default_labor_category, active")
         .eq("workspace_id", workspaceId)
         .order("updated_at", { ascending: false }),
-      supabase
-        .from("invoicing_rate_tables")
-        .select("id, name, engagement_id, effective_date, invoicing_rate_entries(labor_category, hourly_rate)")
-        .eq("workspace_id", workspaceId)
-        .order("updated_at", { ascending: false }),
+      // Hours are priced from these, so every table is read: one cut off would give its hours another table's rate.
+      readEveryRateTable(supabase, workspaceId, "id, name, engagement_id, effective_date, updated_at"),
       supabase
         .from("invoicing_time_entries")
         .select("id, staff_id, engagement_id, work_program_id, deliverable_id, entry_date, hours, notes, billable, labor_category, billed_line_item_id")
@@ -390,7 +391,7 @@ export async function ReceivablesLane({
                           <li key={engagement.id} className="border border-border/50 bg-background/80 px-3 py-3">
                             <div className="flex flex-wrap items-center gap-2">
                               <p className="text-sm font-semibold text-foreground">{engagement.title}</p>
-                              {engagement.project_id && <Link className="text-sm underline" href={`/invoicing/engagements/${engagement.id}`}>Manage contract</Link>}
+                              {canOpenContracts && engagement.project_id && <Link className="text-sm underline" href={`/invoicing/engagements/${engagement.id}`}>Manage contract</Link>}
                               <StatusBadge tone="info">
                                 {ENGAGEMENT_KIND_LABELS[engagement.engagement_kind] ?? titleCase(engagement.engagement_kind)}
                               </StatusBadge>
@@ -414,10 +415,7 @@ export async function ReceivablesLane({
                               />
                             </div>
                             <div className="mt-2">
-                              <EngagementNteBar
-                                summary={billed}
-                                currencyCode={sharedInvoiceCurrency(invoices, engagement.id, invoices.length < INVOICE_LIST_LIMIT)}
-                              />
+                              <EngagementNteBar summary={billed} />
                             </div>
                           </li>
                         );

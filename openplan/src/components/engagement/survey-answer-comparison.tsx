@@ -67,7 +67,7 @@ export function SurveyAnswerComparison({
       </form>
       {choice.problem ? <p role="alert" className="text-sm">Choose two different questions from the same survey version.</p> : null}
       {result && !table ? <p className="text-sm">The answers could not be read. Reload to try again.</p> : null}
-      {table ? (
+      {table && table.state !== "linked" ? (
         <p className="text-sm text-muted-foreground">
           {isOpen ? "The survey is still open. " : ""}
           {waitingForReviewCount === null
@@ -76,42 +76,48 @@ export function SurveyAnswerComparison({
         </p>
       ) : null}
       {table?.state === "withheld" ? <p className="text-sm">This table would reveal small groups, so it is not shown.</p> : null}
+      {table?.state === "linked" ? (
+        <p className="text-sm">A show-when rule links these questions, so this table could reveal small groups and is not shown.</p>
+      ) : null}
       {table?.state === "shown" ? (
-        <div className="min-w-0 overflow-x-auto" tabIndex={0} role="region" aria-label="Answer comparison">
-          <table className="w-full text-right text-sm">
-            <caption className="pb-2 text-left [overflow-wrap:anywhere]">
-              <strong>{row.prompt} × {column.prompt}</strong>
-              <span className="block">
-                {table.responses} approved responses to the survey saved {saved(version)}. Percentages are shares of each row.
-                {table.hidden ? " Small groups are hidden." : ""}
-              </span>
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col" className="p-2 text-left">Answer</th>
-                {table.columns.map((item, index) => <th key={index} scope="col" className="min-w-24 p-2 [overflow-wrap:anywhere]">{item.label}</th>)}
-                <th scope="col" className="p-2">All</th>
-              </tr>
-            </thead>
-            <tbody className="tabular-nums">
-              {table.rows.map((item, index) => (
-                <tr key={index} className="border-t border-border">
-                  <th scope="row" className="p-2 text-left [overflow-wrap:anywhere]">{item.label}</th>
-                  {item.cells.map((count, at) => (
-                    <td key={at} className="whitespace-nowrap p-2">
-                      {countText(count)}{count !== null && item.total ? ` · ${pctText(count / item.total)}` : ""}
-                    </td>
-                  ))}
-                  <td className="p-2">{countText(item.total)}</td>
+        <div className="min-w-0 space-y-2">
+          {/* Outside the scrolling area, so they wrap on a phone. The table is named by both. */}
+          <div className="text-sm [overflow-wrap:anywhere]">
+            <p id="compare-answers-heading" className="font-semibold">{row.prompt} × {column.prompt}</p>
+            <p id="compare-answers-note">
+              {table.responses} approved responses to the survey saved {saved(version)}. Percentages are shares of each row.
+              {table.hidden ? " Small groups are hidden." : ""}
+            </p>
+          </div>
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Answer comparison">
+            <table aria-labelledby="compare-answers-heading" aria-describedby="compare-answers-note" className="w-full text-right text-sm">
+              <thead>
+                <tr>
+                  <th scope="col" className="p-2 text-left">Answer</th>
+                  {table.columns.map((item, index) => <th key={index} scope="col" className="min-w-24 p-2 break-words">{item.label}</th>)}
+                  <th scope="col" className="p-2">All</th>
                 </tr>
-              ))}
-              <tr className="border-t border-border">
-                <th scope="row" className="p-2 text-left">All</th>
-                {table.columns.map((item, index) => <td key={index} className="p-2">{countText(item.total)}</td>)}
-                <td className="p-2">{table.responses}</td>
-              </tr>
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="tabular-nums">
+                {table.rows.map((item, index) => (
+                  <tr key={index} className="border-t border-border">
+                    <th scope="row" className="min-w-32 p-2 text-left break-words">{item.label}</th>
+                    {item.cells.map((count, at) => (
+                      <td key={at} className="whitespace-nowrap p-2">
+                        {countText(count)}{count !== null && item.total ? ` · ${pctText(count / item.total)}` : ""}
+                      </td>
+                    ))}
+                    <td className="p-2">{countText(item.total)}</td>
+                  </tr>
+                ))}
+                <tr className="border-t border-border">
+                  <th scope="row" className="p-2 text-left">All</th>
+                  {table.columns.map((item, index) => <td key={index} className="p-2">{countText(item.total)}</td>)}
+                  <td className="p-2">{table.responses}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : null}
     </article>

@@ -52,7 +52,7 @@ const workspacesSelectMock = vi.fn((columns: string) => {
 // and the chain resolves to no rows and no error.
 const chartReadChainMock = () => {
   const chain: Record<string, unknown> = {};
-  for (const method of ["eq", "gte", "order", "limit"]) {
+  for (const method of ["eq", "gte", "order", "limit", "range"]) {
     chain[method] = () => chain;
   }
   chain.then = <T,>(resolve: (value: { data: unknown[]; error: null }) => T) =>

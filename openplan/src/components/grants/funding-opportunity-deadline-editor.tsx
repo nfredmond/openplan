@@ -10,6 +10,7 @@ import {
   GRANT_DEADLINE_FIELDS,
   decisionFallsAfterClosing,
   formatDeadline,
+  fundingOpening,
   grantDeadlineDraft,
   grantDeadlinePatch,
   type RecordedGrantDeadlines,
@@ -130,7 +131,7 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, opensAt, closesAt,
       const response = await fetch(`/api/funding-opportunities/${encodeURIComponent(opportunityId)}`, {
         method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(patch),
       });
-      const body = await response.json().catch(() => null) as { error?: unknown; opportunity?: { id?: unknown; workspace_id?: unknown; opens_at?: unknown; closes_at?: unknown; decision_due_at?: unknown } } | null;
+      const body = await response.json().catch(() => null) as { error?: unknown; opportunity?: { id?: unknown; workspace_id?: unknown; cadence_label?: string | null; summary?: string | null; opens_at?: unknown; closes_at?: unknown; decision_due_at?: unknown } } | null;
       if (!alive.current) return;
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) setAccess("readOnly");
@@ -143,7 +144,7 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, opensAt, closesAt,
         !(row.decision_due_at === null || typeof row.decision_due_at === "string")) {
         throw new Error("Saved dates could not be confirmed for this opportunity. Your entries remain here.");
       }
-      const recorded = { opensAt: row.opens_at, closesAt: row.closes_at, decisionDueAt: row.decision_due_at };
+      const recorded = { opensAt: fundingOpening({ ...row, opens_at: row.opens_at }), closesAt: row.closes_at, decisionDueAt: row.decision_due_at };
       grantDeadlineDraft(recorded, timeZone);
       router.refresh(); onSaved(recorded);
     } catch (cause) {

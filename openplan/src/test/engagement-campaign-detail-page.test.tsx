@@ -675,7 +675,7 @@ describe("EngagementCampaignDetailPage", () => {
     campaignMaybeSingleMock.mockResolvedValueOnce({ ...existing, data: { ...existing.data, ai_synthesis_json: historical, ai_synthesized_at: synthesizedAt } });
     itemsOrderMock.mockResolvedValueOnce({ data: [], error: null });
     await renderPage({ tab: "analysis" });
-    expect(JSON.parse(screen.getByTestId("engagement-synthesis-panel").textContent!)).toEqual({ initialSynthesis: historical, initialSynthesizedAt: synthesizedAt });
+    expect(JSON.parse(screen.getByTestId("engagement-synthesis-panel").textContent!)).toEqual({ initialSynthesis: historical, initialSynthesizedAt: synthesizedAt, calendar: null });
     expect(screen.getByTestId("synthesis-source-scope")).toBeInTheDocument();
     expect(campaignSelectMock.mock.calls.some(([columns]) => columns?.includes("ai_synthesis_json") && columns.includes("ai_synthesized_at"))).toBe(true);
   });
@@ -735,6 +735,16 @@ describe("EngagementCampaignDetailPage", () => {
     workspaceCalendarRow = { time_zone: "Pacific/Honolulu", home_country_code: "US" };
     await renderPage({ tab: "record" });
     expect(screen.getByTestId("engagement-review-files")).toHaveAttribute("data-time-zone", "Pacific/Honolulu");
+  });
+
+  it("shows report and comment times on the Record tab in the workspace calendar", async () => {
+    workspaceCalendarRow = { time_zone: "Asia/Tokyo", home_country_code: "JP" };
+    await renderPage({ tab: "record" });
+    for (const label of [/^Last activity /, /^Updated .*Generated /, /^Updated (?!.*Generated)/]) {
+      const stamps = screen.getAllByText(label);
+      for (const stamp of stamps) expect(stamp).toHaveTextContent(/at \d\d:\d\d \(Asia\/Tokyo\)/);
+    }
+    expect(screen.queryByText(/\d UTC\b/)).toBeNull();
   });
 
   it("withholds report creation and discloses unreadable coverage", async () => {
@@ -1029,6 +1039,14 @@ describe("EngagementCampaignDetailPage", () => {
         expect.objectContaining({ version, row: version.questions[2], column: version.questions[0] }));
       expect(screen.getByRole("cell", { name: "15 · 75%" })).toBeInTheDocument();
       expect(screen.getByText(/3 responses waiting for review/)).toBeInTheDocument();
+      // The heading and the note wrap on a phone, because only the table is in the
+      // part that scrolls sideways. They still name and describe the table.
+      const table = screen.getByRole("table", { name: "want? × travel?" });
+      expect(table).toHaveAccessibleDescription(/^40 approved responses .*Small groups are hidden\.$/);
+      const scroller = screen.getByRole("region", { name: "Answer comparison" });
+      expect(scroller).toContainElement(table);
+      expect(scroller).not.toHaveTextContent("want? × travel?");
+      expect(scroller).not.toHaveTextContent("40 approved responses");
     });
 
     it("compares nothing for someone whose role could not be confirmed, or an address from another survey", async () => {
@@ -1039,6 +1057,22 @@ describe("EngagementCampaignDetailPage", () => {
       await renderPage({ tab: "responses", ...address });
       expect(document.getElementById("compare-answers")).toBeNull();
       expect(loadSurveyComparisonMock).not.toHaveBeenCalled();
+    });
+
+    it("captions a table only with what the table shows", async () => {
+      await renderPage({ tab: "responses", ...address });
+      // The note travels with a printed or copied table, to a reader with no result cards.
+      const table = screen.getByRole("table");
+      expect(table).toHaveAccessibleDescription(/Small groups are hidden\.$/);
+      expect(table).not.toHaveAccessibleDescription(/card/i);
+    });
+
+    it("explains a link even when a third question decides both", async () => {
+      loadSurveyComparisonMock.mockResolvedValue({ error: null, comparison: { state: "linked" } });
+      await renderPage({ tab: "responses", ...address });
+      // True whether one question decides the other or an earlier one decides both.
+      expect(screen.getByText("A show-when rule links these questions, so this table could reveal small groups and is not shown.")).toBeInTheDocument();
+      expect(screen.queryByRole("table")).toBeNull();
     });
 
     it("names a failed comparison read", async () => {
@@ -1286,7 +1320,6 @@ describe("EngagementCampaignDetailPage", () => {
     expect(screen.getByText(/Campaign created\./)).toBeInTheDocument();
     // The seeded campaign is active with a token → the banner may call the link live.
     expect(screen.getByText(/public link is live/i)).toBeInTheDocument();
-    expect(screen.getByText(/every submission lands in this console's moderation queue/i)).toBeInTheDocument();
   });
 
   it("keeps the create-success banner honest for a campaign with no live portal", async () => {
@@ -1314,7 +1347,7 @@ describe("EngagementCampaignDetailPage", () => {
     await renderPage({ created: "1" });
 
     expect(screen.getByText(/Campaign created\./)).toBeInTheDocument();
-    expect(screen.getByText(/stays offline until a share link is generated/i)).toBeInTheDocument();
+    expect(screen.getByText(/private until you publish it in Setup/i)).toBeInTheDocument();
     expect(screen.queryByText(/public link is live/i)).toBeNull();
   });
 
@@ -1649,6 +1682,9 @@ describe("EngagementCampaignDetailPage", () => {
         await renderTabAfresh(tab, failItems);
         // Proof this tab was rendered from the failure, not from the defaults.
         expect(screen.getByText(/Partial campaign data unavailable/i)).toBeInTheDocument();
+        // Said once. The strip marks the tabs and does not repeat the notice above it.
+        expect(screen.queryByTestId("page-tabs-unreadable-notice")).not.toBeInTheDocument();
+        expect(screen.getByTestId("page-tab-unreadable-responses")).toBeInTheDocument();
         expect(screen.queryByText("No comments yet")).not.toBeInTheDocument();
         expect(screen.queryByText("No flagged items")).not.toBeInTheDocument();
         expect(screen.queryByText("Pending: 0")).not.toBeInTheDocument();
@@ -1850,7 +1886,7 @@ describe("EngagementCampaignDetailPage", () => {
       await renderPage({ tab: "responses" });
 
       const card = screen.getByText("Review queue").closest(".module-summary-card") as HTMLElement;
-      expect(card).toHaveTextContent(/\d+ pending, \d+ flagged for operator review\./);
+      expect(card).toHaveTextContent(/\d+ pending, \d+ flagged\./);
       expect(screen.queryByText("Response summary")).not.toBeInTheDocument();
     });
 

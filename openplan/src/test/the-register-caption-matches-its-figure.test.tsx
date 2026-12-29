@@ -230,6 +230,22 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
     expect(summary.textContent).not.toContain("All non-rejected invoice records");
   });
 
+  it("does not label unlinked requests in different currencies as one dollar figure", async () => {
+    invoicesLimitMock.mockResolvedValue({
+      data: ["USD", "CAD"].map((currency_code) => ({
+        ...invoiceRow({ id: currency_code, invoice_number: currency_code, funding_award_id: null, funding_awards: null, status: "submitted", amount: "125.00", net_amount: "125.00" }),
+        currency_code, award_handoff_revision_id: null, retention_amount: 0,
+      })),
+      error: null,
+    });
+    await renderLane();
+    for (const label of ["Net requested without an award", "Without an award, drafts and rejected included"]) {
+      const text = screen.getByText(label).parentElement?.textContent;
+      expect(text).not.toContain("$250.00");
+      expect(text).toContain("currency");
+    }
+  });
+
   it("separates claimed amounts from rejected and unlinked draft values", async () => {
     invoicesLimitMock.mockResolvedValue({
       data: [

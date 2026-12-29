@@ -12,8 +12,9 @@ import type { DecisionEditorScope, PendingDecisionLink } from "@/lib/engagement/
 import { useDecisionResolution } from "./decision-resolution-panel";
 import { decisionResolutionHasCopy } from "@/lib/engagement/decision-resolution-recovery";
 import type { CloseLoopEntryRow } from "@/lib/engagement/close-loop";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
-type Props = DecisionEditorScope & { responses: CloseLoopEntryRow[]; responsesUnavailable: boolean; revision: number };
+type Props = DecisionEditorScope & { responses: CloseLoopEntryRow[]; responsesUnavailable: boolean; revision: number; calendar: WorkspaceCalendar | null };
 type Preview = { packet: DecisionContextPacket; context: DecisionLinkContext };
 const field = "w-full min-w-0 rounded-md border border-border bg-background p-2 text-sm";
 
@@ -50,7 +51,7 @@ function ContextSummary({ context }: { context: DecisionLinkContext }) {
 }
 
 function DecisionEditor(props: Props) {
-  const { actorId, workspaceId, campaignId, responses, responsesUnavailable, revision } = props;
+  const { actorId, workspaceId, campaignId, responses, responsesUnavailable, revision, calendar } = props;
   const [snapshot, setSnapshot] = useState<DecisionLinkSnapshot | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [responseId, setResponseId] = useState("");
@@ -216,7 +217,7 @@ function DecisionEditor(props: Props) {
         const current = snapshot.current.find(state => state.linkId === row.id);
         return <article key={row.id} className="min-w-0 space-y-2 rounded border border-border p-3 text-sm">
           <p className="break-words"><strong>{row.context.response.theme_title} → {row.context.decision.title}</strong></p>
-          <p>{row.operation} · {new Date(row.created_at).toLocaleString("en-US")} · {current ? `Current preview: ${current.sourceState}` : "Earlier retained version"}</p>
+          <p>{row.operation} · {formatWorkspaceRecordTime(row.created_at, calendar)} · {current ? `Current preview: ${current.sourceState}` : "Earlier retained version"}</p>
           <p className="whitespace-pre-wrap break-words">{row.reason}</p>
           <Link className="underline" href={`/projects/${row.project_id}`}>Open linked project</Link>
           {current && <Button type="button" variant="outline" disabled={busy} onClick={() => { setResponseId(row.response_id); setDecisionId(row.decision_id); setPreview(null); }}>Select this link</Button>}

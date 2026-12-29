@@ -25,9 +25,11 @@ const validateCampaignCategoryAccessMock = vi.fn();
 
 const questionReadMaybeSingle = vi.fn();
 const questionUpdateSingle = vi.fn();
-const questionUpdateMock = vi.fn(() => ({
-  eq: () => ({ eq: () => ({ select: () => ({ single: questionUpdateSingle }) }) }),
-}));
+const questionUpdateSelect = vi.fn((columns: string) => {
+  void columns;
+  return { single: questionUpdateSingle };
+});
+const questionUpdateMock = vi.fn(() => ({ eq: () => ({ eq: () => ({ select: questionUpdateSelect }) }) }));
 const questionDeleteResolve = vi.fn();
 const questionDeleteMock = vi.fn(() => ({ eq: () => ({ eq: questionDeleteResolve }) }));
 const optionsListResolve = vi.fn();
@@ -225,6 +227,8 @@ describe("PATCH /api/engagement/campaigns/[campaignId]/survey/questions/[questio
 
     expect(response.status).toBe(200);
     expect(questionUpdateMock).toHaveBeenCalled();
+    // The builder replaces its copy with this row, so a draft must come back marked as one.
+    expect(questionUpdateSelect.mock.calls[0][0].split(", ")).toContain("status");
   });
 
   it("still 404s when the read SUCCEEDED and this campaign has no such question", async () => {
@@ -594,10 +598,32 @@ describe("options/[optionId]: an option a show-when rule names", () => {
     expect(body.ok).toBeUndefined();
   });
 
-  it("archives and deletes an option no rule names", async () => {
-    // The default survey holds the question alone. A rule that only asks
-    // whether the question was answered names no option either.
+  it("refuses to archive or delete a question's last option while another question waits on its answer", async () => {
+    // With nothing to choose the question is no longer asked, so the question
+    // waiting on it would go to everyone.
     conditionQuestionsResolve.mockResolvedValue({ data: [SUBJECT_QUESTION, DEPENDENT_QUESTION], error: null });
+
+    const archived = responseOf(await updateOption(optionRequest("PATCH", { isActive: false }), optionCtx));
+    const deleted = responseOf(await deleteOption(optionRequest("DELETE"), optionCtx));
+
+    expect(archived.status).toBe(409);
+    expect((await archived.json()).dependents).toEqual([{ id: DEPENDENT_ID, prompt: "Tell us more about the bus" }]);
+    expect(deleted.status).toBe(409);
+    expect(optionUpdateMock).not.toHaveBeenCalled();
+    expect(optionDeleteMock).not.toHaveBeenCalled();
+  });
+
+  it("archives and deletes an option no rule names", async () => {
+    // A rule that only asks whether the question was answered names no option,
+    // and the question keeps another option to choose.
+    conditionQuestionsResolve.mockResolvedValue({ data: [SUBJECT_QUESTION, DEPENDENT_QUESTION], error: null });
+    optionsListResolve.mockResolvedValue({
+      data: [
+        { id: OPTION_ID, question_id: QUESTION_ID, label: "Bus" },
+        { id: CATEGORY_ID, question_id: QUESTION_ID, label: "Bike" },
+      ],
+      error: null,
+    });
 
     const archived = responseOf(await updateOption(optionRequest("PATCH", { isActive: false }), optionCtx));
     const deleted = responseOf(await deleteOption(optionRequest("DELETE"), optionCtx));
