@@ -945,9 +945,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
         .map((check) => {
           // A missing check's own detail is an instruction to staff, so it is not printed.
           if (!check.ready) return `<div class="card"><strong>${esc(check.label)}</strong><br/>Not recorded</div>`;
-          // The shared readiness check prints its dates in the server's zone
-          // with no zone named. This document prints them on the workspace
-          // calendar, as everywhere else in it.
+          // This document prints these dates in its own long form.
           const detail =
             check.key === "adoption_target"
               ? formatRtpExportDay(cycle.adoption_target_date, calendar)
