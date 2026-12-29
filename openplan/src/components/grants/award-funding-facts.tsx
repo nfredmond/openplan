@@ -1,11 +1,16 @@
 import { comparableAwardFunding, comparableFundingTotals, type ComparableAward } from "@/lib/grants/award-handoff";
+import { formatMoney } from "@/lib/money/format";
 import { formatCurrencyTotals } from "@/lib/grants/award-currency";
 
 /** Each project award still needs its own amounts in addition to the totals. */
 export function AwardFundingFacts({ award }: { award: ComparableAward }) {
   const facts = comparableAwardFunding([award]);
+  const committed = formatCurrencyTotals(comparableFundingTotals(facts, "ceiling"));
+  const limit = facts.released && facts.currency
+    ? formatMoney(award.awarded_amount, { currency: facts.currency, precision: "cents" })
+    : committed;
   return <div className="text-sm">
-    <p>Award limit {formatCurrencyTotals(comparableFundingTotals(facts, "ceiling"))}. Match {formatCurrencyTotals(comparableFundingTotals(facts, "match"))}.</p>
+    <p>Award limit {limit}.{facts.released ? ` Committed ${committed}.` : ""} Match {formatCurrencyTotals(comparableFundingTotals(facts, "match"))}.</p>
     {facts.reasons.map((reason) => <p key={reason}>{reason}</p>)}
   </div>;
 }

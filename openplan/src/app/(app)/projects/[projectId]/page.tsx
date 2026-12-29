@@ -1196,6 +1196,7 @@ export default async function ProjectDetailPage({
 
       <PageTabPanel tabKey="overview" active={activeTab === "overview"}>
         <ProjectOverviewTab
+          currentFunding={projectFundingProfileReadFailed || fundingAwardsReadFailed || fundingAwardsPending ? undefined : fundingStackSummary}
           contractSection={
             <ProjectContracts projectId={project.id} workspaceId={project.workspace_id} rows={contractRows} role={projectRole} />
           }

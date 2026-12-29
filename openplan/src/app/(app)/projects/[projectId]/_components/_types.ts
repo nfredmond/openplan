@@ -140,6 +140,8 @@ export type MilestoneRow = {
   target_date: string | null;
   actual_date: string | null;
   notes: string | null;
+  funding_award_id?: string | null;
+  funding_awards?: SubmittalRow["funding_awards"];
   /** Set when an award's terms made this row: the award owns its title and dates. */
   handoff_origin_revision_id?: string | null;
   /** Made by award terms that have since changed and no longer hold it, or by an award the funder rescinded. */

@@ -14,7 +14,7 @@ import { CLOSED_MILESTONE_STATUS } from "@/lib/work/deadlines";
 
 /** Add this to every milestone read that lists or counts dates. It holds `CURRENT_TERMS_SELECT`, written out so the column check can read it. */
 export const MILESTONE_AWARD_SELECT =
-  "funding_awards(obligated_on, spending_status, current_handoff_revision_id, current_terms:funding_award_handoff_revisions!funding_awards_current_handoff_revision_id_id_project_id_w_fkey(state:terms->issuanceDisposition->>state))";
+  "funding_awards(obligated_on, spending_status, title, current_handoff_revision_id, current_terms:funding_award_handoff_revisions!funding_awards_current_handoff_revision_id_id_project_id_w_fkey(state:terms->issuanceDisposition->>state))";
 
 type Row = Record<string, unknown>;
 

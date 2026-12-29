@@ -62,7 +62,7 @@ describe("ProjectEstimatedCostEditor", () => {
       />
     );
 
-    expect(screen.getByText(/separate from the funding need, awards and project budget/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Separate from the funding need, awards and project budget[.]$/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Planning-level cost estimate/i }).closest("article")).toHaveClass("min-w-0", "max-w-full");
     expect(screen.getByLabelText(/Project candidates CSV/i)).toHaveClass("min-w-0", "max-w-full");
     fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "1200000" } });

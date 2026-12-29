@@ -39,7 +39,8 @@ import {
   opportunityDecisionTiming,
   resolveOpportunityPursuitKind,
 } from "@/lib/grants/page-helpers";
-import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
+import { fundingClosing, isApplicationOutstanding } from "@/lib/operations/funding-decision-status";
+import { isDeadlinePast, formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 type NormalizedOpportunity = FundingOpportunityRow & {
   program: { id: string; title: string; funding_classification: string | null } | null;
@@ -97,7 +98,12 @@ export function GrantsOpportunityRegistryCard({
   const programHref = opportunity.program
     ? `/programs/${opportunity.program.id}#program-funding-opportunities`
     : null;
-  const closesSoon = isOpportunityClosingSoon(opportunity);
+  const now = new Date();
+  const closesSoon = isOpportunityClosingSoon(opportunity, now, calendar);
+  const overdue = isApplicationOutstanding({
+    decisionState: opportunity.decision_state, opportunityStatus: opportunity.opportunity_status,
+    awardRecorded: opportunity.awardRecorded, has_source_backed_issuance: opportunity.has_source_backed_issuance,
+  }) && isDeadlinePast(fundingClosing(opportunity.closes_at), now, calendar ?? null);
   const decisionTiming = opportunityDecisionTiming(opportunity);
   const pursuitKind = resolveOpportunityPursuitKind(opportunity);
   const formatRules = pursuitKind === "proposal" ? opportunity.submission_format_note : null;
@@ -137,10 +143,11 @@ export function GrantsOpportunityRegistryCard({
           <StatusBadge tone={pursuitKind === "proposal" ? "info" : "neutral"}>
             {PURSUIT_KIND_LABELS[pursuitKind]}
           </StatusBadge>
-          {fundingOpportunityBadges(opportunity).map((badge) => (
+          {fundingOpportunityBadges(overdue ? { ...opportunity, opportunity_status: "closed" } : opportunity).map((badge) => (
             <StatusBadge key={badge.label} tone={badge.tone}>{badge.label}</StatusBadge>
           ))}
           {isFocused ? <StatusBadge tone="info">Selected</StatusBadge> : null}
+          {overdue ? <StatusBadge tone="danger">Application overdue</StatusBadge> : null}
           {closesSoon ? <StatusBadge tone="warning">Closing soon</StatusBadge> : null}
           {decisionTiming === "soon" ? <StatusBadge tone="warning">Decision due soon</StatusBadge> : null}
           {decisionTiming === "overdue" ? <StatusBadge tone="danger">Decision overdue</StatusBadge> : null}

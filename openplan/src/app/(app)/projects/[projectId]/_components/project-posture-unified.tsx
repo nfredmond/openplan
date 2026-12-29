@@ -1,5 +1,6 @@
-import { GAP_LEAVES_OUT, fundingWords } from "@/lib/projects/funding";
+import { GAP_LEAVES_OUT, fundingWords, type ProjectFundingStackSummary } from "@/lib/projects/funding";
 import { planAwardAmounts } from "@/lib/grants/award-currency";
+import { releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import { Compass, Plane } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -13,6 +14,7 @@ import { fmtCurrency, fmtDateTime, type Tone } from "./_helpers";
 
 type ProjectPostureUnifiedProps = {
   rtpPosture: ProjectRtpPosture | null;
+  currentFunding?: ProjectFundingStackSummary;
   rtpPostureUpdatedAt: string | null;
   aerialPosture: AerialProjectPosture | null;
   aerialPostureUpdatedAt: string | null;
@@ -37,12 +39,16 @@ function toneForFundingStackStatus(status: string): Tone {
 }
 
 export function ProjectPostureUnified({
-  rtpPosture,
+  rtpPosture: saved,
+  currentFunding,
   rtpPostureUpdatedAt,
   aerialPosture,
   aerialPostureUpdatedAt,
   timeZone,
 }: ProjectPostureUnifiedProps) {
+  // Older saved totals include money given back. Keep the record intact and show the live calculation here.
+  const live = saved && currentFunding && (currentFunding.committedReleasedAmount || currentFunding.comparableFunding?.released?.length);
+  const rtpPosture = live ? currentFunding : saved;
   const hasRtp = rtpPosture !== null;
   const hasAerial = aerialPosture !== null;
 
@@ -68,7 +74,8 @@ export function ProjectPostureUnified({
           <div className="module-section-heading">
             <h2 className="module-section-title">Recorded funding and aerial evidence</h2>
             <p className="module-section-description">
-              Saved by the last closeout, invoice update or evidence package. Not recalculated when you open this page.
+              {live ? "Funding reflects current awards. Aerial evidence is shown as saved."
+                : "Saved by the last closeout, invoice update or evidence package. Not recalculated when you open this page."}
             </p>
           </div>
         </div>
@@ -86,11 +93,11 @@ export function ProjectPostureUnified({
                 </StatusBadge>
               </div>
               <p className="text-label text-muted-foreground">
-                Last updated {fmtDateTime(rtpPostureUpdatedAt, timeZone)}
+                {live ? "Current funding" : `Last updated ${fmtDateTime(rtpPostureUpdatedAt, timeZone)}`}
               </p>
             </div>
             <p className="mt-2 text-sm font-medium leading-relaxed text-foreground">
-              {rtpPosture.comparableFunding ? planAwardAmounts(rtpPosture.comparableFunding) : <>Committed {fmtCurrency(rtpPosture.committedFundingAmount)} ·{" "}
+              {rtpPosture.comparableFunding ? planAwardAmounts(rtpPosture.comparableFunding) : <>Committed {fmtCurrency(rtpPosture.committedFundingAmount)}{releasedAtCloseoutAside(rtpPosture)} ·{" "}
               {rtpPosture.fundingNeedAmount ? (
                 <>
                   remaining gap{" "}

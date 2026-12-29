@@ -58,6 +58,8 @@ export type MyWorkBoardProps = {
   items: MyWorkItem[];
   perSource: MyWorkResult["perSource"];
   limitPerSource: number;
+  /** The sources that filled their share of the list, so more may exist (`cappedSourceLabels`). */
+  mayHaveMore?: readonly string[];
   /** The queue's read-failure sentence, or null when everything loaded. */
   readFailureSummary: string | null;
   roster: ProjectAssigneeRoster;
@@ -166,6 +168,7 @@ export function MyWorkBoard({
   items,
   perSource,
   limitPerSource,
+  mayHaveMore,
   readFailureSummary,
   roster,
   departedIncludedInUnassigned,
@@ -220,7 +223,7 @@ export function MyWorkBoard({
           </>
         }
       >
-        <p className="module-section-description">{describeMyWorkOrdering(limitPerSource)}</p>
+        <p className="module-section-description">{describeMyWorkOrdering(limitPerSource, mayHaveMore)}</p>
         {calendarNotice && <p className="module-note">{calendarNotice}</p>}
         {readFailureSummary ? (
           <p className="module-alert" role="status">

@@ -107,7 +107,7 @@ export function buildProjectTimelineItems({
       id: `milestone-${item.id}`,
       type: "milestone",
       title: item.title,
-      description: item.summary || item.notes || "Milestone added to project.",
+      description: [item.summary || item.notes || "Milestone added to project.", item.funding_award_id ? `Award ${submittalAwardTitle(item)}` : null].filter(Boolean).join(" · "),
       at: item.actual_date || item.target_date || item.created_at,
       badge: `Milestone · ${item.withdrawn ? withdrawnLabel(item.withdrawn) : recordCodeLabel(item.status)}`,
       tone: item.withdrawn ? "neutral" : toneForMilestoneStatus(item.status),

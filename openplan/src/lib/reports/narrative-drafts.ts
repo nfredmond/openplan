@@ -1,4 +1,4 @@
-import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
+import { comparableFundingDisclosure, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 /**
  * Document narrative drafts — the storage/typing layer for AI-drafted,
  * operator-ACCEPTED narrative blocks (document_narrative_drafts, migration
@@ -200,7 +200,7 @@ function fundingSnapshotClaims(snapshot: ProjectFundingSnapshot, projectName: st
     `${projectName} funding posture at this moment: ${snapshot.label} — ${snapshot.reason}`,
     `${projectName} funding pipeline posture: ${snapshot.pipelineLabel} — ${snapshot.pipelineReason}`,
     `${projectName} reimbursement posture: ${snapshot.reimbursementLabel} — ${snapshot.reimbursementReason}`,
-    `${projectName} committed award dollars: ${formatAmount(snapshot.committedFundingAmount)} across ${snapshot.awardCount} award record(s).`,
+    `${projectName} committed award dollars: ${formatAmount(snapshot.committedFundingAmount)}${releasedAtCloseoutAside(snapshot)} across ${snapshot.awardCount} award record(s).`,
     snapshot.fundingNeedAmount !== null && snapshot.fundingNeedAmount > 0
       ? `${projectName} recorded funding need: ${formatAmount(snapshot.fundingNeedAmount)}.`
       : null,

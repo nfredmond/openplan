@@ -108,6 +108,7 @@ import {
   MEASURE_CLAIM_SWEEP_COLUMNS,
 } from "@/lib/measures/claims";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
+import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import { GRANT_DECISION_LABEL, fundingClosing, fundingClosingText, fundingDeadlineFacts, isApplicationOutstanding, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import { awardSpendByDue } from "@/lib/my-work/sources";
 import { ID_FILTER_BATCH_SIZE, inBatches, readEveryPage, readEveryPageByIds, type PagedReadPage } from "@/lib/supabase/paged-read";
@@ -647,13 +648,14 @@ const submittalsSource: SweepSource = {
  * unread reminder keeps up with a closing that has passed or been changed. The
  * stored sentence is shown only when the grant cannot be read.
  */
-function grantDecisionReminder(row: Record<string, unknown>, now: Date, timeZone: string) {
+function grantDecisionReminder(row: Record<string, unknown>, now: Date, calendar: WorkspaceCalendar | null) {
+  const timeZone = zoneOf(calendar);
   const facts = fundingDeadlineFacts(row);
   const dueDay = calendarDayOf(facts.decisionDueAt, timeZone);
   if (!dueDay) return null;
   const isOverdue = isTimestampPast(facts.decisionDueAt, now);
   const agency = asString(row.agency_name);
-  const otherDate = fundingClosingText(facts, now, timeZone);
+  const otherDate = fundingClosingText(facts, now, timeZone, calendar);
   const sentence = deadlineSentence(
     agency ? `${GRANT_DECISION_LABEL} on the ${agency} opportunity` : GRANT_DECISION_LABEL,
     null,
@@ -704,8 +706,8 @@ const grantDecisionsSource: SweepSource = {
       const dueOn = workDeadlineDueOn(asString(row.decision_due_at));
       const recipient = asString(row.created_by);
       if (!workspaceId || !dueOn || !recipient) return [];
-      if (wasPastWhenEntered(asString(row.decision_due_at), asString(row.created_at))) return [];
-      const reminder = grantDecisionReminder(row, now, zoneOf(calendarFor(workspaceId)));
+      if (wasPastWhenEntered(asString(row.decision_due_at), asString(row.created_at), calendarFor(workspaceId))) return [];
+      const reminder = grantDecisionReminder(row, now, calendarFor(workspaceId));
       if (!reminder) return [];
       return [
         {
@@ -727,11 +729,12 @@ const grantDecisionsSource: SweepSource = {
  * What an application reminder says, on the workspace's calendar. Like `grantDecisionReminder`, the sweep
  * stores it and the inbox says it again from the call as it stands, so a new time on the same day is shown.
  */
-function grantApplicationReminder(row: Record<string, unknown>, now: Date, timeZone: string) {
+function grantApplicationReminder(row: Record<string, unknown>, now: Date, calendar: WorkspaceCalendar | null) {
+  const timeZone = zoneOf(calendar);
   const closesAt = fundingClosing(asString(row.closes_at));
   const dueDay = calendarDayOf(closesAt, timeZone);
   if (!closesAt || !dueDay) return null;
-  const isOverdue = isTimestampPast(closesAt, now);
+  const isOverdue = isDeadlinePast(closesAt, now, calendar);
   const closes = formatRecordedMoment(closesAt, timeZone) ?? dueDay;
   return {
     dueDay,
@@ -758,8 +761,8 @@ const grantApplicationsSource: SweepSource = {
     const dueOn = workDeadlineDueOn(asString(row.closes_at));
     const recipient = asString(row.created_by);
     if (!workspaceId || !dueOn || !recipient) return [];
-    if (wasPastWhenEntered(fundingClosing(asString(row.closes_at)), asString(row.created_at))) return [];
-    const reminder = grantApplicationReminder(row, now, zoneOf(calendarFor(workspaceId)));
+    if (wasPastWhenEntered(fundingClosing(asString(row.closes_at)), asString(row.created_at), calendarFor(workspaceId))) return [];
+    const reminder = grantApplicationReminder(row, now, calendarFor(workspaceId));
     if (!reminder) return [];
     return [{
       workspace_id: workspaceId,
@@ -796,7 +799,7 @@ function awardObligationReminder(row: Record<string, unknown>, now: Date, timeZo
     needsReview: Boolean(review),
     body: review
       ? `Review recorded obligation deadline ${formatWorkDeadlineDate(dueDay) ?? dueDay}${isOverdue ? ", which has passed" : ""}. ${review}`
-      : `${deadlineSentence("Award funds must be obligated", null, dueDay, isOverdue)} You recorded this award; obligation deadlines carry no assignee.`,
+      : `${deadlineSentence("Obligation deadline", null, dueDay, isOverdue)} You recorded this award; obligation deadlines carry no assignee.`,
   };
 }
 
@@ -1041,10 +1044,10 @@ export function expenditureAtRiskSentence(
     return "No awarded amount is recorded on this award, so OpenPlan cannot say how much is at risk.";
   }
   if (remaining > 0) {
-    return `${reminderMoney(remaining, currencyCode)} of this award is authorized and not yet claimed.`;
+    return `${reminderMoney(remaining, currencyCode)} of this award remains unclaimed.`;
   }
   if (remaining === 0) {
-    return "Every authorized dollar on this award has already been claimed.";
+    return "The full award amount has been claimed.";
   }
   return `Claims against this award already exceed the recorded award ceiling by ${reminderMoney(
     Math.abs(remaining),
@@ -1052,11 +1055,10 @@ export function expenditureAtRiskSentence(
   )}.`;
 }
 
-const spendByNoun = (title: string) => `Funds on ${title} must be expended`;
-const spendBySentence = (title: string, day: string, isOverdue: boolean) =>
-  deadlineSentence(spendByNoun(title), null, day, isOverdue);
-/** Every way `deadlineSentence` has said a date. Until November 2026 a long dash came first. */
-const STORED_DATE = /^(?: \u2014|,)? (?:was )?due [A-Z][a-z]{2} \d{1,2}, \d{4}(?: and is now overdue)?\./;
+function spendBySentence(day: string, isOverdue: boolean) {
+  const when = formatWorkDeadlineDate(day) ?? day;
+  return isOverdue ? `The spend-by deadline was ${when}. It is overdue.` : `The spend-by deadline is ${when}.`;
+}
 
 /** The day an award's money lapses and whether it has passed, as My Work reads the same column. */
 function awardSpendBy(row: Record<string, unknown>, now: Date, calendar: WorkspaceCalendar | null) {
@@ -1102,7 +1104,7 @@ const awardExpendituresSource: SweepSource = {
           project_id: asString(row.project_id),
           due_on: dueOn,
           title,
-          body: `${spendBySentence(title, due.dueDay, due.isOverdue)} ${atRisk} You recorded this award; expenditure deadlines carry no assignee.`,
+          body: `${spendBySentence(due.dueDay, due.isOverdue)} ${atRisk} You recorded this award; expenditure deadlines carry no assignee.`,
           ...due,
         },
       ];
@@ -1368,6 +1370,7 @@ type SweepQuery = PromiseLike<SweepReadResult> & {
   is(column: string, value: null): SweepQuery;
   or(filter: string): SweepQuery;
   not(column: string, operator: string, value: unknown): SweepQuery;
+  gt(column: string, value: string): SweepQuery;
   lte(column: string, value: string): SweepQuery;
   in(column: string, values: readonly string[]): SweepQuery;
   order(column: string, options: { ascending: boolean }): SweepQuery;
@@ -1530,11 +1533,20 @@ function digestBody(
   appOrigin: string | null
 ): string {
   const { toReview, overdue, upcoming } = digestBuckets(items);
+  for (const section of [toReview, overdue, upcoming]) {
+    section.sort((a, b) => (a.dueDay ?? a.due_on).localeCompare(b.dueDay ?? b.due_on));
+  }
   // One record can have two dates, so the line says which one this is.
+  const dates = new Map<string, string>();
+  const date = (item: Candidate) => {
+    const day = item.dueDay ?? item.due_on;
+    if (!dates.has(day)) dates.set(day, formatWorkDeadlineDate(day) ?? day);
+    return dates.get(day);
+  };
   const line = (item: Candidate) =>
-    `  - ${REMINDER_KIND_LABELS[item.kind]}, ${formatWorkDeadlineDate(item.dueDay ?? item.due_on) ?? item.due_on}: ${item.title}${item.otherDate ? `. ${item.otherDate}` : ""}`;
+    `  - ${REMINDER_KIND_LABELS[item.kind]}, ${date(item)}: ${item.title}${item.otherDate ? `. ${item.otherDate}` : ""}`;
   const reviewLine = (item: Candidate) =>
-    `  - ${item.title}, obligation deadline ${formatWorkDeadlineDate(item.dueDay ?? item.due_on) ?? item.due_on}${item.isOverdue ? " (passed)" : ""}`;
+    `  - ${item.title}, obligation deadline ${date(item)}${item.isOverdue ? " (passed)" : ""}`;
 
   const parts: string[] = [
     workspaceName
@@ -1543,15 +1555,19 @@ function digestBody(
     "",
   ];
   if (overdue.length > 0) {
-    parts.push(`Overdue (${overdue.length}):`, ...overdue.map(line), "");
+    parts.push(`Overdue (${overdue.length}):`);
+    for (const item of overdue) parts.push(line(item));
+    parts.push("");
   }
   if (upcoming.length > 0) {
-    parts.push(`Due in the next ${horizonDays} days (${upcoming.length}):`, ...upcoming.map(line), "");
+    parts.push(`Due in the next ${horizonDays} days (${upcoming.length}):`);
+    for (const item of upcoming) parts.push(line(item));
+    parts.push("");
   }
   if (toReview.length > 0) {
+    parts.push(`Closed awards to review (${toReview.length}):`);
+    for (const item of toReview) parts.push(reviewLine(item));
     parts.push(
-      `Closed awards to review (${toReview.length}):`,
-      ...toReview.map(reviewLine),
       "Closing an award does not show whether this deadline was met. Check the award terms and obligation records.",
       ""
     );
@@ -1595,16 +1611,21 @@ export async function sweepWorkDeadlines(
   const preferences = new Map<string, WorkspaceReminderPreference>();
   if (options.horizonDays === undefined) {
     try {
+      // Deleting an earlier workspace must never shift an opt-out past the next page.
+      let after: string | null = null;
       const read = await readEveryPage<Record<string, unknown>>(async (from, to) => {
-        const page = (await client
-          .from("workspace_reminder_preferences")
-          .select("workspace_id, advance_days, email_digest_enabled")
-          .order("workspace_id", { ascending: true })
-          .range(from, to)) as PagedReadPage<Record<string, unknown>>;
+        let query = client.from("workspace_reminder_preferences")
+          .select("workspace_id, advance_days, email_digest_enabled");
+        if (after) query = query.gt("workspace_id", after);
+        const page = (await query.order("workspace_id", { ascending: true })
+          .range(0, to - from)) as PagedReadPage<Record<string, unknown>>;
+        if (page.error || !Array.isArray(page.data)) throw new Error("Reminder settings could not be read.");
         // Kept as each page arrives: a later page that fails does not unsay these.
         for (const row of page.data ?? []) {
           const workspaceId = asString(row.workspace_id);
-          if (workspaceId) preferences.set(workspaceId, parseReminderPreference(row, workspaceId));
+          if (!workspaceId || (after && workspaceId <= after)) throw new Error("Reminder settings are out of order.");
+          preferences.set(workspaceId, parseReminderPreference(row, workspaceId));
+          after = workspaceId;
         }
         return page;
       }, { pageSize: options.pageSize, ...TO_THE_END });
@@ -1613,10 +1634,8 @@ export async function sweepWorkDeadlines(
       preferencesUnavailable = true;
     }
   }
-  const horizonDays = options.horizonDays ?? Math.max(
-    DEFAULT_REMINDER_ADVANCE_DAYS,
-    ...[...preferences.values()].map((preference) => preference.advanceDays)
-  );
+  let horizonDays = options.horizonDays ?? DEFAULT_REMINDER_ADVANCE_DAYS;
+  for (const preference of preferences.values()) horizonDays = Math.max(horizonDays, preference.advanceDays);
   const appOrigin = options.appOrigin ?? null;
   const loadRoster = options.loadRoster ?? loadWorkspaceRoster;
 
@@ -1701,7 +1720,7 @@ export async function sweepWorkDeadlines(
     }
     outcome.candidates = filtered.length;
     perSource[source.kind] = outcome;
-    candidates.push(...filtered);
+    for (const candidate of filtered) candidates.push(candidate);
   }
 
   const result: WorkSweepResult = {
@@ -1772,7 +1791,7 @@ export async function sweepWorkDeadlines(
         result.writeError = write.error.message ?? "the database returned no reason";
         break;
       }
-      outcomes.push(...readReminderWriteOutcomes(write.data, batch));
+      for (const outcome of readReminderWriteOutcomes(write.data, batch)) outcomes.push(outcome);
     }
   } catch (error) {
     result.writeError = error instanceof Error ? error.message : "the reminder write threw";
@@ -1878,6 +1897,7 @@ export type WorkNotificationInboxRow = {
   title: string;
   body: string;
   opportunity?: { id: string; workspaceId: string };
+  record?: { label: "award" | "invoice"; workspaceId: string; href: string };
   projectId: string | null;
   createdAt: string | null;
   calendar?: WorkspaceCalendar | null;
@@ -1915,9 +1935,8 @@ type InboxQuery = PromiseLike<PagedReadPage<Record<string, unknown>>> & {
 };
 
 /**
- * Check the records a page at a time until one more current notice proves there
- * is another page. A scan stopped by its page limit keeps what it found and says
- * there is more.
+ * Read through the dates that can sort into the last place on screen. A scan
+ * stopped by its page limit keeps what it found and says there is more.
  */
 async function currentNotices(supabase: unknown, recipientUserId: string, limit: number, now: Date) {
   const client = supabase as InboxReadClient;
@@ -1926,6 +1945,8 @@ async function currentNotices(supabase: unknown, recipientUserId: string, limit:
   const current = [];
   let from = 0;
   let total = 0;
+  let through: string | null = null;
+  let run: unknown;
   for (let page = 0; page < INBOX_MAX_PAGES; page++) {
     const { data, error, count } = await client
       .from("work_notifications")
@@ -1933,6 +1954,7 @@ async function currentNotices(supabase: unknown, recipientUserId: string, limit:
       .eq("recipient_user_id", recipientUserId)
       .eq("is_read", false)
       .order("created_at", { ascending: false })
+      .order("due_on", { ascending: true })
       .order("id", { ascending: false })
       .range(from, from + ID_FILTER_BATCH_SIZE - 1);
     if (error || !data) throw new Error(error?.message ?? "The reminder read returned no records.");
@@ -1941,11 +1963,12 @@ async function currentNotices(supabase: unknown, recipientUserId: string, limit:
       shownApplications.clear();
       seen.clear();
       current.length = 0;
+      through = null;
       from = total = 0;
       continue;
     }
     total = count ?? total;
-    if (!data.length) return { current, truncated: false };
+    if (!data.length) return { current, truncated: current.length > limit };
     const stored = data.filter(row => !seen.has(String(row.id)));
     const { todayFor, calendarFor } = await loadSweepCalendars(
       supabase as WorkSweepClient,
@@ -1960,15 +1983,22 @@ async function currentNotices(supabase: unknown, recipientUserId: string, limit:
       const id = String(row.id);
       seen.add(id);
       if (awards.obsoleteIds.has(id) || grants.obsoleteIds.has(id)) continue;
+      // UTC keys can move a day in either direction on the displayed calendar.
+      // Finish that overlap within this run before choosing which rows to show.
+      if (current.length >= limit && (!through || row.created_at !== run
+        || !row.due_on || String(row.due_on) > through)) return { current, truncated: true };
       const subject = String(row.subject_id);
       current.push({
         row, calendar: calendarFor(rowWorkspaceId(row) ?? ""),
-        grant: grants.byId.get(subject), award: awards.byId.get(subject), report: awards.reports.get(subject),
+        grant: grants.byId.get(subject), award: awards.byId.get(subject), report: awards.reports.get(subject), invoice: awards.invoices.get(subject),
       });
-      if (current.length > limit) return { current, truncated: true };
+      if (current.length === limit && row.due_on) {
+        run = row.created_at;
+        through = addDays(String(row.due_on), 2);
+      }
     }
     from += data.length;
-    if (from === count) return { current, truncated: false };
+    if (from === count) return { current, truncated: current.length > limit };
   }
   if (current.length) return { current, truncated: true };
   throw new Error("The unread reminders could not all be checked.");
@@ -1995,30 +2025,45 @@ export async function loadWorkNotifications(
   try {
     const now = new Date();
     const { current, truncated } = await currentNotices(supabase, recipientUserId, limit, now);
-    const listed = current.slice(0, limit);
-    const actorName = await loadActorNames(listed.map(item => item.row), recipientUserId, options.loadRoster);
-
-    const rows = listed.map(({ row, calendar, grant, award, report }): WorkNotificationInboxRow => {
+    const actorName = await loadActorNames(current.map(item => item.row), recipientUserId, options.loadRoster);
+    const overdue = new Set<string>();
+    const rows = current.map(({ row, calendar, grant, award, report, invoice }): WorkNotificationInboxRow => {
       const kind = asString(row.kind);
       const timeZone = zoneOf(calendar);
       const said = grant && kind === "grant_decision_due"
-        ? grantDecisionReminder(grant, now, timeZone)
+        ? grantDecisionReminder(grant, now, calendar)
         : grant && kind === "grant_application_due"
-        ? grantApplicationReminder(grant, now, timeZone)
+        ? grantApplicationReminder(grant, now, calendar)
         : award && kind === "award_obligation_due"
           ? awardObligationReminder(award, now, timeZone)
-          : award && kind === "award_expenditure_due"
-            ? storedSpendByReminder(row, award, now, calendar)
-            : null;
-      const dueOn = said?.dueDay ?? asString(row.due_on);
-      let body = said?.body ?? reminderBody(row, timeZone, actorName);
+          : null;
+      // The stored balance described the sweep. Later claims can change it without changing the deadline.
+      const spendBy = award && kind === "award_expenditure_due" ? awardSpendBy(award, now, calendar) : null;
+      const dueOn = said?.dueDay ?? spendBy?.dueDay ?? asString(row.due_on);
+      if (said?.isOverdue ?? spendBy?.isOverdue ?? isDeadlinePast(dueOn, now, calendar)) overdue.add(String(row.id));
+      let body = kind === "award_expenditure_due"
+        ? spendBy ? spendBySentence(spendBy.dueDay, spendBy.isOverdue) : "Check the award for the current spend-by date."
+        : said?.body ?? reminderBody(row, timeZone, actorName);
       if (kind === "submittal_due" && report) {
         if (body.endsWith(RESCISSION_NOTICE)) body = body.slice(0, -RESCISSION_NOTICE.length);
         if (submittalAwardRescinded(report)) body += RESCISSION_NOTICE;
       }
+      // Only a current record returned by the recipient's own client can supply a destination.
+      const workspaceId = asString(row.workspace_id);
+      const subjectId = asString(row.subject_id);
+      const projectId = asString(award?.project_id);
+      let record: WorkNotificationInboxRow["record"];
+      if (workspaceId && subjectId && row.subject_table === "funding_awards" && award?.workspace_id === workspaceId
+          && projectId && (kind === "award_obligation_due" || kind === "award_expenditure_due")) {
+        record = { label: "award", workspaceId, href: `/projects/${encodeURIComponent(projectId)}?tab=funding#funding-award-${encodeURIComponent(subjectId)}` };
+      }
+      if (workspaceId && subjectId && row.subject_table === "billing_invoice_records" && invoice?.workspace_id === workspaceId && kind === "invoice_due") {
+        record = { label: "invoice", workspaceId, href: buildInvoiceTriageHref({ workspaceId, invoiceId: subjectId, linkage: "all", overdue: "all" }) };
+      }
       const common = {
         id: String(row.id),
-        title: asString(row.title) ?? "(untitled reminder)",
+        title: (record?.label === "award" && asString(award?.title)) || asString(row.title) || "(untitled reminder)",
+        ...(record ? { record } : {}),
         calendar,
         body,
         ...(row.subject_table === "funding_opportunities" && asString(row.subject_id) && asString(row.workspace_id)
@@ -2036,35 +2081,14 @@ export async function loadWorkNotifications(
       return { ...common, kind: reminderKind, dueOn };
     });
 
-    return { ok: true, rows, truncated };
+    // Keep new runs first. A timed closing can already be overdue on a day that is still open.
+    rows.sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "")
+      || Number(overdue.has(b.id)) - Number(overdue.has(a.id)) || (a.dueOn ?? "9999-12-31").localeCompare(b.dueOn ?? "9999-12-31"));
+    return { ok: true, rows: rows.slice(0, limit), truncated };
   } catch (error) {
     const message = error instanceof Error ? error.message : "the reminder read threw";
     return { ok: false, pending: looksLikePendingSchema(message), message };
   }
-}
-
-/**
- * A stored spend-by reminder with its date said again on the workspace's
- * calendar. The amount at risk stays as it was stored: it is the ledger's figure
- * and the inbox does not read invoices.
- */
-function storedSpendByReminder(
-  row: Record<string, unknown>,
-  award: Record<string, unknown>,
-  now: Date,
-  calendar: WorkspaceCalendar | null
-) {
-  const due = awardSpendBy(award, now, calendar);
-  const body = asString(row.body) ?? "";
-  if (!due) return null;
-  const title = asString(row.title) ?? "";
-  const noun = spendByNoun(title);
-  return {
-    dueDay: due.dueDay,
-    body: body.startsWith(noun)
-      ? noun + body.slice(noun.length).replace(STORED_DATE, () => spendBySentence(title, due.dueDay, due.isOverdue).slice(noun.length))
-      : body,
-  };
 }
 
 type ActorName = (workspaceId: string | null, actorUserId: string) => string;

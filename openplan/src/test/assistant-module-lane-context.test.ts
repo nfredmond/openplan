@@ -224,6 +224,7 @@ describe("module lane loaders", () => {
     expect(opportunityQuery.filters).toContainEqual(["workspace_id", "ws-grants-1"]);
     const awardQuery = findQuery(supabase, "funding_awards");
     expect(awardQuery.select).toBe(MODULE_LANE_FUNDING_AWARD_COLUMNS);
+    expect(awardQuery.select).toContain("spending_status, closure_basis, closure_released_amount");
     expect(awardQuery.filters).toContainEqual(["workspace_id", "ws-grants-1"]);
     expect(context.unreadable ?? []).toEqual([]);
   });

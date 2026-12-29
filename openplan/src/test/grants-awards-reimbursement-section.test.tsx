@@ -154,7 +154,7 @@ describe("Grants reimbursement closure presentation", () => {
     render(<GrantsAwardsReimbursementSection {...props()} />);
     expect(screen.getByText("Financially closed")).toBeInTheDocument();
     expect(screen.getByText("Closed with balance released")).toBeInTheDocument();
-    expect(screen.getByText("Recorded award ceilings $200,000.00")).toBeInTheDocument();
+    expect(screen.getByText("Committed $105,000.00 ($95,000.00 released at closeout)")).toBeInTheDocument();
     expect(screen.getByText("Match $50,000.00")).toBeInTheDocument();
     expect(screen.queryByText(/Recorded award ceilings: Unassessed/)).toBeNull();
     expect(screen.getByText(/Award limits do not authorize spending/)).toBeInTheDocument();
@@ -291,7 +291,7 @@ describe("Grants reimbursement closure presentation", () => {
     expect(screen.queryByText("Next obligation date not recorded")).toBeNull();
     expect(screen.queryByText(/Check currency, cost year and award terms/)).toBeNull();
     if (field === "current_handoff_revision_id") {
-      expect(screen.getByText("Recorded award ceilings CA$200,000.00")).toBeInTheDocument();
+      expect(screen.getByText("Committed CA$105,000.00 (CA$95,000.00 released at closeout)")).toBeInTheDocument();
       expect(screen.getByText("Match CA$50,000.00")).toBeInTheDocument();
     } else {
       expect(screen.getByText(/^Recorded award ceilings Unassessed/)).toBeInTheDocument();

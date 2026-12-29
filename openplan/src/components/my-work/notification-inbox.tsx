@@ -65,16 +65,16 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
   const [busy, setBusy] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
-  async function openOpportunity(opportunity: { id: string; workspaceId: string }, key: string) {
+  async function openRecord(workspaceId: string, href: string, key: string) {
     if (!(await canSwitch())) return;
     setBusy(key);
     setFailure(null);
     try {
-      await chooseWorkspace(opportunity.workspaceId);
-      router.push(`/grants?focusOpportunityId=${encodeURIComponent(opportunity.id)}#funding-opportunity-${encodeURIComponent(opportunity.id)}`);
+      await chooseWorkspace(workspaceId);
+      router.push(href);
       router.refresh();
     } catch {
-      setFailure("The opportunity's workspace could not be opened. Reload and try again.");
+      setFailure("The workspace could not be opened. Reload and try again.");
     } finally {
       setBusy(null);
     }
@@ -249,10 +249,15 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
               <p className="module-record-summary">{row.body}</p>
             </div>
             <div className="module-record-actions">
-              {row.opportunity ? (
+              {row.opportunity || row.record ? (
                 <Button type="button" variant="outline" size="sm" disabled={busy !== null}
-                  onClick={() => openOpportunity(row.opportunity!, row.id)}>
-                  Open opportunity
+                  onClick={() => {
+                    if (row.record) return openRecord(row.record.workspaceId, row.record.href, row.id);
+                    if (!row.opportunity) return;
+                    const id = encodeURIComponent(row.opportunity.id);
+                    return openRecord(row.opportunity.workspaceId, `/grants?focusOpportunityId=${id}#funding-opportunity-${id}`, row.id);
+                  }}>
+                  Open {row.record?.label ?? "opportunity"}
                 </Button>
               ) : null}
               <Button
@@ -260,6 +265,7 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
                 variant="ghost"
                 size="sm"
                 disabled={busy !== null}
+                aria-label={`Mark read for ${row.title}, ${REMINDER_KIND_LABELS[row.kind] ?? "Reminder"}`}
                 data-mark-read
                 onClick={() => markRead({ notificationId: row.id }, row.id)}
               >
