@@ -328,7 +328,7 @@ describe("the plan's pages show times the way the plan list does", () => {
     status: "generated", generated_at: "2026-04-14T07:00:00.000Z", latest_artifact_kind: "html",
     updated_at: "2026-04-14T07:00:00.000Z",
   };
-  const LIST_TIME = "April 14, 2026 at 07:00 (UTC)";
+  const LIST_TIME = "Apr 14, 2026, 7:00 AM UTC";
 
   beforeEach(() => {
     tableResults.workspaces = { data: { time_zone: null, home_country_code: "US" }, error: null };
@@ -349,14 +349,14 @@ describe("the plan's pages show times the way the plan list does", () => {
     cleanup();
 
     await renderDocument();
-    expect(screen.getByText("Last changed April 14, 2026 at 06:30 (UTC)")).toBeInTheDocument();
+    expect(screen.getByText("Last changed Apr 14, 2026, 6:30 AM UTC")).toBeInTheDocument();
     expect(document.body.textContent?.match(/time zone is set/g)).toHaveLength(1);
   });
 
   it("uses the workspace's zone, and then says nothing about it", async () => {
     tableResults.workspaces = { data: { time_zone: "America/Chicago" }, error: null };
     await renderDetail();
-    expect(screen.getByText("Report updated April 14, 2026 at 02:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Report updated Apr 14, 2026, 2:00 AM CDT")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/time zone/i);
   });
 
@@ -1329,7 +1329,8 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     const open = () => name === "cycle detail" ? renderDetail("projects") : renderPage();
     await open();
     if (name === "cycle detail") {
-      expect(screen.getByText("Still unfunded").parentElement).toHaveTextContent("Still unfunded01 with no funding need set.");
+      expect(screen.getByText("Still unfunded").parentElement).toHaveTextContent("Still unfundedNot assessed1 with no funding need set.");
+      expect(screen.getByText("Still unfunded").parentElement).not.toHaveTextContent("Coverage could not be assessed");
     } else {
       // Once in the page figures and once in the plan's own row.
       expect(screen.getAllByText("0 funded, 0 likely, 0 with a gap, 1 with no funding need set")).toHaveLength(2);
@@ -1417,7 +1418,7 @@ function expectProjectsFundingUnavailable() {
     expect(within(summary).queryByText(label)).not.toBeInTheDocument();
   }
   expect(summary.querySelectorAll(".module-metric-card")).toHaveLength(0);
-  expect(within(summary).queryByText(/A real gap remains/)).not.toBeInTheDocument();
+  expect(within(summary).queryByText(/A gap remains after committed and likely funding/)).not.toBeInTheDocument();
   expect(within(summary).queryByText(/The invoicing register shows the same invoice records to the cent/)).not.toBeInTheDocument();
   expect(summary).toHaveTextContent("1 project in this plan.");
 }
@@ -1447,6 +1448,32 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
     expect(screen.getByText(/pending a database update/)).toBeInTheDocument();
     expect(screen.queryByText("Partial cycle data unavailable")).not.toBeInTheDocument();
     expectProjectsFundingUnavailable();
+  });
+
+  it("distinguishes likely coverage from committed awards", async () => {
+    seedProjectsFunding();
+    const [award] = tableResults.funding_awards.data as Array<Record<string, unknown>>;
+    award.awarded_amount = 5;
+    await renderDetail("projects");
+    expect(screen.getByText("Still unfunded").parentElement).toHaveTextContent("Committed and likely funding cover every project.");
+  });
+
+  it("does not count a recorded award ceiling as assessed coverage", async () => {
+    seedProjectsFunding();
+    const [award] = tableResults.funding_awards.data as Array<Record<string, unknown>>;
+    Object.assign(award, { latest_handoff_revision_id: "revision-1", current_handoff_revision_id: "revision-1", currency_code: "USD" });
+    await renderDetail("projects");
+    const card = screen.getByText("Still unfunded").parentElement;
+    expect(card).toHaveTextContent("Still unfundedNot assessedCoverage could not be assessed for 1 project.");
+    expect(card).not.toHaveTextContent(/gap remains|cover every project/i);
+
+    // A second project with no need set gets its own note and is not counted in both.
+    cleanup();
+    const [link] = tableResults.project_rtp_cycle_links.data as Array<Record<string, unknown>>;
+    tableResults.project_rtp_cycle_links = { data: [link, { ...link, id: "link-2", project_id: "project-2", projects: { ...link.projects as object, id: "project-2", name: "Second project" } }], error: null };
+    await renderDetail("projects");
+    expect(screen.getByText("Still unfunded").parentElement).toHaveTextContent(
+      "Still unfundedNot assessed1 with no funding need set. Coverage could not be assessed for 1 project.");
   });
 
   it("adds reimbursements across projects to the cent, with no stray remainder", async () => {
@@ -1482,6 +1509,8 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
     expect(within(row).getByText(badge)).toBeInTheDocument();
     expect(summary).toHaveTextContent("See Projects by planning period for costs.");
     expect(row).toHaveTextContent(funding);
+    const gap = within(summary).getByText("Still unfunded").parentElement;
+    expect(gap).toHaveTextContent(populated ? "Committed awards cover every project." : "A gap remains after committed and likely funding.");
     for (const [index, label] of PROJECTS_FUNDING_METRICS.entries()) {
       const card = within(summary).getByText(label).parentElement;
       if (!card) throw new Error(`The ${label} metric card must render`);
@@ -1739,7 +1768,7 @@ describe("the public review window reads on the workspace clock", () => {
     public_review_open_at: "2027-07-01T16:00:00.000Z",
     public_review_close_at: "2027-08-01T00:00:00.000Z",
   };
-  const window = "July 1, 2027 at 09:00 to July 31, 2027 at 17:00 (America/Los_Angeles)";
+  const window = "Jul 1, 2027, 9:00 AM PDT to Jul 31, 2027, 5:00 PM PDT";
 
   beforeEach(() => {
     tableResults.workspaces = { data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null };
@@ -1771,7 +1800,7 @@ describe("the public review window reads on the workspace clock", () => {
   it("says UTC when the workspace calendar could not be read", async () => {
     tableResults.workspaces = { data: null, error: { message: "permission denied for table workspaces" } };
     await renderDocument();
-    expect(screen.getByText("July 1, 2027 at 16:00 to August 1, 2027 at 00:00 (UTC)")).toBeInTheDocument();
+    expect(screen.getByText("Jul 1, 2027, 4:00 PM UTC to Aug 1, 2027, 12:00 AM UTC")).toBeInTheDocument();
     expect(screen.getByText("The workspace time zone could not be read. Times are in UTC.")).toBeInTheDocument();
   });
 });

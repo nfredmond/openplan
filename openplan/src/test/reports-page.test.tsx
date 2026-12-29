@@ -521,8 +521,8 @@ describe("ReportsPage", () => {
 
   it("prints registry and file times on the same workspace calendar", async () => {
     render(await ReportsPage({ searchParams: Promise.resolve({}) }));
-    expect(document.body.textContent).toContain("Updated March 28, 2026 at 16:10 (America/Chicago)");
-    expect(document.body.textContent).toContain("Generated March 28, 2026 at 15:00 (America/Chicago)");
+    expect(document.body.textContent).toContain("Updated Mar 28, 2026, 4:10 PM CDT");
+    expect(document.body.textContent).toContain("Generated Mar 28, 2026, 3:00 PM CDT");
     expect(screen.getByText("Uncovered $500,000, not counting local match")).toBeInTheDocument();
   });
 

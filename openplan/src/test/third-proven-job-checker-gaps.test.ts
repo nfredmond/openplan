@@ -34,7 +34,8 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { formatRecordedMoment, timeZoneInputLabel } from "@/lib/time/workspace-calendar";
+import { formatDateTime } from "@/lib/grants/application-html";
+import { timeZoneInputLabel } from "@/lib/time/workspace-calendar";
 import { stripSourceComments } from "@/test/helpers/source-text";
 import { pdftotextPages, validateCapabilityEvidence, validateProvenJobRecord } from "../../scripts/ops/capability-evidence.mjs";
 import { pdfTextHasPhrase } from "../../scripts/lib/pdf-text-match.mjs";
@@ -96,7 +97,7 @@ describe("the definition's export-time block is the product's own form", () => {
   it("names the zone label and the date-time form the export prints for a workspace with no time zone", () => {
     const rule = JOB.application.exportTime;
     expect(timeZoneInputLabel(null)).toBe(rule.zone);
-    expect(formatRecordedMoment("2026-11-16T15:38:21Z", "UTC", timeZoneInputLabel(null))).toBe(`November 16, 2026 at 15:38 (${rule.zone})`);
+    expect(formatDateTime("2026-11-16T15:38:21Z", { timeZone: "UTC", source: "utc_fallback" })).toBe(`November 16, 2026 at 15:38 (${rule.zone})`);
     const source = stripSourceComments(readFileSync(resolve(REPO_ROOT, "openplan/src/lib/grants/application-html.ts"), "utf8"));
     expect(source).toContain(`<dt>${rule.label}</dt><dd>\${esc(formatDateTime(data.generatedAt, calendar))}</dd>`);
     expect(rule.field).toBe(JOB.health.endAfter);

@@ -28,18 +28,16 @@ it("states the limit for unmeasured transit without claiming stop density was me
     .toContain("No transit source answered");
 });
 
-it("joins complete sentences for newly withheld scores", () => {
+it("gives each part's reason for a newly withheld composite, under a heading that says it is withheld", () => {
   const presentation = resolveScorePresentation({ dataQuality: {} } as Parameters<typeof resolveScorePresentation>[0]);
-  expect(presentation.overall.withheldReason).toMatch(/^The composite is withheld\. Accessibility is withheld/);
+  expect(presentation.overall.withheldReason).toMatch(/^Accessibility is withheld because [^.]+\. Safety is withheld/);
 });
 
 it("keeps the reason when displaying a saved withheld score", () => {
   const reason = "The composite is withheld because Accessibility is withheld because transit inputs are unavailable.";
   const saved = { scorePresentation: { overall: { eligible: false, withheldReason: reason } } };
-  for (const text of [presentRunSummary(reason, {}).text, scoreWithheldReason(saved, "overallScore")]) {
-    expect(text).toContain("transit inputs are unavailable");
-    expect(text).not.toContain("because Accessibility is withheld");
-  }
+  expect(presentRunSummary(`Overall: ${reason}`, {}).text).toBe("Overall: withheld. Accessibility is withheld because transit inputs are unavailable.");
+  expect(scoreWithheldReason(saved, "overallScore")).toBe("Accessibility is withheld because transit inputs are unavailable.");
   expect(saved.scorePresentation.overall.withheldReason).toBe(reason);
 });
 

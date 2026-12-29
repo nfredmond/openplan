@@ -183,7 +183,7 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
     expect(workspaceSelectMock).toHaveBeenCalledWith("time_zone, home_country_code");
     expect(workspaceEqMock).toHaveBeenCalledWith("id", "workspace-1");
     expect(invoicesSelectMock.mock.calls[0][0].split(", ")).toContain("created_at");
-    expect(screen.getByText("Recorded December 15, 2026 at 20:11 (America/Denver)")).toBeInTheDocument();
+    expect(screen.getByText("Recorded Dec 15, 2026, 8:11 PM MST")).toBeInTheDocument();
     expect(screen.getByText("Invoice date 2026-12-15")).toBeInTheDocument();
     expect(screen.getByText("Due 2026-12-31")).toBeInTheDocument();
   });
@@ -195,7 +195,7 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
       invoiceRow({ id: "second", invoice_number: "B", created_at: null }),
     ], error: null });
     await renderLane();
-    expect(screen.getByText("Recorded December 16, 2026 at 03:11 (UTC, workspace calendar unavailable)")).toBeInTheDocument();
+    expect(screen.getByText("Recorded Dec 16, 2026, 3:11 AM UTC (workspace calendar unavailable)")).toBeInTheDocument();
     expect(screen.getByText("Entry time not recorded")).toBeInTheDocument();
     expect(screen.queryByText(/private calendar error/)).toBeNull();
   });

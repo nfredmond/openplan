@@ -126,7 +126,7 @@ describe("RTP board packet PDF", () => {
     const { drawn } = await renderPacket();
 
     expect(drawn).not.toContain("Private editor note");
-    expect(drawn).toContain("April 19, 2026 at 19:00 to May 19, 2026 at 19:00 (America/Chicago)");
+    expect(drawn).toContain("Apr 19, 2026, 7:00 PM CDT to May 19, 2026, 7:00 PM CDT");
     for (let i = 1; i <= CHAPTER_COUNT; i += 1) {
       expect(drawn).toContain(`Chapter ${i} — Corridor Element`);
     }

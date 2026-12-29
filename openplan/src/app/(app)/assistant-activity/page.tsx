@@ -81,7 +81,7 @@ export default async function AssistantActivityPage({ searchParams }: {
   const executionsError = !result || result.error;
   const executions = result?.data ?? [];
   const summary = buildAssistantActivitySummary(executions);
-  const [memberName, records] = await Promise.all([
+  const [memberName, { names: records }] = await Promise.all([
     loadActivityNames(user.id, workspaceId, executions),
     loadActivityRecords(supabase, workspaceId, executions),
   ]);

@@ -467,6 +467,8 @@ describe("POST /api/report", () => {
           confidence: "high",
           totalTransitStops: 412,
           stopsPerSquareMile: 11.3,
+          totalFatalCrashes: 21,
+          crashesPerSquareMile: 0,
           frequentServiceShare: 0.184,
           frequentServiceHeadwayMinutes: 15,
           sourceSnapshots: {
@@ -492,6 +494,9 @@ describe("POST /api/report", () => {
     expect(html).toContain("<td>Measurement method</td>");
     expect(html).toContain(GTFS_METHOD.label);
     expect(html).toContain("How transit was measured:");
+    expect(html).toContain("<td>Stops per Square Mile</td><td>11.3</td>");
+    // 21 fatal crashes over a large area round to 0 when stored.
+    expect(html).toContain("<td>Crashes per Sq Mi (annualized)</td><td>less than 0.1</td>");
     // The share that fills half the accessibility score's transit term is
     // printed too — a figure that drives a score and appears on no page is the
     // shipped-invisible defect class.

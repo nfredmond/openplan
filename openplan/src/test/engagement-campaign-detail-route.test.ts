@@ -1013,8 +1013,8 @@ describe("/api/engagement/campaigns/[campaignId]", () => {
     it("refuses to reopen after the participation end date, naming it in the workspace calendar", async () => {
       vi.setSystemTime(new Date("2026-10-14T18:00:00.000Z"));
       for (const [timeZone, named] of [
-        ["America/Los_Angeles", "October 10, 2026 at 19:30 (America/Los_Angeles)"],
-        ["Pacific/Auckland", "October 11, 2026 at 15:30 (Pacific/Auckland)"],
+        ["America/Los_Angeles", "Oct 10, 2026, 7:30 PM PDT"],
+        ["Pacific/Auckland", "Oct 11, 2026, 3:30 PM GMT+13"],
       ] as const) {
         campaignUpdateMock.mockClear();
         workspaceCalendarRow = { time_zone: timeZone, home_country_code: null };

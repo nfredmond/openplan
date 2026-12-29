@@ -156,7 +156,7 @@ describe("recorded grant deadline notifications", () => {
     const reminders = db.notifications.filter((r) => r.kind === "grant_application_due");
     expect(reminders.map((r) => r.subject_id)).toEqual(["active", "missed"]);
     expect(reminders.every((r) => r.recipient_user_id === creator && r.due_on === "2026-10-19")).toBe(true);
-    expect(reminders[0].body).toContain("Application closes October 18, 2026 at 15:30 (Pacific/Honolulu).");
+    expect(reminders[0].body).toContain("Application closes Oct 18, 2026, 3:30 PM HST.");
     expect(reminders[0].body).toContain("no assignee");
     expect(loadRoster).toHaveBeenCalledWith(expect.anything(), creator, workspace);
     expect(result.emailDigestsDisabled).toBe(1);
@@ -174,7 +174,7 @@ describe("recorded grant deadline notifications", () => {
       { ...opportunity("tomorrow-local"), closes_at: "2026-10-20T11:00:00Z" },
     ]);
     expect(db.notifications.map((r) => r.subject_id)).toEqual(["old", "same-day-passed"]);
-    expect(db.notifications[1].body).toContain("The call closed October 18, 2026 at 07:59 (Pacific/Honolulu).");
+    expect(db.notifications[1].body).toContain("The call closed Oct 18, 2026, 7:59 AM HST.");
   });
 
   it("sends nothing about a date that had passed before the grant was entered", async () => {
@@ -258,8 +258,8 @@ describe("recorded grant deadline notifications", () => {
     expect(inbox.rows.map((r) => r.id)).toEqual(["notice-1", "notice-0"]);
     expect(inbox.rows.every((r) => r.dueOn === null)).toBe(true);
     expect(inbox.rows.map((r) => r.body)).toEqual([
-      "Application closing date removed. It was October 18, 2026 at 19:00 (UTC). Who made the change is not recorded. Check the official notice.",
-      "Application closes October 18, 2026 at 19:00 (UTC). It was October 18, 2026 at 18:00 (UTC). Who made the change is not recorded. Check the official notice.",
+      "Application closing date removed. It was Oct 18, 2026, 7:00 PM UTC. Who made the change is not recorded. Check the official notice.",
+      "Application closes Oct 18, 2026, 7:00 PM UTC. It was Oct 18, 2026, 6:00 PM UTC. Who made the change is not recorded. Check the official notice.",
     ]);
     expect(inbox.rows.map((r) => r.kind === "grant_deadline_changed" && r.eventId)).toEqual(["event-1", "event-0"]);
     expect(inbox.rows[0].opportunity).toEqual({ id: "opportunity-original", workspaceId: workspace });

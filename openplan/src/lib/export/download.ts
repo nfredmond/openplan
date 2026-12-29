@@ -1,3 +1,4 @@
+import { printedMetric } from "@/lib/analysis/density-figure";
 import { csvCellForValue, escapeCsvField } from "@/lib/export/csv";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -32,7 +33,7 @@ function flattenMetricsRaw(metrics: Record<string, unknown>): Record<string, unk
       continue;
     }
 
-    rows[key] = value;
+    rows[key] = printedMetric(metrics, key);
   }
 
   return rows;

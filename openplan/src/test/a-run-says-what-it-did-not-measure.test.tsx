@@ -6,7 +6,7 @@ import type { AnalysisResult } from "@/app/(app)/explore/_components/_types";
 import { buildMetricDeltas } from "@/lib/analysis/compare";
 import { crashEvidenceState, resolveEstimatedDomains } from "@/lib/analysis/estimated-source";
 import { absentFigureLabel, presentRunMetrics, withMeasuredFigures } from "@/lib/analysis/run-evidence";
-import { scoreValueForPresentation } from "@/lib/analysis/score-presentation";
+import { scoreValueForPresentation, scoreWithheldReason } from "@/lib/analysis/score-presentation";
 import { serializeMetricsToCsv } from "@/lib/export/download";
 import { plainRunText, presentRunResult, presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { buildSourceTransparency } from "@/lib/analysis/source-transparency";
@@ -448,5 +448,25 @@ describe("a run summary is plain sentences", () => {
   it("withholds prose that states a census share nobody measured", () => {
     expect(presentRunSummary("Median household income: $0. 0% minority, 0% below poverty.", savedMetrics).withheld).toBe(true);
     expect(presentRunSummary("0% minority, 0% below poverty.", measuredMetrics).withheld).toBe(false);
+  });
+});
+
+describe("a run with one missing census read", () => {
+  const reason = "Census figures need a Census API key and none is set.";
+
+  it("gives the reason once in its summary, on the first figure it left out", () => {
+    const saved = ["**Demographics:**", "**Commute Mode Share:**", "**Vehicle Access:**"].map((figure) => `${figure} Not measured. ${reason}`);
+    expect(plainRunText([...saved, "**Transit Access:** Not measured. No source answered."].join("\n"))).toBe(
+      `Demographics: Not measured. ${reason}\nCommute Mode Share: Not measured.\nVehicle Access: Not measured.\nTransit Access: Not measured. No source answered.`
+    );
+  });
+
+  it("names each withheld score once, in runs saved before too", () => {
+    const parts = "Accessibility is withheld because required Census inputs are unavailable. Equity is withheld because required demographic inputs are unavailable.";
+    const saved = `The composite is withheld because ${parts}`;
+    expect(plainRunText(`Overall: ${saved} No low, medium, or high bands have been validated.`)).toBe(
+      `Overall: withheld. ${parts} No low, medium, or high bands have been validated.`
+    );
+    expect(scoreWithheldReason({ scorePresentation: { overall: { value: null, eligible: false, withheldReason: saved } } }, "overallScore")).toBe(parts);
   });
 });

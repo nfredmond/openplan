@@ -619,10 +619,10 @@ describe("ProgramDetailPage", () => {
 
     await renderPage("funding");
 
-    expect(screen.getByText("Opens February 1, 2027 at 09:00 (America/Chicago)")).toBeInTheDocument();
-    expect(screen.getByText("Closes March 4, 2027 at 17:00 (America/Chicago)")).toBeInTheDocument();
-    expect(screen.getByText("Decision due February 20, 2027 at 00:30 (America/Chicago)")).toBeInTheDocument();
-    expect(screen.getByText("Updated December 1, 2026 at 12:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Opens Feb 1, 2027, 9:00 AM CST")).toBeInTheDocument();
+    expect(screen.getByText("Closes Mar 4, 2027, 5:00 PM CST")).toBeInTheDocument();
+    expect(screen.getByText("Decision due Feb 20, 2027, 12:30 AM CST")).toBeInTheDocument();
+    expect(screen.getByText("Updated Dec 1, 2026, 12:00 PM CST")).toBeInTheDocument();
   });
 
   it("shows the cycle dates on the workspace's clock, and says a missing one is not set", async () => {
@@ -632,7 +632,7 @@ describe("ProgramDetailPage", () => {
     programMaybeSingleMock.mockResolvedValue({ data: { ...data, nomination_due_at: "2026-10-15T03:00:00+00:00" }, error: null });
     await renderPage("overview");
 
-    expect(screen.getByText("Nomination due").nextElementSibling).toHaveTextContent("October 14, 2026 at 20:00 (America/Los_Angeles)");
+    expect(screen.getByText("Nomination due").nextElementSibling).toHaveTextContent("Oct 14, 2026, 8:00 PM PDT");
     expect(screen.getByText("Adoption target").nextElementSibling).toHaveTextContent("Not set");
   });
 
@@ -718,9 +718,9 @@ describe("ProgramDetailPage", () => {
       const text = document.body.textContent ?? "";
       expect(text).toContain("Opens Dec 1, 2026");
       expect(text).toContain("Closes Jan 15, 2027 (deadline time per NOFO)");
-      expect(text).toContain("Closes March 4, 2027 at 17:00 (America/Los_Angeles)");
-      expect(text).toContain("Decision due February 19, 2027 at 18:00 (America/Los_Angeles)");
-      expect(text).toContain("Updated December 24, 2026 at 17:10 (America/Los_Angeles)");
+      expect(text).toContain("Closes Mar 4, 2027, 5:00 PM PST");
+      expect(text).toContain("Decision due Feb 19, 2027, 6:00 PM PST");
+      expect(text).toContain("Updated Dec 24, 2026, 5:10 PM PST");
       expect(text).not.toMatch(/11:59|12:00:00/);
     });
 

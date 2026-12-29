@@ -350,8 +350,8 @@ describe("CampaignPublishFlow", () => {
     */
     it("names a past end date instead of offering a reopen that would not reopen", () => {
       for (const [timeZone, named] of [
-        ["America/Los_Angeles", "October 10, 2026 at 19:30 (America/Los_Angeles)"],
-        ["Pacific/Auckland", "October 11, 2026 at 15:30 (Pacific/Auckland)"],
+        ["America/Los_Angeles", "Oct 10, 2026, 7:30 PM PDT"],
+        ["Pacific/Auckland", "Oct 11, 2026, 3:30 PM GMT+13"],
       ] as const) {
         const { unmount } = render(
           <CampaignPublishFlow
@@ -418,7 +418,7 @@ describe("CampaignPublishFlow", () => {
 
       const step = screen.getByTestId("publish-step-submission_mode");
       expect(step).toHaveTextContent(
-        "Comments are closed because the participation period ended on October 10, 2026 at 19:30 (America/Los_Angeles)."
+        "Comments are closed because the participation period ended on Oct 10, 2026, 7:30 PM PDT."
       );
       expect(within(step).queryByRole("checkbox")).not.toBeInTheDocument();
       expect(within(step).getByRole("link", { name: /Change the end date/i })).toBeInTheDocument();

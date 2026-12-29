@@ -245,7 +245,7 @@ export function getScenarioComparisonReadiness({
 export function comparisonRefusalFor(board: { entryId: string; notComparedReason: string | null }[]) {
   const refusals = new Map(board.map(card => [card.entryId, card.notComparedReason]));
   return (entry: { id: string }) =>
-    refusals.has(entry.id) ? refusals.get(entry.id) : "These runs do not both have Corridor Analysis scores to compare.";
+    refusals.has(entry.id) ? refusals.get(entry.id) : "These runs do not both have Corridor analysis scores to compare.";
 }
 
 export function buildScenarioComparisonSummary({

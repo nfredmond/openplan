@@ -167,6 +167,7 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Requested, paid and outstanding reimbursement on Grants, Invoicing and a project's invoices are totaled by currency. A request that cannot be added is named with the reason and no longer blanks the total.
 - The Awards tab counts projects whose reimbursement is not assessed, so its counts add up to every project.
 - A project's Local match line says Match not recorded when its awards leave the match blank, instead of No match committed. New project reports say the same.
+- An application for a funder with no outline in OpenPlan opens ready for its first section. Before, choosing no template did nothing.
 
 **Invoicing and local measures**
 
@@ -209,6 +210,8 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - An invoice marked paid with money still open says so once, with the open, retained and disputed amounts. Marking an invoice paid no longer asks you to check its earlier payments, which had kept finances from being marked settled at closeout.
 - Recomputing a measure period shows the result in that period's row. A contract page says when a calculation is done but its figures could not be updated, and keeps trying.
 - On a phone or other narrow screen, the settlement and time entry tables stack each row with its labels.
+- "Saved." goes away once you start the next contract or work program entry, so it never sits beside something unsaved.
+- Retention and disputed amounts on an invoice paid beyond its total no longer count in the receivables totals.
 
 **Regional plans**
 
@@ -249,6 +252,11 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - A regional plan with no operations and maintenance costs recorded now says Not recorded and Not determined, instead of $0 and "Recorded revenue covers total costs". Enter 0 for a period with none. If recorded costs already exceed revenue, the plan still says so, and gives the shortfall as "at least" unless a period also has no recorded revenue.
 - The cost and revenue sentence names the price year when every amount is in the same year's dollars, and names each source without a price year once.
 - A plan's funding gap reads Not known when none of its projects has a funding need. Counts of projects with a gap also say how many have no need set.
+- The plan list and overview count linked projects whose funding could not be assessed, so the groups add up to the total.
+- When a period has no revenue estimate, the plan shows how much recorded costs exceed recorded revenue and leaves its balance undetermined.
+- A period that is short of money with no operations costs recorded shows its cost and shortfall as "at least" in the table too.
+- Older board packets no longer ask for a refresh only because ready comments are counted another way.
+- The Still unfunded card says when funding covers every project, or when that could not be assessed.
 
 **Programs**
 
@@ -302,6 +310,8 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Long tables on printed public pages continue across pages instead of leaving most of a page blank.
 - The map on the public comment form drops its mark when a resident clears the place, starts over, cancels a reply or shares another response, and draws it again when an unsent comment or survey answer comes back.
 - Discard saved answers on a survey removes the copy on the site and the copy in the browser, and says so only when both are gone. Answers brought back in a shared browser offer Start a new draft.
+- Staff see the name a resident gave with a survey response.
+- Budget question messages show cents.
 
 **Team and sign-in**
 
@@ -420,6 +430,7 @@ No database change. If you run the aerial processing worker, rebuild it with thi
 - Everyone sees the same labels, units and "Not recorded" on a scenario entry, and a baseline no longer asks for a run once one is attached.
 - Saving a model, a scenario set or an existing scenario entry shows "Saved."
 - Aerial mission pages say area instead of AOI, and the zoom buttons on the Aerial map no longer cover the legend. Corridor and flight plan lengths show miles first.
+- On a short window the map layer list keeps room for its switches and the legend scrolls. On a phone, the button that shows the map sits below the header, where it can be tapped.
 
 **Projects and help**
 

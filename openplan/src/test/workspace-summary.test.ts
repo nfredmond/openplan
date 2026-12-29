@@ -168,7 +168,7 @@ describe("workspace summary RTP funding review", () => {
       expect(preview.facts.join(" ")).toContain("could not be read in full");
       expect(chat).toContain("financial records could not be read in full");
       expect(funding.findings.join(" ")).toContain("financial records could not be read in full");
-      expect(JSON.stringify({ preview, funding, chat })).not.toMatch(/queue is (currently )?clear|no suggested next step|No project shows a funding gap/i);
+      expect(JSON.stringify({ preview, funding, chat })).not.toMatch(/queue is (currently )?clear|nothing needs attention|No project shows a funding gap/i);
     }
     expect(summary.headline).not.toBe("Workspace command queue is clear");
     if (count === 200) {

@@ -2,7 +2,6 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
-import { presentedSummaryText } from "@/lib/analysis/run-summary-presentation";
 import { BCA_NARRATIVE_CAVEAT } from "@/lib/bca/parameters";
 import { ENGAGEMENT_NARRATIVE_CAVEAT } from "@/lib/grants/engagement-evidence";
 import { KB_NARRATIVE_CAVEAT } from "@/lib/grants/kb-evidence";
@@ -14,6 +13,7 @@ import {
   buildAcceptedSectionNarratives,
   buildReportSectionFacts,
   factsHash,
+  reportSectionFactsHash,
   type ReportSectionFactsInput,
 } from "@/lib/reports/narrative-drafts";
 
@@ -121,6 +121,37 @@ const CENTS_HASH_AT_BDF375EEA: typeof HASH_AT_AED8DD948 = {
   run_summaries: "41643c4ca4a8b7617eb35dc066b43f22f3ca46f72e32f9f8be4015475970c4da",
 };
 
+/** A run as production saved it: bold marks, a density rounded to 0, and one census reason given twice. */
+const SAVED_SUMMARY = [
+  "**Corridor Analysis Summary** (census tracts not measured, population: not measured)",
+  "",
+  "**Demographics:** Not measured. The Census did not answer for this area.",
+  "**Vehicle Access:** Not measured. The Census did not answer for this area.",
+  "**Transit Access:** 12 stops (0/sq mi). Access tier: low.",
+  "**Safety (2022, FARS):** 21 fatal crashes, 22 fatalities. Fatal crash density: 0/sq mi/yr.",
+].join("\n");
+
+function savedRunFixture(summary = SAVED_SUMMARY): ReportSectionFactsInput {
+  const metrics = {
+    overallScore: 72,
+    confidence: "medium",
+    totalFatalCrashes: 21,
+    totalFatalities: 22,
+    crashesPerSquareMile: 0,
+    totalTransitStops: 12,
+    stopsPerSquareMile: 0,
+    sourceSnapshots: { crashes: { source: "fars-national" } },
+  };
+  return {
+    ...fixture(),
+    runs: [{ id: "run-1", title: "Corridor screening", summary_text: summary, metrics, created_at: FIXED }],
+  };
+}
+
+/** The run_summaries hash of `savedRunFixture()`, captured on main at 2cfbd9ab4. */
+const SAVED_RUN_HASH_AT_2CFBD9AB4 =
+  "2e2fca8a0cb2c3cc3306acbd271bed7a2f12a1b512186d00324734081120e8d1";
+
 type ZoneRun = {
   zone: string;
   fixedInZone: string;
@@ -139,7 +170,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
-const { buildReportSectionFacts, factsHash } = await import(
+const { reportSectionFactsHash } = await import(
   pathToFileURL(resolve("src/lib/reports/narrative-drafts.ts")).href
 );
 const input = JSON.parse(raw);
@@ -147,7 +178,7 @@ const sections = ${JSON.stringify(SECTIONS)};
 process.stdout.write(JSON.stringify({
   zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   fixedInZone: new Date(${JSON.stringify(FIXED)}).toLocaleString("en-US"),
-  hashes: Object.fromEntries(sections.map((section) => [section, factsHash(buildReportSectionFacts(input, section))])),
+  hashes: Object.fromEntries(sections.map((section) => [section, reportSectionFactsHash(input, section)])),
 }));
 `;
   return new Promise((resolvePromise, reject) => {
@@ -185,18 +216,9 @@ describe("accepted report narratives outlive copy edits", () => {
 
   it("rebuilds the same fact hash that main stored before the em dash sweep", () => {
     const current = Object.fromEntries(
-      SECTIONS.map((section) => [section, factsHash(buildReportSectionFacts(fixture(), section))])
+      SECTIONS.map((section) => [section, reportSectionFactsHash(fixture(), section)])
     );
     expect(current).toEqual(HASH_AT_AED8DD948);
-  });
-
-  it("keeps the saved wording of a run summary that screens now show repaired", () => {
-    const saved = "Not measured cannot say how often service calls at a stop, so the accessibility score's transit term is stop density alone. " +
-      "The composite is withheld because Safety is withheld because no crash source answered.";
-    const input = fixture();
-    input.runs = [{ ...input.runs[0], summary_text: saved }];
-    expect(JSON.stringify(buildReportSectionFacts(input, "run_summaries"))).toContain(saved);
-    expect(presentedSummaryText(input.runs[0])).not.toMatch(/cannot say how often|withheld because Safety/);
   });
 
   it.each([
@@ -223,11 +245,22 @@ describe("accepted report narratives outlive copy edits", () => {
       created_at: FIXED,
     }));
     const accepted = buildAcceptedSectionNarratives(rows, (section) =>
-      factsHash(buildReportSectionFacts(input, section))
+      reportSectionFactsHash(input, section)
     );
     expect(accepted.map((narrative) => [narrative.sectionKey, narrative.stale])).toEqual(
       SECTIONS.map((section) => [section, false])
     );
+  });
+
+  it("hashes a run's summary as it was saved, however it is shown today", () => {
+    expect(reportSectionFactsHash(savedRunFixture(), "run_summaries")).toBe(SAVED_RUN_HASH_AT_2CFBD9AB4);
+    // The wording shown to the AI has moved on, so hashing it would flag this run.
+    const shown = buildReportSectionFacts(savedRunFixture(), "run_summaries");
+    expect(shown.map((fact) => fact.claim_text).join("\n")).toContain("12 stops (less than 0.1/sq mi)");
+    expect(factsHash(shown)).not.toBe(SAVED_RUN_HASH_AT_2CFBD9AB4);
+    // A summary that really changed still moves it.
+    const changed = savedRunFixture(SAVED_SUMMARY.replace("21 fatal", "20 fatal"));
+    expect(reportSectionFactsHash(changed, "run_summaries")).not.toBe(SAVED_RUN_HASH_AT_2CFBD9AB4);
   });
 
   it("keeps the grant cover caveats that sections saved on main quote word for word", () => {

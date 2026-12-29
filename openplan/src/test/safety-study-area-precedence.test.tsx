@@ -657,7 +657,7 @@ describe("Safety opens on the right study area", () => {
     expect(within(coverage).getByText(/12 reported/)).toBeInTheDocument();
     expect(coverage).toHaveTextContent("source timed out");
     expect(coverage).toHaveTextContent(
-      "Still showing the crashes retrieved July 1, 2026 at 00:00 (UTC, no workspace time zone set)."
+      "Still showing the crashes retrieved Jul 1, 2026, 12:00 AM UTC (no workspace time zone set)."
     );
     expect(coverage).not.toHaveTextContent(/\b0 reported/);
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes("ingestId=retained-corridor-acquisition"))).toBe(true));
@@ -695,10 +695,10 @@ describe("Safety opens on the right study area", () => {
     expect(within(coverage).getByText("Retained corridor source")).toBeInTheDocument();
     expect(within(coverage).getByText(/12 reported/)).toBeInTheDocument();
     expect(coverage).toHaveTextContent(
-      "A retrieval started August 1, 2026 at 00:00 (UTC, no workspace time zone set) and has not finished."
+      "A retrieval started Aug 1, 2026, 12:00 AM UTC (no workspace time zone set) and has not finished."
     );
     expect(coverage).toHaveTextContent(
-      "Still showing the crashes retrieved July 1, 2026 at 00:00 (UTC, no workspace time zone set)."
+      "Still showing the crashes retrieved Jul 1, 2026, 12:00 AM UTC (no workspace time zone set)."
     );
     expect(coverage).not.toHaveTextContent(/\b0 reported/);
     expect(within(coverage).queryByTestId("safety-retrieval-failed")).toBeNull();

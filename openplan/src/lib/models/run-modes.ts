@@ -87,10 +87,10 @@ export type ManagedRunModeDefinition = {
 export const MANAGED_RUN_MODE_DEFINITIONS: ManagedRunModeDefinition[] = [
   {
     key: "deterministic_corridor_v1",
-    label: "Corridor Analysis",
-    shortLabel: "Corridor Analysis",
-    launchLabel: "Corridor Analysis (returns right away)",
-    engineLabel: "Corridor Analysis",
+    label: "Corridor analysis",
+    shortLabel: "Corridor analysis",
+    launchLabel: "Corridor analysis (returns right away)",
+    engineLabel: "Corridor analysis",
     summaryDetail: "The original corridor scorecard. Runs inside OpenPlan and returns right away.",
     runtimeExpectation: "Results usually appear in seconds for a corridor-scale study area.",
     caveatSummary: "A rules-based scorecard — not a network assignment and not a travel-behavior model.",

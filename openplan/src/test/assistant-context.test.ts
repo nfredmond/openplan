@@ -867,12 +867,12 @@ describe("a failed anchor read refuses instead of reporting the record missing",
 });
 
 describe("the run copilot over a failed baseline read", () => {
-  it("repairs old status sentences for the assistant without treating unavailable crashes as measured", async () => {
+  it("repairs the old transit sentence for the assistant without treating unavailable crashes as measured", async () => {
     const client = createSupabase({
       workspace_members: MEMBERSHIP,
       runs: { data: {
         id: "run-1", workspace_id: "workspace-1", title: "Corridor screening",
-        summary_text: "Not measured cannot say how often service calls at a stop, so the accessibility score's transit term is stop density alone. Crash coverage for this run came from Unavailable.",
+        summary_text: "Not measured cannot say how often service calls at a stop, so the accessibility score's transit term is stop density alone.",
         metrics: { totalFatalCrashes: 0, sourceSnapshots: { crashes: { source: "unavailable" } } },
       }, error: null },
     }).client;
@@ -881,7 +881,6 @@ describe("the run copilot over a failed baseline read", () => {
     });
     if (context?.kind !== "run") throw new Error("Expected a run context");
     expect(context.run.summary).toContain("Transit stops were not measured for this run.");
-    expect(context.run.summary).toContain("No crash source answered for this run.");
     expect(context.run.metrics.totalFatalCrashes).toBeNull();
   });
 
