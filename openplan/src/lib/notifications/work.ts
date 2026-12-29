@@ -1045,8 +1045,11 @@ export function expenditureAtRiskSentence(
   )}.`;
 }
 
+const spendByNoun = (title: string) => `Funds on ${title} must be expended`;
 const spendBySentence = (title: string, day: string, isOverdue: boolean) =>
-  deadlineSentence(`Funds on ${title} must be expended`, null, day, isOverdue);
+  deadlineSentence(spendByNoun(title), null, day, isOverdue);
+/** Every way `deadlineSentence` has said a date. Until November 2026 a long dash came first. */
+const STORED_DATE = /^(?: \u2014|,)? (?:was )?due [A-Z][a-z]{2} \d{1,2}, \d{4}(?: and is now overdue)?\./;
 
 /** The day an award's money lapses and whether it has passed, as My Work reads the same column. */
 function awardSpendBy(row: Record<string, unknown>, now: Date, calendar: WorkspaceCalendar | null) {
@@ -1987,12 +1990,12 @@ function storedSpendByReminder(
   const body = asString(row.body) ?? "";
   if (!due) return null;
   const title = asString(row.title) ?? "";
-  const storedSentence = [String(row.due_on), due.dueDay]
-    .flatMap((day) => [spendBySentence(title, day, true), spendBySentence(title, day, false)])
-    .find((sentence) => body.startsWith(sentence));
+  const noun = spendByNoun(title);
   return {
     dueDay: due.dueDay,
-    body: storedSentence ? spendBySentence(title, due.dueDay, due.isOverdue) + body.slice(storedSentence.length) : body,
+    body: body.startsWith(noun)
+      ? noun + body.slice(noun.length).replace(STORED_DATE, () => spendBySentence(title, due.dueDay, due.isOverdue).slice(noun.length))
+      : body,
   };
 }
 

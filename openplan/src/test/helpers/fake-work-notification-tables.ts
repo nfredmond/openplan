@@ -353,7 +353,9 @@ export class FakeWorkDb {
       // The calendar view is a filter over this table, so a fixture that lists
       // only the view's rows has listed the base rows it needs.
       const stored = this.tables[table] ?? (table === "funding_awards" ? this.tables.legacy_calendar_funding_awards : undefined);
-      let rows = (stored ?? []).filter((row) =>
+      // Reminders a sweep wrote are read back beside the fixture's own.
+      const written = table === "work_notifications" ? this.notifications : [];
+      let rows = [...(stored ?? []), ...written].filter((row) =>
         record.filters.every((filter) => passes(row, filter))
       );
       if (record.order) {
