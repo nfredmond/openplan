@@ -54,8 +54,8 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     expect(body.solicitationNumber).toBeUndefined();
   });
 
-  it("reveals the solicitation number for a proposal and submits both", async () => {
-    render(<FundingOpportunityCreator programs={[]} projects={[]} calendar={null} />);
+  it("reveals what the solicitation sets for a proposal and submits it on the workspace's clock", async () => {
+    render(<FundingOpportunityCreator programs={[]} projects={[]} calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }} />);
     fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));
 
     fireEvent.change(screen.getByLabelText("Opportunity type"), { target: { value: "proposal" } });
@@ -68,6 +68,8 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     fireEvent.change(screen.getByLabelText(/Solicitation number/), {
       target: { value: "RFP-2026-014" },
     });
+    fireEvent.change(screen.getByLabelText(/Format rules/), { target: { value: " 20-page limit " } });
+    fireEvent.change(screen.getByLabelText("Questions due (America/Chicago)"), { target: { value: "2027-03-04T17:00" } });
     fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
     fireEvent.click(screen.getByRole("button", { name: "Log the opportunity" }));
@@ -76,6 +78,8 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     const body = submittedBody();
     expect(body.pursuitKind).toBe("proposal");
     expect(body.solicitationNumber).toBe("RFP-2026-014");
+    expect(body.submissionFormatNote).toBe("20-page limit");
+    expect(body.questionsDueAt).toBe("2027-03-04T23:00:00.000Z");
   });
 
   it("does not carry a solicitation number back to a grant after a change of mind", async () => {
@@ -96,6 +100,8 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     fireEvent.change(screen.getByLabelText(/Solicitation number/), {
       target: { value: "RFP-2026-014" },
     });
+    fireEvent.change(screen.getByLabelText(/Format rules/), { target: { value: "20-page limit" } });
+    fireEvent.change(screen.getByLabelText(/^Questions due/), { target: { value: "2027-03-04T17:00" } });
 
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
     fireEvent.change(screen.getByLabelText("Opportunity type"), {
@@ -110,7 +116,7 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const body = submittedBody();
     expect(body.pursuitKind).toBe("grant");
-    expect(body.solicitationNumber).toBeUndefined();
+    for (const key of ["solicitationNumber", "submissionFormatNote", "questionsDueAt"]) expect(key in body, key).toBe(false);
   });
 
   // The three dates were read on the browser's clock while every screen shows

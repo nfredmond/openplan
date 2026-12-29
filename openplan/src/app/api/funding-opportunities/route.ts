@@ -14,7 +14,7 @@ import {
   type FundingOpportunityDecision,
   type FundingOpportunityStatus,
 } from "@/lib/programs/catalog";
-import { PURSUIT_MIGRATION, looksLikePendingPursuitSchema } from "@/lib/grants/pursuit";
+import { PURSUIT_SCHEMA_PENDING_MESSAGE, looksLikePendingPursuitSchema } from "@/lib/grants/pursuit";
 
 const FUNDING_OPPORTUNITY_STATUSES = FUNDING_OPPORTUNITY_STATUS_OPTIONS.map((option) => option.value) as [
   string,
@@ -466,12 +466,7 @@ export async function POST(request: NextRequest) {
           parsed.data.questionsDueAt) &&
         looksLikePendingPursuitSchema(message)
       ) {
-        return NextResponse.json(
-          {
-            error: `This deployment's database predates proposal pursuits. Apply migration ${PURSUIT_MIGRATION}, then retry.`,
-          },
-          { status: 503 }
-        );
+        return NextResponse.json({ error: PURSUIT_SCHEMA_PENDING_MESSAGE }, { status: 503 });
       }
       audit.error("funding_opportunity_insert_failed", {
         userId: user.id,

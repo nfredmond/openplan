@@ -196,7 +196,7 @@ export default async function GrantsPage({
     supabase
       .from("funding_opportunities")
       .select(
-        "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, fit_notes, readiness_notes, decision_rationale, decided_at, summary, pursuit_kind, solicitation_number, updated_at, created_at, programs(id, title, funding_classification), projects(id, name), has_source_backed_issuance", {count:"exact"}
+        "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, fit_notes, readiness_notes, decision_rationale, decided_at, summary, pursuit_kind, solicitation_number, submission_format_note, questions_due_at, updated_at, created_at, programs(id, title, funding_classification), projects(id, name), has_source_backed_issuance", {count:"exact"}
       )
       .eq("workspace_id", membership.workspace_id)
       .order("updated_at", { ascending: false }),

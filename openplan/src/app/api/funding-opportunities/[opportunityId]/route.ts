@@ -20,6 +20,7 @@ import {
   checkOpportunityProjectLinkChange,
   describeOpportunityProjectLinkRefusal,
 } from "@/lib/grants/opportunity-project-link";
+import { PURSUIT_SCHEMA_PENDING_MESSAGE, looksLikePendingPursuitSchema } from "@/lib/grants/pursuit";
 
 const FUNDING_OPPORTUNITY_STATUSES = FUNDING_OPPORTUNITY_STATUS_OPTIONS.map((option) => option.value) as [
   string,
@@ -32,6 +33,9 @@ const FUNDING_OPPORTUNITY_DECISIONS = FUNDING_OPPORTUNITY_DECISION_OPTIONS.map((
 
 const FUNDING_OPPORTUNITY_PROJECTION =
   "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, fit_notes, readiness_notes, decision_rationale, decided_at, summary, created_at, updated_at";
+
+/** Asked for only when one is being saved, so a database without the columns keeps every other edit. */
+const PURSUIT_PROJECTION = `${FUNDING_OPPORTUNITY_PROJECTION}, solicitation_number, submission_format_note, questions_due_at`;
 
 const paramsSchema = z.object({
   opportunityId: z.string().uuid(),
@@ -54,6 +58,10 @@ const patchFundingOpportunitySchema = z
     decisionRationale: z.union([z.string().trim().max(4000), z.null()]).optional(),
     decidedAt: z.union([z.string().datetime(), z.null()]).optional(),
     summary: z.union([z.string().trim().max(4000), z.null()]).optional(),
+    // What a solicitation sets. Same limits as the create route.
+    solicitationNumber: z.union([z.string().trim().max(160), z.null()]).optional(),
+    submissionFormatNote: z.union([z.string().trim().max(4000), z.null()]).optional(),
+    questionsDueAt: z.union([z.string().datetime(), z.null()]).optional(),
     // Null unlinks. See opportunity-project-link.ts for when a change is refused.
     projectId: z.union([z.string().uuid(), z.null()]).optional(),
   })
@@ -233,6 +241,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (parsed.data.summary !== undefined) updates.summary = parsed.data.summary?.trim() || null;
 
+    const { solicitationNumber, submissionFormatNote, questionsDueAt } = parsed.data;
+    if (solicitationNumber !== undefined) updates.solicitation_number = solicitationNumber?.trim() || null;
+    if (submissionFormatNote !== undefined) updates.submission_format_note = submissionFormatNote?.trim() || null;
+    if (questionsDueAt !== undefined) updates.questions_due_at = questionsDueAt;
+    const changesSolicitation = [solicitationNumber, submissionFormatNote, questionsDueAt].some((value) => value !== undefined);
+    const projection = changesSolicitation ? PURSUIT_PROJECTION : FUNDING_OPPORTUNITY_PROJECTION;
+
     const shouldAuditAsDecision = parsed.data.decisionState !== undefined;
     const serviceSupabase = shouldAuditAsDecision ? createServiceRoleClient() : null;
     let approval: AssistantApprovalVerification | null = null;
@@ -265,13 +280,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
             .update(updates)
             .eq("id", access.opportunity!.id)
             .filter("project_id", projectLinkChange.from === null ? "is" : "eq", projectLinkChange.from)
-            .select(FUNDING_OPPORTUNITY_PROJECTION)
+            .select(projection)
             .single()
         : await supabase
             .from("funding_opportunities")
             .update(updates)
             .eq("id", access.opportunity!.id)
-            .select(FUNDING_OPPORTUNITY_PROJECTION)
+            .select(projection)
             .single();
 
       if (isWriteFailure(error)) {
@@ -331,10 +346,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         });
         return noRowsMatchedResponse({ subject: "funding opportunity", targetWasVerified: true });
       }
+      const message = updateErr instanceof Error ? updateErr.message : String(updateErr);
+      if (changesSolicitation && looksLikePendingPursuitSchema(message)) {
+        return NextResponse.json({ error: PURSUIT_SCHEMA_PENDING_MESSAGE }, { status: 503 });
+      }
       audit.error("funding_opportunity_update_failed", {
         opportunityId: access.opportunity.id,
         userId: user.id,
-        message: updateErr instanceof Error ? updateErr.message : String(updateErr),
+        message,
       });
       return NextResponse.json({ error: "Failed to update funding opportunity" }, { status: 500 });
     }

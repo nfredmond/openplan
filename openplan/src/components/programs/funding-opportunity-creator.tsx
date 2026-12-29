@@ -33,6 +33,8 @@ type OpportunityValues = {
   opportunityTitle: string;
   pursuitKind: "grant" | "proposal";
   solicitationNumber: string;
+  submissionFormatNote: string;
+  questionsDueAt: string;
   status: (typeof FUNDING_OPPORTUNITY_STATUS_OPTIONS)[number]["value"];
   programId: string;
   projectId: string;
@@ -52,7 +54,7 @@ type OpportunityValues = {
  * expanded. Three steps behind a button now.
  *
  * WHAT DID NOT CHANGE. Same POST to `/api/funding-opportunities`, same keys,
- * same `"" → undefined`, and the solicitation number still only travels for a
+ * same `"" → undefined`, and what the solicitation sets still only travels for a
  * PROPOSAL and still arrives trimmed: a grant has no solicitation number, and
  * sending one would put a value in a column the pursuit kind says nothing
  * belongs in.
@@ -153,11 +155,23 @@ export function FundingOpportunityCreator({
         title: "Solicitation reference",
         hint: "Optional, from the solicitation document itself.",
         when: (values) => values.pursuitKind === "proposal",
-        fields: [{ name: "solicitationNumber", label: "a solicitation number", maxLength: 160 }],
+        fields: [
+          { name: "solicitationNumber", label: "a solicitation number", maxLength: 160 },
+          { name: "submissionFormatNote", label: "format rules", maxLength: 4000 },
+          { name: "questionsDueAt", label: "a questions deadline" },
+        ],
         render: (flow) => (
-          <GuidedFlowRow flow={flow} name="solicitationNumber" label="Solicitation number">
-            <Input {...flow.text("solicitationNumber")} placeholder="RFP-2026-014" />
-          </GuidedFlowRow>
+          <>
+            <GuidedFlowRow flow={flow} name="solicitationNumber" label="Solicitation number">
+              <Input {...flow.text("solicitationNumber")} placeholder="RFP-2026-014" />
+            </GuidedFlowRow>
+            <GuidedFlowRow flow={flow} name="submissionFormatNote" label="Format rules">
+              <Textarea {...flow.text("submissionFormatNote")} placeholder="Portal upload, 20-page limit" />
+            </GuidedFlowRow>
+            <GuidedFlowRow flow={flow} name="questionsDueAt" label={`Questions due (${zoneLabel})`}>
+              <Input {...flow.text("questionsDueAt")} type="datetime-local" />
+            </GuidedFlowRow>
+          </>
         ),
       },
       {
@@ -271,6 +285,8 @@ export function FundingOpportunityCreator({
       opportunityTitle: "",
       pursuitKind: "grant",
       solicitationNumber: "",
+      submissionFormatNote: "",
+      questionsDueAt: "",
       status: "upcoming",
       programId: defaultProgramId ?? "",
       projectId: defaultProjectId ?? "",
@@ -286,7 +302,7 @@ export function FundingOpportunityCreator({
     steps,
     onSubmit: async (values) => {
       // Unchanged from the inline form, deliberately: same route, same keys,
-      // and the solicitation number still travels only for a proposal, trimmed.
+      // and what the solicitation sets still travels only for a proposal, trimmed.
       // The step's check has already refused a wrong amount. This keeps one from leaving as blank.
       const expectedAward = readTypedAmount(values.expectedAwardAmount, "expected award");
       if (!expectedAward.ok) throw new Error(expectedAward.message);
@@ -298,10 +314,13 @@ export function FundingOpportunityCreator({
           projectId: values.projectId || undefined,
           title: values.opportunityTitle,
           pursuitKind: values.pursuitKind,
-          solicitationNumber:
-            values.pursuitKind === "proposal" && values.solicitationNumber.trim()
-              ? values.solicitationNumber.trim()
-              : undefined,
+          ...(values.pursuitKind === "proposal"
+            ? {
+                solicitationNumber: values.solicitationNumber.trim() || undefined,
+                submissionFormatNote: values.submissionFormatNote.trim() || undefined,
+                questionsDueAt: typedInstant(values.questionsDueAt, timeZone, "when questions are due") ?? undefined,
+              }
+            : {}),
           status: values.status,
           agencyName: values.agencyName || undefined,
           ownerLabel: values.ownerLabel || undefined,

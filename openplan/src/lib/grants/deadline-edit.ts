@@ -23,21 +23,21 @@ export const GRANT_DEADLINE_FIELDS = [
  * and 11:00 PM on a UTC host, which is after the real deadline. A caller with
  * no workspace zone gets UTC, said out loud.
  *
- * A pursue-or-skip decision date ("decision") is always one a planner entered,
- * so it has no sentinel and always carries its time and zone. Shown as a day
- * alone, 6:00 PM on January 20 in Chicago read "Jan 21" in a workspace with
+ * A pursue-or-skip decision date ("decision") and a proposal's questions
+ * deadline ("questions") are always ones a planner entered, so each has no
+ * sentinel and always carries its time and zone. Shown as a day alone, 6:00 PM on January 20 in Chicago read "Jan 21" in a workspace with
  * no saved zone, with nothing to say the day was a UTC one.
  */
 export function formatDeadline(
   value: string | null | undefined,
-  kind: "opens" | "closes" | "decision",
+  kind: "opens" | "closes" | "decision" | "questions",
   timeZone: string = UTC_TIME_ZONE
 ) {
   if (!value) return "Not set";
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
   const isSentinel =
-    kind === "decision"
+    kind === "decision" || kind === "questions"
       ? false
       : kind === "opens"
         ? parsed.getUTCHours() === 0 && parsed.getUTCMinutes() === 0 && parsed.getUTCSeconds() === 0

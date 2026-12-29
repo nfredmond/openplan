@@ -59,6 +59,8 @@ export type FundingOpportunityRow = {
   /** Pursuit fields (migration 20260727000015); absent on older deployments = grant. */
   pursuit_kind?: string | null;
   solicitation_number?: string | null;
+  submission_format_note?: string | null;
+  questions_due_at?: string | null;
   updated_at: string;
   created_at: string;
   programs:

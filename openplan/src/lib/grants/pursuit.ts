@@ -46,6 +46,9 @@ export function looksLikePendingPursuitSchema(message: string | null | undefined
   return /column .* does not exist|could not find the .* column|schema cache/i.test(message ?? "");
 }
 
+/** What a planner is told when proposal details cannot be saved on such a database. */
+export const PURSUIT_SCHEMA_PENDING_MESSAGE = `This deployment's database predates proposal pursuits. Apply migration ${PURSUIT_MIGRATION}, then retry.`;
+
 type QueryError = { message: string } | null;
 type MaybeSingleResult = PromiseLike<{ data: unknown; error: QueryError }>;
 type PursuitQueryClientLike = {
