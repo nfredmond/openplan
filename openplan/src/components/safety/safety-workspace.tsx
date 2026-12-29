@@ -399,8 +399,8 @@ type SafetyWorkspaceProps = {
   actorId?: string;
   workspaceId: string;
   /**
-   * reports.write. Without it, retrieval is offered only where the route can
-   * read crashes without storing them.
+   * reports.write. Without it, retrieval is not offered: every registered
+   * crash source is stored, so the route would refuse.
    */
   canWriteReports: boolean;
   latestIngest: SafetyIngestSummary | null;
@@ -1211,12 +1211,9 @@ export function SafetyWorkspace({
   const nothingRetrieved = onlyAttemptHasNoResult && !liveRead;
   const retrievalFailure = failedAttempt ? describeCrashRetrievalFailure(failedAttempt.fetchError) : null;
   const refusedToStore = failedAttempt?.fetchError === CRASH_STORE_NEEDS_WRITE_ACCESS;
-  // Where a source's crashes are stored, the route refuses a read-only member
-  // every time. A saved attempt for this area shows that before they ask.
-  const editorMustRetrieve =
-    refusedToStore ||
-    (!canWriteReports &&
-      [ingest, failedAttempt, unfinishedAttempt].some((attempt) => attempt?.id && attempt.status !== "no_coverage"));
+  // Every registered source is stored, so the route refuses a read-only member
+  // wherever it finds crashes. A role lowered since the page loaded is refused too.
+  const editorMustRetrieve = refusedToStore || !canWriteReports;
   const shownDataRetrievedAt = liveRead?.retrievedAt ?? ingest?.createdAt ?? null;
 
   const selectedCrash = useMemo(
@@ -1646,10 +1643,8 @@ export function SafetyWorkspace({
                 {ingesting ? "Retrieving crashes…" : "Retrieve crash data"}
               </button></>}
             </div>
-            {editorMustRetrieve ? (
+            {editorMustRetrieve && ingest?.status !== "no_coverage" ? (
               <p data-focus-key="ask-editor" tabIndex={-1} className="mt-2 text-xs text-muted-foreground">Ask an editor to retrieve and save the crashes.</p>
-            ) : !canWriteReports ? (
-              <p className="mt-2 text-xs text-muted-foreground">Your role can look up crashes but not save them.</p>
             ) : null}
             {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
             {/* Said before the press (KI-2026-08-31-015): an acquisition is
@@ -1814,7 +1809,9 @@ export function SafetyWorkspace({
         severityCompleteness={activeCompleteness}
         sourceConfigured={sourceConfigured}
         noSourceMessage={
-          bbox
+          editorMustRetrieve
+            ? "There are no retrieved crashes to filter yet."
+            : bbox
             ? "No crash source has answered for this study area yet, so there is nothing to filter. Use the retrieval button at the top of the page; if no source covers this area, OpenPlan will say so rather than showing an empty map."
             : "Filters appear after you choose a study area and retrieve crashes."
         }
