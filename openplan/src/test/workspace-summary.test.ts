@@ -198,9 +198,9 @@ describe("workspace summary RTP funding review", () => {
     });
     expect(review?.needsAttention).toBe(value !== 0);
     expect(summary.counts.rtpFundingReviewPackets).toBe(value === 0 ? 0 : 1);
-    if (value === 0) expect(review?.label).toBe("Funding posture aligned");
+    if (value === 0) expect(review?.label).toBe("No funding gap");
     else {
-      expect(review?.label).toBe("Reimbursement availability unassessed");
+      expect(review?.label).toBe("Reimbursements not checked");
       expect(summary.nextCommand?.href).toBe("/grants#grants-awards-reimbursement");
       expect(summary.nextCommand?.detail).toMatch(/unassessed.*closeout/i);
     }
@@ -214,6 +214,12 @@ describe("workspace summary RTP funding review", () => {
     expect(detail(12345, 0)).toMatch(/^\$12,345 was/);
   });
 
+  it("says a packet had no projects in plain words", () => {
+    expect(parseStoredRtpFundingReview({ sourceContext: { rtpFundingSnapshot: {
+      linkedProjectCount: 0, outstandingReimbursementAmount: 0, uninvoicedAwardAmount: 0,
+    } } })?.detail).toBe("No projects were linked to the plan when this packet was generated.");
+  });
+
   it("does not call stored funding aligned when a linked project had no funding need set", () => {
     const stored = (fundedProjectCount: number) => parseStoredRtpFundingReview({ sourceContext: { rtpFundingSnapshot: {
       linkedProjectCount: 3, fundedProjectCount, gapProjectCount: 0, likelyCoveredProjectCount: 0,
@@ -225,7 +231,7 @@ describe("workspace summary RTP funding review", () => {
       needsAttention: false,
     });
     expect(stored(2)?.detail).toContain("1 linked project had no funding need set");
-    expect(stored(3)?.label).toBe("Funding posture aligned");
+    expect(stored(3)?.label).toBe("No funding gap");
   });
 
   it("counts current RTP packets that still need funding-backed release review", () => {

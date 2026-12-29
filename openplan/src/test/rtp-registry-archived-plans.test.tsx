@@ -28,6 +28,7 @@ vi.mock("next/navigation", () => ({
  * MUTATION RESULTS are recorded at the bottom of this file.
  */
 
+import { RtpRegistryOverview } from "@/app/(app)/rtp/_components/rtp-registry-overview";
 import { RtpCycleRegistryTable } from "@/app/(app)/rtp/_components/rtp-cycle-registry-table";
 import type { RtpRegistryCycle } from "@/app/(app)/rtp/_components/_types";
 
@@ -180,11 +181,32 @@ describe("money that cannot be compared is never totaled", () => {
       />
     );
     rerender(row(Number.NaN));
-    expect(screen.getByText("Not assessed")).toBeInTheDocument();
+    expect(screen.getByText("Amounts could not be worked out")).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/\$0/);
 
     rerender(row(0));
     expect(screen.getByText("$0 paid, $0 outstanding, $0 not invoiced")).toBeInTheDocument();
+  });
+});
+
+describe("the reimbursement figure above the plan list", () => {
+  const note = (paid: number, notInvoiced: number) => {
+    const { container, unmount } = render(
+      <RtpRegistryOverview actions={null} cycleCount={1} draftCount={1} publicReviewCount={0} adoptedCount={0} readyFoundationCount={0}
+        linkedProjectCount={1} fundedProjectCount={0} likelyCoveredProjectCount={0} unfundedProjectCount={1} gapCountAtMost={false}
+        needNotSetProjectCount={0} paidReimbursementTotal={paid} outstandingReimbursementTotal={Number.NaN} uninvoicedAwardTotal={notInvoiced} />
+    );
+    const text = container.textContent ?? "";
+    unmount();
+    return text;
+  };
+
+  it("says in a sentence which amounts could not be worked out", () => {
+    expect(note(Number.NaN, Number.NaN)).toContain("Paid and not-yet-invoiced amounts could not be worked out.");
+    expect(note(400, Number.NaN)).toContain("$400 paid. Not-yet-invoiced amounts could not be worked out.");
+    expect(note(Number.NaN, 0)).toContain("$0 not invoiced. Paid amounts could not be worked out.");
+    expect(note(400, 0)).toContain("$400 paid, $0 not invoiced");
+    expect(note(Number.NaN, Number.NaN)).not.toMatch(/Not assessed (paid|not)/);
   });
 });
 

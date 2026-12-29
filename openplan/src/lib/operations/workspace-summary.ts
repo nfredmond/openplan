@@ -583,7 +583,7 @@ export function parseStoredRtpFundingReview(
     return null;
   }
 
-  if(snapshot.comparableFunding) return {label:"Recorded award ceilings; coverage unassessed",detail:"Retained version/currency funding snapshot is available. Target cost comparability and reimbursement coverage remain unassessed.",needsAttention:true};
+  if(snapshot.comparableFunding) return {label:"Funding coverage unknown",detail:"The awards use different terms or currencies, so they could not be compared with project costs.",needsAttention:true};
   const gapProjectCount = asNumber(snapshot.gapProjectCount) ?? 0;
   const likelyCoveredProjectCount = asNumber(snapshot.likelyCoveredProjectCount) ?? 0;
   const outstandingReimbursementAmount = asNumber(snapshot.outstandingReimbursementAmount);
@@ -593,30 +593,30 @@ export function parseStoredRtpFundingReview(
   if (gapProjectCount > 0) {
     return {
       label: "Funding gap review",
-      detail: `${snapshot.gapAtMost === true ? "At most " : ""}${gapProjectCount} linked RTP project${gapProjectCount === 1 ? " still carried" : "s still carried"} an uncovered funding gap when this packet was generated.`,
+      detail: `${snapshot.gapAtMost === true ? "At most " : ""}${gapProjectCount} linked project${gapProjectCount === 1 ? "" : "s"} still had a funding gap when this packet was generated.`,
       needsAttention: true,
     };
   }
 
   if (outstandingReimbursementAmount === null || uninvoicedAwardAmount === null) {
     return {
-      label: "Reimbursement availability unassessed",
-      detail: "Verify award terms, request links and closeout records before relying on this packet.",
+      label: "Reimbursements not checked",
+      detail: "Reimbursement amounts could not be worked out. Check the award terms, requests and closeout records before you rely on this packet.",
       needsAttention: true,
     };
   }
 
   if (uninvoicedAwardAmount > 0) {
     return {
-      label: "Award follow-through pending",
-      detail: `${formatCurrency(uninvoicedAwardAmount)} of awarded funding was still uninvoiced across the linked RTP project stack at generation time.`,
+      label: "Award funds not invoiced",
+      detail: `${formatCurrency(uninvoicedAwardAmount)} of awarded funding had not been invoiced when this packet was generated.`,
       needsAttention: true,
     };
   }
 
   if (outstandingReimbursementAmount > 0) {
     return {
-      label: "Reimbursement in flight",
+      label: "Payment pending",
       detail: `${formatCurrency(outstandingReimbursementAmount)} was still outstanding in reimbursement requests when this packet was generated.`,
       needsAttention: true,
     };
@@ -624,8 +624,8 @@ export function parseStoredRtpFundingReview(
 
   if (likelyCoveredProjectCount > 0) {
     return {
-      label: "Pipeline-backed review",
-      detail: `${likelyCoveredProjectCount} linked RTP project${likelyCoveredProjectCount === 1 ? " depended" : "s depended"} on pursued funding pipeline rather than fully committed dollars at generation time.`,
+      label: "Some funding not yet awarded",
+      detail: `${likelyCoveredProjectCount} linked project${likelyCoveredProjectCount === 1 ? "" : "s"} relied on funding still being pursued when this packet was generated.`,
       needsAttention: true,
     };
   }
@@ -646,11 +646,11 @@ export function parseStoredRtpFundingReview(
   }
 
   return {
-    label: linkedProjectCount > 0 ? "Funding posture aligned" : "No linked projects",
+    label: linkedProjectCount > 0 ? "No funding gap" : "No linked projects",
     detail:
       linkedProjectCount > 0
-        ? "Stored RTP funding posture did not show a visible gap or reimbursement follow-through issue at generation time."
-        : "No linked RTP projects were present in the stored funding posture.",
+        ? "No funding gap or unpaid request was found when this packet was generated."
+        : "No projects were linked to the plan when this packet was generated.",
     needsAttention: false,
   };
 }

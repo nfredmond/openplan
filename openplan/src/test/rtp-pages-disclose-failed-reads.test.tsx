@@ -1180,9 +1180,9 @@ describe("the RTP registry discloses a failed cycle read", () => {
 
     await renderRegistry();
 
-    expect(screen.getByText("RTP cycle list unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Plans could not be loaded")).toBeInTheDocument();
     expect(
-      screen.getByText(/No plan is listed below because the whole list could not be read, not because this workspace has none/i)
+      screen.getByText(/No plans are listed, but that does not mean there are none/i)
     ).toBeInTheDocument();
     expect(screen.queryByText("No regional plans yet")).not.toBeInTheDocument();
     expect(screen.queryByText("No current plans")).not.toBeInTheDocument();
@@ -1193,7 +1193,7 @@ describe("the RTP registry discloses a failed cycle read", () => {
    * sentence promises that "anything below that depends on it is shown as
    * unavailable rather than as zero". That is true on the two cycle pages, which
    * render an em dash. It is NOT true here: `RtpRegistryOverview` takes `number`
-   * props, so the cards still render "Cycles 0" and "$0 outstanding". Using the
+   * props, so the cards still render "Plans 0" and "$0 outstanding". Using the
    * shared sentence would make the notice itself the false statement.
    */
   it("does not promise the counts below are withheld, because this page cannot withhold them", async () => {
@@ -1202,7 +1202,7 @@ describe("the RTP registry discloses a failed cycle read", () => {
     await renderRegistry();
 
     expect(
-      screen.getByText(/The summary counts and dollar totals below are computed only from what did load/i)
+      screen.getByText(/The counts and totals below leave that out, so a zero may be wrong/i)
     ).toBeInTheDocument();
     expect(screen.queryByText(/shown as unavailable rather than as zero/i)).not.toBeInTheDocument();
   });
@@ -1212,8 +1212,8 @@ describe("the RTP registry discloses a failed cycle read", () => {
 
     await renderRegistry();
 
-    expect(screen.queryByText("RTP cycle list unavailable")).not.toBeInTheDocument();
-    expect(screen.queryByText("Partial registry data unavailable")).not.toBeInTheDocument();
+    expect(screen.queryByText("Plans could not be loaded")).not.toBeInTheDocument();
+    expect(screen.queryByText("Some plan information could not be loaded")).not.toBeInTheDocument();
     expect(screen.getByText("No regional plans yet")).toBeInTheDocument();
   });
 });
@@ -1260,7 +1260,7 @@ const DISCLOSED_FUNDING_READS = [
   { table: "project_funding_profiles", label: "funding records for the linked projects" },
 ] as const;
 const FUNDING_READERS = [
-  { name: "registry", renderPage: renderRegistry, failureTitle: "Partial registry data unavailable" },
+  { name: "registry", renderPage: renderRegistry, failureTitle: "Some plan information could not be loaded" },
   { name: "cycle detail", renderPage: renderDetail, failureTitle: "Partial cycle data unavailable" },
 ] as const;
 
@@ -1324,7 +1324,7 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     expect(screen.getAllByText(new RegExp(`permission denied for table ${table}`)).length).toBeGreaterThan(0);
     expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
     if (name === "registry") {
-      expect(screen.getByText(/summary counts and dollar totals below are computed only from what did load/)).toBeInTheDocument();
+      expect(screen.getByText(/counts and totals below leave that out, so a zero may be wrong/)).toBeInTheDocument();
     } else {
       expect(screen.getByText(/Funding posture is unavailable because part of the funding record could not be read/)).toBeInTheDocument();
     }

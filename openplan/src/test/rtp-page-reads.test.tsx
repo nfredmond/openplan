@@ -82,15 +82,15 @@ describe("every plan in the workspace is read", () => {
     expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Plan a", "Plan b", "Plan c"]);
     const figures = within(screen.getByLabelText("Regional plan figures"));
     expect(figures.getByText("$64,321")).toBeInTheDocument();
-    expect(screen.queryByText("RTP cycle list unavailable")).toBeNull();
+    expect(screen.queryByText("Plans could not be loaded")).toBeNull();
   });
 
   it("says the list could not be read, and lists nothing, when a later page fails", async () => {
     await renderList({ cap: 2, intercept: (result, { table, range }) =>
       table === "rtp_cycles" && range && range.from > 0 ? { data: null, error: { message: "connection lost" } } : result });
 
-    expect(screen.getByText("RTP cycle list unavailable")).toBeInTheDocument();
-    expect(screen.getByText(/No plan is listed below because the whole list could not be read/)).toBeInTheDocument();
+    expect(screen.getByText("Plans could not be loaded")).toBeInTheDocument();
+    expect(screen.getByText(/No plans are listed, but that does not mean there are none/)).toBeInTheDocument();
     expect(screen.queryByText("Plan a")).toBeNull();
     expect(screen.queryByText("No regional plans yet")).toBeNull();
   });

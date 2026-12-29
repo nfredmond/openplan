@@ -179,7 +179,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           <div className="mt-4">
             <Link href="/rtp" className="module-inline-action w-fit">
               <ArrowLeft className="h-4 w-4" />
-              Back to RTP registry
+              Back to regional plans
             </Link>
           </div>
         </div>
@@ -886,7 +886,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             <StateBlock
               tone="danger"
               title="Linked projects unavailable"
-              description="The projects attached to this cycle could not be loaded, so none are listed and the funding posture above is unavailable. This is not a finding that the cycle has no portfolio. Do not re-attach projects on the strength of this page."
+              description="This plan's projects could not be loaded, so none are listed and the funding figures are not shown. This does not mean the plan has none. Reload the page before you add a project."
             />
           ) : projectLinks.length === 0 ? (
             <EmptyState

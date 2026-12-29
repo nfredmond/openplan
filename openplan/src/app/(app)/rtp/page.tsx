@@ -98,7 +98,7 @@ function classifyRead(
  *  page composes its own notice instead of using `ReadFailureLog.describe()`. */
 function listFailedReadLabels(reads: ReadFailureLog): string {
   const labels = reads.all.map((failure) => failure.label);
-  if (labels.length <= 1) return labels[0] ?? "part of this registry";
+  if (labels.length <= 1) return labels[0] ?? "part of this page";
   return `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}`;
 }
 
@@ -135,7 +135,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
       <WorkspaceMembershipRequired
         moduleLabel="RTP"
         title="Workspace membership required"
-        description="RTP cycles only appear inside a workspace. You are signed in, but no workspace membership was found for this account. That is why the registry is empty here, not a missing cycle."
+        description="Plans only appear inside a workspace. You are signed in, but this account is not in a workspace yet. That is why nothing is listed here. It does not mean a plan is missing."
       />
     );
   }
@@ -180,7 +180,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   // a plan update that already exists. Classify first (a pending migration has a
   // truer thing to say), then collect and disclose what is left.
   const reads = new ReadFailureLog();
-  const rtpCyclesReadFailed = classifyRead(reads, "the RTP cycles in this workspace", rtpCyclesResult) === "failed";
+  const rtpCyclesReadFailed = classifyRead(reads, "the plans in this workspace", rtpCyclesResult) === "failed";
   const plans = rtpCyclesResult.data ?? [];
   classifyRead(reads, "the default modeling run for this workspace", defaultModelingClaimResult);
   const defaultModelingCountyRunId = defaultModelingClaimResult.error
@@ -220,7 +220,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   const transcriptionReadFailed =
     classifyRead(reads, "what has been copied out of this workspace's plan documents", copiedTextResult) !== "ok";
 
-  classifyRead(reads, "the projects linked to these cycles", projectRtpLinksResult);
+  classifyRead(reads, "the projects linked to these plans", projectRtpLinksResult);
   const projectRtpLinks = projectRtpLinksResult.data ?? [];
   const linkedProjectIds = projectRtpLinks.map((link) => link.project_id);
 
@@ -328,7 +328,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   // Without this read nobody can say which plans have a packet, so the page
   // must not offer to make one: it could be a second copy.
   const packetsUnavailable =
-    classifyRead(reads, "the board packet records for these cycles", packetReportsResult) !== "ok";
+    classifyRead(reads, "the board packets for these plans", packetReportsResult) !== "ok";
   classifyRead(reads, "the plan records those packets are compared with", { error: packetLoad.failures[0] });
   const packetById = new Map(packetLoad.entries.map((entry) => [entry.reportId, entry]));
 
@@ -438,7 +438,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         "anything below that depends on it is shown as unavailable rather than
         as zero", which is true of the two cycle pages and NOT true here: the
         summary cards below take `number` props, so a failed read still renders
-        "Cycles 0", "Linked projects 0" and "$0 outstanding". Until those props
+        "Plans 0", "Linked projects 0" and "$0 outstanding". Until those props
         can carry an unavailable state, the disclosure has to describe the page
         that exists rather than the one the shared copy assumes — a notice that
         over-claims is the same defect one level up.
@@ -448,14 +448,14 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           tone="danger"
           title={
             rtpCyclesReadFailed
-              ? "RTP cycle list unavailable"
-              : "Partial registry data unavailable"
+              ? "Plans could not be loaded"
+              : "Some plan information could not be loaded"
           }
           description={`${
             rtpCyclesReadFailed
-              ? "No plan is listed below because the whole list could not be read, not because this workspace has none. "
+              ? "No plans are listed, but that does not mean there are none. "
               : ""
-          }This registry could not read ${listFailedReadLabels(reads)}. The summary counts and dollar totals below are computed only from what did load, so a zero or an empty list there is not a finding about this workspace. Do not create a cycle, a link, or an invoice on the strength of this page until this notice clears. Reload the page to try again.`}
+          }OpenPlan could not read ${listFailedReadLabels(reads)}. The counts and totals below leave that out, so a zero may be wrong. Reload the page before you add a plan, a project or an invoice.`}
           detail={
             <OperatorDetail>
               <ul className="space-y-0.5">
@@ -474,7 +474,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         <StateBlock
           tone="warning"
           title="Funding records unavailable"
-          description="Part of the linked-project funding record is pending a database update. Funding counts and dollar totals below use only what did load. A zero or an empty list is not a finding about this workspace."
+          description="Some funding records are pending a database update. The funding counts and totals below leave them out, so a zero may be wrong."
         />
       ) : null}
 

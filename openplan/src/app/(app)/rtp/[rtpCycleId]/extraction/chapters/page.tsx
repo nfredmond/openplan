@@ -139,7 +139,7 @@ export default async function RtpTranscribedChaptersPage({ params }: RouteContex
           <div className="mt-4">
             <Link href="/rtp" className="module-inline-action w-fit">
               <ArrowLeft className="h-4 w-4" />
-              Back to RTP registry
+              Back to regional plans
             </Link>
           </div>
         </div>
