@@ -41,7 +41,10 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
   const [corruptRecovery, setCorruptRecovery] = useState<string | null>(null);
   const pending = useRef<PendingSave | null>(null);
   const storageKey = `openplan-work-program:${workspaceId}:${userId}:${programId}`;
-  const dirty = JSON.stringify(draft) !== JSON.stringify(preparation.latest?.content_json ?? emptyDraft(agency));
+  // The text of the version being edited, which is not always the latest one.
+  const [savedText, setSavedText] = useState(() => JSON.stringify(draft));
+  const dirty = JSON.stringify(draft) !== savedText;
+  const openedText = useRef(savedText);
   useEffect(() => {
     try {
       const archived = sessionStorage.getItem(`${storageKey}:unreadable`);
@@ -49,7 +52,9 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
       const saved = sessionStorage.getItem(storageKey);
       if (saved && canWrite) {
         const local = recoverWorkProgramDraft(saved);
-        if (local) {
+        if (local && !local.pending && JSON.stringify(local.draft) === openedText.current) {
+          // Nothing here was unsaved.
+        } else if (local) {
           setDraft(local.draft); setBaseRevision(local.baseRevision); pending.current = local.pending; setRecovered(true);
           setMessage("Your unsaved changes are back. Check them against the saved version before you save.");
         } else {
@@ -63,9 +68,11 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
   }, [storageKey, canWrite]);
   useEffect(() => {
     if (!ready || !canWrite) return;
-    try { sessionStorage.setItem(storageKey, JSON.stringify({ draft, baseRevision, pending: pending.current })); }
-    catch { /* Saving to the server remains available when browser storage is full. */ }
-  }, [draft, baseRevision, storageKey, ready, canWrite]);
+    try {
+      if (dirty || pending.current) sessionStorage.setItem(storageKey, JSON.stringify({ draft, baseRevision, pending: pending.current }));
+      else sessionStorage.removeItem(storageKey);
+    } catch { /* Saving to the server remains available when browser storage is full. */ }
+  }, [draft, dirty, baseRevision, storageKey, ready, canWrite]);
   useLeaveWarning(dirty);
   const update = <K extends keyof WorkProgramDraft>(key: K, value: WorkProgramDraft[K]) => setDraft((current) => ({ ...current, [key]: value }));
   async function refreshSources() {
@@ -93,7 +100,7 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "This was not saved. Try again.");
       const revision = result.revision as WorkProgramRevision;
-      setBaseRevision(revision.revision); setDraft(revision.content_json); pending.current = null; setRecovered(false);
+      setBaseRevision(revision.revision); setDraft(revision.content_json); setSavedText(JSON.stringify(revision.content_json)); pending.current = null; setRecovered(false);
       setPreparation((current) => ({ ...current, latest: revision, revisions: [revision, ...current.revisions.filter((row) => row.id !== revision.id)] }));
       setMessage(`Saved as version ${revision.revision}.`);
     } catch (error) { setMessage(error instanceof Error ? error.message : "This may not have been saved. Save it again."); }
@@ -106,7 +113,8 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
       const result = await response.json() as WorkProgramPreparation & { error?: string };
       if (!response.ok) throw new Error(result.error ?? "The saved version could not be loaded.");
       setReload((version) => version + 1);
-      setPreparation(result); setDraft(result.latest?.content_json ?? emptyDraft(agency)); setBaseRevision(result.latest?.revision ?? 0); pending.current = null; setRecovered(false);
+      const loaded = result.latest?.content_json ?? emptyDraft(agency);
+      setPreparation(result); setDraft(loaded); setSavedText(JSON.stringify(loaded)); setBaseRevision(result.latest?.revision ?? 0); pending.current = null; setRecovered(false);
       setMessage("The saved version is loaded. Your unsaved changes are gone.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "The saved version could not be loaded."); }
     finally { setBusy(false); }

@@ -49,7 +49,8 @@ export function WorkProgramWorkflow({ programId, workspaceId, userId, preparatio
   }, [recoveryKey]);
   useEffect(() => {
     if (!recoveryReady || !canWrite || !revision) return;
-    try { sessionStorage.setItem(`${recoveryKey}:draft`, JSON.stringify({revisionId:revision.id,revisionHash:revision.content_sha256,form:{kind,note,authority,scope,evidenceDate:evidenceDate||null,dueOn:dueOn||null,reviewerIds:reviewers,documentIds:evidence,visibility,targetEventId:target||null}})); } catch { /* The confirmed event remains in the database. */ }
+    const typed = [note, authority, scope, evidenceDate, dueOn, target, ...reviewers, ...evidence].some(Boolean);
+    try { if (!typed) sessionStorage.removeItem(`${recoveryKey}:draft`); else sessionStorage.setItem(`${recoveryKey}:draft`, JSON.stringify({revisionId:revision.id,revisionHash:revision.content_sha256,form:{kind,note,authority,scope,evidenceDate:evidenceDate||null,dueOn:dueOn||null,reviewerIds:reviewers,documentIds:evidence,visibility,targetEventId:target||null}})); } catch { /* The confirmed event remains in the database. */ }
   }, [recoveryReady,canWrite,recoveryKey,revision,kind,note,authority,scope,evidenceDate,dueOn,reviewers,evidence,visibility,target]);
   useEffect(() => {
     let active = true;
