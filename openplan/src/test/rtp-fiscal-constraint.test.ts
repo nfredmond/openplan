@@ -178,7 +178,10 @@ describe("operations and maintenance is part of what the plan must pay for", () 
   it("still says costs exceed revenue when only the operations cost is missing", () => {
     const short = buildRtpFiscalConstraint({ ...BASE, lines: [revenue(100)], projects: [project(150)] });
     expect([short.verdict, short.bands[0].verdict]).toEqual(["over_committed", "over_committed"]);
-    expect(rtpPeriodCells(short.bands[0])).toEqual(["$100", "$150", "Not recorded", "$0", "$150", "-$50", "Costs exceed revenue"]);
+    expect(rtpPeriodCells(short.bands[0])).toEqual(["$100", "$150", "Not recorded", "$0", "At least $150", "Short by at least $50", "Costs exceed revenue"]);
+    // A recorded zero makes both amounts exact.
+    const exact = buildRtpFiscalConstraint({ ...BASE, lines: [revenue(100), operations()], projects: [project(150)] });
+    expect(rtpPeriodCells(exact.bands[0])).toEqual(["$100", "$150", "$0", "$0", "$150", "-$50", "Costs exceed revenue"]);
     const words = describeRtpFiscalConstraint(short, { audience: "public" });
     expect(words).toContain("totals $150 for projects against $100 of recorded revenue");
     expect(words).toContain("The total shortfall is at least $50. The agency has not published operations and maintenance costs");
@@ -205,7 +208,8 @@ describe("operations and maintenance is part of what the plan must pay for", () 
       expect(gap).toContain("Recorded costs exceed recorded revenue by $470");
       expect(gap).not.toContain("total shortfall");
       expect(gap).toContain("Middle falls short by at least $20.");
-      expect(gap).toContain("Later has no recorded revenue and $500 in costs. Its balance is undetermined.");
+      expect(gap).toContain("Later has no recorded revenue and at least $500 in costs. Its balance is undetermined.");
+      expect(gap).toContain("It is not the agency's fiscal constraint finding.");
     }
 
     // A project with no cost leaves the plan undetermined, as before.
@@ -224,7 +228,7 @@ describe("operations and maintenance is part of what the plan must pay for", () 
     for (const audience of ["staff", "public"] as const) {
       const words = describeRtpFiscalConstraint(missing, { audience });
       expect(words).toContain("Recorded costs exceed recorded revenue by $100");
-      expect(words).toContain("Later has no recorded revenue");
+      expect(words).toContain("Later has no recorded revenue and $200 in costs.");
       expect(words).not.toMatch(/shortfall|at least/);
     }
     expect(plan(0).verdict).toBe("over_committed");

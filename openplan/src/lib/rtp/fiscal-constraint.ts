@@ -637,14 +637,16 @@ export function rtpPeriodCells(band: RtpFiscalBandResult): string[] {
   const mixedYears = blockedBy("irreconcilable_base_years") || blockedBy("missing_price_year");
   const noOperationsCost = band.blockers.some(missesOperationsCost);
   const incomplete = band.unpricedProjectCount > 0 || (noOperationsCost && band.verdict === "not_determined");
+  // A missing cost can only add to the total and to the shortfall.
+  const atLeast = noOperationsCost && band.verdict === "over_committed";
   const sum = (amount: number) => (mixedYears && amount !== 0 ? "Not comparable" : money(amount));
   return [
     blockedBy("no_revenue_recorded") ? "Not recorded" : sum(band.revenue),
     band.unpricedProjectCount ? "Incomplete" : sum(band.capitalCost),
     noOperationsCost ? "Not recorded" : sum(band.operationsMaintenanceCost),
     sum(band.otherCost),
-    incomplete ? "Incomplete" : sum(band.totalCost),
-    band.verdict === "not_determined" ? "Unknown" : money(band.balance),
+    incomplete ? "Incomplete" : atLeast ? `At least ${money(band.totalCost)}` : sum(band.totalCost),
+    band.verdict === "not_determined" ? "Unknown" : atLeast ? `Short by at least ${money(-band.balance)}` : money(band.balance),
     rtpFiscalVerdictLabel(band),
   ];
 }
@@ -766,6 +768,7 @@ export function describeRtpFiscalConstraint(
   const short = (result: RtpFiscalConstraintSummary | RtpFiscalBandResult) =>
     `${result.blockers.some(missesOperationsCost) ? "at least " : ""}${money(-result.balance)}`;
   const shortfall = (band: RtpFiscalBandResult) => `${band.label} falls short by ${short(band)}.`;
+  const limits = "This compares the amounts recorded in this plan. It is not the agency's fiscal constraint finding.";
   const reasons = summary.blockers.map((blocker) => (audience === "public" ? blocker.publicDetail : blocker.detail));
 
   // Only missing ledger entries allow a comparison of the figures on hand.
@@ -785,7 +788,8 @@ export function describeRtpFiscalConstraint(
   const periods = summary.bands.flatMap((band) => {
     if (band.verdict === "over_committed") return [shortfall(band)];
     if (band.blockers.some(missesRevenue)) {
-      return [`${band.label} has no recorded revenue and ${money(band.totalCost)} in costs. Its balance is undetermined.`];
+      const atLeast = band.totalCost > 0 && band.blockers.some(missesOperationsCost) ? "at least " : "";
+      return [`${band.label} has no recorded revenue and ${atLeast}${money(band.totalCost)} in costs. Its balance is undetermined.`];
     }
     return [];
   });
@@ -794,6 +798,7 @@ export function describeRtpFiscalConstraint(
       `Recorded costs exceed recorded revenue by ${money(-summary.balance)} ${basisPhrase}.`,
       ...reasons,
       ...periods,
+      limits,
     ].join(" ");
   }
   const other = summary.otherCost ? `${money(summary.otherCost)} in other costs` : "";
@@ -806,6 +811,6 @@ export function describeRtpFiscalConstraint(
     ...reasons,
     ...periods,
     periods.length ? "The recorded amounts do not show how these gaps are covered." : "",
-    "This compares the amounts recorded in this plan. It is not the agency's fiscal constraint finding.",
+    limits,
   ].filter(Boolean).join(" ");
 }
