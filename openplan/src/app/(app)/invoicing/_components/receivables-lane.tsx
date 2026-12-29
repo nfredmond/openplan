@@ -17,6 +17,7 @@ import {
   type ClientInvoiceRecordLike,
 } from "@/lib/invoicing/receivables";
 import { engagementSummaryFor, loadEngagementBilledSummaries } from "@/lib/invoicing/engagement-summary-queries";
+import { readEveryRateTable } from "@/lib/invoicing/rate-table-read";
 import { summarizeUnbilledTime, type TimeEntryLike } from "@/lib/invoicing/time-billing";
 import { createClient } from "@/lib/supabase/server";
 import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
@@ -159,11 +160,8 @@ export async function ReceivablesLane({
         .select("id, name, title, user_id, default_labor_category, active")
         .eq("workspace_id", workspaceId)
         .order("updated_at", { ascending: false }),
-      supabase
-        .from("invoicing_rate_tables")
-        .select("id, name, engagement_id, effective_date, invoicing_rate_entries(labor_category, hourly_rate)")
-        .eq("workspace_id", workspaceId)
-        .order("updated_at", { ascending: false }),
+      // Hours are priced from these, so every table is read: one cut off would give its hours another table's rate.
+      readEveryRateTable(supabase, workspaceId, "id, name, engagement_id, effective_date, updated_at, invoicing_rate_entries(labor_category, hourly_rate)"),
       supabase
         .from("invoicing_time_entries")
         .select("id, staff_id, engagement_id, work_program_id, deliverable_id, entry_date, hours, notes, billable, labor_category, billed_line_item_id")
