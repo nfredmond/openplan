@@ -9,7 +9,7 @@
  * verifies are summed from exactly these rows plus the costs of the constrained
  * projects.
  *
- * FIVE THINGS THIS COMPONENT IS DELIBERATE ABOUT, each because getting them
+ * FOUR THINGS THIS COMPONENT IS DELIBERATE ABOUT, each because getting them
  * wrong produces a plan that looks affordable and is not:
  *
  *   1. **A blank amount is never zero.** An empty amount field is refused with
@@ -22,15 +22,11 @@
  *      than folded into it as a zero. The database forbids the case
  *      (`amount NUMERIC NOT NULL CHECK (amount >= 0)`), which is exactly why a
  *      silent zero here would never be noticed if it ever happened.
- *   3. **Operating and maintaining the system is a cost.** A financial element
- *      holding only capital projects is the commonest way a plan reports itself
- *      affordable, so the absence of any operations-and-maintenance line is
- *      called out in a planner's words rather than left to be noticed.
- *   4. **Which side of the ledger a line is on is visible without reading it.**
+ *   3. **Which side of the ledger a line is on is visible without reading it.**
  *      Revenue and cost are separated inside every period, and each cost names
  *      its kind, because a misfiled line moves the balance in the wrong
  *      direction by twice its own value.
- *   5. **A line can be moved between periods.** `horizon_band_id` is
+ *   4. **A line can be moved between periods.** `horizon_band_id` is
  *      ON DELETE RESTRICT, so removing a period that still carries money is
  *      refused and the horizon-band editor tells the planner to move its lines
  *      first. Without a control that does it, that instruction is unactionable
@@ -364,8 +360,6 @@ export function RtpFinancialLedgerEditor({
   // database forbids it (ON DELETE RESTRICT), so this should never fire — say
   // so rather than disappear the money if it ever does.
   const strandedLineCount = lines.filter((line) => !bandIds.has(line.horizonBandId)).length;
-
-  const hasOperationsMaintenance = lines.some((line) => line.entryKind === "operations_maintenance");
 
   // Closing a form takes its refusal with it. `error` carries the key of the
   // write it belongs to, and a refusal whose form is gone falls back to the
@@ -771,14 +765,6 @@ export function RtpFinancialLedgerEditor({
       </div>
 
       {errorBanner}
-
-      {!hasOperationsMaintenance ? (
-        <p className="rounded-[0.5rem] border border-amber-400/45 bg-amber-400/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-100">
-          No operating and maintenance costs are recorded yet. A financial plan is expected to cover what it costs to run
-          and maintain the system, not only what it costs to build the projects. Leave that out and the plan can look
-          affordable when it is not.
-        </p>
-      ) : null}
 
       {strandedLineCount > 0 ? (
         <p className="text-label text-muted-foreground">

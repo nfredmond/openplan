@@ -520,12 +520,12 @@ describe("the fiscal-constraint finding is rendered where a planner will see it"
     };
   }
 
-  function revenueLine(amount: number) {
+  function revenueLine(amount: number, entry_kind = "revenue") {
     return {
-      id: "line-1",
+      id: `line-${entry_kind}`,
       horizon_band_id: BAND.id,
-      entry_kind: "revenue",
-      source_name: "Programme revenue",
+      entry_kind,
+      source_name: entry_kind === "revenue" ? "Programme revenue" : "Road upkeep",
       amount,
       amount_basis_year: 2026,
       notes: null,
@@ -534,15 +534,30 @@ describe("the fiscal-constraint finding is rendered where a planner will see it"
 
   it("compares recorded amounts when revenue covers the priced programme", async () => {
     tableResults.rtp_horizon_bands = { data: [BAND], error: null };
-    tableResults.rtp_financial_assumptions = { data: [revenueLine(100_000_000)], error: null };
+    tableResults.rtp_financial_assumptions = { data: [revenueLine(100_000_000), revenueLine(0, "operations_maintenance")], error: null };
     tableResults.project_rtp_cycle_links = { data: [link("a", 40_000_000)], error: null };
 
     await renderDetail("financial");
 
     expect(screen.getByText("Recorded revenue covers total costs")).toBeInTheDocument();
+    // An entered zero is a recorded cost.
+    expect(screen.queryByText(/no operations and maintenance costs/i)).toBeNull();
     expect(screen.getByText(/of recorded revenue/i)).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Other costs" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Total cost" })).toBeInTheDocument();
+  });
+
+  it("says NOT DETERMINED for the same revenue while no operations cost is recorded", async () => {
+    tableResults.rtp_horizon_bands = { data: [BAND], error: null };
+    tableResults.rtp_financial_assumptions = { data: [revenueLine(100_000_000)], error: null };
+    tableResults.project_rtp_cycle_links = { data: [link("a", 40_000_000)], error: null };
+
+    await renderDetail("financial");
+
+    expect(screen.getAllByText("Not determined").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Recorded revenue covers total costs")).toBeNull();
+    expect(screen.getAllByText("Not recorded").length).toBeGreaterThan(0);
+    expect(screen.getByText(/No operations and maintenance costs are recorded, so the total cost is incomplete/)).toBeInTheDocument();
   });
 
   it("says NOT DETERMINED for the same revenue once one project is unpriced", async () => {

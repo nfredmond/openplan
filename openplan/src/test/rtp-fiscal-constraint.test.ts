@@ -43,6 +43,11 @@ function revenue(amount: number | string | null, overrides: Partial<RtpFinancial
   };
 }
 
+/** A recorded zero unless a test says otherwise: a plan with no operations line at all has no answer. */
+function operations(amount: number | string | null = 0, overrides: Partial<RtpFinancialLineInput> = {}): RtpFinancialLineInput {
+  return revenue(amount, { id: "om", entryKind: "operations_maintenance", sourceName: "Upkeep", ...overrides });
+}
+
 function project(
   cost: number | string | null,
   overrides: Partial<RtpProgrammedProjectInput> = {}
@@ -69,7 +74,7 @@ describe("a plan that can be paid for", () => {
   it("is fiscally constrained when revenue covers the whole programme", () => {
     const summary = buildRtpFiscalConstraint({
       ...BASE,
-      lines: [revenue(100_000_000)],
+      lines: [revenue(100_000_000), operations()],
       projects: [project(40_000_000, { projectId: "a" }), project(30_000_000, { projectId: "b" })],
     });
 
@@ -101,7 +106,7 @@ describe("operations and maintenance is part of what the plan must pay for", () 
   it("turns an otherwise-affordable plan over-committed once O&M is counted", () => {
     const withoutOm = buildRtpFiscalConstraint({
       ...BASE,
-      lines: [revenue(100_000_000)],
+      lines: [revenue(100_000_000), operations(0)],
       projects: [project(90_000_000, { projectId: "a" })],
     });
     expect(withoutOm.verdict).toBe("constrained");
@@ -138,6 +143,58 @@ describe("operations and maintenance is part of what the plan must pay for", () 
     expect(withOm.bands[0].totalCost).toBe(130_000_000);
     expect(withOm.bands[0].balance).toBe(-30_000_000);
     expect(withOm.bands[0].verdict).toBe("over_committed");
+  });
+
+  it("gives no good verdict while a period has no operations cost, and names what is missing", () => {
+    const later = { ...BAND, id: "late", label: "Later", startYear: 2036, endYear: 2045, sortOrder: 1 };
+    const plan = (lines: RtpFinancialLineInput[]) => buildRtpFiscalConstraint({
+      ...BASE, bands: [BAND, later], lines: [revenue(100), revenue(100, { horizonBandId: "late" }), ...lines], projects: [project(90)],
+    });
+
+    // An amount that cannot be read is not a recorded zero either.
+    for (const none of [plan([]), plan([operations(null)])]) {
+      expect([none.verdict, ...none.bands.map((band) => band.verdict)]).toEqual(["not_determined", "not_determined", "not_determined"]);
+      expect(rtpFiscalVerdictLabel(none)).toBe("Not determined");
+      expect(rtpPeriodCells(none.bands[0])).toEqual(["$100", "$90", "Not recorded", "$0", "Incomplete", "Unknown", "Not determined"]);
+      expect(describeRtpFiscalConstraint(none)).toBe(
+        "Recorded costs and revenue could not be compared yet. No operations and maintenance costs are recorded, so the total cost is incomplete. Record them for each period, and enter 0 for a period with none."
+      );
+      expect(describeRtpFiscalConstraint(none, { audience: "public" })).toBe(
+        "Recorded costs and revenue could not be compared yet. The agency has not published operations and maintenance costs, so the total cost is incomplete."
+      );
+    }
+
+    const some = plan([operations(5)]);
+    expect([some.verdict, ...some.bands.map((band) => band.verdict)]).toEqual(["not_determined", "constrained", "not_determined"]);
+    expect(describeRtpFiscalConstraint(some)).toContain("Later has no operations and maintenance costs recorded, so the total cost is incomplete.");
+    expect(some.bands[1].blockers[0].detail).toBe("No operations and maintenance costs are recorded for this period.");
+
+    // A recorded zero is an amount, whatever year it is priced in.
+    const zeros = plan([operations(0, { amountBasisYear: 2020 }), operations(0, { horizonBandId: "late" })]);
+    expect(zeros.verdict).toBe("constrained");
+    expect(rtpPeriodCells(zeros.bands[0])).toEqual(["$100", "$90", "$0", "$0", "$90", "$10", "Costs covered"]);
+  });
+
+  it("still says costs exceed revenue when only the operations cost is missing", () => {
+    const short = buildRtpFiscalConstraint({ ...BASE, lines: [revenue(100)], projects: [project(150)] });
+    expect([short.verdict, short.bands[0].verdict]).toEqual(["over_committed", "over_committed"]);
+    expect(rtpPeriodCells(short.bands[0])).toEqual(["$100", "$150", "Not recorded", "$0", "$150", "-$50", "Costs exceed revenue"]);
+    const words = describeRtpFiscalConstraint(short, { audience: "public" });
+    expect(words).toContain("totals $150 for projects against $100 of recorded revenue");
+    expect(words).toContain("The total shortfall is at least $50. The agency has not published operations and maintenance costs");
+    expect(words).toContain("First ten years falls short by at least $50.");
+
+    // Another period with revenue and no operations cost is not said to have no revenue.
+    const later = buildRtpFiscalConstraint({
+      ...BASE, bands: [BAND, { ...BAND, id: "late", label: "Later" }],
+      lines: [revenue(100), revenue(10, { horizonBandId: "late" }), operations()], projects: [project(150)],
+    });
+    expect(later.verdict).toBe("over_committed");
+    expect(describeRtpFiscalConstraint(later)).toContain("Later has no operations and maintenance costs recorded");
+    expect(describeRtpFiscalConstraint(later)).not.toContain("no recorded revenue");
+
+    // A project with no cost leaves the plan undetermined, as before.
+    expect(buildRtpFiscalConstraint({ ...BASE, lines: [revenue(100)], projects: [project(150), project(null)] }).verdict).toBe("not_determined");
   });
 
   it("keeps capital, O&M and other costs separately visible so a planner sees which binds", () => {
@@ -272,7 +329,7 @@ describe("a financial element that covers only part of the plan's horizon", () =
       bands: [BAND, later],
       cycleHorizonStartYear: 2026,
       cycleHorizonEndYear: 2050,
-      lines: [revenue(100_000_000), revenue(50_000_000, { id: "later", horizonBandId: later.id })],
+      lines: [revenue(100_000_000), revenue(50_000_000, { id: "later", horizonBandId: later.id }), operations(), operations(0, { horizonBandId: later.id })],
       projects: [project(40_000_000, { projectId: "a" })],
     });
 
@@ -328,7 +385,7 @@ describe("only the constrained programme counts as cost", () => {
   it("excludes illustrative and candidate projects from the total", () => {
     const summary = buildRtpFiscalConstraint({
       ...BASE,
-      lines: [revenue(100_000_000)],
+      lines: [revenue(100_000_000), operations()],
       projects: [
         project(50_000_000, { projectId: "a" }),
         project(400_000_000, { projectId: "b", portfolioRole: "illustrative" }),
@@ -348,7 +405,7 @@ describe("only the constrained programme counts as cost", () => {
   it("does not treat an UNPRICED illustrative project as a blocker", () => {
     const summary = buildRtpFiscalConstraint({
       ...BASE,
-      lines: [revenue(100_000_000)],
+      lines: [revenue(100_000_000), operations()],
       projects: [
         project(50_000_000, { projectId: "a" }),
         project(null, { projectId: "b", portfolioRole: "illustrative" }),
@@ -381,7 +438,7 @@ describe("year-of-expenditure dollars", () => {
   it("reports CONSTANT dollars, and says so, when no rate is recorded", () => {
     const summary = buildRtpFiscalConstraint({
       ...BASE,
-      lines: [revenue(100_000_000)],
+      lines: [revenue(100_000_000), operations()],
       projects: [project(10_000_000, { projectId: "a" })],
     });
 
@@ -419,7 +476,7 @@ describe("per-period results", () => {
       ...BASE,
       bands: [BAND, { ...BAND, id: "late", label: "Later", startYear: 2036, endYear: 2045 },
         { ...BAND, id: "last", label: "Final", startYear: 2046, endYear: 2050 }],
-      lines: [revenue(100), revenue(1, { horizonBandId: "late" })],
+      lines: [revenue(100), revenue(1, { horizonBandId: "late" }), operations(), operations(0, { horizonBandId: "late" }), operations(0, { horizonBandId: "last" })],
       projects: [project(70), project(12.5, { horizonBandId: "late" }), project(9, { horizonBandId: "last" })],
     });
     expect(summary.balance).toBe(9.5);
@@ -444,7 +501,8 @@ describe("per-period results", () => {
       ...BASE,
       bands: [BAND, { ...BAND, id: "mid", label: "Middle", startYear: 2036, endYear: 2045 },
         { ...BAND, id: "last", label: "Final", startYear: 2046, endYear: 2050 }],
-      lines: [revenue(100), revenue(1, { horizonBandId: "mid" }), revenue(1, { horizonBandId: "last" })],
+      lines: [revenue(100), revenue(1, { horizonBandId: "mid" }), revenue(1, { horizonBandId: "last" }),
+        operations(), operations(0, { horizonBandId: "mid" }), operations(0, { horizonBandId: "last" })],
       projects: [project(10), project(5, { horizonBandId: "mid" }), project(5, { horizonBandId: "last" })],
     });
     expect(rtpFiscalVerdictLabel(summary)).toBe("Balances in total, but Middle and Final fall short");
@@ -461,7 +519,7 @@ describe("per-period results", () => {
   it("prints no sum or balance for a period that mixes base years with no inflation rate", () => {
     const mixed = {
       ...BASE,
-      lines: [revenue(100, { amountBasisYear: 2020 })],
+      lines: [revenue(100, { amountBasisYear: 2020 }), operations()],
       projects: [project(90, { costBasisYear: 2025 })],
     };
     const [band] = buildRtpFiscalConstraint(mixed).bands;
@@ -475,7 +533,7 @@ describe("per-period results", () => {
     const split = buildRtpFiscalConstraint({
       ...BASE,
       bands: [BAND, { ...BAND, id: "late", label: "Later", startYear: 2036, endYear: 2045 }],
-      lines: [revenue(100), revenue(100, { horizonBandId: "late", amountBasisYear: 2025 })],
+      lines: [revenue(100), revenue(100, { horizonBandId: "late", amountBasisYear: 2025 }), operations(), operations(0, { horizonBandId: "late" })],
       projects: [project(90), project(80, { horizonBandId: "late", costBasisYear: 2025 })],
     });
     expect(split.verdict).toBe("not_determined");
@@ -491,7 +549,7 @@ describe("per-period results", () => {
       ...BASE,
       cycleFinancialBasisYear: null,
       annualInflationRate: 0.05,
-      lines: [revenue(100, { amountBasisYear: 2020 })],
+      lines: [revenue(100, { amountBasisYear: 2020 }), operations()],
       projects: [project(150, { projectName: "Main Street", costBasisYear: null })],
     };
     const summary = buildRtpFiscalConstraint(plan);
@@ -504,6 +562,14 @@ describe("per-period results", () => {
     expect(describeRtpFiscalConstraint(summary)).not.toContain("$");
     expect(rtpPeriodCells(summary.bands[0])).toEqual(
       ["Not comparable", "Not comparable", "$0", "$0", "Not comparable", "Unknown", "Not determined"]);
+
+    // One source recorded in each period is named once, and each amount is counted.
+    const repeated = buildRtpFiscalConstraint({
+      ...plan, bands: [BAND, { ...BAND, id: "late", label: "Later" }], projects: [],
+      lines: [revenue(100, { amountBasisYear: null }), revenue(1, { horizonBandId: "late", amountBasisYear: null }), operations(), operations(0, { horizonBandId: "late" })],
+    });
+    expect(describeRtpFiscalConstraint(repeated)).toContain("yet. Programme revenue has no price year, so it cannot");
+    expect(describeRtpFiscalConstraint(repeated, { audience: "public" })).toContain("2 amounts have no price year, so they cannot");
 
     // Revenue with no price year is the same gap, and the other period keeps its answer.
     const revenueSide = buildRtpFiscalConstraint({
@@ -531,13 +597,25 @@ describe("per-period results", () => {
     const summary = buildRtpFiscalConstraint({
       ...BASE,
       cycleFinancialBasisYear: null,
-      lines: [revenue(100, { amountBasisYear: null })],
+      lines: [revenue(100, { amountBasisYear: null }), operations(0, { amountBasisYear: null })],
       projects: [project(90, { costBasisYear: null })],
     });
     expect(describeRtpFiscalConstraint(summary)).toBe(
       "The constrained program totals $90 for projects plus operations and maintenance against $100 of recorded revenue in constant dollars of an unstated base year (no inflation rate recorded, so these are not year-of-expenditure figures). The overall balance is $10. This compares the amounts recorded in this plan. It is not the agency's fiscal constraint finding."
     );
     expect(rtpPeriodCells(summary.bands[0])).toEqual(["$100", "$90", "$0", "$0", "$90", "$10", "Costs covered"]);
+  });
+
+  it("names the price year every amount states, whatever year the plan sets", () => {
+    const words = (years: Array<number | null>, cycleFinancialBasisYear: number | null = null) => describeRtpFiscalConstraint(buildRtpFiscalConstraint({
+      ...BASE, cycleFinancialBasisYear,
+      lines: [revenue(100, { amountBasisYear: years[0] }), operations(5, { amountBasisYear: years[1] })],
+      projects: [project(80, { costBasisYear: years[2] })],
+    }));
+    expect(words([2030, 2030, 2030])).toContain("in constant 2030 dollars");
+    expect(words([2030, 2030, 2030], 2026)).toContain("in constant 2030 dollars");
+    expect(words([2030, 2030, null])).toContain("in constant dollars of an unstated base year");
+    expect(words([null, null, null], 2026)).toContain("in constant 2026 dollars");
   });
 
   it("uses the plan's base year for an amount that names none", () => {
@@ -564,7 +642,7 @@ describe("per-period results", () => {
       cycleFinancialBasisYear: 2026,
       annualInflationRate: null,
       bands: [BAND, later],
-      lines: [revenue(100_000_000), revenue(20_000_000, { id: "later", horizonBandId: later.id })],
+      lines: [revenue(100_000_000), revenue(20_000_000, { id: "later", horizonBandId: later.id }), operations(), operations(0, { horizonBandId: later.id })],
       projects: [
         project(50_000_000, { projectId: "a" }),
         project(80_000_000, { projectId: "b", horizonBandId: later.id }),
@@ -597,7 +675,7 @@ describe("the sentence a board reads", () => {
     const short = {
       ...BASE,
       bands: [BAND, { ...BAND, id: "late", label: "Later", startYear: 2036, endYear: 2045 }],
-      lines: [revenue(100), revenue(1, { horizonBandId: "late" })],
+      lines: [revenue(100), revenue(1, { horizonBandId: "late" }), operations(), operations(0, { horizonBandId: "late" })],
       projects: [project(null), project(12.5, { horizonBandId: "late" })],
     };
     for (const audience of ["public", "staff"] as const) {
@@ -672,6 +750,7 @@ describe("the public wording of what is missing", () => {
       "irreconcilable_base_years",
       "missing_price_year",
       "no_horizon_bands",
+      "no_operations_cost_recorded",
       "no_revenue_recorded",
       "unbanded_constrained_project",
       "unpriced_constrained_project",
@@ -732,7 +811,7 @@ describe("the public wording of what is missing", () => {
   });
 
   it("says the same numbers to the public as to staff when the verdict is known", () => {
-    const known = buildRtpFiscalConstraint({ ...BASE, lines: [revenue(500)], projects: [project(100)] });
+    const known = buildRtpFiscalConstraint({ ...BASE, lines: [revenue(500), operations()], projects: [project(100)] });
     expect(known.verdict).toBe("constrained");
     expect(describeRtpFiscalConstraint(known, { audience: "public" })).toBe(describeRtpFiscalConstraint(known));
     expect(describeRtpFiscalConstraint(known)).not.toMatch(BRITISH);
