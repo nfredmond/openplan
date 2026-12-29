@@ -431,7 +431,7 @@ export function LocationDisplayMap({
         cause={cannotStart ? "cannot_start" : "not_set_up"}
         unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
         title={residentNotice?.title}
-        message={residentNotice?.message}
+        residentMessage={residentNotice?.message}
         stillWorks={residentNotice ? undefined : "Commenting and surveys work without it."}
       />
     );

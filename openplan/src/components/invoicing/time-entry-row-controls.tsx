@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { changedFields } from "@/lib/api/changed-fields";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { describeRequestFailure } from "@/lib/http/request-failure";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 type TimeEntryRowControlsProps = {
   workspaceId: string;
@@ -58,6 +60,7 @@ export function TimeEntryRowControls({
   const [saved, setSaved] = useState(typed);
   const [busy, setBusy] = useState<"save" | "delete" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { confirm, confirmDialog } = useConfirmDialog();
 
   if (!canWrite) return null;
   if (workProgramId) {
@@ -109,6 +112,12 @@ export function TimeEntryRowControls({
 
   async function remove() {
     setError(null);
+    const confirmed = await confirm({
+      headline: "Remove this time entry?",
+      consequence: `${hours} ${hours === 1 ? "hour" : "hours"}${entryDate ? ` on ${formatWorkDeadlineDate(entryDate)}` : ""}. This cannot be undone.`,
+      confirmLabel: "Remove entry",
+    });
+    if (!confirmed) return;
     setBusy("delete");
     try {
       const response = await fetch(
@@ -142,6 +151,7 @@ export function TimeEntryRowControls({
           {busy === "delete" ? "Removing…" : "Remove"}
         </button>
         {error ? <span role="alert" className="text-xs text-red-700 dark:text-red-200">{error}</span> : null}
+        {confirmDialog}
       </div>
     );
   }

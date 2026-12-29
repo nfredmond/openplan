@@ -280,6 +280,7 @@ describe("the fund panel tells a planner what it does not know", () => {
           forecastBasisNote: null,
           varianceAmount: line.varianceAmount,
           allocationRowCount: 0,
+          undistributed: [],
           allocation: { available: true, vintageDependentCategoryLabels: [] },
         }))}
       />
@@ -321,6 +322,7 @@ describe("the fund panel tells a planner what it does not know", () => {
           forecastBasisNote: null,
           varianceAmount: line.varianceAmount,
           allocationRowCount: 0,
+          undistributed: [],
           allocation: { available: true, vintageDependentCategoryLabels: [] },
         }))}
       />
@@ -418,6 +420,7 @@ describe("the fund panel refuses an allocation that would distribute nothing", (
           forecastBasisNote: null,
           varianceAmount: line.varianceAmount,
           allocationRowCount: 0,
+          undistributed: [],
           allocation: { available: true, vintageDependentCategoryLabels: labels },
         }))}
       />
@@ -822,7 +825,7 @@ describe("the apportionment editor and the vintage in force", () => {
   function badgedVintages(container: HTMLElement): string[] {
     return [...container.querySelectorAll("tbody tr")]
       .filter((row) => row.textContent?.includes("In force"))
-      .map((row) => (row.querySelector("td:nth-child(3)")?.textContent ?? "").replace("In force", "").trim());
+      .map((row) => (row.querySelector("td:nth-child(3)")?.textContent ?? "").replace(/^Edition|In force/g, "").trim());
   }
 
   it("badges the ordinance's vintage and no other, whatever order the rows arrive in", () => {

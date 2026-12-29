@@ -169,7 +169,7 @@ export function ExploreHoverInspector({
                 <div className="analysis-sidepanel-head">
                   <div className="analysis-sidepanel-main">
                     <div className="analysis-sidepanel-kicker">
-                      <span className="analysis-sidepanel-chip">Tract inspector</span>
+                      <span className="analysis-sidepanel-chip">Census tract</span>
                     </div>
                     <p className="analysis-sidepanel-title">{hoveredTract ? hoveredTract.name : "No tract hovered"}</p>
                     <p className="analysis-sidepanel-body">
@@ -199,7 +199,7 @@ export function ExploreHoverInspector({
                       <p className="analysis-sidepanel-value">{formatPercent(hoveredTract.pctBelowPoverty)}</p>
                     </div>
                     <div className="analysis-sidepanel-stat">
-                      <p className="analysis-sidepanel-label">Zero-vehicle HH</p>
+                      <p className="analysis-sidepanel-label">Zero-vehicle households</p>
                       <p className="analysis-sidepanel-value">{formatPercent(hoveredTract.zeroVehiclePct)}</p>
                     </div>
                     <div className="analysis-sidepanel-stat">
@@ -217,13 +217,13 @@ export function ExploreHoverInspector({
               <div className="analysis-sidepanel-head">
                 <div className="analysis-sidepanel-main">
                   <div className="analysis-sidepanel-kicker">
-                    <span className="analysis-sidepanel-chip">Crash inspector</span>
+                    <span className="analysis-sidepanel-chip">Crash</span>
                   </div>
                   <p className="analysis-sidepanel-title">{hoveredCrash ? hoveredCrash.severityLabel : "Crash details"}</p>
                   <p className="analysis-sidepanel-body">
                     {hoveredCrash
                       ? `${titleize(crashSeverityFilter)} / ${formatCrashUserFilterLabel(crashUserFilter)}`
-                      : "Hover a crash point to inspect severity and VRU flags."}
+                      : "Hover a crash point to inspect severity and whether anyone was walking or biking."}
                   </p>
                 </div>
                 <StatusBadge tone={hoveredCrash ? "warning" : "neutral"}>
@@ -249,11 +249,11 @@ export function ExploreHoverInspector({
                     <p className="analysis-sidepanel-value">{hoveredCrash.injuryCount ?? "Not recorded"}</p>
                   </div>
                   <div className="analysis-sidepanel-stat sm:col-span-2">
-                    <p className="analysis-sidepanel-label">VRU flags</p>
+                    <p className="analysis-sidepanel-label">Walking or biking</p>
                     <p className="analysis-sidepanel-value">
                       {[
-                        hoveredCrash.pedestrianInvolved ? "Ped" : null,
-                        hoveredCrash.bicyclistInvolved ? "Bike" : null,
+                        hoveredCrash.pedestrianInvolved ? "Walking" : null,
+                        hoveredCrash.bicyclistInvolved ? "Biking" : null,
                       ].filter(Boolean).join(" / ") || "None"}
                     </p>
                   </div>

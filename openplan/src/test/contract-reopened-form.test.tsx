@@ -16,7 +16,7 @@ it("carries open obligations into the reopened form without claiming a new rejec
  view.rerender(<CloseoutManagement {...props} state={{...f.state,closeout:{...f.state.closeout,versions:[first]}}}/>);
  view.rerender(<CloseoutManagement {...props} state={f.state}/>);
  expect(screen.getByLabelText("Obligation")).toHaveValue(obligation.title);expect(screen.getByLabelText("Responsible person")).toHaveValue(obligation.owner);expect(screen.getByLabelText("Obligation due date")).toHaveValue("2026-10-15");
- expect(screen.getByText(/Reopening makes no new acceptance or settlement decision/)).toBeInTheDocument();expect(screen.queryByText(/Work acceptance claimed: false/)).toBeNull();expect(first.content.request.obligations).toEqual([obligation]);
+ expect(screen.getByText(/Reopening does not accept work or settle invoices/)).toBeInTheDocument();expect(screen.queryByText(/Work accepted: not yet/)).toBeNull();expect(first.content.request.obligations).toEqual([obligation]);
  fireEvent.change(screen.getByLabelText("Responsible person"),{target:{value:"Synthetic revised custodian"}});
  view.rerender(<CloseoutManagement {...props} state={{...f.state}}/>);
  expect(screen.getByLabelText("Responsible person")).toHaveValue("Synthetic revised custodian");

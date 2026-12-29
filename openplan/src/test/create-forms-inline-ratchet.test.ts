@@ -270,7 +270,7 @@ function scan(): Scanned[] {
     */
     // The staged-upload helpers (2026-11-01) POST a start and a complete
     // request for every file a component hands them.
-    const SHARED_WRITE_HELPERS = ["submitPortalInput", "uploadKnowledgeBaseFile", "sendFileThroughStorage"];
+    const SHARED_WRITE_HELPERS = ["submitPortalInput", "uploadKnowledgeBaseFile", "sendFileThroughStorage", "sendRecoverableSave"];
     const posts =
       /["']POST["']/.test(code) || SHARED_WRITE_HELPERS.some((helper) => code.includes(helper));
     return {

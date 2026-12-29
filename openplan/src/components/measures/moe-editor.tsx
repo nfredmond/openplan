@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { counted } from "@/lib/text/words";
 import { Button } from "@/components/ui/button";
+import { STACKED_CELL, StackedCellLabel } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { MeasureMoeSummary } from "@/lib/measures/claims";
@@ -114,45 +115,64 @@ export function MoeEditor({
             : ""}
       </p>
 
-      <div className="mt-4 overflow-x-auto" role="region" aria-labelledby="measure-moe" tabIndex={0}>
-        <table className="w-full min-w-[46rem] text-sm">
-          <thead>
-            <tr className="border-b border-border/70 text-left text-label text-muted-foreground">
-              <th className="py-2 pr-3">Recipient</th>
-              <th className="py-2 pr-3">Fiscal year</th>
-              <th className="py-2 pr-3 text-right">Required</th>
-              <th className="py-2 pr-3 text-right">Reported</th>
-              <th className="py-2 pr-3 text-right">Difference</th>
-              <th className="py-2">Status</th>
+      <div className="@container mt-4 overflow-x-auto" role="region" aria-labelledby="measure-moe" tabIndex={0}>
+        <table role="table" className="block w-full text-sm @4xl:table">
+          <thead role="rowgroup" className="hidden @4xl:table-header-group">
+            <tr role="row" className="border-b border-border/70 text-left text-label text-muted-foreground">
+              <th role="columnheader" scope="col" className="py-2 pr-4">Recipient</th>
+              <th role="columnheader" scope="col" className="py-2 pr-4">Fiscal year</th>
+              <th role="columnheader" scope="col" className="py-2 pr-4 text-right">Required</th>
+              <th role="columnheader" scope="col" className="py-2 pr-4 text-right">Reported</th>
+              <th role="columnheader" scope="col" className="py-2 pr-4 text-right">Difference</th>
+              <th role="columnheader" scope="col" className="py-2">Status</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup" className="block @4xl:table-row-group">
             {summary.lines.map((line) => (
-              <tr key={`${line.recipientId}-${line.fiscalYearLabel}`} className="border-b border-border/40 align-top">
-                <td className="py-2 pr-3">{nameById.get(line.recipientId ?? "") ?? line.recipientId}</td>
-                <td className="py-2 pr-3">{line.fiscalYearLabel}</td>
-                <td className="py-2 pr-3 text-right tabular-nums">{money(line.requiredAmount)}</td>
-                <td className="py-2 pr-3 text-right tabular-nums">{money(line.reportedAmount)}</td>
-                <td className="py-2 pr-3 text-right tabular-nums">
-                  {line.differenceAmount === null ? "—" : money(line.differenceAmount)}
+              <tr
+                key={`${line.recipientId}-${line.fiscalYearLabel}`}
+                role="row"
+                className="grid gap-2 border-b border-border/40 py-3 align-top @4xl:table-row @4xl:py-0"
+              >
+                <th role="rowheader" scope="row" className="block text-left font-medium [overflow-wrap:anywhere] @4xl:table-cell @4xl:py-3 @4xl:pr-4">
+                  {nameById.get(line.recipientId ?? "") ?? line.recipientId}
+                </th>
+                <td role="cell" className={STACKED_CELL}>
+                  <StackedCellLabel>Fiscal year</StackedCellLabel>
+                  <span>{line.fiscalYearLabel}</span>
                 </td>
-                <td className="py-2">
-                  {line.status === "not_determined" ? (
-                    <>
-                      <StatusBadge tone="neutral">Not determined</StatusBadge>
-                      <div className="mt-1 text-xs text-muted-foreground">{line.notDeterminedReason}</div>
-                    </>
-                  ) : line.status === "shortfall" ? (
-                    <StatusBadge tone="danger">Short of the requirement</StatusBadge>
-                  ) : (
-                    <StatusBadge tone="success">Met</StatusBadge>
-                  )}
+                <td role="cell" className={`${STACKED_CELL} tabular-nums @4xl:text-right`}>
+                  <StackedCellLabel>Required</StackedCellLabel>
+                  <span>{money(line.requiredAmount)}</span>
+                </td>
+                <td role="cell" className={`${STACKED_CELL} tabular-nums @4xl:text-right`}>
+                  <StackedCellLabel>Reported</StackedCellLabel>
+                  <span>{money(line.reportedAmount)}</span>
+                </td>
+                <td role="cell" className={`${STACKED_CELL} tabular-nums @4xl:text-right`}>
+                  <StackedCellLabel>Difference</StackedCellLabel>
+                  <span>{line.differenceAmount === null ? "—" : money(line.differenceAmount)}</span>
+                </td>
+                <td role="cell" className={STACKED_CELL}>
+                  <StackedCellLabel>Status</StackedCellLabel>
+                  <div>
+                    {line.status === "not_determined" ? (
+                      <>
+                        <StatusBadge tone="neutral">Not determined</StatusBadge>
+                        <div className="mt-1 text-xs text-muted-foreground">{line.notDeterminedReason}</div>
+                      </>
+                    ) : line.status === "shortfall" ? (
+                      <StatusBadge tone="danger">Short of the requirement</StatusBadge>
+                    ) : (
+                      <StatusBadge tone="success">Met</StatusBadge>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}
             {summary.lines.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="py-4 text-sm text-muted-foreground">
+              <tr role="row" className="block @4xl:table-row">
+                <td role="cell" colSpan={6} className="block py-4 text-muted-foreground @4xl:table-cell">
                   No maintenance-of-effort figures recorded yet.
                 </td>
               </tr>

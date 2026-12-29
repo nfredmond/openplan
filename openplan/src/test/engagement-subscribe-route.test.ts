@@ -20,6 +20,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
 const campaignRead = vi.fn();
+const updateSubscription = vi.fn();
+const subscriptionRead = vi.fn();
 let subscription: Row;
 let campaignStatus: string;
 let writeError: { code: string; message: string } | null;
@@ -35,7 +37,18 @@ const fakeSupabase = {
       return { select: () => query };
     }
     return {
+      select: (projection: string) => ({
+        eq: (column: string, token: string) => ({
+          maybeSingle: async () => {
+            subscriptionRead(table, projection, column, token);
+            if (subscription[column] !== token) return { data: null, error: null };
+            const { data, error } = await campaignRead({ share_token: TOKEN, status: campaignStatus });
+            return { data: data ? { engagement_campaigns: { title: data.title } } : null, error };
+          },
+        }),
+      }),
       update: (patch: Row) => {
+        updateSubscription(patch);
         const filters: Row = {};
         const query = {
           eq: (column: string, value: unknown) => ((filters[column] = value), query),
@@ -84,6 +97,7 @@ async function pageText(response: Response): Promise<string> {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  campaignRead.mockReset();
   writeError = null;
   campaignStatus = "active";
   // The campaign read answers as the database would: only a row every filter matches.
@@ -112,7 +126,25 @@ describe("opening an emailed link", () => {
       expect(response.status).toBe(200);
     }
     expect(subscription).toEqual(before);
-    expect(fakeSupabase.from).not.toHaveBeenCalledWith("engagement_subscriptions");
+    expect(updateSubscription).not.toHaveBeenCalled();
+  });
+
+  it("names only the project linked to the unsubscribe token, as escaped text", async () => {
+    const html = await (await unsubscribe("GET")).text();
+    expect(html).toContain("Downtown &lt;b&gt;&quot;plan&quot;&lt;/b&gt;");
+    expect(html).not.toMatch(/campaign|stop-token/i);
+    expect(subscriptionRead).toHaveBeenCalledWith("engagement_subscriptions", "engagement_campaigns(title)", "unsubscribe_token", "stop-token");
+    expect(await pageText(await unsubscribe("POST"))).not.toMatch(/campaign/i);
+  });
+
+  it("keeps the opt-out button but gives no title on an unknown token or a lookup failure", async () => {
+    campaignRead.mockResolvedValueOnce({ data: null, error: { message: "private detail" } });
+    for (const token of ["unknown", "stop-token"]) {
+      const text = await pageText(await unsubscribe("GET", token));
+      expect(text).toContain("Stop these updates");
+      expect(text).not.toMatch(/Downtown|campaign|private detail/i);
+    }
+    expect(updateSubscription).not.toHaveBeenCalled();
   });
 
   it.each([

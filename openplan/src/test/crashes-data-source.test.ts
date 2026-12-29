@@ -239,6 +239,7 @@ describe("crash disclosure reaches the existing Explore seam", () => {
     crashesPerSquareMile: 0,
     crashDensityBasis: "none" as const,
     unclassifiedCrashes: 0,
+    unclassifiedPossiblyFatal: 0,
     reportedTotal: 0,
     mappedTotal: 0,
     truncated: false,

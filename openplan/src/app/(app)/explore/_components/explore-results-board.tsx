@@ -2,10 +2,11 @@
 
 import { useMemo } from "react";
 import type { Run } from "@/components/runs/RunHistory";
-import { buildMetricDeltas, compareCrashCoverage } from "@/lib/analysis/compare";
+import { buildMetricDeltas, compareCrashCoverage, describeMovement } from "@/lib/analysis/compare";
 import { resolveTransitMethod, transitFrequencyHalfNote } from "@/lib/data-sources/transit/method";
 import { FREQUENT_SERVICE_HEADWAY_MINUTES } from "@/lib/gtfs/service-levels";
 import {
+  NOT_RECORDED,
   normalizeMapViewState,
   summarizeMapViewState,
   type MapViewState,
@@ -29,6 +30,8 @@ import { downloadGeojson, downloadMetricsCsv, downloadRecordsCsv, downloadText }
 import { resolveStatusTone } from "@/lib/ui/status";
 import {
   buildRunTitle,
+  compareMapViews,
+  describeMapViewMatch,
   formatCurrency,
   formatRunTimestamp,
   formatSourceToken,
@@ -41,7 +44,7 @@ import { ExploreDisclosureCard } from "./explore-disclosure-card";
 import { ExploreEmptyResultBoard } from "./explore-empty-result-board";
 import { ExploreGeospatialBriefing } from "./explore-geospatial-briefing";
 import { ExploreRunComparisonCard } from "./explore-run-comparison-card";
-import type { DisclosureItem, GeospatialSourceCard, PlanningSignal, ResultScoreTile, ResultStatusBadge } from "./explore-results-types";
+import type { DisclosureItem, GeospatialSourceCard, MapViewSummaryItem, PlanningSignal, ResultScoreTile, ResultStatusBadge } from "./explore-results-types";
 
 const COMPARISON_HEADLINE_KEYS = new Set(["overallScore", "accessibilityScore", "safetyScore", "equityScore"]);
 const RESULT_GEOJSON_METADATA_SCHEMA = "openplan.corridor-analysis-geojson-metadata.v1";
@@ -124,6 +127,12 @@ function scoreDisplay(value: unknown) {
   return shown.measured ? shown : { ...shown, value: "Withheld" };
 }
 
+/** How many map settings a run recorded. */
+function savedSettingsLabel(summary: readonly MapViewSummaryItem[]) {
+  const count = summary.filter((item) => item.value !== NOT_RECORDED).length;
+  return count > 0 ? `${count} saved` : NOT_RECORDED;
+}
+
 type ExploreResultsBoardProps = {
   analysisResult: AnalysisResult | null;
   comparisonRun: Run | null;
@@ -166,22 +175,10 @@ export function ExploreResultsBoard({
     [comparisonMapViewState]
   );
 
-  const mapViewComparisonRows = useMemo(() => {
-    const currentSummaryMap = new globalThis.Map(currentMapViewSummary.map((item) => [item.label, item.value]));
-    const baselineSummaryMap = new globalThis.Map(baselineMapViewSummary.map((item) => [item.label, item.value]));
-    const labels = Array.from(new Set([...currentSummaryMap.keys(), ...baselineSummaryMap.keys()]));
-
-    return labels.map((label) => {
-      const current = currentSummaryMap.get(label) ?? "N/A";
-      const baseline = baselineSummaryMap.get(label) ?? "N/A";
-      return {
-        label,
-        current,
-        baseline,
-        changed: current !== baseline,
-      };
-    });
-  }, [baselineMapViewSummary, currentMapViewSummary]);
+  const mapViewComparisonRows = useMemo(
+    () => compareMapViews(currentMapViewSummary, baselineMapViewSummary),
+    [baselineMapViewSummary, currentMapViewSummary]
+  );
 
   const crashCoverage = useMemo(() => compareCrashCoverage(analysisResult?.metrics ?? {}, comparisonRun?.metrics ?? {}),
     [analysisResult?.metrics, comparisonRun?.metrics]);
@@ -597,29 +594,26 @@ export function ExploreResultsBoard({
   }
 
   const sourceReviewCount = sourceTransparency.filter((item) => item.tone === "warning" || item.tone === "danger").length;
-  const comparisonMetricChangeCount = comparisonDeltas.filter((delta) => delta.delta !== null && delta.delta !== 0).length;
-  const comparisonNoChangeLabel = comparisonDeltas.some((delta) => delta.delta !== null) ? "No measured differences" : "Nothing could be compared";
-  const comparisonViewDifferenceCount = mapViewComparisonRows.filter((row) => row.changed).length;
+  const comparisonMovement = describeMovement(comparisonDeltas);
+  const comparisonMapView = describeMapViewMatch(mapViewComparisonRows);
   const comparisonHeadlineDeltas = comparisonDeltas.filter((delta) => COMPARISON_HEADLINE_KEYS.has(delta.key));
   const comparisonSupportingDeltas = comparisonDeltas.filter((delta) => !COMPARISON_HEADLINE_KEYS.has(delta.key));
-  const comparisonChangedDeltas = comparisonDeltas.filter((delta) => delta.delta !== null && delta.delta !== 0);
   // A refusal is a property of the PAIR of runs, not of the metric. The first
   // incomparable metric is the overall score, which carries every reason that
   // applies (transit method, census area), so its sentence leads the card.
   const comparisonIncomparableDeltas = comparisonDeltas.filter((delta) => delta.incomparable);
   const comparisonIncomparableReason = comparisonIncomparableDeltas[0]?.incomparableReason ?? null;
   const comparisonNarrativeLead = getComparisonNarrativeLead(
-    comparisonMetricChangeCount,
-    comparisonViewDifferenceCount,
+    comparisonMovement,
+    describeMovement(comparisonHeadlineDeltas),
+    comparisonMapView,
     comparisonIncomparableReason
   );
   const prioritizedMapViewComparisonRows = prioritizeMapComparisonRows(mapViewComparisonRows);
-  const changedMapViewRows = prioritizedMapViewComparisonRows.filter((row) => row.changed);
-  const alignedMapViewRows = prioritizedMapViewComparisonRows.filter((row) => !row.changed);
   const currentRunTitle = analysisResult.title ?? buildRunTitle(queryText);
   const currentRunTimestampLabel = analysisResult.createdAt ? formatRunTimestamp(analysisResult.createdAt) : "Active in current session";
-  const currentRunNarrativeLabel = analysisResult.aiInterpretationSource === "ai" ? "AI-assisted" : "Deterministic";
-  const currentRunMapContextLabel = currentMapViewSummary.length > 0 ? `${currentMapViewSummary.length} saved checks` : "Pending";
+  const currentRunNarrativeLabel = analysisResult.aiInterpretationSource === "ai" ? "AI-assisted" : "Without AI";
+  const currentRunMapContextLabel = savedSettingsLabel(currentMapViewSummary);
   const currentRunOverallScore = typeof analysisResult.metrics.overallScore === "number" ? `${analysisResult.metrics.overallScore}` : "Withheld";
   const baselineRunMetrics = comparisonRun?.metrics as AnalysisResult["metrics"] | null | undefined;
   const baselineRunNarrativeLabel =
@@ -627,8 +621,8 @@ export function ExploreResultsBoard({
     (typeof baselineRunMetrics?.dataQuality?.aiInterpretationSource === "string" && baselineRunMetrics.dataQuality.aiInterpretationSource === "ai") ||
     Boolean(comparisonRun?.ai_interpretation)
       ? "AI-assisted"
-      : "Deterministic";
-  const baselineRunMapContextLabel = baselineMapViewSummary.length > 0 ? `${baselineMapViewSummary.length} saved checks` : "Not captured";
+      : "Without AI";
+  const baselineRunMapContextLabel = savedSettingsLabel(baselineMapViewSummary);
   const baselineRunOverallScore = `${scoreValueForPresentation(baselineRunMetrics, "overallScore") ?? "Withheld"}`;
   const currentHistoryHref = analysisResult.runId ? "#analysis-run-history-current" : "#analysis-run-history";
   const baselineHistoryHref = comparisonRun?.id ? "#analysis-run-history-baseline" : "#analysis-run-history";
@@ -671,9 +665,8 @@ export function ExploreResultsBoard({
           resultStatusBadges={resultStatusBadges}
           sourceTransparency={sourceTransparency}
           sourceReviewCount={sourceReviewCount}
-          comparisonMetricChangeCount={comparisonMetricChangeCount}
-          comparisonNoChangeLabel={comparisonNoChangeLabel}
-          comparisonViewDifferenceCount={comparisonViewDifferenceCount}
+          comparisonMovement={comparisonMovement}
+          comparisonMapView={comparisonMapView}
           onExportMetrics={exportMetrics}
           onExportGeojson={exportGeojson}
           projectId={projectId}
@@ -684,16 +677,12 @@ export function ExploreResultsBoard({
             analysisResult={analysisResult}
             comparisonRun={comparisonRun}
             crashCoverage={crashCoverage}
-            comparisonMetricChangeCount={comparisonMetricChangeCount}
-            comparisonNoChangeLabel={comparisonNoChangeLabel}
-            comparisonViewDifferenceCount={comparisonViewDifferenceCount}
+            comparisonMovement={comparisonMovement}
+            comparisonMapView={comparisonMapView}
             comparisonNarrativeLead={comparisonNarrativeLead}
             comparisonHeadlineDeltas={comparisonHeadlineDeltas}
             comparisonSupportingDeltas={comparisonSupportingDeltas}
-            comparisonChangedDeltas={comparisonChangedDeltas}
             prioritizedMapViewComparisonRows={prioritizedMapViewComparisonRows}
-            changedMapViewRows={changedMapViewRows}
-            alignedMapViewRows={alignedMapViewRows}
             currentRunTitle={currentRunTitle}
             currentRunTimestampLabel={currentRunTimestampLabel}
             currentRunNarrativeLabel={currentRunNarrativeLabel}

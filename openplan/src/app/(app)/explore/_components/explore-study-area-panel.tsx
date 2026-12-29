@@ -6,10 +6,12 @@ import { navLabel } from "@/components/nav/nav-registry";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import { CorridorUpload } from "@/components/corridor/CorridorUpload";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
+import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { parseCorridorText, type ResolvedStudyArea } from "@/lib/models/study-area";
+import { parseCorridorText } from "@/lib/models/study-area";
 import type { PlaceBoundaryResponse } from "@/lib/api/place-geographies";
 import type { CorridorGeometry, HomeGeographyLoadState } from "./_types";
+import type { InheritedStudyArea } from "./use-explore-study-area";
 
 /**
  * The study area for an Analysis Studio run — two ways in, one boundary out.
@@ -57,7 +59,12 @@ type ExploreStudyAreaPanelProps = {
    * is the page's job; this panel only needs to recognize it so it can say where
    * the area came from.
    */
-  studyArea: ResolvedStudyArea;
+  studyArea: InheritedStudyArea;
+  /** The chosen project's area, when a different one is on screen. Offered, never applied. */
+  offeredArea?: InheritedStudyArea | null;
+  onUseOfferedArea?: () => void;
+  /** A project chosen on this page that has no area of its own. */
+  projectWithoutArea?: { id: string; name: string } | null;
   homeGeographyLoadState: HomeGeographyLoadState;
   /**
    * The project named in `?projectId=`, when it was read and belongs to this
@@ -81,6 +88,9 @@ export function ExploreStudyAreaPanel({
   onCorridorChange,
   onPlaceResolved,
   studyArea,
+  offeredArea = null,
+  onUseOfferedArea,
+  projectWithoutArea = null,
   homeGeographyLoadState,
   openedForProject,
   projectAreaNotice,
@@ -137,7 +147,7 @@ export function ExploreStudyAreaPanel({
   const fromProject = studyArea.origin === "project";
   const inheritedFrom = `${
     fromProject
-      ? `the study area of ${openedForProject?.name ?? "the project this page was opened for"}`
+      ? `the study area of ${studyArea.projectName ?? "the project this page was opened for"}`
       : "this workspace's home geography"
   }${inheritedPlace}`;
   const inheritedFromCopy = readOnly
@@ -193,6 +203,30 @@ export function ExploreStudyAreaPanel({
           ) : null}
 
           {inheritedIsCurrent ? <p className="analysis-studio-note">{inheritedFromCopy}</p> : null}
+
+          {!readOnly && offeredArea ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="analysis-studio-note">
+                {offeredArea.projectName ?? "This project"} has its own study area
+                {offeredArea.label ? ` (${offeredArea.label})` : ""}.
+              </p>
+              <Button type="button" size="sm" variant="outline" onClick={onUseOfferedArea}>
+                Use the project&apos;s area
+              </Button>
+            </div>
+          ) : null}
+
+          {!readOnly && projectWithoutArea ? (
+            <p className="analysis-studio-note">
+              {projectWithoutArea.name} has no study area yet.{" "}
+              <Link
+                className="underline underline-offset-2"
+                href={`/projects/${projectWithoutArea.id}#project-identity`}
+              >
+                Set it on the project
+              </Link>
+            </p>
+          ) : null}
 
           {!readOnly && homeGeographyLoadState === "loaded" && studyArea.origin === "none" && !hasStudyArea ? (
             <p className="analysis-studio-note">

@@ -125,6 +125,25 @@ describe("fetching DC crashes", () => {
     expect(result.records.filter((record) => record.pedestrianInvolved)).toHaveLength(2);
   });
 
+  it("says a crash with no severity could be fatal only when a fatal count is blank", async () => {
+    const crash = (id: string, counts: object) => ({
+      attributes: { ...NOBODY_HURT, CRIMEID: id, REPORTDATE: Date.UTC(2023, 5, 1), ...counts }, geometry: { x: -77.035, y: 38.98 },
+    });
+    installLayer({
+      count: { count: 3 },
+      features: { features: [
+        crash("unknown-injury", { UNKNOWNINJURIES_DRIVER: 1 }),
+        // Reports from before June 2024 leave the "other" columns blank.
+        crash("blank-other", { FATALOTHER: null, MAJORINJURIESOTHER: null }),
+        crash("hurt", { FATALOTHER: null, MINORINJURIES_DRIVER: 1 }),
+      ] },
+    });
+    const { records } = await fetchDdotCrashes({ bbox, years: [fixture.year] });
+    expect(records.map(({ externalId, severity, killedCount }) => [externalId, severity, killedCount])).toEqual([
+      ["unknown-injury", "unknown", 0], ["blank-other", "unknown", null], ["hurt", "injury", 0],
+    ]);
+  });
+
   it("asks only for named fields, the report year and the study area's envelope", async () => {
     const { urls } = installLayer();
     await fetchDdotCrashes({ bbox, years: [fixture.year] });

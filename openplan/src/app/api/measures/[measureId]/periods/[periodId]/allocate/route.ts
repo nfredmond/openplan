@@ -79,8 +79,9 @@
  *
  * The allocator's own notes (a category held undistributed because a recipient
  * has no basis figure, a pool too small to give every category a share) are
- * returned to the caller verbatim. They are caveats, not errors, and a surface
- * that could not see them would print the split as clean.
+ * returned to the caller verbatim, and `undistributed` names each held purpose,
+ * its amount and the recipients with no figure, which the fund page shows beside
+ * the result.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -117,6 +118,7 @@ import {
   toMeasureOffTheTopTakeRead,
   type MeasureOffTheTopTakeRecord,
 } from "@/lib/measures/receipts";
+import { undistributedInAllocation, type UndistributedMoney } from "@/lib/measures/undistributed";
 import { authorizeMeasureWrite } from "@/lib/measures/write-authorization";
 import { todayInWorkspace } from "@/lib/time/workspace-calendar";
 
@@ -230,6 +232,7 @@ export async function POST(
      */
     let reserveRows: Array<Record<string, unknown>> = [];
     let allocationSummary: unknown = null;
+    let undistributed: UndistributedMoney[] = [];
 
     if (payload.data.mode === "manual") {
       // Every recipient named must belong to this measure. Without the check a
@@ -399,6 +402,7 @@ export async function POST(
       }
 
       allocationSummary = outcome.allocation;
+      undistributed = undistributedInAllocation(rule, outcome.allocation, period.id, recipients);
       const statedOn = await workspaceToday();
 
       // What the receipt gave up before the categories were cut. One row per
@@ -583,7 +587,7 @@ export async function POST(
       durationMs: Date.now() - startedAt,
     });
     return NextResponse.json(
-      { allocations: result.allocations ?? [], allocation: allocationSummary, replacedRowCount },
+      { allocations: result.allocations ?? [], allocation: allocationSummary, undistributed, replacedRowCount },
       { status: 201 }
     );
   } catch (error) {

@@ -13,7 +13,7 @@ import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 
-export function titleCase(input: string | null | undefined): string {
+export function sentenceCase(input: string | null | undefined): string {
   if (!input) {
     return "Unknown";
   }
@@ -22,8 +22,8 @@ export function titleCase(input: string | null | undefined): string {
     .toLowerCase()
     .split(/[_\s-]+/)
     .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
+    .join(" ")
+    .replace(/^./, (first) => first.toUpperCase());
 }
 
 export function toneForInvoiceStatus(status: string): "info" | "success" | "warning" | "danger" | "neutral" {
@@ -107,7 +107,7 @@ export function substantiationReadinessLabel(readiness: FundingAwardSubstantiati
 export function describeAwardSubstantiation(summary: FundingAwardSubstantiationSummary): string {
   if (summary.readiness === "unavailable") return "The complete managed occurrence/fulfillment set could not be read. This does not establish that no work was fulfilled.";
   const obligationPart = summary.obligationMilestoneStatus
-    ? `Obligation milestone ${titleCase(summary.obligationMilestoneStatus).toLowerCase()}`
+    ? `Obligation milestone ${sentenceCase(summary.obligationMilestoneStatus).toLowerCase()}`
     : "No obligation deadline milestone recorded";
   const milestonePart = `${summary.milestoneCount} award milestone${summary.milestoneCount === 1 ? "" : "s"}`;
   const submittalPart = `${summary.submittalCount} project submittal${summary.submittalCount === 1 ? "" : "s"}${

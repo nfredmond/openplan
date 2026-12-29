@@ -190,7 +190,7 @@ describe("buildClientInvoiceHtml", () => {
       },
     });
 
-    expect(html).toContain("Engagement: On-call modeling (Ref TO-7)");
+    expect(html).toContain("Contract: On-call modeling (Ref TO-7)");
     expect(html).toContain("Not-to-exceed 50,000.00");
     expect(html).toContain("billed to date 18,000.00");
     expect(html).toContain("remaining 32,000.00");
@@ -211,7 +211,7 @@ describe("buildClientInvoiceHtml", () => {
     expect(context).toContain("billed to date 90,999,999,999,999.09 gross before retention");
     expect(context).toContain("remaining -90,999,999,949,999.08");
     expect(context).toContain("gross draft 91,999,999,999,999.08");
-    expect(context).toContain("These figures state no currency, and invoices on the engagement may state different ones.");
+    expect(context).toContain("These figures state no currency, and invoices on the contract may state different ones.");
     expect(context.match(/no currency/g)).toHaveLength(1);
     expect(context).not.toMatch(/unassessed|legacy ceiling/i);
     expect(context).toContain("They compare the numbers only, not the terms of the agreement.");
@@ -433,8 +433,8 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
     const response = await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`), context);
     expect(response.status).toBe(200);
     const html = renderReportPdfMock.mock.calls[0][0] as string;
-    expect(html).toContain(state === "pending" ? "pending schema upgrade" : "source unavailable");
-    expect(html).toContain("Gross billed, remaining and draft positions are unknown.");
+    expect(html).toContain("billing totals could not be read");
+    expect(html).toContain("Gross billed, remaining and draft amounts are unknown.");
     expect(html).not.toContain("billed to date 0.00");
     expect(summaryRpcMock).toHaveBeenCalledWith("engagement_billed_summaries_v1", { p_workspace_id: WORKSPACE, p_engagement_id: ENGAGEMENT, p_exclude_invoice_id: null });
     expect(engagementEqMock).toHaveBeenCalledWith("id", ENGAGEMENT);

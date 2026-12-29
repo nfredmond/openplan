@@ -119,7 +119,7 @@ export function TimeEntryComposer({
         </div>
         <div className="space-y-1.5">
           <label htmlFor="time-entry-engagement" className="text-sm font-medium">
-            Engagement
+            Contract
           </label>
           <select
             id="time-entry-engagement"
@@ -131,7 +131,7 @@ export function TimeEntryComposer({
             }}
             required
           >
-            <option value="">Choose engagement</option>
+            <option value="">Choose contract</option>
             {engagements.map((engagement) => (
               <option key={engagement.id} value={engagement.id}>
                 {engagement.title}

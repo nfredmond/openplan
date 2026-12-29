@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeWorkProgram } from "@/lib/programs/work-program/server";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
 import { reportingRows, reportingError } from "@/lib/programs/work-program/reporting-server";
 import { reimbursementCommandSchema } from "@/lib/programs/work-program/reimbursement";
 import { createServiceRoleClient } from "@/lib/supabase/server";
@@ -36,7 +37,7 @@ export async function POST(request: NextRequest, context: Context) {
  const body = await readJsonOrNullWithLimit(request, 500_000);
  if (!body.ok) return body.response;
  const command = reimbursementCommandSchema.safeParse(body.data);
- if (!command.success) return NextResponse.json({ error: "Complete the packet evidence and exact funding shares.", issues: command.error.issues }, { status: 400 });
+ if (!command.success) return NextResponse.json(refusedForm(command.error.issues), { status: 400 });
  const result = await createServiceRoleClient().rpc("work_program_reimbursement_command", { p_program_id: access.programId, p_actor_id: access.user!.id, p_command: command.data });
  if (result.error) audit.warn("reimbursement_refused", { programId: access.programId, code: result.error.code });
  else audit.info("reimbursement_saved", { programId: access.programId, claimId: command.data.claimId, kind: command.data.kind, version: result.data.version });

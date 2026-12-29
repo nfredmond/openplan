@@ -69,8 +69,9 @@ describe("billing invoice record helpers", () => {
       draftCount: 1,
       submittedCount: 2,
       paidCount: 1,
-      overdueCount: 2,
-      overdueNetAmount: 16125,
+      // The draft is past its date too, but nobody has been asked for it yet.
+      overdueCount: 1,
+      overdueNetAmount: 7125,
       totalNetAmount: 23225,
       claimedNetAmount: 13325,
       // Σ GROSS over the same claimed rows — what was asked of the funder,
@@ -189,9 +190,9 @@ describe("billing invoice record helpers", () => {
       linkedPaidNetAmount: 5000,
       unlinkedPaidNetAmount: 0,
       linkedOverdueCount: 1,
-      unlinkedOverdueCount: 2,
+      unlinkedOverdueCount: 1,
       linkedOverdueNetAmount: 2700,
-      unlinkedOverdueNetAmount: 3500,
+      unlinkedOverdueNetAmount: 2000,
     });
   });
 
@@ -218,9 +219,10 @@ describe("billing invoice record helpers", () => {
       { invoice_number: "OP-002", status: "draft", due_date: "2026-03-20" },
       { invoice_number: "OP-003", status: "paid", due_date: "2026-02-15" },
       { invoice_number: "OP-004", status: "internal_review", due_date: "2026-03-10" },
+      { invoice_number: "OP-005", status: "draft", due_date: "2026-03-01" },
     ];
 
-    expect(filterBillingInvoiceRecordsByOverdueStatus(records, "all", null, "2026-03-15T12:00:00.000Z")).toHaveLength(4);
+    expect(filterBillingInvoiceRecordsByOverdueStatus(records, "all", null, "2026-03-15T12:00:00.000Z")).toHaveLength(5);
     expect(
       filterBillingInvoiceRecordsByOverdueStatus(records, "overdue", null, "2026-03-15T12:00:00.000Z").map(
         (record) => record.invoice_number
@@ -242,7 +244,7 @@ describe("billing invoice record helpers", () => {
 
     expect(queue.map((entry) => entry.record.invoice_number)).toEqual(["OP-004", "OP-002", "OP-003"]);
     expect(queue.map((entry) => entry.priorityTier)).toEqual([1, 1, 3]);
-    expect(queue[0]?.reason).toContain("Unlinked and overdue");
+    expect(queue[0]?.reason).toContain("Overdue, with no award linked");
   });
 
   it("allows exact relink candidates to override default queue posture", () => {
@@ -350,7 +352,7 @@ describe("invoice award suggestions and active follow-ups", () => {
     expect(queue.map((entry) => entry.record.id)).toEqual(["late", "pending", "draft"]);
     expect(queue.map((entry) => entry.priorityTier)).toEqual([4, 5, 6]);
     expect(queue.map((entry) => entry.netAmount)).toEqual([300, 200, 100]);
-    expect(queue[2]?.reason).toBe("Award-linked invoice awaiting further review.");
+    expect(queue[2]?.reason).toBe("Not sent yet.");
     // The follow-up filter does not change the register census or its money.
     expect(summarizeBillingInvoiceLinkage(records, now)).toMatchObject({
       linkedCount: 3, unlinkedCount: 2, linkedNetAmount: 600, unlinkedNetAmount: 1700000,
@@ -368,13 +370,13 @@ describe("invoice award suggestions and active follow-ups", () => {
     const records = [
       { ...invoice, id: "linked-draft", project_id: "other", funding_award_id: "old" },
       { ...invoice, id: "linked-outstanding", project_id: "other", funding_award_id: "old", status: "submitted" },
-      { ...invoice, id: "linked-overdue", project_id: "other", funding_award_id: "old", due_date: "2026-12-01" },
+      { ...invoice, id: "linked-overdue", project_id: "other", funding_award_id: "old", status: "submitted", due_date: "2026-12-01" },
       { ...invoice, id: "unlinked-draft", project_id: "other" },
       { ...invoice, id: "suggested-draft", project_id: "draft-project" },
       { ...invoice, id: "unlinked-outstanding", project_id: "other", status: "submitted" },
       { ...invoice, id: "suggested-outstanding", project_id: "outstanding-project", status: "approved_for_payment" },
-      { ...invoice, id: "unlinked-overdue", project_id: "other", due_date: "2026-12-01" },
-      { ...invoice, id: "suggested-overdue", project_id: "overdue-project", due_date: "2026-12-01" },
+      { ...invoice, id: "unlinked-overdue", project_id: "other", status: "submitted", due_date: "2026-12-01" },
+      { ...invoice, id: "suggested-overdue", project_id: "overdue-project", status: "submitted", due_date: "2026-12-01" },
     ];
     const awards = ["draft-project", "outstanding-project", "overdue-project"].map((project_id) => ({ ...award, id: project_id, project_id }));
     const queue = buildBillingInvoicePriorityQueue(records, { calendar: null,
@@ -482,7 +484,8 @@ describe("invoice award suggestions and active follow-ups", () => {
     ["internal_review", null, 1.5, "This invoice is the only active unlinked invoice on the project and is still in review or payment flow."],
     ["submitted", null, 1.5, "This invoice is the only active unlinked invoice on the project and is still in review or payment flow."],
     ["approved_for_payment", null, 1.5, "This invoice is the only active unlinked invoice on the project and is still in review or payment flow."],
-    ["draft", "2026-12-01", 0.5, "This overdue invoice is the only active unlinked invoice on the project."],
+    ["draft", "2026-12-01", 2.5, "This invoice is the only active unlinked invoice on the project."],
+    ["submitted", "2026-12-01", 0.5, "This overdue invoice is the only active unlinked invoice on the project."],
   ] as const)("classifies a possible %s award link due %s for review", (status, due_date, priorityTier, sentence) => {
     const activeInvoice = { ...invoice, status, due_date };
     expect(classifyBillingInvoiceAwardSuggestion(activeInvoice, [activeInvoice], [award], now, null)).toEqual({

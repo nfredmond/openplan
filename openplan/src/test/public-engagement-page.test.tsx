@@ -177,8 +177,9 @@ const surveyOptionsOrderMock = vi.fn((key: string) => {
 });
 const surveyOptionsOrderChain: { order: typeof surveyOptionsOrderMock; then: PromiseLike<unknown>["then"] } = {
   order: surveyOptionsOrderMock,
-  then: (resolve, reject) => Promise.resolve({ data: [], error: null }).then(resolve, reject),
+  then: (resolve, reject) => surveyOptionsResult().then(resolve, reject),
 };
+const surveyOptionsResult = vi.fn().mockResolvedValue({ data: [], error: null });
 const surveyOptionsEqActiveMock = vi.fn(() => surveyOptionsOrderChain);
 const surveyOptionsEqCampaignMock = vi.fn(() => ({ eq: surveyOptionsEqActiveMock }));
 const surveyOptionsSelectMock = vi.fn(() => ({ eq: surveyOptionsEqCampaignMock }));
@@ -638,6 +639,19 @@ describe("PublicEngagementPage", () => {
     expect(filters).toContainEqual(["status", "published"]);
   });
 
+  it.each([null, { message: "timeout" }])("never offers a published choice without options (read error %j)", async (error) => {
+    surveyQuestionsOrderCreatedMock.mockResolvedValueOnce({ data: [
+      { id: "choice", question_type: "single_choice", prompt: "How?", config_json: {}, status: "published" },
+      { id: "text", question_type: "free_text", prompt: "Why?", config_json: {}, status: "published" },
+    ], error: null });
+    surveyOptionsResult.mockResolvedValueOnce({ data: [], error });
+    const result = await loadPublicPortalResult("share-token-12345");
+    if (result.status !== "ok") throw new Error("Portal unavailable");
+    const { surveyQuestions, readFailures } = result.bundle.portalProps;
+    expect(surveyQuestions.map((question) => question.id)).toEqual(error ? [] : ["text"]);
+    expect(Boolean(readFailures.survey)).toBe(Boolean(error));
+  });
+
   it("asks for answer options in one fixed order", async () => {
     // Options added before the builder sent a position all hold position 0.
     // Ordered by position alone, residents could see those choices in a
@@ -879,6 +893,13 @@ describe("PublicEngagementPage", () => {
     expect(screen.getByText(/Anything that looks empty below may not be empty/i)).toBeInTheDocument();
   });
 
+  it("warns residents when the survey could not be loaded", async () => {
+    surveyOptionsResult.mockResolvedValueOnce({ data: null, error: { message: "private detail" } });
+    await renderPage();
+    expect(screen.getByText(/Part of this page could not be loaded/i)).toBeInTheDocument();
+    expect(screen.queryByText(/private detail/)).toBeNull();
+  });
+
   it("discloses a failed category read as well, not only comments", async () => {
     categoriesOrderCreatedMock.mockResolvedValue({ data: null, error: { message: "relation does not exist" } });
 
@@ -1086,6 +1107,7 @@ describe("PublicEngagementPage", () => {
       expect(bundle.portalProps.readFailures).toEqual({
         comments: false,
         categories: false,
+        survey: false,
         closeLoop: false,
         project: false,
       });
@@ -1187,6 +1209,18 @@ describe("PublicEngagementPage", () => {
     // Withheld, because nothing can confirm item-a is public; and said so.
     expect(bundle.portalProps.closeLoopEntries).toEqual([]);
     expect(bundle.portalProps.readFailures.closeLoop).toBe(true);
+  });
+
+  it("keeps the topic without inventing a historical label for a comment with no saved definition", async () => {
+    itemsLimitMock.mockResolvedValue({ data: [{
+      id: "crossing", body: "The light changes too soon.", category_id: "safety",
+      parent_item_id: null, created_at: "2026-09-06T12:00:00Z",
+    }], error: null });
+    const result = await loadPublicPortalResult("share-token-12345");
+    if (result.status !== "ok") throw new Error("Portal unavailable");
+    expect(result.bundle.portalProps.approvedItems).toMatchObject([{
+      categoryId: "safety", historicalCategoryLabel: null, body: "The light changes too soon.",
+    }]);
   });
 
   it("returns a complete feed beyond the former 200-item cap and hides orphan replies", async () => {

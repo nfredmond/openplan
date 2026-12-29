@@ -8,6 +8,7 @@ import {
   type MeasureFundPeriodRecord,
 } from "./fund";
 import { formatOversightMoney, type OversightCategoryRow } from "./oversight";
+import type { UndistributedMoney } from "./undistributed";
 
 type StatementPeriod = MeasureFundPeriodRecord & { id: string };
 type PurposeInput = {
@@ -17,6 +18,7 @@ type PurposeInput = {
   claims: readonly MeasureClaimRecord[];
   rules: readonly MeasureAllocationRuleRecord[];
   currencyCode: string;
+  undistributed: readonly UndistributedMoney[];
 };
 
 /** A recalculation replaces the allocation link. It cannot reconstruct the rule used to file a claim. */
@@ -60,7 +62,7 @@ function purposeHistory(rules: readonly MeasureAllocationRuleRecord[]) {
 /** Resolve the recorded period and history once, including claims excluded from financial totals. */
 export function measurePurposeResolver({
   periods, allocations, allocationsAvailable = true, rules,
-}: Omit<PurposeInput, "claims" | "currencyCode">) {
+}: Omit<PurposeInput, "claims" | "currencyCode" | "undistributed">) {
   const history = purposeHistory(rules);
   const allocationsByPeriod = new Map(periods.map((period) => [period.id, [] as MeasureAllocationRecord[]]));
   for (const line of allocations) {
@@ -105,7 +107,7 @@ export function measurePurposeResolver({
 }
 
 /** A category code can change meaning after an amendment. Never pool it across periods. */
-export function statementPurposes({ periods, allocations, allocationsAvailable = true, claims, rules, currencyCode }: PurposeInput) {
+export function statementPurposes({ periods, allocations, allocationsAvailable = true, claims, rules, currencyCode, undistributed }: PurposeInput) {
   const rows: OversightCategoryRow[] = [];
   const narratives: { periodLabel: string; text: string; linked: boolean }[] = [];
   let setAsideShownTotal: number | null = null;
@@ -144,6 +146,7 @@ export function statementPurposes({ periods, allocations, allocationsAvailable =
       if (allocated !== null) setAsideShownTotal = roundCurrencyAmount((setAsideShownTotal ?? 0) + allocated);
       // Claims record a category code but no rule version. After a backdated
       // amendment the saved distribution establishes only the set-aside label.
+      const held = undistributed.find((item) => item.periodId === period.id && item.categoryId === id);
       const splitClaim = Boolean(category && amount?.claimedGross && !context.claimLabel(id));
       rows.push({
         periodLabel,
@@ -158,6 +161,8 @@ export function statementPurposes({ periods, allocations, allocationsAvailable =
         shareText: !allocationsAvailable ? "Could not be loaded" : category ? `${category.percentOfAllocable}% of what is left to divide` : "No percentage on record",
         setAsideText: allocated === null ? null : formatOversightMoney(allocated, currencyCode),
         setAsideUnavailable: !allocationsAvailable,
+        undistributedText: held &&
+          `Not distributed: ${formatOversightMoney(held.amount, currencyCode)}.${held.reason ? ` ${held.reason}` : ""}`,
         claimedText: splitClaim ? "See separate claim amount" : formatOversightMoney(amount?.claimedGross ?? 0, currencyCode),
         isStaffEntered: amount?.hasManualAllocation ?? false,
       });

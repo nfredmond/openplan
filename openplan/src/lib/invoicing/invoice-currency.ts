@@ -3,7 +3,7 @@ import { compareMoney, moneyCents } from "@/lib/money/optional-amount";
 import type { EngagementBilledSummary } from "./receivables";
 
 /** Said once beside an engagement's sums, which are written as plain figures. */
-export const ENGAGEMENT_CURRENCY_DISCLOSURE = "These figures state no currency, and invoices on the engagement may state different ones. They compare the numbers only, not the terms of the agreement.";
+export const ENGAGEMENT_CURRENCY_DISCLOSURE = "These figures state no currency, and invoices on the contract may state different ones. They compare the numbers only, not the terms of the agreement.";
 
 /** What stands in for a currency no record states. One wording across the page, the form and the PDF. */
 export const NO_CURRENCY_STATED = "(no currency stated)";

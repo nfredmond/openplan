@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
+import { confirmDestructiveAction, confirmDialogText, declineConfirmation } from "./helpers/confirm-dialog";
 import { TimeEntryRowControls } from "@/components/invoicing/time-entry-row-controls";
 import { ReportingPanel } from "@/components/programs/work-program/reporting-panel";
 import { StaffAndRatesPanel } from "@/components/invoicing/staff-and-rates-panel";
@@ -58,8 +59,8 @@ it("loads staff account identity in the real projection", () => {
 
 it.each([workspaceId, "00000000-0000-4000-8000-000000000003"])("keeps the program workspace %s when opening staff setup", async (programWorkspaceId) => {
  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ revisions: [] }), { status: 200 })));
- render(<ReportingPanel programId="00000000-0000-4000-8000-000000000004" workspaceId={programWorkspaceId} userId={userId}/>);
- await screen.findByText("Save a preparation revision before entering actual work. Adopt it before issuing a management report.");
+ render(<ReportingPanel canWrite programId="00000000-0000-4000-8000-000000000004" workspaceId={programWorkspaceId} userId={userId}/>);
+ await screen.findByText("Save the work program before you enter time or costs. Adopt it before you issue a report.");
  const target = new URL(screen.getByRole("link", { name: "Staff and account setup" }).getAttribute("href")!, "http://localhost");
  expect(target.pathname).toBe("/invoicing");
  expect(target.searchParams.get("workspaceId")).toBe(programWorkspaceId);
@@ -76,6 +77,20 @@ it.each([false, true])("routes mapped time corrections through the work program,
  const page = readFileSync("src/app/(app)/invoicing/_components/receivables-lane.tsx", "utf8");
  expect(page.match(/\.from\("invoicing_time_entries"\)\s*\.select\("([^"]+)"\)/)?.[1].split(", ")).toContain("work_program_id");
  expect(page).toContain("workProgramId={entry.work_program_id}");
+});
+
+it("asks before removing a time entry, and removes nothing when declined", async () => {
+ const fetcher = network();
+ const removals = () => fetcher.mock.calls.filter(([, init]) => init?.method === "DELETE");
+ render(<TimeEntryRowControls workspaceId={workspaceId} timeEntryId="contract-time" entryDate="2026-08-01" hours={2.5} billable billed={false} canWrite/>);
+ fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+ expect(await confirmDialogText()).toContain("2.5 hours on Aug 1, 2026. This cannot be undone.");
+ await declineConfirmation();
+ expect(removals()).toHaveLength(0);
+ fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+ await confirmDestructiveAction("Remove entry");
+ await waitFor(() => expect(removals()).toHaveLength(1));
+ expect(removals()[0][0]).toBe(`/api/invoicing/time-entries/contract-time?workspaceId=${workspaceId}`);
 });
 
 it("preserves ordinary unbilled contract corrections and billed-entry protection", async () => {

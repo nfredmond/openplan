@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { subscriptionLinkPage } from "@/lib/engagement/subscription-link-page";
-import { unsubscribeByToken } from "@/lib/notifications/engagement";
+import { readUnsubscribeProjectTitle, unsubscribeByToken } from "@/lib/notifications/engagement";
 
 function invalidLinkPage(): Response {
   return subscriptionLinkPage("Invalid unsubscribe link", "This unsubscribe link is missing its token.");
@@ -13,8 +13,12 @@ function invalidLinkPage(): Response {
  * scan it, and that scan used to drop residents from the list with each update.
  */
 export async function GET(request: NextRequest) {
-  if (!request.nextUrl.searchParams.get("token")) return invalidLinkPage();
-  return subscriptionLinkPage("Stop email updates?", "This campaign will stop emailing you.", {
+  const token = request.nextUrl.searchParams.get("token");
+  if (!token) return invalidLinkPage();
+
+  const title = await readUnsubscribeProjectTitle(createServiceRoleClient(), token);
+  const project = title ? `"${title}"` : "this project";
+  return subscriptionLinkPage("Stop email updates?", `You will stop receiving email updates about ${project}.`, {
     button: "Stop these updates",
   });
 }
@@ -48,5 +52,5 @@ export async function POST(request: NextRequest) {
     return subscriptionLinkPage("Already unsubscribed", "This link is no longer active. You may already be unsubscribed.");
   }
   audit.info("unsubscribed");
-  return subscriptionLinkPage("You're unsubscribed", "You will no longer receive email updates for this campaign.");
+  return subscriptionLinkPage("You're unsubscribed", "You will no longer receive email updates about this project.");
 }

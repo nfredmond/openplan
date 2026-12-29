@@ -28,6 +28,6 @@ export function ProjectContracts({ projectId, workspaceId, rows, role }: {
   {canOpen ? <><Link className="underline" href={`/projects/${projectId}/management`}>Weekly assignment management</Link><p className="text-sm text-muted-foreground">Review approved scope, task budgets, source actuals and remaining work.</p></> : null}
   {rows.map(r => <p key={r.id}>{canOpen ? <Link className="underline" href={`/invoicing/engagements/${r.id}`}>{r.title}</Link> : r.title} <span className="text-sm text-muted-foreground">{inWords(r.engagement_kind)}</span></p>)}
   {!rows.length && !canCreate ? <p className="text-sm text-muted-foreground">No contracts linked to this project yet.</p> : null}
-  <Link className="text-sm underline" href={`/invoicing?direction=receivables&workspaceId=${workspaceId}`}>{rows.length || !canCreate ? "Open the engagement register" : "Create a project-linked contract in Invoicing"}</Link>
+  <Link className="text-sm underline" href={`/invoicing?direction=receivables&workspaceId=${workspaceId}`}>{rows.length || !canCreate ? "Open the client contracts" : "Create a project-linked contract in Invoicing"}</Link>
  </section>;
 }

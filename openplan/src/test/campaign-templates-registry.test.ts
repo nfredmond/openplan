@@ -28,6 +28,16 @@ describe("campaign template registry", () => {
     expect(getCampaignTemplate("no-such-template")).toBeNull();
   });
 
+  it("describes topics to residents without instructions on sorting their comments", () => {
+    for (const { id, categories } of CAMPAIGN_TEMPLATES) {
+      for (const { label, description } of categories) {
+        expect(`${label} ${description}`, id).not.toMatch(
+          /needs follow-up|positive signal|primary issue|category assignment|closed out/i
+        );
+      }
+    }
+  });
+
   it("uses only engagement types and question types the product actually has", () => {
     for (const template of CAMPAIGN_TEMPLATES) {
       expect(ENGAGEMENT_TYPES, template.id).toContain(template.engagementType);

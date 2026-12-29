@@ -4,6 +4,7 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { authorizeWorkProgram } from "@/lib/programs/work-program/server";
 import { reconcileWorkProgram, type WorkProgramDraft } from "@/lib/programs/work-program/schema";
+import { plainRefusal, refusedForm } from "@/lib/programs/work-program/refusals";
 import { workProgramDifferences, workflowCommandSchema } from "@/lib/programs/work-program/workflow";
 import { loadWorkProgramWorkflow } from "@/lib/programs/work-program/workflow-server";
 type Context = { params: Promise<{ programId: string }> };
@@ -42,17 +43,17 @@ export async function POST(request: NextRequest, context: Context) {
   const body = await readJsonOrNullWithLimit(request, 100_000);
   if (!body.ok) return body.response;
   const parsed = workflowCommandSchema.safeParse(body.data);
-  if (!parsed.success) return NextResponse.json({ error: "Enter a complete review record with valid dates and revision identity." }, { status: 400 });
+  if (!parsed.success) return NextResponse.json(refusedForm(parsed.error.issues), { status: 400 });
   try {
     const result = await createServiceRoleClient().rpc("record_work_program_event", { p_program_id: programId, p_actor_id: access.user.id, p_command: parsed.data });
     if (result.error) {
       audit.warn("workflow_refused", { programId, code: result.error.code });
       const status = result.error.code === "PT409" ? 409 : result.error.code === "42501" ? 403 : result.error.code === "22023" ? 400 : 503;
-      return NextResponse.json({ error: status === 503 ? "The record could not be confirmed. Retry the same request to recover it." : result.error.message }, { status });
+      return NextResponse.json(status === 503 ? { error: "This may not have been saved. Retry it." } : plainRefusal(result.error.message), { status });
     }
     audit.info("workflow_recorded", { programId, eventId: result.data.id, kind: parsed.data.kind, userId: access.user.id });
     return NextResponse.json({ event: result.data }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
-    return NextResponse.json({ error: "The record could not be confirmed. Retry the same request to recover it." }, { status: 503 });
+    return NextResponse.json({ error: "This may not have been saved. Retry it." }, { status: 503 });
   }
 }

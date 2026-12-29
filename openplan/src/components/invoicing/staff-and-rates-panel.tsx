@@ -265,7 +265,7 @@ export function StaffAndRatesPanel({
                 required
               />
               <select
-                aria-label="Rate table engagement scope"
+                aria-label="Rate table contract"
                 className="module-select"
                 value={tableEngagementId}
                 onChange={(event) => setTableEngagementId(event.target.value)}
@@ -639,7 +639,7 @@ function RateTableRowEditor({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge tone={table.engagementId ? "info" : "neutral"}>
-            {table.engagementId ? `Engagement: ${table.engagementTitle ?? "Unknown"}` : "Workspace default"}
+            {table.engagementId ? `Contract: ${table.engagementTitle ?? "Unknown"}` : "Workspace default"}
           </StatusBadge>
           {canWrite && !open ? (
             <button type="button" className="openplan-inline-label" onClick={openForm}>
@@ -668,7 +668,7 @@ function RateTableRowEditor({
               onChange={(event) => setName(event.target.value)}
             />
             <select
-              aria-label={`Engagement scope for ${table.name}`}
+              aria-label={`Contract for ${table.name}`}
               className="module-select"
               value={engagementId}
               onChange={(event) => setEngagementId(event.target.value)}

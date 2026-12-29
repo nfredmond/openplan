@@ -1,4 +1,5 @@
 import { parse } from "csv-parse/sync";
+import { refusedForm } from "./refusals";
 import { actualCommandSchema, type ActualCommand } from "./reporting";
 import { createHash, randomUUID } from "node:crypto";
 
@@ -7,7 +8,7 @@ export type ImportMapping = Partial<Record<typeof importFields[number], string>>
 /** Preview retains the file hash, row number and mapped source key. Importing uses these exact validated commands. */
 export function previewActualCsv(csv: string, filename: string, mapping: ImportMapping, defaults: ActualCommand, existingKeys: string[]) {
  const records = parse(csv, { columns: true, bom: true, skip_empty_lines: true, max_record_size: 50_000 }) as Record<string, string>[];
- if (records.length > 2000) throw new Error("Import at most 2,000 rows per file; split larger files without changing source keys.");
+ if (records.length > 2000) throw new Error("Import at most 2,000 rows per file; split a larger file and keep the same IDs.");
  const hash = createHash("sha256").update(csv).digest("hex");
  const seen = new Set(existingKeys);
  const rows = records.map((record, index) => {
@@ -21,7 +22,7 @@ export function previewActualCsv(csv: string, filename: string, mapping: ImportM
   const parsed = actualCommandSchema.safeParse(candidate);
   const duplicate = !!sourceKey && seen.has(sourceKey);
   if (sourceKey) seen.add(sourceKey);
-  return { row: index + 1, duplicate, errors: !sourceKey ? ["Map a stable source key from the originating system"] : !parsed.success ? parsed.error.issues.map(i => `${i.path.join(".")}: ${i.message}`) : [], command: parsed.success && !duplicate ? parsed.data : null };
+  return { row: index + 1, duplicate, errors: !sourceKey ? ["This row has no ID. Name the column that holds it."] : !parsed.success ? parsed.error.issues.map(issue => refusedForm([issue]).error) : [], command: parsed.success && !duplicate ? parsed.data : null };
  });
  return { filename, hash, columns: records.length ? Object.keys(records[0]) : [], rows };
 }

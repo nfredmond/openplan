@@ -142,7 +142,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           engagementId: parsed.data.engagementId,
           message: engagementError?.message ?? null,
         });
-        return NextResponse.json({ error: "Engagement is not available in the requested workspace" }, { status: 400 });
+        return NextResponse.json({ error: "That contract is not in this workspace" }, { status: 400 });
       }
     }
 

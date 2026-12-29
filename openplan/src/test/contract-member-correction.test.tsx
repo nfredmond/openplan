@@ -17,5 +17,5 @@ it("submits a valid member correction after optional source identifiers were red
  await waitFor(()=>expect(send).toHaveBeenCalledOnce());
  expect(contractActualSchema.safeParse(send.mock.calls[0][0]).success).toBe(true);
  expect(send.mock.calls[0][0]).toMatchObject({hours:"0.60",expectedVersion:1,spendEntryId:null,entryId:command.entryId});
- expect(screen.queryByLabelText("Cost valuation")).toBeNull();
+ expect(screen.queryByLabelText("Cost")).toBeNull();
 });

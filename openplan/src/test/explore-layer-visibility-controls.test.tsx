@@ -27,7 +27,7 @@ describe("ExploreLayerVisibilityControls", () => {
   it("renders map readiness and layer visibility states", () => {
     renderControls();
 
-    expect(screen.getByText("Layer visibility")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Map layers" })).toBeInTheDocument();
     expect(screen.getByText("Ready")).toBeInTheDocument();
 
     expect(screen.getByRole("button", { name: /Corridor fill/ })).toHaveClass("is-active");
@@ -46,7 +46,7 @@ describe("ExploreLayerVisibilityControls", () => {
       crashPointLayerAvailable: false,
     });
 
-    expect(screen.getByText("Init")).toBeInTheDocument();
+    expect(screen.getByText("Loading")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Corridor fill/ })).toHaveClass("is-muted");
     expect(screen.getByRole("button", { name: /Census tracts/ })).toHaveClass("is-muted");
     expect(screen.getByRole("button", { name: /Crash data/ })).toHaveClass("is-muted");

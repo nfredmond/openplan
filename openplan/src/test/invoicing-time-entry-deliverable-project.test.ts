@@ -174,7 +174,7 @@ const SAME_PROJECT_DELIVERABLE = "99999999-9999-4999-8999-999999999991";
 const SIBLING_PROJECT_DELIVERABLE = "99999999-9999-4999-8999-999999999992";
 const FOREIGN_WORKSPACE_DELIVERABLE = "99999999-9999-4999-8999-999999999993";
 
-const REFUSAL = "Deliverable must belong to the engagement project";
+const REFUSAL = "Deliverable must belong to the contract's project";
 
 function jsonRequest(url: string, method: string, payload: unknown) {
   return new NextRequest(url, {

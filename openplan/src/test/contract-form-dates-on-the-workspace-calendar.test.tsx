@@ -80,13 +80,13 @@ describe("the contract page hands every form the workspace calendar", () => {
       expect(screen.getByLabelText("Entry date")).toHaveValue(today);
 
       section("Settlement");
-      expect(screen.getByLabelText("Financial event date")).toHaveValue(today);
+      expect(screen.getByLabelText("Settlement date")).toHaveValue(today);
 
       section("Acceptance");
-      expect(screen.getByLabelText("Deliverable event date")).toHaveValue(today);
+      expect(screen.getByLabelText("Delivery date")).toHaveValue(today);
 
       section("Closeout");
-      expect(screen.getByLabelText("Closeout as-of date")).toHaveValue(today);
+      expect(screen.getByLabelText("Closeout date")).toHaveValue(today);
 
       section("Remaining work");
       expect(screen.getByLabelText("Remaining-work as-of date")).toHaveValue(today);
@@ -98,7 +98,7 @@ describe("the contract page hands every form the workspace calendar", () => {
       fireEvent.click(screen.getByRole("button", { name: "Add work or review period" }));
       expect(screen.getAllByLabelText("Earliest expected start").at(-1)).toHaveValue(today);
       expect(screen.getAllByLabelText("Reserve capacity through").at(-1)).toHaveValue(today);
-      fireEvent.click(screen.getAllByRole("button", { name: "Add dated exception" }).at(-1)!);
+      fireEvent.click(screen.getAllByRole("button", { name: "Add exception" }).at(-1)!);
       expect(screen.getAllByLabelText("Exception date").at(-1)).toHaveValue(today);
     });
   }

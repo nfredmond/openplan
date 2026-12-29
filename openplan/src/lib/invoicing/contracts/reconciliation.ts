@@ -32,14 +32,14 @@ export function reconcileContract(state: ContractState, options: { asOf?: string
   identities.add(identity);
   if (v.amount === null || v.allocations.reduce((n, a) => n + a.share, 0) !== 10000 || v.allocations.reduce((n, a) => n + cents(a.amount ?? "0"), BigInt(0)) !== cents(v.amount) || (v.hours !== null && v.allocations.reduce((n, a) => n + cents(a.hours ?? "0"), BigInt(0)) !== cents(v.hours))) throw new Error("Actual allocations do not reconcile");
   add(total, v, v.amount, v.hours);
-  add(row(staff, v.command.staffId ?? "unassigned", state.staff.find(s => s.id === v.command.staffId)?.name ?? "No staff attribution"), v, v.amount, v.hours);
+  add(row(staff, v.command.staffId ?? "unassigned", state.staff.find(s => s.id === v.command.staffId)?.name ?? "No one named"), v, v.amount, v.hours);
   for (const a of v.allocations) {
    const task = baseline?.content.tasks.find(t => t.id === a.taskId);
    // An amended scope may remove an old task. Its incurred history remains visible.
    const historical = task ?? state.baselines.flatMap(b => b.content.tasks).find(t => t.id === a.taskId);
    if (!historical) throw new Error("Unknown contract task attribution");
-   add(row(tasks, a.taskId, historical.title + (task ? "" : " (prior scope)")), v, a.amount, a.hours);
-   add(row(deliverables, a.deliverableId ?? "unassigned", state.deliverables.find(d => d.id === a.deliverableId)?.title ?? "No deliverable attribution"), v, a.amount, a.hours);
+   add(row(tasks, a.taskId, historical.title + (task ? "" : " (earlier scope)")), v, a.amount, a.hours);
+   add(row(deliverables, a.deliverableId ?? "unassigned", state.deliverables.find(d => d.id === a.deliverableId)?.title ?? "No deliverable"), v, a.amount, a.hours);
   }
  }
  for (const map of [tasks, staff, deliverables]) for (const metric of contractMetrics) if ([...map.values()].reduce((n, r) => n + cents(r.totals[metric]), BigInt(0)) !== cents(total[metric])) throw new Error(`Unreconciled ${metric}`);
@@ -52,7 +52,7 @@ export function reconcileContract(state: ContractState, options: { asOf?: string
  const remainingCost = complete ? decimalText(estimates.reduce((n, e) => n + cents(e.estimate!.command.cost!), BigInt(0))) : null;
  // Missing direction preserves the pre-M11 outgoing convention; new proposals state it explicitly.
  const billingDirection = (state.schemaVersion ?? 0) >= 6 ? baseline?.content.billingDirection ?? "outgoing" : "outgoing";
- const billingLabel = billingDirection === "received" ? "Approved supplier gross invoices" : billingDirection === "outgoing" ? "Issued client gross invoices" : "Billing not assessed for this agreement";
+ const billingLabel = billingDirection === "received" ? "Billed by the supplier" : billingDirection === "outgoing" ? "Billed to the client" : "Billed";
  const issued = billingDirection === "outgoing" ? state.invoices.filter(i => i.status === "sent" || i.status === "paid") : [];
  const undatedInvoices = issued.filter(i => !i.sent_date || !i.invoice_date);
  const invoices = issued.filter(i => i.sent_date && i.invoice_date && i.sent_date <= (options.asOf ?? "9999-12-31") && i.invoice_date <= (options.asOf ?? "9999-12-31"));
@@ -60,10 +60,12 @@ export function reconcileContract(state: ContractState, options: { asOf?: string
  for (const invoice of state.receivedInvoices ?? []) if (!latestReceived.has(invoice.invoice_id) || latestReceived.get(invoice.invoice_id)!.version < invoice.version) latestReceived.set(invoice.invoice_id, invoice);
  const received = [...latestReceived.values()].filter(i => i.content.date <= (options.asOf ?? "9999-12-31"));
  const pendingReceived = billingDirection === "received" && received.some(i => i.state !== "approved");
- const currencyMismatch = billingDirection === "received" ? received.some(i => i.content.currency !== baseline?.content.currency) : invoices.some(i => i.currency_code !== baseline?.content.currency);
+ // Before an agreement is approved, invoices in one currency still add up.
+ const currency = baseline?.content.currency ?? invoices[0]?.currency_code ?? null;
+ const currencyMismatch = billingDirection === "received" ? received.some(i => i.content.currency !== currency) : invoices.some(i => (i.currency_code ?? null) !== currency);
  const grossBilled = currencyMismatch || undatedInvoices.length || pendingReceived || !["outgoing", "received"].includes(billingDirection) ? null : decimalText(billingDirection === "received" ? received.reduce((n, i) => n + cents(i.content.total), BigInt(0)) : invoices.reduce((n, i) => n + cents(i.subtotal_amount), BigInt(0)));
  const retention = billingDirection !== "outgoing" || currencyMismatch || undatedInvoices.length ? null : decimalText(invoices.reduce((n, i) => n + cents(i.retention_amount), BigInt(0)));
  const grossFeeRemaining = baseline?.content.feeBasis === "gross_fee" && baseline.content.fee !== null && grossBilled !== null ? decimalText(cents(baseline.content.fee) - cents(grossBilled) + ((state.schemaVersion??0)<5?cents(total.credits):BigInt(0))) : null;
- return { baseline, billingDirection, billingLabel, pendingReceived, staffBudgetRemainders, overlappingOpenings, actuals, total, byTask: [...tasks.values()], byStaff: [...staff.values()], byDeliverable: [...deliverables.values()], unresolved, excluded, estimates, remainingCost, actualPlusRemaining: remainingCost === null ? null : decimalText(cents(total.incurred) + cents(remainingCost)), grossBilled, retention, grossFeeRemaining, currencyMismatch, undatedInvoices, unknownHours: actuals.filter(v => v.command.status === "approved" && v.command.category === "opening" && v.hours === null).length };
+ return { baseline, currency, billingDirection, billingLabel, pendingReceived, staffBudgetRemainders, overlappingOpenings, actuals, total, byTask: [...tasks.values()], byStaff: [...staff.values()], byDeliverable: [...deliverables.values()], unresolved, excluded, estimates, remainingCost, actualPlusRemaining: remainingCost === null ? null : decimalText(cents(total.incurred) + cents(remainingCost)), grossBilled, retention, grossFeeRemaining, currencyMismatch, undatedInvoices, unknownHours: actuals.filter(v => v.command.status === "approved" && v.command.category === "opening" && v.hours === null).length };
 }
 export function reconcileSnapshot(report: ContractSnapshot) { return reconcileContract(report.snapshot, { asOf: report.snapshot.asOf, baselineId: report.snapshot.baselineId, coverageComplete: report.snapshot.coverageComplete }); }

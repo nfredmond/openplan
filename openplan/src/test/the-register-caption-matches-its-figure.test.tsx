@@ -284,24 +284,25 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
       expect(queue).not.toHaveAttribute("open");
       queue.open = true;
       const followUps = within(queue).getAllByRole("listitem");
-      // Both are linked and overdue. The larger draft ranks first without becoming claimed money.
-      expect(followUps.map((row) => within(row).getByText(/^RB-/).textContent)).toEqual(["RB-004", "RB-002"]);
-      expect(within(followUps[0]).getByText("$50,000.00")).toBeInTheDocument();
-      expect(within(followUps[0]).getByText("Draft")).toBeVisible();
-      expect(within(followUps[1]).getByText("$29,999.83")).toBeInTheDocument();
-      expect(within(followUps[1]).getByText("Submitted")).toBeVisible();
-      expect(within(followUps[0]).queryByText("Outstanding")).toBeNull();
-      expect(within(followUps[1]).getByText("Outstanding")).toBeVisible();
+      // The sent request is overdue. The larger draft is past the same date, but nobody has been asked for it yet.
+      expect(followUps.map((row) => within(row).getByText(/^RB-/).textContent)).toEqual(["RB-002", "RB-004"]);
+      expect(within(followUps[0]).getByText("$29,999.83")).toBeInTheDocument();
+      expect(within(followUps[0]).getByText("Submitted")).toBeVisible();
+      expect(within(followUps[0]).getByText("Outstanding")).toBeVisible();
+      expect(within(followUps[0]).getByText("Overdue")).toBeInTheDocument();
+      expect(within(followUps[1]).getByText("$50,000.00")).toBeInTheDocument();
+      expect(within(followUps[1]).getByText("Draft")).toBeVisible();
+      expect(within(followUps[1]).queryByText("Outstanding")).toBeNull();
+      expect(within(followUps[1]).queryByText("Overdue")).toBeNull();
       expect(within(queue).queryByText("RB-001")).toBeNull();
       expect(within(queue).queryByText("RB-003")).toBeNull();
-      for (const [position, invoiceId] of [[0, "invoice-4"], [1, "invoice-2"]] as const) {
+      for (const [position, invoiceId, overdue] of [[0, "invoice-2", "overdue"], [1, "invoice-4", "all"]] as const) {
         const row = followUps[position];
         expect(within(row).getByText("Award-linked")).toBeInTheDocument();
-        expect(within(row).getByText("Overdue")).toBeInTheDocument();
         expect(within(row).getByText("Project Ridge Corridor · Due 2026-12-01")).toBeInTheDocument();
         expect(within(row).getByRole("link", { name: "Review in register" })).toHaveAttribute(
           "href",
-          `/invoicing?workspaceId=workspace-1&linkage=linked&overdue=overdue&projectId=project-1&focusInvoiceId=${invoiceId}#invoice-record-${invoiceId}`
+          `/invoicing?workspaceId=workspace-1&linkage=linked${overdue === "all" ? "" : "&overdue=overdue"}&projectId=project-1&focusInvoiceId=${invoiceId}#invoice-record-${invoiceId}`
         );
       }
       expect(within(queue).queryByRole("link", { name: "Open in register" })).toBeNull();

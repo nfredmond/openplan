@@ -69,24 +69,24 @@ export function SourceCheck({ programId, data, period, openSource, reading, disa
   (!scope || scope === "project/" + r.projectId || (r.contract && scope === "contract/" + r.contract.id)));
  const revision = period.baseline_id ?? data.revisions.at(-1)?.id;
  return <section className="space-y-3 rounded-lg border p-3 text-sm [overflow-wrap:anywhere]">
-  <h4><Button type="button" variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide source check" : "Check sources"}</Button></h4>
-  {open && (reading ? <p role="status">Reading sources…</p> : !rows || !revision ? <p role="alert">Source check incomplete. Reload entries before reviewing counts.</p>
+  <h4><Button type="button" variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide check" : "Check for missing entries"}</Button></h4>
+  {open && (reading ? <p role="status">Reading entries…</p> : !rows || !revision ? <p role="alert">The entries could not all be read. Reload entries before you use these counts.</p>
    : !period.starts_on || !period.ends_on || period.starts_on > period.ends_on ? <p>Choose a period start and end above.</p> : <>
     <h5 className="font-semibold">Current time and expenses · {period.starts_on} to {period.ends_on}</h5>
-    <p>Read {savedTime(data.cutoff!)}. These counts include entries saved after the report cutoff. Frozen reports stay unchanged.</p>
-    <p>Leave unrelated work unassigned. Even an exclusion links a source to this program. A possible omission gives no authority to charge a cost or claim reimbursement.</p>
+    <p>Read {savedTime(data.cutoff!)}. It counts everything saved so far, so it can differ from a frozen report.</p>
+    <p>Leave unrelated work unassigned. Leaving an entry out still links it to this work program. Being listed here gives no authority to charge a cost or claim it.</p>
     <SelectField label="Project or contract" value={scope} onChange={v => { setScope(v); setLimit(50); }}>
      <option value="">All visible projects and contracts</option>
      {data.projects?.map(p => <option key={p.id} value={"project/" + p.id}>Project · {p.name}</option>)}
      {data.contracts?.map(c => <option key={c.id} value={"contract/" + c.id}>Contract · {c.title}</option>)}
     </SelectField>
-    {scope.startsWith("contract/") && <p>Only sources linked to this contract appear. Select the project to check other expenses.</p>}
-    <p role="status">{rows.length} {rows.length === 1 ? "source" : "sources"} · {statuses.map(status => `${rows.filter(r => r.status === status).length} ${status}`).join(" · ")}</p>
+    {scope.startsWith("contract/") && <p>Only entries on this contract appear. Select the project to check other expenses.</p>}
+    <p role="status">{rows.length} {rows.length === 1 ? "entry" : "entries"} · {statuses.map(status => `${rows.filter(r => r.status === status).length} ${status}`).join(" · ")}</p>
     {!rows.length && <p>No matching entries. Check the dates and project or contract, then reload entries.</p>}
     {rows.slice(0, limit).map(r => <div key={r.key} className="space-y-1 border-t pt-2">
      <p className="font-medium">{workProgramWord(r.status)} · {r.date} · {r.label}</p>
      <p>{[r.project, r.contract?.title].filter(Boolean).join(" / ")}</p>
-     <TechnicalDetails>Source ID · {r.id}</TechnicalDetails>
+     <TechnicalDetails>ID: {r.id}</TechnicalDetails>
      {r.status === "excluded" && <p>Reason · {r.actual?.detail.correctionNote}</p>}
      <Button type="button" variant="outline" className="h-auto min-h-10 max-w-full whitespace-normal print:hidden" disabled={disabled}
       onClick={() => openSource(r.actual ?? r.source!, revision, r.projectId)}>Open {r.time ? "time" : "expense"} entry</Button>

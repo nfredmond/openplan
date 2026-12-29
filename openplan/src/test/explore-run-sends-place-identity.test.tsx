@@ -92,6 +92,10 @@ const BOUNDARY = {
   type: "Polygon" as const,
   coordinates: [[[-120, 39], [-119, 39], [-119, 40], [-120, 40], [-120, 39]]],
 };
+const OTHER_BOUNDARY = {
+  type: "Polygon" as const,
+  coordinates: [[[-118, 39], [-117, 39], [-117, 40], [-118, 40], [-118, 39]]],
+};
 const BOUNDARY_BBOX = { minLon: -120, minLat: 39, maxLon: -119, maxLat: 40 };
 
 /** Synthetic places of record. Only their shape matters to the code. */
@@ -114,6 +118,7 @@ const DRAWN_AREA: PlaceOfRecord = {
   subdivisionCode: null,
 };
 
+const WORKSPACE_ID = "11111111-1111-4111-8111-111111111111";
 let analysisBodies: Array<Record<string, unknown>> = [];
 
 function jsonResponse(body: unknown, status = 200) {
@@ -130,7 +135,14 @@ function installFetch() {
   global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input.toString();
     if (url.startsWith("/api/workspaces/current")) {
-      return jsonResponse({ workspaceId: "11111111-1111-4111-8111-111111111111", name: "Test RTPA", role: "admin" });
+      return jsonResponse({ workspaceId: WORKSPACE_ID, name: "Test RTPA", role: "admin" });
+    }
+    if (url === "/api/projects") {
+      return jsonResponse({ projects: Object.entries(CHOSEN_PROJECTS).map(([id, { name }]) => ({ id, name, workspace_id: WORKSPACE_ID })) });
+    }
+    if (url.startsWith("/api/analysis/context")) {
+      const id = new URL(url, "http://localhost").searchParams.get("projectId") as keyof typeof CHOSEN_PROJECTS | null;
+      return jsonResponse({ workspaceId: WORKSPACE_ID, project: id ? { id, ...CHOSEN_PROJECTS[id] } : null, linkedDatasets: [], counts: {}, migrationPending: false, operationsSummary: null });
     }
     if (url === "/api/analysis") {
       analysisBodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
@@ -141,7 +153,13 @@ function installFetch() {
   }) as unknown as typeof global.fetch;
 }
 
-async function runFrom(projectPlace: PlaceOfRecord): Promise<Record<string, unknown>> {
+const CHOSEN_PROJECTS = {
+  "project-a": { name: "Main Street", studyArea: SEARCHED_COUNTY },
+  "project-b": { name: "River Road", studyArea: { ...SEARCHED_COUNTY, ref: "32005", label: "Other County", geometry: OTHER_BOUNDARY } },
+  "project-c": { name: "No area yet", studyArea: null },
+} as const;
+
+async function openWorkbench(projectPlace: PlaceOfRecord | null) {
   vi.resetModules();
   installFetch();
   const { CartographicProvider } = await import("@/components/cartographic/cartographic-context");
@@ -149,14 +167,21 @@ async function runFrom(projectPlace: PlaceOfRecord): Promise<Record<string, unkn
 
   render(
     <CartographicProvider>
-      <ExploreWorkbench projectPlace={projectPlace} openedForProject={null} projectAreaNotice={null} />
+      <ExploreWorkbench projectPlace={projectPlace} openedForProject={projectPlace && { id: "project-opened", name: "Opened project" }} projectAreaNotice={null} />
     </CartographicProvider>,
   );
   const instance = mapboxMocks.instances.at(-1) as MockMapInstance | undefined;
   await act(async () => {
     for (const listener of instance?.handlers.get("load") ?? []) listener();
   });
+}
 
+async function runFrom(projectPlace: PlaceOfRecord): Promise<Record<string, unknown>> {
+  await openWorkbench(projectPlace);
+  return run();
+}
+
+async function run(): Promise<Record<string, unknown>> {
   fireEvent.click(await screen.findByRole("button", { name: /Set up the analysis/ }));
   fireEvent.change(await screen.findByPlaceholderText(/Example: Evaluate transit accessibility/), {
     target: { value: "Where are the safety problems on this corridor?" },
@@ -194,5 +219,40 @@ describe("an Explore run hands the route its place identity", () => {
     const body = await runFrom(DRAWN_AREA);
     expect(body.corridorGeojson).toEqual(BOUNDARY);
     expect(body).not.toHaveProperty("place");
+  });
+
+  const choose = async (id: string) => fireEvent.change(
+    await screen.findByRole("combobox", { name: "Attribute analysis to project" }), { target: { value: id } });
+
+  it("fills in the chosen project's study area when none is set", async () => {
+    await openWorkbench(null);
+    expect(screen.getByText("No study area yet")).toBeInTheDocument();
+    await choose("project-a");
+    expect(await screen.findByText("Study area set")).toBeInTheDocument();
+    expect(screen.getByText(/Prefilled from the study area of Main Street \(Fixture County\)/)).toBeInTheDocument();
+    const body = await run();
+    expect(body.corridorGeojson).toEqual(BOUNDARY);
+    expect(body.place).toEqual({ kind: "county", geoid: "32031" });
+  });
+
+  it("offers a second project's study area instead of replacing the one on screen", async () => {
+    await openWorkbench(null);
+    await choose("project-a");
+    await screen.findByText("Study area set");
+    await choose("project-b");
+    expect(await screen.findByText(/River Road has its own study area \(Other County\)/)).toBeInTheDocument();
+    // The first area, where it came from and its place identity all stay.
+    expect(screen.getByText(/Prefilled from the study area of Main Street/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Use the project's area" }));
+    expect(await screen.findByText(/Prefilled from the study area of River Road/)).toBeInTheDocument();
+    expect((await run()).corridorGeojson).toEqual(OTHER_BOUNDARY);
+  });
+
+  it("says when the chosen project has no study area, and links to where it is set", async () => {
+    await openWorkbench(null);
+    await choose("project-c");
+    expect(await screen.findByText(/No area yet has no study area yet\./)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Set it on the project" })).toHaveAttribute("href", "/projects/project-c#project-identity");
+    expect(screen.getByText("No study area yet")).toBeInTheDocument();
   });
 });

@@ -1,3 +1,4 @@
+import { Fragment, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -6,6 +7,7 @@ import {
   type MeasureAllocationRecord,
   type MeasureAllocationRuleRecord,
   type MeasureFundPeriodRecord,
+  type MeasureRecipientBasisValueRecord,
   type MeasureRecipientRecord,
 } from "@/lib/measures/fund";
 import {
@@ -23,8 +25,9 @@ import {
   toMeasureOffTheTopTakeRead,
   toMeasureReserveRead,
 } from "@/lib/measures/receipts";
-import { readMeasureRows } from "@/lib/measures/fund-reads";
+import { readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
 import { statementPurposes } from "@/lib/measures/statement-purposes";
+import { undistributedMoney } from "@/lib/measures/undistributed";
 import {
   MEASURE_OVERSIGHT_COPY,
   buildMeasureOversightModel,
@@ -132,7 +135,10 @@ function Figure({ heading, figure }: { heading: string; figure: OversightFigure 
     <div className="rounded-lg border border-border bg-card p-4">
       <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-xs font-semibold text-muted-foreground">{heading}</h3>
       <p className="mt-1 flex flex-wrap items-baseline gap-2">
-        <span className="text-2xl font-semibold tabular-nums text-foreground">{figure.amountText}</span>
+        {/* The currency code may sit on its own line, but the number is never cut. */}
+        <span className="min-w-0 text-2xl font-semibold tabular-nums text-foreground">
+          {figure.amountText.replaceAll("\u00a0", " ")}
+        </span>
         {figure.isFloor ? (
           <span className="rounded-full border border-amber-500/50 px-2 py-0.5 text-label font-medium text-amber-700 dark:text-amber-300">
             At least this much
@@ -167,6 +173,65 @@ function FigureSection({
     <Figure heading={heading} figure={section.value} />
   ) : (
     <Unavailable heading={heading} sentence={section.sentence} />
+  );
+}
+
+/**
+ * A table on paper and wide screens. On a phone each row stacks, with the
+ * column's name beside its value, so no amount is cut at the edge.
+ */
+function OversightTable({
+  label,
+  columns,
+  rows,
+}: {
+  label: string;
+  columns: Array<{ heading: string; amount?: boolean }>;
+  rows: ReactNode[][];
+}) {
+  return (
+    <div className="@container mt-3 overflow-x-auto" role="region" aria-label={label} tabIndex={0}>
+      <table role="table" className="block w-full text-sm @xl:table">
+        <thead role="rowgroup" className="hidden @xl:table-header-group">
+          <tr role="row" className="border-b border-border text-left text-xs text-muted-foreground">
+            {columns.map((column) => (
+              <th
+                key={column.heading}
+                role="columnheader"
+                scope="col"
+                className={`py-2 pr-3 font-medium last:pr-0 ${column.amount ? "text-right" : ""}`}
+              >
+                {column.heading}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody role="rowgroup" className="block @xl:table-row-group">
+          {rows.map((cells, rowIndex) => (
+            <tr key={rowIndex} role="row" className="grid gap-1 border-b border-border/60 py-3 align-top @xl:table-row @xl:py-0">
+              {cells.map((cell, index) =>
+                index === 0 ? (
+                  <td key={index} role="rowheader" className="block break-words @xl:table-cell @xl:py-2 @xl:pr-3">
+                    {cell}
+                  </td>
+                ) : (
+                  <td
+                    key={index}
+                    role="cell"
+                    data-label={columns[index].heading}
+                    className={`grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 before:text-xs before:font-medium before:leading-5 before:text-muted-foreground before:content-[attr(data-label)] @xl:table-cell @xl:py-2 @xl:pr-3 @xl:last:pr-0 @xl:before:content-none ${
+                      columns[index].amount ? "tabular-nums @xl:text-right" : "text-muted-foreground"
+                    }`}
+                  >
+                    <div className="min-w-0 break-words">{cell}</div>
+                  </td>
+                )
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -280,14 +345,14 @@ export default async function PublicMeasureOversightPage({
         .select("id, measure_fund_id, period_label, fiscal_year_label, period_start, period_end, forecast_amount, forecast_basis_note, received_amount, received_on, receipt_source_note", { count: "exact" })
         .eq("measure_fund_id", fund.id).order("period_start").order("id").range(from, to)),
     readMeasureRows<MeasureRecipientRecord>((from, to) =>
-      supabase.from("measure_recipients").select("id, name, recipient_kind", { count: "exact" })
+      supabase.from("measure_recipients").select("id, name, recipient_kind, is_active, created_at, updated_at", { count: "exact" })
         .eq("measure_fund_id", fund.id).order("id").range(from, to)),
     readMeasureRows<MeasureAllocationRuleRecord>((from, to) =>
       supabase.from("measure_allocation_rules").select("id, measure_fund_id, rule, effective_from", { count: "exact" })
         .eq("measure_fund_id", fund.id).order("id").range(from, to)),
     readMeasureRows<MeasureAllocationRecord>((from, to) =>
       supabase.from("measure_allocations")
-        .select("id, measure_fund_id, period_id, category_id, recipient_id, allocation_rule_id, amount, computation_basis", { count: "exact" })
+        .select("id, measure_fund_id, period_id, category_id, recipient_id, allocation_rule_id, amount, computation_basis, created_at", { count: "exact" })
         .eq("measure_fund_id", fund.id).order("id").range(from, to)),
     readMeasureRows<MeasureOffTheTopTakeRecord>((from, to) =>
       supabase.from("measure_period_off_the_top")
@@ -403,16 +468,31 @@ export default async function PublicMeasureOversightPage({
   });
   const moeSummary = buildMeasureMoeSummary({ records: moeResult.data ?? [] });
 
+  // Money a purpose holds that no city or district was given. Which of them has
+  // no figure is read only when there is some.
+  const allocations = allocationsResult.data ?? [];
+  const rules = rulesResult.data ?? [];
+  let undistributed = undistributedMoney(allocations, rules);
+  if (undistributed.length > 0 && recipientsResult.data) {
+    const recipients = recipientsResult.data;
+    const basisResult = await readMeasureLinks<MeasureRecipientBasisValueRecord>(supabase, "measure_recipient_basis_values",
+      "id, recipient_id, basis_id, vintage_label, basis_value, created_at", recipients.map((recipient) => recipient.id));
+    if (!reads.check("which cities and districts have the figures the split needs", basisResult)) {
+      undistributed = undistributedMoney(allocations, rules, { recipients, basisValues: basisResult.data ?? [] });
+    }
+  }
+
   // Each reporting period keeps the purpose and percentage from its saved
   // allocation rule. A later amendment must not relabel earlier amounts.
   const purposes = !periodsResult.error && !rulesResult.error
     ? statementPurposes({
         periods: periodsResult.data ?? [],
         allocationsAvailable: !allocationsResult.error,
-        allocations: allocationsResult.data ?? [],
+        allocations,
         claims: claimsResult.data ?? [],
-        rules: rulesResult.data ?? [],
+        rules,
         currencyCode: fund.currency_code || "USD",
+        undistributed,
       })
     : null;
   const purposeAmountsUnavailable = Boolean(
@@ -543,7 +623,7 @@ export default async function PublicMeasureOversightPage({
       {/* ---- Where the money came from ---- */}
       <section className="mt-8">
         <h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-lg font-semibold text-foreground">{MEASURE_OVERSIGHT_COPY.receiptsHeading}</h2>
-        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {model.receipts.ok ? (
             <Figure heading="Recorded receipts" figure={model.receipts.value.total} />
           ) : (
@@ -554,41 +634,31 @@ export default async function PublicMeasureOversightPage({
         </div>
 
         {model.receipts.ok ? (
-          <div className="mt-4 overflow-x-auto">
+          <div className="mt-4">
             <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-medium text-foreground">{MEASURE_OVERSIGHT_COPY.periodsHeading}</h3>
-            <table className="mt-2 w-full min-w-[34rem] text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                  <th className="py-2 pr-3 font-medium">Period</th>
-                  <th className="py-2 pr-3 font-medium">Covering</th>
-                  <th className="py-2 pr-3 text-right font-medium">Amount received</th>
-                  <th className="py-2 font-medium">Recorded</th>
-                </tr>
-              </thead>
-              <tbody>
-                {model.receipts.value.periods.map((period) => (
-                  <tr key={`${period.periodLabel}-${period.fiscalYearLabel}`} className="border-b border-border/60">
-                    <td className="py-2 pr-3">{period.periodLabel}</td>
-                    <td className="py-2 pr-3 text-muted-foreground">{period.spanText ?? "—"}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">
-                      {/* NEVER a dash and never a zero: an unreported amount is
-                          not zero, and a blank cell reads as one. */}
-                      {period.receivedText ?? (
-                        <span className="text-muted-foreground">Not reported yet</span>
-                      )}
-                    </td>
-                    <td className="py-2 text-muted-foreground">{period.receivedOnText ?? "—"}</td>
-                  </tr>
-                ))}
-                {model.receipts.value.periods.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="py-3 text-muted-foreground">
-                      No reporting period has been opened for this measure yet.
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
+            {model.receipts.value.periods.length === 0 ? (
+              <p className="mt-2 text-sm text-muted-foreground">
+                No reporting period has been opened for this measure yet.
+              </p>
+            ) : (
+              <OversightTable
+                label={MEASURE_OVERSIGHT_COPY.periodsHeading}
+                columns={[
+                  { heading: "Period" },
+                  { heading: "Covering" },
+                  { heading: "Amount received", amount: true },
+                  { heading: "Recorded" },
+                ]}
+                rows={model.receipts.value.periods.map((period) => [
+                  period.periodLabel,
+                  period.spanText ?? "—",
+                  /* NEVER a dash and never a zero: an unreported amount is
+                     not zero, and a blank cell reads as one. */
+                  period.receivedText ?? <span key="none" className="text-muted-foreground">Not reported yet</span>,
+                  period.receivedOnText ?? "—",
+                ])}
+              />
+            )}
           </div>
         ) : null}
       </section>
@@ -616,7 +686,7 @@ export default async function PublicMeasureOversightPage({
                   rather than a total and a footnote: the two in the middle are
                   the amounts that were missing from this page, and a reader has
                   to be able to see each as a number of its own. */}
-              <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <Figure
                   heading={MEASURE_OVERSIGHT_COPY.divisionReceivedHeading}
                   figure={model.division.value.received}
@@ -638,28 +708,17 @@ export default async function PublicMeasureOversightPage({
               {model.division.value.noClausesSentence ? (
                 <p className="mt-4 text-sm text-muted-foreground">{model.division.value.noClausesSentence}</p>
               ) : (
-                <div className="mt-4 overflow-x-auto">
-                  <table className="w-full min-w-[34rem] text-sm">
-                    <thead>
-                      <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                        <th className="py-2 pr-3 font-medium">{MEASURE_OVERSIGHT_COPY.divisionClauseColumn}</th>
-                        <th className="py-2 pr-3 text-right font-medium">
-                          {MEASURE_OVERSIGHT_COPY.divisionAmountColumn}
-                        </th>
-                        <th className="py-2 font-medium">{MEASURE_OVERSIGHT_COPY.divisionNoteColumn}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {model.division.value.clauses.map((clause, index) => (
-                        <tr key={index} className="border-b border-border/60">
-                          <td className="py-2 pr-3">{clause.label}</td>
-                          <td className="py-2 pr-3 text-right tabular-nums">{clause.amountText}</td>
-                          <td className="py-2 text-muted-foreground">{clause.noteSentence ?? "—"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <OversightTable
+                  label={MEASURE_OVERSIGHT_COPY.divisionTakenOutHeading}
+                  columns={[
+                    { heading: MEASURE_OVERSIGHT_COPY.divisionClauseColumn },
+                    { heading: MEASURE_OVERSIGHT_COPY.divisionAmountColumn, amount: true },
+                    { heading: MEASURE_OVERSIGHT_COPY.divisionNoteColumn },
+                  ]}
+                  rows={model.division.value.clauses.map((clause) => [
+                    clause.label, clause.amountText, clause.noteSentence ?? "—",
+                  ])}
+                />
               )}
 
               {/* WHAT WAS KEPT BACK, its own table rather than more rows in the
@@ -671,34 +730,18 @@ export default async function PublicMeasureOversightPage({
               {model.division.value.noReservesSentence ? (
                 <p className="mt-4 text-sm text-muted-foreground">{model.division.value.noReservesSentence}</p>
               ) : (
-                <div className="mt-4 overflow-x-auto">
-                  <table className="w-full min-w-[34rem] text-sm">
-                    <thead>
-                      <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                        <th className="py-2 pr-3 font-medium">
-                          {MEASURE_OVERSIGHT_COPY.divisionReserveClauseColumn}
-                        </th>
-                        <th className="py-2 pr-3 text-right font-medium">
-                          {MEASURE_OVERSIGHT_COPY.divisionReserveAmountColumn}
-                        </th>
-                        <th className="py-2 pr-3 font-medium">
-                          {MEASURE_OVERSIGHT_COPY.divisionReserveSourceColumn}
-                        </th>
-                        <th className="py-2 font-medium">{MEASURE_OVERSIGHT_COPY.divisionNoteColumn}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {model.division.value.reserves.map((reserve, index) => (
-                        <tr key={index} className="border-b border-border/60">
-                          <td className="py-2 pr-3">{reserve.label}</td>
-                          <td className="py-2 pr-3 text-right tabular-nums">{reserve.amountText}</td>
-                          <td className="py-2 pr-3 text-muted-foreground">{reserve.heldOutOfText}</td>
-                          <td className="py-2 text-muted-foreground">{reserve.noteSentence ?? "—"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <OversightTable
+                  label={MEASURE_OVERSIGHT_COPY.divisionHeldBackHeading}
+                  columns={[
+                    { heading: MEASURE_OVERSIGHT_COPY.divisionReserveClauseColumn },
+                    { heading: MEASURE_OVERSIGHT_COPY.divisionReserveAmountColumn, amount: true },
+                    { heading: MEASURE_OVERSIGHT_COPY.divisionReserveSourceColumn },
+                    { heading: MEASURE_OVERSIGHT_COPY.divisionNoteColumn },
+                  ]}
+                  rows={model.division.value.reserves.map((reserve) => [
+                    reserve.label, reserve.amountText, reserve.heldOutOfText, reserve.noteSentence ?? "—",
+                  ])}
+                />
               )}
 
               {/* THE SENTENCE THAT CLOSES IT, or says by how much it does not. */}
@@ -721,7 +764,7 @@ export default async function PublicMeasureOversightPage({
             </p>
           </div>
         ) : (
-          <div className="mt-3 overflow-x-auto">
+          <div className="mt-3">
             {/* A column of unexplained amber is worse than no column. */}
             {model.ordinance.setAsideUnavailableSentence ? (
               <p className="mb-3 rounded-lg border border-amber-300/60 bg-amber-50/60 p-3 text-sm text-amber-900/90 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200/90">
@@ -729,48 +772,47 @@ export default async function PublicMeasureOversightPage({
               </p>
             ) : null}
             {model.ordinance.rows.length === 0 ? (
-              <p className="mb-3 text-sm text-muted-foreground">No allocations or claims have been recorded by purpose for these periods.</p>
-            ) : null}
-            <table className="w-full min-w-[34rem] text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                  <th className="py-2 pr-3 font-medium">Purpose and period</th>
-                  <th className="py-2 pr-3 font-medium">Share</th>
-                  <th className="py-2 pr-3 text-right font-medium">Set aside</th>
-                  <th className="py-2 text-right font-medium">Claimed against it</th>
-                </tr>
-              </thead>
-              <tbody>
-                {model.ordinance.rows.map((row, index) => (
-                  <tr key={index} className="border-b border-border/60">
-                    <td className="py-2 pr-3">
-                      {row.label}
-                      {row.periodLabel ? <span className="block text-xs text-muted-foreground">{row.periodLabel}</span> : null}
-                      {row.ruleNote ? <span className="block text-xs text-muted-foreground">{row.ruleNote}</span> : null}
-                      {row.isStaffEntered ? (
-                        <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-label text-muted-foreground">
-                          {MEASURE_OVERSIGHT_COPY.staffEnteredBadge}
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className="py-2 pr-3 text-muted-foreground">{row.shareText ?? "—"}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">
-                      {/* THREE STATES, and the first two are not the same fact.
-                          "Could not be loaded" is the page failing; "Nothing set
-                          aside" is the agency's record. */}
-                      {row.setAsideUnavailable ? (
-                        <span className="text-amber-700 dark:text-amber-300">Could not be loaded</span>
-                      ) : (
-                        row.setAsideText ?? (
-                          <span className="text-muted-foreground">Nothing set aside on the record</span>
-                        )
-                      )}
-                    </td>
-                    <td className="py-2 text-right tabular-nums">{row.claimedText}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+              <p className="text-sm text-muted-foreground">No allocations or claims have been recorded by purpose for these periods.</p>
+            ) : (
+              <OversightTable
+                label={MEASURE_OVERSIGHT_COPY.ordinanceHeading}
+                columns={[
+                  { heading: "Purpose and period" },
+                  { heading: "Share" },
+                  { heading: "Set aside", amount: true },
+                  { heading: "Claimed against it", amount: true },
+                ]}
+                rows={model.ordinance.rows.map((row) => [
+                  <Fragment key="purpose">
+                    {row.label}
+                    {row.periodLabel ? <span className="block text-xs text-muted-foreground">{row.periodLabel}</span> : null}
+                    {row.ruleNote ? <span className="block text-xs text-muted-foreground">{row.ruleNote}</span> : null}
+                    {row.undistributedText ? (
+                      <span className="block text-xs font-medium text-amber-700 dark:text-amber-300 [overflow-wrap:anywhere]">
+                        {row.undistributedText}
+                      </span>
+                    ) : null}
+                    {row.isStaffEntered ? (
+                      <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-label text-muted-foreground">
+                        {MEASURE_OVERSIGHT_COPY.staffEnteredBadge}
+                      </span>
+                    ) : null}
+                  </Fragment>,
+                  row.shareText ?? "—",
+                  /* THREE STATES, and the first two are not the same fact.
+                     "Could not be loaded" is the page failing; "Nothing set
+                     aside" is the agency's record. */
+                  row.setAsideUnavailable ? (
+                    <span key="unavailable" className="text-amber-700 dark:text-amber-300">Could not be loaded</span>
+                  ) : (
+                    row.setAsideText ?? (
+                      <span key="none" className="text-muted-foreground">Nothing set aside on the record</span>
+                    )
+                  ),
+                  row.claimedText,
+                ])}
+              />
+            )}
           </div>
         )}
       </section>
@@ -782,56 +824,51 @@ export default async function PublicMeasureOversightPage({
           model.recipients.value.length === 0 ? (
             <p className="mt-2 text-sm text-muted-foreground">{noClaimsSentence(fiscalYearLabel)}</p>
           ) : (
-            <div className="mt-3 overflow-x-auto">
-              <p className="mb-3 text-sm text-muted-foreground">{MEASURE_OVERSIGHT_COPY.recipientPaymentNote}</p>
-              <table className="w-full min-w-[36rem] text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                    <th className="py-2 pr-3 font-medium">Who</th>
-                    <th className="py-2 pr-3 text-right font-medium">Asked for</th>
-                    <th className="py-2 pr-3 text-right font-medium">Paid</th>
-                    <th className="py-2 font-medium">Awaiting decision or payment</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {model.recipients.value.map((row, index) => (
-                    <tr key={index} className="border-b border-border/60">
-                      <td className="py-2 pr-3">
-                        <span className="font-medium text-foreground">{row.name}</span>
-                        {row.kindLabel ? (
-                          <span className="block text-xs text-muted-foreground">{row.kindLabel}</span>
-                        ) : null}
-                        {row.yearsText ? (
-                          <span className="block text-xs text-muted-foreground">Years: {row.yearsText}</span>
-                        ) : null}
-                      </td>
-                      <td className="py-2 pr-3 text-right tabular-nums">
-                        {row.askedForText}
-                        <span className="block text-xs text-muted-foreground">
-                          {row.askedForCount} {row.askedForCount === 1 ? "claim" : "claims"}
-                        </span>
-                      </td>
-                      <td className="py-2 pr-3 text-right tabular-nums">
-                        {row.paidText}
-                        <span className="block text-xs text-muted-foreground">{row.paidCount} paid</span>
-                        {row.paidNotes.map((note, noteIndex) => (
-                          <span key={noteIndex} className="block text-xs text-muted-foreground">{note}</span>
-                        ))}
-                      </td>
-                      <td className="py-2 text-muted-foreground">
-                        {row.waitingNotes.map((note, noteIndex) => (
-                          <span key={noteIndex} className="block text-xs">{note}</span>
-                        ))}
-                        {row.notCountedCount > 0 ? (
-                          <span className="block text-xs">
-                            {row.notCountedCount} not counted (being prepared, turned down or withdrawn)
-                          </span>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="mt-3">
+              <p className="text-sm text-muted-foreground">{MEASURE_OVERSIGHT_COPY.recipientPaymentNote}</p>
+              <OversightTable
+                label={MEASURE_OVERSIGHT_COPY.recipientsHeading}
+                columns={[
+                  { heading: "Who" },
+                  { heading: "Asked for", amount: true },
+                  { heading: "Paid", amount: true },
+                  { heading: "Awaiting decision or payment" },
+                ]}
+                rows={model.recipients.value.map((row) => [
+                  <Fragment key="who">
+                    <span className="font-medium text-foreground">{row.name}</span>
+                    {row.kindLabel ? (
+                      <span className="block text-xs text-muted-foreground">{row.kindLabel}</span>
+                    ) : null}
+                    {row.yearsText ? (
+                      <span className="block text-xs text-muted-foreground">Years: {row.yearsText}</span>
+                    ) : null}
+                  </Fragment>,
+                  <Fragment key="asked">
+                    {row.askedForText}
+                    <span className="block text-xs text-muted-foreground">
+                      {row.askedForCount} {row.askedForCount === 1 ? "claim" : "claims"}
+                    </span>
+                  </Fragment>,
+                  <Fragment key="paid">
+                    {row.paidText}
+                    <span className="block text-xs text-muted-foreground">{row.paidCount} paid</span>
+                    {row.paidNotes.map((note, noteIndex) => (
+                      <span key={noteIndex} className="block text-xs text-muted-foreground">{note}</span>
+                    ))}
+                  </Fragment>,
+                  <Fragment key="waiting">
+                    {row.waitingNotes.map((note, noteIndex) => (
+                      <span key={noteIndex} className="block text-xs">{note}</span>
+                    ))}
+                    {row.notCountedCount > 0 ? (
+                      <span className="block text-xs">
+                        {row.notCountedCount} not counted (being prepared, turned down or withdrawn)
+                      </span>
+                    ) : null}
+                  </Fragment>,
+                ])}
+              />
             </div>
           )
         ) : (
@@ -854,44 +891,25 @@ export default async function PublicMeasureOversightPage({
           <p className="mt-3 text-sm text-muted-foreground">{model.moe.summarySentence}</p>
         ) : (
           <>
-            <div className="mt-3 overflow-x-auto">
-              <table className="w-full min-w-[36rem] text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                    <th className="py-2 pr-3 font-medium">Who</th>
-                    <th className="py-2 pr-3 font-medium">Year</th>
-                    <th className="py-2 pr-3 text-right font-medium">Required</th>
-                    <th className="py-2 pr-3 text-right font-medium">Spent</th>
-                    <th className="py-2 font-medium">Result</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {model.moe.rows.map((row, index) => (
-                    <tr key={`${row.recipientName}-${row.fiscalYearLabel}-${index}`} className="border-b border-border/60">
-                      <td className="py-2 pr-3">{row.recipientName}</td>
-                      <td className="py-2 pr-3">{row.fiscalYearLabel}</td>
-                      <td className="py-2 pr-3 text-right tabular-nums">
-                        {row.requiredText ?? <span className="text-muted-foreground">Not recorded</span>}
-                      </td>
-                      <td className="py-2 pr-3 text-right tabular-nums">
-                        {row.reportedText ?? <span className="text-muted-foreground">Not recorded</span>}
-                      </td>
-                      <td className="py-2">
-                        {row.notDeterminedSentence ? (
-                          <span className="text-muted-foreground">
-                            {MEASURE_OVERSIGHT_COPY.notDeterminedLabel}: {row.notDeterminedSentence}
-                          </span>
-                        ) : row.isShortfall ? (
-                          <span>Spent {row.differenceText} less than required</span>
-                        ) : (
-                          <span>Spent {row.differenceText} more than required</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <OversightTable
+              label={MEASURE_OVERSIGHT_COPY.moeHeading}
+              columns={[
+                { heading: "Who" },
+                { heading: "Year" },
+                { heading: "Required", amount: true },
+                { heading: "Spent", amount: true },
+                { heading: "Result" },
+              ]}
+              rows={model.moe.rows.map((row) => [
+                row.recipientName,
+                row.fiscalYearLabel,
+                row.requiredText ?? <span key="required" className="text-muted-foreground">Not recorded</span>,
+                row.reportedText ?? <span key="spent" className="text-muted-foreground">Not recorded</span>,
+                row.notDeterminedSentence
+                  ? `${MEASURE_OVERSIGHT_COPY.notDeterminedLabel}: ${row.notDeterminedSentence}`
+                  : `Spent ${row.differenceText} ${row.isShortfall ? "less" : "more"} than required`,
+              ])}
+            />
             <p className="mt-3 text-sm text-muted-foreground">{model.moe.summarySentence}</p>
           </>
         )}

@@ -100,6 +100,22 @@ function quarter(number: number) {
 }
 
 describe("filing and allocating under the same period rule", () => {
+  it("still says on a later visit what a period could not distribute", async () => {
+    const before = "2025-10-10T09:00:00+00:00";
+    records.measure_recipients = [["recipient", "Agency"], ["other", "Birch"]].map(([id, name]) => ({
+      id, measure_fund_id: "fund", name, is_active: true, recipient_kind: "city", created_at: before, updated_at: before }));
+    records.measure_recipient_basis_values = [
+      { id: "figure", recipient_id: "recipient", basis_id: "population", vintage_label: "2025", basis_value: "100",
+        created_at: before }];
+    records.measure_allocations = [{ id: "held", measure_fund_id: "fund", period_id: "p0", category_id: "streets",
+      recipient_id: null, allocation_rule_id: "b", amount: "4000", computation_basis: "descriptor",
+      created_at: "2025-10-11T09:00:00+00:00" }];
+    await showFund();
+    const line = "Not distributed: Local streets and roads, $4,000.00. Missing Population figure: Birch.";
+    expect(screen.getByRole("row", { name: /Quarter 1/ })).toHaveTextContent(line);
+    expect(screen.getByRole("row", { name: /Quarter 2/ })).not.toHaveTextContent("Not distributed");
+  });
+
   it("offers the earlier period's actual basis and vintage after an amendment", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }));
     records.measure_allocation_rules[0].rule = version("paths", true);
@@ -384,7 +400,7 @@ describe("the recorded purpose in a staff claim", () => {
     }
     const projections = {
       measure_allocation_rules: "id, measure_fund_id, rule, effective_from, adopted_note, stated_by, stated_on",
-      measure_allocations: "id, measure_fund_id, period_id, category_id, recipient_id, allocation_rule_id, amount, computation_basis, rationale, stated_by, stated_on",
+      measure_allocations: "id, measure_fund_id, period_id, category_id, recipient_id, allocation_rule_id, amount, computation_basis, rationale, stated_by, stated_on, created_at",
       measure_fund_periods: "id, measure_fund_id, period_label, fiscal_year_label, period_start, period_end, forecast_amount, forecast_basis_note, received_amount, received_on, receipt_source_note, recorded_by, recorded_at",
       measure_claims: "id, workspace_id, measure_fund_id, recipient_id, period_id, fiscal_year_label, category_id, claim_reference, description, amount, retention_percent, retention_amount, status, submitted_on, decided_by, decided_at, decision_note, denial_reason, paid_on, payment_reference, created_by, created_at, updated_at",
     };
@@ -502,7 +518,7 @@ describe("shared statement purpose custody", () => {
   it("cannot confirm a purpose when the allocation read is unavailable", () => {
     const input = { ...purposeInput(), allocationsAvailable: false };
     expect(measurePurposeResolver(input)?.claimLabel(claim)).toBeNull();
-    const statement = statementPurposes({ ...input, claims: [claim], currencyCode: "USD" });
+    const statement = statementPurposes({ ...input, undistributed: [], claims: [claim], currencyCode: "USD" });
     expect(statement?.rows).toEqual([expect.objectContaining({
       categoryId: "streets", label: "streets", purposeUnconfirmed: true, claimPurposeUnconfirmed: true,
       shareText: "Could not be loaded", setAsideUnavailable: true, claimedText: expect.stringMatching(/^USD\s100\.00$/),
@@ -515,7 +531,7 @@ describe("shared statement purpose custody", () => {
       category_id: fault === "blank category" ? " " : "streets", recipient_id: null, allocation_rule_id: "rule",
       amount: "200", computation_basis: "pooled", rationale: null, stated_by: "operator", stated_on: "2025-07-01" }];
     expect(measurePurposeResolver(input)).toBeNull();
-    expect(statementPurposes({ ...input, claims: [claim], currencyCode: "USD" })).toBeNull();
+    expect(statementPurposes({ ...input, undistributed: [], claims: [claim], currencyCode: "USD" })).toBeNull();
   });
 
   it("does not infer a claim purpose from two missing fiscal years", () => {
@@ -526,7 +542,7 @@ describe("shared statement purpose custody", () => {
   });
 
   it("keeps an empty statement empty and does not create financial rows for a draft", () => {
-    const input = purposeInput();
+    const input = { ...purposeInput(), undistributed: [] };
     expect(statementPurposes({ ...input, claims: [], currencyCode: "USD" })).toEqual({ rows: [], setAsideShownTotal: null, narratives: [] });
     expect(statementPurposes({ ...input, claims: [{ ...claim, status: "draft" }], currencyCode: "USD" }))
       .toEqual({ rows: [], setAsideShownTotal: null, narratives: [] });
