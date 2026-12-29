@@ -20,6 +20,12 @@ stable enough to promise smooth upgrades indefinitely.
 
 ## Unreleased
 
+### Records you add to and correct (December 30, 2026)
+
+Install these database changes in this order, then deploy. They change no saved record.
+
+- `20261230000100_record_helpers.sql`
+
 ### Named roads, faster crash maps and clearer comparisons (December 29, 2026)
 
 Install the 14 database changes in this order, then deploy. They change no saved record. After `20261229000800_private_comment_codes.sql`, an app older than the release below cannot open comment review or comment history, so install and deploy in one sitting. Run the last two when no crash retrieval is running.
