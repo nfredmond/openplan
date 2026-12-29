@@ -31,6 +31,7 @@ Install these database changes in this order, then deploy. They change no saved 
 - `20261230000500_measure_observations.sql`
 - `20261230000600_request_cost_links.sql`
 - `20261230000800_award_contributions.sql`
+- `20261230000900_program_schedule_editions.sql`
 
 **Projects**
 - Open **Review history** on a project submittal to see when it went out, came back or was accepted, with the agency, reference and reason for a return.
@@ -41,6 +42,10 @@ Install these database changes in this order, then deploy. They change no saved 
 **Reports**
 - Record which organizations received each generated file and when. Correct or withdraw an entry with a reason.
 - An organization whose latest recorded receipt is for an older file in the same format is flagged.
+
+**Programming schedules**
+- In a program's Funding tab, enter an opening schedule or review a CSV before adding its rows. Each amendment shows the changes, remaining funds and any shortfall by year.
+- Owners and admins can record an agency's adoption decision or correct an entry with a reason. Earlier editions remain available to print or download.
 
 **Regional plans**
 - Record a yearly result and its source under each performance measure in a regional plan. Correct or withdraw it with a reason and review earlier entries.

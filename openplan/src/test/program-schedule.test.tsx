@@ -1,0 +1,317 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, Suspense } from "react";
+import SchedulePrintPage from "@/app/(app)/programs/[programId]/schedule/page";
+import { ProgramSchedule } from "@/components/programs/program-schedule";
+import { Balances, EditionDetails } from "@/components/programs/schedule-review";
+import { reviewScheduleCsv, scheduleBalances, scheduleCsv, scheduleLinesCsv, type Schedule } from "@/lib/programs/schedule";
+import { mayHaveUnsavedWork } from "@/lib/ui/unsaved-work";
+
+const year = { label: "One", start: "2025-02-01", end: "2026-01-31" };
+const line = { project: "Ramp", phase: "Design", fund: "CMAQ", year: "One", amount: "100000" };
+const before: Schedule = { years: [year], lines: [], limits: [{ fund: "CMAQ", year: "One", amount: "75000" }] };
+const after = { ...before, lines: [line] };
+const current = { kind: "correction" as const, revision: 3, content_json: before, source_note: "Program", based_on: 1,
+  decision_body: "Board", decision_day: "2025-01-02", decision_reference: "Minutes", reason: "Transcription", recorded_at: "2025-02-02T12:00:00Z" };
+const draft = { ...current, kind: "draft", revision: 4, based_on: 3, content_json: after, reason: null, decision_body: null };
+const sample = { latest: 4, current, selected: draft };
+const workspaceId = crypto.randomUUID();
+const props = { workspaceId, userId: "person", programId: "program", projects: [], canEdit: true, canRecord: true };
+const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+afterEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+describe("programming schedule", () => {
+  it("carries removed lines, preserves unknown limits and computes balances in whole cents, including large sums", () => {
+    const old = { ...before, lines: [{ ...line, fund: "Old" }] };
+    expect(scheduleBalances(old, after)).toMatchObject([
+      { fund: "CMAQ", before: BigInt(0), change: BigInt(10000000), available: BigInt(-2500000) },
+      { fund: "Old", after: BigInt(0), change: BigInt(-10000000), limit: null, available: null },
+    ]);
+    expect(scheduleBalances(undefined, { ...after, lines: Array(10000).fill({ ...line, amount: "9999999999.99" }) })[0].after)
+      .toBe(BigInt("9999999999990000"));
+    expect(scheduleBalances(undefined, { ...after, lines: [{ ...line, amount: "0.01" }, { ...line, amount: "0.02" }] })[0].after).toBe(BigInt(3));
+  });
+
+  it("prints both calendars, labels a correction and shows the same shortfall and unknown as CSV", () => {
+    const next = { ...after, years: [{ ...year, start: "2025-03-05" }], lines: [line, { ...line, fund: "=A1" }] };
+    render(<><EditionDetails edition={current} full /><EditionDetails edition={{ ...current, kind: "adopted", content_json: next }} full />
+      <Balances before={before} after={next} /></>);
+    expect(screen.getByText(/Recording correction/)).toHaveTextContent("Edition 3");
+    expect(screen.getByText(/^One · February 1, 2025/)).toBeVisible();
+    expect(screen.getByText(/^One · March 5, 2025/)).toBeVisible();
+    expect(screen.getByText("-$25,000.00")).toHaveClass("text-destructive");
+    expect(screen.getAllByText("Unknown")).toHaveLength(2);
+    const csv = scheduleCsv(before, next);
+    expect(csv).toContain("CMAQ,One,2025-02-01,2026-01-31,2025-03-05,2026-01-31,0.00,100000.00,100000.00,75000.00,-25000.00");
+    expect(csv).toContain("'=A1,One");
+    expect(csv).toContain(",Unknown,Unknown");
+    expect(scheduleLinesCsv({ ...before, lines: [{ ...line, project: "+A1", phase: "@B2", fund: "-C3", year: "=D4" }] }))
+      .toContain("'+A1,'@B2,'-C3,'=D4,100000");
+  });
+
+  it("flags disjoint dates even when the label and total have not changed", () => {
+    const moved = { ...after, years: [{ ...year, start: "2027-02-01", end: "2028-01-31" }] };
+    render(<Balances before={after} after={moved} />);
+    expect(screen.getByText(/Dates changed/)).toHaveTextContent(/2025.*2026.*2027.*2028/);
+    expect(scheduleCsv(after, moved)).toContain("Dates changed");
+    expect(scheduleCsv(after, after)).not.toContain("Dates changed");
+  });
+
+  it("reviews Excel rows with a BOM, quoted newlines, mixed spelling, bad grouping and sub-cent money", async () => {
+    const csv = '\ufeffProject;Fund;Phase;Year;Amount\r\n"Park\r\nWest";CMAQ;Design;One;$1,234.50\r\n' +
+      'South;cmaq;Design;One;4\r\nEast;Other;Design;One;1.001\r\nWest;Other;Design;One;1,23\r\nHill;Other;Design;Two;2';
+    expect(await reviewScheduleCsv(csv, before)).toMatchObject([
+      { row: 2, line: { project: "Park\r\nWest", amount: "1234.50" } },
+      { row: 3, error: expect.stringContaining("CMAQ") },
+      { row: 4, error: expect.stringContaining("decimal") },
+      { row: 5, error: expect.stringContaining("dollars") },
+      { row: 6, error: expect.stringContaining("year") },
+    ]);
+  });
+
+  it("opens the requested printed draft with both calendars and all lines", async () => {
+    const selected = { ...draft, content_json: { ...after, years: [{ ...year, start: "2025-02-02" }],
+      lines: [...Array(25).fill({ ...line, amount: "0" }), { ...line, project: "Last row" }] } };
+    const fetch = vi.fn(async () => Response.json({ ...sample, title: "Program", selected }));
+    vi.stubGlobal("fetch", fetch);
+    const programId = crypto.randomUUID();
+    await act(async () => { render(<Suspense><SchedulePrintPage params={Promise.resolve({ programId })} searchParams={Promise.resolve({ workspaceId, revision: "4" })} /></Suspense>); });
+    expect(await screen.findByText("Last row")).toBeVisible();
+    expect(fetch).toHaveBeenCalledWith(`/api/programs/${programId}/schedule?workspaceId=${workspaceId}&revision=4`, expect.objectContaining({ cache: "no-store" }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Draft amendment · Edition 4");
+    expect(screen.getByText(/^One · February 1, 2025/)).toBeVisible();
+    expect(screen.getByText(/^One · February 2, 2025/)).toBeVisible();
+    expect(screen.getByText("-$25,000.00")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Print" })).toBeVisible();
+  });
+
+  it("distinguishes failed reads and a missing opening", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({}, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ current: null, selected: null, latest: 0 })));
+    render(<ProgramSchedule {...props} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be loaded");
+    expect(screen.queryByText("No opening schedule recorded")).toBeNull();
+    click("Try again");
+    expect(await screen.findByText("No opening schedule recorded")).toBeVisible();
+  });
+
+  it("keeps editing off the viewer screen and refuses a stale adoption", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ...sample, selected: { ...draft, based_on: 1 } })));
+    const { rerender } = render(<ProgramSchedule {...props} canEdit={false} canRecord={false} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Review and save");
+    expect(screen.queryByText("Edit draft")).toBeNull();
+    rerender(<ProgramSchedule {...props} />);
+    expect(screen.getByText("Edit draft")).toBeVisible();
+    expect(screen.queryByText("Record adoption")).toBeNull();
+  });
+
+  it("waits for CSV confirmation, restores edits on reload, warns before leaving and sends only reviewed rows", async () => {
+    const fetch = vi.fn(async (_url: string, init: RequestInit) => init.method === "POST"
+      ? Response.json({ error: "Check the phase." }, { status: 422 }) : Response.json({ ...sample, selected: null, latest: 3 }));
+    vi.stubGlobal("fetch", fetch);
+    const panel = <ProgramSchedule {...props} canRecord={false} />;
+    const view = render(panel);
+    await screen.findByText("Draft amendment");
+    click("Draft amendment");
+    const csv = 'project,phase,fund,year,amount\nPark,Design,CMAQ,One,"$1,240"\nHill,Design,CMAQ,One,1.234';
+    fireEvent.change(screen.getByLabelText(/Import CSV/), { target: { files: [{ size: csv.length, arrayBuffer: () => new TextEncoder().encode(csv) }] } });
+    expect(await screen.findByText(/Row 3/)).toHaveTextContent("Skipped");
+    expect(screen.getByText(/Row 2/)).toHaveTextContent("Park");
+    expect(screen.getByText("Save draft")).toBeDisabled();
+    click("Add reviewed rows");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(mayHaveUnsavedWork()).toBe(true);
+    view.unmount();
+    render(panel);
+    await screen.findByDisplayValue("Park");
+    await waitFor(() => expect(screen.getByText("Save draft")).toBeEnabled());
+    click("Save draft");
+    expect(await screen.findByText("Check the phase.")).toBeVisible();
+    expect(screen.getByDisplayValue("Park")).toBeVisible();
+    expect(JSON.parse(String(fetch.mock.calls.at(-1)![1].body))).toMatchObject({
+      workspaceId, expected: 3, entry: { kind: "draft", content: { lines: [{ project: "Park", amount: "1240" }] } },
+    });
+  });
+
+  it("confirms an existing decision, retries a lost reply with the same request and never sends a replacement schedule", async () => {
+    const saves: string[] = [];
+    const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+      if (init.method !== "POST") return Response.json(sample);
+      saves.push(String(init.body));
+      if (saves.length === 1) throw new Error("No reply");
+      return Response.json({ revision: 5 });
+    });
+    vi.stubGlobal("fetch", fetch);
+    render(<ProgramSchedule {...props} />);
+    await screen.findByText("Record adoption");
+    click("Record adoption");
+    const type = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
+    type("Adopting body","Council");
+    type("Date adopted","2025-01-04");
+    type("Resolution or minutes reference","Minutes 5");
+    click("Record adoption");
+    expect(saves).toHaveLength(0);
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Record adoption" }));
+    await screen.findByText("Retry");
+    click("Retry");
+    expect(await screen.findByText("Saved edition 5.")).toBeVisible();
+    expect(saves[1]).toEqual(saves[0]);
+    expect(JSON.parse(saves[0]).entry).toEqual({ kind: "adopted", decisionBody: "Council", decisionDay: "2025-01-04", decisionReference: "Minutes 5" });
+    expect(screen.queryByLabelText("Adopting body")).toBeNull();
+  });
+
+  it("refuses a small CSV that takes the combined schedule over the database byte limit", async () => {
+    // 1,249 lines fit (1,999,797 bytes). One more puts JSONB over the
+    // limit even though compact JSON still fits in 2 MB.
+    const large = { ...after, lines: Array(450).fill({ ...line, projectId: null, project: "界".repeat(500), amount: "1" }) };
+    const csv = "project,phase,fund,year,amount\n" + (`${"界".repeat(500)},Design,CMAQ,One,1\n`).repeat(800);
+    expect(new TextEncoder().encode(csv).length).toBeLessThan(2_000_000);
+    expect((await reviewScheduleCsv(csv, { ...large, lines: large.lines.slice(1) })).length).toBe(800);
+    await expect(reviewScheduleCsv(csv, large)).rejects.toThrow(/2 MB.*fewer rows/i);
+  });
+
+  it("keeps an opening and lost reply in the originating workspace across a move and reload", async () => {
+    const saves: string[] = [];
+    const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+      if (init.method !== "POST") return Response.json({ current: null, latest: 0, selected: null });
+      saves.push(String(init.body));
+      throw new Error("Lost reply");
+    });
+    vi.stubGlobal("fetch", fetch);
+    const panel = <ProgramSchedule {...props} />;
+    const view = render(panel);
+    fireEvent.click(await screen.findByText("Enter opening schedule"));
+    for (const [label, value] of [["Source document","Original"],["Year name","One"],["Start date",year.start],
+      ["End date",year.end],["Adopting body","Board"],["Date adopted","2025-01-04"],["Resolution or minutes reference","Minutes"]]) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    }
+    click("Record adoption");
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Record adoption" }));
+    await screen.findByText("Retry");
+    view.unmount();
+    const moved = crypto.randomUUID();
+    const next = render(<ProgramSchedule {...props} workspaceId={moved} />);
+    await screen.findByText("No opening schedule recorded");
+    expect(screen.queryByDisplayValue("Original")).toBeNull();
+    expect(screen.queryByText("Retry")).toBeNull();
+    expect(fetch.mock.calls.at(-1)![0]).toContain(`workspaceId=${moved}`);
+    next.unmount();
+    render(panel);
+    await screen.findByDisplayValue("Original");
+    fireEvent.click(await screen.findByText("Retry"));
+    await waitFor(() => expect(saves).toHaveLength(2));
+    expect(saves[1]).toBe(saves[0]);
+    expect(JSON.parse(saves[0])).toMatchObject({ expected: 0, workspaceId });
+  });
+
+  it("shows both line edits and requires explicit replacement of the newer draft", async () => {
+    const second = { ...line, project: "Park" };
+    const read = (amount: string, latest: number) => Response.json({ ...sample, latest,
+      selected: { ...draft, revision: latest, content_json: { ...after, lines: [{ ...line, amount }, second] } } });
+    const fetch = vi.fn().mockResolvedValueOnce(read("100", 4))
+      .mockResolvedValueOnce(Response.json({ error: "Changed" }, { status: 409 }))
+      .mockResolvedValueOnce(read("150", 5)).mockRejectedValueOnce(new Error("Lost reply"))
+      .mockResolvedValueOnce(Response.json({ revision: 6 }))
+      .mockResolvedValueOnce(read("100", 6));
+    vi.stubGlobal("fetch", fetch);
+    render(<ProgramSchedule {...props} />);
+    fireEvent.click(await screen.findByText("Edit draft"));
+    fireEvent.change(screen.getAllByLabelText("Amount")[1], { target: { value: "200" } });
+    click("Save draft");
+    const diff = await screen.findByRole("region", { name: "Changes from edition 5" });
+    expect(diff).toHaveTextContent(/Line 1.*Ramp.*150.*Ramp.*100/);
+    expect(diff).toHaveTextContent(/Line 2.*Park.*100000.*Park.*200/);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    click("Replace draft");
+    expect(fetch).toHaveBeenCalledTimes(3);
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Replace draft" }));
+    fireEvent.click(await screen.findByText("Retry"));
+    await screen.findByText("Saved edition 6.");
+    expect(screen.queryByLabelText("Amount")).toBeNull();
+    expect(fetch.mock.calls[4][1].body).toBe(fetch.mock.calls[3][1].body);
+    expect(JSON.parse(fetch.mock.calls[3][1].body)).toMatchObject({ expected: 5,
+      entry: { kind: "draft", content: { lines: [{ amount: "100" }, { amount: "200" }] } } });
+  });
+
+  it("recovers a correction after a draft save and confirms corrected decision details", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json(sample))
+      .mockResolvedValueOnce(Response.json({ error: "Changed" }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ ...sample, latest: 5, selected: { ...draft, revision: 5 } }))
+      .mockResolvedValueOnce(Response.json({ revision: 6 })).mockResolvedValueOnce(Response.json(sample));
+    vi.stubGlobal("fetch", fetch);
+    render(<ProgramSchedule {...props} />);
+    fireEvent.click(await screen.findByText("Correct entry"));
+    expect(screen.getByLabelText("Date adopted")).toHaveValue(current.decision_day);
+    fireEvent.change(screen.getByLabelText("Adopting body"), { target: { value: "Council" } });
+    fireEvent.change(screen.getByLabelText("Reason for correction"), { target: { value: "Wrong body" } });
+    for (const label of ["Record correction", "Confirm correction"]) {
+      fireEvent.click(await screen.findByText(label));
+      const dialog = await screen.findByRole("alertdialog");
+      expect(dialog).toHaveTextContent(/Council.*Minutes.*Wrong body/);
+      fireEvent.click(within(dialog).getByRole("button", { name: label }));
+    }
+    await screen.findByText("Saved edition 6.");
+    expect(JSON.parse(fetch.mock.calls[3][1].body)).toMatchObject({ expected: 5,
+      entry: { kind: "correction", decisionBody: "Council", decisionReference: "Minutes", reason: "Wrong body" } });
+  });
+
+  it("does not apply an old correction to a newly adopted decision", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json(sample))
+      .mockResolvedValueOnce(Response.json({ latest: 5, current: { ...current, revision: 5, kind: "adopted" }, selected: null }));
+    vi.stubGlobal("fetch", fetch);
+    const panel = <ProgramSchedule {...props} />;
+    const view = render(panel);
+    fireEvent.click(await screen.findByText("Correct entry"));
+    fireEvent.change(screen.getByLabelText("Reason for correction"), { target: { value: "Date error" } });
+    view.unmount();
+    render(panel);
+    expect(await screen.findByText(/Cancel your edits/)).toBeVisible();
+    expect(screen.getByDisplayValue("Date error")).toBeVisible();
+    expect(screen.getByText("Record correction")).toBeDisabled();
+  });
+
+  it("can retain a project name when the open tab still lists an obsolete link", async () => {
+    const project = { id: crypto.randomUUID(), name: "Ramp" };
+    const selected = { ...draft, content_json: { ...after, lines: [{ ...line, projectId: project.id }] } };
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ ...sample, selected }))
+      .mockResolvedValueOnce(Response.json({ revision: 5 })).mockResolvedValueOnce(Response.json(sample));
+    vi.stubGlobal("fetch", fetch);
+    render(<ProgramSchedule {...props} projects={[project]} />);
+    fireEvent.click(await screen.findByText("Edit draft"));
+    click("Keep name only");
+    click("Save draft");
+    await screen.findByText("Saved edition 5.");
+    expect(JSON.parse(fetch.mock.calls[1][1].body).entry.content.lines[0]).toEqual({ ...line, projectId: null });
+  });
+
+  it("keeps every balance on the print view and flags shortfalls beyond the first screen", () => {
+    const many = { ...after, lines: Array.from({ length: 51 }, (_, i) => ({ ...line, fund: "A" + i })).concat(line) };
+    const { rerender } = render(<Balances after={many} />);
+    expect(screen.getByText(/1 more over limit/)).toBeVisible();
+    expect(screen.queryByText("-$25,000.00")).toBeNull();
+    rerender(<Balances after={many} full />);
+    expect(screen.getByText("-$25,000.00")).toBeVisible();
+    expect(screen.queryByText(/More balances/)).toBeNull();
+  });
+
+  it("renders a 2,000-line record without mounting 2,000 controls", async () => {
+    const large = { ...current, content_json: { ...after, lines: Array.from({ length: 2000 }, (_, i) => ({ ...line, fund: "Fund " + i })) } };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ latest: 3, current: large, selected: null })));
+    const start = performance.now();
+    render(<ProgramSchedule {...props} />);
+    await screen.findByText("Project lines (2000)");
+    const read = performance.now();
+    expect(screen.getByText("More balances (50 of 2001)")).toBeVisible();
+    click("Draft amendment");
+    const opened = performance.now();
+    expect(screen.getAllByLabelText("Project")).toHaveLength(10);
+    expect(screen.getAllByText("Ramp")).toHaveLength(25);
+    fireEvent.change(screen.getByLabelText("Lines"), { target: { value: "199" } });
+    expect(screen.getByText("Line 2000")).toBeVisible();
+    console.info("Schedule render and open editor, ms", Math.round(read - start), Math.round(opened - read));
+  });
+});
