@@ -259,8 +259,7 @@ function overlayPadding(container: HTMLElement | null): { top: number; right: nu
  * `.mapboxgl-map { position: relative }` at equal specificity and loads later,
  * which cancels the absolute positioning and yields a zero-height map. The
  * height comes from the shell's grid row and from nowhere else; this component
- * declares no pixel height of its own, which is the mistake that left
- * `.public-map-frame--editor`'s `min-height` dead behind a child's `h-[260px]`.
+ * declares no pixel height of its own.
  *
  * WHAT NO TEST HERE CAN PROVE: jsdom applies no stylesheet, has no box model,
  * and does not run Mapbox GL at all. That the map actually fills the viewport is
@@ -1213,16 +1212,7 @@ export function PublicMapStage({
   */
   if (!MAP_ENGINE) return null;
 
-  /*
-    THE TWO WAYS A TOKEN CAN BE PRESENT AND THE MAP STILL ABSENT. Both end in
-    the same thing for a resident — a stage that will never show a map — so both
-    say the same sentence to them, and differ only in the operator's detail.
-  */
-  const mapUnavailable: "no-background" | "load-failed" | null = !selectedStyleUrl
-    ? "no-background"
-    : styleFailed
-      ? "load-failed"
-      : null;
+  const mapUnavailable = !selectedStyleUrl || styleFailed;
 
   /*
     NOTHING ANYWHERE SAYS WHERE THIS CAMPAIGN IS. Not just "no campaign area":

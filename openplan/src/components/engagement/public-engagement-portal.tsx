@@ -874,6 +874,7 @@ export function PublicEngagementPortal({
                   component.
                 */}
                 <PortalSubmissionForm
+                  className="pt-0"
                   configurationVersionId={configurationVersionId}
                   shareToken={shareToken}
                   acceptingSubmissions={acceptingSubmissions}
@@ -949,24 +950,22 @@ export function PublicEngagementPortal({
             {activeTab === "feedback" ? (
               <>
                 <h2 className="public-section-title">{t("portal.feedOpen")}</h2>
-                <div className="public-map-frame public-map-frame--display empty:hidden">
-                  <LocationDisplayMap
-                    items={topLevel.map((item) => ({
-                      id: item.id,
-                      latitude: item.latitude,
-                      longitude: item.longitude,
-                      title: item.title,
-                      body: item.body,
-                      geometry: item.geometry,
-                      votesCount: displayedVotes(item),
-                      color: item.categoryId ? categoryColorMap.get(item.categoryId) ?? null : null,
-                    }))}
-                    onSupport={supportItem}
-                    hasVoted={(itemId) => supportedItemIds.has(itemId)}
-                    contextLayers={contextLayers}
-                    residentNotice={{ title: t("portal.mapMissingTitle"), message: t("portal.mapMissingBody") }}
-                  />
-                </div>
+                <LocationDisplayMap
+                  items={topLevel.map((item) => ({
+                    id: item.id,
+                    latitude: item.latitude,
+                    longitude: item.longitude,
+                    title: item.title,
+                    body: item.body,
+                    geometry: item.geometry,
+                    votesCount: displayedVotes(item),
+                    color: item.categoryId ? categoryColorMap.get(item.categoryId) ?? null : null,
+                  }))}
+                  onSupport={supportItem}
+                  hasVoted={(itemId) => supportedItemIds.has(itemId)}
+                  contextLayers={contextLayers}
+                  residentNotice={{ title: t("portal.mapMissingTitle"), message: t("portal.mapMissingBody") }}
+                />
 
                 {topLevel.length === 0 ? (
                   <div className="public-success-state text-sm text-muted-foreground">

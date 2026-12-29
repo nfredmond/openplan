@@ -558,8 +558,7 @@ export function PortalSubmissionForm({
       marked `lang="en"` and still useless to them.
 
       The English is not thrown away: it is the only clue about WHY, and it is
-      kept for whoever runs the deployment behind `OperatorDetail`, the same
-      disclosure this surface already uses for the missing map key.
+      kept for whoever runs the deployment behind `OperatorDetail`.
     */
     setError(
       result.photoError === "tooLarge" ? portalMessageView(translator, "portal.photoTooLarge", { limit: photoLimit })
@@ -801,24 +800,22 @@ export function PortalSubmissionForm({
           </div>
         ) : null}
 
-        <div className="public-map-frame public-map-frame--editor">
-          <GeometryPickerMap
-            onGeometryChange={setInlineGeometry}
-            contextLayers={place.contextLayers}
-            /*
-              THE MAP SPEAKS THE RESIDENT'S LANGUAGE. Every sentence this picker
-              produces is an English literal inside it by default — on a page
-              that declares Spanish, Farsi or Arabic on its own wrapper. `words`
-              is the catalog's answer and `lang` stamps what those words are
-              actually written in.
-            */
-            words={pickerWords}
-            lang={bcp47}
-            {...(place.mapFraming.view
-              ? { initialCenter: place.mapFraming.view.center, initialZoom: place.mapFraming.view.zoom }
-              : {})}
-          />
-        </div>
+        <GeometryPickerMap
+          onGeometryChange={setInlineGeometry}
+          contextLayers={place.contextLayers}
+          /*
+            THE MAP SPEAKS THE RESIDENT'S LANGUAGE. Every sentence this picker
+            produces is an English literal inside it by default — on a page
+            that declares Spanish, Farsi or Arabic on its own wrapper. `words`
+            is the catalog's answer and `lang` stamps what those words are
+            actually written in.
+          */
+          words={pickerWords}
+          lang={bcp47}
+          {...(place.mapFraming.view
+            ? { initialCenter: place.mapFraming.view.center, initialZoom: place.mapFraming.view.zoom }
+            : {})}
+        />
 
         {canDraw ? locationStatus : null}
         {wordsField}

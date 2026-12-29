@@ -1027,24 +1027,22 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
           </PendingCopy>
         </WidgetHint>
       ) : null}
-      <div className="public-map-frame public-map-frame--editor">
-        <GeometryPickerMap
-          onGeometryChange={(next) => {
-            setReplaced(true);
-            setGeometry(next);
-            emit(next, note);
-          }}
-          initialMode={allowedModes[0]}
-          allowedModes={allowedModes}
-          initialCenter={cfg.center}
-          initialZoom={cfg.zoom}
-          // The picker's own English literals are not this question's copy to
-          // choose; they come from the same catalog as every other string on
-          // this form. See `buildGeometryPickerWords`.
-          words={buildGeometryPickerWords(translator)}
-          lang={translator.bcp47}
-        />
-      </div>
+      <GeometryPickerMap
+        onGeometryChange={(next) => {
+          setReplaced(true);
+          setGeometry(next);
+          emit(next, note);
+        }}
+        initialMode={allowedModes[0]}
+        allowedModes={allowedModes}
+        initialCenter={cfg.center}
+        initialZoom={cfg.zoom}
+        // The picker's own English literals are not this question's copy to
+        // choose; they come from the same catalog as every other string on
+        // this form. See `buildGeometryPickerWords`.
+        words={buildGeometryPickerWords(translator)}
+        lang={translator.bcp47}
+      />
       {keptFromDraft ? (
         <WidgetHint>
           <Copy of={portalMessageView(translator, "survey.draftLocationKept")} />
