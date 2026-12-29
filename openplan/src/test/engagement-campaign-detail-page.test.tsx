@@ -1252,6 +1252,9 @@ describe("EngagementCampaignDetailPage", () => {
     await renderPage({ tab: "record" });
 
     expect(screen.getByText(/Handoff checks/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Categories defined/)).toHaveLength(1);
+    expect(screen.getAllByText("Done").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("To do").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Nearly ready/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/close the campaign when you stop taking comments/i)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Linked reports" })).toBeInTheDocument();

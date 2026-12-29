@@ -110,26 +110,19 @@ export function CampaignHandoffReadinessSection({
               <p className="module-record-summary">{handoffReadiness.nextAction}</p>
               {readsIncomplete ? (
                 <p className="module-record-summary">
-                  Some of this page could not be read, so these checks are incomplete. An open check here
+                  Some of this page could not be read, so these checks are incomplete. A check marked “To do”
                   may not mean work is missing.
                 </p>
               ) : null}
             </div>
           </div>
-          <MetaList>
-            {handoffReadiness.checks.map((check) => (
-              <MetaItem key={check.id}>
-                {check.passed ? "Pass" : "Open"} · {check.label}
-              </MetaItem>
-            ))}
-          </MetaList>
         </div>
 
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
           {handoffReadiness.checks.map((check) => (
             <div key={check.id} className="module-summary-card">
               <p className="module-summary-label">{check.label}</p>
-              <p className="module-summary-value text-lg">{check.passed ? "Ready" : "Open"}</p>
+              <p className="module-summary-value text-lg">{check.passed ? "Done" : "To do"}</p>
               <p className="module-summary-detail">{check.detail}</p>
             </div>
           ))}
