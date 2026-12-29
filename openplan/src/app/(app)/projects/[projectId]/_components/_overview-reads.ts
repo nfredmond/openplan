@@ -39,6 +39,30 @@ export async function recentProjectReports(client: Client, project: ProjectScope
   }
 }
 
+// Prefer runs attributed to THIS project (run-provenance migration). A
+// deployment without the project_id column falls back to the workspace-wide
+// recency view this page always had — attribution is additive, not required.
+// Both results go back unclassified: the page checks each where it lists them.
+export async function readProjectRuns(client: Client, project: ProjectScope) {
+  const projectRunsResult = await client
+    .from("runs")
+    .select("id, title, created_at, summary_text")
+    .eq("project_id", project.id)
+    .order("created_at", { ascending: false })
+    .limit(5);
+  const attributed = projectRunsResult.error ? [] : (projectRunsResult.data ?? []);
+  const recentRunsResult =
+    attributed.length > 0
+      ? projectRunsResult
+      : await client
+          .from("runs")
+          .select("id, title, created_at, summary_text")
+          .eq("workspace_id", project.workspace_id)
+          .order("created_at", { ascending: false })
+          .limit(5);
+  return { projectRunsResult, recentRunsResult };
+}
+
 // Use the same workspace list for the summary and the editor. A missing
 // cycle must not turn a saved link into an invitation to create it again.
 export async function readProjectRtpCycles(client: Client, project: ProjectScope) {

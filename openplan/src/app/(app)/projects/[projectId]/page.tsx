@@ -55,7 +55,7 @@ import { resolveBoundStageGateTemplate } from "@/lib/stage-gates/bound-template"
 import { buildProjectTimelineItems } from "./_components/_timeline";
 import { loadProjectDocumentsLane } from "./_components/_documents-lane";
 import { ProjectDocumentsPanel } from "./_components/project-documents-panel";
-import { readProjectRtpCycles, readProjectSafety, recentProjectReports } from "./_components/_overview-reads";
+import { readProjectRtpCycles, readProjectRuns, readProjectSafety, recentProjectReports } from "./_components/_overview-reads";
 import { buildProjectReportQueueItems } from "./_components/_report-queue";
 import {
   loadProjectRecordLanes,
@@ -252,33 +252,8 @@ export default async function ProjectDetailPage({
     // failed read, never zero) plus the project's slice of the Document Library,
     // with per-source read outcomes, and the estimate's exact linked source.
     documentsLane: () => loadProjectDocumentsLane(supabase, project.id, project.workspace_id, project.estimated_cost_source_document_id),
-    // Prefer runs attributed to THIS project (run-provenance migration). A
-    // deployment without the project_id column falls back to the workspace-wide
-    // recency view this page always had — attribution is additive, not required.
-    runReads: async () => {
-      const projectRunsResult = await supabase
-        .from("runs")
-        .select("id, title, created_at, summary_text")
-        .eq("project_id", project.id)
-        .order("created_at", { ascending: false })
-        .limit(5);
-      const attributed = projectRunsResult.error ? [] : (projectRunsResult.data ?? []);
-      const recentRunsResult =
-        attributed.length > 0
-          ? projectRunsResult
-          : await supabase
-              .from("runs")
-              .select("id, title, created_at, summary_text")
-              .eq("workspace_id", project.workspace_id)
-              .order("created_at", { ascending: false })
-              .limit(5);
-      return { projectRunsResult, recentRunsResult };
-    },
-    projectModelRunsResult: () => supabase
-      .from("model_runs")
-      .select("id")
-      .eq("project_id", project.id)
-      .limit(50),
+    runReads: () => readProjectRuns(supabase, project),
+    projectModelRunsResult: () => supabase.from("model_runs").select("id").eq("project_id", project.id).limit(50),
     projectReportResult: () => recentProjectReports(supabase, project),
     scenarioSetsResult: () => supabase
       .from("scenario_sets")
@@ -289,10 +264,7 @@ export default async function ProjectDetailPage({
     scheduleLaneRead: () => withOwnReadLog((own) => loadProjectScheduleLanes(supabase as unknown as ProjectRecordLaneSupabaseLike, project.id, own)),
     // Read every budget source from one caller-scoped snapshot. The server
     // retains the deliverable schema fallbacks and classifies each source error.
-    budgetInputs: () => loadProjectBudgetInputs(
-      supabase as unknown as ProjectBudgetQuerySupabaseLike,
-      project.id
-    ),
+    budgetInputs: () => loadProjectBudgetInputs(supabase as unknown as ProjectBudgetQuerySupabaseLike, project.id),
     // WHO IS ON THIS TEAM, so an assignee id on a deliverable, milestone,
     // submittal or issue becomes a person. Service role behind the loader's own
     // caller-membership check, and a failed read comes back as an explicit
