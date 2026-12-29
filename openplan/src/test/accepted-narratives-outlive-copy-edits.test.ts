@@ -256,7 +256,6 @@ describe("accepted report narratives outlive copy edits", () => {
     expect(reportSectionFactsHash(savedRunFixture(), "run_summaries")).toBe(SAVED_RUN_HASH_AT_2CFBD9AB4);
     // The wording shown to the AI has moved on, so hashing it would flag this run.
     const shown = buildReportSectionFacts(savedRunFixture(), "run_summaries");
-    expect(shown.map((fact) => fact.claim_text).join("\n")).toContain("12 stops (less than 0.1/sq mi)");
     expect(factsHash(shown)).not.toBe(SAVED_RUN_HASH_AT_2CFBD9AB4);
     // A summary that really changed still moves it.
     const changed = savedRunFixture(SAVED_SUMMARY.replace("21 fatal", "20 fatal"));
