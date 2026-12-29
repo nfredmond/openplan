@@ -136,10 +136,15 @@ describe("award deadline sheet page and file", () => {
     expect(document.body.textContent).not.toMatch(/Foreign|Internal note|Award spent/);
 
     const rows = within(screen.getByRole("table", { name: "Must be obligated" })).getAllByRole("row");
+    expect(rows[1]).toHaveClass("grid", "@4xl:table-row");
+    for (const label of ["Amount", "Match", "Obligate by"]) {
+      expect(within(rows[1]).getByText(label)).toHaveClass("@4xl:hidden");
+    }
+    expect(rows[3]).toHaveClass("grid", "@4xl:table-row");
     expect(rows[1]).toHaveTextContent("Overdue");
     expect(rows[1]).toHaveTextContent("Watch");
     expect(rows[2]).not.toHaveTextContent("Overdue");
-    expect(rows[3]).toHaveTextContent("Total (USD)$150,000$50,000");
+    expect(rows[3]).toHaveTextContent("Total (USD)Amount$150,000Match$50,000");
     expect(screen.getByRole("link", { name: "Award notice" })).toHaveAttribute("href", "/grants/award-conditions?awardId=notice");
     // The shared print rules apply to a sheet directly inside the page.
     expect(document.querySelector(".module-page > .safety-print-sheet table")).not.toBeNull();
@@ -217,11 +222,11 @@ describe("award deadline sheet page and file", () => {
     await renderPage();
 
     const cells = (name: string) => screen.getByRole("link", { name }).closest("tr")!.querySelectorAll("td");
-    expect(cells("Award zero")[2]).toHaveTextContent(/^\$0\.00 or not entered$/);
-    expect(cells("Award notice")[2]).toHaveTextContent(/^\$0$/);
+    expect(cells("Award zero")[2]).toHaveTextContent(/^Match\$0\.00 or not entered$/);
+    expect(cells("Award notice")[2]).toHaveTextContent(/^Match\$0$/);
     const totals = (name: string) => within(screen.getByRole("table", { name })).getAllByRole("row").at(-1);
-    expect(totals("No open deadline recorded")).toHaveTextContent("Total (USD)$200,000$25,0001 at $0.00 or not entered");
-    expect(totals("Check award conditions")).toHaveTextContent(/^Total \(USD\)\$100,000\$0$/);
+    expect(totals("No open deadline recorded")).toHaveTextContent("Total (USD)Amount$200,000Match$25,0001 at $0.00 or not entered");
+    expect(totals("Check award conditions")).toHaveTextContent(/^Total \(USD\)Amount\$100,000Match\$0$/);
     expect((await csv()).lines.find((line) => line.includes("Award zero"))).toContain(",$0.00 or not entered,");
   });
 
