@@ -1345,6 +1345,22 @@ describe("PATCH sections/[sectionId] — finalization gates", () => {
     expect(chain.update).not.toHaveBeenCalled();
   });
 
+  it("says nothing was saved, not that access was refused, when the saved version cannot be read back", async () => {
+    installTables({
+      funding_opportunity_application_sections: tableSequence(
+        makeQuery({ data: { ...baseSectionRow, status: "operator_review" }, error: null }),
+        makeQuery({ data: null, error: { details: "The result contains 0 rows", code: "PGRST116", message: "no rows returned" } }),
+        makeQuery({ data: null, error: { message: "timeout" } })
+      ),
+    });
+    const response = await patchSection(
+      jsonRequest(url, "PATCH", { status: "final", finalMarkdown: "Ben's text.", expectedUpdatedAt: baseSectionRow.updated_at }),
+      context
+    );
+    expect(response.status).toBe(500);
+    expect((await response.json()).error).toBe("Nothing was saved. Reload this page, then try again.");
+  });
+
   it("refuses the second of two saves that both read the same version", async () => {
     const update = makeQuery({
       data: null,

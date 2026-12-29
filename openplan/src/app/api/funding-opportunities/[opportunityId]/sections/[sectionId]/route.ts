@@ -349,12 +349,17 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (writeMatchedNoRows({ data: updated, error: updateError })) {
       if (parsed.data.status !== undefined) {
-        const { data: current } = await supabase
+        const { data: current, error: rereadError } = await supabase
           .from("funding_opportunity_application_sections")
           .select(APPLICATION_SECTION_SELECT)
           .eq("id", section.id)
           .eq("opportunity_id", opportunity.id)
           .maybeSingle();
+        if (rereadError) {
+          // Nothing was saved, and why is not known.
+          audit.error("section_reread_failed", { opportunityId: opportunity.id, sectionId: section.id, message: rereadError.message });
+          return NextResponse.json({ error: "Nothing was saved. Reload this page, then try again." }, { status: 500 });
+        }
         if (current && current.updated_at !== section.updated_at) return sectionChangedResponse(current);
       }
       // `loadSectionForWrite` read this exact section row through the caller's
