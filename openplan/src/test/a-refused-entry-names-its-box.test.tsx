@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContractManagement } from "@/components/invoicing/contracts/contract-management";
 import { ReportingPanel } from "@/components/programs/work-program/reporting-panel";
 import { contractCommandSchema } from "@/lib/invoicing/contracts/schema";
-import { actualCommandSchema } from "@/lib/programs/work-program/reporting";
+import { actualCommandSchema, managementCommandSchema } from "@/lib/programs/work-program/reporting";
 import { PLAIN_REFUSALS, plainRefusal, refusedForm } from "@/lib/programs/work-program/refusals";
 import { deliveryFixture } from "./fixtures/contract-delivery";
 
@@ -16,7 +16,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 /** Answers every save the way the server does: the real form check, then `answer`. */
-function server(state: unknown, answer?: () => Response, schema: { safeParse: typeof contractCommandSchema.safeParse } | typeof actualCommandSchema = contractCommandSchema) {
+function server(state: unknown, answer?: () => Response, schema: { safeParse: typeof contractCommandSchema.safeParse } | typeof actualCommandSchema | typeof managementCommandSchema = contractCommandSchema) {
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
     if (init?.method !== "POST") return Response.json(String(_url).endsWith("/jobs") ? [] : state);
     const checked = schema.safeParse(JSON.parse(String(init.body)));
@@ -168,6 +168,16 @@ describe("a refused work program entry", () => {
     expect(hours).toHaveFocus();
     expect(hours).toHaveValue("1h");
   });
+
+  it("names the end date when a period ends before it starts", async () => {
+    server(data, undefined, managementCommandSchema);
+    render(<ReportingPanel canWrite programId={id(9)} workspaceId={id(20)} userId={id(21)} />);
+    const end = await screen.findByLabelText("Period end"), form = end.closest("form")!;
+    type(form, { name: "August", startsOn: "2026-08-31", endsOn: "2026-08-01" });
+    fireEvent.submit(form);
+    expect(await within(form).findByText("Period end: This cannot be before the start date.")).toHaveAttribute("role", "alert");
+    expect(end).toHaveFocus();
+  });
 });
 
 describe("a refused row of a work program import", () => {
@@ -209,6 +219,8 @@ describe("the sentences for refusals", () => {
     const refused = (change: object) => refusedForm(contractCommandSchema.safeParse({ ...rate, ...change }).error!.issues);
     expect(refused({ staffId: "" })).toEqual({ error: "Staff id: Choose one from the list.", problem: "Choose one from the list.", field: "staffId" });
     expect(refused({ startsOn: "" })).toMatchObject({ field: "startsOn", problem: expect.stringMatching(/date/i) });
+    expect(refused({ endsOn: "2025-12-31" })).toMatchObject({ field: "endsOn", problem: "This cannot be before the start date." });
+    expect(contractCommandSchema.safeParse({ ...rate, endsOn: rate.startsOn }).success).toBe(true);
     expect(refused({ hourlyRate: "" })).toMatchObject({ field: "hourlyRate", problem: expect.stringMatching(/^Enter a number/) });
     expect(refused({ sourceReference: " " })).toMatchObject({ field: "sourceReference", problem: "Fill this in." });
     expect(refused({ sourceReference: "x".repeat(12001) })).toMatchObject({ problem: "Shorten this to 12,000 characters." });
@@ -219,6 +231,12 @@ describe("the sentences for refusals", () => {
   it("keep a check's own words when no plain sentence is written for it", () => {
     expect(plainRefusal("A new check")).toEqual({ error: "A new check" });
     expect(plainRefusal("Duplicate financial source; correct its retained event")).toEqual({ error: "This transaction ID is already on another entry. Correct that entry instead.", field: "sourceKey" });
+  });
+
+  it("never show the database's own wording", () => {
+    for (const message of ['new row for relation "work_program_reporting_periods" violates check constraint "work_program_reporting_periods_check"', 'null value in column "name" of relation "x" violates not-null constraint', 'invalid input syntax for type uuid: "x"', "date/time field value out of range"]) {
+      expect(plainRefusal(message)).toEqual({ error: "This was not saved because something in it is not allowed. Check each box and try again." });
+    }
   });
 
   it("are each written for a check that still exists", () => {

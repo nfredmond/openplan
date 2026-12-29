@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { addDays } from "@/lib/dashboard/coming-up";
-import { date, workProgramDraftSchema, type WorkProgramDraft } from "./schema";
+import { date, endsAfterStart, workProgramDraftSchema, type WorkProgramDraft } from "./schema";
 import { reconcileStructuredWorkProgram } from "./reconciliation";
 
 const uuid = z.string().uuid();
@@ -23,9 +23,9 @@ export const progressSchema = z.object({ elementId: uuid, taskId: optionalId, as
 export type PeriodProgress = z.infer<typeof progressSchema>;
 const commandBase = { requestId: uuid, periodId: uuid, expectedVersion: z.number().int().nonnegative() };
 export const managementCommandSchema = z.discriminatedUnion("kind", [
- z.object({ kind: z.literal("period"), ...commandBase, name: note.min(1).max(240), startsOn: date, endsOn: date, baselineId: optionalId, sourceCutoff: z.string().datetime({ offset: true }), progress: z.array(progressSchema).max(3000), note }).strict(),
+ z.object({ kind: z.literal("period"), ...commandBase, name: note.min(1).max(240), startsOn: date, endsOn: date, baselineId: optionalId, sourceCutoff: z.string().datetime({ offset: true }), progress: z.array(progressSchema).max(3000), note }).strict().superRefine(endsAfterStart),
  ...(["review", "return", "issue", "correct"] as const).map(kind => z.object({ kind: z.literal(kind), ...commandBase, note: note.min(1) }).strict()),
- z.object({ kind: z.literal("rate"), requestId: uuid, rateId: uuid, staffId: uuid, startsOn: date, endsOn: date, hourlyCost: decimal, sourceReference: note.min(1) }).strict(),
+ z.object({ kind: z.literal("rate"), requestId: uuid, rateId: uuid, staffId: uuid, startsOn: date, endsOn: date, hourlyCost: decimal, sourceReference: note.min(1) }).strict().superRefine(endsAfterStart),
 ]);
 export type ManagementCommand = z.infer<typeof managementCommandSchema>;
 export type ActualAllocation = { element_id: string; task_id: string | null; deliverable_id: string | null; amount: string | null; hours: string | null; share: number };

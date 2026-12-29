@@ -3,13 +3,13 @@ import { responseCommandSchemas, type ResponseState } from "./response-schema";
 import { deliveryCommandSchemas, type DeliveryState } from "./delivery-schema";
 import { z } from "zod";
 import { decimal } from "@/lib/programs/work-program/reporting";
-import { date } from "@/lib/programs/work-program/schema";
+import { date, endsAfterStart } from "@/lib/programs/work-program/schema";
 const id = z.string().uuid();
 const optionalId = id.nullable();
 const text = z.string().trim().max(12000);
 const amount = decimal.nullable();
 export const taskSchema = z.object({ id, title: text.min(1).max(300), scope: text, fee: amount, cost: amount, hours: amount, deadline: date.nullable(), deliverableId: optionalId, staff: z.array(z.object({ staffId: id, hours: amount, cost: amount }).strict()).max(100) }).strict();
-export const authorizationSchema = z.object({startsOn:date, endsOn:date, beneficiary:text.min(1), funding:text, costBasis:text.min(1), eligibility:z.enum(["unassessed","eligible","ineligible"]), eligibilityEvidence:text}).strict();
+export const authorizationSchema = z.object({startsOn:date, endsOn:date, beneficiary:text.min(1), funding:text, costBasis:text.min(1), eligibility:z.enum(["unassessed","eligible","ineligible"]), eligibilityEvidence:text}).strict().superRefine(endsAfterStart);
 export const baselineSchema = z.object({ billingDirection: z.enum(["outgoing", "received", "internal", "unassessed"]).optional(), authorization: authorizationSchema.optional(), title: text.min(1).max(300), scope: text.min(1), currency: z.string().regex(/^[A-Z]{3}$/), fee: amount, cost: amount, hours: amount, feeBasis: z.enum(["gross_fee", "unassessed"]), feeTerms: text, sourceDocuments: z.array(id).min(1).max(100), approvalEvidence: text, tasks: z.array(taskSchema).min(1).max(1000) }).strict();
 export const allocationSchema = z.object({ taskId: id, deliverableId: optionalId, share: z.number().int().positive().max(10000) }).strict();
 const base = { requestId: id, expectedVersion: z.number().int().nonnegative() };
@@ -36,12 +36,12 @@ export const contractCommandSchema = z.discriminatedUnion("kind", [
  z.object({kind:z.literal("received_invoice"),...base,invoiceId:id,content:receivedContentSchema,file:z.object({filename:text.min(1).max(240),contentType:z.enum(["application/pdf","text/csv"]),base64:z.string().min(1).max(1400000)}).strict()}).strict(),
  z.object({kind:z.literal("received_review"),...base,invoiceId:id,state:z.enum(["returned","reviewed","approved"]),note:text.min(1),matches:z.array(z.object({entryId:id,versionId:id,amount:decimal}).strict()).max(200)}).strict(),
  z.object({kind:z.literal("task_order"), requestId:id, engagementId:id, projectId:id, title:text.min(1).max(300)}).strict(),
- z.object({kind:z.literal("master_terms"), ...base, termsId:id, currency:z.string().regex(/^[A-Z]{3}$/), ceiling:decimal, startsOn:date, endsOn:date, terms:text.min(1), sourceDocumentId:id}).strict(),
+ z.object({kind:z.literal("master_terms"), ...base, termsId:id, currency:z.string().regex(/^[A-Z]{3}$/), ceiling:decimal, startsOn:date, endsOn:date, terms:text.min(1), sourceDocumentId:id}).strict().superRefine(endsAfterStart),
  z.object({kind:z.literal("approve_master_terms"), ...base, termsId:id, approvalEvidence:text.min(1)}).strict(),
  z.object({ kind: z.literal("baseline"), ...base, baselineId: id, content: baselineSchema }).strict(),
  z.object({ kind: z.literal("approve"), ...base, baselineId: id, approvalEvidence: text.min(1) }).strict(),
  contractActualSchema,
- z.object({ kind: z.literal("rate"), requestId: id, rateId: id, staffId: id, basis: z.enum(["cost", "billing"]), startsOn: date, endsOn: date, hourlyRate: decimal, sourceReference: text.min(1) }).strict(),
+ z.object({ kind: z.literal("rate"), requestId: id, rateId: id, staffId: id, basis: z.enum(["cost", "billing"]), startsOn: date, endsOn: date, hourlyRate: decimal, sourceReference: text.min(1) }).strict().superRefine(endsAfterStart),
  z.object({ kind: z.literal("estimate"), ...base, taskId: id, asOf: date, hours: amount, cost: amount, basis: text.min(1), progress: z.number().min(0).max(100).nullable(), progressNote: text }).strict(),
  z.object({ kind: z.literal("bill"), requestId: id, invoiceNumber: text.min(1).max(120), invoiceDate: date, dueDate: date.nullable(), retentionPercent: decimal, entryIds: z.array(id).min(1).max(500) }).strict(),
  z.object({ kind: z.literal("snapshot"), requestId: id, title: text.min(1).max(300), asOf: date, sourceCutoff: z.string().datetime({ offset: true }), coverageComplete: z.boolean(), coverageEvidence: text.min(1) }).strict(),
