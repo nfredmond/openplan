@@ -14,6 +14,18 @@ import { describe, expect, it } from "vitest";
 const css = readFileSync("src/app/globals.css", "utf8");
 
 describe("corridor analysis follows the colour mode", () => {
+  it("pairs the score and active hover row with foreground colors in both themes", () => {
+    const component = (name: string) => readFileSync(`src/app/(app)/explore/_components/explore-${name}.tsx`, "utf8");
+    const card = component("current-result-card");
+    const hover = component("hover-inspector");
+    expect(card).not.toContain("rgba(16,28,39,0.94)");
+    const score = card.slice(0, card.indexOf("Current run status")).split("<div").at(-3);
+    expect(score).toContain("border-border bg-foreground/[0.04] p-4");
+    expect(hover).toContain("bg-accent/10 text-foreground");
+    expect(hover).not.toMatch(/text-sky-(100|200)/);
+    expect(hover).toContain("text-label text-foreground");
+  });
+
   it("is not in the rules that force dark tokens in light mode", () => {
     const variant = css.match(/@custom-variant dark \(([^;]*)\);/)?.[1] ?? "";
     expect(variant).toContain(".dark *");
