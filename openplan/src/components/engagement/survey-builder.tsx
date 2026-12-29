@@ -220,9 +220,17 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
   const locked = busy || pending !== null;
   const [editing, setEditing] = useState<{ id: string; label: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Why a typed name was refused. Its own state, because typing answers this
+  // one and does not answer an order that may be partly saved.
+  const [nameError, setNameError] = useState<string | null>(null);
   const [container, returnFocus] = useFocusReturn<HTMLDivElement>();
   const options = question.options ?? [];
   const base = `/api/engagement/campaigns/${campaignId}/survey/questions/${question.id}/options`;
+
+  function clearErrors() {
+    setError(null);
+    setNameError(null);
+  }
 
   /** Why this name cannot join the list, or null. Two identical choices split one answer in two. */
   function alreadyListed(name: string, exceptId?: string): string | null {
@@ -236,8 +244,8 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
     e.preventDefault();
     if (!label.trim() || locked) return;
     const listed = alreadyListed(label);
-    if (listed) return setError(listed);
-    setError(null);
+    if (listed) return setNameError(listed);
+    clearErrors();
     setBusy(true);
     try {
       // A new option goes LAST, and says so. Left to the route's default every
@@ -248,7 +256,7 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
       onChange((current) => [...current, payload.option as OptionRow]);
       setLabel("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add option");
+      setNameError(err instanceof Error ? err.message : "Failed to add option");
     } finally {
       setBusy(false);
       returnFocus("new-option");
@@ -257,14 +265,14 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
 
   async function patch(option: OptionRow, action: string, body: Record<string, unknown>, failure: string): Promise<boolean> {
     if (locked) return false;
-    setError(null);
+    clearErrors();
     setPending(`${option.id}:${action}`);
     try {
       const payload = await api(`${base}/${option.id}`, "PATCH", body);
       onChange((current) => current.map((o) => (o.id === option.id ? (payload.option as OptionRow) : o)));
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : failure);
+      (action === "rename" ? setNameError : setError)(err instanceof Error ? err.message : failure);
       return false;
     } finally {
       setPending(null);
@@ -275,7 +283,7 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
 
   function closeRename(optionId: string) {
     setEditing(null);
-    setError(null);
+    setNameError(null);
     returnFocus(`${optionId}:rename`);
   }
 
@@ -287,7 +295,7 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
     if (!option || !next) return;
     if (next === option.label) return closeRename(option.id);
     const listed = alreadyListed(next, option.id);
-    if (listed) return setError(listed);
+    if (listed) return setNameError(listed);
     // The typed text stays in the field when the save is refused.
     if (await patch(option, "rename", { label: next }, "Failed to rename option")) closeRename(option.id);
   }
@@ -308,7 +316,7 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
     const next = moved(options, index, delta);
     if (!next || locked) return;
     const { id } = options[index];
-    setError(null);
+    clearErrors();
     setPending(`${id}:${delta < 0 ? "up" : "down"}`);
     try {
       for (const [position, option] of next.entries()) {
@@ -345,7 +353,7 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
     if (!confirmed) return;
     const index = options.indexOf(option);
     const neighbor = options[index + 1] ?? options[index - 1];
-    setError(null);
+    clearErrors();
     setPending(`${option.id}:delete`);
     try {
       await api(`${base}/${option.id}`, "DELETE");
@@ -376,7 +384,7 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
                   value={editing.label}
                   onChange={(e) => {
                     setEditing({ id: option.id, label: e.target.value });
-                    setError(null);
+                    setNameError(null);
                   }}
                   autoFocus
                 />
@@ -428,13 +436,14 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
       </ul>
       {canWrite ? (
         <form onSubmit={add} className="flex items-center gap-2">
-          <Input data-focus-key="new-option" aria-label="New option label" value={label} onChange={(e) => { setLabel(e.target.value); setError(null); }} placeholder="Add an option label" />
+          <Input data-focus-key="new-option" aria-label="New option label" value={label} onChange={(e) => { setLabel(e.target.value); setNameError(null); }} placeholder="Add an option label" />
           <Button type="submit" variant="outline" size="sm" disabled={locked || !label.trim()}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add
           </Button>
         </form>
       ) : null}
       {error ? <p role="alert" className={ERROR_CLASS}>{error}</p> : null}
+      {nameError ? <p role="alert" className={ERROR_CLASS}>{nameError}</p> : null}
       {confirmDialog}
     </div>
   );

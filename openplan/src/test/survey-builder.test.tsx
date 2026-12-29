@@ -371,6 +371,28 @@ describe("answer options can be fixed without losing their answers", () => {
     expect(labels()).toEqual(["Rename Bus", "Rename Walk", "Rename Bike"]);
   });
 
+  it("keeps saying the order may be partly saved while a name is typed, refused or cancelled", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ error: "Failed to update survey option" }), { status: 500 }));
+    vi.stubGlobal("fetch", fetchMock);
+    open([option("o1", "Bus", 0), option("o2", "Bike", 1)]);
+    fireEvent.click(screen.getByRole("button", { name: "Move Bus down" }));
+    const order = /The order may be partly saved\. Reload the page to see it\./;
+    await screen.findByText(order);
+
+    const field = screen.getByLabelText("New option label");
+    fireEvent.change(field, { target: { value: "Bike" } });
+    expect(screen.getByText(order)).toBeTruthy();
+    fireEvent.submit(field.closest("form")!);
+    expect(screen.getByText("“Bike” is already in the list.")).toBeTruthy();
+    fireEvent.change(field, { target: { value: "Bikes" } });
+    expect(screen.queryByText("“Bike” is already in the list.")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Rename Bus" }));
+    fireEvent.change(screen.getByLabelText("Option label"), { target: { value: "Coach" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText(order)).toBeTruthy();
+  });
+
   it("sends no delete until the planner confirms it", async () => {
     const fetchMock = vi.fn().mockResolvedValue(ok({ ok: true }));
     vi.stubGlobal("fetch", fetchMock);
