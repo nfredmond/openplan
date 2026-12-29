@@ -216,7 +216,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   downstream: 5,
   durable: 0,
   entity: 0,
-  geometry: 9,
+  geometry: 7,
   "governance hold": 0,
   ingest: 5,
   // “Changed inputs” and “Saved run inputs” refer to model inputs, not public comments.

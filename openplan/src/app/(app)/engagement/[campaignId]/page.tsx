@@ -949,11 +949,8 @@ export default async function EngagementCampaignDetailPage({
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
-                <p className="module-section-label">Geometry review</p>
                 <h2 className="module-section-title">Mapped comments</h2>
-                <p className="module-section-description">
-                  Every item with a point, line, or area renders here, including pending and flagged items, so moderators can review geometry before approval.
-                </p>
+                <p className="module-section-description">Includes comments not yet approved.</p>
               </div>
             </div>
             <div className="mt-5">
@@ -981,10 +978,6 @@ export default async function EngagementCampaignDetailPage({
               <div className="module-section-heading">
                 <p className="module-section-label">Moderation</p>
                 <h2 className="module-section-title">Near-duplicate comments</h2>
-                <p className="module-section-description">
-                  Fuzzy trigram look-alikes the exact-duplicate check misses (paraphrases, typos, re-posts), a
-                  screening aid to help collapse duplicates. Nothing is merged automatically.
-                </p>
               </div>
             </div>
             <div className="mt-5">
@@ -999,11 +992,6 @@ export default async function EngagementCampaignDetailPage({
               <div className="module-section-heading">
                 <p className="module-section-label">Moderation</p>
                 <h2 className="module-section-title">AI moderation assistance</h2>
-                <p className="module-section-description">
-                  A Claude pass over the review queue that flags possible toxicity, personal info, off-topic, or
-                  spam with a rationale, a triage aid. It never changes a comment&rsquo;s status; a moderator
-                  decides. Falls back to a deterministic PII/spam check when AI is offline.
-                </p>
               </div>
             </div>
             <div className="mt-5">
@@ -1071,11 +1059,6 @@ export default async function EngagementCampaignDetailPage({
               <div className="module-section-heading">
                 <p className="module-section-label">Moderation</p>
                 <h2 className="module-section-title">Recent comments</h2>
-                <p className="module-section-description">
-                  {itemsUnreadable
-                    ? "The comments on this campaign could not be read, so none can be listed here."
-                    : "Create the first item to open moderation state inside this campaign."}
-                </p>
               </div>
             </div>
             <div className="mt-5">
@@ -1092,7 +1075,7 @@ export default async function EngagementCampaignDetailPage({
               ) : (
                 <EmptyState
                   title="No comments yet"
-                  description="Add internal notes, meeting observations, or moderated public input to start the campaign record."
+                  description="Comments from residents, meetings and staff appear here."
                 />
               )}
             </div>

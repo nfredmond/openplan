@@ -1294,7 +1294,6 @@ describe("EngagementCampaignDetailPage", () => {
     expect(screen.getByText(/Campaign created\./)).toBeInTheDocument();
     // The seeded campaign is active with a token → the banner may call the link live.
     expect(screen.getByText(/public link is live/i)).toBeInTheDocument();
-    expect(screen.getByText(/every submission lands in this console's moderation queue/i)).toBeInTheDocument();
   });
 
   it("keeps the create-success banner honest for a campaign with no live portal", async () => {
@@ -1322,7 +1321,7 @@ describe("EngagementCampaignDetailPage", () => {
     await renderPage({ created: "1" });
 
     expect(screen.getByText(/Campaign created\./)).toBeInTheDocument();
-    expect(screen.getByText(/stays offline until a share link is generated/i)).toBeInTheDocument();
+    expect(screen.getByText(/private until you publish it in Setup/i)).toBeInTheDocument();
     expect(screen.queryByText(/public link is live/i)).toBeNull();
   });
 
@@ -1858,7 +1857,7 @@ describe("EngagementCampaignDetailPage", () => {
       await renderPage({ tab: "responses" });
 
       const card = screen.getByText("Review queue").closest(".module-summary-card") as HTMLElement;
-      expect(card).toHaveTextContent(/\d+ pending, \d+ flagged for operator review\./);
+      expect(card).toHaveTextContent(/\d+ pending, \d+ flagged\./);
       expect(screen.queryByText("Response summary")).not.toBeInTheDocument();
     });
 
