@@ -290,14 +290,13 @@ export function RtpReportDetail({
     generationContext.workflowLabel || currentContext.workflowLabel
       ? {
           label: "Workflow posture",
+          // The label only. The detail is wording, and rewording it is not a change to the plan.
           status:
-            generationContext.workflowLabel === currentContext.workflowLabel &&
-            generationContext.workflowDetail === currentContext.workflowDetail
+            generationContext.workflowLabel === currentContext.workflowLabel
               ? ("unchanged" as const)
               : ("updated" as const),
           detail:
-            generationContext.workflowLabel === currentContext.workflowLabel &&
-            generationContext.workflowDetail === currentContext.workflowDetail
+            generationContext.workflowLabel === currentContext.workflowLabel
               ? `Still ${currentContext.workflowLabel ?? generationContext.workflowLabel ?? "unknown"}.`
               : `Generated as ${generationContext.workflowLabel ?? "unknown"}; current source is ${currentContext.workflowLabel ?? "unknown"}.`,
         }
