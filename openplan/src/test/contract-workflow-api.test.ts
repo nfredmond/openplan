@@ -53,6 +53,25 @@ describe("server calculated closeout and settlement",()=>{
    expect((await save({state:"excluded",correctionEvidence:"Synthetic exclusion"},1)).status).toBe(200);
    expect((await save({date:"2026-10-13",correctionEvidence:"Synthetic correction"},1)).status).toBe(422);
   });
+  it("checks the date when an excluded event, an earlier version or another kind becomes a payment",async()=>{
+   const {f,content,save}=payment(),saved=(version:number,patch:Record<string,unknown>)=>({id:randomUUID(),version,content:{...content,...patch},source_receipt:{id:randomUUID(),checksum:"a".repeat(64),storageRef:"",bytes:null},created_at:stamp});
+   const record=(version:number)=>save({correctionEvidence:"Synthetic correction"},version);
+   f.state.closeout!.settlements=[saved(1,{state:"excluded"})];expect((await record(1)).status).toBe(422);
+   f.state.closeout!.settlements=[saved(1,{}),saved(2,{state:"excluded"})];expect((await record(2)).status).toBe(422);
+   f.state.closeout!.settlements=[saved(1,{kind:"credit"})];expect((await record(1)).status).toBe(422);
+   f.state.closeout!.settlements=[saved(1,{kind:"refund"})];expect((await record(1)).status).toBe(422);
+   expect(writes()).toEqual([]);
+  });
+  it("checks the date when an excluded or re-categorised contract actual becomes a payment",async()=>{
+   const f=context(),command={kind:"actual" as const,requestId:randomUUID(),entryId:randomUUID(),expectedVersion:1,sourceKey:"SYNTH-ACTUAL",sourceReference:"Synthetic",entryDate:future,category:"payment" as const,status:"approved" as const,description:"Synthetic",staffId:null,hours:null,amount:"10.00",valuationBasis:"recorded" as const,rateId:null,billable:false,timeEntryId:null,spendEntryId:null,owpVersionId:null,invoiceId:randomUUID(),allocations:[],correctionNote:"Synthetic correction",openingStart:null,openingEnd:null,openingBasis:"",reconciliationNote:""};
+   const keep=(patch:Record<string,unknown>)=>{f.state.actuals=[{id:randomUUID(),entry_id:command.entryId,version:1,command:{...command,...patch},amount:"10.00",hours:null,allocations:[],time_entry_id:null,spend_entry_id:null,created_at:stamp}] as typeof f.state.actuals;};
+   const send=()=>saveContractCommand(request(),f.state.engagement.id,{...command,requestId:randomUUID()});
+   keep({status:"excluded"});expect((await send()).status).toBe(422);
+   keep({category:"commitment"});expect((await send()).status).toBe(422);
+   expect(writes()).toEqual([]);
+   // A payment already counted on that date can still be corrected without moving it.
+   keep({amount:"9.00"});expect((await send()).status).toBe(200);
+  });
   it("saves no payment while the workspace calendar cannot be read",async()=>{
    const {save}=payment();mocks.workspace.mockReturnValue({data:null,error:{message:"unavailable"}});
    expect((await save({date:"2026-09-08"})).status).toBe(503);expect(writes()).toEqual([]);
