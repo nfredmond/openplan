@@ -489,7 +489,7 @@
       "issueId": "KI-2026-09-05-041",
       "capability": "gis-data-stewardship-documents-reports-and-public-records",
       "gap": "Expose bundle prerequisites earlier and distinguish artifact formats",
-      "evidence": "docs/ops/KNOWN_ISSUES.md"
+      "evidence": "docs/ops/KNOWN_ISSUES_CLOSED.md"
     },
     {
       "issueId": "KI-2026-09-05-042",
@@ -501,7 +501,7 @@
       "issueId": "KI-2026-09-05-043",
       "capability": "travel-demand-corridor-scenario-and-performance-analysis",
       "gap": "Do not count placeholder model descriptions as completed evidence metadata",
-      "evidence": "docs/ops/KNOWN_ISSUES.md"
+      "evidence": "docs/ops/KNOWN_ISSUES_CLOSED.md"
     },
     {
       "issueId": "KI-2026-09-05-044",
@@ -525,7 +525,7 @@
       "issueId": "KI-2026-09-05-027",
       "capability": "transit-active-transportation-freight-and-safety-planning",
       "gap": "Retry a failed crash-location ranking without another acquisition",
-      "evidence": "docs/ops/KNOWN_ISSUES.md"
+      "evidence": "docs/ops/KNOWN_ISSUES_CLOSED.md"
     },
     {
       "issueId": "KI-2026-09-05-062",
@@ -549,7 +549,7 @@
       "issueId": "KI-2026-09-04-022",
       "capability": "gis-data-stewardship-documents-reports-and-public-records",
       "gap": "Retain county kind in saved geography labels as well as underlying identifiers",
-      "evidence": "docs/ops/KNOWN_ISSUES.md"
+      "evidence": "docs/ops/KNOWN_ISSUES_CLOSED.md"
     }
   ]
 }
