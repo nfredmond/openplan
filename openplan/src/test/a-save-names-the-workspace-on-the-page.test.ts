@@ -129,6 +129,35 @@ describe("every write that finds its workspace from the shared choice", () => {
   // These two refuse when the workspace named by their own saved request is not the one resolved, with their own words.
   const OWN_REFUSAL = ["src/app/api/land-use-plans/creation-requests/[commandId]/stop/route.ts", "src/app/api/land-use-plans/route.ts"];
 
+  const FINDERS = ["loadCurrentWorkspaceMembership", "loadWorkspaceContext", "selectActiveWorkspace"];
+
+  /** Counted function by function, so one handler's refusal does not stand in for another's. A local helper may hand its refusal on. */
+  function everyWriteRefuses(text: string): boolean {
+    const finders = [...FINDERS];
+    return text
+      .split(/^(?=(?:export )?(?:async function|function|const) )/m)
+      .filter((part) => !/^export (async function|const) GET\b/.test(part))
+      .every((part) => {
+        const finds = part.match(new RegExp(`(?<!^(?:async )?function )\\b(${finders.join("|")})\\(`, "g"))?.length ?? 0;
+        if (finds <= (part.match(/refusal \?\? "/g)?.length ?? 0)) return true;
+        const helper = /^(?:async )?function (\w+)/.exec(part)?.[1];
+        if (!helper || !/\brefusal\b/.test(part)) return false;
+        finders.push(helper);
+        return true;
+      });
+  }
+
+  it("is judged one handler at a time", () => {
+    const find = "const { membership, refusal } = await loadCurrentWorkspaceMembership(supabase, user.id);";
+    const handler = (method: string, body: string) => `export async function ${method}() {\n  ${body}\n}\n`;
+    const refuses = `${find} return refusal ?? "No workspace";`;
+    expect(everyWriteRefuses(handler("GET", find) + handler("PATCH", refuses) + handler("DELETE", refuses))).toBe(true);
+    expect(everyWriteRefuses(handler("PATCH", refuses) + handler("DELETE", find))).toBe(false);
+    const helper = `async function find() {\n  ${find} return { membership, refusal };\n}\n`;
+    expect(everyWriteRefuses(helper + handler("POST", 'const found = await find(); return found.refusal ?? "No workspace";'))).toBe(true);
+    expect(everyWriteRefuses(helper + handler("POST", "const found = await find();"))).toBe(false);
+  });
+
   it("says so when the person has left the workspace on the page", () => {
     const writers = sources.filter(
       ({ name, text }) =>
@@ -137,7 +166,7 @@ describe("every write that finds its workspace from the shared choice", () => {
           (name.startsWith("src/app/api/") && /export (async function|const) (POST|PUT|PATCH|DELETE)\b/.test(text))),
     );
     expect(writers.length).toBeGreaterThanOrEqual(18);
-    const silent = writers.filter(({ text }) => !/refusal \?\? "/.test(text)).map(({ name }) => name);
+    const silent = writers.filter(({ text }) => !everyWriteRefuses(text)).map(({ name }) => name);
     expect(silent.sort()).toEqual(OWN_REFUSAL);
     for (const { name, text } of writers.filter((writer) => OWN_REFUSAL.includes(writer.name))) {
       expect(text, name).toMatch(/get\("x-openplan-expected-workspace"\) !== membership\.workspace_id/);
@@ -151,6 +180,11 @@ describe("every write that finds its workspace from the shared choice", () => {
       "src/lib/workspaces/current.ts",
       "src/lib/workspaces/page-workspace.ts",
     ]);
+  });
+
+  it("changes the choice in one place, which moves this tab with it", () => {
+    const changers = sources.filter(({ text }) => /fetch\(\s*["'`]\/api\/workspaces\/active\b/.test(text)).map(({ name }) => name);
+    expect(changers).toEqual(["src/lib/workspaces/page-workspace.ts"]);
   });
 
   it("is sent with fetch, which names the workspace", () => {
