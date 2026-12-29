@@ -243,7 +243,7 @@ export const BN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.received": "ধন্যবাদ, আপনার জরিপের উত্তর পাওয়া গেছে।",
   "survey.selectOne": "একটি বেছে নিন",
   "survey.selectMany": "প্রযোজ্য সবগুলো বেছে নিন",
-  "survey.rankHint": "বিকল্পগুলো টেনে সরিয়ে বা নম্বর দিয়ে সবচেয়ে গুরুত্বপূর্ণ থেকে সবচেয়ে কম গুরুত্বপূর্ণ ক্রমে সাজান।",
+  "survey.rankHint": "বিকল্পগুলো নম্বর দিয়ে সবচেয়ে গুরুত্বপূর্ণ থেকে সবচেয়ে কম গুরুত্বপূর্ণ ক্রমে সাজান।",
   "survey.budgetRemaining": "বণ্টনের জন্য বাকি {amount}",
   "survey.mapHint": "আপনার উত্তর বসাতে মানচিত্রে ট্যাপ করুন।",
   "survey.requiredMissing": "জমা দেওয়ার আগে অনুগ্রহ করে আবশ্যক প্রশ্নগুলোর উত্তর দিন।",

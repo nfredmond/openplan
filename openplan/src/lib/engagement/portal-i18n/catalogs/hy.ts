@@ -243,7 +243,7 @@ export const HY_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.received": "Շնորհակալություն։ Հարցման Ձեր պատասխանը ստացվել է։",
   "survey.selectOne": "Ընտրեք մեկը",
   "survey.selectMany": "Ընտրեք բոլոր համապատասխանները",
-  "survey.rankHint": "Քաշեք կամ համարակալեք տարբերակները՝ ամենակարևորից մինչև ամենաքիչ կարևորը։",
+  "survey.rankHint": "Համարակալեք տարբերակները՝ ամենակարևորից մինչև ամենաքիչ կարևորը։",
   "survey.budgetRemaining": "Մնացել է բաշխելու՝ {amount}",
   "survey.mapHint": "Հպեք քարտեզին՝ Ձեր պատասխանը տեղադրելու համար։",
   "survey.requiredMissing": "Ուղարկելուց առաջ խնդրում ենք պատասխանել պարտադիր հարցերին։",

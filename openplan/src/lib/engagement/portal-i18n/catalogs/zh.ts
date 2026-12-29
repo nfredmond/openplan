@@ -243,7 +243,7 @@ export const ZH_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.received": "谢谢，我们已收到您的问卷回答。",
   "survey.selectOne": "选择一项",
   "survey.selectMany": "选择所有适用项",
-  "survey.rankHint": "拖动或编号，按重要程度从高到低排列选项。",
+  "survey.rankHint": "编号，按重要程度从高到低排列选项。",
   "survey.budgetRemaining": "还剩 {amount} 可分配",
   "survey.mapHint": "点击地图标出您的回答。",
   "survey.requiredMissing": "提交前请回答必填问题。",

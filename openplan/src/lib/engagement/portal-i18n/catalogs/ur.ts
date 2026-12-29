@@ -243,7 +243,7 @@ export const UR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.received": "شکریہ، آپ کا سروے جواب موصول ہو گیا ہے۔",
   "survey.selectOne": "ایک منتخب کریں",
   "survey.selectMany": "جتنے لاگو ہوں سب منتخب کریں",
-  "survey.rankHint": "اختیارات کو سب سے اہم سے کم اہم تک گھسیٹ کر یا نمبر دے کر ترتیب دیں۔",
+  "survey.rankHint": "اختیارات کو سب سے اہم سے کم اہم تک نمبر دے کر ترتیب دیں۔",
   "survey.budgetRemaining": "تقسیم کے لیے {amount} باقی",
   "survey.mapHint": "اپنا جواب رکھنے کے لیے نقشے پر ٹیپ کریں۔",
   "survey.requiredMissing": "براہ کرم جمع کرانے سے پہلے ضروری سوالات کے جواب دیں۔",

@@ -337,6 +337,7 @@ describe("PublicSurveyForm", () => {
     expect(screen.getByText("Where is the problem?")).toBeTruthy();
     expect(screen.getByText("Anything else?")).toBeTruthy();
     expect(screen.getByText("Attach a photo")).toBeTruthy();
+    expect(screen.getByText("Number the options from most to least important.")).toBeTruthy();
     // required marker on the single_choice question
     expect(screen.getByText("Pick one.")).toBeTruthy();
   });

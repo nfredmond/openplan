@@ -514,7 +514,7 @@ export const EN_PORTAL_MESSAGES = {
   "survey.received": "Thank you. Your survey response has been received.",
   "survey.selectOne": "Choose one",
   "survey.selectMany": "Choose all that apply",
-  "survey.rankHint": "Drag or number the options from most to least important.",
+  "survey.rankHint": "Number the options from most to least important.",
   "survey.budgetRemaining": "{amount} left to allocate",
   "survey.mapHint": "Tap the map to place your answer.",
   "survey.requiredMissing": "Please answer the required questions before submitting.",

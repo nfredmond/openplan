@@ -243,7 +243,7 @@ export const SO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.received": "Mahadsanid. Jawaabtaada sahanka waa na soo gaartay.",
   "survey.selectOne": "Dooro mid",
   "survey.selectMany": "Dooro dhammaan kuwa khuseeya",
-  "survey.rankHint": "Jiid ama lambar sii doorashooyinka, laga bilaabo kan ugu muhiimsan ilaa kan ugu muhiimsanaan yar.",
+  "survey.rankHint": "Lambar sii doorashooyinka, laga bilaabo kan ugu muhiimsan ilaa kan ugu muhiimsanaan yar.",
   "survey.budgetRemaining": "{amount} ayaa kuu haray si aad u qaybiso",
   "survey.mapHint": "Taabo khariidadda si aad jawaabtaada u dhigto.",
   "survey.requiredMissing": "Fadlan ka jawaab su'aalaha qasabka ah ka hor intaadan dirin.",

@@ -243,7 +243,7 @@ export const AR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.received": "شكرًا لك. تم استلام ردك على الاستبيان.",
   "survey.selectOne": "اختر إجابة واحدة",
   "survey.selectMany": "اختر كل ما ينطبق",
-  "survey.rankHint": "اسحب الخيارات أو رقّمها من الأهم إلى الأقل أهمية.",
+  "survey.rankHint": "رقّم الخيارات من الأهم إلى الأقل أهمية.",
   "survey.budgetRemaining": "المتبقي للتوزيع: {amount}",
   "survey.mapHint": "انقر على الخريطة لوضع إجابتك.",
   "survey.requiredMissing": "يُرجى الإجابة عن الأسئلة المطلوبة قبل الإرسال.",

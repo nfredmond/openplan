@@ -243,7 +243,7 @@ export const KM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.received": "សូមអរគុណ យើងបានទទួលចម្លើយស្ទង់មតិរបស់លោកអ្នកហើយ។",
   "survey.selectOne": "ជ្រើសរើសមួយ",
   "survey.selectMany": "ជ្រើសរើសទាំងអស់ដែលពាក់ព័ន្ធ",
-  "survey.rankHint": "អូស ឬដាក់លេខលើជម្រើស ពីសំខាន់បំផុតទៅសំខាន់តិចបំផុត។",
+  "survey.rankHint": "ដាក់លេខលើជម្រើស ពីសំខាន់បំផុតទៅសំខាន់តិចបំផុត។",
   "survey.budgetRemaining": "នៅសល់ {amount} សម្រាប់បែងចែក",
   "survey.mapHint": "ប៉ះផែនទី ដើម្បីដាក់ចម្លើយរបស់លោកអ្នក។",
   "survey.requiredMissing": "សូមឆ្លើយសំណួរចាំបាច់ មុនពេលដាក់ស្នើ។",

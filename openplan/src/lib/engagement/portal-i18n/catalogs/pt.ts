@@ -243,7 +243,7 @@ export const PT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.received": "Obrigado. Sua resposta ao questionário foi recebida.",
   "survey.selectOne": "Escolha uma opção",
   "survey.selectMany": "Escolha todas as opções que se aplicam",
-  "survey.rankHint": "Arraste ou numere as opções da mais importante para a menos importante.",
+  "survey.rankHint": "Numere as opções da mais importante para a menos importante.",
   "survey.budgetRemaining": "Falta distribuir: {amount}",
   "survey.mapHint": "Toque no mapa para colocar sua resposta.",
   "survey.requiredMissing": "Responda às perguntas obrigatórias antes de enviar.",

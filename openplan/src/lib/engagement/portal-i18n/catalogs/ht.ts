@@ -243,7 +243,7 @@ export const HT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.received": "Mèsi. Nou resevwa repons ou pou sondaj la.",
   "survey.selectOne": "Chwazi youn",
   "survey.selectMany": "Chwazi tout sa ki aplike",
-  "survey.rankHint": "Glise opsyon yo oswa ba yo yon nimewo, depi sa ki pi enpòtan rive nan sa ki mwens enpòtan.",
+  "survey.rankHint": "Bay opsyon yo yon nimewo, depi sa ki pi enpòtan rive nan sa ki mwens enpòtan.",
   "survey.budgetRemaining": "{amount} ki rete pou separe",
   "survey.mapHint": "Touche kat la pou mete repons ou.",
   "survey.requiredMissing": "Tanpri reponn kesyon obligatwa yo anvan ou voye.",

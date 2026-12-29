@@ -243,7 +243,7 @@ export const PA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.received": "ਧੰਨਵਾਦ, ਤੁਹਾਡਾ ਸਰਵੇਖਣ ਜਵਾਬ ਪ੍ਰਾਪਤ ਹੋ ਗਿਆ ਹੈ।",
   "survey.selectOne": "ਇੱਕ ਚੁਣੋ",
   "survey.selectMany": "ਜਿੰਨੇ ਲਾਗੂ ਹੋਣ, ਸਾਰੇ ਚੁਣੋ",
-  "survey.rankHint": "ਵਿਕਲਪਾਂ ਨੂੰ ਸਭ ਤੋਂ ਵੱਧ ਤੋਂ ਸਭ ਤੋਂ ਘੱਟ ਮਹੱਤਵਪੂਰਨ ਤੱਕ ਖਿੱਚ ਕੇ ਜਾਂ ਨੰਬਰ ਦੇ ਕੇ ਕ੍ਰਮ ਵਿੱਚ ਲਗਾਓ।",
+  "survey.rankHint": "ਵਿਕਲਪਾਂ ਨੂੰ ਸਭ ਤੋਂ ਵੱਧ ਤੋਂ ਸਭ ਤੋਂ ਘੱਟ ਮਹੱਤਵਪੂਰਨ ਤੱਕ ਨੰਬਰ ਦੇ ਕੇ ਕ੍ਰਮ ਵਿੱਚ ਲਗਾਓ।",
   "survey.budgetRemaining": "ਵੰਡਣ ਲਈ {amount} ਬਾਕੀ",
   "survey.mapHint": "ਆਪਣਾ ਜਵਾਬ ਰੱਖਣ ਲਈ ਨਕਸ਼ੇ 'ਤੇ ਟੈਪ ਕਰੋ।",
   "survey.requiredMissing": "ਕਿਰਪਾ ਕਰਕੇ ਜਮ੍ਹਾਂ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਲੋੜੀਂਦੇ ਸਵਾਲਾਂ ਦੇ ਜਵਾਬ ਦਿਓ।",

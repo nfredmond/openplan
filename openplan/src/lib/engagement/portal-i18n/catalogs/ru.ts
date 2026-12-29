@@ -243,7 +243,7 @@ export const RU_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.received": "Спасибо, Ваши ответы на опрос получены.",
   "survey.selectOne": "Выберите один вариант",
   "survey.selectMany": "Выберите все подходящие варианты",
-  "survey.rankHint": "Перетащите или пронумеруйте варианты от самого важного к наименее важному.",
+  "survey.rankHint": "Пронумеруйте варианты от самого важного к наименее важному.",
   "survey.budgetRemaining": "Осталось распределить: {amount}",
   "survey.mapHint": "Нажмите на карту, чтобы отметить свой ответ.",
   "survey.requiredMissing": "Перед отправкой ответьте на обязательные вопросы.",

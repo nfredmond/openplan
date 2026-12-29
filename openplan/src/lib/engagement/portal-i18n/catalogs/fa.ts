@@ -243,7 +243,7 @@ export const FA_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.received": "سپاسگزاریم. پاسخ شما به نظرسنجی دریافت شد.",
   "survey.selectOne": "یک گزینه را انتخاب کنید",
   "survey.selectMany": "همهٔ گزینه‌های مرتبط را انتخاب کنید",
-  "survey.rankHint": "گزینه‌ها را بکشید یا شماره‌گذاری کنید، از مهم‌ترین تا کم‌اهمیت‌ترین.",
+  "survey.rankHint": "گزینه‌ها را شماره‌گذاری کنید، از مهم‌ترین تا کم‌اهمیت‌ترین.",
   "survey.budgetRemaining": "{amount} برای تخصیص باقی مانده است",
   "survey.mapHint": "برای ثبت پاسخ خود، روی نقشه ضربه بزنید.",
   "survey.requiredMissing": "لطفاً پیش از ارسال به پرسش‌های الزامی پاسخ دهید.",

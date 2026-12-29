@@ -243,7 +243,7 @@ export const HMN_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.received": "Ua tsaug. Peb tau txais koj cov lus teb rau daim ntawv nug lawm.",
   "survey.selectOne": "Xaiv ib qho",
   "survey.selectMany": "Xaiv txhua yam uas haum",
-  "survey.rankHint": "Rub los yog muab tus lej rau cov kev xaiv, txij li qhov tseem ceeb tshaj mus rau qhov tseem ceeb tsawg tshaj.",
+  "survey.rankHint": "Muab tus lej rau cov kev xaiv, txij li qhov tseem ceeb tshaj mus rau qhov tseem ceeb tsawg tshaj.",
   "survey.budgetRemaining": "Tshuav {amount} los faib",
   "survey.mapHint": "Kov daim ntawv qhia chaw los muab koj cov lus teb tso.",
   "survey.requiredMissing": "Thov teb cov lus nug uas yuav tsum teb ua ntej koj xa.",

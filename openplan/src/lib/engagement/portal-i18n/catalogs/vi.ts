@@ -243,7 +243,7 @@ export const VI_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.received": "Cảm ơn quý vị, chúng tôi đã nhận được câu trả lời khảo sát.",
   "survey.selectOne": "Chọn một",
   "survey.selectMany": "Chọn tất cả các mục phù hợp",
-  "survey.rankHint": "Kéo hoặc đánh số các lựa chọn từ quan trọng nhất đến ít quan trọng nhất.",
+  "survey.rankHint": "Đánh số các lựa chọn từ quan trọng nhất đến ít quan trọng nhất.",
   "survey.budgetRemaining": "Còn {amount} để phân bổ",
   "survey.mapHint": "Chạm vào bản đồ để đặt câu trả lời của quý vị.",
   "survey.requiredMissing": "Vui lòng trả lời các câu hỏi bắt buộc trước khi nộp.",

@@ -243,7 +243,7 @@ export const TL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.received": "Salamat po, natanggap na ang inyong sagot sa sarbey.",
   "survey.selectOne": "Pumili ng isa",
   "survey.selectMany": "Piliin ang lahat ng naaangkop",
-  "survey.rankHint": "I-drag o lagyan ng numero ang mga pagpipilian mula sa pinakamahalaga hanggang sa pinakahindi mahalaga.",
+  "survey.rankHint": "Lagyan ng numero ang mga pagpipilian mula sa pinakamahalaga hanggang sa pinakahindi mahalaga.",
   "survey.budgetRemaining": "{amount} pa ang mailalaan",
   "survey.mapHint": "I-tap ang mapa para ilagay ang inyong sagot.",
   "survey.requiredMissing": "Pakisagot ang mga kailangang tanong bago magsumite.",

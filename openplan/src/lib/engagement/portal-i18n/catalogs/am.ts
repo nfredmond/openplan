@@ -243,7 +243,7 @@ export const AM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.received": "እናመሰግናለን። የመጠይቅ ምላሽዎ ደርሶናል።",
   "survey.selectOne": "አንዱን ይምረጡ",
   "survey.selectMany": "የሚመለከቱትን ሁሉ ይምረጡ",
-  "survey.rankHint": "አማራጮቹን ከከፍተኛ አስፈላጊነት እስከ ዝቅተኛ ይጎትቱ ወይም ቁጥር ይስጧቸው።",
+  "survey.rankHint": "አማራጮቹን ከከፍተኛ አስፈላጊነት እስከ ዝቅተኛ ቁጥር ይስጧቸው።",
   "survey.budgetRemaining": "ለመመደብ {amount} ቀርቷል",
   "survey.mapHint": "መልስዎን ለማስቀመጥ ካርታውን ይንኩ።",
   "survey.requiredMissing": "ከማስገባትዎ በፊት እባክዎ የግዴታ ጥያቄዎችን ይመልሱ።",

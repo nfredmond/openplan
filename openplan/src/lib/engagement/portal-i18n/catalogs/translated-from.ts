@@ -255,7 +255,7 @@ const ENGLISH_OF_2026_10_10: PortalCatalogSources = {
   "survey.received": "6716fb3d",
   "survey.selectOne": "f1c20b64",
   "survey.selectMany": "adc53294",
-  "survey.rankHint": "a099b9ff",
+  "survey.rankHint": "73fef816",
   "survey.budgetRemaining": "2addfc2e",
   "survey.mapHint": "69eddfa2",
   "survey.requiredMissing": "cba7c581",
