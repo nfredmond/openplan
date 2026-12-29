@@ -474,6 +474,39 @@ describe("answer options can be fixed without losing their answers", () => {
     expect(labels()).toEqual(["Rename Bus", "Rename Bike"]);
   });
 
+  it("says a choice is already in the list instead of adding or renaming to a second one", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(ok({ option: option("o3", "Road works", 2) }));
+    vi.stubGlobal("fetch", fetchMock);
+    open([option("o1", "Roads", 0), option("o2", "Bus stops", 1, false)]);
+    const field = () => screen.getByLabelText("New option label") as HTMLInputElement;
+    const add = (label: string) => {
+      fireEvent.change(field(), { target: { value: label } });
+      fireEvent.submit(field().closest("form")!);
+    };
+
+    add(" roads ");
+    expect(screen.getByRole("alert").textContent).toBe("“Roads” is already in the list.");
+    expect(field().value).toBe(" roads ");
+
+    add("Bus  stops");
+    expect(screen.getByRole("alert").textContent).toContain("Restore it to use it again.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Rename Bus stops" }));
+    fireEvent.change(screen.getByLabelText("Option label"), { target: { value: "Roads" } });
+    fireEvent.submit(screen.getByLabelText("Option label").closest("form")!);
+    expect(screen.getByRole("alert").textContent).toBe("“Roads” is already in the list.");
+    // Changing only the case of its own name is not a second choice.
+    fireEvent.change(screen.getByLabelText("Option label"), { target: { value: "Bus Stops" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // A name that only contains a listed one is a different choice.
+    add("Road works");
+    await screen.findByRole("button", { name: "Rename Road works" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   describe("keeps the keyboard in the list", () => {
     /** The accessible name of whatever has the focus. */
     const focused = () => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName;

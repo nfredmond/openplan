@@ -224,9 +224,19 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
   const options = question.options ?? [];
   const base = `/api/engagement/campaigns/${campaignId}/survey/questions/${question.id}/options`;
 
+  /** Why this name cannot join the list, or null. Two identical choices split one answer in two. */
+  function alreadyListed(name: string, exceptId?: string): string | null {
+    const plain = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
+    const twin = options.find((option) => option.id !== exceptId && plain(option.label) === plain(name));
+    if (!twin) return null;
+    return twin.is_active ? `“${twin.label}” is already in the list.` : `“${twin.label}” is already in the list, archived. Restore it to use it again.`;
+  }
+
   async function add(e: React.FormEvent) {
     e.preventDefault();
     if (!label.trim() || locked) return;
+    const listed = alreadyListed(label);
+    if (listed) return setError(listed);
     setError(null);
     setBusy(true);
     try {
@@ -265,6 +275,7 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
 
   function closeRename(optionId: string) {
     setEditing(null);
+    setError(null);
     returnFocus(`${optionId}:rename`);
   }
 
@@ -275,6 +286,8 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
     const next = editing.label.trim();
     if (!option || !next) return;
     if (next === option.label) return closeRename(option.id);
+    const listed = alreadyListed(next, option.id);
+    if (listed) return setError(listed);
     // The typed text stays in the field when the save is refused.
     if (await patch(option, "rename", { label: next }, "Failed to rename option")) closeRename(option.id);
   }
@@ -361,7 +374,10 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
                   data-focus-key={`${option.id}:name`}
                   className="min-w-0 flex-1 basis-full sm:basis-0"
                   value={editing.label}
-                  onChange={(e) => setEditing({ id: option.id, label: e.target.value })}
+                  onChange={(e) => {
+                    setEditing({ id: option.id, label: e.target.value });
+                    setError(null);
+                  }}
                   autoFocus
                 />
                 <Button type="submit" variant="outline" size="sm" disabled={locked || !editing.label.trim()}>
@@ -412,7 +428,7 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
       </ul>
       {canWrite ? (
         <form onSubmit={add} className="flex items-center gap-2">
-          <Input data-focus-key="new-option" aria-label="New option label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Add an option label" />
+          <Input data-focus-key="new-option" aria-label="New option label" value={label} onChange={(e) => { setLabel(e.target.value); setError(null); }} placeholder="Add an option label" />
           <Button type="submit" variant="outline" size="sm" disabled={locked || !label.trim()}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add
           </Button>
