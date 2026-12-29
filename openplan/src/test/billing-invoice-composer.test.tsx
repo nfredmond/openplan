@@ -348,7 +348,7 @@ describe("InvoiceRecordComposer", () => {
 
   it("reviews readable effective terms and posts their exact version and currency", async () => {
     const data = composerHandoff();
-    const pending = { id: handoffId(12), terms: { ...awardTermsFixture(), scope: "Pending widening must not appear", effective: false } };
+    const pending = { id: handoffId(12), sequence: 3, terms: { ...awardTermsFixture(), scope: "Pending widening must not appear", effective: false } };
     data.award.latest_handoff_revision_id = pending.id;
     data.history.push(pending);
     const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => ({ ok: true, json: async () => url === "/api/invoicing/invoices" ? {} : data }));
