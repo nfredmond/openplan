@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,13 +31,33 @@ function description(row: RequestReceipt) {
     row.reference, row.note].filter(Boolean).join(" · ");
 }
 
-export function RequestDeposits({ invoice, calendar, owner, totals }: Props) {
+/** Keep the editor mounted when a settlement removes a request from the overdue list.
+ * A freshly loaded paid row has no draft and never appears in that list. */
+export function DepositRegisterRow({ id, className, outsideFilter, before, deposits, children }: {
+  id: string; className: string; outsideFilter?: boolean; before: ReactNode; deposits?: Props; children?: ReactNode;
+}) {
+  const [draft, setDraft] = useState<Draft[]>([]);
+  if (outsideFilter && !draft.length) return null;
+  return <li id={id} className={className}>
+    {before}
+    {deposits && <DepositEditor {...deposits} draft={draft} setDraft={setDraft} />}
+    {children}
+  </li>;
+}
+
+export function RequestDeposits(props: Props) {
+  const [draft, setDraft] = useState<Draft[]>([]);
+  return <DepositEditor {...props} draft={draft} setDraft={setDraft} />;
+}
+
+function DepositEditor({ invoice, calendar, owner, totals, draft, setDraft }: Props & {
+  draft: Draft[]; setDraft: (rows: Draft[]) => void;
+}) {
   const router = useRouter();
   const [refreshing, refresh] = useTransition();
   const [sending, setSending] = useState(false);
   const [retry, setRetry] = useState<{ command: Command; own: boolean } | null>(null);
   const [reviewAfter, setReviewAfter] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Draft[]>([]);
   const [seen, setSeen] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");

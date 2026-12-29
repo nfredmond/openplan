@@ -390,9 +390,10 @@ BEGIN
                AND (i.currency_code IS NULL OR i.currency_code = 'USD'))
   INTO paid, open_count, comparable
   FROM public.billing_invoice_records i CROSS JOIN LATERAL public.request_receipt_totals(i.id) t WHERE i.funding_award_id = a.id;
-  IF comparable IS FALSE THEN
+  -- An ordinary award has no currency of its own. Check the locked award even with no requests.
+  IF a.current_handoff_revision_id IS NOT NULL OR a.currency_code IS NOT NULL OR comparable IS FALSE THEN
     IF p_event IN ('earned_coverage', 'reconciled_with_balance') THEN
-      RAISE EXCEPTION 'The linked requests cannot be compared in US dollars' USING ERRCODE = '22023';
+      RAISE EXCEPTION 'The award and its linked requests cannot be compared in US dollars' USING ERRCODE = '22023';
     END IF;
     paid := NULL;
   END IF;

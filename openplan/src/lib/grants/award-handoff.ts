@@ -188,6 +188,11 @@ export function awardMoneyCurrency(award: Pick<ComparableAward, "current_handoff
   return award.current_handoff_revision_id && isSupportedCurrency(award.currency_code) ? award.currency_code! : null;
 }
 
+/** Only an award without terms or a separately recorded currency uses the register's implicit dollars. */
+export function isOrdinaryUsdAward(award: ComparableAward) {
+  return award.latest_handoff_revision_id == null && award.current_handoff_revision_id == null && award.currency_code == null;
+}
+
 export type AwardsLeftOut = { reason: string; count: number };
 /** `match` is null when no award in the currency states one. */
 export type AwardMoneyTotal = { currency: string; ceiling: ExactMoneyAmount; match: ExactMoneyAmount | null };

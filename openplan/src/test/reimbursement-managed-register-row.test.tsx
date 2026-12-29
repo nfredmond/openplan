@@ -1,18 +1,18 @@
-import { cleanup, fireEvent, render, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { ID_FILTER_BATCH_SIZE } from "@/lib/supabase/paged-read";
 import { ReimbursementLane } from "@/app/(app)/invoicing/_components/reimbursement-lane";
 
 const caller = vi.hoisted(() => ({
-  composer: vi.fn(), linker: vi.fn(), projection: vi.fn(),
+  refresh: vi.fn(), composer: vi.fn(), linker: vi.fn(), projection: vi.fn(),
   awardRead: "complete" as "complete" | "capped" | "failed" | "uncounted" | "pending",
 }));
 const sources=vi.hoisted(()=>({rows:[] as Array<Record<string,unknown>>,awards:[] as Array<Record<string,unknown>>,calendarRow:{} as Record<string,unknown>|null,calendarError:null as {message:string}|null,composerCalendars:[] as unknown[],selects:[] as Array<{table:string;columns:string}>,evidence:{} as Record<string,Array<Record<string,unknown>>>,cutOff:null as string|null}));
 type ReadResult={data:Array<Record<string,unknown>>;error:{message:string}|null;count:number|null};
 type ReadQuery={select:(columns:string,options?:unknown)=>ReadQuery;eq:()=>ReadQuery;in:(column:string,values:string[])=>ReadQuery;order:()=>ReadQuery;range:(from:number,to:number)=>Promise<ReadResult>;maybeSingle:()=>Promise<{data:Record<string,unknown>|null;error:{message:string}|null}>;then:Promise<ReadResult>["then"]};
 vi.mock("server-only",()=>({}));
-vi.mock("next/navigation",()=>({useRouter:()=>({refresh:vi.fn()})}));
+vi.mock("next/navigation",()=>({useRouter:()=>({refresh:caller.refresh})}));
 vi.mock("@/components/invoicing/invoice-record-composer",()=>({InvoiceRecordComposer:(props:{workspaceCalendar:unknown})=>{caller.composer(props);sources.composerCalendars.push(props.workspaceCalendar);return null;}}));
 vi.mock("@/components/invoicing/invoice-funding-award-linker",()=>({InvoiceFundingAwardLinker:(props: unknown)=>{caller.linker(props);return null;}}));
 vi.mock("@/components/invoicing/invoice-triage-link-copy",()=>({InvoiceTriageLinkCopy:()=>null}));
@@ -137,6 +137,69 @@ describe("reviewing award suggestions in the reimbursement register", () => {
     expect(document.body).toHaveTextContent("Project name unavailable");
     expect(document.body).not.toHaveTextContent(/in the queue below|Project p2/);
   });
+});
+
+it.each([false, true])("keeps a filtered correction through a held settlement and refresh (other overdue row %s)", async other => {
+  const seen = "2026-04-20T08:04:10.123456+00:00";
+  const updatedAt = "2026-04-21T00:00:00Z";
+  const deposit = { id: crypto.randomUUID(), day: "2025-01-02", amount: "400", disallowed: "0",
+    kind: "payment", recorded_at: seen, line: 1, reference: "First" };
+  const entry = { kind: "payment", day: "2025-01-03", amount: "600" };
+  const held = { requestId: crypto.randomUUID(), seen, entry: { rows: [entry] } };
+  const key = "request-deposits:owner:i1";
+  const lane = async (paid: boolean) => {
+    const request = invoice({ amount: "1000", net_amount: "1000", due_date: "2025-01-05", currency_code: "USD",
+      award_handoff_revision_id: null, handoff_applicable_revision_id: null, funding_award_id: null, funding_awards: null,
+      updated_at: paid ? updatedAt : seen, status: paid ? "paid" : "approved_for_payment",
+      request_receipts: paid ? [deposit, { ...deposit, ...entry, id: "final", reference: "Final" }] : [deposit] });
+    sources.rows = [request, ...(other ? [invoice({ id: "i2", status: "submitted", due_date: "2025-01-03" })] : [])];
+    return ReimbursementLane({ workspaceId: "w1", owner: "owner", canWriteInvoices: true, resolvedParams: { overdue: "overdue" } });
+  };
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ updatedAt }));
+  vi.stubGlobal("fetch", fetcher);
+  try {
+    const view = render(await lane(false));
+    const item = within(document.getElementById("invoice-record-i1")!);
+    fireEvent.click(item.getByText(/Deposits ·/));
+    fireEvent.click(item.getByText("Correct"));
+    fireEvent.change(item.getByLabelText("Reference"), { target: { value: "Corrected reference" } });
+    fireEvent.change(item.getByLabelText("Reason for change"), { target: { value: "Bank statement" } });
+    localStorage.setItem(key, JSON.stringify(held));
+    fireEvent.click(item.getByText("Save entries"));
+    fireEvent.click(await view.findByText("Save changes"));
+    fireEvent.click(await view.findByText("Retry save"));
+    await view.findByText(/entries are still unsaved/);
+    expect(caller.refresh).toHaveBeenCalledOnce();
+    expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual(held);
+    expect(view.getByText("Save entries")).toBeDisabled();
+    view.rerender(await lane(true));
+    expect(view.getByText(/This request is no longer overdue/)).toBeVisible();
+    expect(view.getByLabelText("Reference")).toHaveValue("Corrected reference");
+    expect(view.getByLabelText("Reason for change")).toHaveValue("Bank statement");
+    expect(view.getByText(/Deposits · Received so far/)).toHaveTextContent("$1,000.00");
+    expect(view.getByText("Save entries")).toBeDisabled();
+    expect(Boolean(document.getElementById("invoice-record-i2"))).toBe(other);
+    expect(document.body).not.toHaveTextContent("$1,000.00 net overdue");
+    fireEvent.click(view.getByText("Review complete"));
+    expect(fetcher).toHaveBeenCalledOnce();
+    if (other) {
+      fireEvent.click(view.getByText("Cancel entry"));
+    } else {
+      fetcher.mockResolvedValueOnce(Response.json({ updatedAt: "2026-04-22T00:00:00Z" }));
+      fireEvent.click(view.getByText("Save entries"));
+      fireEvent.click(await view.findByText("Save changes"));
+      await view.findByText("No requests match these filters.");
+      await waitFor(() => expect(view.queryByLabelText("Reference")).toBeNull());
+      expect(JSON.parse(fetcher.mock.calls[1][1].body)).toMatchObject({ seen: updatedAt, entry: { rows: [{
+        corrects: deposit.id, reference: "Corrected reference", reason: "Bank statement",
+      }] } });
+    }
+    expect(view.queryByText(/Deposits · Received so far/)).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(other ? 1 : 2);
+  } finally {
+    localStorage.removeItem(key);
+    vi.unstubAllGlobals();
+  }
 });
 
 it("keeps the costs panel in place when a save gives the request a new version", async () => {

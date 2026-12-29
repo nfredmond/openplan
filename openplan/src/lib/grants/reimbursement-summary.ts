@@ -5,7 +5,7 @@ import {
 } from "@/lib/invoicing/invoice-records";
 import type { FundingAwardLike, FundingInvoiceLike, ProjectFundingReimbursementStatus } from "@/lib/projects/funding";
 import {
-  awardLeftOutReason, awardMoneyCurrency, awardsLeftOutText, countLeftOut, isRescindedAward, managedInvoiceTotals, storageMoney,
+  awardLeftOutReason, awardMoneyCurrency, awardsLeftOutText, countLeftOut, isOrdinaryUsdAward, isRescindedAward, managedInvoiceTotals, storageMoney,
   type AwardsLeftOut,
 } from "@/lib/grants/award-handoff";
 import { formatCurrencyTotals, requestCurrency, requestNet, type RequestAward } from "@/lib/grants/award-currency";
@@ -47,7 +47,7 @@ function cents(value: number | string | null | undefined) {
  * billing authority, even when its release left the ceiling partly unused.
  */
 export function summarizeAwardBalances(awards: FundingAwardLike[], invoices: FundingInvoiceLike[]) {
-  if (awards.some((award) => award.latest_handoff_revision_id || award.current_handoff_revision_id)
+  if (!awards.every(isOrdinaryUsdAward)
       || invoices.some((row) => !isOrdinaryUsdRequest(row))) return null;
 
   // Some single-award calculations already receive scoped rows with no keys

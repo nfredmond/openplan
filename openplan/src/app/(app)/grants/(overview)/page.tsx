@@ -36,6 +36,7 @@ import {
   invoiceAwardOption,
   resolveExactBillingInvoiceAwardMatch,
   awardBalancesByAward,
+  isOrdinaryUsdRequest,
 } from "@/lib/invoicing/invoice-records";
 import { resolveReimbursementProfile } from "@/lib/invoicing/reimbursement-profile-binding";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
@@ -114,7 +115,7 @@ import { countFundingDecisions, fundingAwardEndsWork, isAwardedFundingOpportunit
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { PlanningContextStrip } from "@/components/projects/planning-context-strip";
 import { resolvePlanningContext } from "@/lib/projects/planning-context";
-import { CURRENT_TERMS_SELECT, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
+import { CURRENT_TERMS_SELECT, isOrdinaryUsdAward, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
 
 export const metadata = moduleMetadata("Grants");
 
@@ -600,14 +601,15 @@ export default async function GrantsPage({
       .filter((entry): entry is [string, BillingInvoiceRow] => Boolean(entry))
   );
   const invoiceById = new Map(fundingInvoices.map((invoice) => [invoice.id, invoice]));
-  const hasManagedAwards = fundingAwards.some((a) => a.latest_handoff_revision_id || a.current_handoff_revision_id);
-  const committedAwardAmount = hasManagedAwards ? Number.NaN : fundingAwards.reduce((sum, award) => sum + Number(award.awarded_amount ?? 0), 0);
-  const trackedMatchAmount = hasManagedAwards ? Number.NaN
+  const ordinaryAwards = fundingAwards.every(isOrdinaryUsdAward);
+  const committedAwardAmount = !ordinaryAwards ? Number.NaN : fundingAwards.reduce((sum, award) => sum + Number(award.awarded_amount ?? 0), 0);
+  const trackedMatchAmount = !ordinaryAwards ? Number.NaN
     : statedMatchTotal(fundingAwards, fundingAwards.reduce((sum, award) => sum + Number(award.match_amount ?? 0), 0));
   const awardLinkedInvoices = fundingInvoices.filter((invoice) => Boolean(invoice.funding_award_id));
   // Per award, never netted across awards (KI-2026-11-16-133): one award's
   // over-claim may not hide another award's unclaimed balance.
-  const awardBalances = depositsPending || hasManagedAwards ? null : awardBalancesByAward(fundingAwards, awardLinkedInvoices);
+  const awardBalances = !depositsPending && ordinaryAwards && awardLinkedInvoices.every(isOrdinaryUsdRequest)
+    ? awardBalancesByAward(fundingAwards, awardLinkedInvoices) : null;
   const uninvoicedCommittedAmount = awardBalances ? awardBalances.uninvoicedAmount : Number.NaN;
   const awardWatchCount = fundingAwards.filter((award) => award.risk_flag === "watch" || award.risk_flag === "critical").length;
   // Needs that did not load are not needs nobody entered.

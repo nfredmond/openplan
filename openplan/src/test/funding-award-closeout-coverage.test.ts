@@ -83,6 +83,23 @@ describe("ordinary award close-out coverage", () => {
     }
   });
 
+  it.each(["CAD", "USD", "ZZZ", null])("checks the ordinary award currency %s before comparing USD payments", async currency_code => {
+    const target = { ...award, currency_code };
+    for (const amount of [1000, 980, 0]) {
+      const rows = amount ? [{ status: "paid", currency_code: "USD", amount }] : [];
+      const preview = await evaluateFundingAwardCloseoutCoverage({ supabase: read(rows).supabase, award: target });
+      const worksheet = buildAwardDrawdownLedger({ award: target, invoiceRead: { ok: true, invoices: rows } });
+      if (currency_code === null) {
+        expect(preview).toMatchObject({ outcome: "evaluated", earned: amount === 1000, reconcilable: amount < 1000 });
+        expect(worksheet).toMatchObject({ ok: true, ledger: { paidToDate: amount } });
+      } else {
+        expect(preview).toMatchObject({ outcome: "refused", status: 422 });
+        expect(preview).not.toHaveProperty("coverage");
+        expect(worksheet).toMatchObject({ ok: false, incompatible: true });
+      }
+    }
+  });
+
   it.each([null, 0, 2])("refuses unverified or truncated totals when count is %s", async (count) => {
     const db = read([{ status: "paid", amount: 1000 }], count);
     const result = await evaluateFundingAwardCloseoutCoverage({ supabase: db.supabase, award });

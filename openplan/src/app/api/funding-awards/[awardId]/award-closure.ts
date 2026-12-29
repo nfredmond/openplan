@@ -1,3 +1,4 @@
+import { isOrdinaryUsdAward } from "@/lib/grants/award-handoff";
 import { isOrdinaryUsdRequest, REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requestDate } from "@/lib/invoicing/request-date-schema";
@@ -253,11 +254,11 @@ export async function evaluateFundingAwardCloseoutCoverage({
     };
   }
 
-  if (!invoiceRows.every(isOrdinaryUsdRequest)) {
+  if (!isOrdinaryUsdAward(award) || !invoiceRows.every(isOrdinaryUsdRequest)) {
     return {
       outcome: "refused", status: 422,
-      message: "The linked requests cannot be compared in US dollars",
-      detail: "Check the currency and award conditions on each request before closing this award.",
+      message: "The award and its linked requests cannot be compared in US dollars",
+      detail: "Check the currency and conditions on the award and each request before closing this award.",
     };
   }
 

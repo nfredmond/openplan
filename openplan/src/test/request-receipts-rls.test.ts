@@ -237,6 +237,34 @@ function refuses(sql: string, code = "22023") {
       })[kind] + "|Checked");
   });
 
+  it.each(["CAD", "USD", "ZZZ", null])("checks ordinary award currency %s under lock for both financial bases", currency => {
+    for (const paid of [1000, 980]) {
+      const event = paid === 1000 ? "earned_coverage" : "reconciled_with_balance";
+      const command = `select public.reviewed_funding_award_closeout('${owner}','${award}','${event}','Finished',current_date,${paid},1000);`;
+      expect(trial(`${link}
+        update public.billing_invoice_records set currency_code='USD' where id='${a}';
+        ${approve} ${save([deposit(String(paid), { disallowed: String(1000-paid), note: "Statement" })])}
+        update public.funding_awards set currency_code=${currency ? `'${currency}'` : "null"} where id='${award}';
+        set local role service_role; ${currency ? refuses(command) : command}
+        select spending_status, currency_code, (select count(*) from public.project_milestones where funding_award_id='${award}'),
+          (select paid from public.request_receipt_totals('${a}')) from public.funding_awards where id='${award}';`))
+        .toBe(`${currency ? `active|${currency}|0` : "fully_spent||1"}|${paid}.00`);
+    }
+  });
+
+  it("keeps imported and reopened records separate from ordinary award currency comparisons without claims", () => {
+    const call = `public.funding_award_closeout_command('${owner}','${award}',`;
+    expect(run(`begin; ${setup} ${link}
+      update public.billing_invoice_records set funding_award_id=null where id='${a}';
+      update public.funding_awards set currency_code='CAD' where id='${award}';
+      set local role service_role;
+      ${refuses(`select ${call}'reconciled_with_balance','Release',current_date);`)}
+      select ${call}'recorded_on_import','Imported',current_date)->'paid';
+      select ${call}'reopen','Check currency',current_date,'active')->'paid';
+      select spending_status, currency_code from public.funding_awards where id='${award}';
+      rollback;`).slice(-3)).toEqual(["null", "null", "active|CAD"]);
+  });
+
   it.each(["USD", "CAD", null] as const)("checks comparable paid coverage with %s and a denied amount", currency => {
     const check = currency === "CAD" ? refuses(close) : close;
     expect(trial(`${link}

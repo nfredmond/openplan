@@ -1,5 +1,5 @@
 import { isOrdinaryUsdRequest, REQUEST_RECEIPT_COLUMNS } from "@/lib/invoicing/invoice-records";
-import { managedInvoiceTotals, comparableAwardFunding, type ManagedInvoiceTotals, type ComparableFunding, type ComparableAward, type ManagedInvoice } from "@/lib/grants/award-handoff";
+import { isOrdinaryUsdAward, managedInvoiceTotals, comparableAwardFunding, type ManagedInvoiceTotals, type ComparableFunding, type ComparableAward, type ManagedInvoice } from "@/lib/grants/award-handoff";
 import {
   CLAIMED_INVOICE_STATUSES,
   requestPosition,
@@ -288,9 +288,9 @@ export function buildAwardDrawdownLedger({
       remainingAgainstCeiling: null, lines: [],
     } };
   }
-  if (!invoiceRead.invoices.every(isOrdinaryUsdRequest)) {
+  if ((award && !isOrdinaryUsdAward(award)) || !invoiceRead.invoices.every(isOrdinaryUsdRequest)) {
     return { ok: false, pending: false, incompatible: true,
-      message: "Check the currency and award conditions. These requests cannot be combined in US dollars." };
+      message: "Check the currency and award conditions. The award and its requests cannot be compared in US dollars." };
   }
   const recordedAwardCeiling = recordedAwardAmount(award?.awarded_amount);
 

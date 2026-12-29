@@ -1,7 +1,7 @@
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
-import { awardsLeftOutText, comparableAwardFunding, comparableFundingTotals, isRescindedAward, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
+import { awardsLeftOutText, comparableAwardFunding, comparableFundingTotals, isOrdinaryUsdAward, isRescindedAward, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
 import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -310,7 +310,7 @@ export function GrantsAwardsReimbursementSection({
           <div className="mt-5 module-record-list">
             {stacks.map((item) => {
               const presentation = item.reimbursement;
-              const terms = item.awards.some((award) => award.latest_handoff_revision_id || award.current_handoff_revision_id)
+              const terms = !item.awards.every(isOrdinaryUsdAward)
                 ? comparableAwardFunding(item.awards) : null;
               const rescindedCount = item.awards.filter(isRescindedAward).length;
               const exactBillingTriageInvoice = resolveProjectExactBillingTriageTarget(item.linkedInvoices.filter((invoice) => presentation.openAwardIds.includes(invoice.funding_award_id ?? "")));
