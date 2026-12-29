@@ -42,6 +42,8 @@ export function ScenarioSetControls({
   const [status, setStatus] = useState(initialStatus as ScenarioSetStatus);
   const details = { title, summary: summary || null, planningQuestion: planningQuestion || null, status };
   const [savedDetails, setSavedDetails] = useState(details);
+  // Only what was changed here, so an older page does not undo a colleague's edit.
+  const changes = changedFields(savedDetails, details);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -49,8 +51,6 @@ export function ScenarioSetControls({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    // Only what was changed here, so an older page does not undo a colleague's edit.
-    const changes = changedFields(savedDetails, details);
     if (Object.keys(changes).length === 0) {
       setMessage("No changes to save.");
       return;
@@ -83,13 +83,10 @@ export function ScenarioSetControls({
   return (
     <article className="module-section-surface">
       <div className="module-section-heading">
-        <h2 className="module-section-title">Metadata and framing</h2>
-        <p className="module-section-description">
-          Keep the planning question explicit. The scenario set stays useful later only if its framing remains legible.
-        </p>
+        <h2 className="module-section-title">Edit scenario set</h2>
       </div>
 
-      <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
+      <form className="mt-5" onSubmit={handleSubmit}><fieldset disabled={isSaving} className="min-w-0 space-y-4">
         <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
           <div className="space-y-1.5">
             <label htmlFor="scenario-set-title" className="text-sm font-medium">
@@ -148,15 +145,14 @@ export function ScenarioSetControls({
 
         <FormError error={error} />
 
-        <p role="status" className="text-sm text-foreground empty:hidden">
-          {message}
-        </p>
-
-        <Button type="submit" size="lg" disabled={isSaving}>
-          {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-          Save scenario set
-        </Button>
-      </form>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" size="lg" disabled={isSaving}>
+            {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Save scenario set
+          </Button>
+          {message && Object.keys(changes).length === 0 ? <p role="status" className="text-sm text-muted-foreground">{message}</p> : null}
+        </div>
+      </fieldset></form>
     </article>
   );
 }
