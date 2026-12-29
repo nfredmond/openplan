@@ -131,6 +131,48 @@ describe("fetchCountyTractGeometry", () => {
     expect(tracts).toHaveLength(1001);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  // TIGERweb's ACS layer answered the app's own request with HTTP 200 and an
+  // empty list in 10 of about 70 tries on 2026-12-28, and once repeated rows.
+  const fullPage = () => ({
+    features: Array.from({ length: 1000 }, (_, i) => tigerFeature(`06037${String(i).padStart(6, "0")}`)),
+    exceededTransferLimit: true,
+  });
+  const empty = { features: [], exceededTransferLimit: false };
+  const unavailable = { ok: false, status: 503, headers: new Headers() } as unknown as Response;
+  const county = { stateFips: "06", countyFips: "037" };
+
+  it("asks an empty second page again before reading it as the end of the list", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(fullPage()))
+      .mockResolvedValueOnce(jsonResponse(empty))
+      .mockResolvedValueOnce(jsonResponse({ features: [tigerFeature("06037999999")] }));
+    vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+
+    expect(await fetchCountyTractGeometry(county)).toHaveLength(1001);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ["stays empty", () => jsonResponse(empty), /stopped part way/],
+    ["fails", () => unavailable, /did not answer/],
+    ["repeats the first page", () => jsonResponse(fullPage()), /stopped part way/],
+  ])("refuses a county whose second page %s", async (_name, secondPage, message) => {
+    const fetchMock = vi.fn(async (input: unknown) =>
+      String(input).includes("resultOffset=0") ? jsonResponse(fullPage()) : secondPage()
+    );
+    vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+
+    await expect(fetchCountyTractGeometry(county)).rejects.toThrow(message);
+  });
+
+  it("counts a tract once when a page repeats it", async () => {
+    const twice = { features: [tigerFeature("39049001100"), tigerFeature("39049001100")] };
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(twice)) as unknown as typeof fetch);
+
+    expect(await fetchCountyTractGeometry({ stateFips: "39", countyFips: "049" })).toHaveLength(1);
+  });
 });
 
 describe("ingestCensusTractsForCounty", () => {
@@ -247,6 +289,36 @@ describe("ingestCensusTractsForCounty", () => {
     expect((await ingestCensusTractsForCounty(fakeService(), { stateFips: "39", countyFips: "049" })).status).toBe(
       "no_demographics"
     );
+  });
+
+  it("stores nothing when a tract the ACS lists has no boundary", async () => {
+    stubFetch(
+      { features: [tigerFeature("39049001100")] },
+      acsRows([
+        { state: "39", county: "049", tract: "001100" },
+        { state: "39", county: "049", tract: "001200" },
+      ])
+    );
+    const service = fakeService();
+
+    const result = await ingestCensusTractsForCounty(service, { stateFips: "39", countyFips: "049" });
+
+    expect(result).toMatchObject({ status: "failed", tractsUpserted: 0, unmatched: 1 });
+    expect(result.error).toBe("The Census boundary service returned no boundary for 1 of 2 tracts, so this load stored nothing");
+    expect(service.rpc).not.toHaveBeenCalled();
+  });
+
+  it("reads the boundaries again on the next load after an empty answer", async () => {
+    const ref = { stateFips: "39", countyFips: "049" };
+    const acs = acsRows([{ state: "39", county: "049", tract: "001100" }]);
+    stubFetch({ features: [] }, acs);
+    expect(await ingestCensusTractsForCounty(fakeService(), ref)).toMatchObject({ status: "failed", unmatched: 1 });
+
+    stubFetch({ features: [tigerFeature("39049001100")] }, acs);
+    const result = await ingestCensusTractsForCounty(fakeService(), ref);
+
+    expect(result).toMatchObject({ status: "ingested", tractsUpserted: 1 });
+    expect(vi.mocked(fetch).mock.calls.filter(([input]) => String(input).includes("tigerweb"))).toHaveLength(1);
   });
 
   it("counts unmatched tracts instead of writing them half-formed", async () => {
