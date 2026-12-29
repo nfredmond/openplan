@@ -354,6 +354,20 @@ describe("readSurveyConditionRefs — an unreadable survey is not an empty one",
     ]);
   });
 
+  it("leaves out a choice question with nothing to choose, published or not, and keeps one that takes no options", async () => {
+    const FREE_TEXT = { ...CONDITION_QUESTION, id: "q2", question_type: "free_text", prompt: "Anything else?" };
+    const result = await readSurveyConditionRefs(
+      mockReadClient({
+        engagement_survey_questions: { rows: [CONDITION_QUESTION, FREE_TEXT] },
+        engagement_survey_question_options: { rows: [] },
+      }),
+      "camp-1"
+    );
+
+    expect(result.error).toBeNull();
+    expect(result.refs.map((ref) => ref.id)).toEqual(["q2"]);
+  });
+
   it("reports a null error when the campaign genuinely has no active questions", async () => {
     const result = await readSurveyConditionRefs(
       mockReadClient({

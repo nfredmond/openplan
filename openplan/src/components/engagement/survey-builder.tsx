@@ -15,6 +15,7 @@ import {
   SURVEY_QUESTION_TYPES_LIST,
   conditionValueIsNumber,
   conditionValueIsOptionId,
+  surveyQuestionLacksOptions,
   validateSurveyConditionGraph,
   type SurveyConditionOperator,
   type SurveyQuestionType,
@@ -51,6 +52,14 @@ type QuestionRow = {
 /** A question the public is being asked, as opposed to one merely written. */
 function isDraft(question: QuestionRow): boolean {
   return question.status === "draft";
+}
+/** A choice question with nothing to choose. Residents are never asked it. */
+function lacksOptions(question: QuestionRow): boolean {
+  return surveyQuestionLacksOptions(question.question_type, (question.options ?? []).filter((option) => option.is_active).length);
+}
+/** What a resident is asked, by the rule the public survey is read with. */
+function isAsked(question: QuestionRow): boolean {
+  return question.is_active && !isDraft(question) && !lacksOptions(question);
 }
 type Category = { id: string; label: string };
 
@@ -163,7 +172,7 @@ function ConfigEditor({ type, config, onChange }: { type: SurveyQuestionType; co
           )}
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-muted-foreground">Unit</span>
-            <select className={SELECT_CLASS} value={(config.unit as string) ?? "usd"} onChange={(e) => { if (!focusInvalidAmount(e.currentTarget.closest("fieldset"))) set("unit", e.target.value); }}>
+            <select className={SELECT_CLASS} value={(config.unit as string) ?? "usd"} onChange={(e) => { if (!focusInvalidAmount(e.currentTarget.closest("fieldset, form"))) set("unit", e.target.value); }}>
               <option value="usd">Dollars</option>
               <option value="points">Points</option>
               <option value="percent">Percent</option>
@@ -225,12 +234,16 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
   const locked = busy || pending !== null;
   const [editing, setEditing] = useState<{ id: string; label: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Why a typed name was refused. Its own state, because typing answers this
-  // one and does not answer an order that may be partly saved.
-  const [nameError, setNameError] = useState<string | null>(null);
+  // Why a typed name was refused, and the box it was typed in: an option's id,
+  // or "new". Its own state, because typing answers this one and does not
+  // answer an order that may be partly saved.
+  const [nameError, setNameError] = useState<{ at: string; message: string } | null>(null);
   const [container, returnFocus] = useFocusReturn<HTMLDivElement>();
   const options = question.options ?? [];
   const base = `/api/engagement/campaigns/${campaignId}/survey/questions/${question.id}/options`;
+
+  /** Typing in a box, or leaving it, answers the refusal shown beside that box only. */
+  const answerNameError = (at: string) => setNameError((current) => (current?.at === at ? null : current));
 
   function clearErrors() {
     setError(null);
@@ -249,7 +262,7 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
     e.preventDefault();
     if (!label.trim() || locked) return;
     const listed = alreadyListed(label);
-    if (listed) return setNameError(listed);
+    if (listed) return setNameError({ at: "new", message: listed });
     clearErrors();
     setBusy(true);
     try {
@@ -261,7 +274,7 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
       onChange((current) => [...current, payload.option as OptionRow]);
       setLabel("");
     } catch (err) {
-      setNameError(err instanceof Error ? err.message : "Failed to add option");
+      setNameError({ at: "new", message: err instanceof Error ? err.message : "Failed to add option" });
     } finally {
       setBusy(false);
       returnFocus("new-option");
@@ -277,7 +290,9 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
       onChange((current) => current.map((o) => (o.id === option.id ? (payload.option as OptionRow) : o)));
       return true;
     } catch (err) {
-      (action === "rename" ? setNameError : setError)(err instanceof Error ? err.message : failure);
+      const message = err instanceof Error ? err.message : failure;
+      if (action === "rename") setNameError({ at: option.id, message });
+      else setError(message);
       return false;
     } finally {
       setPending(null);
@@ -288,7 +303,7 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
 
   function closeRename(optionId: string) {
     setEditing(null);
-    setNameError(null);
+    answerNameError(optionId);
     returnFocus(`${optionId}:rename`);
   }
 
@@ -300,7 +315,7 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
     if (!option || !next) return;
     if (next === option.label) return closeRename(option.id);
     const listed = alreadyListed(next, option.id);
-    if (listed) return setNameError(listed);
+    if (listed) return setNameError({ at: option.id, message: listed });
     // The typed text stays in the field when the save is refused.
     if (await patch(option, "rename", { label: next }, "Failed to rename option")) closeRename(option.id);
   }
@@ -376,7 +391,7 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
   return (
     <div ref={container} className="space-y-2">
       <p className={LABEL_CLASS}>Options</p>
-      {options.length === 0 ? <p className="text-sm text-muted-foreground">No options yet.</p> : null}
+      {lacksOptions(question) ? <p className="text-sm text-muted-foreground">Residents are not asked this question until it has an option.</p> : null}
       <ul className="space-y-1">
         {options.map((option, index) =>
           editing?.id === option.id ? (
@@ -389,7 +404,12 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
                   value={editing.label}
                   onChange={(e) => {
                     setEditing({ id: option.id, label: e.target.value });
-                    setNameError(null);
+                    answerNameError(option.id);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Escape" || locked) return;
+                    e.preventDefault();
+                    closeRename(option.id);
                   }}
                   autoFocus
                 />
@@ -400,6 +420,7 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
                   Cancel
                 </Button>
               </form>
+              {nameError?.at === option.id ? <p role="alert" className={`mt-2 ${ERROR_CLASS}`}>{nameError.message}</p> : null}
             </li>
           ) : (
             <li key={option.id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg border border-border/60 px-3 py-1.5 text-sm">
@@ -441,14 +462,14 @@ function OptionManager({ campaignId, question, canWrite, onChange }: { campaignI
       </ul>
       {canWrite ? (
         <form onSubmit={add} className="flex items-center gap-2">
-          <Input data-focus-key="new-option" aria-label="New option label" value={label} onChange={(e) => { setLabel(e.target.value); setNameError(null); }} placeholder="Add an option label" />
+          <Input data-focus-key="new-option" aria-label="New option label" value={label} onChange={(e) => { setLabel(e.target.value); answerNameError("new"); }} placeholder="Add an option label" />
           <Button type="submit" variant="outline" size="sm" disabled={locked || !label.trim()}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add
           </Button>
         </form>
       ) : null}
       {error ? <p role="alert" className={ERROR_CLASS}>{error}</p> : null}
-      {nameError ? <p role="alert" className={ERROR_CLASS}>{nameError}</p> : null}
+      {nameError?.at === "new" ? <p role="alert" className={ERROR_CLASS}>{nameError.message}</p> : null}
       {confirmDialog}
     </div>
   );
@@ -571,7 +592,7 @@ function ConditionEditor({
   if (earlier.length === 0) {
     return (
       <p className="text-xs text-muted-foreground">
-        This is the first question in the survey, so there is no earlier answer it could depend on.
+        No published question comes before this one, so there is no earlier answer it could depend on.
       </p>
     );
   }
@@ -742,6 +763,7 @@ function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate,
               {question.required ? <StatusBadge tone="warning">Required</StatusBadge> : null}
               {!question.is_active ? <StatusBadge tone="neutral">Archived</StatusBadge> : null}
               {isDraft(question) ? <StatusBadge tone="warning">Draft, not public</StatusBadge> : null}
+              {lacksOptions(question) ? <StatusBadge tone="warning">Needs an option</StatusBadge> : null}
             </span>
             <span className="mt-1 block font-medium text-foreground">{question.prompt}</span>
           </span>
@@ -830,6 +852,8 @@ export function EngagementSurveyBuilder({
   const [prompt, setPrompt] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [required, setRequired] = useState(false);
+  // Settings a type cannot be added without. Only a budget has one, its total.
+  const [config, setConfig] = useState<Record<string, unknown>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState<{ id: string; direction: "up" | "down" } | null>(null);
@@ -865,7 +889,7 @@ export function EngagementSurveyBuilder({
 
     const asked = (rows: QuestionRow[]) =>
       rows
-        .filter((q) => q.is_active && !isDraft(q))
+        .filter(isAsked)
         .map((q) => ({
           id: q.id,
           prompt: q.prompt,
@@ -924,9 +948,10 @@ export function EngagementSurveyBuilder({
     }
   }
 
-  async function addQuestion(e: React.FormEvent) {
+  async function addQuestion(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!prompt.trim() || busy || moving) return;
+    // An unreadable total stays on screen with its reason, and nothing is sent.
+    if (!prompt.trim() || busy || moving || focusInvalidAmount(e.currentTarget)) return;
     setError(null);
     setBusy(true);
     try {
@@ -934,6 +959,7 @@ export function EngagementSurveyBuilder({
         questionType: type,
         prompt: prompt.trim(),
         required,
+        config,
         // After the highest position in use. `questions.length` repeats a
         // number once any earlier question has been deleted.
         sortOrder: questions.reduce((max, q) => Math.max(max, q.sort_order + 1), 0),
@@ -942,6 +968,7 @@ export function EngagementSurveyBuilder({
       setQuestions((prev) => [...prev, { ...(payload.question as QuestionRow), options: [] }]);
       setPrompt("");
       setRequired(false);
+      setConfig({});
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to add question");
     } finally {
@@ -953,7 +980,7 @@ export function EngagementSurveyBuilder({
   // "Live" is what a participant is actually asked: active AND published. The
   // count in the header used to say "active", which after drafts exist would
   // include questions nobody outside this workspace can see.
-  const liveCount = questions.filter((q) => q.is_active && !isDraft(q)).length;
+  const liveCount = questions.filter(isAsked).length;
   const draftCount = questions.filter((q) => isDraft(q)).length;
 
   return (
@@ -987,7 +1014,7 @@ export function EngagementSurveyBuilder({
               // offered as something to condition on. Publishing re-validates
               // the graph server-side, which is what catches a draft that was
               // gated on another draft before either went live.
-              earlier={questions.slice(0, index).filter((q) => q.is_active && !isDraft(q))}
+              earlier={questions.slice(0, index).filter(isAsked)}
               move={{
                 number: index + 1,
                 onUp: index > 0 ? () => void moveQuestion(index, -1) : undefined,
@@ -1014,7 +1041,7 @@ export function EngagementSurveyBuilder({
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-muted-foreground">Type</span>
-              <select className={SELECT_CLASS} value={type} onChange={(e) => setType(e.target.value as SurveyQuestionType)}>
+              <select className={SELECT_CLASS} value={type} onChange={(e) => { setType(e.target.value as SurveyQuestionType); setConfig({}); }}>
                 {SURVEY_QUESTION_TYPES_LIST.map((t) => (
                   <option key={t} value={t}>{SURVEY_QUESTION_TYPES[t].label}</option>
                 ))}
@@ -1039,13 +1066,15 @@ export function EngagementSurveyBuilder({
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={required} onChange={(e) => setRequired(e.target.checked)} /> Required
           </label>
+          {/* Keyed on the list, so a total typed for the question just added does not stay in the box. */}
+          {type === "budget_allocation" ? <ConfigEditor key={questions.length} type={type} config={config} onChange={setConfig} /> : null}
           {error ? <p role="alert" className={ERROR_CLASS}>{error}</p> : null}
           <Button type="submit" disabled={busy || moving !== null || !prompt.trim()}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add question
           </Button>
-          {SURVEY_QUESTION_TYPES[type].usesOptions ? (
-            <p className="text-xs text-muted-foreground">After adding, open the question to configure its options.</p>
-          ) : null}
+          <p className="text-xs text-muted-foreground">
+            A new question starts as a draft. Open it to {SURVEY_QUESTION_TYPES[type].usesOptions ? "add its options and " : ""}publish it.
+          </p>
         </form>
       ) : null}
     </article>
