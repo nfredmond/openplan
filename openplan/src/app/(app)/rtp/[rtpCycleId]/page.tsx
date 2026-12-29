@@ -1211,7 +1211,9 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                 <p className="mt-1 text-xs text-muted-foreground">
                   {commentCountsUnavailable
                     ? "Public comments could not be read, so this is not a count of zero."
-                    : "Sorted by topic and ready for the packet."}
+                    : engagementSummary.moderationQueue.readyForHandoffCount > 0
+                      ? "Sorted by topic and ready for the packet."
+                      : "Counts approved comments sorted by topic."}
                 </p>
               </div>
               <div className="module-metric-card">

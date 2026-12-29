@@ -1,3 +1,4 @@
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 /**
  * A RESIDENT GETS A MAP ON A DEPLOYMENT WITH NO MAPBOX KEY (2026-10-11).
  *

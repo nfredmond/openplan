@@ -203,7 +203,7 @@ function OperatorText({
           {badge}
         </span>
       ) : null}
-      {disclosure && !compact ? (
+      {disclosure && !compact && (value.provenance !== "untranslated" || translator.locale === "en") ? (
         <span
           className="mt-1 block text-xs leading-snug text-muted-foreground"
           lang={disclosure.lang}
@@ -532,7 +532,6 @@ export function PublicEngagementPortal({
   function startReply(item: ApprovedItem) {
     setReplyTarget({ id: item.id, label: replyPreviewLabel(item) });
     setActiveTab("submit");
-    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   const sortedItems = useMemo(() => {
@@ -919,6 +918,7 @@ export function PublicEngagementPortal({
                 </>
               ) : acceptingSubmissions ? (
                 <PublicSurveyForm
+                  pageHasLanguageNotice
                   configurationVersionId={configurationVersionId}
                   shareToken={shareToken}
                   questions={surveyQuestions}

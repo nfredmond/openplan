@@ -68,6 +68,15 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - If a campaign map is slow or cannot load, residents see a message within 15 seconds, can try again, and can describe the place in words.
 - Residents can retry a map on the About page or in a survey without reloading the form.
 - The code that finds repeat comments is no longer readable by staff accounts. Repeat checks still work.
+- If staff change or close a survey while someone is answering, the typed answers stay on the page. A changed question can be answered again without retyping the rest.
+- A survey says saved answers are back only when they are in the form, and restored budget amounts keep their cents.
+- A resident's receipt lists the questions, the answers and any name they gave, in survey order.
+- Sending an empty survey goes to the first required question, and Reply and Cancel reply keep the keyboard's place.
+- Text that has no translation is marked once and shown in its original language.
+- Staff can archive a survey question when they are asked to confirm deleting it, and can review responses one after another by keyboard.
+- Viewers can open approved comment photos and see when a photo is only for editors.
+- Survey results show budget amounts with their units and cents, and each response shows when and how it arrived.
+- A campaign's report is called an engagement report, and new ones count waiting comments and waiting survey responses separately.
 
 **Corridor analysis, scenarios and models**
 

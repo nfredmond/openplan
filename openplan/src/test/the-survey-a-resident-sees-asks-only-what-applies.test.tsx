@@ -1,3 +1,4 @@
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PublicEngagementPortal } from "@/components/engagement/public-engagement-portal";
@@ -431,6 +432,9 @@ describe("saving a part-finished survey, from the page a resident is on", () => 
     // A resident reading Spanish is offered saving in Spanish, or the promise
     // about their answers is one they cannot read.
     await openSurveyTab({ surveyQuestions: await questionsFor("es") }, ES);
+    expect(screen.getAllByText(/Esta página solo está disponible parcialmente/)).toHaveLength(1);
+    expect(screen.getAllByText("Sin traducir").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/no ha publicado este texto/)).toBeNull();
 
     expect(
       screen.getByRole("button", { name: new RegExp(ES.messages.messages["survey.saveForLater"], "i") })
@@ -452,7 +456,7 @@ describe("the copy this browser keeps without being asked", () => {
       version: 1, answers: { [Q_MODE]: { option_id: OPT_BUS } }, submittedBy: "", configurationVersionId: "previous",
     }));
     await openSurveyTab();
-    expect(await screen.findByRole("status")).toHaveTextContent(EN.messages.messages["recovery.changed"]);
+    expect(await screen.findByRole("status")).toHaveTextContent(EN.messages.messages["survey.changed"]);
   });
 
   it("offers another response in the selected language", async () => {
@@ -637,7 +641,7 @@ describe("a survey kept and sent as the resident gave it", () => {
       const receipt = await screen.findByRole("link", { name: "Save receipt" });
       expect(sent(send.mock.calls[0]).answers).toEqual([{ questionId: Q_WISH, answer: { text: "Trees" } }]);
       const answers = { [Q_WISH]: { text: "Trees" } };
-      expect(JSON.parse(decodeURIComponent(receipt.getAttribute("href")!.split(",").slice(1).join(",")))).toEqual({ sessionId: "session-1", answers });
+      expect(decodeURIComponent(receipt.getAttribute("href")!.split(",").slice(1).join(","))).toBe("Receipt\n\nWhat should we add?\nTrees");
       await waitFor(() => expect(localCopy()).toMatchObject({ receiptId: "session-1", answers }));
       for (const tab of screen.getAllByRole("button", { pressed: false })) expect(tab).toBeEnabled();
     });
@@ -660,12 +664,16 @@ describe("a survey kept and sent as the resident gave it", () => {
     window.localStorage.setItem(LOCAL_KEY, saved);
     await open([wish("What should we remove?")], "version-b");
     const receipt = await screen.findByRole("link", { name: "Save receipt" });
-    expect(JSON.parse(decodeURIComponent(receipt.getAttribute("href")!.split(",").slice(1).join(","))).answers).toEqual(answers);
+    const words = decodeURIComponent(receipt.getAttribute("href")!.split(",").slice(1).join(","));
+    expect(words).toContain("Trees");
+    expect(words).toContain("Asked no more");
+    expect(words).not.toContain("What should we remove?");
+    expect(words).not.toContain(Q_WISH);
     expect(window.localStorage.getItem(LOCAL_KEY)).toBe(saved);
   });
 
   describe("when the survey changed since it was answered", () => {
-    const changed = EN.messages.messages["recovery.changed"];
+    const changed = EN.messages.messages["survey.changed"];
     const REWORDED = "What should we take away?";
     /** Answer both questions under version A, then come back to version B. */
     const comeBackToB = async (sources = [CONDITIONAL_SURVEY[0], wish(REWORDED)]) => {
@@ -691,7 +699,7 @@ describe("a survey kept and sent as the resident gave it", () => {
         expect(screen.getByRole("radio", { name: /Bus/ })).toBeChecked();
         expect(screen.getAllByRole("button", { name: "Keep this answer" })).toHaveLength(1);
         press("Submit survey");
-        expect(await screen.findByRole("alert")).toHaveTextContent(changed);
+        expect(await screen.findByRole("alert")).toHaveTextContent(EN.messages.messages["recovery.changed"]);
         expect(document.activeElement).toContainElement(wishBox(REWORDED));
         expect(send).not.toHaveBeenCalled();
         view.unmount();
@@ -740,7 +748,7 @@ describe("a survey kept and sent as the resident gave it", () => {
         expect(screen.getByRole("radio", { name: /Car/ })).not.toBeChecked();
         expect(screen.queryByRole("button", { name: "Keep this answer" })).toBeNull();
         press("Submit survey");
-        expect(await screen.findByRole("alert")).toHaveTextContent(changed);
+        expect(await screen.findByRole("alert")).toHaveTextContent(EN.messages.messages["recovery.changed"]);
         expect(document.activeElement).toContainElement(screen.getByRole("radio", { name: /Car/ }));
         expect(send.mock.calls.filter(([url]) => url.endsWith("/submit"))).toEqual([]);
       };
@@ -937,6 +945,17 @@ describe("a survey kept and sent as the resident gave it", () => {
       return view;
     };
 
+    it("deletes a newly created draft when a receipt arrived first in another tab", async () => {
+      const { arrive, drafts } = site();
+      (await saveTrees()).unmount();
+      const receipt = JSON.stringify({ version: 1, answers: trees, submittedBy: "", receiptId: "received" });
+      localStorage.setItem(LOCAL_KEY, receipt);
+      await arrive();
+      expect(localStorage.getItem(LOCAL_KEY)).toBe(receipt);
+      expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+      expect(drafts).toEqual({});
+    });
+
     it("keeps newer text typed after the form was closed and opened again, when the first save arrives late", async () => {
       const { arrive, drafts } = site();
       (await saveTrees()).unmount();
@@ -1014,10 +1033,45 @@ describe("a survey kept and sent as the resident gave it", () => {
       const offer = await screen.findByRole("button", { name: openSaved });
       expect(wishBox()).toHaveValue("");
       expect(to("/resume")).toHaveLength(0);
+      let finish!: (response: Response) => void;
+      vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
       fireEvent.click(offer);
+      expect(offer).toBeInTheDocument();
+      expect(offer).toBeDisabled();
+      expect(offer).toHaveAttribute("aria-busy", "true");
+      expect(screen.getByRole("button", { name: "Submit survey" })).toBeDisabled();
+      finish(reply({ answers: [{ questionId: Q_WISH, answer: { text: "Trees" } }] }));
       await waitFor(() => expect(wishBox()).toHaveValue("Trees"));
       expect(screen.queryByRole("button", { name: openSaved })).toBeNull();
       expect(document.activeElement).not.toBe(document.body);
+    });
+
+    it.each(["at once", "after a reload that kept only a name"])("does not say answers are back while the older ones are still on their way, %s", async (when) => {
+      const { arrive } = site();
+      const first = await saveTrees();
+      await arrive();
+      first.unmount();
+      const view = await open();
+      expect(await screen.findByText(broughtBack)).toBeInTheDocument();
+      if (when !== "at once") fireEvent.change(document.getElementById("survey-submitted-by")!, { target: { value: "Pat" } });
+      type("");
+      await waitFor(() => expect(localCopy().answers).toEqual({}));
+      if (when !== "at once") {
+        view.unmount();
+        await open();
+        await waitFor(() => expect(document.getElementById("survey-submitted-by")).toHaveValue("Pat"));
+        expect(screen.queryByText(/brought back/)).toBeNull();
+        // The name may be somebody else's.
+        expect(screen.getByRole("button", { name: "Start a new draft" })).toBeEnabled();
+      }
+      let finish!: (response: Response) => void;
+      vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+      press(openSaved);
+      await waitFor(() => expect(screen.getByRole("button", { name: openSaved })).toBeDisabled());
+      expect(screen.queryByText(/brought back/)).toBeNull();
+      finish(reply({ answers: [{ questionId: Q_WISH, answer: { text: "Trees" } }], savedAt: "2026-12-29T00:00:00.000Z" }));
+      expect(await screen.findByText(/brought back the answers/)).toBeInTheDocument();
+      expect(wishBox()).toHaveValue("Trees");
     });
 
     it("keeps an answer erased when the save of it arrives after the form was closed", async () => {
