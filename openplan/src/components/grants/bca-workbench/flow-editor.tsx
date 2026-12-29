@@ -21,6 +21,7 @@ export function BcaFlowEditor({
 }) {
   const set = <K extends keyof BcaFlow>(key: K, value: BcaFlow[K]) =>
     onChange({ ...flow, [key]: value });
+  const at = (key: string) => `flows.${doc.flows.findIndex((row) => row.id === flow.id)}.${key}`;
   return (
     <section
       className="space-y-4 rounded-lg border border-border p-4 sm:p-5"
@@ -35,11 +36,13 @@ export function BcaFlowEditor({
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field
           label="Stream name"
+          path={at("label")}
           value={flow.label}
           onChange={(v) => set("label", v)}
         />
         <Field
           label="Project element"
+          path={at("component")}
           value={flow.component}
           onChange={(component) => set("component", component)}
         />
@@ -99,44 +102,52 @@ export function BcaFlowEditor({
         </Field>
         <NumberField
           label="First flow year"
+          path={at("startYear")}
           value={flow.startYear}
           onChange={(v) => set("startYear", v ?? 0)}
         />
         <NumberField
           label="Last flow year"
+          path={at("endYear")}
           value={flow.endYear}
           onChange={(v) => set("endYear", v ?? 0)}
         />
         <NumberField
           money={flow.unit === "dollar" && "cents"}
           label="No Build quantity"
+          path={at("noBuild")}
           value={flow.noBuild}
           onChange={(v) => set("noBuild", v)}
         />
         <NumberField
           money={flow.unit === "dollar" && "cents"}
           label="Build quantity"
+          path={at("build")}
           value={flow.build}
           onChange={(v) => set("build", v)}
         />
         <NumberField
           label="Occurrences per year (1 if already annual)"
+          path={at("annualization")}
           value={flow.annualization}
           onChange={(v) => set("annualization", v)}
         />
         <NumberField
           money="unitRate"
           label="Dollars per quantity unit"
+          path={at("unitValue")}
           value={flow.unitValue}
           onChange={(v) => set("unitValue", v)}
         />
         <NumberField
           label="Value dollar year"
+          path={at("priceYear")}
           value={flow.priceYear}
           onChange={(v) => set("priceYear", v ?? 0)}
         />
         <NumberField
           label={`Conversion to ${doc.priceYear} dollars`}
+          path={at("priceFactor")}
           value={flow.priceFactor}
           onChange={(v) => set("priceFactor", v)}
         />
@@ -231,6 +242,7 @@ export function BcaFlowEditor({
         </Field>
         <Field
           label="Calculation and causal explanation"
+          path={at("rationale")}
           multiline
           value={flow.rationale}
           onChange={(v) => set("rationale", v)}
@@ -257,26 +269,31 @@ export function BcaFlowEditor({
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <NumberField
             label="Annual quantity growth (%)"
+          path={at("quantityGrowthPct")}
             value={flow.quantityGrowthPct}
             onChange={(v) => set("quantityGrowthPct", v ?? 0)}
           />
           <NumberField
             label="Real unit-value growth (%)"
+          path={at("realValueGrowthPct")}
             value={flow.realValueGrowthPct}
             onChange={(v) => set("realValueGrowthPct", v ?? 0)}
           />
           <NumberField
             label="Separate discount rate (%), blank uses default"
+          path={at("discountRatePct")}
             value={flow.discountRatePct}
             onChange={(v) => set("discountRatePct", v)}
           />
           <Field
             label="Overlap group"
+          path={at("overlapGroup")}
             value={flow.overlapGroup}
             onChange={(v) => set("overlapGroup", v)}
           />
           <Field
             label="Why grouped benefits do not overlap"
+          path={at("overlapResolution")}
             multiline
             value={flow.overlapResolution}
             onChange={(v) => set("overlapResolution", v)}
@@ -295,6 +312,7 @@ export function BcaFlowEditor({
             {(["year", "noBuild", "build", "unitValue"] as const).map((key) => (
               <NumberField
                 key={key}
+                path={at(`annualOverrides.${index}.${key}`)}
                 label={
                   {
                     year: "Year",

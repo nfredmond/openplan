@@ -183,6 +183,32 @@ describe("annual BCA calculation", () => {
     expect(() => importBcaModelEvidence(example(), model)).toThrow("supported");
   });
 });
+describe("BCA document refusals", () => {
+  const boxes = (change: (doc: ReturnType<typeof example>) => void) => {
+    const doc = example();
+    change(doc);
+    const parsed = bcaDocumentSchema.safeParse(doc);
+    return parsed.success ? [] : parsed.error.issues.map((issue) => issue.path.join("."));
+  };
+  it.each<[string, (doc: ReturnType<typeof example>) => void, string[]]>([
+    ["a valid analysis", () => {}, []],
+    ["an opening year after the analysis", (doc) => { doc.openingYear = doc.endYear + 1; }, ["openingYear"]],
+    ["an unreadable opening year, once", (doc) => { doc.openingYear = 0; }, ["openingYear"]],
+    ["more than 101 years", (doc) => { doc.endYear = doc.startYear + 101; }, ["endYear"]],
+    ["a stream that starts early", (doc) => { doc.flows[0].startYear = doc.startYear - 1; }, ["flows.0.startYear"]],
+    ["a stream that ends before it starts", (doc) => { doc.flows[0].startYear = doc.endYear; doc.flows[0].endYear = doc.endYear - 1; }, ["flows.0.endYear"]],
+    ["a repeated override year", (doc) => {
+      const row = { year: doc.flows[0].startYear, noBuild: 1, build: 0, unitValue: 1 };
+      doc.flows[0].annualOverrides = [row, { ...row }];
+    }, ["flows.0.annualOverrides.1.year"]],
+    ["an override outside its stream", (doc) => {
+      doc.flows[0].annualOverrides = [{ year: doc.flows[0].startYear - 1, noBuild: 1, build: 0, unitValue: 1 }];
+    }, ["flows.0.annualOverrides.0.year"]],
+  ])("names the box for %s", (_name, change, expected) => {
+    expect(boxes(change)).toEqual(expected);
+  });
+});
+
 describe("BCA calculation package", () => {
   it("retains formulas, linked discount controls and source/input records", async () => {
     const doc = example(),

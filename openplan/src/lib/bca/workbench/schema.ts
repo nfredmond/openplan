@@ -1,9 +1,17 @@
 import { z } from "zod";
 import { bcaProjectPlaceSchema } from "./project-place";
 
-const text = z.string().trim().max(4000);
-const year = z.number().int().min(1900).max(2200);
-const value = z.number().finite().min(0).max(1e14);
+const upTo = (length: number) => z.string().trim().max(length, `Use no more than ${length.toLocaleString("en-US")} characters.`);
+const between = (low: number, high: number, message: string) => z.number().finite().min(low, message).max(high, message);
+const text = upTo(4000);
+const YEAR_RANGE = "Enter a year from 1900 to 2200.";
+const year = z.number().int(YEAR_RANGE).min(1900, YEAR_RANGE).max(2200, YEAR_RANGE);
+const value = between(0, 1e14, "Enter a number from 0 to 100 trillion.");
+const discountRate = between(0, 100, "Enter a percent from 0 to 100.");
+const change = between(-100, 100, "Enter a percent from -100 to 100.");
+const lowerBy = between(-100, 0, "Enter a percent from -100 to 0.");
+const higherBy = between(0, 300, "Enter a percent from 0 to 300.");
+const PRICE_FACTOR = "Enter a number above 0 and no more than 100.";
 const id = z.string().trim().min(1).max(100);
 export const BCA_UNITS = [
   "person-hour",
@@ -49,9 +57,9 @@ export const evidenceSchema = z
 export const flowSchema = z
   .object({
     id,
-    label: z.string().trim().max(200),
+    label: upTo(200),
     side: z.enum(["benefit", "cost"]),
-    component: z.string().trim().min(1).max(120).default("Whole project"),
+    component: upTo(120).min(1, "Name the project element.").default("Whole project"),
     category: z.enum(BCA_CATEGORIES),
     benefitDirection: z.enum(["reduction", "increase"]),
     unit: z.enum(BCA_UNITS),
@@ -59,17 +67,17 @@ export const flowSchema = z
     endYear: year,
     noBuild: value.nullable(),
     build: value.nullable(),
-    annualization: z.number().finite().min(0).max(8760).nullable(),
+    annualization: between(0, 8760, "Enter a number from 0 to 8,760.").nullable(),
     unitValue: value.nullable(),
     priceYear: year,
-    priceFactor: z.number().finite().positive().max(100).nullable(),
-    quantityGrowthPct: z.number().finite().min(-100).max(100),
-    realValueGrowthPct: z.number().finite().min(-100).max(100),
-    discountRatePct: z.number().finite().min(0).max(100).nullable(),
+    priceFactor: z.number().finite().positive(PRICE_FACTOR).max(100, PRICE_FACTOR).nullable(),
+    quantityGrowthPct: change,
+    realValueGrowthPct: change,
+    discountRatePct: discountRate.nullable(),
     sourceIds: z.array(id).max(30),
     parameterSourceId: id.nullable(),
     conversionSourceId: id.nullable(),
-    overlapGroup: z.string().trim().max(100),
+    overlapGroup: upTo(100),
     overlapResolution: text,
     rationale: text,
     // Explicit annual overrides support changing forecasts, hazard exposure and parameter schedules.
@@ -90,7 +98,7 @@ export const flowSchema = z
 export const bcaLegacyDocumentSchema = z
   .object({
     schemaVersion: z.literal(1),
-    title: z.string().trim().min(1).max(200),
+    title: upTo(200).min(1, "Enter a title."),
     projectId: z.string().uuid(),
     alternative: text,
     noBuildDescription: text,
@@ -104,7 +112,7 @@ export const bcaLegacyDocumentSchema = z
     startYear: year,
     openingYear: year,
     endYear: year,
-    discountRatePct: z.number().finite().min(0).max(100),
+    discountRatePct: discountRate,
     costConvention: z.enum(["capital-only", "all-costs"]),
     evidence: z.array(evidenceSchema).max(150),
     flows: z.array(flowSchema).max(150),
@@ -113,11 +121,11 @@ export const bcaLegacyDocumentSchema = z
     reviewNotes: text,
     sensitivity: z
       .object({
-        benefitLowPct: z.number().min(-100).max(0),
-        benefitHighPct: z.number().min(0).max(300),
-        costLowPct: z.number().min(-100).max(0),
-        costHighPct: z.number().min(0).max(300),
-        alternateDiscountRatePct: z.number().min(0).max(100),
+        benefitLowPct: lowerBy,
+        benefitHighPct: higherBy,
+        costLowPct: lowerBy,
+        costHighPct: higherBy,
+        alternateDiscountRatePct: discountRate,
         rationale: text,
       })
       .strict(),
@@ -133,17 +141,20 @@ export const bcaDocumentSchema = z.discriminatedUnion("schemaVersion", [
   .superRefine((doc, ctx) => {
     if (doc.schemaVersion === 2 && doc.projectPlace.projectId !== doc.projectId)
       ctx.addIssue({ code: "custom", message: "The place snapshot belongs to a different project.", path: ["projectPlace", "projectId"] });
-    if (
-      doc.endYear < doc.startYear ||
-      doc.endYear - doc.startYear > 100 ||
-      doc.openingYear < doc.startYear ||
-      doc.openingYear > doc.endYear
-    )
-      ctx.addIssue({
-        code: "custom",
-        message:
-          "Analysis years must include opening year and span no more than 101 years.",
-      });
+    // Each refusal names the box to change, so the screen can mark it. A year
+    // outside 1900 to 2200 already has its own refusal.
+    const refuse = (path: PropertyKey[], message: string) => ctx.addIssue({ code: "custom", path, message });
+    const readable = (...years: number[]) => years.every((entry) => year.safeParse(entry).success);
+    if (readable(doc.startYear, doc.endYear)) {
+      if (doc.endYear < doc.startYear)
+        refuse(["endYear"], "Choose a year no earlier than the first analysis year.");
+      else {
+        if (doc.endYear - doc.startYear > 100)
+          refuse(["endYear"], "The analysis can cover at most 101 years.");
+        if (readable(doc.openingYear) && (doc.openingYear < doc.startYear || doc.openingYear > doc.endYear))
+          refuse(["openingYear"], `Choose a year from ${doc.startYear} to ${doc.endYear}, the analysis years.`);
+      }
+    }
     for (const [name, rows] of [
       ["evidence", doc.evidence],
       ["flows", doc.flows],
@@ -154,28 +165,24 @@ export const bcaDocumentSchema = z.discriminatedUnion("schemaVersion", [
           message: `Duplicate ${name} identifiers.`,
         });
     }
-    for (const flow of doc.flows) {
-      if (
-        flow.startYear < doc.startYear ||
-        flow.endYear > doc.endYear ||
-        flow.endYear < flow.startYear
-      )
-        ctx.addIssue({
-          code: "custom",
-          message: `${flow.label || flow.id}: flow years extend outside the analysis. Costs must not be clipped.`,
-        });
-      if (
-        new Set(flow.annualOverrides.map((row) => row.year)).size !==
-          flow.annualOverrides.length ||
-        flow.annualOverrides.some(
-          (row) => row.year < flow.startYear || row.year > flow.endYear,
-        )
-      )
-        ctx.addIssue({
-          code: "custom",
-          message: `${flow.label || flow.id}: annual overrides must have unique years inside the flow period.`,
-        });
-    }
+    doc.flows.forEach((flow, index) => {
+      if (!readable(flow.startYear, flow.endYear, doc.startYear, doc.endYear)) return;
+      const name = flow.label ? `“${flow.label}”` : "This stream";
+      if (flow.startYear < doc.startYear)
+        refuse(["flows", index, "startYear"], `${name} starts before the first analysis year, ${doc.startYear}. Costs must not be clipped.`);
+      if (flow.endYear < flow.startYear)
+        refuse(["flows", index, "endYear"], `${name} ends before it starts.`);
+      else if (flow.endYear > doc.endYear)
+        refuse(["flows", index, "endYear"], `${name} ends after the last analysis year, ${doc.endYear}. Costs must not be clipped.`);
+      const years = flow.annualOverrides.map((row) => row.year);
+      years.forEach((entry, row) => {
+        if (!readable(entry)) return;
+        const path = ["flows", index, "annualOverrides", row, "year"];
+        if (years.indexOf(entry) !== row) refuse(path, `${name} already has an override for ${entry}.`);
+        else if (entry < flow.startYear || entry > flow.endYear)
+          refuse(path, `Choose a year from ${flow.startYear} to ${flow.endYear}, the years ${name} covers.`);
+      });
+    });
   });
 export type BcaDocument = z.infer<typeof bcaDocumentSchema>;
 export type BcaFlow = z.infer<typeof flowSchema>;

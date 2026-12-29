@@ -19,3 +19,11 @@ export function schemaRefusals(issues: readonly Refusal[], labels: Record<string
     return box ? `${box}: check this entry.` : "Check the entries.";
   }))];
 }
+
+/** The first reason for each refused box, by its path ("flows.0.endYear"), for showing beside that box. */
+export function refusalsByBox(issues: readonly Refusal[]): Record<string, string> {
+  const reasons: Record<string, string> = {};
+  for (const { path, message } of issues)
+    reasons[path.join(".")] ??= UNWRITTEN.test(message) ? "Check this entry." : message;
+  return reasons;
+}
