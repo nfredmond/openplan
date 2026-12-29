@@ -135,12 +135,20 @@ export function InvoiceRequestEditor({
   const [docsStatus, setDocsStatus] = useState<string | null>(null);
   const firstField = useRef<HTMLInputElement>(null);
   const docsField = useRef<HTMLSelectElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
 
   const isDraft = request.status === "draft";
   const formOpen = editing !== null && isDraft;
   const docsOpen = docsStatus !== null;
   useEffect(() => { if (formOpen) firstField.current?.focus(); }, [formOpen]);
   useEffect(() => { if (docsOpen) docsField.current?.focus(); }, [docsOpen]);
+  // Closing a form removes the button that had focus. Without this, a keyboard
+  // user is sent back to the top of a long page.
+  useEffect(() => {
+    if (wasOpen.current && !formOpen && !docsOpen) actions.current?.focus();
+    wasOpen.current = formOpen || docsOpen;
+  }, [formOpen, docsOpen]);
 
   if (!canWrite || request.status === "paid" || request.status === "rejected") return null;
 
@@ -249,7 +257,7 @@ export function InvoiceRequestEditor({
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div ref={actions} tabIndex={-1} role="group" aria-label={`Actions for ${request.invoice_number}`} className="flex flex-col gap-2">
       {docsStatus === null ? (
         <div className="flex flex-wrap gap-2">
           {isDraft && request.updated_at ? (

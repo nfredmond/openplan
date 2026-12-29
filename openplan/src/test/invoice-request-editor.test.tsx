@@ -59,6 +59,20 @@ describe("correcting a saved reimbursement request", () => {
     expect(screen.queryByLabelText("Gross amount")).toBeNull();
   });
 
+  it("keeps keyboard focus on the request when a form closes", async () => {
+    show();
+    openForm();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("group", { name: "Actions for INV-1" })).toHaveFocus();
+
+    fireEvent.click(screen.getByRole("button", { name: "Update document status" }));
+    expect(screen.getByLabelText("Supporting documents")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Supporting documents"), { target: { value: "complete" } });
+    answer({});
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("group", { name: "Actions for INV-1" })).toHaveFocus());
+  });
+
   it("does not count the same amount written another way as a change", () => {
     show();
     openForm();
