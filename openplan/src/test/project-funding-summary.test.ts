@@ -33,9 +33,14 @@ describe("the next obligation date", () => {
     expect(next([closed, { ...open, obligation_due_at: closed.obligation_due_at }]).title).toBe("B");
   });
 
-  it("keeps an award closed on or after its date, or on a day nobody recorded", () => {
-    expect(next([{ ...closed, closed_at: "2027-01-04T17:00:00Z" }, open] as Array<typeof open>).title).toBe("A");
-    expect(next([{ ...closed, closed_at: null }, open] as unknown as Array<typeof open>).title).toBe("A");
+  it("never calls a closed award the next obligation, even with no closure date", () => {
+    expect(next([{ ...closed, closed_at: "2027-01-04T17:00:00Z" }, open] as Array<typeof open>).title).toBe("B");
+    expect(next([{ ...closed, closed_at: null }, open] as unknown as Array<typeof open>).title).toBe("B");
+  });
+
+  it("asks for evidence when closure does not establish whether the date was met", () => {
+    const summary = buildProjectFundingStackSummary({ funding_need_amount: 100, local_match_need_amount: 0 }, [{ ...closed, closed_at: null }], [], []);
+    expect(buildProjectFundingProfileScan({ summary }).lanes.find(lane => lane.id === "obligation")).toMatchObject({ status: "unknown", statusLabel: "Check closed awards" });
   });
 
   it("keeps the date of an award with no current terms beside one that has them", () => {

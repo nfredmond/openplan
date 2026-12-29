@@ -1,7 +1,7 @@
-import { todayIn, verifiedTodayInWorkspace, type WorkspaceCalendarReader } from "@/lib/time/workspace-calendar";
-import { FUNDING_AWARD_CLOSED_SPENDING_STATUS } from "@/lib/programs/catalog";
+import { latestTodayAnywhere, todayIn, verifiedTodayInWorkspace, type WorkspaceCalendarReader } from "@/lib/time/workspace-calendar";
+import { FUNDING_AWARD_CLOSED_SPENDING_STATUS, fundingAwardObligationStanding } from "@/lib/programs/catalog";
 import { isRescindedAward } from "@/lib/grants/award-handoff";
-import { awardObligationMetOn } from "@/lib/projects/funding";
+import type { FundingAwardLike } from "@/lib/projects/funding";
 import { CLOSED_MILESTONE_STATUS } from "@/lib/work/deadlines";
 
 /**
@@ -40,6 +40,32 @@ function one(value: unknown): Row | null {
   return first && typeof first === "object" ? (first as Row) : null;
 }
 
+/**
+ * The date an award's obligation was met, or null (KI-2026-11-16-140). The
+ * award's own obligated-on date wins, because the award row, the worksheet and
+ * the pre-obligation warning read only that date (review 95); the completed
+ * obligation milestone's date counts when the award has none. Completing the
+ * milestone writes its date to an empty `obligated_on`, so the two agree. An
+ * award with either no longer has an obligation deadline ahead of it.
+ */
+export function awardObligationMetOn(award: FundingAwardLike): { date: string; source: "milestone" | "award" } | null {
+  if (!award.obligated_on && !award.obligation_completed_on) return null;
+  const today = award.obligationToday ?? latestTodayAnywhere();
+  if (award.obligated_on && award.obligated_on <= today) return { date: award.obligated_on, source: "award" };
+  if (award.obligation_completed_on && award.obligation_completed_on <= today) return { date: award.obligation_completed_on, source: "milestone" };
+  return null;
+}
+
+export function isClosedAward(status: unknown) {
+  return status === FUNDING_AWARD_CLOSED_SPENDING_STATUS;
+}
+
+/** No upcoming work on a closed award. Keep a past date for review if the evidence is inconclusive. */
+export function listedAwardObligation(award: Parameters<typeof fundingAwardObligationStanding>[0], now: Date) {
+  const standing = fundingAwardObligationStanding(award, now);
+  return standing.state === "open" || (standing.state === "review" && standing.pastDue) ? standing : null;
+}
+
 const text = (value: unknown) => (typeof value === "string" && value ? value : null);
 
 /** For an award row selecting `project_milestones(milestone_type, status, actual_date)` and, unless filtered on, `obligated_on`: the date it was met, or null. */
@@ -65,7 +91,7 @@ export function milestoneObligationMetOn(row: Row, obligationToday?: string): st
 function withdrawalReason(row: Row) {
   const award = one(row.funding_awards);
   if (award && isRescindedAward(award)) return "rescinded";
-  return row.milestone_type === "obligation" && award?.spending_status === FUNDING_AWARD_CLOSED_SPENDING_STATUS
+  return row.milestone_type === "obligation" && isClosedAward(award?.spending_status)
     ? "closed" : null;
 }
 

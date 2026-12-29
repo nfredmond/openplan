@@ -1,6 +1,6 @@
 import { fundingAwardEndsWork, fundingClosing, fundingDeadlineFacts, isApplicationOutstanding, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
-import { FUNDING_AWARD_CLOSED_SPENDING_STATUS, fundingAwardObligationStanding } from "@/lib/programs/catalog";
-import { awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded } from "@/lib/projects/award-obligation";
+import { FUNDING_AWARD_CLOSED_SPENDING_STATUS } from "@/lib/programs/catalog";
+import { listedAwardObligation, awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded } from "@/lib/projects/award-obligation";
 import { SUBMITTAL_AWARD_SELECT } from "@/lib/projects/submittal-award";
 import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { calendarDayOf, formatLongMoment, formatRecordedMoment, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -64,7 +64,7 @@ const text = (value: unknown) => (typeof value === "string" && value ? value : n
 
 /** `fundingAwardObligationStanding` for an award row as the database returns it. */
 export function awardObligationStanding(award: Row, now: Date) {
-  return fundingAwardObligationStanding(
+  return listedAwardObligation(
     {
       spendingStatus: text(award.spending_status),
       closureBasis: text(award.closure_basis),
@@ -155,7 +155,7 @@ export async function loadRecordReminderFacts(
     if (award.current_handoff_revision_id) return true;
     if (row.kind === "award_expenditure_due" && award.spending_status === FUNDING_AWARD_CLOSED_SPENDING_STATUS) return true;
     if (row.kind === "award_obligation_due" && (
-      awardRowObligationMet(award, today) || awardObligationStanding(award, now).state === "closed_before_deadline"
+      awardRowObligationMet(award, today) || !awardObligationStanding(award, now)
     )) return true;
     return dateMoved(row, award[dateColumn]);
   };
