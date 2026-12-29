@@ -337,6 +337,7 @@ export function ReportStandardDetail({
         basePath={`/reports/${report.id}`}
         searchParams={searchParams}
         ariaLabel="Report sections"
+        stripId="report-tabs"
         pageAnchors={REPORT_HEADER_ANCHORS}
       />
 
@@ -403,11 +404,6 @@ export function ReportStandardDetail({
         {report.latest_artifact_kind ? (
           <span className="module-inline-item">
             {report.latest_artifact_kind.toUpperCase()}
-          </span>
-        ) : null}
-        {project?.updated_at ? (
-          <span className="module-inline-item">
-            Project snapshot {formatWorkspaceRecordTime(project.updated_at, calendar)}
           </span>
         ) : null}
       </div>

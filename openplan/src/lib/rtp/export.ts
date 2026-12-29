@@ -9,6 +9,7 @@ import {
 } from "@/lib/reports/modeling-evidence";
 import {
   formatRtpChapterStatusLabel,
+  planReviewNow,
   formatRtpCycleStatusLabel,
   formatRtpDate,
   formatRtpPortfolioRoleLabel,
@@ -322,7 +323,7 @@ function buildRtpAdoptionRecordChecklist(input: {
 
   return [
     {
-      label: "Plan status",
+      label: "Recorded stage",
       status: formatRtpCycleStatusLabel(cycle.status),
       detail: cycle.status === "adopted" ? "" : "This plan is not adopted yet.",
     },
@@ -912,7 +913,7 @@ export function packetHeader(cycle: RtpExportCycle, documentTitle: string) {
     ${documentTitle === cycle.title ? "" : `<p>${esc(cycle.title)}</p>`}
     ${gaps.length ? `<p>${esc(`Not recorded: ${joinList(gaps)}.`)}</p>` : ""}
     <dl class="facts" style="margin: 18px 0 0;">
-      <div><dt>Status</dt><dd>${esc(formatRtpCycleStatusLabel(cycle.status))}</dd></div>
+      <div><dt>Recorded stage</dt><dd>${esc(formatRtpCycleStatusLabel(cycle.status))}</dd></div>
       ${cycle.geography_label?.trim() ? `<div><dt>Region</dt><dd>${esc(cycle.geography_label.trim())}</dd></div>` : ""}
       ${hasPlanYears(cycle) ? `<div><dt>Plan years</dt><dd>${cycle.horizon_start_year}–${cycle.horizon_end_year}</dd></div>` : ""}`;
 }
@@ -920,6 +921,9 @@ export function packetHeader(cycle: RtpExportCycle, documentTitle: string) {
 export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new Date().toISOString()): string {
   const { cycle, chapters, linkedProjects, campaigns } = input;
   const { bodies, stats, printedSections, enabledSectionKeys, composition, documentTitle, calendar } = buildRtpExportParts(input);
+  // Like the generation time, this moves with the clock. Keep it outside the plan comparison.
+  const review = planReviewNow(cycle, { calendar, campaigns, now: new Date(generatedAt) });
+  const reviewLabel = timesInUtc(calendar) ? review.label.replace(/ UTC$/, "") : review.label;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -1004,6 +1008,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
 <body>
   <main>
 ${packetHeader(cycle, documentTitle)}
+      <div><dt>Review at generation</dt><dd>${esc(reviewLabel)}</dd></div>
       <div><dt>Generated</dt><dd>${esc(formatRtpExportMoment(generatedAt, calendar))}</dd></div>${timesInUtc(calendar) ? `
       <div><dt>All times</dt><dd>UTC</dd></div>` : ""}
     </dl>

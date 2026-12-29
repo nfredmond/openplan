@@ -108,6 +108,15 @@ export function wallClockTimeOf(value: string | null | undefined, timeZone: stri
 }
 
 /**
+ * Legacy decision display convention only. Never infer a meeting's precision
+ * from a clock time. Meetings carry the original day explicitly.
+ */
+export function enteredDayOrTime(value: string, timeZone: string): string {
+  const day = calendarDayOf(value, timeZone);
+  return day && new Date(value).getTime() % 60_000 === 0 && wallClockTimeOf(value, timeZone) === "00:00" ? day : value;
+}
+
+/**
  * A stored value as a planner reads it on the workspace calendar, written as
  * `formatRecordStamp` writes every time: "Oct 10, 2026, 4:00 PM PDT". A
  * date-only value is the day alone, never shifted. `zoneNote` says after a time

@@ -2,7 +2,6 @@ import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/wo
 import { Clock3, Hash, Sparkles } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/state-block";
-import { titleize } from "@/lib/reports/catalog";
 import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import type { LinkedRunRow, ReportArtifact, ReportSectionRow, TypedRunCitation } from "./_types";
 
@@ -66,9 +65,6 @@ export function ReportCompositionAudit({
                 <h3 className="text-sm font-semibold tracking-tight">
                   {section.title}
                 </h3>
-                <p className="text-label text-muted-foreground">
-                  {titleize(section.section_key)}
-                </p>
               </div>
               <StatusBadge
                 tone={section.enabled ? "success" : "neutral"}

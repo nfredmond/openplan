@@ -279,6 +279,93 @@ describe("writeTextPdf typesetting", () => {
   });
 });
 
+describe("writeTextPdf tables", () => {
+  /** Every table string with where it starts and ends, read back from the page streams. */
+  function placed(blocks: PdfBlock[], pageSize: "letter" | "a4" = "letter") {
+    const out: Array<{ text: string; x: number; right: number; y: number; size: number }> = [];
+    let font: "F1" | "F2" = "F1";
+    let size = 0;
+    for (const match of asText(writeTextPdf(doc(blocks), { pageSize }).bytes)
+      .matchAll(/\/(F[12]) ([\d.]+) Tf|1 0 0 1 ([\d.]+) ([\d.]+) Tm\n\(((?:\\.|[^\\)])*)\) Tj/g)) {
+      if (match[1]) { font = match[1] as "F1" | "F2"; size = Number(match[2]); continue; }
+      const text = match[5].replace(/\\(\d{3})/g, (_all, octal) => octal === "226" ? "\u2013" : "?").replace(/\\(.)/g, "$1");
+      out.push({ text, x: Number(match[3]), right: Number(match[3]) + measureText(text, font, size), y: Number(match[4]), size });
+    }
+    return out.filter((line) => line.text !== "Test Packet" && !line.text.startsWith("Page "));
+  }
+  const MONEY = "$1,234,567,890.12";
+  const header: PdfBlock = { kind: "row", columnHeadings: true, cells: ["Period", "Revenue", "Capital", "Operations", "Maintenance", "Total cost", "Balance", "Status"] };
+
+  it.each(["letter", "a4"] as const)("keeps amounts and year ranges whole in eight columns beside a long name on %s", (pageSize) => {
+    const range = "(2026\u20132030)";
+    const lines = placed([
+      header,
+      { kind: "row", cells: [`Near-term investment period ${range}`, MONEY, MONEY, MONEY, MONEY, MONEY, `-${MONEY}`, "Costs exceed revenue"] },
+      { kind: "row", cells: ["Later", "$7,562,948.62", "$1.00", "", "$0.00", "$2.00", "$3.00", "Not recorded"] },
+    ], pageSize);
+    expect(lines.filter((line) => line.text === MONEY)).toHaveLength(5);
+    expect(lines.map((line) => line.text)).toEqual(expect.arrayContaining([`-${MONEY}`, "$7,562,948.62"]));
+    expect(lines.some((line) => line.text.includes(range))).toBe(true);
+    for (const word of ["Maintenance", "Operations", "investment"]) expect(lines.some((line) => line.text.includes(word))).toBe(true);
+
+    // Inside the margins, no cell over its neighbour, and type a reader can still read.
+    const right = pageSize === "letter" ? 562 : 545.28;
+    for (const line of lines) {
+      expect(line.right).toBeLessThanOrEqual(right);
+      expect(line.size).toBeGreaterThanOrEqual(6);
+      for (const other of lines) {
+        if (other !== line && other.y === line.y && other.x > line.x) expect(line.right).toBeLessThan(other.x);
+      }
+    }
+    // One table, one set of columns: a value sits under its heading even after an empty cell.
+    const at = (text: string) => lines.find((line) => line.text === text)!.x;
+    expect(at("$0.00")).toBe(at("Maintenance"));
+    expect(at("$2.00")).toBe(at("Total cost"));
+  });
+
+  it("stacks an A4 table when even six-point numbers cannot fit across the page", () => {
+    const amount = "$12,345,678,901,234.56";
+    const range = "(2026\u20132030)";
+    const lines = placed([header, { kind: "row", cells: [
+      "Capital improvement program " + range, ...Array(6).fill(amount), "Balanced",
+    ] }], "a4");
+    expect(lines.filter((line) => line.text === amount)).toHaveLength(6);
+    expect(lines.some((line) => line.text.includes(range))).toBe(true);
+    for (const line of lines) {
+      expect(line.x).toBeGreaterThanOrEqual(50);
+      expect(line.right).toBeLessThanOrEqual(545.28);
+      expect(line.size).toBeGreaterThanOrEqual(6);
+    }
+    for (const label of ["Revenue", "Capital", "Operations", "Maintenance", "Total cost", "Balance"]) {
+      const heading = lines.find((line) => line.text === label);
+      expect(lines.some((line) => line.text === amount && heading && line.y === heading.y && line.x > heading.x)).toBe(true);
+    }
+  });
+
+  it("leaves a table that fits at the body size and puts a total under its column", () => {
+    const lines = placed([
+      { kind: "row", cells: ["Item", "Rate", "Qty", "Amount"] },
+      { kind: "row", cells: ["Corridor survey", "", "2", "$900.00"] },
+      { kind: "row", cells: ["Total", "$900.50"], spans: [3, 1] },
+    ]);
+    expect(new Set(lines.map((line) => line.size))).toEqual(new Set([10]));
+    const at = (text: string) => lines.find((line) => line.text === text)!.x;
+    expect(at("2")).toBe(at("Qty"));
+    expect([at("$900.00"), at("$900.50")]).toEqual([at("Amount"), at("Amount")]);
+  });
+
+  it("breaks a long address, never the amount beside it", () => {
+    const url = `https://example.gov/${"segment".repeat(20)}`;
+    const lines = placed([
+      { kind: "row", cells: ["Source", "Amount", "Paid"] },
+      { kind: "row", cells: [url, MONEY, MONEY] },
+    ]);
+    expect(lines.filter((line) => line.text === MONEY)).toHaveLength(2);
+    expect(lines.filter((line) => /https|segment/.test(line.text)).map((line) => line.text).join("")).toBe(url);
+    for (const line of lines) expect(line.right).toBeLessThanOrEqual(562);
+  });
+});
+
 describe("writeTextPdf encoding", () => {
   it("renders WinAnsi punctuation as itself, not as a question mark", () => {
     const result = writeTextPdf(

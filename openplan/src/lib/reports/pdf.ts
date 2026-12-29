@@ -180,18 +180,14 @@ export function detectPdfEngineAvailability(): PdfEngineAvailability {
 }
 
 /**
- * The disclosure that travels INSIDE the document when Chrome was unavailable.
- *
- * It is the one disclosure that reaches a board meeting, so it leads with what
- * is NOT lost: every section is present. A reader must not be able to conclude
- * the packet was abridged.
+ * The line printed INSIDE the document when Chrome was unavailable. An agency
+ * hands the file to a board, so it says only what the reader is missing. The
+ * proven job definitions recognise a fallback PDF by its first sentence.
  */
 export const BUILTIN_PDF_NOTICE =
-  "Typeset by OpenPlan's built-in PDF writer because this deployment has no browser rendering " +
-  "engine. This is the complete written report (no section has been shortened or dropped), but " +
-  "photographs, charts, styled layout, and table " +
-  "rules from the HTML packet are not reproduced. Frozen image custody facts remain in the " +
-  "document and artifact record. Non-Latin scripts are not rendered.";
+  "Typeset by OpenPlan's built-in PDF writer. All text and numbers are here. Pictures and charts are not.";
+/** Added only when it happened. */
+export const BUILTIN_PDF_LETTERS_NOTICE = "Some letters could not be printed and appear as a question mark.";
 
 /**
  * Why the browser engine was not used, in words safe to log and store: the
@@ -255,23 +251,21 @@ export async function renderReportPdf(
   }
 
   const blocks = htmlToPdfBlocks(html);
-  const result = writeTextPdf(
-    {
-      title: options.title,
-      generatedAt: options.generatedAt,
-      blocks: [{ kind: "note", text: BUILTIN_PDF_NOTICE }, ...blocks],
-    },
-    {
-      pageSize: options.format === "A4" ? "a4" : "letter",
-      footerLabel: options.footerLabel,
-    }
-  );
+  const write = (disclosure: string) => ({
+    ...writeTextPdf(
+      { title: options.title, generatedAt: options.generatedAt, blocks: [{ kind: "note", text: disclosure }, ...blocks] },
+      { pageSize: options.format === "A4" ? "a4" : "letter", footerLabel: options.footerLabel }
+    ),
+    disclosure,
+  });
+  const plain = write(BUILTIN_PDF_NOTICE);
+  const result = plain.unsupportedCharacters.length > 0 ? write(`${BUILTIN_PDF_NOTICE} ${BUILTIN_PDF_LETTERS_NOTICE}`) : plain;
 
   return {
     bytes: result.bytes,
     engine: "builtin",
     pageCount: result.pageCount,
-    disclosure: BUILTIN_PDF_NOTICE,
+    disclosure: result.disclosure,
     engineFailure,
   };
 }

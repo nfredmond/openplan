@@ -136,22 +136,35 @@ export function htmlToPdfBlocks(html: string): PdfBlock[] {
   // Table state. A row collects its cells and emits once, so the columns stay
   // side by side instead of becoming N stray paragraphs.
   let rowCells: string[] | null = null;
+  let rowSpans: number[] = [];
+  let inTableHead = false;
+  /** The open cell's text, one entry per block inside it. An empty cell still holds its column. */
+  let cell: { text: string[]; span: number } | null = null;
   let repeatOnBreak = false;
   let keepHeadingsWithNext = false;
+
+  const closeCell = () => {
+    if (cell && rowCells) {
+      rowCells.push(cell.text.join("\n"));
+      rowSpans.push(cell.span);
+    }
+    cell = null;
+  };
 
   const flushText = () => {
     const text = normalize(buffer);
     buffer = "";
     if (!text) return;
 
-    if (rowCells !== null && (current.tag === "td" || current.tag === "th")) {
-      rowCells.push(text);
+    if (cell) {
+      cell.text.push(text);
       return;
     }
     if (rowCells !== null) {
       // Text directly inside a <tr> but outside a cell — keep it as a cell so
       // it is not silently dropped.
       rowCells.push(text);
+      rowSpans.push(1);
       return;
     }
 
@@ -224,9 +237,15 @@ export function htmlToPdfBlocks(html: string): PdfBlock[] {
     flushText();
 
     if (isClosing) {
+      if (tag === "td" || tag === "th" || tag === "tr") closeCell();
       if (tag === "tr" && rowCells !== null) {
-        if (rowCells.length > 0) {
-          blocks.push({ kind: "row", cells: rowCells, ...(repeatOnBreak ? { repeatOnBreak: true } : {}) });
+        if (rowCells.some(Boolean)) {
+          blocks.push({
+            kind: "row", cells: rowCells,
+            ...(inTableHead && rowCells.length > 1 ? { columnHeadings: true } : {}),
+            ...(rowCells.length > 1 && rowSpans.some((span) => span > 1) ? { spans: rowSpans } : {}),
+            ...(repeatOnBreak ? { repeatOnBreak: true } : {}),
+          });
         }
         rowCells = null;
       }
@@ -243,8 +262,15 @@ export function htmlToPdfBlocks(html: string): PdfBlock[] {
 
     if (tag === "tr") {
       rowCells = [];
+      rowSpans = [];
+      inTableHead = current.tag === "thead";
       // Only the explicit, single-row print heading supplied by the HTML builder.
       repeatOnBreak = current.tag === "thead" && /^<tr\s+data-pdf-repeat\s*>$/i.test(raw);
+    }
+
+    if (tag === "td" || tag === "th") {
+      closeCell();
+      cell = { text: [], span: Number(/\scolspan=["']?(\d+)/i.exec(raw)?.[1] ?? 1) || 1 };
     }
 
     stack.push(current);
@@ -254,6 +280,7 @@ export function htmlToPdfBlocks(html: string): PdfBlock[] {
   if (discardDepth === 0) buffer += html.slice(lastIndex);
   flushText();
 
+  closeCell();
   if (rowCells !== null && rowCells.length > 0) {
     blocks.push({ kind: "row", cells: rowCells });
   }

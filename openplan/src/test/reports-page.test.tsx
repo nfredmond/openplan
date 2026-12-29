@@ -539,6 +539,7 @@ describe("ReportsPage", () => {
     expect(screen.getByRole("link", { name: /^Funding not checked\s*1$/ })).toHaveAttribute("href", "/reports?freshness=funding");
     expect(screen.queryAllByRole("heading", { name: /^Packet (with|no)-funding$/ }).map((heading) => heading.textContent))
       .toEqual(rows.map((id) => `Packet ${id}`));
+    if (freshness === "funding") expect(document.body).toHaveTextContent("Showing 1 of 2 reports. Filtered by: Funding not checked.");
     // The queue offers the unchecked packet, and leaves the current one out.
     expect(screen.getByText("First action: compare funding for Packet with-funding")).toBeInTheDocument();
     expect(screen.queryByText(/First action: .* Packet no-funding/)).toBeNull();
@@ -1178,11 +1179,11 @@ describe("ReportsPage", () => {
 
     expect(screen.queryByText("No reports yet")).toBeNull();
     expect(screen.getByText("Report list unavailable")).toBeInTheDocument();
-    expect(screen.queryByText("No queued report packet work right now.")).toBeNull();
+    expect(screen.queryByText("No reports need work right now.")).toBeNull();
     expect(screen.queryByText(/Showing 0 of 0/)).toBeNull();
     expect(document.querySelectorAll('[aria-label="Report figures"] .figure-row-note')).toHaveLength(4);
     expect(screen.getAllByText("Not available").length).toBeGreaterThanOrEqual(4);
-    expect(screen.getByText(/do not regenerate on the strength of this screen/i)).toBeInTheDocument();
+    expect(screen.getByText(/does not mean there are none. Reload the page before making a new one/i)).toBeInTheDocument();
     expect(screen.getByText(/could not read this workspace's reports/i)).toBeInTheDocument();
   });
 

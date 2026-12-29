@@ -152,19 +152,23 @@ function problemWith(field: Field, text: string, details: Details): Problem | nu
 export function RtpCycleDetailsEditor(props: RtpCycleDetailsEditorProps) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [isRefreshing, startRefresh] = useTransition();
   const { formRef, triggerRef } = useInlineFormFocus<HTMLButtonElement>(isOpen);
 
   if (!isOpen) {
     return (
-      // Not `disabled` while the saved plan loads: that would drop the keyboard focus the closing form returns here.
-      <Button
-        ref={triggerRef} type="button" variant="outline" size="sm" className="aria-disabled:opacity-50"
-        aria-disabled={isRefreshing} onClick={() => { if (!isRefreshing) setIsOpen(true); }}
-      >
-        <PencilLine className="mr-1.5 h-4 w-4" />
-        {props.financialOnly ? "Edit base year and inflation" : "Edit plan details"}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {/* Not `disabled` while the saved plan loads: that would drop the keyboard focus the closing form returns here. */}
+        <Button
+          ref={triggerRef} type="button" variant="outline" size="sm" className="aria-disabled:opacity-50"
+          aria-disabled={isRefreshing} onClick={() => { if (!isRefreshing) { setSaved(false); setIsOpen(true); } }}
+        >
+          <PencilLine className="mr-1.5 h-4 w-4" />
+          {props.financialOnly ? "Edit base year and inflation" : "Edit plan details"}
+        </Button>
+        {saved ? <p role="status" className="text-xs text-muted-foreground">Saved.</p> : null}
+      </div>
     );
   }
   // Mounted on opening, so the form always starts from the plan as this page last read it.
@@ -174,6 +178,7 @@ export function RtpCycleDetailsEditor(props: RtpCycleDetailsEditorProps) {
       ref={formRef}
       onClose={() => setIsOpen(false)}
       onSaved={() => {
+        setSaved(true);
         setIsOpen(false);
         startRefresh(() => router.refresh());
       }}

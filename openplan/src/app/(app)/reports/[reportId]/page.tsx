@@ -1,3 +1,4 @@
+import { readMeeting } from "@/lib/projects/meeting-date";
 import { completeReportSourceReviewSummary, reportUncomparedSourceLabel, unassessedSourceLabels } from "@/lib/reports/source-review-posture";
 import { reportJurisdictionState } from "@/lib/reports/jurisdiction-freshness";
 import { objectRecord, type GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
@@ -14,7 +15,7 @@ import { planReviewNow, currentRtpSavedLabel } from "@/lib/rtp/catalog";
 import { loadReportPacketFreshness, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
 import { readSavedPortfolioFunding } from "@/lib/reports/rtp-packet-plan";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
+import { enteredDayOrTime, loadWorkspaceCalendar, UTC_TIME_ZONE, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
   buildProjectRecordEntry,
@@ -684,7 +685,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     projectRecordsSnapshot.some((item) => item.key === "meetings")
       ? supabase
           .from("project_meetings")
-          .select("id, title, meeting_at, created_at")
+          .select("id, title, notes, meeting_at, created_at")
           .eq("project_id", report.project_id)
           .order("meeting_at", { ascending: false, nullsFirst: false })
       : Promise.resolve({ data: [], error: null }),
@@ -817,8 +818,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     [
       "meetings",
       buildProjectRecordEntry(
-        (meetingsResult.data ?? []) as Array<ProjectRecordRow & { meeting_at: string | null }>,
-        (item) => item.meeting_at
+        (meetingsResult.data ?? []) as Array<ProjectRecordRow & { id: string; notes: string | null; meeting_at: string | null }>,
+        (item) => readMeeting(item).meeting_at
       ),
     ],
   ]);
@@ -934,8 +935,11 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       }
 
       if (item.value.latestAt !== currentEntry.latestAt) {
+        const recordDate = (at: string | null) => formatCompactDateTime(
+          at && item.key === "decisions" ? enteredDayOrTime(at, calendar?.timeZone ?? UTC_TIME_ZONE) : at, calendar
+        );
         timingChanges.push(
-          `${item.label}: ${formatCompactDateTime(item.value.latestAt, calendar)} -> ${formatCompactDateTime(currentEntry.latestAt, calendar)}.`
+          `${item.label}: ${recordDate(item.value.latestAt)} -> ${recordDate(currentEntry.latestAt)}.`
         );
       }
     }

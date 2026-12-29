@@ -70,6 +70,21 @@ describe("the RTP document's dates", () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it.each([
+    ["2027-04-01", "Public review opens May 1", "Public review opens May 1"],
+    ["2027-05-05", "Draft plan", "No campaign taking comments"],
+    ["2027-06-01", "Public review closed", "Public review closed"],
+  ])("distinguishes recorded stage from review at generation on %s", (day, draft, inReview) => {
+    vi.setSystemTime(new Date(day));
+    for (const status of ["draft", "public_review", "adopted", "archived"]) {
+      const cover = readerText(render(PACIFIC, { status })).split("At a glance")[0];
+      const settled = day === "2027-06-01" ? "Public review closed" : "Review dates have not passed";
+      expect(cover).toContain("Recorded stage");
+      expect(cover).toContain("Review at generation " + (status === "draft" ? draft : status === "public_review" ? inReview : settled));
+      expect(cover).not.toMatch(/set up|collect comments|link a campaign/i);
+    }
+  });
+
   it("prints the adoption target as the stored day, not the day before", () => {
     const text = readerText(render(PACIFIC));
     expect(text).toContain("Adoption target March 15, 2027");
@@ -156,7 +171,7 @@ describe("the RTP document's words", () => {
 
   it("states what is missing from the adoption record without telling staff what to do", () => {
     const text = readerText(render(PACIFIC));
-    expect(text).toContain("Plan status: Public Review This plan is not adopted yet.");
+    expect(text).toContain("Recorded stage: Public Review This plan is not adopted yet.");
     expect(text).toContain("Adoption and compliance chapter: Missing This plan has no adoption or compliance chapter.");
     expect(text).toContain("Chapters: 0 of 0 complete or ready for review This plan has no chapters yet.");
   });

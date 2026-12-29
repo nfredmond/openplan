@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/ui/state-block";
 import { fundingWords, GAP_LEAVES_OUT, noAmountNote, portfolioGapNotKnown, portfolioNeedNotSetCount, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import {
   buildRtpReleaseReviewSummary,
+  recordedPlanStage,
   formatRtpCycleStatusLabel,
   rtpCycleStatusTone,
   type RtpPublicReviewSummary,
@@ -161,17 +162,19 @@ export function RtpReportDetail({
     rtpSectionTitle(key, sections.find((section) => section.section_key === key)?.title);
   const driftItems = planChanges?.items ?? [];
   const changedDriftItems = driftItems.filter((item) => item.status !== "unchanged");
-  const savedReviewDetail = generationContext.publicReviewDetail === "Create one whole-cycle engagement campaign so planwide comments land on a single RTP review target."
-    ? "No campaign was linked for the whole plan."
-    : generationContext.publicReviewDetail;
   // "Public review active" was saved from the stage alone, and never said that review was open.
-  const stageOnly = (label: string | null) => label === "Public review active";
+  const stageOnly = generationContext.workflowLabel === "Public review active";
   const { campaignCounts, reviewNow } = currentContext;
   const releaseReviewSummary = buildRtpReleaseReviewSummary({
     packetFreshnessLabel: packetFreshness.label,
     publicReviewSummary: currentContext.publicReview,
     reviewNow,
   });
+  // The saved label names what was set up, not where review stood, so it is left out. Older packets saved a task as the detail.
+  const savedReview = [
+    generationContext.publicReviewLabel?.startsWith("Public review ") ? null : generationContext.publicReviewLabel && `${generationContext.publicReviewLabel}.`,
+    /^(Create|Set|Link) /.test(generationContext.publicReviewDetail ?? "") ? null : generationContext.publicReviewDetail,
+  ].filter((text) => text && text !== releaseReviewSummary.detail).join(" ");
 
   return (
     <section className="module-page grid-cols-1">
@@ -197,7 +200,7 @@ export function RtpReportDetail({
 
       <div className="space-y-3">
         <div className="flex flex-wrap gap-2">
-          {cycle ? <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{formatRtpCycleStatusLabel(cycle.status)}</StatusBadge> : null}
+          {cycle ? <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{recordedPlanStage(cycle.status)}</StatusBadge> : null}
           {report.latest_artifact_kind ? <StatusBadge tone="neutral">{report.latest_artifact_kind.toUpperCase()}</StatusBadge> : null}
           <StatusBadge tone={releaseReviewSummary.tone}>{releaseReviewSummary.label}</StatusBadge>
         </div>
@@ -308,18 +311,14 @@ export function RtpReportDetail({
                   </div>
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Workflow at generation</p>
-                    <p className="mt-2 text-sm font-semibold text-foreground">{stageOnly(generationContext.workflowLabel) ? formatRtpCycleStatusLabel("public_review") : generationContext.workflowLabel ?? "Unknown"}</p>
-                    {stageOnly(generationContext.workflowLabel) ? null : (
+                    <p className="mt-2 text-sm font-semibold text-foreground">{stageOnly ? formatRtpCycleStatusLabel("public_review") : generationContext.workflowLabel ?? "Unknown"}</p>
+                    {stageOnly ? null : (
                       <p className="mt-1 text-xs text-muted-foreground">{generationContext.workflowDetail ?? "No workflow detail captured."}</p>
                     )}
                   </div>
                 </div>
               ) : null}
-              {generationContext.publicReviewLabel ? (
-                <p className="mt-3 text-sm">Review at generation:{stageOnly(generationContext.publicReviewLabel) ? null : ` ${generationContext.publicReviewLabel}.`}
-                  {savedReviewDetail && savedReviewDetail !== releaseReviewSummary.detail ? ` ${savedReviewDetail}` : null}
-                </p>
-              ) : null}
+              {savedReview ? <p className="mt-3 text-sm">Review at generation: {savedReview}</p> : null}
               {generationContext.fundingSnapshot || currentContext.fundingSnapshot ? (
                 <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 [overflow-wrap:anywhere]">
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">

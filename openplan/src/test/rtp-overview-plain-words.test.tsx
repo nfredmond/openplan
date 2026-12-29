@@ -104,9 +104,9 @@ describe("the regional plan overview", () => {
       publicReviewOpenAt: "2027-01-01T00:00:00Z", publicReviewCloseAt: "2027-02-01T00:00:00Z",
     });
     const steps = (done?: Parameters<typeof buildRtpCycleWorkflowSummary>[0]["done"]) =>
-      buildRtpCycleWorkflowSummary({ status: "draft", readiness, done, reviewNow: planReviewNow({ status: "draft" }, { calendar: null, campaigns: [] }) }).actionItems;
-    expect(steps({ projects: false, chapters: false, engagement: false })).toEqual(["Link projects.", "Start the chapters.", "Set up public engagement."]);
-    expect(steps({ projects: true, chapters: true, engagement: false })).toEqual(["Set up public engagement."]);
+      buildRtpCycleWorkflowSummary({ status: "draft", readiness, done, reviewNow: planReviewNow({ status: "draft", public_review_open_at: "2099-01-01" }, { calendar: null, campaigns: [] }) }).actionItems;
+    expect(steps({ projects: false, chapters: false, engagement: false })).toEqual(["Link projects.", "Start the chapters.", "Link a campaign to this plan."]);
+    expect(steps({ projects: true, chapters: true, engagement: false })).toEqual(["Link a campaign to this plan."]);
     expect(steps({ projects: true, chapters: true, engagement: true })).toEqual([]);
     // A fact nobody read is not a step to do.
     expect(steps({ projects: undefined, chapters: false })).toEqual(["Start the chapters."]);

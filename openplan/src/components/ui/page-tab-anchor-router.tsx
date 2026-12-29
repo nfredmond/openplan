@@ -39,6 +39,7 @@ export function PageTabAnchorRouter<Key extends string>({
   tabs,
   activeKey,
   pageAnchors,
+  stripId,
 }: {
   tabs: readonly PageTabDefinition<Key>[];
   activeKey: Key;
@@ -48,8 +49,18 @@ export function PageTabAnchorRouter<Key extends string>({
    * reader on the tab they asked for.
    */
   pageAnchors?: readonly string[];
+  stripId?: string;
 }) {
   const router = useRouter();
+  const arrived = React.useRef(false);
+  React.useEffect(() => {
+    if (arrived.current || !stripId) return;
+    arrived.current = true;
+    const url = new URL(window.location.href);
+    if (!url.hash && url.searchParams.get(PAGE_TAB_QUERY_KEY) === activeKey) {
+      document.getElementById(stripId)?.scrollIntoView?.({ block: "start" });
+    }
+  }, [activeKey, stripId]);
 
   React.useEffect(() => {
     function openTabForLink(event: MouseEvent) {

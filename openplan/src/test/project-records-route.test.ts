@@ -1,3 +1,4 @@
+import { readMeeting } from "@/lib/projects/meeting-date";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -499,6 +500,21 @@ describe("POST /api/projects/[projectId]/records", () => {
       const meeting = await postRecord(jsonRequest({ recordType: "meeting", title: "Plan review", meetingAt: "2026-12-16" }), params);
       expect(meeting.status).toBe(201);
       expect(projectMeetingsInsertMock.mock.calls[0][0]).toMatchObject({ meeting_at: "2026-12-16T06:00:00.000Z" });
+    });
+
+    it("keeps an explicit day distinct from a meeting held at the same instant", async () => {
+      for (const meetingAt of ["2026-12-16", "2026-12-16T06:00:00.000Z"]) {
+        const result = await postRecord(jsonRequest({ recordType: "meeting", title: "Workshop", meetingAt, notes: "Agenda" }), params);
+        expect(result.status).toBe(201);
+      }
+      const [day, timed] = projectMeetingsInsertMock.mock.calls.map(([row]) => row);
+      expect(day.meeting_at).toBe(timed.meeting_at);
+      const row = { id: String(day.id), meeting_at: "2026-12-16T06:00:00+00:00", notes: String(day.notes) };
+      expect(readMeeting(row)).toMatchObject({ notes: "Agenda", meeting_at: "2026-12-16" });
+      expect(readMeeting({ ...row, id: "another" }).meeting_at).toBe(row.meeting_at);
+      expect(readMeeting({ ...row, meeting_at: "2026-12-16T07:00:00Z" }).meeting_at).toBe("2026-12-16T07:00:00Z");
+      expect(day.notes).not.toBe(timed.notes);
+      expect(timed.notes).toBe("Agenda");
     });
 
     it("leaves a full date and time exactly as sent, and a missing one empty", async () => {

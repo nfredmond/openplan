@@ -1,3 +1,4 @@
+import { meetingNotes } from "@/lib/projects/meeting-date";
 import { currentArtifactMetadata, GENERATED, EARLIER, LATER } from "./helpers/report-freshness-fixtures";
 vi.mock("server-only", () => ({}));
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
@@ -623,8 +624,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("next/link", () => ({
-  default: ({ href, children, ...props }: ComponentPropsWithoutRef<"a"> & { href: string }) => (
-    <a href={href} {...props}>
+  default: ({ href, children, scroll, ...props }: ComponentPropsWithoutRef<"a"> & { href: string; scroll?: boolean }) => (
+    <a href={href} data-scroll={scroll} {...props}>
       {children}
     </a>
   ),
@@ -4375,6 +4376,29 @@ describe("ProjectDetailPage", () => {
     // Once in its own list and once in the activity feed. A decision is a day in both.
     expect(screen.getAllByText(meetingTime)).toHaveLength(2);
     expect(screen.getAllByText(decisionDay)).toHaveLength(2);
+  });
+
+  it("keeps a day entered in UTC when the workspace moves to Pacific time", async () => {
+    const instant = "2026-12-10T00:00:00+00:00";
+    workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: "America/Los_Angeles", home_country_code: null }, error: null });
+    meetingsLimitMock.mockResolvedValue({
+      data: [{ id: "meeting-1", title: "Design sync", notes: meetingNotes("meeting-1", "Agenda", "2026-12-10", instant),
+        meeting_at: instant, attendees_summary: null, created_at: "2026-12-01T00:00:00+00:00" }],
+      error: null,
+    });
+    await renderPage("record");
+    expect(screen.getAllByText("Dec 10, 2026")).toHaveLength(2);
+    expect(document.body).not.toHaveTextContent("OpenPlan meeting v1");
+  });
+
+  it("keeps a real midnight meeting in its list and the activity feed", async () => {
+    workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: "America/Los_Angeles", home_country_code: null }, error: null });
+    meetingsLimitMock.mockResolvedValue({
+      data: [{ id: "meeting-1", title: "Design sync", notes: null, meeting_at: "2026-12-10T08:00:00+00:00", attendees_summary: null, created_at: "2026-12-01T00:00:00+00:00" }],
+      error: null,
+    });
+    await renderPage("record");
+    expect(screen.getAllByText("Dec 10, 2026, 12:00 AM PST")).toHaveLength(2);
   });
 
   // A failed read, and a saved zone the runtime rejects even though the home

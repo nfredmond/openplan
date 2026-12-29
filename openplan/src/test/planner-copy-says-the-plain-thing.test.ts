@@ -245,12 +245,13 @@ const BASELINE: Readonly<Record<string, number>> = {
   // put a `;` in that paragraph, so LOOKS_LIKE_CODE skipped it. Without the dash
   // the scan reads it, and its two uses ("nowhere to record revenue") are the verb.
   record: 168,
-  registry: 4,
+  // The plan list and Reports stopped calling themselves a registry, and Reports stopped naming the scenario spine.
+  registry: 1,
   resolve: 2,
   scaffold: 0,
   schema: 1,
   signal: 2,
-  spine: 2,
+  spine: 1,
   "study area": 17,
   submission: 2,
   surface: 1,
