@@ -765,25 +765,22 @@ describe("relaunching says whether anything will execute the run this time", () 
     vi.unstubAllEnvs();
   });
 
-  it("tells a deployment with no worker that the relaunch will not run either", async () => {
+  it("refuses the relaunch on a deployment that declares no worker, and queues nothing", async () => {
     vi.stubEnv("OPENPLAN_MODELING_WORKER", "absent");
     vi.stubEnv("OPENPLAN_MODELING_WORKER_URL", "");
     vi.stubEnv("OPENPLAN_MODELING_WORKER_TOKEN", "");
 
     const res = await relaunchRun(request(), routeContext());
-    const body = (await res.json()) as {
-      dispatch: { state: string };
-      executionOutlook: { state: string; headline: string; detail: string };
-    };
+    const body = (await res.json()) as { error: string; acknowledgementKey: string | null };
 
-    expect(res.status).toBe(200);
-    expect(body.dispatch).toEqual({ state: "not_configured" });
-    expect(body.executionOutlook.state).toBe("unattended");
-    expect(body.executionOutlook.headline).toMatch(/nothing on this openplan installation/i);
+    // The declaration stands even when the worker reports cannot be read, and
+    // nobody can acknowledge it away: nothing would ever run the queued work.
+    expect(res.status).toBe(409);
+    expect(body.error).toMatch(/declares that no AequilibraE worker exists/i);
+    expect(body.acknowledgementKey).toBeNull();
+    expect(runUpdateMock).not.toHaveBeenCalled();
     // Free product: the way out is an operator running a worker, never a purchase.
-    expect(`${body.executionOutlook.headline} ${body.executionOutlook.detail}`).not.toMatch(
-      /upgrade|subscription|billing|pricing|paid tier|contact sales/i
-    );
+    expect(body.error).not.toMatch(/upgrade|subscription|billing|pricing|paid tier|contact sales/i);
   });
 
   it("reads the deployment's own declaration rather than assuming it has none", async () => {
