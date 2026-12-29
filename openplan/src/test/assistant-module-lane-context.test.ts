@@ -477,7 +477,7 @@ describe("module lane loaders", () => {
       maxRows: 200,
       responses: {
         billing_invoice_records: {
-          data: manyOf(250, (index) => ({ funding_award_id: `award-${index}`, status: "submitted", amount: 1000, retention_amount: 100, net_amount: 900 })),
+          data: manyOf(250, (index) => ({ funding_award_id: `award-${index}`, funding_awards: { id: `award-${index}`, latest_handoff_revision_id: null, current_handoff_revision_id: null }, status: "submitted", amount: 1000, retention_amount: 100, net_amount: 900 })),
           error: null,
         },
         client_invoices: { data: manyOf(250, () => ({ status: "sent", total_amount: 10, currency_code: "USD" })), error: null },
@@ -516,7 +516,8 @@ describe("module lane loaders", () => {
   });
 
   it("invoicing: gives each currency its own total, in the answer and to the model", async () => {
-    const terms = { funding_award_id: "award-1", status: "submitted", retention_amount: "0.00", award_handoff_revision_id: "terms-1" };
+    const award = { funding_award_id: "award-1", funding_awards: { id: "award-1", latest_handoff_revision_id: "terms-1", current_handoff_revision_id: "terms-1" } };
+    const terms = { ...award, status: "submitted", retention_amount: "0.00", award_handoff_revision_id: "terms-1" };
     const supabase = createRecordingSupabase({
       workspaceId: "ws-currencies",
       responses: {
@@ -525,6 +526,8 @@ describe("module lane loaders", () => {
             { id: "r-1", ...terms, amount: "300.00", net_amount: "300.00", currency_code: "CAD" },
             { id: "r-2", funding_award_id: null, status: "approved_for_payment", amount: "40.00", retention_amount: "0.00", net_amount: "40.00" },
             { id: "r-3", ...terms, amount: "70.00", net_amount: "70.00", currency_code: null },
+            // Recorded before the award's terms were applied, so nothing on it says which currency it is in.
+            { id: "r-5", ...award, status: "submitted", amount: "1000.00", retention_amount: "0.00", net_amount: "1000.00", award_handoff_revision_id: null, currency_code: null },
             // Not yet sent, so it is not waiting for payment.
             { id: "r-4", ...terms, status: "internal_review", amount: "9.00", net_amount: "9.00", currency_code: "CAD" },
           ],
@@ -543,11 +546,11 @@ describe("module lane loaders", () => {
     const context = await loadLane("invoicing", supabase, "ws-currencies");
     const answer = ["invoicing-reimbursements", "invoicing-receivables"].map((workflow) => buildAssistantResponse(context, workflow).summary).join(" ");
     const model = buildAssistantChatContextLines(context).join("\n");
-    expect(answer).toContain("CA$300.00 and $40.00 in grant reimbursements is waiting for payment, on 2 invoices. 1 request left out: no award terms or currency to add it under.");
+    expect(answer).toContain("CA$300.00 and $40.00 in grant reimbursements is waiting for payment, on 2 invoices. 2 requests left out: no award terms or currency to add it under.");
     expect(answer).toContain("CA$500.00, $20.00 and 6.00 (no currency stated) in client invoices is sent and unpaid, on 3 invoices.");
-    expect(model).toContain("CA$300.00 and $40.00 net outstanding (1 request left out: no award terms or currency to add it under)");
+    expect(model).toContain("CA$300.00 and $40.00 net outstanding (2 requests left out: no award terms or currency to add it under)");
     expect(model).toContain("CA$500.00, $20.00 and 6.00 (no currency stated) sent and unpaid");
-    for (const text of [answer, model]) expect(text).not.toMatch(/\$410|\$340|\$526/);
+    for (const text of [answer, model]) expect(text).not.toMatch(/\$410|\$340|\$526|\$1,\d{3}/);
   });
 
   it("invoicing: separates funder reimbursements from client receivables", async () => {
@@ -556,7 +559,7 @@ describe("module lane loaders", () => {
       responses: {
         billing_invoice_records: {
           data: [
-            { id: "inv-1", funding_award_id: "award-1", status: "submitted", amount: 1000, retention_amount: 50, net_amount: 950 },
+            { id: "inv-1", funding_award_id: "award-1", funding_awards: { id: "award-1", latest_handoff_revision_id: null, current_handoff_revision_id: null }, status: "submitted", amount: 1000, retention_amount: 50, net_amount: 950 },
             { id: "inv-2", funding_award_id: "award-1", status: "paid", amount: 2000, net_amount: 1900 },
             { id: "inv-3", funding_award_id: null, status: "draft", amount: 500, net_amount: 500 },
           ],
@@ -1234,7 +1237,7 @@ describe("module lane projections carry the columns the prompt renders", () => {
   });
 
   it("invoicing projections", () => {
-    for (const column of ["funding_award_id", "status", "amount", "retention_amount", "net_amount", "award_handoff_revision_id", "handoff_applicable_revision_id", "currency_code"]) {
+    for (const column of ["funding_award_id", "status", "amount", "retention_amount", "net_amount", "award_handoff_revision_id", "handoff_applicable_revision_id", "currency_code", "funding_awards(id, latest_handoff_revision_id, current_handoff_revision_id)"]) {
       expect(MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS).toContain(column);
     }
     for (const column of ["status", "total_amount", "currency_code"]) {

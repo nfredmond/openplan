@@ -632,7 +632,7 @@ export function ProjectFundingPanel({
                               {awardInvoiceTotalsWithheldReason
                                 ? awardInvoiceTotalsWithheldReason
                                 : awardInvoices.length > 0
-                                ? `${awardInvoices.length} linked invoice record${awardInvoices.length === 1 ? "" : "s"} totaling ${requestTotalsText(awardInvoices, "requested")} net requested. ${requestsLeftOutText(awardInvoices)}${(awardInvoiceSummary?.rejectedCount ?? 0) > 0 ? ` ${requestTotalsText(awardInvoices, "rejected")} rejected, not counted.` : ""}`
+                                ? `${awardInvoices.length} linked invoice record${awardInvoices.length === 1 ? "" : "s"} totaling ${requestTotalsText(awardInvoices, "requested", [award])} net requested. ${requestsLeftOutText(awardInvoices, [award])}${(awardInvoiceSummary?.rejectedCount ?? 0) > 0 ? ` ${requestTotalsText(awardInvoices, "rejected", [award])} rejected, not counted.` : ""}`
                                 : "No invoice records are linked to this award yet."}
                             </p>
                           </div>

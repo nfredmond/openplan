@@ -13,6 +13,7 @@ import {
 import { RecordAssigneeControl } from "@/components/projects/record-assignee-control";
 import { RecordEditControl, type AwardChoice } from "@/components/projects/record-edit-control";
 import { requestsLeftOutText, requestTotalsText } from "@/lib/grants/reimbursement-summary";
+import type { RequestAward } from "@/lib/grants/award-currency";
 import type { BillingInvoiceRecordLike, BillingInvoiceSummary } from "@/lib/invoicing/invoice-records";
 import {
   DELIVERABLE_PACE_LABELS,
@@ -72,7 +73,7 @@ type ProjectDeliveryBoardProps = {
   /** Set when the complete invoice read came back short: invoice totals are withheld with this reason. */
   invoiceTotalsWithheldReason?: string | null;
   /** The invoice amounts are totaled from these, by currency; the counts come from `invoiceSummary`. */
-  projectInvoices: BillingInvoiceRecordLike[];
+  projectInvoices: Array<BillingInvoiceRecordLike & { fundingAward?: RequestAward }>;
   /**
    * ACCEPTED AND IGNORED. The invoice register moved to `ProjectInvoiceRegister`
    * so it sits with this project's funding. These two stay declared, and only
@@ -153,6 +154,7 @@ export function ProjectDeliveryBoard({
     (left, right) => Number(left.status === "complete") - Number(right.status === "complete")
   );
 
+  const invoiceAwards = projectInvoices.map((invoice) => invoice.fundingAward);
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
   const milestonesUnread = milestonesReadFailed || projectMilestonesPending;
   const submittalsUnread = submittalsReadFailed || projectSubmittalsPending;
@@ -222,7 +224,7 @@ export function ProjectDeliveryBoard({
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Outstanding invoices</p>
-            <p className="module-summary-value text-base leading-tight">{invoiceTotalsWithheldReason ? "Withheld" : requestTotalsText(projectInvoices, "outstanding")}</p>
+            <p className="module-summary-value text-base leading-tight">{invoiceTotalsWithheldReason ? "Withheld" : requestTotalsText(projectInvoices, "outstanding", invoiceAwards)}</p>
             <p className="module-summary-detail">{invoiceTotalsWithheldReason ?? `${invoiceSummary.submittedCount} in review or awaiting payment.`}</p>
           </div>
           <div className="module-summary-card">
@@ -302,7 +304,7 @@ export function ProjectDeliveryBoard({
               {invoiceTotalsWithheldReason
                 ? invoiceTotalsWithheldReason
                 : invoiceSummary.totalCount
-                ? `${requestTotalsText(projectInvoices, "paid")} paid · ${invoiceSummary.overdueCount} overdue. Net requested ${requestTotalsText(projectInvoices, "requested")}. ${requestsLeftOutText(projectInvoices)}${invoiceSummary.rejectedCount > 0 ? ` ${requestTotalsText(projectInvoices, "rejected")} rejected, not counted.` : ""}`
+                ? `${requestTotalsText(projectInvoices, "paid", invoiceAwards)} paid · ${invoiceSummary.overdueCount} overdue. Net requested ${requestTotalsText(projectInvoices, "requested", invoiceAwards)}. ${requestsLeftOutText(projectInvoices, invoiceAwards)}${invoiceSummary.rejectedCount > 0 ? ` ${requestTotalsText(projectInvoices, "rejected", invoiceAwards)} rejected, not counted.` : ""}`
                 : "Add invoices as you bill for project work."}
             </p>
             <div className="mt-3">

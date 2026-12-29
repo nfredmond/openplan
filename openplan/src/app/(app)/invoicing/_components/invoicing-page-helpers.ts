@@ -6,7 +6,7 @@ import {
   type FundingAwardSubstantiationReadiness,
   type FundingAwardSubstantiationSummary,
 } from "@/lib/invoicing/invoice-records";
-import { formatCurrencyTotals } from "@/lib/grants/award-currency";
+import { formatCurrencyTotals, type RequestAward } from "@/lib/grants/award-currency";
 import { awardsLeftOutText, CURRENCIES_NOT_ADDED } from "@/lib/grants/award-handoff";
 import { requestTotals, type RequestFigure } from "@/lib/grants/reimbursement-summary";
 import { formatMoney } from "@/lib/money/format";
@@ -135,20 +135,20 @@ export function formatCurrency(value: number): string {
 }
 
 /** A register figure, net: one entry for each currency, or "Unassessed" when nothing could be added. */
-export function registerFigures(records: BillingInvoiceRecordLike[], figure: RequestFigure): string[] {
-  const { totals } = requestTotals(records, figure);
+export function registerFigures(records: BillingInvoiceRecordLike[], figure: RequestFigure, awards: readonly RequestAward[]): string[] {
+  const { totals } = requestTotals(records, figure, awards);
   return totals.length ? totals.map((total) => formatCurrencyTotals([total])) : [formatCurrencyTotals([])];
 }
 
 /** Why a register shows more than one figure for a label, and which requests are in none. */
-export function registerFigureNotes(records: BillingInvoiceRecordLike[]): string[] {
-  const { totals, leftOut } = requestTotals(records, "requested");
+export function registerFigureNotes(records: BillingInvoiceRecordLike[], awards: readonly RequestAward[]): string[] {
+  const { totals, leftOut } = requestTotals(records, "requested", awards);
   return [...(totals.length > 1 ? [CURRENCIES_NOT_ADDED] : []), ...leftOut.map((item) => awardsLeftOutText(item, "request"))];
 }
 
 /** What the funder refused, or null when part of it cannot be added up. */
-export function rejectedFigure(records: BillingInvoiceRecordLike[]): string | null {
-  const { totals, leftOut } = requestTotals(records.filter((record) => record.status === "rejected"), "rejected");
+export function rejectedFigure(records: BillingInvoiceRecordLike[], awards: readonly RequestAward[]): string | null {
+  const { totals, leftOut } = requestTotals(records.filter((record) => record.status === "rejected"), "rejected", awards);
   return leftOut.length ? null : formatCurrencyTotals(totals);
 }
 

@@ -22,6 +22,7 @@ import {
   CURRENT_TERMS_SELECT, checkedFundingRead, comparableAwardFunding, comparableFundingTotals, isRescindedAward,
   type AwardsLeftOut, type ComparableAward,
 } from "@/lib/grants/award-handoff";
+import type { RequestAward } from "@/lib/grants/award-currency";
 import { requestTotals } from "@/lib/grants/reimbursement-summary";
 import { groupByCurrency } from "@/lib/money/currency-mix";
 import { moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
@@ -540,7 +541,7 @@ export const MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS =
 export const MODULE_LANE_FUNDING_AWARD_COLUMNS =
   `id, title, awarded_amount, match_amount, currency_code, current_handoff_revision_id, latest_handoff_revision_id, funding_opportunity_id, spending_status, risk_flag, updated_at, ${CURRENT_TERMS_SELECT}`;
 export const MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS =
-  "id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, due_date";
+  "id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, due_date, funding_awards(id, latest_handoff_revision_id, current_handoff_revision_id)";
 export const MODULE_LANE_CLIENT_INVOICE_COLUMNS = "id, status, total_amount, currency_code, due_date";
 export const MODULE_LANE_ENGAGEMENT_CAMPAIGN_COLUMNS =
   "id, title, status, allow_public_submissions, submissions_closed_at, updated_at";
@@ -1774,6 +1775,7 @@ async function loadInvoicingLaneSummary(
 
   const reimbursementRows = (reimbursementResult?.data ?? []) as Array<BillingInvoiceRecordLike & {
     funding_award_id: string | null;
+    funding_awards?: RequestAward | RequestAward[];
   }>;
   const receivableRows = (receivableResult?.data ?? []) as Array<{
     id: string;
@@ -1802,7 +1804,7 @@ async function loadInvoicingLaneSummary(
           approvedForPayment: countReimbursement("approved_for_payment"),
           paid: countReimbursement("paid"),
           rejected: countReimbursement("rejected"),
-          outstandingNet: requestTotals(waiting, "outstanding"),
+          outstandingNet: requestTotals(waiting, "outstanding", waiting.flatMap((row) => row.funding_awards ?? [])),
         },
     receivables: receivableFailed
       ? null

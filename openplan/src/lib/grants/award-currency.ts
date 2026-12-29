@@ -18,7 +18,7 @@ export function formatCurrencyTotals(totals: ReadonlyArray<{ amount: ExactMoneyA
   return totals.map(({ amount, currency }) => formatMoney(amount, { precision: "cents", currency })).join(" and ") || "Unassessed";
 }
 
-type RequestAward = Pick<ComparableAward, "latest_handoff_revision_id" | "current_handoff_revision_id"> | null | undefined;
+export type RequestAward = Pick<ComparableAward, "id" | "latest_handoff_revision_id" | "current_handoff_revision_id"> | null | undefined;
 
 /**
  * The currency one reimbursement request is shown in, or null when it is not

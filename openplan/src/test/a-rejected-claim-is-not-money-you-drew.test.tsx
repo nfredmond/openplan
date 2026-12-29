@@ -272,6 +272,7 @@ describe("finding B — a rejected claim is excluded from every 'requested' figu
         uninvoicedCommittedAmount={uninvoicedCommittedAmount}
         awardWatchCount={0}
         linkedInvoices={INVOICE_ROWS as Loose}
+        fundingAwards={[AWARD_ROW] as Loose}
         reimbursementComposerStack={null}
         reimbursementProfile={null}
         activeFocusedProjectId={null}
@@ -314,7 +315,7 @@ describe("finding B — a rejected claim is excluded from every 'requested' figu
         project={{ id: PROJECT_ID, workspace_id: WORKSPACE_ID, name: "Ridge Corridor", delivery_phase: "delivery" } as ProjectRow}
         projectControlsSummary={controlsSummary}
         invoiceSummary={controlsSummary.invoiceSummary}
-        projectInvoices={INVOICE_ROWS}
+        projectInvoices={INVOICE_ROWS.map((row) => ({ ...row, fundingAward: AWARD_ROW as Loose }))}
         recommendedReport={null}
         firstBlockedMilestone={null}
         firstOverdueMilestone={null}
@@ -341,8 +342,9 @@ describe("finding B — a rejected claim is excluded from every 'requested' figu
 
   it("the project's request list totals each currency, so one request under award terms never blanks the rest", () => {
     const bound = { award_handoff_revision_id: "revision-1", currency_code: "CAD", status: "submitted", retention_amount: "0.00" };
-    const rows = [...INVOICE_ROWS, { ...INVOICE_ROWS[0], ...bound, id: "bound", amount: "40.00", net_amount: "40.00" },
-      { ...INVOICE_ROWS[0], ...bound, id: "bad", amount: "40.00", net_amount: "30.00" }];
+    const ordinary = INVOICE_ROWS.map((row) => ({ ...row, fundingAward: AWARD_ROW }));
+    const rows = [...ordinary, { ...ordinary[0], ...bound, id: "bound", amount: "40.00", net_amount: "40.00" },
+      { ...ordinary[0], ...bound, id: "bad", amount: "40.00", net_amount: "30.00" }];
     render(<ProjectInvoiceRegister invoiceSummary={summarizeBillingInvoiceRecords(rows)} projectInvoicesPending={false}
       projectInvoices={rows as Loose} prioritizedProjectInvoices={rows as Loose} />);
     expect(screen.getByText(/^Outstanding /)).toHaveTextContent(/^Outstanding CA\$40\.00 and \$[\d,.]+$/);

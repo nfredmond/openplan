@@ -421,7 +421,7 @@ describe("invoicing lane operations", () => {
     billing_invoice_records: {
       data: [
         { id: "inv-1", funding_award_id: null, status: "draft", amount: 500, net_amount: 500 },
-        { id: "inv-2", funding_award_id: "award-1", status: "submitted", amount: 1000, retention_amount: 50, net_amount: 950 },
+        { id: "inv-2", funding_award_id: "award-1", funding_awards: { id: "award-1", latest_handoff_revision_id: null, current_handoff_revision_id: null }, status: "submitted", amount: 1000, retention_amount: 50, net_amount: 950 },
         { id: "inv-3", funding_award_id: null, status: "draft", amount: 700, net_amount: 700 },
       ],
       error: null,

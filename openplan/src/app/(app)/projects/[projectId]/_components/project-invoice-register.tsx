@@ -54,6 +54,7 @@ export function ProjectInvoiceRegister({
   /** Set when the complete invoice read came back short: the badges' totals are withheld with this reason. */
   totalsWithheldReason?: string | null;
 }) {
+  const awards = projectInvoices.map((invoice) => invoice.fundingAward);
   return (
     <article id="project-invoices" className="module-section-surface scroll-mt-24">
       <div className="module-section-header">
@@ -72,8 +73,8 @@ export function ProjectInvoiceRegister({
         <div className="mt-4 flex flex-wrap gap-2">
           <StatusBadge tone={invoiceSummary.overdueCount > 0 ? "danger" : "info"}>{invoiceSummary.overdueCount} overdue</StatusBadge>
           <StatusBadge tone="neutral">{invoiceSummary.submittedCount} in review/payment</StatusBadge>
-          <StatusBadge tone="info">Outstanding {requestTotalsText(projectInvoices, "outstanding")}</StatusBadge>
-          <span className="text-sm text-muted-foreground">{requestsLeftOutText(projectInvoices)}</span>
+          <StatusBadge tone="info">Outstanding {requestTotalsText(projectInvoices, "outstanding", awards)}</StatusBadge>
+          <span className="text-sm text-muted-foreground">{requestsLeftOutText(projectInvoices, awards)}</span>
         </div>
       )}
       {projectInvoicesPending ? (
