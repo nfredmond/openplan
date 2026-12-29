@@ -14,7 +14,9 @@ import { ClosedCampaignPage, closedCampaignTitle } from "../closed-campaign";
 import { PORTAL_LOCALE_QUERY_PARAM } from "@/lib/engagement/portal-i18n/locales";
 import {
   portalRequestedLocale,
+  portalRequestedView,
   portalSearchString,
+  portalSearchStringWithoutView,
   type PortalSearchParams,
 } from "@/lib/engagement/portal-search-params";
 import { createPortalTranslator } from "@/lib/engagement/portal-i18n/translator";
@@ -158,7 +160,9 @@ export default async function PublicEngagementAboutPage({
   const { bundle } = loaded;
 
   const search = searchStringFrom(resolvedSearch);
-  const mapHref = search ? `/engage/${shareToken}?${search}` : `/engage/${shareToken}`;
+  // The way back to the map does not carry which part of this page was open.
+  const mapSearch = portalSearchStringWithoutView(resolvedSearch);
+  const mapHref = mapSearch ? `/engage/${shareToken}?${mapSearch}` : `/engage/${shareToken}`;
 
   return (
     <PortalContextPage
@@ -166,6 +170,7 @@ export default async function PublicEngagementAboutPage({
       backHref={mapHref}
       languagePickerPathname={`/engage/${shareToken}/about`}
       languagePickerSearch={search}
+      initialView={portalRequestedView(resolvedSearch)}
     />
   );
 }

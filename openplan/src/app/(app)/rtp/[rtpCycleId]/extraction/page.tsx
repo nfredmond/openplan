@@ -572,7 +572,7 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
                       <p className="text-label text-muted-foreground">
                         {run.source_method === "manual_retained_page" ? "Manually entered from a retained source page · " : ""}
                         Read {formatWorkspaceTime(run.created_at, calendar)}
-                        {run.extraction_source === "ocr" ? " · text recognised from a scan" : ""}
+                        {run.extraction_source === "ocr" ? " · text recognized from a scan" : ""}
                       </p>
                       {run.source_method === "manual_retained_page" ? <details className="text-xs text-muted-foreground">
                         <summary>Retained source identity</summary>

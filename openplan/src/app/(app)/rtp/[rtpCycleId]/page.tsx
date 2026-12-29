@@ -97,6 +97,8 @@ import { RtpCycleOverviewSummary } from "./_components/rtp-cycle-overview-summar
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { CAMPAIGN_ITEM_SUMMARY_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 import { isUuid } from "@/lib/uuid";
+import { loadPublicCommentLinks, type PublicCommentLinkSupabaseLike } from "@/lib/engagement/public-comment-link";
+import { publicPlanInvitesComments } from "@/lib/rtp/public-review-window";
 import { loadRtpCycleRecordForRequest } from "./_components/rtp-cycle-record-for-request";
 
 type RouteContext = {
@@ -422,6 +424,32 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   }
 
   const campaignsState = classifyRead(reads, "the engagement campaigns for this cycle", campaignsResult);
+
+  /*
+    NOWHERE TO COMMENT. The public plan page tells residents review is open and
+    then looks for a comment page. When it finds none, staff are told here. Both
+    the question and the answer come from the same helpers the public page uses,
+    so the two cannot disagree. A failed read is not "none": it gives no warning
+    and is disclosed with the page's other failed reads.
+  */
+  const commentPlaceNow = new Date();
+  const commentPlaceRead = publicPlanInvitesComments({
+    status: cycle.status,
+    openAt: cycle.public_review_open_at,
+    closeAt: cycle.public_review_close_at,
+    now: commentPlaceNow,
+  })
+    ? await loadPublicCommentLinks(supabase as unknown as PublicCommentLinkSupabaseLike, {
+        cycleId: cycle.id,
+        workspaceId: cycle.workspace_id,
+        now: commentPlaceNow,
+      })
+    : null;
+  const residentsHaveNowhereToComment =
+    commentPlaceRead !== null &&
+    !reads.check("where residents can comment on this plan", commentPlaceRead.result) &&
+    campaignsState !== "failed" &&
+    commentPlaceRead.links.length === 0;
   const engagementCampaigns = campaignsResult.error
     ? []
     : ((campaignsResult.data ?? []) as EngagementCampaignRow[]).map((campaign) => ({
@@ -695,6 +723,21 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         calendar={calendar}
         canSet={canAccessWorkspaceAction("workspace.configure", membership.role)}
       />
+
+      {residentsHaveNowhereToComment ? (
+        <StateBlock
+          tone="warning"
+          title="Residents have nowhere to comment online"
+          description="Public review is open, but no campaign for this plan is taking comments."
+          action={
+            activeTab === "comments" ? undefined : (
+              <Link href={`/rtp/${cycle.id}?${PAGE_TAB_QUERY_KEY}=comments`} className="module-inline-action">
+                Open Comments
+              </Link>
+            )
+          }
+        />
+      ) : null}
 
       <PageTabNav tabs={cycleTabs} activeKey={activeTab} basePath={`/rtp/${cycle.id}`} searchParams={resolvedSearchParams} ariaLabel="RTP cycle sections" />
 

@@ -641,7 +641,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
               ? "Year-of-expenditure dollars"
               : "Constant dollars: no inflation rate recorded"
           )}</p>
-    <p>${esc(describeRtpFiscalConstraint(fiscal))}</p>
+    <p>${esc(describeRtpFiscalConstraint(fiscal, { audience: "public" }))}</p>
     ${
       fiscal.bands.length > 0
         ? `<div class="financial-table-wrap" role="region" aria-label="Revenue and costs by period" tabindex="0"><table class="financial-table"><thead><tr><th>Period</th><th>Revenue</th><th>Projects</th><th>O&amp;M</th><th>Balance</th></tr></thead><tbody>${fiscal.bands

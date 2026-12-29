@@ -303,7 +303,7 @@ export function EngagementContextLayersPanel({
               maxLength={120}
             />
             <p className="mt-1 text-xs text-muted-foreground">
-              This is what participants read in the map legend. An unlabelled line tells them nothing.
+              This is what participants read in the map legend. An unlabeled line tells them nothing.
             </p>
           </FormField>
 
@@ -314,7 +314,7 @@ export function EngagementContextLayersPanel({
             <Textarea
               id="context-layer-description"
               rows={2}
-              placeholder="Centreline as designed at 30% plans"
+              placeholder="Centerline as designed at 30% plans"
               value={description}
               onChange={(event) => setDescription(event.target.value)}
               maxLength={2000}

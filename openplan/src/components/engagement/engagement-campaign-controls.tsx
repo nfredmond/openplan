@@ -623,7 +623,7 @@ export function EngagementCampaignControls({
               {framing.origin === "none" ? (
                 <p className="text-sm text-muted-foreground">
                   Until an area is set, the first resident to open this campaign sees the whole
-                  country and has to find their own neighbourhood before they can say anything.
+                  country and has to find their own neighborhood before they can say anything.
                 </p>
               ) : null}
             </div>

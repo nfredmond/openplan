@@ -16,6 +16,7 @@ process.env.TZ = "America/Los_Angeles";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildRtpExportHtml, type RtpExportHtmlInput } from "@/lib/rtp/export";
+import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 const PACIFIC: WorkspaceCalendar = { timeZone: "America/Los_Angeles", source: "workspace_setting" };
@@ -23,7 +24,8 @@ const NO_ZONE_SET: WorkspaceCalendar = { timeZone: "UTC", source: "utc_fallback"
 
 function render(
   calendar: WorkspaceCalendar | null | undefined,
-  cycle: Partial<RtpExportHtmlInput["cycle"]> = {}
+  cycle: Partial<RtpExportHtmlInput["cycle"]> = {},
+  options: RtpExportHtmlInput["options"] = {}
 ): string {
   const input: RtpExportHtmlInput = {
     priorityCriteria: [],
@@ -50,7 +52,7 @@ function render(
       { id: "c1", title: "Draft plan open house", status: "open", engagement_type: "map_comment", summary: null, rtp_cycle_chapter_id: null },
       { id: "c2", title: "Transit chapter survey", status: "open", engagement_type: "survey", summary: null, rtp_cycle_chapter_id: "chapter-1" },
     ],
-    options: calendar === undefined ? {} : { calendar },
+    options: calendar === undefined ? options : { ...options, calendar },
   };
   return buildRtpExportHtml(input);
 }
@@ -186,6 +188,63 @@ describe("the RTP document's words", () => {
       "Setup still needed",
     ]) {
       expect(text, gone).not.toContain(gone);
+    }
+  });
+
+  it("states what the financial element is missing without telling staff what to do", () => {
+    const period = {
+      id: "band-1",
+      label: "Near term",
+      startYear: 2027,
+      endYear: 2050,
+      escalationTargetYear: null,
+      costEstimateBasis: "itemized" as const,
+      sortOrder: 0,
+    };
+    const nothingEntered = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026,
+      annualInflationRate: null,
+      bands: [],
+      lines: [],
+      projects: [],
+    });
+    const noRevenue = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026,
+      annualInflationRate: null,
+      bands: [period],
+      lines: [],
+      projects: [],
+    });
+
+    const empty = readerText(render(PACIFIC, {}, { fiscalConstraint: nothingEntered }));
+    expect(empty).toContain("The agency has not published costs and revenue for this plan yet.");
+    const partial = readerText(render(PACIFIC, {}, { fiscalConstraint: noRevenue }));
+    expect(partial).toContain("The agency has not published expected revenue for this plan yet");
+    // A packet prints its project list with a cost subtotal, so a plan with a
+    // priced project and no periods must not say no costs are published.
+    const pricedNoPeriods = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026,
+      annualInflationRate: null,
+      bands: [],
+      lines: [],
+      projects: [
+        {
+          linkId: "link-1",
+          projectId: "project-1",
+          projectName: "Main Street",
+          portfolioRole: "constrained",
+          horizonBandId: null,
+          estimatedCost: 12_000_000,
+          costBasisYear: 2026,
+        },
+      ],
+    });
+    const priced = readerText(render(PACIFIC, {}, { fiscalConstraint: pricedNoPeriods }));
+    expect(priced).not.toContain("The agency has not published costs and revenue for this plan yet.");
+    expect(priced).toContain("The agency has not published the periods this plan");
+    expect(priced).toContain("1 project in the constrained program is not assigned to a funding period");
+    for (const text of [empty, partial, priced]) {
+      expect(text).not.toMatch(/Add the periods|Zero revenue|No revenue assumptions have been recorded/);
     }
   });
 

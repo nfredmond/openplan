@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { buildRtpChapterFacts } from "@/lib/rtp/narrative-facts";
-import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
+import { buildRtpFiscalConstraint, describeRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary } from "@/lib/rtp/catalog";
 
 /**
@@ -112,6 +112,21 @@ describe("RTP chapter facts carry the cycle's fiscal verdict", () => {
     // stop, so the prohibition has to name that claim, not gesture at it.
     expect(fiscal).toMatch(/Do not state or imply that this plan is fiscally constrained/);
     expect(fiscal).toMatch(/revenues cover programmed costs/);
+  });
+
+  /*
+    A chapter is written for the published plan. The fact used the planner's
+    sentence, so "Add the periods this plan programs money across" could be
+    drafted into a chapter while the packet and the public page said it in
+    words for residents.
+  */
+  it("gives the model the sentence residents read, with no instruction to staff", () => {
+    const fiscal = factsWith(EMPTY_PLAN_VERDICT).find((claim) =>
+      claim.startsWith("Fiscal constraint finding")
+    );
+
+    expect(fiscal).toContain(describeRtpFiscalConstraint(EMPTY_PLAN_VERDICT, { audience: "public" }));
+    expect(fiscal).not.toMatch(/Add the periods|Zero revenue/);
   });
 
   /**

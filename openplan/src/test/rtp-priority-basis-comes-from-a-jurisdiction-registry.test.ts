@@ -159,6 +159,11 @@ describe("the resolved framework, not the module, decides what a plan cites", ()
     // The disclosure has to tell a planner how to fix it, or the withheld
     // citation reads as a product limitation rather than a missing input.
     expect(describeRtpPriorityFrameworkBinding(binding).action).toBeTruthy();
+    // The published plan shows `publicDetail`. A resident is told what the plan
+    // does not state, not about a workspace or what OpenPlan could not work out.
+    const { publicDetail } = describeRtpPriorityFrameworkBinding(binding);
+    expect(publicDetail).toMatch(/does not state which statute or regulation/);
+    expect(publicDetail).not.toMatch(/workspace|OpenPlan/);
   });
 
   it("binds California to California and every other US state to the federal floor", () => {
