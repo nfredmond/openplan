@@ -306,6 +306,7 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
       error: null,
     });
     lineOrderMock.mockResolvedValue({
+      count: 1,
       data: [{ description: "Corridor model calibration", quantity: 20, unit_label: "hour", unit_amount: 150, amount: 3000, position: 0 }],
       error: null,
     });
@@ -360,8 +361,17 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
     expect(renderReportPdfMock).not.toHaveBeenCalled();
   });
 
+  it("does not produce a PDF with a truncated line list", async () => {
+    lineOrderMock.mockResolvedValueOnce({ data: [{ description: "First", amount: 100 }], count: 2, error: null });
+    const response = await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`), context);
+    expect(response.status).toBe(500);
+    expect(lineSelectMock).toHaveBeenCalledWith(expect.stringContaining("quantity, unit_label, unit_amount, amount"), { count: "exact" });
+    expect(renderReportPdfMock).not.toHaveBeenCalled();
+  });
+
   it("retains exact aggregate cents through artifact assembly and HTML", async () => {
     engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, title: "Precision fixture", not_to_exceed_amount: "999999999999.99" }, error: null });
+    countedInvoices = Array.from({ length: 45 }, () => ({ engagement_id: ENGAGEMENT, status: "sent", subtotal_amount: "999999999999.99", currency_code: "USD" }));
     summaryRpcMock.mockResolvedValueOnce(summarySnapshot("999999999999.99", "44999999999999.55"));
     const response = await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`), context);
     expect(response.status).toBe(200);
@@ -384,12 +394,15 @@ describe("GET /api/invoicing/client-invoices/[invoiceId]/pdf", () => {
     const response = await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`), context);
     expect(response.status).toBe(200);
     const html = renderReportPdfMock.mock.calls[0][0] as string;
-    expect(html).toContain("<p>Not-to-exceed 500.00.</p><p>Billed to date CA$100.00 and $100.00 gross before retention; gross draft $30.00. Different currencies are not added, so there is no total or remaining amount.</p>");
+    expect(html).toContain("<p>Not-to-exceed 500.00 (no currency stated).</p><p>Billed to date CA$100.00 and $100.00 gross before retention; gross draft $30.00. Different currencies are not added, so there is no total or remaining amount.</p>");
+    // The subtotals name their currencies, so the note that the figures name none is left out.
+    expect(html).not.toContain("These figures state no currency");
     expect(html).not.toMatch(/200\.00|remaining 3|230/);
   });
 
   it("keeps an invoice artifact usable with an unavailable billed bucket", async () => {
     engagementSingleMock.mockResolvedValueOnce({ data: { id: ENGAGEMENT, title: "Missing fixture", not_to_exceed_amount: "bad" }, error: null });
+    countedInvoices = [{ engagement_id: ENGAGEMENT, status: "draft", subtotal_amount: 2, currency_code: "USD" }];
     summaryRpcMock.mockResolvedValueOnce(summarySnapshot("bad", "0", "2", "1"));
     const response = await getInvoicePdf(new NextRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}/pdf`), context);
     expect(response.status).toBe(200);
