@@ -82,9 +82,9 @@ export async function GET(request: NextRequest) {
     }
 
     const { workspaceId, engagementId, staffId, unbilled, periodStart, periodEnd } = parsed.data;
-    function scopedEntries(older = false) {
+    function scopedEntries(countOnly = false) {
       const table = supabase.from("invoicing_time_entries");
-      let query = (older ? table.select("id", { count: "exact", head: true }) : table.select(TIME_ENTRY_SELECT))
+      let query = (countOnly ? table.select("id", { count: "exact", head: true }) : table.select(TIME_ENTRY_SELECT))
         .eq("workspace_id", workspaceId);
       if (engagementId) query = query.eq("engagement_id", engagementId);
       if (staffId) query = query.eq("staff_id", staffId);
@@ -94,13 +94,14 @@ export async function GET(request: NextRequest) {
 
     let query = scopedEntries();
     if (periodStart && periodEnd) query = query.gte("entry_date", periodStart).lte("entry_date", periodEnd);
-    const [{ data, error }, older] = await Promise.all([
+    const [{ data, error }, older, later] = await Promise.all([
       query.order("entry_date", { ascending: false }).order("id", { ascending: true }).limit(TIME_ENTRY_LIST_LIMIT + 1),
       unbilled && periodStart ? scopedEntries(true).lt("entry_date", periodStart) : null,
+      unbilled && periodEnd ? scopedEntries(true).gt("entry_date", periodEnd) : null,
     ]);
-    if (error || !data || older?.error || (older && older.count == null)) {
+    if (error || !data || [older, later].some((read) => read && (read.error || read.count == null))) {
       audit.error("invoicing_time_entries_list_failed", {
-        message: error?.message ?? older?.error?.message ?? "Incomplete read",
+        message: error?.message ?? older?.error?.message ?? later?.error?.message ?? "Incomplete read",
         workspaceId,
       });
       return NextResponse.json({ error: "Could not load time entries. Try again." }, { status: 500 });
@@ -110,6 +111,7 @@ export async function GET(request: NextRequest) {
       timeEntries: data.slice(0, TIME_ENTRY_LIST_LIMIT),
       hasMore: data.length > TIME_ENTRY_LIST_LIMIT,
       olderCount: older?.count,
+      laterCount: later?.count,
     });
   } catch (error) {
     audit.error("invoicing_time_entries_list_unhandled_error", { durationMs: Date.now() - startedAt, error });

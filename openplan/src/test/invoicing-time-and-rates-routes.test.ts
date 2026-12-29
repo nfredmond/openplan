@@ -42,12 +42,14 @@ const timeEntryLookupSingleMock = vi.fn();
 // routes chain select().eq().single(). One self-returning chain serves both.
 const timeEntryListLimitMock = vi.fn();
 const olderTimeMock = vi.fn();
+const laterTimeMock = vi.fn();
 type TimeEntryQueryChain = {
   eq: (...args: unknown[]) => TimeEntryQueryChain;
   is: (...args: unknown[]) => TimeEntryQueryChain;
   gte: () => TimeEntryQueryChain;
   lte: () => TimeEntryQueryChain;
   lt: typeof olderTimeMock;
+  gt: typeof laterTimeMock;
   order: (...args: unknown[]) => TimeEntryQueryChain;
   limit: typeof timeEntryListLimitMock;
   single: typeof timeEntryLookupSingleMock;
@@ -58,6 +60,7 @@ const timeEntryQueryChain: TimeEntryQueryChain = {
   gte: () => timeEntryQueryChain,
   lte: () => timeEntryQueryChain,
   lt: olderTimeMock,
+  gt: laterTimeMock,
   order: () => timeEntryQueryChain,
   limit: timeEntryListLimitMock,
   single: timeEntryLookupSingleMock,
@@ -549,14 +552,14 @@ describe("GET /api/invoicing/time-entries — truncation disclosure", () => {
     expect(timeEntrySelectMock).not.toHaveBeenCalled();
   });
 
-  it("limits a viewer to this workspace and engagement before paging and counting older time", async () => {
+  it("limits a viewer to this workspace and engagement before paging and counting older and later time", async () => {
     membersMaybeSingleMock.mockResolvedValueOnce({ data: { workspace_id: WORKSPACE, role: "viewer" }, error: null });
     const row = { workspace_id: WORKSPACE, engagement_id: ENGAGEMENT, billable: true, billed_line_item_id: null };
     const rows = [
       ...Array.from({ length: 1001 }, () => ({ ...row, entry_date: "2026-02-01" })),
       ...["2026-01-31", "2026-01-01", "2025-12-31"].map((entry_date) => ({ ...row, entry_date })),
       ...[{ workspace_id: "other" }, { engagement_id: "other" }, { billable: false }, { billed_line_item_id: "taken" }]
-        .flatMap((other) => ["2026-01-01", "2025-12-31"].map((entry_date) => ({ ...row, ...other, entry_date }))),
+        .flatMap((other) => ["2026-01-01", "2025-12-31", "2026-02-01"].map((entry_date) => ({ ...row, ...other, entry_date }))),
     ];
     const order = vi.fn();
     function query() {
@@ -570,15 +573,16 @@ describe("GET /api/invoicing/time-entries — truncation disclosure", () => {
         gte(key: "entry_date", day: string) { selected = selected.filter((entry) => entry[key] >= day); return chain; },
         lte(key: "entry_date", day: string) { selected = selected.filter((entry) => entry[key] <= day); return chain; },
         lt(key: "entry_date", day: string) { return Promise.resolve({ count: selected.filter((entry) => entry[key] < day).length, error: null }); },
+        gt(key: "entry_date", day: string) { return Promise.resolve({ count: selected.filter((entry) => entry[key] > day).length, error: null }); },
         order(...args: unknown[]) { order(...args); return chain; },
         limit: (size: number) => Promise.resolve({ data: selected.slice(0, size), error: null }),
       };
       return chain as unknown as TimeEntryQueryChain;
     }
-    timeEntrySelectMock.mockImplementationOnce(query).mockImplementationOnce(query);
+    timeEntrySelectMock.mockImplementationOnce(query).mockImplementationOnce(query).mockImplementationOnce(query);
     const response = await listTimeEntries(new NextRequest(url + january));
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ timeEntries: rows.slice(1001, 1003), olderCount: 1, hasMore: false });
+    expect(await response.json()).toMatchObject({ timeEntries: rows.slice(1001, 1003), olderCount: 1, laterCount: 1001, hasMore: false });
     expect(order.mock.calls.map(([key]) => key)).toEqual(["entry_date", "id"]);
     expect(timeEntrySelectMock).toHaveBeenCalledWith("id", { count: "exact", head: true });
     expect(timeEntrySelectMock).toHaveBeenCalledWith(expect.stringContaining("entry_date"));
@@ -590,9 +594,11 @@ describe("GET /api/invoicing/time-entries — truncation disclosure", () => {
     expect(timeEntrySelectMock).not.toHaveBeenCalled();
   });
 
-  it("does not claim a missing older count is zero", async () => {
+  it.each([["older", olderTimeMock, laterTimeMock], ["later", laterTimeMock, olderTimeMock]])(
+    "does not claim a missing %s count is zero", async (_side, failed, read) => {
     timeEntryListLimitMock.mockResolvedValueOnce({ data: [], error: null });
-    olderTimeMock.mockResolvedValueOnce({ count: null, error: { message: "offline" } });
+    failed.mockResolvedValueOnce({ count: null, error: { message: "offline" } });
+    read.mockResolvedValueOnce({ count: 0, error: null });
     const response = await listTimeEntries(new NextRequest(url + january));
     expect(response.status).toBe(500);
     expect((await response.json()).error).toMatch(/try again/i);

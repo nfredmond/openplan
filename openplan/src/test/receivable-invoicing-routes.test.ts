@@ -721,6 +721,17 @@ describe("POST /api/invoicing/client-invoices", () => {
     expect(invoiceInsertMock).not.toHaveBeenCalled();
   });
 
+  it("names the line whose source hour was deleted before the save", async () => {
+    timeEntrySelectInMock.mockResolvedValueOnce({ data: [sourceTime], error: null });
+    const response = await postClientInvoice(jsonRequest("http://localhost/api/invoicing/client-invoices", "POST", {
+      ...invoicePayload,
+      lineItems: [...invoicePayload.lineItems, { description: "Deleted hour", amount: 1, sourceTimeEntryIds: [OTHER_LINE_ITEM.toUpperCase()] }],
+    }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ timeLine: 1, error: expect.stringContaining("Remove the affected line") });
+    expect(invoiceInsertMock).not.toHaveBeenCalled();
+  });
+
   it("rejects a time entry from another engagement", async () => {
     timeEntrySelectInMock.mockResolvedValueOnce({
       data: [{ id: TIME_ENTRY, workspace_id: WORKSPACE, engagement_id: OTHER_ENGAGEMENT, billed_line_item_id: null }],
@@ -733,7 +744,8 @@ describe("POST /api/invoicing/client-invoices", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
-      error: "Time entry does not belong to the invoice's engagement",
+      error: "Time does not belong to the invoice's engagement. Remove the affected line and pull time again.",
+      timeLine: 0,
     });
     expect(invoiceInsertMock).not.toHaveBeenCalled();
   });
@@ -1204,22 +1216,25 @@ describe("PATCH /api/invoicing/client-invoices/[invoiceId]", () => {
     });
   });
 
-  it.each([["2026-12-01", 200], ["2026-12-02", 409]] as const)(
-    "checks the stored period for a draft replacing its own hours on %s", async (date, status) => {
-      invoiceDetailSingleMock.mockResolvedValueOnce({ data: {
-        id: INVOICE, workspace_id: WORKSPACE, engagement_id: ENGAGEMENT, project_id: PROJECT, status: "draft",
-        retention_percent: 0, period_start: "2026-12-01", period_end: "2026-12-01",
-      }, error: null });
-      timeEntrySelectInMock.mockResolvedValueOnce({
-        data: [{ ...sourceTime, entry_date: date, billed_line_item_id: LINE_ITEM_1 }], error: null,
-      });
-      const response = await patchClientInvoice(jsonRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}`,
-        "PATCH", { workspaceId: WORKSPACE, lineItems: invoicePayload.lineItems }), context);
-      expect(response.status).toBe(status);
-      expect(invoiceSelectMock).toHaveBeenCalledWith(expect.stringContaining("period_start, period_end"));
-      expect(rpcMock).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
-    }
-  );
+  it.each([
+    ["keeps its own hour inside the period", "2026-12-01", { billed_line_item_id: LINE_ITEM_1 }, 200],
+    ["keeps its own hour outside the period", "2026-12-01", { billed_line_item_id: LINE_ITEM_1, entry_date: "2026-12-02" }, 200],
+    ["keeps its own hour with one period date", null, { billed_line_item_id: LINE_ITEM_1 }, 200],
+    ["refuses a new hour outside the period", "2026-12-01", { entry_date: "2026-12-02" }, 409],
+    ["refuses a new hour with one period date", null, {}, 400],
+    ["refuses another invoice's hour", "2026-12-01", { billed_line_item_id: OTHER_LINE_ITEM }, 409],
+  ])("a replaced draft %s", async (_case, periodEnd, change, status) => {
+    invoiceDetailSingleMock.mockResolvedValueOnce({ data: {
+      id: INVOICE, workspace_id: WORKSPACE, engagement_id: ENGAGEMENT, project_id: PROJECT, status: "draft",
+      retention_percent: 0, period_start: "2026-12-01", period_end: periodEnd,
+    }, error: null });
+    timeEntrySelectInMock.mockResolvedValueOnce({ data: [{ ...sourceTime, ...change }], error: null });
+    const response = await patchClientInvoice(jsonRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}`,
+      "PATCH", { workspaceId: WORKSPACE, lineItems: invoicePayload.lineItems }), context);
+    expect(response.status).toBe(status);
+    expect(invoiceSelectMock).toHaveBeenCalledWith(expect.stringContaining("period_start, period_end"));
+    expect(rpcMock).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+  });
 
   it("passes computed line amounts, time links and retention totals to the function", async () => {
     invoiceDetailSingleMock.mockResolvedValueOnce({

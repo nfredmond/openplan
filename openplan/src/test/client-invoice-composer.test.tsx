@@ -58,7 +58,7 @@ function stubFetch({ nteWarning, ntePositionSource }: { nteWarning?: import("@/l
   const fetchMock = vi.fn(async (url: string, init?: { method?: string }) => {
     if (!init?.method || init.method === "GET") {
       expect(url).toContain("/api/invoicing/time-entries?");
-      return { ok: true, json: async () => ({ timeEntries: unbilledEntries, hasMore: false, olderCount: 3 }) };
+      return { ok: true, json: async () => ({ timeEntries: unbilledEntries, hasMore: false, olderCount: 3, laterCount: 1 }) };
     }
     return { ok: true, json: async () => ({ invoice: { id: "inv-1" }, lineItems: [], nteWarning, ntePositionSource }) };
   });
@@ -175,7 +175,8 @@ describe("ClientInvoiceComposer", () => {
     expect(Object.fromEntries(params)).toMatchObject({
       workspaceId: WORKSPACE_ID, engagementId: ENGAGEMENT_ID, periodStart: "2026-01-01", periodEnd: "2026-01-31",
     });
-    expect(screen.getByText(/3 older unbilled entries/)).toBeInTheDocument();
+    expect(screen.getByText(/3 older unbilled entries before 2026-01-01/)).toBeInTheDocument();
+    expect(screen.getByText(/1 later unbilled entry after 2026-01-31/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Pull unbilled time" }));
     expect(await screen.findByText(/already drafted/)).toBeInTheDocument();
     expect(screen.getAllByLabelText(/Description \(line/)).toHaveLength(2);
@@ -184,10 +185,37 @@ describe("ClientInvoiceComposer", () => {
     expect(screen.queryByText(/older unbilled entries/)).toBeNull();
     const save = screen.getByRole("button", { name: "Save client invoice" });
     expect(save).toBeDisabled();
+    expect(save.parentElement).toHaveTextContent("Fix the flagged time lines to save.");
     fireEvent.submit(save.closest("form")!);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     fireEvent.change(screen.getByLabelText("Period end"), { target: { value: "2026-01-31" } });
     expect(save).toBeEnabled();
+    expect(screen.queryByText(/Fix the flagged time lines/)).toBeNull();
+  });
+
+  it("keeps the remaining-time notice through a period edit while its lines are on the invoice", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ timeEntries: unbilledEntries, hasMore: true }) })));
+    render(<ClientInvoiceComposer {...baseProps} />);
+    fillRequiredHeader();
+    await pullUnbilledTime();
+    fireEvent.change(screen.getByLabelText("Period end"), { target: { value: "2026-01-30" } });
+    fireEvent.change(screen.getByLabelText("Period end"), { target: { value: "2026-01-31" } });
+    expect(screen.getByText(/More unbilled time remains/)).toBeInTheDocument();
+    for (const remove of screen.getAllByRole("button", { name: "Remove" })) fireEvent.click(remove);
+    expect(screen.queryByText(/More unbilled time remains/)).toBeNull();
+  });
+
+  it("states a rate source only for pulled lines on this engagement", async () => {
+    stubFetch();
+    render(<ClientInvoiceComposer {...baseProps} />);
+    fillRequiredHeader();
+    await pullUnbilledTime();
+    fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: "" } });
+    expect(screen.queryByText("Rate sources")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: ENGAGEMENT_ID } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]);
+    expect(screen.queryByText(/Senior Planner: \$180/)).toBeNull();
+    expect(screen.getByText(/GIS Analyst: no rate found in any table/)).toBeInTheDocument();
   });
 
   it("requires an explicit all-dates pull and keeps the page warning on a second pull", async () => {

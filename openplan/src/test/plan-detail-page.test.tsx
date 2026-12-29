@@ -167,10 +167,6 @@ vi.mock("@/components/plans/plan-detail-controls", () => ({
   PlanDetailControls: () => <div data-testid="plan-detail-controls" />,
 }));
 
-vi.mock("@/components/operations/workspace-runtime-cue", () => ({
-  WorkspaceRuntimeCue: () => <div data-testid="workspace-runtime-cue" />,
-}));
-
 import PlanDetailPage from "@/app/(app)/plans/[planId]/page";
 
 /**
