@@ -9,6 +9,7 @@ import {
   markScenarioLinkedReportsBasisStale,
   type ScenarioReportWritebackSupabaseLike,
 } from "@/lib/reports/scenario-writeback";
+import { linkedRecordRefusal } from "@/lib/http/write-outcome";
 
 const paramsSchema = z.object({
   modelId: z.string().uuid(),
@@ -122,7 +123,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (scenarioUpdateError) {
       audit.error("scenario_entry_update_failed", { message: scenarioUpdateError.message, code: scenarioUpdateError.code ?? null });
-      return NextResponse.json({ error: "Failed to update scenario entry attachment" }, { status: 500 });
+      return linkedRecordRefusal(scenarioUpdateError) ?? NextResponse.json({ error: "Failed to update scenario entry attachment" }, { status: 500 });
     }
 
     const staleReason = `Linked model run ${runRow.run_title} promoted to scenario entry`;
@@ -163,7 +164,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (modelRunUpdateError) {
       audit.error("model_run_relink_failed", { message: modelRunUpdateError.message, code: modelRunUpdateError.code ?? null });
-      return NextResponse.json({ error: "Scenario entry updated, but model run relink failed" }, { status: 500 });
+      return linkedRecordRefusal(modelRunUpdateError, "The scenario was updated, but not the model run. ") ?? NextResponse.json({ error: "Scenario entry updated, but model run relink failed" }, { status: 500 });
     }
 
     audit.info("model_run_promoted", {

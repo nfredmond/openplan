@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import type { ContractState } from "@/lib/invoicing/contracts/schema";
 import { inWords,joinList } from "@/lib/text/words";
 import { isUuid } from "@/lib/uuid";
-import { sameContent } from "./fields";
+import { notTyped,sameContent } from "./fields";
 /** Boxes whose stored name does not read as their label. */
 const labels:Record<string,string>={sourceKey:"ID in your own books",sourceReference:"Where this comes from",category:"Entry type",status:"Review status",valuationBasis:"Cost basis",billable:"Bill to the client",allocations:"Task share",share:"Share (%)",openingStart:"Opening balance from",openingEnd:"Opening balance to",openingBasis:"Opening balance basis",reconciliationNote:"How overlaps were compared",owpVersionId:"Work program cost",authorization:"Approved period",feeBasis:"Fee limit",feeTerms:"Where the agreement says so",tasks:"Task",staff:"Person",nodes:"Schedule item",startsOn:"start",endsOn:"end",updateDueOn:"Staff update required as of",notBefore:"earliest expected start",reserveThrough:"reserve capacity through",predecessors:"starts after",durationDays:"review length in days",durationKind:"count days as",billingSourceId:"Document with the billing terms",sourceDocuments:"Agreement documents"};
 const inName=(key:string)=>labels[key]??inWords(key.replace(/Id$/,"").replace(/[A-Z]/g,c=>` ${c.toLowerCase()}`));
@@ -22,7 +22,7 @@ export function changes(saved:unknown,mine:unknown,names:ReadonlyMap<string,stri
   return ids.flatMap((id,i)=>changes(before.find((item,n)=>place(item,n)===id),after.find((item,n)=>place(item,n)===id),names,`${label} ${i+1}`));
  }
  const parts=(v:unknown)=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:null,from=parts(saved),to=parts(mine);
- if(from&&to)return [...new Set([...Object.keys(to),...Object.keys(from)])].flatMap(k=>changes(from[k],to[k],names,label?`${label}, ${inName(k).replace(/^[A-Z](?=[a-z])/,c=>c.toLowerCase())}`:inName(k),k));
+ if(from&&to)return [...new Set([...Object.keys(to),...Object.keys(from)])].filter(k=>!notTyped.includes(k)).flatMap(k=>changes(from[k],to[k],names,label?`${label}, ${inName(k).replace(/^[A-Z](?=[a-z])/,c=>c.toLowerCase())}`:inName(k),k));
  return [{label,saved:saved===undefined&&to?"not there":say(saved),mine:mine===undefined&&from?"not there":say(mine)}];
 }
 /** What the planner typed beside what is saved now, for an entry begun on an earlier version. Saving replaces the version now saved. */

@@ -7,7 +7,8 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadProjectAccess } from "@/lib/programs/api";
 import { BODY_LIMITS, readJsonWithLimit } from "@/lib/http/body-limit";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { isWriteFailure, noRowsMatchedResponse, refusedByDatabase, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { missingWriteRpc } from "@/lib/supabase/pending-schema";
 import { CLEARED_BUDGET_IMPACT, readBudgetClear } from "@/lib/projects/budget-history";
 import { formatMoney } from "@/lib/money/format";
 import { compareMoney, parseOptionalMoney, subtractMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
@@ -250,7 +251,8 @@ async function writeBudget(supabase: ProjectSupabase, projectId: string, from: s
  *
  * The first amount is simply stored. Every later change also leaves one
  * approved project decision naming both amounts, the reason and the approval
- * date. The budget is written first and put back if the decision cannot be
+ * date. Clears save both together. On an older installation or for other
+ * changes the budget is written first and put back if the decision cannot be
  * saved. The reverse order would need to delete a decision, and
  * `project_decisions` has no delete policy for members: the row would survive
  * and claim an approved change that never took effect.
@@ -339,9 +341,28 @@ async function saveProjectBudget({
     };
   }
 
-  const saved = await writeBudget(supabase, project.id, from, to);
+  // Only a missing RPC allows the old two-write path. A lost reply may mean
+  // both rows committed, so never replay the save on a transport error.
+  const clear = decision && to === null
+    ? await supabase.rpc("clear_project_budget", {
+        p_project_id: project.id, p_workspace_id: project.workspace_id, p_from: from, p_decision: decision,
+      })
+    : null;
+  const atomic = clear && !missingWriteRpc(clear.error, "clear_project_budget");
+  const saved = atomic
+    ? { data: clear.data, error: clear.error, matchedNoRows: clear.data === null }
+    : await writeBudget(supabase, project.id, from, to);
   if (saved.error) {
     audit.error("project_budget_update_failed", { projectId: project.id, message: saved.error.message, code: saved.error.code ?? null });
+    if (saved.error.code === "42501") {
+      return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
+    }
+    if (atomic && !refusedByDatabase(saved.error)) {
+      return NextResponse.json(
+        { error: "Could not confirm that the budget was cleared. Reload the page and check the current budget." },
+        { status: 500 }
+      );
+    }
     return NextResponse.json({ error: "Failed to save the project budget. Try again." }, { status: 500 });
   }
   if (saved.matchedNoRows) {
@@ -353,7 +374,7 @@ async function saveProjectBudget({
     return noRowsMatchedResponse({ subject: "project budget", targetWasVerified: true });
   }
 
-  if (decision) {
+  if (decision && !atomic) {
     const recorded = await supabase.from("project_decisions").insert(decision).select("id").single();
     if (recorded.error || !recorded.data) {
       audit.error("project_budget_decision_failed", { projectId: project.id, message: recorded.error?.message ?? "no row" });

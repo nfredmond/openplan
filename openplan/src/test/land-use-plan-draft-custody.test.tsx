@@ -20,9 +20,11 @@ function fixture(reviewRelease = false) {
   };
 }
 
-async function setup(delay = false, options: { failSave?: boolean; failRefresh?: boolean; onWrite?: (saved: ReturnType<typeof fixture>) => void; reconciliation?: boolean; reviewRelease?: boolean } = {}) {
+async function setup(delay = false, options: { failSave?: boolean; failRefresh?: boolean; onWrite?: (saved: ReturnType<typeof fixture>) => void; reconciliation?: boolean; reviewRelease?: boolean; linksLeftOut?: number } = {}) {
   localStorage.clear();
   const saved = fixture(options.reviewRelease);
+  // A version can be revised once its review is closed.
+  if (options.linksLeftOut !== undefined) saved.reviewReleases[0].status = 'closed';
   if (options.reconciliation) {
     saved.nodes[0].requirement_key = 'earlier';
     saved.nodes[1].requirement_key = null;
@@ -36,6 +38,7 @@ async function setup(delay = false, options: { failSave?: boolean; failRefresh?:
     if (!init?.method) return options.failRefresh && writes.length ? Response.json({ error: 'Read unavailable' }, { status: 503 }) : Response.json(saved);
     const body = JSON.parse(String(init.body)) as Record<string, unknown>;
     writes.push(body);
+    if (_url.endsWith('/versions')) return Response.json({ versionId: 'next', linksLeftOut: options.linksLeftOut ?? 0 }, { status: 201 });
     if (delay) await pending;
     if (options.failSave) return Response.json({ error: 'Save rejected' }, { status: 409 });
     if (_url.endsWith('/reconcile-rules')) {
@@ -70,6 +73,13 @@ describe('Live workbench draft custody', () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(saved.nodes[0].body).toBe('Submitted first section');
     expect(fields[0]).toHaveValue('Submitted first section');
+  });
+
+  it.each([[2, 1], [0, 0]])('says how many links a new version left out (%i)', async (linksLeftOut, notices) => {
+    await setup(false, { reviewRelease: true, linksLeftOut });
+    fireEvent.click(screen.getByRole('button', { name: 'Revise reviewed plan' }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(screen.queryAllByText('Links left out of the new version: 2. Those records are not in this workspace. Attach others where needed.')).toHaveLength(notices);
   });
 
   it('keeps another section draft when saving a different section', async () => {

@@ -257,7 +257,9 @@ const issuesSelectMock = vi.fn(() => ({ eq: issuesEqMock }));
 
 const decisionsLimitMock = vi.fn();
 const decisionsOrderMock = vi.fn(() => ({ limit: decisionsLimitMock }));
-const decisionsEqMock = vi.fn(() => ({ order: decisionsOrderMock }));
+const budgetClearLookupMock = vi.fn();
+const budgetClearLookup = { eq: () => budgetClearLookup, or: () => budgetClearLookup, limit: () => budgetClearLookup, maybeSingle: budgetClearLookupMock };
+const decisionsEqMock = vi.fn(() => ({ order: decisionsOrderMock, eq: () => budgetClearLookup }));
 const decisionsSelectMock = vi.fn(() => ({ eq: decisionsEqMock }));
 
 const meetingsLimitMock = vi.fn();
@@ -987,6 +989,7 @@ describe("ProjectDetailPage", () => {
     risksLimitMock.mockResolvedValue({ data: [], error: null });
     issuesLimitMock.mockResolvedValue({ data: [], error: null });
     decisionsLimitMock.mockResolvedValue({ data: [], error: null });
+    budgetClearLookupMock.mockResolvedValue({ data: null, error: null });
     meetingsLimitMock.mockResolvedValue({ data: [], error: null });
     invoicesLimitMock.mockResolvedValue({ data: [], error: null });
     datasetLinksOrderMock.mockResolvedValue({ data: [], error: null });
@@ -3655,6 +3658,19 @@ describe("ProjectDetailPage", () => {
       expect(Boolean(screen.queryByTestId("project-funding-award-creator"))).toBe(role === "owner");
     });
 
+    it.each([
+      ["a recorded clear", { id: "clear" }, true],
+      ["an unrelated decision", null, false],
+    ] as const)("asks for approval after %s with an edited title", async (_case, recorded, needsApproval) => {
+      decisionsLimitMock.mockResolvedValueOnce({
+        data: [{ id: "clear", status: "approved", title: "Retitled", impact_summary: null, decided_at: "2026-12-01T20:00:00Z" }],
+        error: null,
+      });
+      budgetClearLookupMock.mockResolvedValueOnce({ data: recorded, error: null });
+      await renderPage("funding");
+      expect(Boolean(screen.queryByLabelText("Reason for the change"))).toBe(needsApproval);
+    });
+
     it("recognizes a cleared budget on the Funding tab", async () => {
       decisionsLimitMock.mockResolvedValueOnce({
         data: [{ id: "clear", status: "approved", title: "Project budget of $0.00 cleared",
@@ -3669,10 +3685,7 @@ describe("ProjectDetailPage", () => {
     it("offers no budget entry when the budget history cannot be read", async () => {
       const denied = { data: null, error: { message: "permission denied for table project_decisions" } };
       decisionsLimitMock.mockResolvedValueOnce(denied);
-      // The page's list read, then the history lookup behind it.
-      const lookup: Record<string, unknown> = { maybeSingle: () => Promise.resolve(denied) };
-      for (const verb of ["eq", "like", "limit"]) lookup[verb] = () => lookup;
-      decisionsEqMock.mockReturnValueOnce({ order: decisionsOrderMock }).mockReturnValueOnce(lookup as never);
+      budgetClearLookupMock.mockResolvedValueOnce(denied);
       await renderPage("funding");
       const notice = screen.getByText("Budget history could not be read. Reload before entering a budget.");
       expect(notice).toHaveAttribute("role", "status");

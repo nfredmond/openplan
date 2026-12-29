@@ -16,7 +16,7 @@ import {
   RUN_TARGET_PROBLEM,
   WEB_ADDRESS_PROBLEM,
 } from "@/lib/data-sources/record-input";
-import { saveFailedResponse } from "@/lib/http/write-outcome";
+import { linkedRecordRefusal, saveFailedResponse } from "@/lib/http/write-outcome";
 
 const DUPLICATE_KEY_CODE = "23505";
 
@@ -414,7 +414,7 @@ export async function POST(request: NextRequest) {
           return schemaPendingResponse();
         }
 
-        return saveFailedResponse(datasetError, "Failed to create dataset");
+        return linkedRecordRefusal(datasetError) ?? saveFailedResponse(datasetError, "Failed to create dataset");
       }
 
       if (parsed.data.projectId) {
@@ -437,7 +437,7 @@ export async function POST(request: NextRequest) {
             return schemaPendingResponse();
           }
 
-          return NextResponse.json(
+          return linkedRecordRefusal(linkError, "The dataset was created without its project. ") ?? NextResponse.json(
             { error: "Dataset created but linking failed", datasetId: dataset.id },
             { status: 500 }
           );
