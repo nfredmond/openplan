@@ -215,9 +215,22 @@ describe("my work — the union read", () => {
     expect(idsOf((await load({ scope: "all_projects" })).result.items)).not.toContain("s-sent");
 
     const db = buildDb();
-    db.project_submittals.find((row) => row.id === "s-sent")!.status = "revise_and_resubmit";
-    const returned = (await load({ db })).result.items.find((item) => item.id === "s-sent");
-    expect(returned).toMatchObject({ isOverdue: true, badge: { label: "Submittal overdue", tone: "danger" } });
+    const packet = db.project_submittals.find((row) => row.id === "s-sent")!;
+    Object.assign(packet, { status: "revise_and_resubmit", submitted_at: "2026-08-03T19:00:00.000Z" });
+    const read = async () => (await load({ db })).result.items.filter((item) => item.id === "s-sent");
+    expect(await read()).toEqual([expect.objectContaining({
+      block: "undated", dueOn: null, isOverdue: false, badge: { label: "Returned for revision", tone: "warning" },
+    })]);
+
+    // A date after the day it was sent is the day to resubmit by, listed once.
+    packet.due_date = "2026-08-20";
+    expect(await read()).toEqual([expect.objectContaining({
+      block: "deadlines", dueOn: "2026-08-20", isOverdue: false, detail: "Resubmit by Aug 20, 2026",
+    })]);
+    packet.due_date = "2026-08-09";
+    expect(await read()).toEqual([expect.objectContaining({
+      block: "deadlines", dueOn: "2026-08-09", isOverdue: true, badge: { label: "Resubmittal overdue", tone: "danger" },
+    })]);
   });
 
   it("does not let a sent submittal take a place under the per-source cap", async () => {

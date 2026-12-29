@@ -1,5 +1,5 @@
 import { lookupStageGateInTemplate } from "@/lib/stage-gates/gate-vocabulary";
-import { fundingAwardObligationStanding } from "@/lib/programs/catalog";
+import { formatFundingAwardRiskFlagLabel, fundingAwardObligationStanding } from "@/lib/programs/catalog";
 import { awardRowObligationMet, milestoneObligationMetOn } from "@/lib/projects/award-obligation";
 /**
  * MY WORK's source descriptors — one entry per table that can put something on
@@ -56,8 +56,10 @@ import {
   formatWorkDeadlineDate,
   invoicePriority,
   isDeadlinePast,
+  RETURNED_SUBMITTAL_STATUS,
   SETTLED_INVOICE_STATUSES,
   SUBMITTAL_STATUSES_NOT_OURS,
+  submittalDeadline,
 } from "@/lib/work/deadlines";
 
 import type { MyWorkBlockId, MyWorkItem, MyWorkSourceId } from "./types";
@@ -367,7 +369,7 @@ const submittalsSource: MyWorkSource = {
   block: "deadlines",
   table: "active_project_submittals",
   select:
-    "id, project_id, title, status, due_date, agency_label, submittal_type, assignee_user_id, projects!inner(id, name, workspace_id)",
+    "id, project_id, title, status, due_date, submitted_at, agency_label, submittal_type, assignee_user_id, projects!inner(id, name, workspace_id)",
   workspaceFilterColumn: "projects.workspace_id",
   assigneeColumn: "assignee_user_id",
   orderColumn: "due_date",
@@ -375,7 +377,8 @@ const submittalsSource: MyWorkSource = {
   staticFilters: [
     // Accepted is closed and sent is with the reviewer. Neither is this
     // agency's deadline, so neither takes a place under the per-source cap.
-    { kind: "notIn", column: "status", values: SUBMITTAL_STATUSES_NOT_OURS },
+    // A returned packet is read by the next source.
+    { kind: "notIn", column: "status", values: [...SUBMITTAL_STATUSES_NOT_OURS, RETURNED_SUBMITTAL_STATUS] },
     { kind: "notNull", column: "due_date" },
   ],
   toItems: (rows, { now, timeZone }) =>
@@ -407,6 +410,43 @@ const submittalsSource: MyWorkSource = {
         dedupKey: null,
       } satisfies MyWorkItem;
     }),
+};
+
+// Read separately so a date the packet already met cannot take a place under
+// the deadline cap. A resubmittal date makes the row a deadline like any other.
+const returnedSubmittalsSource: MyWorkSource = {
+  ...submittalsSource,
+  id: "returned_submittals",
+  label: "Returned submittals",
+  readLabel: "returned submittals",
+  block: "undated",
+  orderColumn: "updated_at",
+  orderAscending: false,
+  dueColumn: "due_date",
+  staticFilters: [{ kind: "eq", column: "status", value: RETURNED_SUBMITTAL_STATUS }],
+  toItems: (rows, { now, timeZone }) => rows.map((row) => {
+    const dueOn = submittalDeadline(
+      { status: RETURNED_SUBMITTAL_STATUS, due_date: asString(row.due_date), submitted_at: asString(row.submitted_at) },
+      timeZone
+    );
+    const overdue = isDeadlinePast(dueOn, now);
+    return {
+      sourceId: "returned_submittals",
+      block: dueOn ? "deadlines" : "undated",
+      id: String(row.id),
+      title: asString(row.title) ?? "(untitled submittal)",
+      projectId: asString(row.project_id),
+      projectName: asString(embedded(row.projects)?.name) ?? PROJECT_UNAVAILABLE,
+      dueOn,
+      isOverdue: overdue,
+      ...assigneeKey(row),
+      ownerLabel: null,
+      badge: overdue ? deadlineBadge("Resubmittal", true) : { label: "Returned for revision", tone: "warning" },
+      detail: dueOn ? `Resubmit by ${formatWorkDeadlineDate(dueOn)}` : "Revise and resubmit the packet.",
+      href: projectHref(asString(row.project_id), `project-submittal-${row.id}`),
+      dedupKey: null,
+    } satisfies MyWorkItem;
+  }),
 };
 
 // ── 4. Issues — NO date column exists, so they get their own block ──────────
@@ -1287,7 +1327,7 @@ const awardObligationsSource: MyWorkSource = {
           : deadlineBadge("Obligation", overdue),
         detail: [
           review ? `Recorded obligation deadline ${formatWorkDeadlineDate(dueOn, timeZone)}. ${review}` : `Funds must be obligated by ${formatWorkDeadlineDate(dueOn, timeZone)}`,
-          risk && risk !== "none" ? `risk flag: ${risk}` : null,
+          risk && risk !== "none" ? `Marked ${formatFundingAwardRiskFlagLabel(risk)}` : null,
         ]
           .filter(Boolean)
           .join(" · "),
@@ -1373,7 +1413,7 @@ const awardExpendituresSource: MyWorkSource = {
         badge: deadlineBadge("Spending", overdue),
         detail: [
           `Funds must be spent by ${formatWorkDeadlineDate(dueOn, timeZone)}`,
-          risk && risk !== "none" ? `risk flag: ${risk}` : null,
+          risk && risk !== "none" ? `Marked ${formatFundingAwardRiskFlagLabel(risk)}` : null,
         ]
           .filter(Boolean)
           .join(" · "),
@@ -1454,6 +1494,7 @@ export const MY_WORK_SOURCES: readonly MyWorkSource[] = [
   deliverablesSource,
   milestonesSource,
   submittalsSource,
+  returnedSubmittalsSource,
   issuesSource,
   stageGateHoldsSource,
   engagementModerationSource,

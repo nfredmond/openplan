@@ -1319,6 +1319,11 @@ describe("ProjectDetailPage", () => {
     expect(document.querySelector(".module-page")).toHaveClass("min-w-0", "grid-cols-[minmax(0,1fr)]");
   });
 
+  it("prints the project type as the Projects list does", async () => {
+    await renderPage("overview");
+    expect(screen.getByText("Type").closest(".module-record-chip")).toHaveTextContent("Corridor plan");
+  });
+
   it("asks the database for geometry_ref on model_run_kpis (the run-level filter's load-bearing column)", async () => {
     // The KPI read fires only when a link cites an evidence run, so seed one.
     projectRtpLinksOrderMock.mockResolvedValueOnce({
@@ -1772,9 +1777,9 @@ describe("ProjectDetailPage", () => {
         });
         await renderPage();
         const section = within(document.getElementById("project-reporting") as HTMLElement);
-        const figure = (label: string) => section.getByText(label).closest(".module-summary-card")?.querySelector(".module-summary-value");
+        const figure = (label: string) => section.getByText(label, { selector: ".module-summary-label" }).closest(".module-summary-card")?.querySelector(".module-summary-value");
         expect(figure("Report records")).toHaveTextContent(mode === "complete empty" ? /^0$/ : /^2$/);
-        for (const label of ["Evidence-backed", "Governance holds"]) {
+        for (const label of ["With evidence", "Awaiting sign-off"]) {
           expect(figure(label)).toHaveTextContent(mode === "complete empty" ? /^0$/ : /^Unavailable$/);
         }
         if (mode !== "complete empty") {
@@ -1824,14 +1829,14 @@ describe("ProjectDetailPage", () => {
       expect(summary.queryByText(/release review on the current packet/)).toBeNull();
       expect(summary.getAllByText(/Review the evidence in/)).toHaveLength(2);
       if (change !== "missing-baseline") {
-        for (const label of ["Evidence-backed", "Governance holds"]) {
+        for (const label of ["With evidence", "Awaiting sign-off"]) {
           const card = summary.getByText(label).closest(".module-summary-card") as HTMLElement;
           expect(within(card).getByText("Unavailable")).toBeInTheDocument();
           expect(within(card).queryByText("0")).toBeNull();
         }
       }
       expect(buildProjectControlsSummaryMock).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(),
-        expect.objectContaining({ attentionCount: 2, refreshRecommendedCount: 0 }), expect.anything());
+        expect.objectContaining({ attentionCount: 2, refreshRecommendedCount: 0 }), expect.anything(), "UTC");
     });
 
     it("reviews an older unassessed report before a newer current report", async () => {
@@ -2118,8 +2123,8 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/Showing 2 most recent reports/i)).toBeInTheDocument();
     expect(screen.getAllByText(/^2$/).length).toBeGreaterThan(0);
     expect(screen.getByText(/Recent reports needing refresh, evidence review or a release check/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/Evidence-backed/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Governance holds/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/^With evidence$/).length).toBeGreaterThan(0);
+    expect(screen.getByText("Awaiting sign-off", { selector: ".module-summary-label" })).toBeInTheDocument();
     expect(screen.getAllByText(/Blocked gate: G02/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Packet release review/i)).toBeInTheDocument();
     expect(screen.getByText(/Linked project records/i)).toBeInTheDocument();
@@ -2187,7 +2192,7 @@ describe("ProjectDetailPage", () => {
       error: null,
     });
     await renderPage();
-    const summary = screen.getAllByText(/^Evidence-backed$/)[0].closest("div");
+    const summary = screen.getAllByText(/^With evidence$/)[0].closest("div");
     expect(summary).not.toBeNull();
     expect(within(summary as HTMLElement).getByText(metadata === null ? "Unavailable" : supported ? "2" : "0")).toBeInTheDocument();
   });
@@ -3458,6 +3463,44 @@ describe("ProjectDetailPage", () => {
       expect(
         screen.queryByText(/Billed client-invoice lines appear after the client invoicing migration/i)
       ).toBeNull();
+    });
+
+    it.each(["owner", "viewer"])("leads with the budget and keeps empty funding brief for a %s", async (role) => {
+      reportsLimitMock.mockResolvedValue({ data: [], count: 0, error: null });
+      projectMembershipMaybeSingleMock.mockResolvedValueOnce({ data: { role }, error: null });
+      await renderPage("funding");
+      const budget = screen.getByText("Budget and actual spending");
+      const awards = screen.getByText("Funding needs and awards");
+      expect(budget.compareDocumentPosition(awards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByText("No funding needs, awards or opportunities recorded.")).toBeVisible();
+      expect(screen.queryByText("Grant and RTP funding review")).toBeNull();
+      expect(Boolean(screen.queryByTestId("project-funding-profile-editor"))).toBe(role === "owner");
+      expect(Boolean(screen.queryByTestId("project-funding-award-creator"))).toBe(role === "owner");
+    });
+
+    it("recognizes a cleared budget on the Funding tab", async () => {
+      decisionsLimitMock.mockResolvedValueOnce({
+        data: [{ id: "clear", status: "approved", title: "Project budget of $0.00 cleared",
+          impact_summary: "No project budget is entered. Approved December 1, 2026.", decided_at: "2026-12-01T20:00:00Z" }],
+        error: null,
+      });
+      await renderPage("funding");
+      expect(screen.getByLabelText("Reason for the change")).toBeInTheDocument();
+      expect(screen.getByLabelText("Date approved")).toBeInTheDocument();
+    });
+
+    it("offers no budget entry when the budget history cannot be read", async () => {
+      const denied = { data: null, error: { message: "permission denied for table project_decisions" } };
+      decisionsLimitMock.mockResolvedValueOnce(denied);
+      // The page's list read, then the history lookup behind it.
+      const lookup: Record<string, unknown> = { maybeSingle: () => Promise.resolve(denied) };
+      for (const verb of ["eq", "like", "limit"]) lookup[verb] = () => lookup;
+      decisionsEqMock.mockReturnValueOnce({ order: decisionsOrderMock }).mockReturnValueOnce(lookup as never);
+      await renderPage("funding");
+      const notice = screen.getByText("Budget history could not be read. Reload before entering a budget.");
+      expect(notice).toHaveAttribute("role", "status");
+      expect(notice).toHaveClass("module-alert");
+      expect(screen.queryByLabelText("Budget amount")).toBeNull();
     });
 
     it("names a failed spend-ledger read instead of a project with no direct spend", async () => {

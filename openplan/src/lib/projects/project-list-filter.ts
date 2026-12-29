@@ -14,7 +14,7 @@ export type ProjectListSort = (typeof PROJECT_LIST_SORTS)[number];
 
 export const PROJECT_LIST_SORT_LABELS: Record<ProjectListSort, string> = {
   attention: "Needs attention",
-  due: "Next due",
+  due: "Next delivery date",
   name: "Name",
   updated: "Recently updated",
 };

@@ -5,6 +5,8 @@ import type { AerialProjectPosture } from "@/lib/aerial/public";
 import { formatMoney } from "@/lib/money/format";
 import { percentUsedText, type ProjectPortfolioRow } from "@/lib/projects/portfolio";
 import { titleize } from "@/lib/reports/catalog";
+import { projectPlanTypeLabel } from "@/lib/projects/project-record-fields";
+import { projectPhaseText, projectStatusText } from "@/lib/projects/status-report";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 /**
@@ -72,7 +74,7 @@ function NextDue({ deadlines }: { deadlines: ProjectPortfolioRow["deadlines"] })
       </span>
     );
   }
-  if (!deadlines.next) return <span className="text-muted-foreground">Nothing dated and open</span>;
+  if (!deadlines.next) return <span className="text-muted-foreground">No open delivery dates</span>;
   return (
     <div className="space-y-1">
       <p className="text-foreground">{deadlines.next.title}</p>
@@ -143,15 +145,15 @@ function Reports({ project, readFailed }: { project: ProjectListTableRow; readFa
       <div className="module-record-meta">
         {/* "—", not 0: the count is unknown when the read failed. */}
         <Chip value={readFailed ? "—" : reportSummary.totalCount}>Reports</Chip>
-        {reportSummary.attentionCount > 0 ? <Chip value={reportSummary.attentionCount}>Need attention</Chip> : null}
+        {reportSummary.attentionCount > 0 ? <Chip value={reportSummary.attentionCount}>To update or check</Chip> : null}
         {reportSummary.governanceHoldCount > 0 ? (
-          <Chip value={reportSummary.governanceHoldCount}>On hold</Chip>
+          <Chip value={reportSummary.governanceHoldCount}>Awaiting sign-off</Chip>
         ) : null}
         {reportSummary.evidenceBackedCount > 0 ? (
-          <Chip value={reportSummary.evidenceBackedCount}>Evidence-backed</Chip>
+          <Chip value={reportSummary.evidenceBackedCount}>With evidence</Chip>
         ) : null}
         {reportSummary.comparisonBackedCount > 0 ? (
-          <Chip value={reportSummary.comparisonBackedCount}>Comparison-backed</Chip>
+          <Chip value={reportSummary.comparisonBackedCount}>With comparisons</Chip>
         ) : null}
         {grantModelingReadiness ? <Chip value={grantModelingReadiness.label}>Grant review</Chip> : null}
       </div>
@@ -187,10 +189,10 @@ function ProjectCell({
         selection={{
           kind: "project",
           title: project.name,
-          kicker: `${titleize(project.plan_type)} · ${titleize(project.delivery_phase)}`,
+          kicker: `${projectPlanTypeLabel(project.plan_type)} · ${projectPhaseText(project.delivery_phase)}`,
           avatarChar: project.name[0],
           meta: [
-            { label: "status", value: titleize(project.status) },
+            { label: "status", value: projectStatusText(project.status) },
             { label: "reports", value: reportsReadFailed ? "—" : String(reportSummary.totalCount) },
             ...(reportSummary.attentionCount > 0
               ? [{ label: "need attention", value: String(reportSummary.attentionCount), tone: "warn" as const }]
@@ -203,7 +205,7 @@ function ProjectCell({
         {project.name}
       </CartographicSelectionLink>
       <p className="text-xs font-semibold text-foreground">
-        {titleize(project.status)} · {titleize(project.delivery_phase)} · {titleize(project.plan_type)}
+        {projectStatusText(project.status)} · {projectPhaseText(project.delivery_phase)} · {projectPlanTypeLabel(project.plan_type)}
       </p>
       {project.summary ? <p className="line-clamp-2 text-sm text-muted-foreground">{project.summary}</p> : null}
       <p className="text-xs text-muted-foreground">
@@ -244,7 +246,7 @@ export function ProjectListTable({
         <thead role="rowgroup" className="hidden @4xl:table-header-group">
           <tr role="row" className="border-b border-border/70 text-left text-label text-muted-foreground">
             <th role="columnheader" scope="col" className="w-[38%] py-2 pr-4 font-semibold">Project</th>
-            <th role="columnheader" scope="col" className="w-[22%] py-2 pr-4 font-semibold">Next due</th>
+            <th role="columnheader" scope="col" className="w-[22%] py-2 pr-4 font-semibold">Next delivery date</th>
             <th role="columnheader" scope="col" className="w-[18%] py-2 pr-4 font-semibold">Budget used</th>
             <th role="columnheader" scope="col" className="w-[22%] py-2 font-semibold">Reports</th>
           </tr>
@@ -260,7 +262,7 @@ export function ProjectListTable({
                 <ProjectCell project={project} reportsReadFailed={reportsReadFailed} timeZone={timeZone} />
               </th>
               <td role="cell" className={CELL}>
-                <CellLabel>Next due</CellLabel>
+                <CellLabel>Next delivery date</CellLabel>
                 <NextDue deadlines={project.portfolio.deadlines} />
               </td>
               <td role="cell" className={CELL}>

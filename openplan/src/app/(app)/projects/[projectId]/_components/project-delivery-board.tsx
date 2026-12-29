@@ -19,7 +19,8 @@ import {
 } from "@/lib/projects/budget";
 import type { ProjectControlsSummary } from "@/lib/projects/controls";
 import { UTC_TIME_ZONE, calendarDayOf, todayIn, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
+import { projectPhaseText } from "@/lib/projects/status-report";
+import { RETURNED_SUBMITTAL_STATUS, formatWorkDeadlineDate, submittalDeadline } from "@/lib/work/deadlines";
 import {
   buildProjectControlHref,
   projectControlLinkLabel,
@@ -185,7 +186,7 @@ export function ProjectDeliveryBoard({
         <div className="module-summary-grid cols-5 mt-5">
           <div className="module-summary-card">
             <p className="module-summary-label">Delivery phase</p>
-            <p className="module-summary-value text-base leading-tight">{recordCodeLabel(project.delivery_phase)}</p>
+            <p className="module-summary-value text-base leading-tight">{projectPhaseText(project.delivery_phase)}</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Milestones</p>
@@ -624,7 +625,11 @@ export function ProjectDeliveryBoard({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{submittal.title}</h3>
-                        <p className="module-record-stamp">{submittal.due_date ? `Due ${fmtDateTime(submittal.due_date, timeZone)}` : "No due date"}</p>
+                        <p className="module-record-stamp">
+                          {submittal.due_date
+                            ? `${submittal.status !== RETURNED_SUBMITTAL_STATUS ? "Due" : submittalDeadline(submittal, timeZone) ? "Resubmit by" : "Original due date"} ${fmtDateTime(submittal.due_date, timeZone)}`
+                            : "No due date"}
+                        </p>
                       </div>
                       <p className="module-record-summary">{submittal.notes || "No submittal notes yet."}</p>
                     </div>

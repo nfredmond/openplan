@@ -54,7 +54,7 @@ describe("ProjectBudgetPanel", () => {
     expect(screen.getByTestId("project-spend-entry-form")).toBeInTheDocument();
   });
 
-  it("says when nothing is budgeted instead of showing zeros as facts", () => {
+  it.each([true, false])("shows a missing budget without asking viewers to edit it (write: %s)", (canWriteBudget) => {
     const snapshot = buildProjectBudgetSnapshot({
       project: null,
       deliverables: [{ id: D1, title: "Memo", budget_amount: null, percent_complete: null }],
@@ -63,7 +63,7 @@ describe("ProjectBudgetPanel", () => {
     });
 
     render(
-      <ProjectBudgetPanel spendEntries={[]} canWriteSpend
+      <ProjectBudgetPanel spendEntries={[]} canWriteSpend canWriteBudget={canWriteBudget}
         projectId={PROJECT_ID}
         snapshot={snapshot}
         pendingSchema={NO_PENDING}
@@ -74,7 +74,7 @@ describe("ProjectBudgetPanel", () => {
     expect(screen.getByText("Not entered")).toBeInTheDocument();
     expect(screen.getByText("None entered")).toBeInTheDocument();
     expect(screen.getByText(/0 of 1 deliverables budgeted\./i)).toBeInTheDocument();
-    expect(screen.getByText(/Enter a project budget to see remaining against it\./i)).toBeInTheDocument();
+    expect(screen.getByText(canWriteBudget ? "Enter a project budget to see remaining against it." : "No project budget entered.")).toBeInTheDocument();
   });
 
   it("discloses each pending migration instead of rendering empty money", () => {

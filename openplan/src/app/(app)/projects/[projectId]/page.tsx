@@ -6,6 +6,7 @@ import Link from "next/link";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ProjectRecordComposer } from "@/components/projects/project-record-composer";
+import { isBudgetClear, readBudgetClear } from "@/lib/projects/budget-history";
 import { ProjectBudgetEditor } from "@/components/projects/project-budget-editor";
 import { ProjectEstimatedCostEditor } from "@/components/projects/project-estimated-cost-editor";
 import { buildStageGateRunOptions, type StageGateEvidenceRunRow } from "./_components/_helpers";
@@ -44,7 +45,7 @@ import { collectUnlessPending, laneOutcome, laneRows, looksLikePendingSchema } f
 import { countedReadWithheldReason, loadObligationCompletedOnByAwardId } from "./_components/_funding-reads";
 import { loadEngagementCampaignsCoveringProject } from "@/lib/engagement/campaign-projects";
 import { compareDateValues, invoicePriority, latestKnownDate, milestonePriority, submittalPriority } from "./_components/_ordering";
-import { isDeadlinePast, submittalHolder } from "@/lib/work/deadlines";
+import { isDeadlinePast, submittalDeadline } from "@/lib/work/deadlines";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { loadProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { resolveRtpPriorityFrameworkForWorkspace } from "@/lib/rtp/priority-framework-binding";
@@ -771,7 +772,7 @@ export default async function ProjectDetailPage({
     return compareDateValues(left.target_date, right.target_date);
   });
   const prioritizedSubmittals = [...submittals].sort((left, right) => {
-    const priorityDiff = submittalPriority(left, now) - submittalPriority(right, now);
+    const priorityDiff = submittalPriority(left, now, timeZone) - submittalPriority(right, now, timeZone);
     if (priorityDiff !== 0) return priorityDiff;
     return compareDateValues(left.due_date, right.due_date);
   });
@@ -787,7 +788,7 @@ export default async function ProjectDetailPage({
     ) ?? null;
   const firstOverdueSubmittal =
     prioritizedSubmittals.find(
-      (submittal) => submittalHolder(submittal.status) === "ours" && isDeadlinePast(submittal.due_date, now)
+      (submittal) => isDeadlinePast(submittalDeadline(submittal, timeZone), now)
     ) ?? null;
   const firstOverdueInvoice =
     prioritizedProjectInvoices.find(
@@ -976,7 +977,8 @@ export default async function ProjectDetailPage({
       recommendedReportId: recommendedReport?.id ?? null,
       recommendedReportTitle: recommendedReport?.title ?? null,
     },
-    now
+    now,
+    timeZone
   );
 
   if (crashRead.state === "unavailable") {
@@ -1210,6 +1212,12 @@ export default async function ProjectDetailPage({
   });
 
   const activeTab = resolvePageTab(projectTabs, requestedTab, "overview");
+  const canWriteBudget = !budgetInputsUnavailable && canAccessWorkspaceAction("programs.write", projectRole);
+  const previouslyCleared = activeTab === "funding" && canWriteBudget && projectBudgetSnapshot.statedBudget === null
+    ? recordTruncated.decisions || decisionsReadFailed
+      ? await readBudgetClear(supabase, project.id)
+      : decisions.some(isBudgetClear)
+    : false;
 
   // TWO THINGS IN THE JSX BELOW THAT LOOK ARBITRARY AND ARE NOT.
   //
@@ -1347,6 +1355,24 @@ export default async function ProjectDetailPage({
       </PageTabPanel>
 
       <PageTabPanel tabKey="funding" active={activeTab === "funding"}>
+          {previouslyCleared === null ? (
+            <p className="module-alert text-sm" role="status">Budget history could not be read. Reload before entering a budget.</p>
+          ) : (
+            <ProjectBudgetEditor projectId={project.id} currentBudget={projectBudgetSnapshot.statedBudget} canWrite={canWriteBudget} previouslyCleared={previouslyCleared} />
+          )}
+          <ProjectBudgetPanel
+            projectId={project.id}
+            snapshot={projectBudgetSnapshot}
+            inputsUnavailable={budgetInputsUnavailable}
+            pendingSchema={budgetInputs.pending}
+            spendEntries={budgetInputs.spendEntries}
+            canWriteBudget={canWriteBudget && previouslyCleared !== null}
+            canWriteSpend={canAccessWorkspaceAction("invoices.write", projectRole)}
+            deliverableOptions={budgetInputs.deliverables.map((deliverable) => ({
+              id: deliverable.id,
+              title: deliverable.title,
+            }))}
+          />
           <ProjectEstimatedCostEditor project={project} canWrite={canAccessWorkspaceAction("plans.write", projectRole)} documents={documentsLane.library.entries} estimateSource={documentsLane.estimateSource} />
           <ProjectFundingPanel timeZone={timeZone} calendar={workspaceCalendar}
             projectId={project.id}
@@ -1354,6 +1380,7 @@ export default async function ProjectDetailPage({
             canWriteAwards={canAccessWorkspaceAction("programs.write", projectRole)}
             canCloseAwards={canAccessWorkspaceAction("awards.close", projectRole)}
             projectFundingProfile={projectFundingProfile}
+            projectFundingProfileReadFailed={projectFundingProfileReadFailed}
             projectFundingProfilePending={projectFundingProfilePending}
             fundingAwardsPending={fundingAwardsPending}
             fundingAwardsReadFailed={fundingAwardsReadFailed}
@@ -1394,19 +1421,6 @@ export default async function ProjectDetailPage({
             totalsWithheldReason={projectInvoiceTotalsWithheldReason}
           />
 
-          <ProjectBudgetEditor projectId={project.id} currentBudget={projectBudgetSnapshot.statedBudget} canWrite={!budgetInputsUnavailable && canAccessWorkspaceAction("plans.write", projectRole)} />
-          <ProjectBudgetPanel
-            projectId={project.id}
-            snapshot={projectBudgetSnapshot}
-            inputsUnavailable={budgetInputsUnavailable}
-            pendingSchema={budgetInputs.pending}
-            spendEntries={budgetInputs.spendEntries}
-            canWriteSpend={canAccessWorkspaceAction("invoices.write", projectRole)}
-            deliverableOptions={budgetInputs.deliverables.map((deliverable) => ({
-              id: deliverable.id,
-              title: deliverable.title,
-            }))}
-          />
       </PageTabPanel>
       <PageTabPanel tabKey="evidence" active={activeTab === "evidence"}>
           <ProjectDocumentsPanel timeZone={timeZone} library={documentsLane.library} projectId={project.id} canGenerateEvidenceBundle={canAccessWorkspaceAction("programs.write", projectRole)} />

@@ -81,7 +81,7 @@ const BLOCK_HEADINGS: Record<MyWorkBlockId, string> = {
 
 const BLOCK_NOTES: Record<MyWorkBlockId, string> = {
   deadlines: "Overdue first, then soonest.",
-  undated: "Open issues, tasks, plan actions and work program items without a due date.",
+  undated: "Open issues, returned submittals, tasks, plan actions and work program items without a due date.",
   blocked_projects:
     "These projects have a review step on hold. Everyone in the workspace sees the same holds.",
   needs_review:
@@ -126,6 +126,7 @@ const PERSON_SCOPED_SOURCES: readonly MyWorkSourceId[] = [
   "deliverables",
   "milestones",
   "submittals",
+  "returned_submittals",
   "issues",
 ];
 

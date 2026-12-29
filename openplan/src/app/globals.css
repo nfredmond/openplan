@@ -1434,6 +1434,8 @@
   }
 
   .module-record-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-size: 1rem;
     font-weight: 600;
     line-height: 1.16;
@@ -4480,6 +4482,8 @@
   }
 
   .dashboard-needs-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-weight: 600;
     color: var(--foreground);
   }
@@ -4574,6 +4578,8 @@
   }
 
   .dashboard-rail-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
     display: block;
     font-weight: 600;
     color: var(--foreground);

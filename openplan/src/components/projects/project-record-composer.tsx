@@ -441,7 +441,7 @@ export function ProjectRecordComposer({
                 <option value="internal_review">Internal review</option>
                 <option value="submitted">Submitted</option>
                 <option value="accepted">Accepted</option>
-                <option value="revise_and_resubmit">Revise and resubmit</option>
+                <option value="revise_and_resubmit">Returned for revision</option>
               </select>
             </GuidedFlowRow>
             <GuidedFlowRow

@@ -241,7 +241,8 @@ export default async function DashboardPage({
   // Every workspace next step changes a record, so a viewer is offered none.
   const nextSteps = isViewer ? [] : operationsSummary.fullCommandQueue;
   const needsYou = withCommandActions(
-    needsYouFromMyWork(backlog.items),
+    // The dated read adds a returned packet whose original date has not passed.
+    needsYouFromMyWork([...backlog.items, ...upcoming.items]),
     nextSteps.map((action) => ({ ...action, href: resolveWorkspaceCommandHref(action) }))
   );
   const needsYouFailed = [

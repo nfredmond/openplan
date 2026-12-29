@@ -491,6 +491,14 @@ describe("DashboardPage", () => {
     expect(upcomingCall.dueOnOrAfter).toBe(backlogCall.dueBefore);
   });
 
+  it("lists a returned submittal under Pending actions even when the dated read is the one that finds it", async () => {
+    loadMyWorkMock.mockResolvedValueOnce(myWorkResult([])).mockResolvedValueOnce(myWorkResult([
+      myWorkItem({ sourceId: "returned_submittals", block: "undated", title: "Returned packet", dueOn: null }),
+    ]));
+    await renderPage();
+    expect(screen.getByRole("region", { name: "Pending actions" })).toHaveTextContent("Returned packet");
+  });
+
   it("offers a viewer no reviews and no next steps, which only an editor can act on", async () => {
     await renderPage();
     expect(screen.getByRole("link", { name: "Run release review on current packets" })).toBeInTheDocument();
