@@ -11,6 +11,7 @@ import { buildProjectPortfolioSummary } from "@/lib/projects/portfolio";
 import { loadProjectPortfolioInputs } from "@/lib/projects/portfolio-queries";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { MILESTONE_AWARD_SELECT } from "@/lib/projects/award-obligation";
+import { SUBMITTAL_AWARD_SELECT, submittalAwardTitle } from "@/lib/projects/submittal-award";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
   AWARD_MIRRORED,
@@ -227,6 +228,7 @@ describe("an award the funder rescinded", () => {
 
   it("is read with the award's own terms", () => {
     expect(MILESTONE_AWARD_SELECT).toContain(CURRENT_TERMS_SELECT);
+    expect(SUBMITTAL_AWARD_SELECT).toContain(CURRENT_TERMS_SELECT);
   });
 
   it("leaves My Work and its counts, and stays while its terms stand or cannot be read", async () => {
@@ -270,6 +272,34 @@ describe("an award the funder rescinded", () => {
     projects: { id: P1, name: "Corridor", workspace_id: WS_A },
   });
   const rows = [ofAward("m-rescinded", "rescinded"), ofAward("m-issued", "issued"), ofAward("m-unread", null)];
+
+  it("keeps a report it may still owe due, marked with the rescission", async () => {
+    const read = async (state: string | null) => {
+      const { db } = withTerms(state);
+      db.project_submittals.find((row) => row.id === "s-mine")!.funding_award_id = AWARD_MIRRORED;
+      const mine = (await loadSeededMyWork({ db, scope: "all_projects" })).result.items.find((item) => item.id === "s-mine");
+      const { submittals } = await loadProjectScheduleLanes(createFakeSupabase(db).client as never, P1, new ReadFailureLog());
+      const controls = buildProjectControlsSummary([], submittals, [], null, NOW);
+      return { dueOn: mine?.dueOn, marked: [
+        mine?.detail,
+        submittalAwardTitle(submittals.find((row) => row.id === "s-mine")!),
+        controls.deadlineSummary.items.find((item) => item.targetRowId === "project-submittal-s-mine")?.detail,
+      ].map((words) => words?.includes("rescinded")) };
+    };
+    expect(await read("rescinded")).toEqual({ dueOn: "2026-08-12", marked: [true, true, true] });
+    for (const state of ["issued", null]) expect(await read(state)).toEqual({ dueOn: "2026-08-12", marked: [false, false, false] });
+  });
+
+  it("says so in the reminder for a report", async () => {
+    const reports = rows.map(({ target_date, ...row }) => ({ ...row, due_date: target_date, status: "draft" }));
+    const db = new FakeWorkDb({ tables: { workspaces: [{ id: WS_A, time_zone: "UTC", name: "Agency" }], active_project_submittals: reports } });
+    await sweepWorkDeadlines(db as unknown as WorkSweepClient, {
+      now: NOW,
+      loadRoster: async () => ({ ok: true as const, members: [{ userId: ME, email: null, role: "member" }] }),
+    });
+    expect(Object.fromEntries(db.notifications.map((row) => [row.subject_id, String(row.body).includes("The funder rescinded its award.")])))
+      .toEqual({ "m-rescinded": true, "m-issued": false, "m-unread": false });
+  });
 
   it("gets no new reminder, and one already waiting is left out", async () => {
     const db = new FakeWorkDb({ tables: { workspaces: [{ id: WS_A, time_zone: "UTC", name: "Agency" }], active_project_milestones: rows } });

@@ -69,7 +69,7 @@ import { isTimestampPast, type WorkspaceCalendar } from "@/lib/time/workspace-ca
 
 import type { MyWorkBlockId, MyWorkItem, MyWorkSourceId } from "./types";
 import { recordCodeLabel } from "@/lib/projects/project-record-fields";
-import { submittalAwardTitle } from "@/lib/projects/submittal-award";
+import { SUBMITTAL_AWARD_SELECT, submittalAwardTitle } from "@/lib/projects/submittal-award";
 
 /** A project issue that has been dealt with (20260313000013 status CHECK). */
 const CLOSED_ISSUE_STATUS = "resolved";
@@ -395,7 +395,7 @@ const submittalsSource: MyWorkSource = {
   block: "deadlines",
   table: "active_project_submittals",
   select:
-    "id, project_id, title, status, due_date, agency_label, submittal_type, assignee_user_id, funding_award_id, funding_awards(title), projects!inner(id, name, workspace_id)",
+    `id, project_id, title, status, due_date, agency_label, submittal_type, assignee_user_id, funding_award_id, ${SUBMITTAL_AWARD_SELECT}, projects!inner(id, name, workspace_id)`,
   workspaceFilterColumn: "projects.workspace_id",
   assigneeColumn: "assignee_user_id",
   orderColumn: "due_date",

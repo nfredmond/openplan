@@ -1,4 +1,5 @@
 import { awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded, unsettledObligationFilter } from "@/lib/projects/award-obligation";
+import { SUBMITTAL_AWARD_SELECT, submittalAwardRescinded } from "@/lib/projects/submittal-award";
 /**
  * THE DAILY DEADLINE SWEEP — the one place OpenPlan tells a planner that
  * something is due.
@@ -599,7 +600,7 @@ const milestonesSource: SweepSource = {
 const submittalsSource: SweepSource = {
   kind: "submittal_due",
   table: "active_project_submittals",
-  select: "id, project_id, title, due_date, agency_label, assignee_user_id, projects!inner(id, name, workspace_id)",
+  select: `id, project_id, title, due_date, agency_label, assignee_user_id, ${SUBMITTAL_AWARD_SELECT}, projects!inner(id, name, workspace_id)`,
   dateColumn: "due_date",
   dateColumnKind: "date",
   recipientColumn: "assignee_user_id",
@@ -628,7 +629,7 @@ const submittalsSource: SweepSource = {
             projectName,
             dueOn,
             isOverdue
-          ),
+          ) + (submittalAwardRescinded(row) ? " The funder rescinded its award." : ""),
           isOverdue,
         },
       ];

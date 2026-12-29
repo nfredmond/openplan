@@ -1,5 +1,6 @@
 import { recordCodeLabel } from "@/lib/projects/project-record-fields";
 import { reportReviewScope } from "@/lib/projects/report-review-scope";
+import { submittalAwardRescinded } from "@/lib/projects/submittal-award";
 import {
   summarizeBillingInvoiceRecords,
   type BillingInvoiceRecordLike,
@@ -46,6 +47,8 @@ export type ProjectSubmittalRecordLike = {
   due_date?: string | null;
   submittal_type?: string | null;
   agency_label?: string | null;
+  /** The award it went out under, read with `SUBMITTAL_AWARD_SELECT`. */
+  funding_awards?: unknown;
   /** See ProjectMilestoneRecordLike. */
   withdrawn?: boolean;
 };
@@ -130,11 +133,12 @@ export type ProjectControlsSummary = {
   };
 };
 
-/** A submittal's type and reviewing agency: "PS&E for the state office". */
+/** A submittal's type and reviewing agency, "PS&E for the state office", and whether its award was rescinded. */
 function submittalDetail(item: ProjectSubmittalRecordLike): string {
   const type = item.submittal_type ? recordCodeLabel(item.submittal_type) : "";
   const agency = item.agency_label?.trim() ?? "";
-  return type && agency ? `${type} for ${agency}` : type || (agency ? `For ${agency}` : "");
+  const what = type && agency ? `${type} for ${agency}` : type || (agency ? `For ${agency}` : "");
+  return [what, submittalAwardRescinded(item) ? "award rescinded" : ""].filter(Boolean).join(" · ");
 }
 
 export function buildProjectControlsSummary(
