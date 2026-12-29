@@ -280,6 +280,12 @@ describe("a layer too dense to draw says so on screen", () => {
       expect(screen.getByText(/214,391 shapes in this view/)).toBeInTheDocument();
     });
 
+    const reads = vi.mocked(global.fetch).mock.calls.map(([url]) => String(url))
+      .filter(url => url.startsWith("/api/map-features/workspace-gis/"));
+    expect(reads.length).toBeGreaterThan(0);
+    for (const url of reads) {
+      expect(new URL(url, "https://example.org").searchParams.get("versionId")).toBe("version-1");
+    }
     const note = screen.getByText(/214,391 shapes in this view/).textContent ?? "";
     // The true count, not the drawn count.
     expect(note).toContain("214,391");

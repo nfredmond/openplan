@@ -62,6 +62,7 @@ const DEFAULT_LAYERS: Readonly<Record<LayerKey, boolean>> = Object.freeze({
 export type CartographicMapControls = {
   zoomIn: () => void;
   zoomOut: () => void;
+  view?: import("@/lib/cartographic/map-view").ViewCamera;
 };
 
 /**
@@ -168,9 +169,11 @@ type CartographicContextValue = {
   registerLayerStatus: (key: LayerKey, status: MapLayerStatus) => void;
   /** The workspace's uploaded layers, as the backdrop last listed them. */
   workspaceLayers: WorkspaceGisLayerListing[];
+  visibilityWorkspaceId: string | null;
   registerWorkspaceLayers: (
     listings: WorkspaceGisLayerListing[],
     workspaceId: string | null,
+    visibleIds?: Set<string>,
   ) => void;
   /**
    * Set when the layer catalog could not be READ, as opposed to being empty.
@@ -338,7 +341,7 @@ export function CartographicProvider({ children }: { children: React.ReactNode }
    * about something the planner can no longer see.
    */
   const registerWorkspaceLayers = useCallback(
-    (listings: WorkspaceGisLayerListing[], workspaceId: string | null) => {
+    (listings: WorkspaceGisLayerListing[], workspaceId: string | null, visibleIds?: Set<string>) => {
       setWorkspaceLayers(listings);
       setVisibilityWorkspaceId(workspaceId);
       // A successful read is what clears a previous failure — the two states are
@@ -349,7 +352,7 @@ export function CartographicProvider({ children }: { children: React.ReactNode }
       setWorkspaceLayerVisibility(() => {
         const next: WorkspaceLayerVisibility = {};
         for (const listing of listings) {
-          const remembered = stored[listing.layer.id];
+          const remembered = visibleIds?.has(listing.layer.id) ?? stored[listing.layer.id];
           next[listing.layer.id] =
             typeof remembered === "boolean" ? remembered : listing.layer.defaultVisible;
         }
@@ -426,6 +429,7 @@ export function CartographicProvider({ children }: { children: React.ReactNode }
       layerStatus,
       registerLayerStatus,
       workspaceLayers,
+      visibilityWorkspaceId,
       registerWorkspaceLayers,
       workspaceCatalogError,
       registerWorkspaceCatalogError,
@@ -453,6 +457,7 @@ export function CartographicProvider({ children }: { children: React.ReactNode }
       layerStatus,
       registerLayerStatus,
       workspaceLayers,
+      visibilityWorkspaceId,
       registerWorkspaceLayers,
       workspaceCatalogError,
       registerWorkspaceCatalogError,
@@ -530,6 +535,7 @@ export function useWorkspaceMapLayers() {
   if (!ctx) {
     return {
       workspaceLayers: EMPTY_WORKSPACE_LAYERS,
+      visibilityWorkspaceId: null,
       registerWorkspaceLayers: NOOP as CartographicContextValue["registerWorkspaceLayers"],
       workspaceCatalogError: null,
       registerWorkspaceCatalogError: NOOP as (message: string | null) => void,
@@ -542,6 +548,7 @@ export function useWorkspaceMapLayers() {
   }
   return {
     workspaceLayers: ctx.workspaceLayers,
+    visibilityWorkspaceId: ctx.visibilityWorkspaceId,
     registerWorkspaceLayers: ctx.registerWorkspaceLayers,
     workspaceCatalogError: ctx.workspaceCatalogError,
     registerWorkspaceCatalogError: ctx.registerWorkspaceCatalogError,

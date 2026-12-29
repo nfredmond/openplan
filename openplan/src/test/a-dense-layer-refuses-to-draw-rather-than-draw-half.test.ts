@@ -125,6 +125,16 @@ function requestFor(bbox: string) {
   );
 }
 
+it("refuses a changed or archived layer before reading any shapes", async () => {
+  for (const row of [layerRow(), { ...layerRow(), archived_at: "2026-12-01T00:00:00Z" }]) {
+    layerMaybeSingleMock.mockResolvedValue({ data: row, error: null });
+    const request = requestFor("-122,38,-121,39");
+    request.nextUrl.searchParams.set("versionId", row.archived_at ? VERSION_ID : USER_ID);
+    expect((await GET(request, context())).status).toBe(409);
+    expect(rpcMock).not.toHaveBeenCalled();
+  }
+});
+
 const context = () => ({ params: Promise.resolve({ layerId: LAYER_ID }) });
 
 beforeEach(() => {

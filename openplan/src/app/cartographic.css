@@ -1265,8 +1265,13 @@ body[data-surface-wide="true"] .op-cart-legend:focus-within {
     — so a planner on a 1024px laptop saw a partial map presented as complete.
     The controls go (there is no room for them); the disclosure stays.
   */
-  .op-cart-layers:not(:has(.op-cart-layers__notes)) {
+  .op-cart-layers:not(:has(.op-cart-layers__notes)),
+  .op-cart-layers > [aria-label="Map view files"] {
     display: none;
+  }
+  body[data-map-reading="true"] .op-cart-layers:has([aria-label="Map view files"]),
+  body[data-map-reading="true"] .op-cart-layers > [aria-label="Map view files"] {
+    display: block;
   }
   .op-cart-layers__hd,
   .op-cart-layers__list,
