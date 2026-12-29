@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -67,6 +67,16 @@ export function ProjectFundingProfileEditor({
     if ("notes" in arrived && sameAnswer(notes, saved.notes)) setNotes(initialNotes ?? "");
   }
 
+  // The first save adds summary cards above this form when the page refreshes,
+  // which pushed the button and its answer out of view.
+  const answerRef = useRef<HTMLDivElement>(null);
+  const awaitingRefresh = useRef(false);
+  useEffect(() => {
+    if (!awaitingRefresh.current) return;
+    awaitingRefresh.current = false;
+    answerRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [seen]);
+
   async function handleSave() {
     setMessage(null);
     setError(null);
@@ -102,6 +112,7 @@ export function ProjectFundingProfileEditor({
       setSaved(form);
       // Said at once: Grants takes a while to load, and the button is live again.
       setMessage("Funding profile saved.");
+      awaitingRefresh.current = true;
       if (confirmInGrants) router.replace(buildGrantsFundingNeedSavedHref(projectId));
       else router.refresh();
     } catch (saveError) {
@@ -130,7 +141,7 @@ export function ProjectFundingProfileEditor({
         <Textarea id="project-funding-profile-notes" rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Assumptions behind these amounts" />
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-3">
+      <div ref={answerRef} className="mt-3 flex scroll-my-6 flex-wrap items-center gap-3">
         <Button type="button" onClick={handleSave} disabled={isSaving}>
           {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           Save funding profile

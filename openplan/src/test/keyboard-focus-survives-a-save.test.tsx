@@ -9,6 +9,8 @@ import { ProjectSpendEntryControls } from "@/components/projects/project-spend-e
 import { WorkspaceTimeZonePanel } from "@/components/workspaces/workspace-time-zone-panel";
 import { RtpFinancialLedgerEditor } from "@/components/rtp/rtp-financial-ledger-editor";
 import { RtpHorizonBandEditor } from "@/components/rtp/rtp-horizon-band-editor";
+import { ClientComposer } from "@/components/invoicing/client-composer";
+import { ProjectFundingProfileEditor } from "@/components/projects/project-funding-profile-editor";
 import { FocusKeeper } from "@/components/ui/focus-keeper";
 import type { ProjectSpendEntryRow } from "@/lib/projects/budget-queries";
 
@@ -271,5 +273,53 @@ describe("the regional plan's money lines and periods", () => {
     await confirmDestructiveAction("Remove this period");
     await waitFor(() => expect(screen.getByRole("heading", { name: "Planning periods" })).toHaveFocus());
     expect(screen.getByText("Period removed.")).toBeInTheDocument();
+  });
+});
+
+describe("a billing client", () => {
+  const client = { id: "client-1", name: "River County", clientKind: "public_agency", billingAddress: null, contactName: null, contactEmail: null, notes: null };
+
+  it("returns to Edit client after a save and says Saved., and after Escape", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    render(<ClientComposer workspaceId="workspace" canWrite client={client} />);
+    const edit = () => screen.getByRole("button", { name: "Edit client" });
+
+    fireEvent.click(edit());
+    expect(screen.getByDisplayValue("River County")).toHaveFocus();
+    fireEvent.keyDown(screen.getByDisplayValue("River County"), { key: "Escape" });
+    expect(edit()).toHaveFocus();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    fireEvent.click(edit());
+    fireEvent.change(screen.getByDisplayValue("River County"), { target: { value: "River County Roads" } });
+    fireEvent.submit(document.querySelector("form")!);
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
+    expect(edit()).toHaveFocus();
+  });
+});
+
+describe("the first save of a funding need", () => {
+  it("brings the answer back into view when the refreshed page adds cards above it, once", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      const form = (need: number | null) => <ProjectFundingProfileEditor projectId="project" initialFundingNeedAmount={need} />;
+      const { rerender } = render(form(null));
+      fireEvent.change(screen.getByLabelText("Funding need"), { target: { value: "2500000" } });
+      fireEvent.click(screen.getByRole("button", { name: /Save funding profile/ }));
+      expect(await screen.findByText("Funding profile saved.")).toBeInTheDocument();
+      expect(scrolled).not.toHaveBeenCalled();
+
+      rerender(form(2500000));
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      expect(scrolled.mock.contexts[0]).toContainElement(screen.getByText("Funding profile saved."));
+
+      // A colleague's change arriving later must not move the page.
+      rerender(form(3000000));
+      expect(scrolled).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
   });
 });
