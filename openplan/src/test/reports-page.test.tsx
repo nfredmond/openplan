@@ -512,18 +512,42 @@ describe("ReportsPage", () => {
       }
     });
 
-  it("does not call a report ready when only its funding is unchecked", async () => {
-    const at = "2026-10-18T00:00:00Z";
-    const project = { id: "project-1", name: "Synthetic funding review", jurisdiction_context: null };
+  const at = "2026-10-18T00:00:00Z";
+  const project = { id: "project-1", name: "Synthetic funding review", jurisdiction_context: null };
+  /** Finished packets whose compared sources match. "with-funding" also saved its funding, fully covered. */
+  const fundingRows = (ids: string[]) => {
     const row = (id: string) => ({ id, workspace_id: "workspace-1", project_id: "project-1", title: `Packet ${id}`, report_type: "project_status",
       status: "generated", summary: null, rtp_cycle_id: null, latest_artifact_kind: "html", generated_at: at, updated_at: at, created_at: at, projects: project });
     projectsOrderMock.mockResolvedValueOnce({ data: [project], error: null });
-    reportsOrderMock.mockResolvedValueOnce({ data: [row("with-funding")], error: null });
-    reportArtifactsOrderMock.mockResolvedValueOnce({ data: [{ report_id: "with-funding", generated_at: at, metadata_json: { sourceContext: {
+    reportsOrderMock.mockResolvedValueOnce({ data: ids.map(row), error: null });
+    reportArtifactsOrderMock.mockResolvedValueOnce({ data: ids.map((id) => ({ report_id: id, generated_at: at, metadata_json: { sourceContext: {
       evidenceChainSummary: { linkedRunCount: 1 }, jurisdictionReadiness: buildProjectJurisdictionReadinessExportPayload(project, jurisdictionReadinessRegistrySha256()),
-      projectFundingSnapshot: { fundingNeedAmount: 100, awardCount: 0 } } } }], error: null });
+      ...(id === "with-funding" ? { projectFundingSnapshot: { fundingNeedAmount: 100, awardCount: 1,
+        unfundedAfterLikelyAmount: 0, outstandingReimbursementAmount: 0, uninvoicedAwardAmount: 0 } } : {}) } } })), error: null });
+  };
+
+  it.each([
+    { freshness: undefined, rows: ["with-funding", "no-funding"] },
+    { freshness: "current", rows: ["no-funding"] },
+    { freshness: "funding", rows: ["with-funding"] },
+  ])("uses one meaning of current in the figures, filters, rows and queue ($freshness)", async ({ freshness, rows }) => {
+    fundingRows(["with-funding", "no-funding"]);
+    render(await ReportsPage({ searchParams: Promise.resolve({ freshness }) }));
+    expect(document.body).toHaveTextContent("1 current");
+    expect(screen.getByRole("link", { name: /^Packet current\s*1$/ })).toHaveAttribute("href", "/reports?freshness=current");
+    expect(screen.getByRole("link", { name: /^Funding not checked\s*1$/ })).toHaveAttribute("href", "/reports?freshness=funding");
+    expect(screen.queryAllByRole("heading", { name: /^Packet (with|no)-funding$/ }).map((heading) => heading.textContent))
+      .toEqual(rows.map((id) => `Packet ${id}`));
+    // The queue offers the unchecked packet, and leaves the current one out.
+    expect(screen.getByText("First action: compare funding for Packet with-funding")).toBeInTheDocument();
+    expect(screen.queryByText(/First action: .* Packet no-funding/)).toBeNull();
+  });
+
+  it("does not call a report ready when only its funding is unchecked", async () => {
+    fundingRows(["with-funding"]);
     await renderPage();
-    expect(screen.getByText("Funding not checked here. Open the report to compare it.")).toBeInTheDocument();
+    // Once on the row and once in the queue.
+    expect(screen.getAllByText("Funding not checked here. Open the report to compare it.")).toHaveLength(2);
     expect(screen.getByText("Checked sources match")).toHaveAttribute("data-tone", "neutral");
     expect(document.body).not.toHaveTextContent(/Release review ready|Current \/ ready|Evidence chain current|run release review/);
     expect(document.body).toHaveTextContent("0 current");

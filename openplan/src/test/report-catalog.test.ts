@@ -269,11 +269,15 @@ describe("getReportPacketFreshness", () => {
     expect(normalizeReportFreshnessFilter("refresh")).toBe("refresh");
     expect(normalizeReportFreshnessFilter("nope")).toBe("all");
 
-    expect(matchesReportFreshnessFilter("all", "Packet current")).toBe(true);
-    expect(matchesReportFreshnessFilter("refresh", "Refresh recommended")).toBe(true);
-    expect(matchesReportFreshnessFilter("refresh", "No packet")).toBe(false);
-    expect(matchesReportFreshnessFilter("missing", "No packet")).toBe(true);
-    expect(matchesReportFreshnessFilter("current", "Packet current")).toBe(true);
+    expect(matchesReportFreshnessFilter("all", "Packet current", false)).toBe(true);
+    expect(matchesReportFreshnessFilter("refresh", "Refresh recommended", false)).toBe(true);
+    expect(matchesReportFreshnessFilter("refresh", "No packet", false)).toBe(false);
+    expect(matchesReportFreshnessFilter("missing", "No packet", false)).toBe(true);
+    expect(matchesReportFreshnessFilter("current", "Packet current", false)).toBe(true);
+    expect(matchesReportFreshnessFilter("current", "Packet current", true)).toBe(false);
+    expect(matchesReportFreshnessFilter("funding", "Packet current", true)).toBe(true);
+    expect(matchesReportFreshnessFilter("funding", "Packet current", false)).toBe(false);
+    expect(normalizeReportFreshnessFilter("funding")).toBe("funding");
   });
 
   it("normalizes and applies evidence posture filters", () => {
