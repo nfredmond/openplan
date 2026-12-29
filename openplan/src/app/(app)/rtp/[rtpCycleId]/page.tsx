@@ -1017,6 +1017,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           rtpCycleId={cycle.id}
           initialEnabled={cycle.public_share_enabled ?? false}
           initialToken={cycle.public_share_token ?? null}
+          canWrite={canWritePlans}
         />
 
         <article className="module-section-surface">

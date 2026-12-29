@@ -177,7 +177,9 @@ vi.mock("@/components/rtp/rtp-report-creator", () => ({
   RtpReportCreator: () => <div data-testid="rtp-report-creator" />,
 }));
 vi.mock("@/components/rtp/rtp-public-share-controls", () => ({
-  RtpPublicShareControls: () => <div data-testid="rtp-public-share-controls" />,
+  RtpPublicShareControls: ({ canWrite }: { canWrite: boolean }) => (
+    <div data-testid="rtp-public-share-controls" data-can-write={String(canWrite)} />
+  ),
 }));
 vi.mock("@/components/rtp/rtp-cycle-creator", () => ({
   RtpCycleCreator: () => <div data-testid="rtp-cycle-creator" />,
@@ -1135,6 +1137,19 @@ describe("a planner adds projects from the plan's own page", () => {
     await renderDetail("projects");
     expect(screen.queryByRole("button", { name: "Add projects" })).not.toBeInTheDocument();
     expect(selectCalls.projects).toBeUndefined();
+  });
+
+  it("tells the share card whether this member may change the public link", async () => {
+    await renderDetail("document");
+    expect(screen.getByTestId("rtp-public-share-controls")).toHaveAttribute("data-can-write", "true");
+    cleanup();
+
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role: "viewer" },
+      workspace: { id: "workspace-1", name: "Example Agency" },
+    });
+    await renderDetail("document");
+    expect(screen.getByTestId("rtp-public-share-controls")).toHaveAttribute("data-can-write", "false");
   });
 
   it("offers nothing when the plan's own project list could not be read, or the plan is archived", async () => {

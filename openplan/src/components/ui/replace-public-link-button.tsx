@@ -15,11 +15,13 @@ export function ReplacePublicLinkButton({
 }: {
   /** The share-token route for the plan or fund. */
   endpoint: string;
-  onReplaced: (token: string) => void;
+  /** The new link, and whether the page is public now. */
+  onReplaced: (next: { token: string; enabled: boolean }) => void;
   onError: (message: string | null) => void;
 }) {
   const { confirm, confirmDialog } = useConfirmDialog();
   const [replacing, setReplacing] = useState(false);
+  const [replaced, setReplaced] = useState(false);
 
   async function replace() {
     const confirmed = await confirm({
@@ -32,14 +34,21 @@ export function ReplacePublicLinkButton({
     if (!confirmed) return;
 
     setReplacing(true);
+    setReplaced(false);
     onError(null);
     try {
       const response = await fetch(endpoint, { method: "POST" });
-      const payload = (await response.json().catch(() => ({}))) as { error?: string; details?: string; token?: string };
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        details?: string;
+        token?: string;
+        enabled?: boolean;
+      };
       if (!response.ok || !payload.token) {
         throw new Error(payload.details || payload.error || "The link was not replaced. Try again.");
       }
-      onReplaced(payload.token);
+      onReplaced({ token: payload.token, enabled: Boolean(payload.enabled) });
+      setReplaced(true);
     } catch (error) {
       onError(error instanceof Error ? error.message : "The link was not replaced. Try again.");
     } finally {
@@ -58,6 +67,11 @@ export function ReplacePublicLinkButton({
         {replacing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
         {replacing ? "Replacing" : "Replace link"}
       </button>
+      {replaced ? (
+        <span role="status" className="text-xs text-muted-foreground">
+          Link replaced
+        </span>
+      ) : null}
       {confirmDialog}
     </>
   );

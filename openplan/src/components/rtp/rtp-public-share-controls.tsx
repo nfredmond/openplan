@@ -10,10 +10,13 @@ export function RtpPublicShareControls({
   rtpCycleId,
   initialEnabled,
   initialToken,
+  canWrite,
 }: {
   rtpCycleId: string;
   initialEnabled: boolean;
   initialToken: string | null;
+  /** Viewers see the link. Only people who can edit plans get the buttons that change it. */
+  canWrite: boolean;
 }) {
   const router = useRouter();
   const [enabled, setEnabled] = useState(initialEnabled);
@@ -73,45 +76,58 @@ export function RtpPublicShareControls({
             </p>
           </div>
         </div>
-        <Button
-          type="button"
-          size="sm"
-          variant={enabled ? "outline" : "default"}
-          onClick={() => void toggle(!enabled)}
-          disabled={saving}
-        >
-          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-          {enabled ? "Unpublish" : "Publish public view"}
-        </Button>
+        {canWrite ? (
+          <Button
+            type="button"
+            size="sm"
+            variant={enabled ? "outline" : "default"}
+            onClick={() => void toggle(!enabled)}
+            disabled={saving}
+          >
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {enabled ? "Unpublish" : "Publish public view"}
+          </Button>
+        ) : null}
       </div>
 
-      {enabled && publicUrl ? (
+      {/* One row for both states, so Replace link keeps its place and its
+          "Link replaced" note when the page turns out to be unpublished. */}
+      {publicUrl && (enabled || canWrite) ? (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded border border-border bg-muted/30 px-3 py-2">
-          <a
-            href={publicPath ?? "#"}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="min-w-0 flex-1 truncate text-xs text-foreground underline-offset-2 hover:underline"
-          >
-            {publicUrl}
-          </a>
-          <button
-            type="button"
-            onClick={() => void copy()}
-            className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-            {copied ? "Copied" : "Copy link"}
-          </button>
-          <ReplacePublicLinkButton
-            endpoint={`/api/rtp-cycles/${rtpCycleId}/share-token`}
-            onReplaced={(next) => {
-              setToken(next);
-              router.refresh();
-            }}
-            onError={setError}
-          />
-          {documentPath ? (
+          {enabled ? (
+            <>
+              <a
+                href={publicPath ?? "#"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-w-0 flex-1 truncate text-xs text-foreground underline-offset-2 hover:underline"
+              >
+                {publicUrl}
+              </a>
+              <button
+                type="button"
+                onClick={() => void copy()}
+                className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? "Copied" : "Copy link"}
+              </button>
+            </>
+          ) : (
+            <p className="min-w-0 flex-1 text-xs text-muted-foreground">Publishing again uses the same link.</p>
+          )}
+          {canWrite ? (
+            <ReplacePublicLinkButton
+              endpoint={`/api/rtp-cycles/${rtpCycleId}/share-token`}
+              onReplaced={(next) => {
+                setToken(next.token);
+                setEnabled(next.enabled);
+                router.refresh();
+              }}
+              onError={setError}
+            />
+          ) : null}
+          {enabled && documentPath ? (
             <a
               href={documentPath}
               target="_blank"

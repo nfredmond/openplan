@@ -10,21 +10,34 @@ import { RtpPublicShareControls } from "@/components/rtp/rtp-public-share-contro
 const ID = "11111111-1111-4111-8111-111111111111";
 const fetchMock = vi.fn();
 
+type Card = { enabled?: boolean; canWrite?: boolean; token?: string | null };
+
 const CONTROLS = [
   {
     name: "plan",
     endpoint: `/api/rtp-cycles/${ID}/share-token`,
     publicPath: "/plan/",
-    show: () => render(<RtpPublicShareControls rtpCycleId={ID} initialEnabled initialToken="old-token-12345" />),
+    publish: "Publish public view",
+    unpublish: "Unpublish",
+    show: ({ enabled = true, canWrite = true, token = "old-token-12345" }: Card = {}) =>
+      render(<RtpPublicShareControls rtpCycleId={ID} initialEnabled={enabled} initialToken={token} canWrite={canWrite} />),
   },
   {
     name: "measure fund",
     endpoint: `/api/measures/${ID}/share-token`,
     publicPath: "/measure/",
-    show: () =>
-      render(<MeasurePublicShareControl measureId={ID} initialEnabled initialToken="old-token-12345" fiscalYearLabels={[]} canWrite />),
+    publish: "Publish the oversight page",
+    unpublish: "Take it down",
+    show: ({ enabled = true, canWrite = true, token = "old-token-12345" }: Card = {}) =>
+      render(
+        <MeasurePublicShareControl measureId={ID} initialEnabled={enabled} initialToken={token} fiscalYearLabels={[]} canWrite={canWrite} />
+      ),
   },
 ];
+
+function replied(body: Record<string, unknown>, status = 200) {
+  return new Response(JSON.stringify(body), { status });
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -37,9 +50,9 @@ function askToReplace() {
   return screen.getByRole("alertdialog");
 }
 
-describe.each(CONTROLS)("Replace link on the $name share card", ({ endpoint, publicPath, show }) => {
+describe.each(CONTROLS)("Replace link on the $name share card", ({ endpoint, publicPath, publish, unpublish, show }) => {
   it("asks first, then shows the new link", async () => {
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ enabled: true, token: "new-token-67890" }), { status: 200 }));
+    fetchMock.mockResolvedValue(replied({ enabled: true, token: "new-token-67890" }));
     show();
 
     const dialog = askToReplace();
@@ -51,7 +64,56 @@ describe.each(CONTROLS)("Replace link on the $name share card", ({ endpoint, pub
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith(endpoint, { method: "POST" });
     expect(screen.queryByText(/old-token-12345/)).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Link replaced");
+    expect(screen.getByRole("button", { name: unpublish })).toBeInTheDocument();
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it("stops showing a live link when a colleague unpublished the page meanwhile", async () => {
+    fetchMock.mockResolvedValue(replied({ enabled: false, token: "new-token-67890", shareUrl: null }));
+    show();
+    fireEvent.click(within(askToReplace()).getByRole("button", { name: "Replace link" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Link replaced");
+    expect(screen.queryByText(/-token-/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
+    expect(screen.getByRole("button", { name: publish })).toBeInTheDocument();
+  });
+
+  it("lets an editor replace the link of an unpublished page without showing the address", async () => {
+    fetchMock.mockResolvedValue(replied({ enabled: false, token: "new-token-67890", shareUrl: null }));
+    show({ enabled: false });
+    expect(screen.queryByText(/-token-/)).toBeNull();
+    fireEvent.click(within(askToReplace()).getByRole("button", { name: "Replace link" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Link replaced");
+    expect(fetchMock).toHaveBeenCalledWith(endpoint, { method: "POST" });
+    expect(screen.queryByText(/-token-/)).toBeNull();
+
+    // Publishing afterwards opens the address the card kept, not the leaked one.
+    fetchMock.mockResolvedValue(replied({ enabled: true }));
+    fireEvent.click(screen.getByRole("button", { name: publish }));
+    expect(await screen.findByRole("link", { name: new RegExp(`${publicPath}new-token-67890$`) })).toBeInTheDocument();
+  });
+
+  it("shows a viewer the link and none of the buttons that change it", () => {
+    show({ canWrite: false });
+    expect(screen.getByRole("link", { name: new RegExp(`${publicPath}old-token-12345$`) })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy link" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Replace link" })).toBeNull();
+    expect(screen.queryByRole("button", { name: unpublish })).toBeNull();
+  });
+
+  it("offers a viewer nothing on an unpublished page, and an editor no Replace link before a link exists", () => {
+    const viewer = show({ enabled: false, canWrite: false });
+    expect(screen.queryByRole("button", { name: "Replace link" })).toBeNull();
+    expect(screen.queryByRole("button", { name: publish })).toBeNull();
+    expect(screen.queryByText("Publishing again uses the same link.")).toBeNull();
+    viewer.unmount();
+
+    show({ enabled: false, token: null });
+    expect(screen.getByRole("button", { name: publish })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Replace link" })).toBeNull();
   });
 
   it("keeps the link when the planner backs out", async () => {
@@ -66,7 +128,7 @@ describe.each(CONTROLS)("Replace link on the $name share card", ({ endpoint, pub
 
   it("says so and keeps the old link when the server refuses", async () => {
     fetchMock.mockResolvedValue(
-      new Response(JSON.stringify({ error: "The link was not replaced. The current link still works. Reload the page and try again." }), { status: 409 })
+      replied({ error: "The link was not replaced. The current link still works. Reload the page and try again." }, 409)
     );
     show();
     fireEvent.click(within(askToReplace()).getByRole("button", { name: "Replace link" }));
@@ -74,18 +136,6 @@ describe.each(CONTROLS)("Replace link on the $name share card", ({ endpoint, pub
     expect(await screen.findByRole("alert")).toHaveTextContent("The link was not replaced. The current link still works.");
     expect(screen.getByRole("link", { name: new RegExp(`${publicPath}old-token-12345$`) })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Replace link" })).toBeEnabled();
-  });
-});
-
-describe("who is offered Replace link", () => {
-  it("is not offered to a viewer of a measure fund", () => {
-    render(<MeasurePublicShareControl measureId={ID} initialEnabled initialToken="old-token-12345" fiscalYearLabels={[]} canWrite={false} />);
-    expect(screen.getByRole("button", { name: "Copy link" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Replace link" })).toBeNull();
-  });
-
-  it("is not offered while the page is unpublished", () => {
-    render(<RtpPublicShareControls rtpCycleId={ID} initialEnabled={false} initialToken="old-token-12345" />);
-    expect(screen.queryByRole("button", { name: "Replace link" })).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });
