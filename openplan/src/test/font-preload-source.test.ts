@@ -33,6 +33,16 @@ describe("font preload source wiring", () => {
     expect(rootTokens).toMatch(/--font-body:\s*var\(--font-body-sys\)/);
   });
 
+  it("keeps the dashboard shortcut off the code face without changing code", () => {
+    const shell = readFileSync("src/app/cartographic.css", "utf8");
+    const chip = shell.match(/\.op-cart-kbd\s*\{([^}]+)\}/)?.[1];
+    expect(chip).toMatch(/font-family:\s*inherit/);
+    const gis = readFileSync("src/app/workspace-gis.css", "utf8");
+    expect(gis).not.toMatch(/(?:\.op-gis-versions h4|\.op-gis-preview__facts dt)\s*\{[^}]*--font-mono/);
+    expect(globalsSource).toContain("--font-mono: var(--font-mono-sys)");
+    expect(layoutSource).toContain("${jetBrainsMono.variable}");
+  });
+
   // Body and title text are on every page, so those two files are worth an
   // early fetch. The monospace file is the largest of the three and most pages
   // show no monospaced text, so it waits until a page needs it.

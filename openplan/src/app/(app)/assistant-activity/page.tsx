@@ -18,7 +18,8 @@ import {
   activityFilters,
   approvalNeeded,
   formatActionKindLabel,
-  loadApproverNames,
+  loadActivityNames,
+  loadActivityRecords,
   recordedApproval,
   type ActivitySearch,
   loadAssistantActivityRows,
@@ -40,10 +41,9 @@ const APPROVAL_PRESENTATION: Record<
   approval_required: { label: "Approval required", tone: "warning" },
 };
 
-const AUTHOR_TEXT = {
-  planner_agent: "Drafted by the Planner Agent",
-  member: "Saved by a workspace member",
-};
+function memberLabel(person: { email: string | null; former: boolean }) {
+  return person.email ?? (person.former ? "a former member" : "a member (name unavailable)");
+}
 
 export default async function AssistantActivityPage({ searchParams }: {
   searchParams?: Promise<ActivitySearch>;
@@ -74,14 +74,17 @@ export default async function AssistantActivityPage({ searchParams }: {
   const workspaceId = membership.workspace_id;
   const calendar = await loadWorkspaceCalendar(supabase, workspaceId);
   const search = (await searchParams) ?? {};
-  const filters = activityFilters(search, calendar.timeZone);
+  const { filters, error: filterError } = activityFilters(search, calendar.timeZone);
   const result = filters && !calendar.readError
-    ? await loadAssistantActivityRows(supabase, { workspaceId, filters, limit: ACTIVITY_LIMIT })
+    ? await loadAssistantActivityRows(supabase, { workspaceId, filters, limit: ACTIVITY_LIMIT, includeRecordNames: true })
     : null;
   const executionsError = !result || result.error;
   const executions = result?.data ?? [];
   const summary = buildAssistantActivitySummary(executions);
-  const approverName = await loadApproverNames(user.id, workspaceId, executions);
+  const [memberName, records] = await Promise.all([
+    loadActivityNames(user.id, workspaceId, executions),
+    loadActivityRecords(supabase, workspaceId, executions),
+  ]);
   const query = new URLSearchParams({
     from: filters?.from ?? "", to: filters?.to ?? "", outcome: filters?.outcome ?? "",
   });
@@ -191,9 +194,7 @@ export default async function AssistantActivityPage({ searchParams }: {
           <div className="mt-5">
             <ErrorState
               title="Action history unavailable"
-              description={!filters
-                ? "Check the dates and outcome, then apply the filters again."
-                : "The records could not be loaded. Reload the page or check your workspace access."}
+              description={filterError ?? "The records could not be loaded. Reload the page or check your workspace access."}
             />
           </div>
         ) : executions.length === 0 ? (
@@ -208,14 +209,17 @@ export default async function AssistantActivityPage({ searchParams }: {
             {executions.map((execution) => {
               const consent = recordedApproval(execution);
               const author = activityAuthor(execution);
-              const approver = consent ? approverName(consent.by) : null;
+              const authorText = author === "planner_agent" ? "Drafted by the Planner Agent"
+                : author === "member"
+                  ? `${execution.outcome === "succeeded" ? "Saved" : "Attempted"} by ${memberLabel(memberName(execution.user_id))}`
+                  : "Authorship not recorded";
               const approval = APPROVAL_PRESENTATION[execution.approval] ?? {
                 label: execution.approval,
                 tone: "neutral" as StatusTone,
               };
               // A member's own save needed nobody's approval, so it says nothing about one.
-              const approvalText = consent && approver
-                ? `Approved by ${approver.email ?? (approver.former ? "a former member" : "a member (name unavailable)")} at ${formatRecordStamp(consent.at, calendar.timeZone)}`
+              const approvalText = consent
+                ? `Approved by ${memberLabel(memberName(consent.by))} at ${formatRecordStamp(consent.at, calendar.timeZone)}`
                 : author === "member" ? null
                   : approvalNeeded(execution) === false ? "No approval needed" : "Approval not recorded";
 
@@ -232,12 +236,13 @@ export default async function AssistantActivityPage({ searchParams }: {
 
                       <div className="space-y-1">
                         <h3 className="module-record-title [overflow-wrap:anywhere]">{formatActionKindLabel(execution.action_kind)}</h3>
+                        <p className="text-sm [overflow-wrap:anywhere]">{records.get(execution.id) ?? "Record name unavailable"}</p>
                         <p className="text-label text-muted-foreground">
                           Started {formatRecordStamp(execution.started_at, calendar.timeZone)} ·
                           Completed {formatRecordStamp(execution.completed_at, calendar.timeZone)}
                         </p>
                         <p className="text-label text-muted-foreground [overflow-wrap:anywhere]">
-                          {[author ? AUTHOR_TEXT[author] : "Authorship not recorded", approvalText].filter(Boolean).join(" · ")}
+                          {[authorText, approvalText].filter(Boolean).join(" · ")}
                         </p>
                       </div>
                     </div>
