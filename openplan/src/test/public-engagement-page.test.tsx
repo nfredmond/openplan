@@ -1189,6 +1189,18 @@ describe("PublicEngagementPage", () => {
     expect(bundle.portalProps.readFailures.closeLoop).toBe(true);
   });
 
+  it("keeps the topic without inventing a historical label for a comment with no saved definition", async () => {
+    itemsLimitMock.mockResolvedValue({ data: [{
+      id: "crossing", body: "The light changes too soon.", category_id: "safety",
+      parent_item_id: null, created_at: "2026-09-06T12:00:00Z",
+    }], error: null });
+    const result = await loadPublicPortalResult("share-token-12345");
+    if (result.status !== "ok") throw new Error("Portal unavailable");
+    expect(result.bundle.portalProps.approvedItems).toMatchObject([{
+      categoryId: "safety", historicalCategoryLabel: null, body: "The light changes too soon.",
+    }]);
+  });
+
   it("returns a complete feed beyond the former 200-item cap and hides orphan replies", async () => {
     const rows = Array.from({ length: 501 }, (_, index) => ({ id: `item-${index}`, body: `Contribution ${index}`, title: null, parent_item_id: null, category_id: null, created_at: "2026-09-06T12:00:00Z" }));
     itemsLimitMock.mockResolvedValue({ data: [...rows, { ...rows[0], id: "orphan", parent_item_id: "withheld-parent" }], error: null });

@@ -1334,7 +1334,7 @@ async function buildPublicPortalBundle(
     if (!retained.error) for (const row of retained.data ?? []) retainedCategories.set(row.id, row.definition_json.categories ?? []);
   }
   const historicalLabel = (item: ApprovedItemRow) => item.category_id
-    ? retainedCategories.get(item.configuration_version_id ?? "")?.find(category => category.id === item.category_id)?.label ?? "Historical category definition unavailable"
+    ? retainedCategories.get(item.configuration_version_id ?? "")?.find(category => category.id === item.category_id)?.label ?? null
     : null;
 
   const portalProps: PublicPortalProps = {
