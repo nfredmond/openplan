@@ -42,6 +42,8 @@ function harness({
   onSubmit = vi.fn(async () => {}),
   mode = "sections" as "sections" | "sequence",
   breakTheContract = false,
+  hideReason = false,
+  check = undefined as GuidedFlowStep<Values>["check"],
   alwaysConfirmClose = false,
   initialComment = "",
 }) {
@@ -59,8 +61,11 @@ function harness({
               requiredMessage: "Write your comment before you send it.",
             },
           ],
+          check,
           render: (flow) =>
-            breakTheContract ? (
+            hideReason ? (
+              <Input aria-label="Your comment" {...flow.text("comment")} />
+            ) : breakTheContract ? (
               // A step that declares a field and renders no control for it.
               <p>nothing to type into</p>
             ) : (
@@ -126,9 +131,7 @@ describe("guided flow — a required answer is reachable from the step carrying 
     fireEvent.click(screen.getByRole("button", { name: "Send it" }));
 
     await waitFor(() => {
-      expect(screen.getByTestId("guided-flow-test-flow-problems")).toHaveTextContent(
-        "Write your comment before you send it."
-      );
+      expect(screen.getByLabelText("Your comment")).toHaveAccessibleDescription("Write your comment before you send it.");
     });
     // Nothing was written…
     expect(onSubmit).not.toHaveBeenCalled();
@@ -157,6 +160,32 @@ describe("guided flow — a required answer is reachable from the step carrying 
       harness({ breakTheContract: true });
       openFlow();
     }).toThrow(/declares "comment" but renders no control/);
+  });
+
+  it("fails loudly when a step refuses an answer and shows no reason beside it", () => {
+    harness({ hideReason: true, mode: "sequence" });
+    openFlow();
+    expect(() => fireEvent.click(screen.getByRole("button", { name: /^Next/ }))).toThrow(
+      /refused comment but shows no reason there/
+    );
+  });
+
+  it("says a refusal once, under its field", () => {
+    harness({ mode: "sequence" });
+    openFlow();
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    expect(screen.getAllByText("Write your comment before you send it.")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveAttribute("id", "test-flow-comment-problem");
+    expect(screen.queryByTestId("guided-flow-test-flow-problems")).toBeNull();
+  });
+
+  it("says a refusal that names no field once, above the buttons, and only on its own step", () => {
+    harness({ initialComment: "Typed", check: () => ({ message: "Select at least one project." }) });
+    openFlow();
+    fireEvent.click(screen.getByRole("button", { name: "Send it" }));
+    expect(screen.getByTestId("guided-flow-test-flow-problems")).toHaveTextContent(/^Select at least one project\.$/);
+    fireEvent.click(screen.getByRole("button", { name: "Who is sending it?" }));
+    expect(screen.queryByTestId("guided-flow-test-flow-problems")).toBeNull();
   });
 });
 
@@ -259,9 +288,7 @@ describe("guided flow — one write per press", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send it" }));
 
     await waitFor(() =>
-      expect(screen.getByTestId("guided-flow-test-flow-problems")).toHaveTextContent(
-        "Name: use 10 characters or fewer. It has 11 now."
-      )
+      expect(screen.getByLabelText("Your name")).toHaveAccessibleDescription("Name: use 10 characters or fewer. It has 11 now.")
     );
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Your name")).toHaveValue(" Eleven char ");
@@ -341,9 +368,7 @@ describe("guided flow — a sequence does not let a step be skipped past", () =>
     fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
 
     await waitFor(() =>
-      expect(screen.getByTestId("guided-flow-test-flow-problems")).toHaveTextContent(
-        "Write your comment before you send it."
-      )
+      expect(screen.getByLabelText("Your comment")).toHaveAccessibleDescription("Write your comment before you send it.")
     );
     // Still on step one — a planner cannot walk past the question.
     expect(screen.getByLabelText("Your comment")).toBeInTheDocument();

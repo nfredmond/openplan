@@ -60,7 +60,8 @@ import { cn } from "@/lib/utils";
  * 3. AN ERROR HIDES ON A STEP NOBODY IS LOOKING AT. A red sentence on step 2
  *    while the planner is reading step 4 is the same as no error at all.
  *    Problems are rendered on the step that owns them and the flow moves the
- *    planner there; the footer additionally counts anything outstanding.
+ *    planner there. A refusal is said once, under its field; only one that names
+ *    no field is said above the buttons.
  *
  * 4. A PHONE USER IS TRAPPED IN A BOX. At 390x844 this is a full-height sheet,
  *    not a centred card: the BODY scrolls, the footer never does, and the
@@ -135,6 +136,9 @@ export type GuidedFlowProblem = {
   message: string;
 };
 
+/** A problem on screen, with the step it belongs to. */
+type GuidedFlowShownProblem = GuidedFlowProblem & { stepIndex: number };
+
 export type GuidedFlowStep<V extends GuidedFlowValues> = {
   id: string;
   /** A question, in the planner's words: "What are you testing?" */
@@ -166,7 +170,7 @@ export type GuidedFlowController<V extends GuidedFlowValues> = {
   stepIndex: number;
   values: V;
   /** Problems the planner has been shown. Empty until they press Next or Save. */
-  problems: GuidedFlowProblem[];
+  problems: GuidedFlowShownProblem[];
   open: () => void;
   /** Open with some answers filled in — a row's current values, say. */
   openWith: (seed: Partial<V>) => void;
@@ -241,8 +245,8 @@ function tooLongMessage(field: GuidedFlowField, value: unknown): string | null {
 function collectProblems<V extends GuidedFlowValues>(
   steps: GuidedFlowStep<V>[],
   values: V
-): Array<GuidedFlowProblem & { stepIndex: number }> {
-  const found: Array<GuidedFlowProblem & { stepIndex: number }> = [];
+): GuidedFlowShownProblem[] {
+  const found: GuidedFlowShownProblem[] = [];
   steps.forEach((step, stepIndex) => {
     for (const field of step.fields) {
       const tooLong = tooLongMessage(field, values[field.name]);
@@ -280,7 +284,7 @@ export function useGuidedFlow<V extends GuidedFlowValues>(
   const [values, setValuesState] = React.useState<V>(initialValues);
   const [baseline, setBaseline] = React.useState<V>(initialValues);
   const [stepIndex, setStepIndex] = React.useState(0);
-  const [shown, setShown] = React.useState<GuidedFlowProblem[]>([]);
+  const [shown, setShown] = React.useState<GuidedFlowShownProblem[]>([]);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const { confirm, confirmDialog } = useConfirmDialog();
@@ -415,7 +419,7 @@ export function useGuidedFlow<V extends GuidedFlowValues>(
     if (!step) return;
     const here = collectProblems([step], values);
     if (here.length > 0) {
-      setShown(here.map(({ field, message }) => ({ field, message })));
+      setShown(here.map((problem) => ({ ...problem, stepIndex })));
       focusField(here[0].field);
       return;
     }
@@ -435,7 +439,7 @@ export function useGuidedFlow<V extends GuidedFlowValues>(
     const all = collectProblems(steps, values);
     if (all.length > 0) {
       // The step that OWNS the first problem, not the one being looked at.
-      setShown(all.map(({ field, message }) => ({ field, message })));
+      setShown(all);
       setStepIndex(all[0].stepIndex);
       focusField(all[0].field);
       return;
@@ -605,7 +609,31 @@ export function GuidedFlow<V extends GuidedFlowValues>({
     }
   }, [flow.id, isOpen, step, stepIndex]);
 
-  const stepProblems = flow.problems;
+  // A refusal about a field is said once, under that field, by
+  // `GuidedFlowFieldProblem`. Only one that names no field on this step is said
+  // here.
+  const problemsHere = flow.problems.filter((problem) => problem.stepIndex === stepIndex);
+  const isUnderItsField = (problem: GuidedFlowProblem) =>
+    Boolean(problem.field && step?.fields.some((field) => field.name === problem.field));
+  const stepProblems = problemsHere.filter((problem) => !isUnderItsField(problem));
+  const refusedFields = problemsHere
+    .filter(isUnderItsField)
+    .map((problem) => problem.field)
+    .join(" ");
+
+  // The other half of that rule: a refused field with no sentence under it is a
+  // refusal nobody can read.
+  React.useEffect(() => {
+    if (process.env.NODE_ENV === "production" || !isOpen || !refusedFields) return;
+    const missing = refusedFields
+      .split(" ")
+      .filter((name) => !document.getElementById(`${flow.id}-${name}-problem`));
+    if (missing.length > 0) {
+      throw new Error(
+        `Guided flow "${flow.id}" refused ${missing.join(", ")} but shows no reason there. Use GuidedFlowRow, or render GuidedFlowFieldProblem beside the control.`
+      );
+    }
+  }, [flow.id, isOpen, refusedFields]);
 
   return (
     <>
@@ -725,9 +753,7 @@ export function GuidedFlow<V extends GuidedFlowValues>({
                 data-testid={`guided-flow-${flow.id}-problems`}
                 className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
               >
-                {stepProblems.length === 1
-                  ? stepProblems[0].message
-                  : `${stepProblems.length} answers need attention. ${stepProblems[0].message}`}
+                {stepProblems.map((problem) => problem.message).join(" ")}
               </p>
             ) : null}
 
@@ -817,6 +843,7 @@ export function GuidedFlowFieldProblem<V extends GuidedFlowValues>({
   return (
     <p
       id={`${flow.id}-${name}-problem`}
+      role="alert"
       className="text-compact font-medium text-red-700 dark:text-red-300"
     >
       {problem}
