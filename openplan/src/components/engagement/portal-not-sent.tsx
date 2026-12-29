@@ -95,14 +95,46 @@ export function commentWords(
   ].filter(Boolean).join("\n\n")}`;
 }
 
-/** Answers as `WordsNotSent` shows them, with the name typed beside them. */
-export function answersNotSent(answers: string[], submittedBy: unknown, translator: PortalTranslator): string[] {
+/** Keep discard available even when there are no words to copy. */
+export function UnsentSurvey({
+  answers, submittedBy, translator, onClear, clearing, level, siteOnly = false,
+}: {
+  answers: string[];
+  submittedBy: unknown;
+  translator: PortalTranslator;
+  onClear: () => void;
+  clearing: boolean;
+  level?: "h2" | "h3";
+  siteOnly?: boolean;
+}) {
   const given = answers.filter((entry) => entry.trim());
-  return [...given, nameWords(submittedBy, translator)].filter(Boolean);
+  const entries = [...given, nameWords(submittedBy, translator)].filter(Boolean);
+  const missingWords = given.length < answers.length;
+  return (
+    <>
+      {missingWords ? (
+        <p role="status" className="mb-4 text-sm"><PortalRecoveryCopy translator={translator} message="survey.answerWithoutWords" /></p>
+      ) : null}
+      {entries.length > 0 ? (
+        <WordsNotSent heading="survey.notSent" level={level} entries={entries} translator={translator} clearing={clearing} onClear={onClear} />
+      ) : missingWords || siteOnly ? (
+        <Button type="button" variant="outline" disabled={clearing} onClick={onClear}>
+          <PortalRecoveryCopy translator={translator} message="survey.draftDiscard" />
+        </Button>
+      ) : null}
+    </>
+  );
 }
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+
+/** A cleared answer can still be on the site. Answers set aside when questions changed are still here. */
+export function hasErasedAnswer(askedAs: unknown, answers: Record<string, unknown>, aside: unknown[]) {
+  return Object.keys(asRecord(askedAs)).some((id) =>
+    !Object.hasOwn(answers, id) && !aside.some((entry) => asRecord(entry).questionId === id)
+  );
+}
 
 function parsed(raw: string): Record<string, unknown> {
   try {
@@ -121,11 +153,13 @@ export function deleteSiteDraft(shareToken: string, token: string): Promise<bool
   }).then((response) => response.ok, () => false);
 }
 
-/** Every unsent comment and the survey answers this browser has for a campaign, as `[key, text]` pairs. */
+/** The comments, answers and site credential kept for this campaign, as `[key, text]` pairs. */
 function heldHere(shareToken: string): string {
   try {
     const comments = commentDraftKey(shareToken, "");
-    const keys = Object.keys(window.localStorage).filter((key) => key.startsWith(comments) || key === surveyAnswersKey(shareToken));
+    const keys = Object.keys(window.localStorage).filter((key) =>
+      key.startsWith(comments) || key === surveyAnswersKey(shareToken) || key === surveyDraftTokenKey(shareToken)
+    );
     return JSON.stringify(keys.sort().map((key) => [key, window.localStorage.getItem(key)]));
   } catch {
     return "[]";
@@ -159,12 +193,15 @@ export function UnsentInBrowser({
   translator,
   except,
   surveyOnly = false,
+  closedCampaign = false,
 }: {
   shareToken: string;
   translator: PortalTranslator;
   /** The key a form on the page already shows. */
   except?: string;
   surveyOnly?: boolean;
+  /** Only the closed campaign has no survey tab where a resident can open a separate site draft. */
+  closedCampaign?: boolean;
 }) {
   const held = JSON.parse(useSyncExternalStore(subscribe, () => heldHere(shareToken), () => "[]")) as [string, string][];
   // Clearing changes storage in this tab, which raises no event here.
@@ -172,25 +209,29 @@ export function UnsentInBrowser({
   const [, setCleared] = useState(0);
 
   const drafts = held.flatMap(([key, raw]) => {
-    if (surveyOnly || key === except) return [];
+    if (surveyOnly || key === except || !key.startsWith(commentDraftKey(shareToken, ""))) return [];
     const saved = parsed(raw);
-    const entry = key === surveyAnswersKey(shareToken) || saved.receipt ? null : commentWords(saved, translator);
+    const entry = saved.receipt ? null : commentWords(saved, translator);
     return entry ? [{ key, raw, entry, requestId: words(saved.requestId) }] : [];
   });
   const survey = held.find(([key]) => key === surveyAnswersKey(shareToken) && key !== except);
   const saved = parsed(survey?.[1] ?? "{}");
-  const given = saved.receiptId ? [] : answersNotSent(
-    [
-      ...Object.entries(asRecord(saved.answers)).map(([id, answer]) => {
-        const { text, other_text, note } = asRecord(answer);
-        // A copy from before 2026-12-29 kept no wording, so only what was typed can be shown.
-        return words(asRecord(saved.words)[id]) || `\n${[text, other_text, note].map(words).filter(Boolean).join("\n")}`;
-      }),
-      ...(Array.isArray(saved.aside) ? saved.aside.map((entry) => String(asRecord(entry).words ?? "")) : []),
-    ],
-    saved.submittedBy,
-    translator
-  );
+  const answers = asRecord(saved.answers);
+  const aside: unknown[] = Array.isArray(saved.aside) ? saved.aside : [];
+  const given = saved.receiptId ? [] : [
+    ...Object.entries(answers).map(([id, answer]) => {
+      const { text, other_text, note } = asRecord(answer);
+      // A legacy copy kept no wording, so only what was typed can be shown.
+      return words(asRecord(saved.words)[id]) || `\n${[text, other_text, note].map(words).filter(Boolean).join("\n")}`;
+    }),
+    ...aside.map((entry) => words(asRecord(entry).words)),
+  ];
+  const submittedBy = saved.receiptId ? "" : words(saved.submittedBy);
+  const tokenKey = surveyDraftTokenKey(shareToken);
+  const token = held.find(([key]) => key === tokenKey)?.[1];
+  const siteOnly = closedCampaign && Boolean(token) && given.length === 0 && !submittedBy;
+  const linked = token && given.length > 0 && saved.siteDraft === portalSourceFingerprint(token)
+    && !hasErasedAnswer(saved.askedAs, answers, aside);
 
   function clearComments() {
     for (const { key, raw, requestId } of drafts) {
@@ -201,16 +242,16 @@ export function UnsentInBrowser({
   }
 
   async function clearAnswers() {
-    if (!survey) return;
     setDeletion("pending");
     try {
-      const token = window.localStorage.getItem(surveyDraftTokenKey(shareToken));
-      // Never delete a draft saved in a different tab or one this browser could not open.
-      if (window.localStorage.getItem(survey[0]) !== survey[1]) return setDeletion(null);
-      if (token && saved.siteDraft === portalSourceFingerprint(token)) {
+      // Only discard the copy offered when the resident clicked. A separate draft gets its own turn.
+      if (window.localStorage.getItem(surveyAnswersKey(shareToken)) !== (survey?.[1] ?? null)) return setDeletion(null);
+      if (token && (linked || siteOnly)) {
+        if (window.localStorage.getItem(tokenKey) !== token) return setDeletion(null);
         if (!await deleteSiteDraft(shareToken, token)) return setDeletion("failed");
-        replaceHeld({ key: surveyDraftTokenKey(shareToken), text: token }, null);
+        if (replaceHeld({ key: tokenKey, text: token }, null) === "blocked") return setDeletion("failed");
       }
+      if (siteOnly || !survey) return setDeletion(null);
       const cleared = replaceHeld({ key: survey[0], text: survey[1] }, null);
       if (cleared === "done" && typeof saved.requestId === "string") {
         replaceHeld({ key: surveyRequestKey(shareToken), text: saved.requestId }, null);
@@ -228,9 +269,15 @@ export function UnsentInBrowser({
         <WordsNotSent heading="portal.notSent" level="h2" entries={drafts.map(({ entry }) => entry)} translator={translator} onClear={clearComments} />
       ) : null}
       {deletion === "failed" ? <p role="alert"><PortalRecoveryCopy translator={translator} message="survey.draftDiscardFailed" /></p> : null}
-      {given.length > 0 ? (
-        <WordsNotSent heading="survey.notSent" level="h2" entries={given} translator={translator} onClear={clearAnswers} clearing={deletion === "pending"} />
-      ) : null}
+      <UnsentSurvey
+        level="h2"
+        answers={given}
+        submittedBy={submittedBy}
+        translator={translator}
+        onClear={clearAnswers}
+        clearing={deletion === "pending"}
+        siteOnly={siteOnly}
+      />
     </>
   );
 }
@@ -238,5 +285,5 @@ export function UnsentInBrowser({
 /** The same, for a page the server draws. */
 export function UnsentOnClosedPage({ shareToken, messages }: { shareToken: string; messages: PortalMessageBundle }) {
   const translator = useMemo(() => createPortalTranslator(messages), [messages]);
-  return <UnsentInBrowser shareToken={shareToken} translator={translator} />;
+  return <UnsentInBrowser shareToken={shareToken} translator={translator} closedCampaign />;
 }

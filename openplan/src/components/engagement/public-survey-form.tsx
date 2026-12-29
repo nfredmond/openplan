@@ -4,7 +4,7 @@ import { closedAnswer, PORTAL_PHOTO_BYTES, uploadPortalPhoto, type ClosedAnswer 
 
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { PortalPriorReceipt, type PriorReceipt, PortalRecoveryCopy, receiptText, SaveReceipt } from "./portal-recovery-copy";
-import { answersNotSent, deleteSiteDraft, UnsentInBrowser, WordsNotSent } from "./portal-not-sent";
+import { deleteSiteDraft, hasErasedAnswer, UnsentInBrowser, UnsentSurvey, WordsNotSent } from "./portal-not-sent";
 import { useEffect, useId, useMemo, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
@@ -1845,8 +1845,9 @@ export function PublicSurveyForm({
     return kept;
   }
 
-  // A choice whose wording nobody kept leaves nothing to read.
-  const notSent = aside.map((entry) => String(entry.words)).filter((words) => words.trim());
+  const asideWords = aside.map((entry) => typeof entry.words === "string" ? entry.words : "");
+  const notSent = asideWords.filter((words) => words.trim());
+  const olderOnSite = readOnly && Boolean(resumeToken) && hasErasedAnswer(askedAs, answers, aside);
   const someStillFit = (given: Record<string, unknown>) => questions.some((question) => stillOffered(question, given[question.id]));
 
   // A router refresh preserves client state, including words that could not be saved.
@@ -2184,7 +2185,9 @@ export function PublicSurveyForm({
     const copy = replaceHeld(localCopy.current, null);
     const newerToken = site === "clear" && replaceHeld({ key: draftStorageKey, text: resumeToken }, null) === "newer";
     const more = copy === "newer" || newerToken || site === "reopen";
-    if (site !== "keep") {
+    if (site === "keep") {
+      setSiteDraftUnread(true);
+    } else {
       setResumeToken(null);
       setSiteDraftUnread(false);
     }
@@ -2217,6 +2220,7 @@ export function PublicSurveyForm({
     // An earlier "we brought back" would be on a blank form until these arrive.
     setDraftNotice(null);
     setAskedAs({});
+    setWords({});
     setSiteDraftUnread(true);
     try {
       await openSiteDraft(token);
@@ -2235,8 +2239,8 @@ export function PublicSurveyForm({
      * ordinary response to `fetch`. On any failure the answers and the token
      * stay, because the token is the only thing that can delete the draft.
      */
-    // Only the explicit site discard below the form covers a draft we could not open.
-    const keepUnread = siteDraftUnread && scope === "shown";
+    // Clearing what is shown must leave a separate or older site answer available.
+    const keepUnread = scope === "shown" && (siteDraftUnread || olderOnSite);
     const siteDraftGone = keepUnread || !resumeToken || await deleteSiteDraft(shareToken, resumeToken);
     setIsSavingDraft(false);
     // A browser that refused to keep the answers holds none.
@@ -2540,8 +2544,6 @@ export function PublicSurveyForm({
     // The answers still in the form, in the survey's order, then those it had already set aside.
     const current = questions.filter(({ id }) => answers[id] !== undefined)
       .map(({ id }) => words[id] ?? answerWords(null, answers[id], undefined, translator));
-    const unsent = answersNotSent([...current, ...notSent], submittedBy, translator);
-    const missingWords = notSent.length < aside.length || current.some((entry) => !entry.trim());
     return (
       <div className="public-form-shell" {...rootLanguage}>
         <h2 ref={titleRef} tabIndex={-1} className="public-section-title mb-4 focus:outline-none"><Copy of={portalMessageView(translator, unavailable ? "survey.unavailable" : "survey.closed")} /></h2>
@@ -2549,16 +2551,14 @@ export function PublicSurveyForm({
         {draftNotice && ["checkFailed", "discarded", "discardFailed"].includes(draftNotice.kind) ? (
           <p role="status" className="mb-4 text-sm text-muted-foreground"><Copy of={draftNoticeView(draftNotice)} /></p>
         ) : null}
-        {missingWords ? (
-          <p role="status" className="mb-4 text-sm"><Copy of={portalMessageView(translator, "survey.answerWithoutWords")} /></p>
-        ) : null}
-        {unsent.length > 0 ? (
-          <WordsNotSent heading="survey.notSent" entries={unsent} translator={translator} clearing={isSavingDraft} onClear={() => void discardDraft("shown")} />
-        ) : missingWords ? (
-          <Button type="button" variant="outline" disabled={draftBusy} onClick={() => void discardDraft("shown")}>
-            <Copy of={portalMessageView(translator, "survey.draftDiscard")} />
-          </Button>
-        ) : resumeToken && siteDraftUnread ? (
+        <UnsentSurvey
+          answers={[...current, ...asideWords]}
+          submittedBy={submittedBy}
+          translator={translator}
+          clearing={draftBusy}
+          onClear={() => void discardDraft("shown")}
+        />
+        {resumeToken && (siteDraftUnread || olderOnSite) && current.length === 0 && aside.length === 0 ? (
           <Button type="button" variant="outline" disabled={draftBusy} aria-busy={openingCleared} onClick={() => void openCleared(resumeToken)}>
             <Copy of={portalMessageView(translator, "survey.draftOpen")} />
           </Button>

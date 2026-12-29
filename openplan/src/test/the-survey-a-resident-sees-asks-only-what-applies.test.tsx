@@ -1230,6 +1230,53 @@ describe("a survey kept and sent as the resident gave it", () => {
       expect(wishBox()).toHaveValue("Trees");
     });
 
+    it.each(["empty", "name only", "one answer left"])("offers the older site answer after closure when a local answer was erased (%s)", async (remaining) => {
+      const { arrive, send, to } = site();
+      const view = await saveTrees();
+      await arrive();
+      if (remaining === "name only") fireEvent.change(document.getElementById("survey-submitted-by")!, { target: { value: "Pat" } });
+      if (remaining === "one answer left") fireEvent.click(screen.getByRole("radio", { name: /Bus/ }));
+      type("");
+      await waitFor(() => expect(localCopy().answers).not.toHaveProperty(Q_WISH));
+      view.unmount();
+      await openSurveyTab({ surveyQuestions: await questionsFor("en", [CONDITIONAL_SURVEY[0], wish()]), acceptingSubmissions: false });
+      if (remaining !== "empty") {
+        expect(await screen.findByText(remaining === "name only" ? "Pat" : "Bus")).toBeVisible();
+        press("Clear the saved copy");
+        expect(send.mock.calls.filter(([, init]) => init.method === "DELETE")).toHaveLength(0);
+        await waitFor(() => expect(localCopy()).toMatchObject({ answers: {}, submittedBy: "" }));
+      }
+      const offer = await screen.findByRole("button", { name: openSaved });
+      expect(to("/resume")).toHaveLength(0);
+      expect(localStorage.getItem(TOKEN_KEY)).toBe(token);
+      send.mockRejectedValueOnce(new Error("Offline"));
+      fireEvent.click(offer);
+      expect(await screen.findByText(EN.messages.messages["survey.draftCheckFailed"])).toBeVisible();
+      expect(localStorage.getItem(TOKEN_KEY)).toBe(token);
+      press(openSaved);
+      expect(await screen.findByText("Trees")).toBeVisible();
+      expect(screen.queryByRole("button", { name: openSaved })).toBeNull();
+      expect(to("/resume")).toHaveLength(2);
+      expect(send.mock.calls.filter(([, init]) => init.method === "DELETE")).toHaveLength(0);
+    });
+
+    it("opens the older site answer beside a name after the site refuses a blank save", async () => {
+      const { arrive, send, to } = site();
+      await saveTrees();
+      await arrive();
+      fireEvent.change(document.getElementById("survey-submitted-by")!, { target: { value: "Pat" } });
+      type("");
+      send.mockResolvedValueOnce(reply({ error: "Closed" }, 403));
+      press("Save and finish later");
+      expect(await screen.findByText("Survey closed")).toBeVisible();
+      expect(to("/resume")).toHaveLength(0);
+      press(openSaved);
+      expect(await screen.findByText("Trees")).toBeVisible();
+      expect(screen.getByText("Pat")).toBeVisible();
+      expect(screen.queryByRole("button", { name: openSaved })).toBeNull();
+      expect(to("/resume")).toHaveLength(1);
+    });
+
     it("keeps an answer erased when the save of it arrives after the form was closed", async () => {
       const { arrive } = site();
       (await saveTrees()).unmount();
