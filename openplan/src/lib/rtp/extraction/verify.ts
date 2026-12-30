@@ -182,18 +182,45 @@ type FieldOutcome =
   | { ok: true; value: unknown }
   | { ok: false; reason: RtpExtractionDiscardReason };
 
-/** Measures can be negative. Keep signed figures apart while using the
- * common magnitude rules for both, including figures written in millions. */
-function quotedMeasure(quote: string, value: string) {
-  const negative: string[] = [];
-  const positive = quote.replace(/(?<!\d)\.(?=\d)/g, "0.")
-    .replace(/[-−]\s*\$?\d[\d,.]*(?:\s*[a-zA-Z%]+)?/g, (token) => {
-      negative.push(token);
-      return " ";
-    });
-  return value.startsWith("-")
-    ? numericCoresIn(negative.join(" ")).has(value.slice(1))
-    : numericCoresIn(positive).has(value);
+/** Tokenize the passage first. A substring may cut off a sign, decimal or
+ * multiplier. All fields must be supported by the same uncut occurrence. */
+function measureCoresInQuote(passage: string, quote: string): Set<string> {
+  // Only recognized multipliers belong to the number. In particular, "m"
+  // can be metres, whereas "M" is the shared normalizer's million suffix.
+  const quantity = /([-−+] ?(?:\$ ?)?|\$ ?(?:[-−+] ?)?)?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)([eE][-+]?\d+| ?(?:[a-zA-Z]+|%))?/g;
+  const tokens = Array.from(passage.matchAll(quantity), (match) => {
+    const [text, sign = "", number, trailing = ""] = match;
+    const word = trailing.trim();
+    const scale = /^(?:thousand|million|billion|bn|percent)$/i.test(word) ? word.toLowerCase()
+      : /^(?:[kKMB]|%)$/.test(word) ? word : "";
+    const unsupported = /^(?:[eE][-+]?\d+|trillion)$/i.test(word);
+    const length = scale || unsupported ? text.length : sign.length + number.length;
+    // In 2020-2025 the hyphen separates years. In "2025 −12.5" the
+    // minus belongs to the measured change.
+    const before = passage.slice(Math.max(0, match.index - 6), match.index);
+    const shortYear = /^\d{2}$/.test(number) && sign.startsWith("-") && (!before.endsWith(" ") || sign === "- ");
+    const range = /(?:^|\D)\d{4} ?$/.test(before) && (/^\d{4}$/.test(number) || shortYear);
+    const negative = /[-−]/.test(sign) && !range;
+    const magnitude = number.replace(/^\./, "0.") + scale;
+    const core = unsupported ? undefined : numericCoresIn(magnitude).values().next().value;
+    return { start: match.index, end: match.index + length, value: negative && core && core !== "0" ? "-" + core : core };
+  });
+  for (let start = passage.indexOf(quote); start >= 0; start = passage.indexOf(quote, start + 1)) {
+    const end = start + quote.length;
+    const cores = new Set<string>();
+    let clipped = false;
+    for (const token of tokens) {
+      if (token.start >= end) break;
+      if (token.end <= start) continue;
+      if (token.start < start || token.end > end) {
+        clipped = true;
+        break;
+      }
+      if (token.value) cores.add(token.value);
+    }
+    if (!clipped) return cores;
+  }
+  return new Set();
 }
 
 function verifyField(
@@ -210,7 +237,7 @@ function verifyField(
   if (spec.measureValue) {
     const value = measureInput(typeof rawValue === "string" ? rawValue.trim().replace(/^\$/, "") : rawValue);
     if (value === null) return { ok: false, reason: "value_out_of_range" };
-    return quotedMeasure(quote, value)
+    return quoteCores.has(value)
       ? { ok: true, value }
       : { ok: false, reason: "figure_not_in_quote" };
   }
@@ -393,7 +420,8 @@ export function verifyExtractionCandidates(params: {
       drop("empty_quote", null, passage.chunkId);
       continue;
     }
-    if (!normalizeForQuoteMatch(passage.content).includes(normalizedQuote)) {
+    const normalizedPassage = normalizeForQuoteMatch(passage.content);
+    if (!normalizedPassage.includes(normalizedQuote)) {
       drop("quote_not_in_passage", null, passage.chunkId);
       continue;
     }
@@ -417,7 +445,9 @@ export function verifyExtractionCandidates(params: {
       continue;
     }
 
-    const quoteCores = numericCoresIn(normalizedQuote);
+    const quoteCores = params.targetKind === "performance_measure"
+      ? measureCoresInQuote(normalizedPassage, normalizedQuote)
+      : numericCoresIn(normalizedQuote);
     const foldedQuote = normalizedQuote.toLowerCase();
 
     const proposedJson: Record<string, unknown> = {};

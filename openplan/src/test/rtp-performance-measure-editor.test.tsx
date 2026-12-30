@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RtpFinancialElementSection } from "@/app/(app)/rtp/[rtpCycleId]/_components/rtp-financial-element-section";
 import {
   RtpPerformanceMeasureEditor,
   type RtpPerformanceMeasureRow,
@@ -414,7 +415,7 @@ describe("performance results", () => {
     rtp_cycle_id: CYCLE_ID, recorded_at: stamp, own_plan: false, plan_title: "Prior plan", source: "Survey", yr: 2021,
     value: "0", unit: "minutes", unit_differs: false, difference: "-0.0001", target_year: 2030, target_value: "0.0001",
     withdrawn: false, corrects: null, reason: null, note: "Sample" };
-  const results = { userId: "member", calendar: null, planUpdatedAt: stamp, rows: [entry] };
+  const results = { workspaceId: "workspace", userId: "member", calendar: null, planUpdatedAt: stamp, rows: [entry] };
   const props = { rtpCycleId: CYCLE_ID, canWrite: true, measures: [measure({ updatedAt: stamp })], results };
   const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
   const change = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -484,6 +485,118 @@ describe("performance results", () => {
     await screen.findByText("Result saved.");
     expect(screen.queryByLabelText("Year")).toBeNull();
     expect(JSON.parse(fetchMock.mock.calls[1][1].body).result).toMatchObject({ year: "2024", value: "0.0001", source: "Log", note: "Keep this" });
+  });
+
+  afterEach(() => {
+    sessionStorage.clear();
+    localStorage.removeItem("plan-result:member:" + CYCLE_ID + ":measure-1");
+  });
+
+  it("keeps the tab draft across a failed parent read, another retry and a full remount", async () => {
+    const key = "plan-result:member:" + CYCLE_ID + ":measure-1";
+    const first = { measureId: "measure-1", requestId: "first", result: { year: "2023" } };
+    const second = { ...first, requestId: "second", result: { year: "2025" } };
+    const section = (failed = false) => <RtpFinancialElementSection {...props} measuresReadFailed={failed}
+      plan={{ horizon_start_year: 2020, horizon_end_year: 2040 }} projects={[]} bands={[]} lines={[]}
+      readFailed={false} lineTranscriptions={{}} measureTranscriptions={{}} />;
+    const view = render(section());
+    click("Add result");
+    change("Year", "2024"); change(/^Result per year/, "0.0001"); change("Source", "Log"); change("Note", "Keep this");
+    localStorage.setItem(key, JSON.stringify(first));
+    click("Save result");
+    await screen.findByRole("button", { name: "Retry" });
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockImplementationOnce(async () => {
+      localStorage.setItem(key, JSON.stringify(second));
+      return { ok: true, json: async () => ({}) };
+    });
+    click("Retry");
+    await waitFor(() => expect(REFRESH).toHaveBeenCalled());
+    expect(sentBody()).toEqual(first);
+    view.rerender(section(true));
+    expect(screen.getByText("Performance measures unavailable")).toBeVisible();
+    expect(screen.queryByLabelText("Year")).toBeNull();
+    view.rerender(section());
+    expect(screen.getByLabelText("Year")).toHaveValue("2024");
+    view.unmount();
+    const reloaded = render(section());
+    expect(screen.getByText("Result for 2025")).toBeVisible();
+    click("Retry");
+    await waitFor(() => expect(REFRESH).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual(second);
+    expect(screen.getByLabelText("Year")).toHaveValue("2024");
+    expect(screen.getByLabelText(/^Result per year/)).toHaveValue("0.0001");
+    expect(screen.getByLabelText("Source")).toHaveValue("Log");
+    expect(screen.getByLabelText("Note")).toHaveValue("Keep this");
+    click("Save result");
+    await screen.findByText("Result saved.");
+    reloaded.unmount();
+    render(section());
+    expect(screen.queryByLabelText("Year")).toBeNull();
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it("restores only the original correction and revision in the same tab and scope", async () => {
+    const view = render(<RtpPerformanceMeasureEditor {...props} />);
+    click("Correct");
+    change("Reason", "Counted twice"); change("Result minutes", "-0.125");
+    view.unmount();
+    expect(localStorage.getItem("plan-result:member:" + CYCLE_ID + ":measure-1")).toBeNull();
+    const saved = window.sessionStorage;
+    const tab = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", { getItem: (key: string) => tab.get(key) ?? null });
+    const other = render(<RtpPerformanceMeasureEditor {...props} />);
+    expect(screen.queryByLabelText("Reason")).toBeNull();
+    other.unmount();
+    vi.stubGlobal("sessionStorage", saved);
+    for (const different of [
+      { results: { ...results, workspaceId: "another" } }, { results: { ...results, userId: "another" } },
+      { rtpCycleId: "another" }, { measures: [measure({ id: "another", updatedAt: stamp })] }, { canWrite: false },
+    ]) {
+      const elsewhere = render(<RtpPerformanceMeasureEditor {...props} {...different} />);
+      expect(screen.queryByLabelText("Reason")).toBeNull();
+      elsewhere.unmount();
+    }
+    render(<RtpPerformanceMeasureEditor {...props} measures={[measure({ updatedAt: "later" })]}
+      results={{ ...results, planUpdatedAt: "later", rows: [{ ...entry, id: "newer", unit: "days" }] }} />);
+    expect(screen.getByLabelText("Result minutes")).toHaveValue("-0.125");
+    expect(screen.getByLabelText("Reason")).toHaveValue("Counted twice");
+    click("Save result");
+    await screen.findByText("Result saved.");
+    expect(sentBody().result).toMatchObject({ corrects: entry.id, reason: "Counted twice", updatedAt: stamp, planUpdatedAt: stamp });
+  });
+
+  it("keeps a lost save and its fields through reload until its own retry succeeds", async () => {
+    const view = render(<RtpPerformanceMeasureEditor {...props} />);
+    click("Add result");
+    change("Year", "2024"); change(/^Result per year/, "0"); change("Source", "Log");
+    fetchMock.mockRejectedValueOnce(new Error("Lost response"));
+    click("Save result");
+    await screen.findByRole("button", { name: "Retry" });
+    view.unmount();
+    const retry = render(<RtpPerformanceMeasureEditor {...props} />);
+    expect(screen.getByLabelText("Source")).toHaveValue("Log");
+    click("Retry");
+    await screen.findByText("Result saved.");
+    expect(fetchMock.mock.calls[1][1].body).toBe(fetchMock.mock.calls[0][1].body);
+    retry.unmount();
+    render(<RtpPerformanceMeasureEditor {...props} />);
+    expect(screen.queryByLabelText("Source")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
+  it("restores a withdrawal until cancelled and leaves no draft on the next load", () => {
+    const view = render(<RtpPerformanceMeasureEditor {...props} />);
+    click("Withdraw"); change("Reason", "Wrong year");
+    view.unmount();
+    const restored = render(<RtpPerformanceMeasureEditor {...props} />);
+    expect(screen.getByLabelText("Reason")).toHaveValue("Wrong year");
+    expect(screen.getByRole("button", { name: "Withdraw result" })).toBeVisible();
+    click("Cancel");
+    restored.unmount();
+    render(<RtpPerformanceMeasureEditor {...props} />);
+    expect(screen.queryByLabelText("Reason")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("offers a newer pending request left by another tab during a retry", async () => {

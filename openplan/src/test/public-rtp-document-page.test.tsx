@@ -1548,6 +1548,57 @@ it("keeps the share gate and fiscal columns when only the adoption snapshot is u
   expect(fallback.columns).not.toContain("performance_snapshot");
 });
 
+it.each(["adopted", "archived"])("withholds editable targets on an older %s plan, including after reopening", async (status) => {
+  const cycle = tableData.rtp_cycles as Record<string, unknown>;
+  Object.assign(cycle, { status, performance_snapshot: null });
+  const measure = { label: "Travel time", unit: "days", target_value: "4", id: "m" };
+  tableData.rtp_performance_measures = [measure];
+  const check = async () => {
+    const view = await renderPage();
+    expect.soft(view.container.textContent).toContain("Historical performance targets are unavailable");
+    expect.soft(view.container.textContent).not.toMatch(/Travel time|Target: (4|18) days|No performance measures have been published/);
+    view.unmount();
+  };
+  await check();
+  measure.target_value = "18";
+  await check();
+  tableData.rtp_performance_measures = [];
+  await check();
+  // The migration marks a reopened legacy record with JSON null, distinct from SQL NULL.
+  Object.assign(cycle, { status: "draft", performance_snapshot: "null" });
+  tableData.rtp_performance_measures = [measure];
+  await check();
+  expect(readsOf("rtp_cycles")[0].columns).toContain("performance_snapshot::text");
+  expect(readsOf("rtp_performance_measures")).toHaveLength(0);
+  expect(readsOf("rtp_measure_results")).toHaveLength(0);
+});
+
+it("withholds historical targets without the migration and still shows draft measures", async () => {
+  tableErrors.rtp_cycles = { code: "42703", message: "column rtp_cycles.performance_snapshot does not exist", whenSelectIncludes: "performance_snapshot" };
+  const draft = await renderPage();
+  expect(draft.container.textContent).toContain("Target: 0");
+  draft.unmount();
+  Object.assign(tableData.rtp_cycles as object, { status: "adopted" });
+  const adopted = await renderPage();
+  expect(adopted.container.textContent).toContain("Historical performance targets are unavailable");
+  expect(adopted.container.textContent).not.toContain("Target: 0");
+});
+
+it("reads the archived copy as text and distinguishes a recorded empty list from unavailable history", async () => {
+  const cycle = tableData.rtp_cycles as Record<string, unknown>;
+  Object.assign(cycle, { status: "archived", performance_snapshot: JSON.stringify([
+    { id: "original", label: "Travel time", unit: "days", targetValue: "4" },
+  ]) });
+  const archived = await renderPage();
+  expect(archived.container.textContent).toContain("Target: 4 days");
+  archived.unmount();
+  cycle.performance_snapshot = "[]";
+  const empty = await renderPage();
+  expect(empty.container.textContent).toContain("No performance measures have been published");
+  expect(empty.container.textContent).not.toContain("Historical performance targets are unavailable");
+  expect(readsOf("rtp_performance_measures")).toHaveLength(0);
+});
+
 it("uses the adoption copy even after the measure and target have been deleted", async () => {
   Object.assign(tableData.rtp_cycles as object, { status: "adopted", performance_snapshot: [
     { id: "historic", label: "Original", unit: "days", targetValue: "99999999999999.9999" },

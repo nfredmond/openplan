@@ -243,6 +243,55 @@ describe("a hallucinated figure produces zero rows", () => {
     }
   });
 
+  it.each([
+    ["Mileage 2030 target 12.3456", "Mileage 2030 target 12.34", "12.34"],
+    ["Mileage 90000000000000.0001", "Mileage 90000000000000", "90000000000000"],
+    ["Mileage target 4.2 million", "Mileage target 4.2", "4.2"],
+    ["Mileage target 4.2M", "Mileage target 4.2", "4.2"],
+    ["Mileage target 4.2 million", "Mileage target 4.2 million", "4.2"],
+    ["Mileage target 4.2 M", "Mileage target 4.2 M", "4.2"],
+    ["Mileage target 4.2 MILLION", "Mileage target 4.2", "4.2"],
+    ["Mileage 2025 −12.5", "Mileage 2025 −12.5", "12.5"],
+    ["Mileage target 4.2e6", "Mileage target 4.2", "4.2"],
+    ["Mileage target 4,200", "Mileage target 4", "4"],
+    ["−12.3456 Mileage", "12.3456 Mileage", "12.3456"],
+    ["12.3456 Mileage", "3456 Mileage", "3456"],
+    ["Mileage 2020-2025", "Mileage 2020-2025", "-2025"],
+    ["Mileage FY2020-2025", "Mileage FY2020-2025", "-2025"],
+    ["Mileage 2020-25", "Mileage 2020-25", "-25"],
+    ["Mileage 2020 - 2025", "Mileage 2020 - 2025", "-2025"],
+    ["2020-2025 Mileage", "-2025 Mileage", "-2025"],
+  ])("requires a complete signed quantity in %s when quoting %s as %s", (content, quote, targetValue) => {
+    const checked = verifyExtractionCandidates({
+      targetKind: "performance_measure",
+      passages: [{ chunkId: CHUNK_A, page: 112, content }],
+      candidates: [candidate({ quote, fields: { label: "Mileage", targetValue } })],
+    });
+    expect(checked.discarded[0]).toMatchObject({ reason: "figure_not_in_quote", field: "targetValue" });
+    expect(checked.accepted).toEqual([]);
+  });
+
+  it("distinguishes a signed result beside a year from a year range", () => {
+    const quote = "Mileage 2025 −12.5 miles. Target 4.2 MILLION miles.";
+    const checked = verifyExtractionCandidates({
+      targetKind: "performance_measure",
+      passages: [{ chunkId: CHUNK_A, page: 112, content: quote }],
+      candidates: [candidate({ quote, fields: { label: "Mileage", baselineValue: "-12.5", targetValue: "4200000" } })],
+    });
+    expect(checked.accepted).toHaveLength(1);
+  });
+
+  it("matches exact quantities in one complete occurrence of a repeated quote", () => {
+    const quote = "Mileage 2020-2025: −.25 to 4.2";
+    const check = (content: string) => verifyExtractionCandidates({
+      targetKind: "performance_measure",
+      passages: [{ chunkId: CHUNK_A, page: 112, content }],
+      candidates: [candidate({ quote, fields: { label: "Mileage", baselineValue: "-0.25", targetValue: "4.2", targetYear: 2025 } })],
+    });
+    expect(check(quote + " million. " + quote + " miles.").accepted).toHaveLength(1);
+    expect(check(quote + " million. " + quote + "5 miles.").accepted).toEqual([]);
+  });
+
   it("keeps adjacent four-place figures distinct and requires large measurements as text", () => {
     const quote = "Mileage baseline 90,000,000,000,000.0000 target 90,000,000,000,000.0001";
     const check = (targetValue: string | number) => verifyExtractionCandidates({

@@ -156,7 +156,7 @@ type CycleRow = {
   summary: string | null;
   public_review_open_at: string | null;
   public_review_close_at: string | null;
-  performance_snapshot?: RtpPerformanceMeasureView[] | null;
+  performance_snapshot?: RtpPerformanceMeasureView[] | string | null;
   financial_basis_year: number | null;
   annual_inflation_rate: number | string | null;
 };
@@ -530,7 +530,8 @@ export default async function PublicRtpDocumentPage({
   // on and no render assertion can see a filter go missing.
   const wideCycleResult = await supabase
     .from("rtp_cycles")
-    .select(CYCLE_COLUMNS + ", performance_snapshot")
+    // A reopened legacy plan has JSON null. Only SQL NULL can mean an open draft.
+    .select(CYCLE_COLUMNS + ", performance_snapshot::text")
     .eq("public_share_token", shareToken)
     .eq("public_share_enabled", true)
     .maybeSingle();
@@ -627,10 +628,15 @@ export default async function PublicRtpDocumentPage({
   // The shared loader, not a private copy of the same three reads — the export,
   // the board packet and this page must not drift in how they map a NUMERIC
   // that PostgREST returns as a string, or in treating an absent cost as absent.
+  const snapshot: RtpPerformanceMeasureView[] | null | undefined = typeof cycle.performance_snapshot === "string"
+    ? JSON.parse(cycle.performance_snapshot) : cycle.performance_snapshot;
+  const historicalTargetsUnavailable = !snapshot && (
+    cycle.status === "adopted" || cycle.status === "archived" || cycle.performance_snapshot != null
+  );
   const financial = await loadRtpFinancialElement(
     supabase as unknown as RtpFinancialElementSupabaseLike,
     cycle.id,
-    cycle.performance_snapshot
+    historicalTargetsUnavailable ? [] : snapshot
   );
   const published = financial.measures.some((m) => m.targetValue != null)
     ? await readPerformanceResults(supabase, cycle.workspace_id, [cycle.id], "public") : null;
@@ -1013,7 +1019,13 @@ export default async function PublicRtpDocumentPage({
         <p className={`mt-3 ${PROSE} text-muted-foreground`}>
           What the agency will measure to tell whether this plan worked.
         </p>
-        {measuresFailed ? (
+        {historicalTargetsUnavailable ? (
+          <div className="mt-3">
+            <Notice tone="warning">
+              <p>Historical performance targets are unavailable for this plan. Current monitoring figures are omitted.</p>
+            </Notice>
+          </div>
+        ) : measuresFailed ? (
           <div className="mt-3">
             <Notice tone="warning">
               <p>
