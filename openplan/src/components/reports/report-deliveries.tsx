@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useEntryRefusal } from "@/components/ui/entry-refusal";
@@ -102,6 +102,8 @@ export function DeliveryHistory({ reportId, files, calendar, children }: {
     setStatus("loading");
     refresh(value => value + 1);
   }, []);
+  // Check the draft owner before paging history, even if a later page fails.
+  const historyHeaders = useEffectEvent(() => expectedUserHeader(data?.userId));
   useEffect(() => {
     if (!files.length || denied) return;
     let current = true;
@@ -109,7 +111,7 @@ export function DeliveryHistory({ reportId, files, calendar, children }: {
     async function read() {
       setStatus("loading");
       try {
-        const response = await fetch(url, { cache: "no-store" });
+        const response = await fetch(url, { cache: "no-store", headers: historyHeaders() });
         if (!response.ok) {
           if (current && accessDenied(response.status)) return denyAccess();
           throw new Error();

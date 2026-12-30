@@ -1,6 +1,9 @@
 import { NextRequest } from "next/server";
+import { createElement } from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/reports/[reportId]/deliveries/route";
+import { DeliveryHistory, FileDeliveries } from "@/components/reports/report-deliveries";
 import { expectedUserHeader } from "@/lib/http/expected-user";
 
 const reportId = crypto.randomUUID(), userId = crypto.randomUUID();
@@ -27,6 +30,7 @@ function request(body?: object, headers = {}) {
 describe("report delivery routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    range.mockReset();
     getUser.mockResolvedValue({ data: { user: { id: userId } } });
     access.mockResolvedValue({ report: { id: reportId, workspace_id: workspaceId }, membership: { role: "member" } });
     rpc.mockResolvedValue({ data: "saved" });
@@ -58,6 +62,34 @@ describe("report delivery routes", () => {
     expect(query.eq).toHaveBeenCalledWith("report_id", reportId);
     expect(query.eq).toHaveBeenCalledWith("workspace_id", workspaceId);
     expect(range.mock.calls[1][0]).toBe(1);
+  });
+
+  it("keeps a correction through a failed history page only for the same editor", async () => {
+    const file = { id: ids.artifactId, artifact_kind: fileIdentity.kind, generated_at: fileIdentity.generatedAt, deliveryDigest: fileIdentity.digest };
+    const props = { reportId, calendar: null, children: createElement(FileDeliveries, { artifactId: file.id }) };
+    const history = () => createElement(DeliveryHistory, { ...props, files: [file] });
+    const data = [{ ...entry, id: crypto.randomUUID(), artifact_id: file.id, file_identity: fileIdentity }];
+    range.mockResolvedValueOnce({ data, count: 1 }).mockImplementation((start: number) =>
+      start === 0 ? { data, count: 2 } : { error: { message: "Second page unavailable" } });
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+      GET(new NextRequest(new URL(url, "http://localhost"), { headers: init.headers }), context));
+    const page = render(history());
+    fireEvent.click(await screen.findByText("Correct"));
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Private correction" } });
+    page.rerender(history());
+    await screen.findByText("Retry history");
+    expect(screen.getByLabelText("Reason")).toHaveValue("Private correction");
+    expect(screen.getByText("Save record")).toBeDisabled();
+
+    getUser.mockResolvedValue({ data: { user: { id: crypto.randomUUID() } } });
+    fireEvent.click(screen.getByText("Retry history"));
+    await screen.findByText("Retry history");
+    expect(screen.queryByLabelText("Reason")).toBeNull();
+    expect(range).toHaveBeenCalledTimes(3);
+    range.mockResolvedValueOnce({ data, count: 1 });
+    fireEvent.click(screen.getByText("Retry history"));
+    await screen.findByText("Correct");
+    expect(screen.queryByLabelText("Reason")).toBeNull();
   });
 
   it("reads only the chosen file identity under its report and refuses a missing answer", async () => {
