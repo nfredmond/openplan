@@ -239,6 +239,158 @@ describe("programming schedule", () => {
     expect(screen.queryByLabelText("Reason for correction")).toBeNull();
   });
 
+  function delaySave() {
+    let reply!: (response: Response) => void;
+    const response = new Promise<Response>(resolve => { reply = resolve; });
+    const saves: string[] = [];
+    let saved = false;
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      if (init.method !== "POST") {
+        if (!saved) return Response.json(sample);
+        return Response.json(JSON.parse(saves[0]).entry.kind === "draft"
+          ? { latest: 5, current, selected: { ...draft, revision: 5 } }
+          : { latest: 5, current: { ...current, revision: 5 }, selected: draft });
+      }
+      saves.push(String(init.body));
+      return response;
+    }));
+    return { saves, finish: async () => act(async () => {
+      saved = true;
+      reply(Response.json({ revision: 5 }));
+    }) };
+  }
+
+  async function submitCorrection() {
+    fireEvent.click(await screen.findByText("Correct entry"));
+    fireEvent.change(screen.getByLabelText("Reason for correction"), { target: { value: "Wrong date" } });
+    click("Record correction");
+    const dialog = await screen.findByRole("alertdialog");
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Record correction" })); });
+  }
+
+  it.each(["admin", "viewer"])("keeps a delayed draft save locked after switching to %s and refreshes the active editor", async role => {
+    const { saves, finish } = delaySave();
+    const view = render(<Funding {...props} canRecord={false} />);
+    fireEvent.click(await screen.findByText("Edit draft"));
+    click("Save draft");
+    view.rerender(<Funding {...props} canEdit={role === "admin"} canRecord={role === "admin"} />);
+    await screen.findByText("In force · Edition 3");
+    if (role === "admin") expect(screen.getByLabelText("Project")).toBeDisabled();
+    else expect(screen.queryByLabelText("Project")).toBeNull();
+    await finish();
+    expect(await screen.findByText("Draft amendment · Edition 5")).toBeVisible();
+    view.unmount();
+    render(<Funding {...props} />);
+    await screen.findByText("Draft amendment · Edition 5");
+    expect(screen.queryByLabelText("Project")).toBeNull();
+    expect(saves).toHaveLength(1);
+    expect(mayHaveUnsavedWork()).toBe(false);
+  });
+
+  it("keeps a newer form version when a delayed draft save finishes", async () => {
+    const { saves, finish } = delaySave();
+    const view = render(<Funding {...props} canRecord={false} />);
+    fireEvent.click(await screen.findByText("Edit draft"));
+    click("Save draft");
+    view.rerender(<Funding {...props} />);
+    await screen.findByText("In force · Edition 3");
+    // Deliver an already queued input even if the remounted field is disabled.
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "Newer project" } });
+    expect(screen.getByLabelText("Project")).toHaveValue("Newer project");
+    await finish();
+    expect(JSON.parse(saves[0]).entry.content.lines[0].project).toBe("Ramp");
+    view.unmount();
+    render(<Funding {...props} />);
+    expect(await screen.findByLabelText("Project")).toHaveValue("Newer project");
+    expect(mayHaveUnsavedWork()).toBe(true);
+  });
+
+  it.each(["member", "viewer"])("retires a saved correction when its delayed reply reaches a %s", async role => {
+    const { finish, saves } = delaySave();
+    const view = render(<Funding {...props} />);
+    await submitCorrection();
+    await waitFor(() => expect(saves).toHaveLength(1));
+    view.rerender(<Funding {...props} canEdit={role === "member"} canRecord={false} />);
+    await screen.findByText("In force · Edition 3");
+    expect(screen.queryByLabelText("Reason for correction")).toBeNull();
+    await finish();
+    expect(await screen.findByText("In force · Edition 5")).toBeVisible();
+    view.rerender(<Funding {...props} />);
+    await screen.findByText("In force · Edition 5");
+    expect(screen.queryByLabelText("Reason for correction")).toBeNull();
+    expect(screen.queryByText(/Cancel your edits/)).toBeNull();
+    expect(mayHaveUnsavedWork()).toBe(false);
+  });
+
+  it("allows member saves alongside an unresolved decision and retries each with its own authority", async () => {
+    const saves: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      if (init.method !== "POST") {
+        if (!saves.length) return Response.json(sample);
+        const selected = saves.length === 1 ? draft : { ...draft, revision: 6, based_on: 5, content_json: JSON.parse(saves[1]).entry.content };
+        return Response.json({ latest: Math.max(5, selected.revision), current: { ...current, revision: 5 }, selected });
+      }
+      saves.push(String(init.body));
+      if (saves.length <= 2) throw new Error("No reply");
+      return Response.json({ revision: saves.at(-1) === saves[0] ? 5 : 6 });
+    }));
+    const admin = render(<Funding {...props} />);
+    await submitCorrection();
+    await screen.findByText("Retry");
+    admin.unmount();
+    const member = render(<Funding {...props} canRecord={false} />);
+    await screen.findByText("In force · Edition 5");
+    expect(screen.queryByText("Retry")).toBeNull();
+    expect(screen.queryByLabelText("Reason for correction")).toBeNull();
+    expect(screen.queryByText("Correct entry")).toBeNull();
+    expect(screen.queryByText("Record adoption")).toBeNull();
+    click("Edit draft");
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "Member project" } });
+    click("Save draft");
+    await screen.findByText("Retry");
+    expect(JSON.parse(saves[1])).toMatchObject({ expected: 5, entry: { kind: "draft" } });
+    member.unmount();
+    const other = render(<Funding {...props} userId="other" />);
+    await screen.findByText("Edit draft");
+    expect(screen.queryByText("Retry")).toBeNull();
+    other.rerender(<Funding {...props} programId="other" />);
+    await screen.findByText("Edit draft");
+    expect(screen.queryByText("Retry")).toBeNull();
+    other.unmount();
+    const recovered = render(<Funding {...props} canRecord={false} />);
+    expect(await screen.findByLabelText("Project")).toHaveValue("Member project");
+    fireEvent.click(await screen.findByText("Retry"));
+    await screen.findByText("Saved edition 6.");
+    expect(saves[2]).toBe(saves[1]);
+    expect(screen.queryByText("Retry")).toBeNull();
+    recovered.rerender(<Funding {...props} />);
+    expect(await screen.findByLabelText("Reason for correction")).toHaveValue("Wrong date");
+    fireEvent.click(await screen.findByText("Retry"));
+    await screen.findByText("Saved edition 5.");
+    expect(saves[3]).toBe(saves[0]);
+    expect(screen.getByText("Draft amendment · Edition 6")).toBeVisible();
+    expect(mayHaveUnsavedWork()).toBe(false);
+  });
+
+  it("retries a draft from the original storage key without replacing different local edits", async () => {
+    const key = `program-schedule:${props.userId}:${workspaceId}:${props.programId}`;
+    const command = { workspaceId, expected: 4, requestId: crypto.randomUUID(), entry: { kind: "draft", content: after } };
+    const fetch = vi.fn(async (_url: string, init: RequestInit) => Response.json(init.method === "POST" ? { revision: 5 } : sample));
+    vi.stubGlobal("fetch", fetch);
+    const view = render(<Funding {...props} />);
+    fireEvent.click(await screen.findByText("Edit draft"));
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "Other edits" } });
+    view.unmount();
+    localStorage.setItem(key, JSON.stringify(command));
+    render(<Funding {...props} canRecord={false} />);
+    fireEvent.click(await screen.findByText("Retry"));
+    await screen.findByText("Saved edition 5.");
+    expect(JSON.parse(String(fetch.mock.calls.find(([, init]) => init.method === "POST")?.[1].body))).toEqual(command);
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(screen.getByLabelText("Project")).toHaveValue("Other edits");
+    expect(mayHaveUnsavedWork()).toBe(true);
+  });
+
   it("keeps an invalid entry editable and sends the repaired draft without a retry", async () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json(sample))
       .mockResolvedValueOnce(Response.json({ revision: 5 })).mockResolvedValueOnce(Response.json(sample));
