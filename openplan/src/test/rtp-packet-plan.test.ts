@@ -200,7 +200,7 @@ describe("the packet and the rendered facts agree", () => {
     expect(plan?.comments).toMatchObject({ pending: 0, flagged: 1 });
   });
 
-  it("does not read or compare disabled sections or raw sort numbers", async () => {
+  it("checks moderation without fetching disabled section contents or comparing raw sort numbers", async () => {
     await makePacket(["chapter_digest"]);
     db.rtp_cycle_chapters[0].sort_order = 11;
     db.project_rtp_cycle_links[0].portfolio_role = "illustrative";
@@ -208,7 +208,9 @@ describe("the packet and the rendered facts agree", () => {
     db.rtp_cycles[0].annual_inflation_rate = 0.04;
     db.rtp_financial_assumptions = [];
     const packet = await compareHtml(false);
-    expect(Object.keys(packet.selects).sort()).toEqual(["engagement_campaigns", "project_rtp_cycle_links", "report_sections", "reports", "rtp_cycle_chapters"]);
+    expect(Object.keys(packet.selects).sort()).toEqual(["engagement_campaigns", "engagement_items", "project_rtp_cycle_links", "report_sections", "reports", "rtp_cycle_chapters"]);
+    expect(packet.selects.engagement_items).toContain("status");
+    expect(packet.selects.engagement_items).not.toMatch(/\bbody\b|\btitle\b|, metadata_json(,|$)/);
     await makePacket(["cycle_overview"]);
     Object.assign(db.rtp_cycle_chapters[0], { content_markdown: "Hidden.", updated_at: LATER });
     await compareHtml(false);

@@ -355,11 +355,12 @@ export default async function ReportsPage({
         guidedComparison,
       });
       const reviewNow = packet?.livePlan?.reviewNow;
-      const rtpReleaseReviewSummary = storedRtpPublicReviewSummary
+      const rtpReleaseReviewSummary = storedRtpPublicReviewSummary || (rtpCycle && latestArtifact && packet?.livePlan)
         ? buildRtpReleaseReviewSummary({
             packetFreshnessLabel: packetFreshness.label,
             publicReviewSummary: packet?.livePlan?.publicReview ?? (reviewNow ? null : storedRtpPublicReviewSummary),
             savedSource: latestArtifact?.metadata_json?.sourceContext,
+            campaignCounts: packet?.livePlan?.campaignCounts,
             reviewNow,
           })
         : null;

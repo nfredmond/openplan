@@ -669,7 +669,7 @@ function lowercaseFirst(text: string) {
 }
 
 /** Older packets saved pending counts but recorded flagged comments only in the task. */
-export function hasSavedRtpModeration(sourceContext: unknown): boolean {
+function hasSavedRtpModeration(sourceContext: unknown): boolean {
   const source = asRecord(sourceContext);
   const counts = [source?.engagementPendingCommentCount, source?.engagementFlaggedCommentCount];
   if (counts.some((n) => typeof n === "number" && Number.isSafeInteger(n) && n > 0)) return true;
@@ -694,6 +694,7 @@ export function buildRtpReleaseReviewSummary(input: {
   publicReviewSummary: RtpPublicReviewSummary | null;
   reviewNow?: RtpPublicReviewSummary | null;
   savedSource?: unknown;
+  campaignCounts?: { wholePlan: number; oneChapter: number } | null;
 }): RtpReleaseReviewSummary {
   const packetWorkStatus = getReportPacketWorkStatus(input.packetFreshnessLabel);
 
@@ -720,10 +721,11 @@ export function buildRtpReleaseReviewSummary(input: {
     };
   }
 
-  if (!input.publicReviewSummary && hasSavedRtpModeration(input.savedSource)) {
+  const counts = input.campaignCounts;
+  if (!input.publicReviewSummary && (counts === null || counts?.wholePlan || counts?.oneChapter || hasSavedRtpModeration(input.savedSource))) {
     return {
       label: "Check pending comments",
-      detail: "Comments were waiting for staff review when the packet was saved. The current count is unavailable.",
+      detail: "The current comment count is unavailable. Check whether any comments still need staff review.",
       tone: "warning",
       nextActionLabel: "Check the waiting comments before finalizing the packet",
       state: "review-loop-open",

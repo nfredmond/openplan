@@ -169,6 +169,7 @@ export function RtpReportDetail({
     packetFreshnessLabel: packetFreshness.label,
     publicReviewSummary: currentContext.publicReview,
     savedSource: artifacts[0]?.metadata_json?.sourceContext,
+    campaignCounts,
     reviewNow,
   });
   // The saved label names what was set up, not where review stood, so it is left out. Older packets saved a task as the detail.

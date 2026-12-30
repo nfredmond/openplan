@@ -1093,17 +1093,21 @@ describe("ReportsPage", () => {
     ["2026-06-02", "Public review closed", waiting, "pending"],
     ["2026-06-02", "Public review closed", waiting, "flagged"],
     ["2026-06-02", "Public review closed", waiting, "legacy"],
+    ["2026-06-02", "Public review closed", waiting, "new pending"],
+    ["2026-06-02", "Public review closed", waiting, "new flagged"],
+    ["2026-06-02", "Check pending comments", "Check the waiting comments before finalizing the packet", "new unreadable"],
+    ["2026-06-02", "Public review closed", "Review the packet for release", "new cleared"],
     ["2026-06-02", "Public review closed", "Review the packet for release", "cleared"],
     ["2026-06-02", "Check pending comments", "Check the waiting comments before finalizing the packet", "unreadable"],
   ])("uses the current task on %s for a draft without comment sections (%s, %s, %s)", async (date, label, task, state) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       vi.setSystemTime(new Date(date));
-      unreadableComments = state === "unreadable";
+      unreadableComments = state.endsWith("unreadable");
       if (state !== "setup") {
         planTables = {
           engagement_campaigns: [{ id: "campaign-1", workspace_id: "workspace-1", rtp_cycle_id: "rtp-1", title: "Review", status: "active", engagement_type: "comment_collection" }],
-          engagement_items: state === "cleared" ? [] : [{ id: "item-1", campaign_id: "campaign-1", status: state === "pending" ? "pending" : "flagged", source_type: "public" }],
+          engagement_items: state.endsWith("cleared") ? [] : [{ id: "item-1", campaign_id: "campaign-1", status: state.endsWith("pending") ? "pending" : "flagged", source_type: "public" }],
         };
       }
       const generated = "2026-03-28T20:00:00.000Z";
@@ -1119,7 +1123,7 @@ describe("ReportsPage", () => {
         generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: generated },
         sourceContext: { reportOrigin: "rtp_cycle_packet", rtpCycleId: "rtp-1", rtpCycleUpdatedAt: updated,
           engagementPendingCommentCount: state === "pending" ? 1 : 0,
-          engagementFlaggedCommentCount: state === "legacy" ? undefined : state === "pending" || state === "setup" ? 0 : 1,
+          engagementFlaggedCommentCount: state === "legacy" ? undefined : state === "pending" || state === "setup" || state.startsWith("new ") ? 0 : 1,
           publicReviewSummary: state === "setup"
             ? { label: "Public review not set up", tone: "warning", detail: "No campaign is linked to this plan.", actionItems: ["Link a campaign to this plan."] }
             : { label: "Public review set up", tone: "info", detail: "The plan has a campaign.", actionItems: state === "legacy" ? [waiting + "."] : [] } },
@@ -1129,7 +1133,7 @@ describe("ReportsPage", () => {
       expect(screen.getByText(task).closest(".module-record-row")).toHaveTextContent("Next step " + label);
       if (date !== "2026-04-01") expect(document.body).not.toHaveTextContent(/Link a campaign/i);
       if (task === waiting || unreadableComments) expect(document.body).not.toHaveTextContent(/Review the packet for release|Release review ready|Current \/ ready/);
-      if (state === "cleared") expect(document.body).not.toHaveTextContent(waiting);
+      if (state.endsWith("cleared")) expect(document.body).not.toHaveTextContent(waiting);
     } finally {
       vi.useRealTimers();
     }
