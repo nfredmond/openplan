@@ -17,14 +17,13 @@ type Delivery = {
   id: string; artifact_id: string; day: string; organization: string; note: string | null;
   corrects: string | null; reason: string | null; withdrawn: boolean; recorded_at: string;
 };
-type FileRef = { id: string; artifact_kind: string };
-type GeneratedFile = FileRef & { generated_at: string | null };
+type GeneratedFile = { id: string; artifact_kind: string; generated_at: string | null; deliveryDigest?: string };
 type Command = {
   workspaceId: string; fileIdentity: FileIdentity;
   artifactId: string; requestId: string; organization?: string; day?: string; note?: string;
   corrects?: string; reason?: string; withdrawn?: true;
 };
-type History = { current: Delivery[]; past: Delivery[]; earlier: Set<string> };
+type History = { artifact: GeneratedFile; current: Delivery[]; past: Delivery[]; earlier: Set<string> };
 
 // Compare UTC PostgREST times without losing submillisecond precision. Z
 // and +00:00 are equivalent, and an absent fraction sorts before a fraction.
@@ -32,17 +31,25 @@ function utcTime(value: string) {
   return value.replace(/(?:Z|\+00:00)$/, "").replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
 }
 
+function matchesFile(file: GeneratedFile, identity: FileIdentity) {
+  return file.deliveryDigest && file.deliveryDigest === identity?.digest && identity.kind === file.artifact_kind &&
+    file.generated_at && utcTime(identity.generatedAt) === utcTime(file.generated_at);
+}
+
 // Files arrive newest first, deliveries by receipt day then entry time, newest
 // first. For two receipts on the same day prefer the newer edition.
-function histories(files: FileRef[], rows: Delivery[]) {
+function histories(files: GeneratedFile[], rows: Delivery[]) {
   const byFile = new Map<string, History>();
   const replaced = new Set(rows.map(row => row.corrects));
   const newest = new Set<string>();
   const latest = new Map<string, { row: Delivery; history: History; older: boolean }>();
-  for (const file of files) byFile.set(file.id, { current: [], past: [], earlier: new Set() });
+  for (const file of files) {
+    if (!file.deliveryDigest || !file.generated_at) throw new Error("The file could not be verified");
+    byFile.set(file.id, { artifact: file, current: [], past: [], earlier: new Set() });
+  }
   for (const row of rows) {
     const history = byFile.get(row.artifact_id);
-    if (!history) throw new Error("The list of files changed");
+    if (!history || !matchesFile(history.artifact, row.file_identity)) throw new Error("The list of files changed");
     (row.withdrawn || replaced.has(row.id) ? history.past : history.current).push(row);
   }
   for (const file of files) {
@@ -63,56 +70,70 @@ function histories(files: FileRef[], rows: Delivery[]) {
 
 type Context = {
   url: string; reportId: string; calendar: WorkspaceCalendar | null; reload: () => Promise<void>;
-  data?: { userId: string; workspaceId: string; byFile: Map<string, History> };
+  ready: boolean;
+  data?: { files: GeneratedFile[]; userId: string; workspaceId: string; byFile: Map<string, History> };
 };
 const Deliveries = createContext<Context | null>(null);
 
 // One private history read for all files. Verify an individual download only when starting an entry.
 export function DeliveryHistory({ reportId, files, calendar, children }: {
-  reportId: string; files: FileRef[]; calendar: WorkspaceCalendar | null; children: ReactNode;
+  reportId: string; files: GeneratedFile[]; calendar: WorkspaceCalendar | null; children: ReactNode;
 }) {
   const url = `/api/reports/${reportId}/deliveries`;
   const [data, setData] = useState<Context["data"]>();
-  const [failed, setFailed] = useState(false);
+  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const read = useRef(0);
   const reload = useCallback(async () => {
     const attempt = ++read.current;
-    setFailed(false);
+    setStatus("loading");
     try {
       const response = await fetch(url, { cache: "no-store" });
-      if (!response.ok) throw new Error();
+      if (!response.ok) {
+        if (attempt === read.current && [401, 403, 404].includes(response.status)) setData(undefined);
+        throw new Error();
+      }
       const { userId, workspaceId, rows } = await response.json();
       if (!userId || !workspaceId || !Array.isArray(rows)) throw new Error();
-      if (attempt === read.current) setData({ userId, workspaceId, byFile: histories(files, rows) });
+      if (attempt !== read.current) return;
+      setData({ files, userId, workspaceId, byFile: histories(files, rows) });
+      setStatus("ready");
     } catch {
-      if (attempt === read.current) { setData(undefined); setFailed(true); }
+      // Keep unsent forms mounted through a failed refresh, but hide stale history.
+      if (attempt === read.current) setStatus("failed");
     }
   }, [url, files]);
   useEffect(() => { if (files.length) void reload(); }, [files, reload]);
   if (!files.length) return children;
-  return <Deliveries.Provider value={{ url, reportId, data, calendar, reload }}>
-    {!data && !failed && <p role="status" className="text-sm print:hidden">Loading delivery records…</p>}
-    {failed && <p role="alert" className="text-sm print:hidden">Delivery records could not be loaded. Reload this page to try again.</p>}
+  const ready = status === "ready" && data?.files === files;
+  return <Deliveries.Provider value={{ url, reportId, data, calendar, reload, ready }}>
+    {status === "loading" && <p role="status" className="text-sm print:hidden">Loading delivery records…</p>}
+    {status === "failed" && <div role="alert" className="text-sm print:hidden">
+      <p>Delivery records could not be loaded. Reload if the files changed.</p>
+      <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>Retry history</Button>
+    </div>}
     {children}
   </Deliveries.Provider>;
 }
 
-export function FileDeliveries({ artifact }: { artifact: GeneratedFile }) {
+export function FileDeliveries({ artifactId }: { artifactId: string }) {
   const context = useContext(Deliveries);
-  const history = context?.data?.byFile.get(artifact.id);
+  const history = context?.data?.byFile.get(artifactId);
   if (!history || !context?.data) return null;
   const { userId, workspaceId } = context.data;
-  const scope = `report-delivery:${userId}:${workspaceId}:${context.reportId}:${artifact.id}`;
+  const { artifact } = history;
+  const edition = `${artifact.artifact_kind}:${utcTime(artifact.generated_at ?? "")}:${artifact.deliveryDigest}`;
+  const scope = `report-delivery:${userId}:${workspaceId}:${context.reportId}:${artifact.id}:${edition}`;
   return <DeliveryEditor key={scope} storageKey={scope} {...context} userId={userId} workspaceId={workspaceId}
     artifact={artifact} history={history} />;
 }
 
-function DeliveryEditor({ url, reload, calendar, history, artifact, userId, workspaceId, storageKey: key }: Context & {
+function DeliveryEditor({ url, reload, ready, calendar, history, artifact, userId, workspaceId, storageKey: key }: Context & {
   history: History; artifact: GeneratedFile; userId: string; workspaceId: string; storageKey: string;
 }) {
   const artifactId = artifact.id;
   const [form, setForm] = useState<{ fileIdentity: FileIdentity; row?: Delivery; withdraw?: boolean } | null>(null);
-  const [pending, setPending] = useState<Command | null>(null);
+  const [retries, setRetries] = useState<Command[]>([]);
+  const [pending = null, ...displaced] = retries;
   const [busy, setBusy] = useState(false);
   const heldDraft = useRef(false);
   const [notice, setNotice] = useState("");
@@ -121,9 +142,11 @@ function DeliveryEditor({ url, reload, calendar, history, artifact, userId, work
   useEffect(() => {
     try {
       const kept = JSON.parse(localStorage.getItem(key) ?? "null");
-      if (kept?.artifactId === artifactId && kept.workspaceId === workspaceId) setPending(kept);
+      if (kept?.artifactId === artifactId && kept.workspaceId === workspaceId && matchesFile(artifact, kept.fileIdentity)) {
+        setRetries(current => current.length ? current : [kept]);
+      }
     } catch { setNotice("Check the records below before trying your last save again."); }
-  }, [key, artifactId, workspaceId]);
+  }, [key, artifact, artifactId, workspaceId]);
 
   async function startEntry() {
     setBusy(true);
@@ -134,8 +157,7 @@ function DeliveryEditor({ url, reload, calendar, history, artifact, userId, work
       });
       if (!response.ok) throw new Error();
       const file = await response.json();
-      if (file.workspaceId !== workspaceId || file.fileIdentity?.kind !== artifact.artifact_kind ||
-          !artifact.generated_at || utcTime(file.fileIdentity.generatedAt) !== utcTime(artifact.generated_at)) throw new Error();
+      if (file.workspaceId !== workspaceId || !matchesFile(artifact, file.fileIdentity)) throw new Error();
       setForm({ fileIdentity: file.fileIdentity });
     } catch {
       setNotice("The file could not be verified. Reload and try again.");
@@ -148,16 +170,33 @@ function DeliveryEditor({ url, reload, calendar, history, artifact, userId, work
     refusal.clear();
     try {
       const result = await sendRecoverableSave(url, key, command, pending, userId);
-      if (result.outcome === "unknown" || result.outcome === "held") {
-        if (result.outcome === "held") {
-          heldDraft.current = true;
-          setNotice("Retry the earlier save first. Your entry is still below.");
+      if (result.outcome === "held") {
+        // Only a fresh form was never sent. A displaced retry must keep its own
+        // request id even if another tab has already confirmed that save.
+        if (result.command.artifactId !== artifactId || result.command.workspaceId !== workspaceId ||
+            !matchesFile(artifact, result.command.fileIdentity)) {
+          setNotice("The file could not be verified. Reload and try again.");
+          return;
         }
-        setPending(result.outcome === "held" ? result.command : command);
+        if (!pending) heldDraft.current = true;
+        setRetries([result.command, ...retries.filter(item => item.requestId !== result.command.requestId)]);
+        setNotice("Retry the other save first.");
         return;
       }
-      if (result.outcome === "saved" || !result.kept) setPending(null);
+      if (result.outcome === "unknown") {
+        if (!pending) setRetries([command]);
+        return;
+      }
+      if (result.outcome === "saved" || !result.kept) {
+        setRetries(displaced);
+        if (displaced.length) {
+          setNotice(result.outcome === "saved" ? "Other save confirmed. Retry your save below." : result.body.error ?? "Other save refused.");
+          await reload();
+          return;
+        }
+      }
       if (result.outcome === "refused") {
+        if (result.kept && !pending) setRetries([command]);
         if (!result.kept) heldDraft.current = false;
         if (pending || !refusal.refuse(result.body)) setNotice(result.body.error ?? "Check the entry and try again.");
         return;
@@ -183,29 +222,32 @@ function DeliveryEditor({ url, reload, calendar, history, artifact, userId, work
       {entry.reason && <p>{entry.withdrawn ? "Withdrawn" : "Corrected"} · {entry.reason}</p>}
     </>;
   }
-  const canStart = !form && !busy && !pending;
+  const canStart = ready && !form && !busy && !pending;
   return <div className="min-w-0 space-y-2 border-t pt-2 text-sm [overflow-wrap:anywhere] print:hidden" {...refusal.pressed}>
-    {history.current.length === 0 ? <p className="text-muted-foreground">No delivery recorded</p> : <p className="font-medium">Received by</p>}
-    {history.current.map(entry => <div key={entry.id}>
-      {describe(entry)}
-      {history.earlier.has(entry.id) && <p className="font-medium text-amber-800 dark:text-amber-300">Has an earlier version</p>}
-      {canStart && <div className="flex flex-wrap gap-2">
-        <Button variant="link" size="sm" aria-label={label("Correct", entry)} onClick={() => { setNotice(""); setForm({ fileIdentity: entry.file_identity, row: entry }); }}>Correct</Button>
-        <Button variant="link" size="sm" aria-label={label("Withdraw", entry)} onClick={() => { setNotice(""); setForm({ fileIdentity: entry.file_identity, row: entry, withdraw: true }); }}>Withdraw</Button>
-      </div>}
-    </div>)}
-    {history.past.length > 0 && <details>
-      <summary className="cursor-pointer">Delivery history</summary>
-      {history.past.map(entry => <div key={entry.id} className="mt-2 text-muted-foreground">
+    {ready && <>
+      {history.current.length === 0 ? <p className="text-muted-foreground">No delivery recorded</p> : <p className="font-medium">Received by</p>}
+      {history.current.map(entry => <div key={entry.id}>
         {describe(entry)}
-        <p>Recorded {date(entry.recorded_at)}</p>
+        {history.earlier.has(entry.id) && <p className="font-medium text-amber-800 dark:text-amber-300">Has an earlier version</p>}
+        {canStart && <div className="flex flex-wrap gap-2">
+          <Button variant="link" size="sm" aria-label={label("Correct", entry)} onClick={() => { setNotice(""); setForm({ fileIdentity: entry.file_identity, row: entry }); }}>Correct</Button>
+          <Button variant="link" size="sm" aria-label={label("Withdraw", entry)} onClick={() => { setNotice(""); setForm({ fileIdentity: entry.file_identity, row: entry, withdraw: true }); }}>Withdraw</Button>
+        </div>}
       </div>)}
-    </details>}
+      {history.past.length > 0 && <details>
+        <summary className="cursor-pointer">Delivery history</summary>
+        {history.past.map(entry => <div key={entry.id} className="mt-2 text-muted-foreground">
+          {describe(entry)}
+          <p>Recorded {date(entry.recorded_at)}</p>
+        </div>)}
+      </details>}
+    </>}
     {notice && <p role="status">{notice}</p>}
-    {pending && <RetrySave what={pending.organization ?? pending.reason} busy={busy} onRetry={() => void save(pending)} />}
+    {ready && pending && <RetrySave what={pending.organization ?? pending.reason} busy={busy} onRetry={() => void save(pending)} />}
     {canStart && <Button variant="outline" size="sm" aria-label={label("Record")} onClick={() => void startEntry()}>Record delivery</Button>}
     {form && <form onSubmit={async event => {
       event.preventDefault();
+      if (!ready || pending || busy) return;
       const values = new FormData(event.currentTarget);
       const value = (name: string) => String(values.get(name) ?? "").trim();
       if (form.withdraw && row && !await confirm({
@@ -218,7 +260,7 @@ function DeliveryEditor({ url, reload, calendar, history, artifact, userId, work
         ...(form.withdraw ? { withdrawn: true } : { organization: value("organization"), day: value("day"), note: value("note") }),
       });
     }}>
-      <fieldset disabled={busy || !!pending} aria-label={label(action, row)} className="grid min-w-0 gap-2">
+      <fieldset disabled={!ready || busy || !!pending} aria-label={label(action, row)} className="grid min-w-0 gap-2">
         <legend className="font-medium">{row ? title(action, row) : "Record delivery"}</legend>
         {!form.withdraw && <>
           <label>Organization<Input name="organization" defaultValue={row?.organization} required maxLength={200} /></label>

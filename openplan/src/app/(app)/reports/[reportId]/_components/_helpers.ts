@@ -20,6 +20,7 @@ import type {
   ScenarioSpineRow,
   StageGateSnapshotControlHealth,
 } from "./_types";
+import { readPendingSchemaMissingColumn } from "@/lib/supabase/pending-schema";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { formatMoney } from "@/lib/money/format";
 
@@ -556,29 +557,44 @@ export async function loadReportArtifacts(
   supabase: Awaited<ReturnType<typeof createClient>>,
   reportId: string
 ): Promise<{ data: ReportArtifact[] | null; error: { message: string } | null }> {
-  const list = await readEveryPageAsResult<Omit<ReportArtifact, "metadata_json">>(async (from, to) => {
+  type Header = Omit<ReportArtifact, "metadata_json"> & { report_delivery_identity?: { digest: string } };
+  const legacy = "id, artifact_kind, generated_at, storage_path";
+  const columns = legacy + ", report_delivery_identity";
+  const headers = (projection: string) => readEveryPageAsResult<Header>(async (from, to) => {
     const page = await supabase
       .from("report_artifacts")
-      .select("id, artifact_kind, generated_at, storage_path", { count: "exact" })
+      .select(projection, { count: "exact" })
       .eq("report_id", reportId)
       .order("generated_at", { ascending: false })
       .order("id", { ascending: false })
       .range(from, to);
     if (!page.data && !page.error) return { data: null, error: { message: "Missing report files." } };
-    return page;
+    return { ...page, data: page.data as Header[] | null };
   }, "Report files could not all be read.", { exactCount: true });
+  // Older installations can still show downloads and the preview, without delivery controls.
+  let list = await headers(columns);
+  const pending = readPendingSchemaMissingColumn(list.error?.message, "report_artifacts") === "report_delivery_identity";
+  if (pending) list = await headers(legacy);
   if (!list.data) return { data: null, error: list.error ?? { message: "Missing report files." } };
   const newest = list.data[0];
   if (!newest) return { data: [], error: null };
 
-  const contents = await supabase.from("report_artifacts").select("metadata_json").eq("id", newest.id).maybeSingle();
-  if (contents.error || !contents.data) {
+  if (!pending && !newest.report_delivery_identity?.digest) {
+    return { data: null, error: { message: "The newest file could not be verified." } };
+  }
+  const contents = await supabase.from("report_artifacts")
+    .select(`metadata_json, ${pending ? legacy : columns}`)
+    .eq("report_id", reportId).eq("id", newest.id).maybeSingle();
+  const preview = contents.data as (Header & Pick<ReportArtifact, "metadata_json">) | null;
+  if (contents.error || !preview || preview.id !== newest.id || preview.artifact_kind !== newest.artifact_kind ||
+      preview.generated_at !== newest.generated_at || preview.storage_path !== newest.storage_path ||
+      preview.report_delivery_identity?.digest !== newest.report_delivery_identity?.digest) {
     return { data: null, error: contents.error ?? { message: "The newest file's contents could not be read." } };
   }
-  const newestContents = contents.data.metadata_json as ReportArtifact["metadata_json"];
   return {
-    data: list.data.map(({ id, artifact_kind, generated_at, storage_path }, index) => ({
-      id, artifact_kind, generated_at, storage_path, metadata_json: index === 0 ? newestContents : null,
+    data: list.data.map(({ id, artifact_kind, generated_at, storage_path, report_delivery_identity }, index) => ({
+      id, artifact_kind, generated_at, storage_path, deliveryDigest: report_delivery_identity?.digest,
+      metadata_json: index === 0 ? preview.metadata_json : null,
     })),
     error: null,
   };

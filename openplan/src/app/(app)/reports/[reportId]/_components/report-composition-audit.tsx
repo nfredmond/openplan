@@ -196,7 +196,7 @@ export function ReportCompositionAudit({
             />
           ) : (
             <DeliveryHistory key={reportId} reportId={reportId} calendar={calendar}
-              files={canWrite ? artifactList.map(({ id, artifact_kind }) => ({ id, artifact_kind })) : []}>
+              files={canWrite ? artifactList.map(({ id, artifact_kind, generated_at, deliveryDigest }) => ({ id, artifact_kind, generated_at, deliveryDigest })) : []}>
               {artifactList.map((artifact) => (
                 <div
                   id={`artifact-${artifact.id}`}
@@ -229,9 +229,7 @@ export function ReportCompositionAudit({
                       </a>
                     </div>
                   </div>
-                  {canWrite && <FileDeliveries artifact={{
-                    id: artifact.id, artifact_kind: artifact.artifact_kind, generated_at: artifact.generated_at,
-                  }} />}
+                  {canWrite && <FileDeliveries artifactId={artifact.id} />}
                 </div>
               ))}
             </DeliveryHistory>

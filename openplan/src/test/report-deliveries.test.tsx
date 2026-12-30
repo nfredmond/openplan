@@ -4,16 +4,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReportCompositionAudit } from "@/app/(app)/reports/[reportId]/_components/report-composition-audit";
 
 const files = ["new", "html", "old"].map(id => ({
-  id, artifact_kind: id === "html" ? "html" : "pdf", generated_at: `2025-01-01T${id === "old" ? 13 : 14}:00:00Z`, storage_path: null, metadata_json: null,
+  id, deliveryDigest: "a".repeat(64), artifact_kind: id === "html" ? "html" : "pdf", generated_at: `2025-01-01T${id === "old" ? 13 : 14}:00:00Z`, storage_path: null, metadata_json: null,
 }));
-function panel(canWrite = true, all = false, reportId = "report") {
+function panel(canWrite = true, all = false, reportId = "report", deliveryDigest = files[0].deliveryDigest) {
   return render(<ReportCompositionAudit reportId={reportId} calendar={null} canWrite={canWrite}
-    sectionList={[]} enabledSectionsCount={0} runs={[]} artifactList={all ? files : files.slice(0, 1)} />);
+    sectionList={[]} enabledSectionsCount={0} runs={[]} artifactList={all ? files : [{ ...files[0], deliveryDigest }]} />);
 }
 const fileIdentity = { kind: "pdf", generatedAt: "2025-01-01T14:00:00.000+00:00", digest: "a".repeat(64) };
+const storageKey = `report-delivery:editor:workspace:report:new:pdf:2025-01-01T14:00:00:${fileIdentity.digest}`;
 const verified = () => Response.json({ workspaceId: "workspace", fileIdentity });
 const row = (id: string, artifact_id: string, organization: string, day = "2025-03-02") => ({
-  id, artifact_id, file_identity: fileIdentity, organization, day, recorded_at: "2025-03-15T12:00:00Z",
+  id, artifact_id, file_identity: { ...fileIdentity, ...(artifact_id === "old" ? { generatedAt: files[2].generated_at } : {}),
+    ...(artifact_id === "html" ? { kind: "html" } : {}) }, organization, day, recorded_at: "2025-03-15T12:00:00Z",
 });
 const board = row("one", "new", "Transit Board");
 const loaded = (...rows: object[]) => Response.json({ userId: "editor", workspaceId: "workspace", rows });
@@ -27,13 +29,15 @@ afterEach(() => {
 describe("delivery records in Generated files", () => {
   it("keeps the preview and storage path out of the client editor", async () => {
     const editor = vi.spyOn(deliveryControls, "FileDeliveries");
+    const history = vi.spyOn(deliveryControls, "DeliveryHistory");
     try {
       vi.stubGlobal("fetch", vi.fn().mockResolvedValue(loaded()));
       panel();
       await screen.findByText("Record delivery");
-      const { id, artifact_kind, generated_at } = files[0];
-      expect(editor.mock.calls[0][0]).toEqual({ artifact: { id, artifact_kind, generated_at } });
-    } finally { editor.mockRestore(); }
+      const { id, artifact_kind, generated_at, deliveryDigest } = files[0];
+      expect(editor.mock.calls[0][0]).toEqual({ artifactId: id });
+      expect(history.mock.calls[0][0].files).toEqual([{ id, artifact_kind, generated_at, deliveryDigest }]);
+    } finally { editor.mockRestore(); history.mockRestore(); }
   });
 
   it("never requests private history for a viewer", () => {
@@ -76,8 +80,11 @@ describe("delivery records in Generated files", () => {
     expect(screen.getByText("Delivery history").parentElement).toHaveTextContent("Withdrawn · Duplicate");
   });
 
-  it.each([["other", "workspace"], ["report", "other"], ["other", "other"]])(
-    "never offers a lost request after reassignment to report %s in workspace %s", async (reportId, workspaceId) => {
+  it.each([
+    ["other", "workspace", fileIdentity.digest], ["report", "other", fileIdentity.digest],
+    ["other", "other", fileIdentity.digest], ["report", "workspace", "b".repeat(64)],
+  ])(
+    "never offers a lost request after reassignment or replacement (%s, %s, %s)", async (reportId, workspaceId, digest) => {
       const fetch = vi.fn().mockResolvedValueOnce(loaded()).mockResolvedValueOnce(verified()).mockRejectedValueOnce(new Error("offline"))
         .mockResolvedValueOnce(Response.json({ userId: "editor", workspaceId, rows: [] }))
         .mockResolvedValueOnce(loaded());
@@ -90,7 +97,7 @@ describe("delivery records in Generated files", () => {
       press("Save record");
       await screen.findByText("Retry");
       first.unmount();
-      const next = panel(true, false, reportId);
+      const next = panel(true, false, reportId, digest);
       await screen.findByText("No delivery recorded");
       expect(screen.queryByText("Retry")).toBeNull();
       expect(screen.getByText("Record delivery")).toBeInTheDocument();
@@ -100,16 +107,31 @@ describe("delivery records in Generated files", () => {
     }
   );
 
-  it("refuses to open a new entry on a file regenerated since page load", async () => {
-    const fetch = vi.fn().mockResolvedValueOnce(loaded()).mockResolvedValueOnce(Response.json({
-      workspaceId: "workspace", fileIdentity: { ...fileIdentity, generatedAt: "2025-01-01T14:00:00.000001+00:00" },
-    }));
-    vi.stubGlobal("fetch", fetch);
-    panel();
-    fireEvent.click(await screen.findByText("Record delivery"));
-    expect(await screen.findByText(/file could not be verified/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText("Organization")).toBeNull();
-  });
+  it.each([{ kind: "html" }, { generatedAt: "2025-01-01T14:00:00.000001Z" }, { digest: "b".repeat(64) }])(
+    "hides receipts and changes for a replacement file (%j)", async change => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(loaded({ ...board, file_identity: { ...fileIdentity, ...change } })));
+      panel();
+      await waitFor(() => expect(screen.queryByText(/Loading delivery/)).toBeNull());
+      expect(screen.queryByText(board.organization)).toBeNull();
+      expect(screen.queryByText("Correct")).toBeNull();
+      expect(screen.queryByText("Withdraw")).toBeNull();
+      expect(screen.queryByText("Record delivery")).toBeNull();
+      expect(screen.getByRole("alert")).toHaveTextContent(/could not be loaded/);
+    }
+  );
+
+  it.each([{ generatedAt: "2025-01-01T14:00:00.000001+00:00" }, { digest: "b".repeat(64) }])(
+    "refuses to open a new entry on a file regenerated since page load (%j)", async change => {
+      const fetch = vi.fn().mockResolvedValueOnce(loaded()).mockResolvedValueOnce(Response.json({
+        workspaceId: "workspace", fileIdentity: { ...fileIdentity, ...change },
+      }));
+      vi.stubGlobal("fetch", fetch);
+      panel();
+      fireEvent.click(await screen.findByText("Record delivery"));
+      expect(await screen.findByText(/file could not be verified/i)).toBeInTheDocument();
+      expect(screen.queryByLabelText("Organization")).toBeNull();
+    }
+  );
 
   it("orders history by when a backdated correction and withdrawal were recorded", async () => {
     const change = { ...board, id: "two", day: "2025-02-01", corrects: board.id, reason: "Earlier date", recorded_at: "2025-03-15T12:00:00.000001Z" };
@@ -147,7 +169,7 @@ describe("delivery records in Generated files", () => {
     expect(fetch.mock.calls[5][1]).toEqual(sent);
     expect(sent.headers["x-openplan-expected-user"]).toBe("editor");
     expect(JSON.parse(sent.body)).toMatchObject({ artifactId: "new", workspaceId: "workspace", fileIdentity, day: board.day, organization: board.organization, note: "Office copy" });
-    expect(localStorage.getItem("report-delivery:editor:workspace:report:new")).toBeNull();
+    expect(localStorage.getItem(storageKey)).toBeNull();
   });
 
   it("keeps this draft when another tab has a pending save", async () => {
@@ -159,7 +181,7 @@ describe("delivery records in Generated files", () => {
     await screen.findByLabelText("Organization");
     type("Organization", "New entry");
     type("Date received", board.day);
-    localStorage.setItem("report-delivery:editor:workspace:report:new", JSON.stringify({
+    localStorage.setItem(storageKey, JSON.stringify({
       artifactId: "new", workspaceId: "workspace", fileIdentity, requestId: "earlier", organization: board.organization, day: board.day,
     }));
     press("Save record");
@@ -167,6 +189,65 @@ describe("delivery records in Generated files", () => {
     await screen.findByText("Earlier save confirmed. Save your entry below.");
     expect(screen.getByLabelText("Organization")).toHaveValue("New entry");
     expect(JSON.parse(fetch.mock.calls[2][1].body).requestId).toBe("earlier");
+  });
+
+  it.each(["response lost", "signed in as another"])("keeps a displaced retry's original request id (%s)", async outcome => {
+    const fetch = vi.fn().mockResolvedValueOnce(loaded()).mockResolvedValueOnce(verified());
+    if (outcome === "response lost") fetch.mockRejectedValueOnce(new Error("response lost"));
+    else fetch.mockResolvedValueOnce(Response.json({ code: "signed_in_as_another", error: "Sign back in" }, { status: 403 }));
+    fetch.mockResolvedValueOnce(Response.json({ id: "two" }))
+      .mockResolvedValueOnce(loaded(board)).mockResolvedValueOnce(Response.json({ id: "one" }))
+      .mockResolvedValueOnce(loaded(board));
+    vi.stubGlobal("fetch", fetch);
+    panel();
+    fireEvent.click(await screen.findByText("Record delivery"));
+    await screen.findByLabelText("Organization");
+    type("Organization", board.organization);
+    type("Date received", board.day);
+    press("Save record");
+    await screen.findByText("Retry");
+    const first = fetch.mock.calls[2][1];
+    // The second tab already retried the first request and is now waiting on its own.
+    localStorage.setItem(storageKey, JSON.stringify({ ...JSON.parse(first.body), requestId: "second", organization: "Other" }));
+    press("Retry");
+    await screen.findByText("Other");
+    press("Retry");
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(5));
+    expect(JSON.parse(fetch.mock.calls[3][1].body).requestId).toBe("second");
+    expect(screen.getByText("Save record")).toBeDisabled();
+    fireEvent.click(await screen.findByText("Retry"));
+    await screen.findByText("Saved.");
+    expect(fetch.mock.calls[5][1]).toEqual(first);
+    expect(screen.queryByText("Save record")).toBeNull();
+    expect(localStorage.getItem(storageKey)).toBeNull();
+  });
+
+  it("keeps a separate draft disabled through a failed refresh and restores it on retry", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(loaded()).mockResolvedValueOnce(verified())
+      .mockResolvedValueOnce(Response.json({ workspaceId: "workspace", fileIdentity: { ...fileIdentity, kind: "html" } }))
+      .mockResolvedValueOnce(Response.json({ id: "one" })).mockResolvedValueOnce(Response.json({}, { status: 503 }))
+      .mockResolvedValueOnce(loaded(board));
+    vi.stubGlobal("fetch", fetch);
+    panel(true, true);
+    await screen.findAllByText("Record delivery");
+    const pdf = within(document.getElementById("artifact-new")!);
+    const html = within(document.getElementById("artifact-html")!);
+    fireEvent.click(pdf.getByText("Record delivery"));
+    await pdf.findByLabelText("Organization");
+    type("Organization", board.organization);
+    type("Date received", board.day);
+    fireEvent.click(html.getByText("Record delivery"));
+    fireEvent.change(await html.findByLabelText("Organization"), { target: { value: "Unsent draft" } });
+    fireEvent.click(pdf.getByText("Save record"));
+    await screen.findByRole("alert");
+    expect(html.getByLabelText("Organization")).toHaveValue("Unsent draft");
+    expect(html.getByText("Save record")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /^Record delivery/ })).toBeNull();
+    expect(screen.queryByText("No delivery recorded")).toBeNull();
+    press("Retry history");
+    await screen.findByText(board.organization);
+    expect(html.getByLabelText("Organization")).toHaveValue("Unsent draft");
+    expect(html.getByText("Save record")).toBeEnabled();
   });
 
   it("names the record on corrections and confirms a withdrawal", async () => {

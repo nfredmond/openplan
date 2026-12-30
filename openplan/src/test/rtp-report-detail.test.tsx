@@ -130,6 +130,7 @@ describe("RtpReportDetail", () => {
   it.each([{}, { canWrite: false }, { canWrite: true }, { canWrite: false, permissionsUnavailable: true }])(
     "isolates packet HTML and prefers the latest artifact timestamp for freshness with permissions %j", async (permissions) => {
     const editor = vi.spyOn(deliveryControls, "FileDeliveries");
+    const history = vi.spyOn(deliveryControls, "DeliveryHistory");
     const deliveries = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ userId: "editor", workspaceId: "workspace-1", rows: [] }));
     const html = "<style>.grid { grid-template-columns: repeat(2, 1fr); }</style><p>Synthetic packet preview</p><script>window.packetScriptRan = true</script>";
     render(
@@ -174,11 +175,11 @@ describe("RtpReportDetail", () => {
         ]}
         artifacts={[
           {
-            id: "artifact-1", metadata_json: { htmlContent: html },
+            id: "artifact-1", deliveryDigest: "a".repeat(64), metadata_json: { htmlContent: html },
             artifact_kind: "html",
             generated_at: "2026-03-28T18:00:00.000Z",
           },
-          { id: "artifact-old", artifact_kind: "pdf", generated_at: "2026-03-27T18:00:00.000Z" },
+          { id: "artifact-old", deliveryDigest: "b".repeat(64), artifact_kind: "pdf", generated_at: "2026-03-27T18:00:00.000Z" },
         ]}
         comparisonDigest={null}
         latestHtml={html}
@@ -224,7 +225,10 @@ describe("RtpReportDetail", () => {
     );
     if ("canWrite" in permissions && permissions.canWrite) {
       expect(await screen.findAllByText("Record delivery")).toHaveLength(2);
-      expect(editor.mock.calls[0][0].artifact).not.toHaveProperty("metadata_json");
+      expect(editor.mock.calls[0][0]).toEqual({ artifactId: "artifact-1" });
+      expect(history.mock.calls[0][0].files[0]).toEqual({
+        id: "artifact-1", artifact_kind: "html", generated_at: "2026-03-28T18:00:00.000Z", deliveryDigest: "a".repeat(64),
+      });
       expect(deliveries).toHaveBeenCalledWith("/api/reports/report-1/deliveries", { cache: "no-store" });
       // A regional plan packet keeps no project evidence chain to regenerate.
       expect(screen.getByTestId("report-detail-controls")).toHaveAttribute("data-evidence-chain-applies", "false");
@@ -242,6 +246,7 @@ describe("RtpReportDetail", () => {
       expect(screen.queryByText("Saved appendix")).toBeNull();
     }
     editor.mockRestore();
+    history.mockRestore();
     deliveries.mockRestore();
     expect(screen.getByText("2027–2050")).toBeInTheDocument();
     const frame = screen.getByTitle("Latest report preview");

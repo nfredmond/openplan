@@ -24,6 +24,12 @@ CREATE TABLE public.report_deliveries (
 );
 CREATE INDEX report_deliveries_history ON public.report_deliveries(report_id, day, recorded_at, id);
 
+-- Receipts still belong to the original report after its last file is gone.
+CREATE TRIGGER report_deliveries_keep_report
+  BEFORE UPDATE OF id, workspace_id ON public.reports
+  FOR EACH ROW WHEN (NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.id IS DISTINCT FROM OLD.id)
+  EXECUTE FUNCTION public.refuse_linked_record_move('workspace_id', 'report_deliveries.report_id');
+
 -- A report foreign key would also lock the report during saves, conflicting
 -- with generation. Clean up after the parent's file cascade instead. The
 -- deleting user may not see all receipts, including those of moved files.
@@ -38,7 +44,7 @@ REVOKE ALL ON FUNCTION public.remove_deleted_report_deliveries() FROM PUBLIC, an
 CREATE TRIGGER remove_deleted_report_deliveries AFTER DELETE ON public.reports
   FOR EACH ROW EXECUTE FUNCTION public.remove_deleted_report_deliveries();
 
--- PostgREST computed field. Read only for the file being recorded. Keep the
+-- PostgREST computed field for file headers, previews and saves. Keep the
 -- generation instant and format, and fingerprint the download sources without
 -- copying a preview or letting unrelated metadata edits invalidate a receipt.
 CREATE FUNCTION public.report_delivery_identity(public.report_artifacts)

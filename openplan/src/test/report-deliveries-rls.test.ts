@@ -158,6 +158,33 @@ live("report delivery records", () => {
     `)).toEqual(["0", "1", "0"]);
   });
 
+  it("protects the report id and workspace after the last file is deleted", () => {
+    const replacement = randomUUID();
+    expect(run(`
+      SELECT ${original} AS first \\gset
+      DELETE FROM report_artifacts WHERE report_id='${report}';
+      SELECT count(*) FROM report_artifacts WHERE report_id='${report}';
+      RESET ROLE;
+      INSERT INTO workspaces(id,name,slug) VALUES ('${replacement}','Other','${replacement}');
+      INSERT INTO projects(id,workspace_id,name) VALUES ('${replacement}','${replacement}','Other project');
+      UPDATE reports SET title='Edited' WHERE id='${report}';
+      CREATE FUNCTION pg_temp.move_report(new_id uuid, new_workspace uuid) RETURNS text LANGUAGE plpgsql AS $$
+      BEGIN
+        UPDATE reports SET id=new_id, workspace_id=new_workspace,
+          project_id=CASE WHEN new_workspace=workspace_id THEN project_id ELSE new_workspace END WHERE id='${report}';
+        RETURN 'allowed';
+      EXCEPTION WHEN OTHERS THEN RETURN SQLSTATE;
+      END $$;
+      SAVEPOINT before_move;
+      SELECT pg_temp.move_report('${report}', '${replacement}');
+      ROLLBACK TO before_move;
+      SELECT pg_temp.move_report('${replacement}', '${workspace}');
+      ${count}
+      DELETE FROM reports WHERE id IN ('${report}', '${replacement}');
+      ${count}
+    `)).toEqual(["0", "23514", "23514", "1", "0"]);
+  });
+
   it("does not carry recipients to another report and allows account and parent removal", () => {
     const sibling = randomUUID();
     expect(run(`

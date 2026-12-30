@@ -473,6 +473,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
           id: artifact.id,
           artifact_kind: artifact.artifact_kind,
           generated_at: artifact.generated_at,
+          deliveryDigest: artifact.deliveryDigest,
           metadata_json: artifact.metadata_json,
         }))}
         comparisonDigest={rtpComparisonDigest}
