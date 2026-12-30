@@ -3,7 +3,7 @@ import { loadWorkspaceCalendar, verifiedCalendar, type WorkspaceCalendar } from 
 import { CURRENT_TERMS_SELECT, checkedFundingRead } from "@/lib/grants/award-handoff";
 import { buildAerialProjectPosture, type AerialProjectPosture } from "@/lib/aerial/public";
 import { loadWorkspaceAerialPostureInputs } from "@/lib/aerial/queries";
-import { computeNetInvoiceAmount, resolveExactBillingInvoiceAwardMatch } from "@/lib/invoicing/invoice-records";
+import { computeNetInvoiceAmount, resolveOrdinaryInvoiceAwardRelink } from "@/lib/invoicing/invoice-records";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 import {
   describeFundingDeadlines,
@@ -1932,16 +1932,9 @@ export function buildWorkspaceOperationsSummary({
         project_id: invoice.projectId,
         funding_award_id: invoice.fundingAwardId,
       }));
-      const invoice = invoices.find(
-        (candidate) => !candidate.fundingAwardId && !["paid", "rejected"].includes(candidate.status ?? "")
-      );
-      const award = invoice ? resolveExactBillingInvoiceAwardMatch(invoice, invoices, awards) : null;
-      // Managed records need their own handoff review. Keep all project awards
-      // in the match so a closed or unknown second award cannot imply a link.
-      if (!award || !invoice || award.latest_handoff_revision_id || award.current_handoff_revision_id
-        || invoice.award_handoff_revision_id || invoice.handoff_applicable_revision_id) {
-        return null;
-      }
+      const match = resolveOrdinaryInvoiceAwardRelink(project.id, awards, invoices);
+      if (!match) return null;
+      const { invoice, award } = match;
       return {
         project,
         award,

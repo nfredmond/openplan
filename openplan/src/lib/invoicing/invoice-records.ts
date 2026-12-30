@@ -455,6 +455,22 @@ export function resolveExactBillingInvoiceAwardMatch<
   return award;
 }
 
+/** Assistant actions need an explicitly unlinked dollar request with no retained terms.
+ * Keep all project rows in the match so even a closed second award prevents a guess. */
+export function resolveOrdinaryInvoiceAwardRelink<
+  TInvoice extends ManagedInvoice & { id: string; project_id: string | null },
+  TAward extends ComparableAward & { id: string; project_id: string | null },
+>(projectId: string, awards: TAward[], invoices: TInvoice[]) {
+  if (awards.some(row => row.project_id !== projectId) || invoices.some(row => row.project_id !== projectId)) return null;
+  const invoice = invoices.find(row => row.funding_award_id === null && isActiveInvoiceStatus(row.status));
+  if (!invoice || invoice.award_handoff_revision_id !== null || invoice.handoff_applicable_revision_id !== null
+    || invoice.currency_code === undefined || !isOrdinaryUsdRequest(invoice)) return null;
+  const award = resolveExactBillingInvoiceAwardMatch(invoice, invoices, awards);
+  if (!award || award.latest_handoff_revision_id !== null || award.current_handoff_revision_id !== null
+    || award.currency_code !== null) return null;
+  return { invoice, award };
+}
+
 /** Use the queue's clock so the suggestion tier and overdue flag agree. */
 export function classifyBillingInvoiceAwardSuggestion<
   TInvoice extends BillingInvoiceLinkageRecordLike & { project_id?: string | null },

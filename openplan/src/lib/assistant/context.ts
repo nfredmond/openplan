@@ -27,7 +27,7 @@ import { requestTotals } from "@/lib/grants/reimbursement-summary";
 import { groupByCurrency } from "@/lib/money/currency-mix";
 import { moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { loadWorkspaceCalendar, verifiedCalendar, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { isOrdinaryUsdRequest, REQUEST_RECEIPT_COLUMNS, resolveExactBillingInvoiceAwardMatch, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
+import { REQUEST_RECEIPT_COLUMNS, resolveOrdinaryInvoiceAwardRelink, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import { amountsLeftOut, buildProjectFundingStackSummary, type FundingAwardLike, type FundingInvoiceLike } from "@/lib/projects/funding";
 import {
   buildProgramReadiness,
@@ -1281,29 +1281,6 @@ function assistantReimbursement(
   };
 }
 
-// Require explicit nulls for absent terms. Only requests can record USD without terms.
-function resolveExactInvoiceAwardRelink(
-  projectId: string,
-  fundingAwards: Array<FundingAwardLike & { id: string; project_id: string | null }>,
-  fundingInvoices: Array<FundingInvoiceLike & { id: string; project_id: string | null }>
-): { invoiceId: string; fundingAwardId: string } | null {
-  if (fundingAwards.some((award) => award.project_id !== projectId)
-    || fundingInvoices.some((invoice) => invoice.project_id !== projectId)) {
-    return null;
-  }
-
-  const invoice = fundingInvoices.find((row) => !row.funding_award_id && !["paid", "rejected"].includes(row.status ?? ""));
-  const award = invoice ? resolveExactBillingInvoiceAwardMatch(invoice, fundingInvoices, fundingAwards) : null;
-  if (!award || !invoice
-    || award.latest_handoff_revision_id !== null || award.current_handoff_revision_id !== null
-    || invoice.award_handoff_revision_id !== null || invoice.handoff_applicable_revision_id !== null
-    || award.currency_code !== null || invoice.currency_code === undefined || !isOrdinaryUsdRequest(invoice)) {
-    return null;
-  }
-
-  return { invoiceId: invoice.id, fundingAwardId: award.id };
-}
-
 type WorkspaceEnvelope = {
   id: string;
   name: string | null;
@@ -2477,7 +2454,8 @@ async function loadProjectContext(
         retention_amount: number | null;
         due_date: string | null;
       }>);
-  const exactInvoiceAwardRelink = resolveExactInvoiceAwardRelink(project.id, fundingAwards, fundingInvoices);
+  const match = resolveOrdinaryInvoiceAwardRelink(project.id, fundingAwards, fundingInvoices);
+  const exactInvoiceAwardRelink = match ? { invoiceId: match.invoice.id, fundingAwardId: match.award.id } : null;
   const fundingAwardOpportunityIds = new Set(
     fundingAwards.map((award) => award.funding_opportunity_id).filter((value): value is string => Boolean(value))
   );

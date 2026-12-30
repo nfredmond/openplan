@@ -946,8 +946,9 @@ async function loadSuggestionFixture(kind: "project" | "program", fixture: Sugge
               || (kind === "program" && table === "funding_opportunities")) required.push("project_id");
             expect(fields).toEqual(expect.arrayContaining(required));
             expect(options?.count).toBe("exact");
+            const keys = new Set(fields.map(field => field.split(":")[0]));
             result = { ...source, data: (source.data as SuggestionRow[]).map((row) =>
-              Object.fromEntries(Object.entries(row).filter(([field]) => fields.includes(field)))) };
+              Object.fromEntries(Object.entries(row).filter(([field]) => keys.has(field)))) };
           }
           return node;
         },
@@ -1059,7 +1060,7 @@ describe("assistant conservative award suggestions", () => {
     }
   });
 
-  it.each(["award_handoff_revision_id", "handoff_applicable_revision_id"])("withholds retained invoice terms through %s", async (field) => {
+  it.each(["award_handoff_revision_id", "handoff_applicable_revision_id", "funding_award_id"])("requires an explicitly unlinked request through %s", async (field) => {
     for (const value of ["revision-1", undefined]) {
       const context = await loadSuggestionFixture("project", { invoices: [{ ...suggestionInvoice, [field]: value }] });
       expect(context.fundingSummary.exactInvoiceAwardRelink).toBeNull();
@@ -1285,8 +1286,8 @@ describe("program award coverage across projects", () => {
 
   it.each(["program", "project"] as const)("withholds retained terms on a failed %s opportunity read", async (kind) => {
     const context = await loadSuggestionFixture(kind, {
-      opportunityError: true, awards: [{ ...suggestionAward, latest_handoff_revision_id: "terms", current_handoff_revision_id: "terms" }],
-      invoices: [{ ...paidAgainstAward, project_id: "project-1", award_handoff_revision_id: "terms" }],
+      opportunityError: true, awards: [{ ...suggestionAward, currency_code: "CAD", latest_handoff_revision_id: "terms", current_handoff_revision_id: "terms" }],
+      invoices: [{ ...paidAgainstAward, currency_code: "CAD", project_id: "project-1", award_handoff_revision_id: "terms" }],
     });
     expect(context.fundingSummary).toMatchObject({ requestedReimbursementAmount: null, uninvoicedAwardAmount: null });
     const response = buildAssistantResponse(context, `${kind}-funding`);
@@ -1294,6 +1295,17 @@ describe("program award coverage across projects", () => {
     expect(response.findings.join(" ")).toContain("reimbursement is tracked on each award");
     expect(response.quickLinks?.flatMap((link) => link.executeAction ? [link.executeAction.kind] : []))
       .toEqual(kind === "project" ? ["record_stage_gate_hold"] : []);
+  });
+
+  it.each(["program", "project"] as const)("includes released retention in the %s payment status", async kind => {
+    const context = await loadSuggestionFixture(kind, {
+      awards: [{ ...suggestionAward, awarded_amount: 600 }],
+      invoices: [{ ...paidAgainstAward, project_id: "project-1", retention_percent: 10, retention_amount: 60, net_amount: 540,
+        request_receipts: [{ id: "release", kind: "retention", day: "2026-12-20", amount: "60.00", disallowed: "0.00", corrects: null, withdrawn: false }] }],
+    });
+    expect(context.fundingSummary).toMatchObject({
+      requestedReimbursementAmount: 540, uninvoicedAwardAmount: 0, reimbursementStatus: "paid", reimbursementNote: null,
+    });
   });
 
   it.each(["program", "project"] as const)("keeps other currencies out of ordinary %s dollar balances", async (kind) => {

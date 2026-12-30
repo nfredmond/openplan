@@ -6,6 +6,9 @@ import { describe, expect, it, vi } from "vitest";
 import { opportunityDecisionTiming } from "@/lib/grants/page-helpers";
 import { buildWorkspaceOperationsSummary, buildWorkspaceOperationsSummaryFromSourceRows } from "@/lib/operations/workspace-summary";
 
+const ordinaryAward = { latest_handoff_revision_id: null, current_handoff_revision_id: null, currency_code: null };
+const ordinaryRequest = { award_handoff_revision_id: null, handoff_applicable_revision_id: null, currency_code: null };
+
 describe("workspace operations summary", () => {
   function awardFollowThrough(basis: string, withOpenAward = false, withUnlinkedRequest = false, fundingNeed = 0) {
     const award = {
@@ -719,6 +722,7 @@ describe("workspace operations summary", () => {
           title: "Gap award",
           awarded_amount: 100000,
           spending_status: "active",
+          ...ordinaryAward,
           updated_at: "2026-04-11T17:10:00.000Z",
         },
       ],
@@ -728,6 +732,7 @@ describe("workspace operations summary", () => {
           project_id: "project-gap",
           funding_award_id: null,
           amount: 25000,
+          ...ordinaryRequest,
           retention_percent: null,
           retention_amount: null,
           status: "submitted",
@@ -991,6 +996,7 @@ describe("the Grants queue counts projects in plain words", () => {
       reports: [],
       fundingOpportunities: [],
       fundingAwards: projects.map((project, index) => ({
+        ...ordinaryAward,
         id: `award-${index + 1}`,
         project_id: project.id,
         funding_opportunity_id: null,
@@ -1000,6 +1006,7 @@ describe("the Grants queue counts projects in plain words", () => {
         updated_at: "2026-04-11T09:00:00.000Z",
       })),
       fundingInvoices: projects.map((project, index) => ({
+        ...ordinaryRequest,
         id: `invoice-${index + 1}`,
         project_id: project.id,
         funding_award_id: null,
@@ -1059,10 +1066,12 @@ describe("workspace invoice award suggestions stay conservative", () => {
   type Input = Parameters<typeof buildWorkspaceOperationsSummaryFromSourceRows>[0];
   const project = { id: "review-project", name: "Bridge planning", status: "active", delivery_phase: "delivery", updated_at: null };
   const award: NonNullable<Input["fundingAwards"]>[number] = {
+    ...ordinaryAward,
     id: "review-award", project_id: project.id, funding_opportunity_id: null,
     title: "Planning award", awarded_amount: 100000, spending_status: "active", updated_at: null,
   };
   const invoice: NonNullable<Input["fundingInvoices"]>[number] = {
+    ...ordinaryRequest,
     id: "review-invoice", project_id: project.id, funding_award_id: null,
     status: "submitted", amount: 25000, retention_percent: 0, retention_amount: 0, due_date: "2026-12-01",
   };
@@ -1100,8 +1109,8 @@ describe("workspace invoice award suggestions stay conservative", () => {
     const summary = buildWorkspaceOperationsSummary({
       projects: [{ id: project.id, name: project.name, status: "active", deliveryPhase: "delivery", updatedAt: null }],
       plans: [], programs: [], reports: [], fundingOpportunities: [],
-      fundingAwards: [{ id: award.id, projectId: project.id, fundingOpportunityId: null, title: award.title, awardedAmount: 100000, spending_status: "active", updatedAt: null }],
-      fundingInvoices: [{ id: invoice.id, projectId: project.id, fundingAwardId: null, status: "submitted", amount: 25000, retentionPercent: 0, retentionAmount: 0, dueDate: "2026-12-01" }],
+      fundingAwards: [{ ...ordinaryAward, id: award.id, projectId: project.id, fundingOpportunityId: null, title: award.title, awardedAmount: 100000, spending_status: "active", updatedAt: null }],
+      fundingInvoices: [{ ...ordinaryRequest, id: invoice.id, projectId: project.id, fundingAwardId: null, status: "submitted", amount: 25000, retentionPercent: 0, retentionAmount: 0, dueDate: "2026-12-01" }],
       now: new Date("2026-12-15T12:00:00Z"),
     });
     expect(summary.commandQueue.find((item) => item.key === "relink-project-invoice-awards")).toMatchObject({ targetFundingAwardId: award.id, targetInvoiceId: invoice.id });
@@ -1147,14 +1156,31 @@ describe("workspace invoice award suggestions stay conservative", () => {
     })?.targetInvoiceId).toBe(invoice.id);
   });
 
-  it("keeps managed and applicable handoff records in their own review", () => {
-    for (const key of ["latest_handoff_revision_id", "current_handoff_revision_id"] as const) {
-      expect(suggestion({ fundingAwards: [{ ...award, [key]: "handoff-revision" }] })).toBeUndefined();
-    }
-    for (const key of ["award_handoff_revision_id", "handoff_applicable_revision_id"] as const) {
-      expect(suggestion({ fundingInvoices: [{ ...invoice, [key]: "handoff-revision" }] })).toBeUndefined();
+  it("allows an explicit USD request against an ordinary dollar award", () => {
+    expect(suggestion({ fundingInvoices: [{ ...invoice, currency_code: "USD" }] })).toMatchObject({
+      targetInvoiceId: invoice.id, targetFundingAwardId: award.id,
+    });
+  });
+
+  it("requires explicit evidence of ordinary terms before suggesting a link", () => {
+    for (const value of ["handoff-revision", undefined]) {
+      for (const key of ["latest_handoff_revision_id", "current_handoff_revision_id"] as const) {
+        expect(suggestion({ fundingAwards: [{ ...award, [key]: value }] })).toBeUndefined();
+      }
+      for (const key of ["award_handoff_revision_id", "handoff_applicable_revision_id", "funding_award_id"] as const) {
+        expect(suggestion({ fundingInvoices: [{ ...invoice, [key]: value }] })).toBeUndefined();
+      }
     }
   });
+
+  it.each([[null, "EUR"], ["USD", "USD"], ["CAD", "CAD"], [undefined, "USD"], [null, undefined]])(
+    "withholds a workspace link for incompatible or missing currencies (%s, %s)", (awardCurrency, requestCurrency) => {
+      const result = build({
+        fundingAwards: [{ ...award, currency_code: awardCurrency }],
+        fundingInvoices: [{ ...invoice, currency_code: requestCurrency }],
+      });
+      expect(result.fullCommandQueue.map(item => item.key)).not.toContain("relink-project-invoice-awards");
+    });
 
   it("requires complete award and invoice reads without adding a packet requirement", () => {
     for (const key of ["awards", "invoices"] as const) {
