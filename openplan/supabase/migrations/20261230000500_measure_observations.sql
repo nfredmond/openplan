@@ -66,6 +66,28 @@ BEGIN
       'baselineValue', trim_scale(m.baseline_value)::text, 'baselineYear', m.baseline_year,
       'targetValue', trim_scale(m.target_value)::text, 'targetYear', m.target_year,
       'dataSource', m.data_source, 'notes', m.notes,
+      -- A later acceptance can reuse the measure id, even for the same value.
+      -- Require both ends of the current acceptance. Null records that none
+      -- matched. Keep the quote even if the document title is unavailable.
+      'citation', (
+        SELECT jsonb_build_object(
+          'candidateId', c.id, 'kbDocumentId', r.kb_document_id, 'documentTitle', d.title,
+          'page', c.source_page, 'quote', c.source_quote,
+          -- Preserve the exact decimal digits for the public revision check.
+          'proposedJson', jsonb_strip_nulls(jsonb_build_object(
+            'baselineValue', c.proposed_json->>'baselineValue', 'baselineYear', c.proposed_json->'baselineYear',
+            'targetValue', c.proposed_json->>'targetValue', 'targetYear', c.proposed_json->'targetYear',
+            'unit', c.proposed_json->'unit', 'dataSource', c.proposed_json->'dataSource'
+          ))
+        )
+        FROM public.rtp_extraction_candidates c
+        JOIN public.rtp_extraction_runs r ON r.id = c.run_id
+          AND r.workspace_id = m.workspace_id AND r.rtp_cycle_id = m.rtp_cycle_id
+        LEFT JOIN public.kb_documents d ON d.id = r.kb_document_id AND d.workspace_id = m.workspace_id
+        WHERE c.id = m.extraction_candidate_id AND c.accepted_row_id = m.id
+          AND c.workspace_id = m.workspace_id AND c.rtp_cycle_id = m.rtp_cycle_id
+          AND c.target_kind = 'performance_measure' AND c.status = 'accepted' AND c.quote_verified
+      ),
       'results', ARRAY(SELECT o.id FROM public.measure_observations o
         WHERE o.workspace_id = NEW.workspace_id AND o.measure_key = m.measure_key
           AND (o.rtp_cycle_id = NEW.id OR

@@ -128,6 +128,59 @@ const helpers = `
     `)).toEqual([id,id,id,...adopted,"8|minutes|Travel time|0",...adopted,...adopted,id,"Changed|2021|minutes","Changed|2023|minutes","Changed|2024|hours",...adopted]);
   });
 
+  it("freezes the linked acceptance and explicit absence through replacement, reopening and source loss", () => {
+    const [document, runId, prior, accepted, replacement, typed, mismatched, matchedValue] =
+      Array.from({ length: 8 }, () => randomUUID());
+    const citations = `
+      SELECT m->>'measureKey', m->'citation' FROM public.rtp_cycles c,
+        jsonb_array_elements(c.performance_snapshot) m WHERE c.id='${plan}' ORDER BY 1;`;
+    const rows = check(`
+      RESET ROLE;
+      INSERT INTO public.kb_documents(id,workspace_id,title,source_kind,status)
+        VALUES ('${document}','${workspace}','Original plan','uploaded_pdf','ready');
+      INSERT INTO public.rtp_extraction_runs(id,workspace_id,rtp_cycle_id,kb_document_id,extraction_source,status)
+        VALUES ('${runId}','${workspace}','${plan}','${document}','text_layer','succeeded');
+      INSERT INTO public.rtp_extraction_candidates(id,workspace_id,rtp_cycle_id,run_id,target_kind,
+        proposed_json,source_page,source_quote,quote_verified,status,accepted_row_id,reviewed_at) VALUES
+        ('${prior}','${workspace}','${plan}','${runId}','performance_measure',
+         '{"targetValue":1}',1,'Earlier target 1',true,'accepted','${measure}',now()),
+        ('${accepted}','${workspace}','${plan}','${runId}','performance_measure',
+         '{"targetValue":99999999999999.9998,"unit":"minutes"}',7,'Original 99999999999999.9998 minutes',true,'accepted','${measure}',now());
+      UPDATE public.rtp_performance_measures SET extraction_candidate_id='${accepted}' WHERE id='${measure}';
+      INSERT INTO public.rtp_performance_measures(id,workspace_id,rtp_cycle_id,measure_key,label,target_value,extraction_candidate_id)
+        VALUES ('${typed}','${workspace}','${plan}','manual','Manual',4,NULL),
+               ('${mismatched}','${workspace}','${plan}','mismatch','Wrong row',1,'${prior}');
+      ${actor(member)}
+      UPDATE public.rtp_cycles SET status='adopted' WHERE id='${plan}';
+      ${citations}
+      RESET ROLE;
+      INSERT INTO public.rtp_extraction_candidates(id,workspace_id,rtp_cycle_id,run_id,target_kind,
+        proposed_json,source_page,source_quote,quote_verified,status,accepted_row_id,reviewed_at)
+        VALUES ('${replacement}','${workspace}','${plan}','${runId}','performance_measure',
+          '{"targetValue":4}',12,'Later target 4',true,'accepted','${measure}',now()),
+          ('${matchedValue}','${workspace}','${plan}','${runId}','performance_measure',
+          '{"targetValue":4}',13,'Same target 4',true,'accepted','${typed}',now());
+      UPDATE public.rtp_performance_measures SET extraction_candidate_id='${replacement}',target_value=4 WHERE id='${measure}';
+      UPDATE public.rtp_performance_measures SET extraction_candidate_id='${matchedValue}' WHERE id='${typed}';
+      UPDATE public.rtp_cycles SET status='draft' WHERE id='${plan}';
+      ${citations}
+      DELETE FROM public.rtp_extraction_runs WHERE id='${runId}';
+      UPDATE public.rtp_cycles SET status='archived' WHERE id='${plan}';
+      ${citations}
+    `);
+    expect(rows).toHaveLength(9);
+    for (const offset of [0, 3, 6]) {
+      expect(rows.slice(offset, offset + 2)).toEqual(["manual|null", "mismatch|null"]);
+      const [key, citation] = rows[offset + 2].split("|");
+      expect(key).toBe("travel");
+      expect(JSON.parse(citation)).toEqual({
+        candidateId: accepted, kbDocumentId: document, documentTitle: "Original plan",
+        page: 7, quote: "Original 99999999999999.9998 minutes",
+        proposedJson: { targetValue: "99999999999999.9998", unit: "minutes" },
+      });
+    }
+  });
+
   it("keeps viewers read-only, strangers outside and direct writes closed", () => {
     expect(check(`
       SELECT pg_temp.save();

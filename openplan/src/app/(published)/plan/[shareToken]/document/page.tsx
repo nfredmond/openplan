@@ -75,6 +75,7 @@ import {
 import {
   indexTranscriptions,
   loadRtpTranscriptionProvenance,
+  type LoadedTranscription,
   type RtpTranscriptionSupabaseLike,
 } from "@/lib/rtp/extraction/provenance-queries";
 import { ExtractionProvenanceCitation } from "@/components/rtp/extraction-provenance-chip";
@@ -145,6 +146,11 @@ function formatInstant(value: string | null): string | null {
   return formatRecordedMoment(value, UTC_TIME_ZONE);
 }
 
+type FrozenMeasure = RtpPerformanceMeasureView & {
+  // Null means no accepted citation. Older snapshots did not record this field.
+  citation?: Omit<LoadedTranscription, "acceptedRowId" | "targetKind"> | null;
+};
+
 type CycleRow = {
   id: string;
   workspace_id: string;
@@ -156,7 +162,7 @@ type CycleRow = {
   summary: string | null;
   public_review_open_at: string | null;
   public_review_close_at: string | null;
-  performance_snapshot?: RtpPerformanceMeasureView[] | string | null;
+  performance_snapshot?: FrozenMeasure[] | string | null;
   financial_basis_year: number | null;
   annual_inflation_rate: number | string | null;
 };
@@ -628,7 +634,7 @@ export default async function PublicRtpDocumentPage({
   // The shared loader, not a private copy of the same three reads — the export,
   // the board packet and this page must not drift in how they map a NUMERIC
   // that PostgREST returns as a string, or in treating an absent cost as absent.
-  const snapshot: RtpPerformanceMeasureView[] | null | undefined = typeof cycle.performance_snapshot === "string"
+  const snapshot: FrozenMeasure[] | null | undefined = typeof cycle.performance_snapshot === "string"
     ? JSON.parse(cycle.performance_snapshot) : cycle.performance_snapshot;
   const historicalTargetsUnavailable = !snapshot && (
     cycle.status === "adopted" || cycle.status === "archived" || cycle.performance_snapshot != null
@@ -679,7 +685,7 @@ export default async function PublicRtpDocumentPage({
   // Row id -> its citation. The comparison behind this is the same one the
   // review screen uses, so a figure the agency revised after copying says so on
   // the published page instead of citing a page that no longer matches it.
-  const citationByRowId = indexTranscriptions(transcriptionProvenance.transcriptions, {
+  const recorded = {
     lines: financial.lines,
     measures: financial.measures,
     bands: financial.bands,
@@ -693,7 +699,21 @@ export default async function PublicRtpDocumentPage({
       costBasisYear: link.cost_basis_year,
     })),
     cycle: { id: cycle.id, financialBasisYear: cycle.financial_basis_year ?? null },
-  });
+  };
+  // The project list remains current. A closed measure and its citation must
+  // come from the same copy, even after reopening or replacing the source.
+  const projectCitations = indexTranscriptions(
+    transcriptionProvenance.transcriptions.filter((entry) => entry.targetKind === "programmed_project"),
+    recorded
+  );
+  const measureCitations = indexTranscriptions(
+    snapshot
+      ? snapshot.flatMap(({ id, citation }) => citation
+          ? [{ ...citation, acceptedRowId: id, targetKind: "performance_measure" }]
+          : [])
+      : transcriptionProvenance.transcriptions.filter((entry) => entry.targetKind === "performance_measure"),
+    recorded
+  );
 
   /*
     RULE 3, IN ONE LINE. The fiscal engine is scrupulous about missing DATA and
@@ -1069,11 +1089,17 @@ export default async function PublicRtpDocumentPage({
                   measure somebody typed shows nothing at all, which is the
                   truth about it.
                 */}
-                <ExtractionProvenanceCitation
-                  record={citationByRowId.get(measure.id)}
-                  audience="public"
-                  className="mt-2"
-                />
+                {snapshot && !("citation" in measure) ? (
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    The plan history does not show whether this measure had a citation.
+                  </p>
+                ) : (
+                  <ExtractionProvenanceCitation
+                    record={measureCitations.get(measure.id)}
+                    audience="public"
+                    className="mt-2"
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -1154,7 +1180,7 @@ export default async function PublicRtpDocumentPage({
                             "No description has been published for this project yet."}
                         </p>
                         <ExtractionProvenanceCitation
-                          record={citationByRowId.get(link.id)}
+                          record={projectCitations.get(link.id)}
                           audience="public"
                           className="mt-2"
                         />
