@@ -7,6 +7,7 @@ import { BasisValueEditor } from "@/components/measures/basis-value-editor";
 import { ClaimComposer } from "@/components/measures/claim-composer";
 import { moneyCents } from "@/lib/money/optional-amount";
 import { ClaimDecisionControls } from "@/components/measures/claim-decision-controls";
+import { RetentionEntries } from "@/components/measures/retention-payments";
 import { MeasureFundPanel, type MeasurePanelPeriod } from "@/components/measures/measure-fund-panel";
 import { MeasureFundSetup } from "@/components/measures/measure-fund-setup";
 import { MeasurePublicShareControl } from "@/components/measures/measure-public-share-control";
@@ -132,6 +133,9 @@ export default async function MeasureFundPage({ params }: PageProps) {
     );
   }
 
+  // A failed read may hide the entire list, including the fund ID. Keep only this
+  // operator's pending entries across those responses, never the old ledger.
+  const paymentScope = JSON.stringify([user.id, program.workspace_id, program.id, canDecide]);
   const fundResult = await supabase
     .from("measure_funds")
     .select(MEASURE_FUND_COLUMNS)
@@ -153,14 +157,14 @@ export default async function MeasureFundPage({ params }: PageProps) {
 
   if (fundUnreadable) {
     return (
-      <div className="space-y-6 p-6">
+      <RetentionEntries key={paymentScope} unavailable>
         <h1 className="text-xl font-semibold [overflow-wrap:anywhere]">{program.title}</h1>
         <StateBlock
           tone="danger"
           title="Measure fund unavailable"
           description={`${reads.describe()} ${reads.messages().join(" · ")}`}
         />
-      </div>
+      </RetentionEntries>
     );
   }
 
@@ -230,15 +234,15 @@ export default async function MeasureFundPage({ params }: PageProps) {
   // result could show available funds or invite a second entry for a saved claim.
   if (reads.any) {
     return (
-      <div className="space-y-6 p-6">
+      <RetentionEntries key={paymentScope} unavailable>
         <h1 className="text-xl font-semibold [overflow-wrap:anywhere]">{program.title}</h1>
         <Link href={`/programs/${programId}`}>Back to {program.title}</Link>
         <StateBlock
           tone="danger"
           title="Fund records unavailable"
-          description={`${reads.describe()} Refresh the page before filing a claim, reviewing balances or changing the ordinance.`}
+          description={`${reads.describe()} Refresh records before filing a claim, reviewing balances or changing the ordinance.`}
         />
-      </div>
+      </RetentionEntries>
     );
   }
 
@@ -386,7 +390,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
   const money = (value: number) => formatMoney(value, { precision: "cents", currency: currencyCode });
 
   return (
-    <div className="space-y-6 p-6">
+    <RetentionEntries key={paymentScope} unavailable={!claimLedgerResult.ok}>
       <Link href={`/programs/${programId}`} className="inline-flex items-center gap-2 text-sm text-muted-foreground">
         <ArrowLeft className="h-4 w-4" />
         Back to {program.title}
@@ -713,6 +717,6 @@ export default async function MeasureFundPage({ params }: PageProps) {
           filedCategoryReferences={filedCategoryReferences}
         />
       ) : null}
-    </div>
+    </RetentionEntries>
   );
 }
